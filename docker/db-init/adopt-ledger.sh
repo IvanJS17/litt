@@ -37,9 +37,13 @@ for name in $replayed; do
   fi
   echo "Replaying $name"
   if ! psql "$DB" -v ON_ERROR_STOP=1 -f "$MIGRATIONS_DIR/$name"; then
-    if printf '%s\n' "$fail_closed" | grep -Fqx "$name"; then
-      exit 1
-    fi
+    # No pipeline: a reader that stops at the first match can make the
+    # writer die from SIGPIPE while it is still writing, and under pipefail
+    # that makes this `if` false for a migration that must stop the
+    # adoption (same class as the filename check in migrate.sh).
+    case $'\n'"$fail_closed"$'\n' in
+      *$'\n'"$name"$'\n'*) exit 1 ;;
+    esac
     echo "Ignoring the failure, as db-init always has for this file."
   fi
 done
