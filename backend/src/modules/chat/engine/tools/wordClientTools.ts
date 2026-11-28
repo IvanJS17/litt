@@ -17,7 +17,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { NormalizedToolCall, OpenAIToolSchema } from "../../../../lib/llm";
-import { MAX_DOCUMENT_CONTEXT_CHARS, spotlight } from "../contextBuilders";
+import { MAX_DOCUMENT_CONTEXT_CHARS, spotlightAsync } from "../contextBuilders";
 import { WORD_EDIT_FORMATS } from "../wordDocumentEdits";
 import { ACTIVE_WORD_DOCUMENT_LIVE_FILENAME } from "../wordPrompt";
 import { isAbortError } from "../streaming";
@@ -862,7 +862,7 @@ export function createWordClientToolsAdapter(params: {
       : record.document;
     // The live body is untrusted document text, exactly like a stored
     // document's body returned by read_document — same spotlight fence.
-    const body = nonce ? spotlight(documentText, nonce) : documentText;
+    const body = nonce ? await spotlightAsync(documentText, nonce) : documentText;
     return {
       content: truncated
         ? `${body}\n\n[Document truncated at ${MAX_DOCUMENT_CONTEXT_CHARS} characters.]`

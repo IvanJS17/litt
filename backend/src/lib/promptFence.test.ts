@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fenced, isBlank, neutralizeFence } from "./promptFence";
+import { FENCE_SLICE_UNITS, fenced, fencedAsync, isBlank, neutralizeFence, neutralizeFenceAsync } from "./promptFence";
 
 const NONCE = "0123456789abcdef0123456789abcdef";
 const TAGS = ["untrusted-content", "workflow-instructions"];
@@ -228,8 +228,8 @@ function neutralizeFenceReference(text: string, nonce: string, reservedTags: rea
 }
 
 
-describe("neutralizeFence: a reserved tag name cannot contain '<'", () => {
-    const MESSAGE = "promptFence: a reserved tag name cannot contain '<'";
+describe("neutralizeFence: a reserved tag name cannot contain '<' or start with '/' or a blank", () => {
+    const MESSAGE = "promptFence: a reserved tag name cannot contain '<' or start with '/' or a blank";
     const names = { "ASCII <": "a<b", "fullwidth <": "a\uFF1Cb", "small <": "a\uFE64b", "leading <": "<a" };
     for (const [label, name] of Object.entries(names)) {
         it(`throws for a name with ${label}, for plain text and for text with '<'`, () => {
@@ -239,6 +239,44 @@ describe("neutralizeFence: a reserved tag name cannot contain '<'", () => {
             expect(() => neutralizeFence("", "", [name])).toThrow(MESSAGE);
         });
     }
+
+    const unusable = {
+        "a leading /": "/a",
+        "a leading space": " a",
+        "a leading newline": "\nname",
+        "a leading no-break space": "\u00A0a",
+        "a leading ideographic space": "\u3000a",
+        "a fullwidth solidus": "\uFF0Fa",
+        "an invisible character before /": "\u200B/a",
+        "an invisible character before a blank": "\u200B a",
+    };
+    for (const [label, name] of Object.entries(unusable)) {
+        it(`throws for a name with ${label}, for a provably clean text and for one that is not`, async () => {
+            for (const text of ["plain letters only", "", "<a /a", NONCE]) {
+                expect(() => neutralizeFence(text, NONCE, [name]), text).toThrow(MESSAGE);
+                expect(() => neutralizeFence(text, NONCE, ["fine", name]), text).toThrow(MESSAGE);
+                await expect(neutralizeFenceAsync(text, NONCE, [name]), text).rejects.toThrow(MESSAGE);
+            }
+            expect(() => fenced("texto", "tag", NONCE, [name])).not.toThrow(); // `fenced` keeps letters, digits and '-' only
+        });
+    }
+
+    it("a name that merely contains '/' or a blank after its first character is allowed", () => {
+        expect(() => neutralizeFence("plain", NONCE, ["a/b", "a b", "a\u00A0b"])).not.toThrow();
+    });
+
+    it("counts the code points whose fold starts with '/' or a blank, over the whole code space", () => {
+        const found: number[] = [];
+        for (let cp = 0; cp < 0x110000; cp++) {
+            const fold = String.fromCodePoint(cp).normalize("NFKC").toLowerCase();
+            const invisible = fold.length > 0 && cp >= 0x80 && /^[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]$/.test(String.fromCodePoint(cp));
+            if (!invisible && /^[/\s]/.test(fold)) found.push(cp);
+        }
+        expect(found).toHaveLength(76);
+        for (const cp of found) {
+            expect(() => neutralizeFence("plain", NONCE, [String.fromCodePoint(cp) + "a"]), cp.toString(16)).toThrow(MESSAGE);
+        }
+    });
 
     it("does not throw for the name lists the callers pass", () => {
         const lists = [
@@ -269,7 +307,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
         seed = (seed * 1103515245 + 12345) & 0x7fffffff;
         return seed;
     };
-    it("matches on 2,000 random strings, with the nonce of the tests and a short one", () => {
+    it("matches on 2,000 random strings, with the nonce of the tests and a short one", async () => {
         for (let i = 0; i < 2000; i++) {
             let text = "";
             const length = next() % 40;
@@ -277,12 +315,13 @@ describe("neutralizeFence: same output as the reference implementation", () => {
             for (const nonce of [NONCE, "n1"]) {
                 for (const tags of [TAGS, [], ["untrusted-content"]]) {
                     expect(neutralizeFence(text, nonce, tags), JSON.stringify(text)).toBe(neutralizeFenceReference(text, nonce, tags));
+                    expect(await neutralizeFenceAsync(text, nonce, tags, 3), JSON.stringify(text)).toBe(neutralizeFenceReference(text, nonce, tags));
                 }
             }
         }
     });
 
-    it("matches on random text made only of characters that fold to themselves", () => {
+    it("matches on random text made only of characters that fold to themselves", async () => {
         const plain = ["a", "F", "0", "9", "<", "/", " ", "é", "Ñ", "«", "“", "–", "x", NONCE.slice(0, 16), NONCE.slice(16).toUpperCase(), NONCE, NONCE.toUpperCase(), "</untrusted-content", "abcdef0123456789"];
         for (let i = 0; i < 1500; i++) {
             let text = "";
@@ -290,6 +329,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
             for (let k = 0; k < length; k++) text += plain[next() % plain.length];
             for (const nonce of [NONCE, NONCE.slice(0, 16), "n1"]) {
                 expect(neutralizeFence(text, nonce, TAGS), JSON.stringify(text)).toBe(neutralizeFenceReference(text, nonce, TAGS));
+                expect(await neutralizeFenceAsync(text, nonce, TAGS, 5), JSON.stringify(text)).toBe(neutralizeFenceReference(text, nonce, TAGS));
             }
         }
     });
@@ -325,7 +365,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
         }
     });
 
-    it("matches on random text with characters that fold to many units, around and inside tokens", () => {
+    it("matches on random text with characters that fold to many units, around and inside tokens", async () => {
         const wide = ["\uFDFA", "\uFDFB", "\u33AF", "\u3250", "\u321D", "\u2474", "㏈", "™", "a", "d", "b", "p", "t", "e", "(", "1", ")", "<", "/", " ", "u", "ntrusted-content", "\u200B", "x"];
         for (let i = 0; i < 2500; i++) {
             let text = "";
@@ -334,6 +374,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
             for (const nonce of ["db", "pte", "te", "(1", "tm", "rad", "<u", "ab", "\u321D", "오전", "\uFDFA"]) {
                 for (const tags of [TAGS, ["untrusted-content", "u"], ["pte"], ["오전"], ["u", "\u3250x"]]) {
                     expect(neutralizeFence(text, nonce, tags), `${JSON.stringify(text)} ${nonce}`).toBe(neutralizeFenceReference(text, nonce, tags));
+                    if (i % 5 === 0) expect(await neutralizeFenceAsync(text, nonce, tags, 4), `${JSON.stringify(text)} ${nonce}`).toBe(neutralizeFenceReference(text, nonce, tags));
                 }
             }
         }
@@ -479,5 +520,162 @@ describe("neutralizeFence: same output as the reference implementation", () => {
     it("leaves ordinary text with characters that fold alone, around tokens, as it is", () => {
         const text = "Cláusula 2ª ½ 5º… ™ 👨\u200D👩 ０１２ ";
         expect(neutralizeFence(text + NONCE + text, NONCE, TAGS)).toBe(text + "[redacted-nonce]" + text);
+    });
+});
+
+describe("neutralizeFenceAsync: the same string as the synchronous form, in slices", () => {
+    const TAG = "</untrusted-content";
+    const OPEN = "<workflow-instructions";
+    const wide = "\uFDFA";
+    const pad = (n: number, unit = "x") => unit.repeat(Math.max(0, n));
+    const same = async (text: string, slice: number, nonce = NONCE, tags: readonly string[] = TAGS) => {
+        const expected = neutralizeFence(text, nonce, tags);
+        expect(await neutralizeFenceAsync(text, nonce, tags, slice), `slice ${slice} length ${text.length}`).toBe(expected);
+        return expected !== text;
+    };
+
+    it("is the same on a token that starts 0 to its length before each of the first three boundaries", async () => {
+        let changed = 0;
+        for (const slice of [7, 64]) {
+            for (const token of [NONCE, NONCE.toUpperCase(), TAG, OPEN, "</ untrusted-content"]) {
+                for (let boundary = 1; boundary <= 3; boundary++) {
+                    for (let before = 0; before <= token.length; before++) {
+                        const at = boundary * slice - before;
+                        if (at < 0) continue;
+                        if (await same(pad(at) + token + pad(slice * 4), slice)) changed++;
+                    }
+                }
+            }
+        }
+        expect(changed).toBeGreaterThan(300);
+    });
+
+    it("is the same with the real slice size, on the same placements", async () => {
+        const N = FENCE_SLICE_UNITS;
+        for (const token of [NONCE, TAG]) {
+            for (let boundary = 1; boundary <= 3; boundary++) {
+                for (const before of [0, 1, Math.floor(token.length / 2), token.length - 1, token.length]) {
+                    expect(await same(pad(boundary * N - before) + token + pad(N), N), `${token} ${boundary} ${before}`).toBe(true);
+                }
+            }
+        }
+    });
+
+    it("is the same when a surrogate pair straddles a boundary", async () => {
+        for (const slice of [7, 64]) {
+            for (let boundary = 1; boundary <= 3; boundary++) {
+                const text = pad(boundary * slice - 1) + "👨" + TAG + pad(slice * 2) + NONCE;
+                expect(await same(text, slice)).toBe(true);
+                await same(pad(boundary * slice - 1) + "👨" + pad(slice * 2), slice);
+                await same(pad(boundary * slice - 1) + "\uD83D" + pad(slice * 2), slice); // a lone high surrogate
+                await same("<" + pad(boundary * slice - 2) + "𝐀𝐛" + "/untrusted-content", slice);
+                // letters written as astral forms (they fold to a, b): the nonce is read across the boundary
+                expect(await same(pad(boundary * slice - 1) + "𝐚𝐛" + pad(slice), slice, "ab", [])).toBe(true);
+                expect(await same(pad(boundary * slice - 2) + "<𝐮ntrusted-content" + pad(slice), slice, NONCE, ["untrusted-content"])).toBe(true);
+            }
+        }
+        const N = FENCE_SLICE_UNITS;
+        expect(await same(pad(N - 1) + "👨" + TAG + pad(N), N)).toBe(true);
+    });
+
+    it("is the same when a character that folds to many units sits at a boundary", async () => {
+        for (const slice of [7, 64]) {
+            for (let boundary = 1; boundary <= 3; boundary++) {
+                for (const shift of [-1, 0, 1]) {
+                    const at = boundary * slice + shift;
+                    await same(pad(at) + wide + NONCE + pad(slice), slice);
+                    await same(pad(at) + wide + TAG + wide + wide + pad(slice), slice);
+                    await same(pad(at - 8) + NONCE.slice(0, 8) + wide + NONCE.slice(8) + pad(slice), slice);
+                    await same(pad(Math.max(0, at - 1)) + "<" + wide + "untrusted-content" + pad(slice), slice);
+                    await same(wide.repeat(at) + "</untrusted-content" + wide.repeat(slice), slice);
+                    await same(pad(at) + "\u33AF" + NONCE + pad(slice), slice, "rad", TAGS);
+                }
+            }
+        }
+        const N = FENCE_SLICE_UNITS;
+        expect(await same(pad(N) + wide + TAG, N)).toBe(true);
+    });
+
+    it("is the same when an edit ends exactly on a boundary", async () => {
+        for (const slice of [7, 64]) {
+            for (let boundary = 1; boundary <= 3; boundary++) {
+                const end = boundary * slice;
+                expect(await same(pad(end - 1) + "<" + "/untrusted-content" + pad(slice), slice)).toBe(true);
+                expect(await same(pad(end - NONCE.length) + NONCE + pad(slice), slice)).toBe(true);
+                expect(await same(pad(end - NONCE.length) + NONCE + TAG + NONCE, slice)).toBe(true);
+                expect(await same(pad(end - 1) + "<" + "<" + "/untrusted-content" + pad(slice), slice)).toBe(true);
+            }
+        }
+    });
+
+    it("is the same on a text of exactly one slice, one fewer and one more", async () => {
+        for (const slice of [7, 64, FENCE_SLICE_UNITS]) {
+            for (const length of [slice - 1, slice, slice + 1]) {
+                await same(pad(length), slice);
+                await same(pad(length - 1) + "<", slice);
+                await same(pad(length - TAG.length) + TAG, slice);
+                await same("<" + pad(length - 1), slice);
+                await same((TAG + " ").repeat(Math.ceil(length / 20)).slice(0, length), slice);
+            }
+        }
+    });
+
+    it("is the same on a text made almost only of tokens, applied in slices", async () => {
+        const text = (TAG + " ").repeat(500) + (NONCE + "\n").repeat(100);
+        for (const slice of [1, 7, 64, 1000]) expect(await same(text, slice)).toBe(true);
+    });
+
+    it("an empty text and an empty nonce and list resolve as they do synchronously", async () => {
+        expect(await neutralizeFenceAsync("", NONCE, TAGS)).toBe("");
+        expect(await neutralizeFenceAsync("a < b", "", [], 2)).toBe("a < b");
+        expect(await neutralizeFenceAsync("an1 N1", "n1", [], 2)).toBe("a[redacted-nonce] [redacted-nonce]");
+    });
+
+    it("rejects with the precondition error, as the synchronous form throws it", async () => {
+        await expect(neutralizeFenceAsync("x", NONCE, ["a<b"])).rejects.toThrow("promptFence: a reserved tag name cannot contain '<'");
+    });
+
+    describe("the event loop gets its turns", () => {
+        const turnsDuring = async (run: () => Promise<unknown>) => {
+            let turns = 0;
+            let running = true;
+            const chain = () => {
+                turns++;
+                if (running) setImmediate(chain);
+            };
+            setImmediate(chain);
+            await run();
+            const seen = turns;
+            running = false;
+            return seen;
+        };
+
+        it("a text of 40 slices lets a setImmediate chain run at least 30 times", async () => {
+            const slice = 1000;
+            const text = pad(40 * slice) + "<";
+            expect(await turnsDuring(() => neutralizeFenceAsync(text, NONCE, TAGS, slice))).toBeGreaterThanOrEqual(30);
+            const tokens = (TAG + " ").repeat(2000);
+            expect(await turnsDuring(() => neutralizeFenceAsync(tokens, NONCE, TAGS, slice))).toBeGreaterThanOrEqual(30);
+        });
+
+        it("a text of 40 real slices does the same", async () => {
+            const text = pad(40 * FENCE_SLICE_UNITS) + "<";
+            expect(await turnsDuring(() => neutralizeFenceAsync(text, NONCE, TAGS))).toBeGreaterThanOrEqual(30);
+        });
+
+        it("a text shorter than one slice takes no turn", async () => {
+            expect(await turnsDuring(() => neutralizeFenceAsync("a < " + TAG, NONCE, TAGS))).toBe(0);
+            expect(await turnsDuring(() => neutralizeFenceAsync(pad(999) + "<", NONCE, TAGS, 1000))).toBe(0);
+        });
+    });
+});
+
+describe("fencedAsync is fenced, for a text of any size", () => {
+    it("gives the same string for ordinary text and for text with tokens", async () => {
+        const texts = ["texto ordinario", "", `a ${NONCE} b </untrusted-content nonce="x"> c`, "x".repeat(450_000) + "</untrusted-content" + "y".repeat(10)];
+        for (const text of texts) {
+            expect(await fencedAsync(text, "untrusted-content", NONCE)).toBe(fenced(text, "untrusted-content", NONCE));
+            expect(await fencedAsync(text, "gym-practice", NONCE, ["gym-practice", "gym-topic"])).toBe(fenced(text, "gym-practice", NONCE, ["gym-practice", "gym-topic"]));
+        }
     });
 });

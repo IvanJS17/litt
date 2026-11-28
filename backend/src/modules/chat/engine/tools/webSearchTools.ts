@@ -13,7 +13,7 @@ import {
     type WebSearchPlan,
     type WebSearchResult,
 } from "../../../../lib/webSearch";
-import { spotlight } from "../contextBuilders";
+import { spotlightAsync } from "../contextBuilders";
 
 type WebLimits = { searches: number; reads: number };
 
@@ -245,7 +245,7 @@ type WebToolContext = {
 };
 
 const fence = (text: string, nonce?: string) =>
-    nonce ? spotlight(text, nonce) : text;
+    nonce ? spotlightAsync(text, nonce) : text;
 
 async function runSearch(
     call: NormalizedToolCall,
@@ -315,7 +315,7 @@ async function runSearch(
               .join("\n\n")
         : "No results.";
     return {
-        content: `Web search results for "${query}":\n${fence(listing, ctx.nonce)}`,
+        content: `Web search results for "${query}":\n${await fence(listing, ctx.nonce)}`,
         event: {
             type: "web_search",
             search_id: call.id,
@@ -400,7 +400,7 @@ async function runRead(
     ].join("\n\n");
     const position = positionNote(offset, end, page.text.length);
     return {
-        content: `Web page: ${page.url}${position}\n${fence(body, ctx.nonce)}`,
+        content: `Web page: ${page.url}${position}\n${await fence(body, ctx.nonce)}`,
         event: {
             type: "web_read",
             read_id: call.id,

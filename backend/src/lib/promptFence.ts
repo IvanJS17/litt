@@ -131,63 +131,64 @@ function folded(small: string): string {
 
 const NOT_ASCII = /[^\x00-\x7f]/;
 
-/** Whether the fold of a reserved name contains `<`; an ASCII-only name does exactly when its raw text does. */
-function hasOpeningAngle(name: string): boolean {
-    return name.includes("<") || (NOT_ASCII.test(name) && folded(name).includes("<"));
+const NAME_MESSAGE = "promptFence: a reserved tag name cannot contain '<' or start with '/' or a blank";
+
+/**
+ * Whether a reserved name can never be recognized: its fold contains `<` (a `<` in the text always starts a new
+ * candidate), or starts with `/` or a blank (the matcher consumes the `/` and skips blanks before the name). An
+ * ASCII-only name folds to its own lower case.
+ */
+function isUnusableName(name: string): boolean {
+    if (!NOT_ASCII.test(name)) return name.includes("<") || name.startsWith("/") || (name !== "" && isBlank(name.charCodeAt(0)));
+    const fold = folded(name);
+    return fold.includes("<") || fold.startsWith("/") || (fold !== "" && isBlank(fold.charCodeAt(0)));
 }
 
 /**
- * True only when the text cannot contain the nonce or a reserved tag in any
- * written form, decided without folding it. Every unit is plain, so a token
- * can only be written in ASCII (a plain unit folds to its own lower case, and
- * no plain non-ASCII unit lower-cases to an ASCII letter): a tag needs an ASCII
- * `<`, and a nonce that is `key.length >= 16` hex characters needs that many
- * hex characters in a row. Any other nonce (a short one, one that is not hex)
- * is never rejected here: such text takes the folding path.
+ * How the fast reject goes for this nonce key: `true` (nothing to look for: clean), `false` (never rejected here:
+ * the text takes the folding path), or the number of hex characters in a row that a text needs to hold the nonce.
+ * Every unit of a clean text is plain, so a token can only be written in ASCII (a plain unit folds to its own
+ * lower case, and no plain non-ASCII unit lower-cases to an ASCII letter): a tag needs an ASCII `<`, and a nonce
+ * that is `key.length >= 16` hex characters needs that many hex characters in a row. Any other nonce (a short
+ * one, one that is not hex) is never rejected here.
  */
-function provablyClean(text: string, key: string, wantsTags: boolean): boolean {
+function cleanPlan(key: string, wantsTags: boolean): boolean | number {
     if (!key && !wantsTags) return true;
     const hexKey = /^[0-9a-f]{16,}$/.test(key);
     if (key && !hexKey) return false;
-    const need = hexKey ? key.length : Infinity;
-    let run = 0;
-    for (let at = 0; at < text.length; at++) {
-        const code = text.charCodeAt(at);
-        if (code < 0x80) {
-            if (code === 60 && wantsTags) return false; // <
-            if ((code >= 48 && code <= 57) || (code >= 97 && code <= 102) || (code >= 65 && code <= 70)) {
-                if (++run >= need) return false;
-            } else run = 0;
-        } else {
-            run = 0;
-            if (kindOf(code) !== 0) return false;
-        }
-    }
-    return true;
+    return hexKey ? key.length : Infinity;
 }
 
 /**
- * `text` made safe to sit inside a fence: the nonce is replaced by
- * `[redacted-nonce]` and the `<` of every reserved tag (`<name`, `</name`) is
- * written `&lt;`, however the token is written (letter case, invisible
- * characters inside it, Unicode compatibility forms, whitespace after `<` or
- * `</`). Only the matched token changes; all other text is returned as it is.
- *
- * One pass over the original text, nothing proportional to it is kept: each
- * folded unit feeds a nonce matcher (Knuth-Morris-Pratt, one state) and a tag
- * matcher (one candidate), and a match records an edit on the original
- * offsets. Edits are applied to the original text together, so nothing the
- * pass writes can complete another token.
- *
- * A reserved name cannot contain `<` (it throws), because a `<` in the text
- * always starts a new candidate tag.
+ * One range of the fast reject, a conjunction over the text: the units `from` to `to` hold no `<` (when tags are
+ * wanted), no hex run of `need` units (`run` is the run that reaches `from`) and nothing that is not plain. Returns
+ * the run at `to`, or -1 when the range is not clean.
  */
-export function neutralizeFence(text: string, nonce: string, reservedTags: readonly string[]): string {
-    const source = String(text);
-    const key = folded(nonce);
-    const names = reservedTags.map(folded).filter(Boolean);
-    for (const reserved of reservedTags) if (hasOpeningAngle(reserved)) throw new Error("promptFence: a reserved tag name cannot contain '<'");
-    if (provablyClean(source, key, names.length > 0)) return source;
+function cleanRange(text: string, from: number, to: number, need: number, wantsTags: boolean, run: number): number {
+    for (let at = from; at < to; at++) {
+        const code = text.charCodeAt(at);
+        if (code < 0x80) {
+            if (code === 60 && wantsTags) return -1; // <
+            if ((code >= 48 && code <= 57) || (code >= 97 && code <= 102) || (code >= 65 && code <= 70)) {
+                if (++run >= need) return -1;
+            } else run = 0;
+        } else {
+            run = 0;
+            if (kindOf(code) !== 0) return -1;
+        }
+    }
+    return run;
+}
+
+/** Units of text one slice of the asynchronous form works on before the event loop gets a turn (about 20 to 30 ms). */
+export const FENCE_SLICE_UNITS = 200_000;
+
+/**
+ * The matchers and the edits of `neutralizeFence`, in resumable steps: `scan` (the matchers over the text) and
+ * `apply` (the edits). The state of the matchers lives here and survives from one step to the next. It is built only
+ * for a text the fast reject could not clear.
+ */
+function startMatching(source: string, key: string, names: string[]) {
     // When the nonce and every name are printable ASCII (no blank, no control character), an inert code point (see isInert) has the
     // same effect whatever the matchers hold: no unit of its fold is in the key (non-ASCII, or a blank
     // the key lacks), so the nonce matcher falls back to 0 and stays there; its first unit that is not
@@ -250,55 +251,156 @@ export function neutralizeFence(text: string, nonce: string, reservedTags: reado
         } else if (!names.some((reserved) => reserved.startsWith(name))) state = 0;
     };
 
-    for (let at = 0; at < source.length; ) {
-        const code = source.charCodeAt(at);
-        if (code < 0x80) {
-            feed(code >= 65 && code <= 90 ? code + 32 : code, at, at + 1);
-            at++;
-            continue;
-        }
-        const cp = source.codePointAt(at)!;
-        if (cp < 0x10000) {
-            if (kindOf(cp) === 0) {
-                feed(LOWER[cp], at, at + 1);
-                at++;
-                continue;
-            }
-        } else if (foldsToItself(cp)) {
-            feed(code, at, at + 2);
-            feed(source.charCodeAt(at + 1), at, at + 2);
-            at += 2;
-            continue;
-        }
-        const end = at + (cp > 0xffff ? 2 : 1);
-        const out = foldOf(cp);
-        if (asciiTokens && out.length > 1 && isInert(cp, out)) {
-            matched = 0;
-            state = 0;
-            at = end;
-            continue;
-        }
-        for (let k = 0; k < out.length; k++) feed(out.charCodeAt(k), at, end);
-        at = end;
-    }
-    if (!nonceEdits.length && !tagEdits.length) return source;
-
-    // Apply in order of start (a nonce edit first on a tie); an edit that starts inside an earlier one is skipped.
-    let out = "";
-    let done = 0;
+    let scanAt = 0;
     let n = 0;
     let t = 0;
-    while (n < nonceEdits.length || t < tagEdits.length) {
-        const nonceNext = n < nonceEdits.length && (t >= tagEdits.length || nonceEdits[n] <= tagEdits[t]);
-        const start = nonceNext ? nonceEdits[n] : tagEdits[t];
-        const end = nonceNext ? nonceEdits[n + 1] : tagEdits[t + 1];
-        if (nonceNext) n += 2;
-        else t += 2;
-        if (start < done) continue;
-        out += source.slice(done, start) + (nonceNext ? "[redacted-nonce]" : "&lt;");
-        done = end;
+    let done = 0;
+    let out = "";
+    return {
+        /** The matchers over the code points that start before `to` (the last one is finished); returns where they stopped. */
+        scan(to: number): number {
+            let at = scanAt;
+            while (at < to) {
+                const code = source.charCodeAt(at);
+                if (code < 0x80) {
+                    feed(code >= 65 && code <= 90 ? code + 32 : code, at, at + 1);
+                    at++;
+                    continue;
+                }
+                const cp = source.codePointAt(at)!;
+                if (cp < 0x10000) {
+                    if (kindOf(cp) === 0) {
+                        feed(LOWER[cp], at, at + 1);
+                        at++;
+                        continue;
+                    }
+                } else if (foldsToItself(cp)) {
+                    feed(code, at, at + 2);
+                    feed(source.charCodeAt(at + 1), at, at + 2);
+                    at += 2;
+                    continue;
+                }
+                const end = at + (cp > 0xffff ? 2 : 1);
+                const fold = foldOf(cp);
+                if (asciiTokens && fold.length > 1 && isInert(cp, fold)) {
+                    matched = 0;
+                    state = 0;
+                    at = end;
+                    continue;
+                }
+                for (let k = 0; k < fold.length; k++) feed(fold.charCodeAt(k), at, end);
+                at = end;
+            }
+            scanAt = at;
+            return at;
+        },
+        /** Whether the scan found something to replace. */
+        get edited(): boolean {
+            return nonceEdits.length > 0 || tagEdits.length > 0;
+        },
+        /**
+         * Applies up to `budget` edits to the original text, in order of start (a nonce edit first on a tie); an edit
+         * that starts inside an earlier one is skipped. Returns the text once the last edit is applied, else undefined.
+         */
+        apply(budget: number): string | undefined {
+            for (let spent = 0; spent < budget && (n < nonceEdits.length || t < tagEdits.length); spent++) {
+                const nonceNext = n < nonceEdits.length && (t >= tagEdits.length || nonceEdits[n] <= tagEdits[t]);
+                const start = nonceNext ? nonceEdits[n] : tagEdits[t];
+                const end = nonceNext ? nonceEdits[n + 1] : tagEdits[t + 1];
+                if (nonceNext) n += 2;
+                else t += 2;
+                if (start < done) continue;
+                out += source.slice(done, start) + (nonceNext ? "[redacted-nonce]" : "&lt;");
+                done = end;
+            }
+            return n < nonceEdits.length || t < tagEdits.length ? undefined : out + source.slice(done);
+        },
+    };
+}
+
+/** What both forms need before any work on the text: the folded nonce and names (after the checks on them) and the plan of the fast reject. */
+function prepareFence(text: string, nonce: string, reservedTags: readonly string[]) {
+    const source = String(text);
+    const key = folded(nonce);
+    const names = reservedTags.map(folded).filter(Boolean);
+    for (const reserved of reservedTags) if (isUnusableName(reserved)) throw new Error(NAME_MESSAGE);
+    return { source, key, names, plan: cleanPlan(key, names.length > 0) };
+}
+
+/**
+ * `text` made safe to sit inside a fence: the nonce is replaced by
+ * `[redacted-nonce]` and the `<` of every reserved tag (`<name`, `</name`) is
+ * written `&lt;`, however the token is written (letter case, invisible
+ * characters inside it, Unicode compatibility forms, whitespace after `<` or
+ * `</`). Only the matched token changes; all other text is returned as it is.
+ *
+ * One pass over the original text, nothing proportional to it is kept: each
+ * folded unit feeds a nonce matcher (Knuth-Morris-Pratt, one state) and a tag
+ * matcher (one candidate), and a match records an edit on the original
+ * offsets. Edits are applied to the original text together, so nothing the
+ * pass writes can complete another token.
+ *
+ * A reserved name cannot contain `<` (it throws), because a `<` in the text
+ * always starts a new candidate tag; nor can it start with `/` or a blank,
+ * which the matcher reads before the name.
+ */
+export function neutralizeFence(text: string, nonce: string, reservedTags: readonly string[]): string {
+    const { source, key, names, plan } = prepareFence(text, nonce, reservedTags);
+    if (typeof plan === "boolean" ? plan : cleanRange(source, 0, source.length, plan, names.length > 0, 0) >= 0) return source;
+    const matching = startMatching(source, key, names);
+    matching.scan(source.length);
+    return matching.edited ? matching.apply(Infinity)! : source;
+}
+
+/**
+ * `neutralizeFence` that never holds the process for more than a slice: the same work in steps of at most `slice`
+ * units (a code point that starts in a step is finished in it), and the event loop gets a turn between steps. The
+ * result is the same string for every input; a text of at most one slice takes no turn at all.
+ */
+export async function neutralizeFenceAsync(
+    text: string,
+    nonce: string,
+    reservedTags: readonly string[],
+    slice: number = FENCE_SLICE_UNITS,
+): Promise<string> {
+    const { source, key, names, plan } = prepareFence(text, nonce, reservedTags);
+    const length = source.length;
+    const long = length > slice;
+    let first = true;
+    const turn = async () => {
+        if (long && !first) await new Promise<void>((resolve) => setImmediate(resolve));
+        first = false;
+    };
+    let clean = true;
+    if (typeof plan === "boolean") clean = plan;
+    else {
+        let run = 0;
+        for (let to = 0; run >= 0 && to < length; ) {
+            await turn();
+            const next = Math.min(length, to + slice);
+            run = cleanRange(source, to, next, plan, names.length > 0, run);
+            to = next;
+        }
+        clean = run >= 0;
     }
-    return out + source.slice(done);
+    if (clean) return source;
+    const matching = startMatching(source, key, names);
+    for (let at = 0; at < length; ) {
+        await turn();
+        at = matching.scan(Math.min(length, at + slice));
+    }
+    if (!matching.edited) return source;
+    for (;;) {
+        await turn();
+        const result = matching.apply(Math.max(1, slice >> 3)); // an edit costs several times a unit of scanning
+        if (result !== undefined) return result;
+    }
+}
+
+function fenceNames(tag: string, reservedTags: readonly string[]): string[] {
+    return [...new Set([tag, ...reservedTags])]
+        .map((name) => name.replace(/[^a-z0-9-]/gi, ""))
+        .filter(Boolean);
 }
 
 /**
@@ -312,9 +414,17 @@ export function fenced(
     nonce: string,
     reservedTags: readonly string[] = [tag],
 ): string {
-    const names = [...new Set([tag, ...reservedTags])]
-        .map((name) => name.replace(/[^a-z0-9-]/gi, ""))
-        .filter(Boolean);
-    const safe = neutralizeFence(text, nonce, names);
+    const safe = neutralizeFence(text, nonce, fenceNames(tag, reservedTags));
+    return `<${tag} nonce="${nonce}">\n${safe}\n</${tag} nonce="${nonce}">`;
+}
+
+/** `fenced` for a text of any size: the same string, without holding the process (see `neutralizeFenceAsync`). */
+export async function fencedAsync(
+    text: string,
+    tag: string,
+    nonce: string,
+    reservedTags: readonly string[] = [tag],
+): Promise<string> {
+    const safe = await neutralizeFenceAsync(text, nonce, fenceNames(tag, reservedTags));
     return `<${tag} nonce="${nonce}">\n${safe}\n</${tag} nonce="${nonce}">`;
 }

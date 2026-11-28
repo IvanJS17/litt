@@ -171,6 +171,25 @@ function namesOfConstantsHoldingWordChatTable(texts: readonly string[]): string[
 }
 const code = (file: string) => stripComments(read(file));
 
+/** The synchronous fence builders, whose work is proportional to the whole text (the `...Async` forms are not matched). */
+const SYNC_FENCE_CALL = /(?<![\w$])(spotlight|spotlightWorkflow|spotlightAppMessage)\s*\(/;
+
+/**
+ * Where a tool handler may fence text with a synchronous builder: only a text that is bounded well below one slice
+ * of the asynchronous form (`FENCE_SLICE_UNITS`, 200,000 units), with the bound that says so.
+ */
+const SYNC_FENCE_IN_TOOLS: Record<string, string> = {
+  // The position of a firm criterion: at most FIRM_CRITERION_POSITION_MAX_CHARS (2,000) characters, enforced where it is saved.
+  "modules/chat/engine/tools/firmCriteriaTool.ts": "lib/firmCriteria.ts: FIRM_CRITERION_POSITION_MAX_CHARS",
+};
+
+/** The files under the tool handlers that fence text with a synchronous builder and are not on the list above. */
+function toolsFencingSynchronously(files: Array<[string, string]>): string[] {
+  return files
+    .filter(([file, text]) => file.startsWith("modules/chat/engine/tools/") && !(file in SYNC_FENCE_IN_TOOLS) && SYNC_FENCE_CALL.test(stripComments(text)))
+    .map(([file]) => file);
+}
+
 /**
  * True when a production file reads or names the stored text where it must not: the table, the column or the
  * two slice functions appear only in the files that own them (documents.indexing.ts writes the table;
@@ -590,5 +609,34 @@ describe("backend architecture", () => {
     expect(readsScanTextOutsideTheAssembler("modules/documents/documents.ocr.state.ts", 'db.rpc("document_ocr_pages", {})')).toBe(false);
     expect(readsScanTextOutsideTheAssembler("modules/platform/platform.stats.ts", '"document_version_ocr", "version_id,requested_by,created_at"')).toBe(false);
     expect(readsScanTextOutsideTheAssembler("modules/documents/documents.ocr.ts", 'db.from("document_version_ocr").update({}).select("version_id")')).toBe(false);
+  });
+
+  it("fencing in the tool handlers: a text that can be long goes through the asynchronous builders", () => {
+    expect(toolsFencingSynchronously(PRODUCTION_FILES.map((file) => [file, read(file)]))).toEqual([]);
+    // every allowed file exists and still needs the allowance
+    for (const file of Object.keys(SYNC_FENCE_IN_TOOLS)) {
+      expect(PRODUCTION_FILES, file).toContain(file);
+      expect(SYNC_FENCE_CALL.test(code(file)), file).toBe(true);
+    }
+  });
+
+  it("fencing in the tool handlers: the check refuses a synchronous call and accepts the asynchronous ones", () => {
+    const tool = "modules/chat/engine/tools/anyTool.ts";
+    const refused = [
+      "const body = spotlight(text, nonce);",
+      "return { content: nonce ? spotlight(content, nonce) : content };",
+      "const wf = spotlightWorkflow (text, nonce);",
+      "const m = builders.spotlightAppMessage(text, nonce);",
+    ];
+    const accepted = [
+      "const body = await spotlightAsync(text, nonce);",
+      "const wf = await spotlightWorkflowAsync(text, nonce);",
+      "const name = spotlightFilename(filename, nonce);",
+      "// spotlight(text, nonce) in a comment",
+      'import { spotlight } from "../contextBuilders";',
+    ];
+    for (const sample of refused) expect(toolsFencingSynchronously([[tool, sample]]), sample).toEqual([tool]);
+    for (const sample of accepted) expect(toolsFencingSynchronously([[tool, sample]]), sample).toEqual([]);
+    expect(toolsFencingSynchronously([["modules/chat/engine/other.ts", "spotlight(text, nonce)"]])).toEqual([]);
   });
 });

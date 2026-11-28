@@ -1,5 +1,5 @@
 import { AppError } from "../../../lib/appError";
-import { neutralizeFence } from "../../../lib/promptFence";
+import { neutralizeFence, neutralizeFenceAsync } from "../../../lib/promptFence";
 import { reportError } from "../../../lib/observability/report";
 import { responseLanguageName } from "../../../lib/responseLanguages";
 import { folderPathResolver } from "../../../lib/folderTree";
@@ -79,13 +79,15 @@ export function generateSpotlightNonce(conversationId?: string | null): string {
  * `<app-message>` families), so even a sloppy model never sees a clean boundary token inside
  * the data.
  */
+const FENCE_TAGS = [
+  "untrusted-content",
+  "workflow-instructions",
+  "user-instructions",
+  "app-message",
+];
+
 function neutralizeFenceTokens(text: string, nonce: string): string {
-  return neutralizeFence(text, nonce, [
-    "untrusted-content",
-    "workflow-instructions",
-    "user-instructions",
-    "app-message",
-  ]);
+  return neutralizeFence(text, nonce, FENCE_TAGS);
 }
 
 /**
@@ -100,6 +102,15 @@ function neutralizeFenceTokens(text: string, nonce: string): string {
  */
 export function spotlight(text: string, nonce: string): string {
   const neutralized = neutralizeFenceTokens(text, nonce);
+  return `<untrusted-content nonce="${nonce}">\n${neutralized}\n</untrusted-content nonce="${nonce}">`;
+}
+
+/**
+ * `spotlight` for a text of any size (a document body, a page, a tool result): the same string, and the process is
+ * never held for more than a slice of the text (see `neutralizeFenceAsync`).
+ */
+export async function spotlightAsync(text: string, nonce: string): Promise<string> {
+  const neutralized = await neutralizeFenceAsync(text, nonce, FENCE_TAGS);
   return `<untrusted-content nonce="${nonce}">\n${neutralized}\n</untrusted-content nonce="${nonce}">`;
 }
 
@@ -288,6 +299,12 @@ export function spotlightFilename(filename: string, nonce?: string): string {
  */
 export function spotlightWorkflow(text: string, nonce: string): string {
   const neutralized = neutralizeFenceTokens(text, nonce);
+  return `<workflow-instructions nonce="${nonce}">\n${neutralized}\n</workflow-instructions nonce="${nonce}">`;
+}
+
+/** `spotlightWorkflow` for a text of any size (see `spotlightAsync`). */
+export async function spotlightWorkflowAsync(text: string, nonce: string): Promise<string> {
+  const neutralized = await neutralizeFenceAsync(text, nonce, FENCE_TAGS);
   return `<workflow-instructions nonce="${nonce}">\n${neutralized}\n</workflow-instructions nonce="${nonce}">`;
 }
 
