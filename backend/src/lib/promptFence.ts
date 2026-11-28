@@ -180,8 +180,13 @@ function cleanRange(text: string, from: number, to: number, need: number, wantsT
     return run;
 }
 
-/** Units of text one slice of the asynchronous form works on before the event loop gets a turn (about 20 to 30 ms). */
-export const FENCE_SLICE_UNITS = 200_000;
+/**
+ * Units of text one slice of the asynchronous form works on before the event loop gets a turn. On the reference
+ * host a slice of ordinary text takes a few milliseconds; for the slowest texts measured (a tag name repeated
+ * with `<` or `</` in front, or its first letters in fullwidth form) a typical slice takes 10 to 20 ms and the
+ * longest seen was about 100 ms, on a machine under a load of 8 to 10. A measurement, not a promise.
+ */
+export const FENCE_SLICE_UNITS = 100_000;
 
 /**
  * The matchers and the edits of `neutralizeFence`, in resumable steps: `scan` (the matchers over the text) and

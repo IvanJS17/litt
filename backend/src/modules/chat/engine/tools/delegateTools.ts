@@ -323,7 +323,7 @@ const frame = (payload: Record<string, unknown>) =>
 const textInput = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
 const untrusted = async (text: string, nonce: string | undefined) =>
-    nonce ? spotlightAsync(text, nonce) : text;
+    nonce ? await spotlightAsync(text, nonce) : text;
 
 const refusal = (error: string): DelegateResult => ({ content: JSON.stringify({ error }) });
 

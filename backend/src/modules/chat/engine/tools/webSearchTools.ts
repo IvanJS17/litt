@@ -244,8 +244,8 @@ type WebToolContext = {
     write: (chunk: string) => void;
 };
 
-const fence = (text: string, nonce?: string) =>
-    nonce ? spotlightAsync(text, nonce) : text;
+const fence = async (text: string, nonce?: string) =>
+    nonce ? await spotlightAsync(text, nonce) : text;
 
 async function runSearch(
     call: NormalizedToolCall,

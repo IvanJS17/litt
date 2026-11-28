@@ -663,6 +663,20 @@ describe("neutralizeFenceAsync: the same string as the synchronous form, in slic
             expect(await turnsDuring(() => neutralizeFenceAsync(text, NONCE, TAGS))).toBeGreaterThanOrEqual(30);
         });
 
+        it("applying many edits takes its own turns, a bounded number of edits at a time", async () => {
+            const slice = 800;
+            const text = "n1".repeat(1000); // two slices and a half to scan, a thousand edits to apply
+            const expected = neutralizeFence(text, "n1", []);
+            expect(expected).toBe("[redacted-nonce]".repeat(1000));
+            let result = "";
+            const turns = await turnsDuring(async () => {
+                result = await neutralizeFenceAsync(text, "n1", [], slice);
+            });
+            expect(result).toBe(expected);
+            // 1000 edits at slice >> 3 = 100 a step: ten steps, on top of the turns of the scan
+            expect(turns).toBeGreaterThanOrEqual(10);
+        });
+
         it("a text shorter than one slice takes no turn", async () => {
             expect(await turnsDuring(() => neutralizeFenceAsync("a < " + TAG, NONCE, TAGS))).toBe(0);
             expect(await turnsDuring(() => neutralizeFenceAsync(pad(999) + "<", NONCE, TAGS, 1000))).toBe(0);
