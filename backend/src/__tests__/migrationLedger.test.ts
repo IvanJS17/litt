@@ -248,3 +248,60 @@ describe("migration filenames quoted outside backend/migrations", () => {
         ).toEqual([]);
     });
 });
+
+// The filename given to `baseline` and `mark` is checked against the listing
+// of the migrations directory. The listing is larger than a pipe buffer here,
+// so a check that stops reading at the first match must still answer the
+// same way every time. The check runs before any database connection.
+describe("migrate.sh filename check", () => {
+    const script = path.join(repoRoot, "backend/scripts/migrate.sh");
+    const first = "00000000_00_first.sql";
+    const check = (dir: string, name: string) => {
+        try {
+            execFileSync(
+                "bash",
+                [
+                    "-c",
+                    'source "$1" || exit 99; check_file_arg "$2"',
+                    "test",
+                    script,
+                    name,
+                ],
+                {
+                    env: { ...process.env, MIGRATIONS_DIR: dir },
+                    stdio: "pipe",
+                },
+            );
+            return { status: 0, stderr: "" };
+        } catch (error) {
+            const failure = error as { status?: number; stderr?: Buffer };
+            return {
+                status: failure.status ?? -1,
+                stderr: String(failure.stderr ?? ""),
+            };
+        }
+    };
+
+    it("finds a listed file every time, however large the listing is", () => {
+        const dir = mkdtempSync(path.join(os.tmpdir(), "migrate-names-"));
+        try {
+            writeFileSync(path.join(dir, first), "");
+            for (let i = 0; i < 4000; i++) {
+                writeFileSync(
+                    path.join(dir, `20260101_${String(i).padStart(4, "0")}_${"x".repeat(21)}.sql`),
+                    "",
+                );
+            }
+            for (let run = 0; run < 5; run++) {
+                expect(check(dir, first)).toEqual({ status: 0, stderr: "" });
+            }
+            const missing = check(dir, "00000000_01_missing.sql");
+            expect(missing.status).toBe(1);
+            expect(missing.stderr).toContain(
+                "no migration named 00000000_01_missing.sql",
+            );
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
