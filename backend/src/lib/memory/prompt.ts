@@ -3,6 +3,7 @@ import { AppError } from "../appError";
 import type { Db } from "../dbq/types";
 import { reportError } from "../observability/report";
 import { teamOrgIdOf } from "../personalOrgs";
+import { neutralizeFence } from "../promptFence";
 import { getMemoryCurrent } from "./files";
 
 /**
@@ -13,21 +14,18 @@ import { getMemoryCurrent } from "./files";
  * request. A per-request nonce rewrote the earliest user message on every
  * turn, which invalidated provider prefix caches for the entire conversation
  * that follows it; a content-derived nonce only changes when the body does,
- * and a changed body alters the message anyway. It stays unforgeable: a body
- * that carried its own closing tag would have to contain the SHA-256 of a
- * text that includes that tag, and the split/join below neutralises an exact
- * match regardless. Callers must never persist or reuse the nonce as a secret.
+ * and a changed body alters the message anyway. The nonce comes from the
+ * original body and the neutralization is a pure function of the body and that
+ * nonce, so the same body always gives the same string. The body cannot carry
+ * the nonce or the fence tag in any written form: `neutralizeFence` replaces
+ * the matched token. Callers must never persist or reuse the nonce as a secret.
  */
 function fenceMemory(content: string, scope: "app" | "project"): string {
   const nonce = createHash("sha256")
     .update(`${scope}\n${content}`, "utf8")
     .digest("hex")
     .slice(0, 32);
-  const safeContent = content
-    .split(`<memory-document nonce="${nonce}">`)
-    .join("[redacted-memory-boundary]")
-    .split(`</memory-document nonce="${nonce}">`)
-    .join("[redacted-memory-boundary]");
+  const safeContent = neutralizeFence(content, nonce, ["memory-document"]);
   return [
     `<memory-document nonce="${nonce}" scope="${scope}">`,
     safeContent,
