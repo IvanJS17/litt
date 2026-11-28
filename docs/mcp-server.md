@@ -550,7 +550,10 @@ never from a request body, and it stays after the connection is removed. The per
 of plain text under the message, "Desde <app>" ("From <app>"), or "Desde una app conectada" when
 the name is not known; the conversation reads and the downloads never return the id of the
 connection a conversation or a message came from (a person's own connections list,
-`GET /mcp-connect/grants`, and their own activity record name their own connections). The assistant
+`GET /mcp-connect/grants`, and their own activity record name their own connections). The firm's audit
+record of connected-app calls is the exception, by decision of the owner (2026-11-28): it keeps the
+connection's id (`detail.grant_id` of the `mcp.*` events in `audit_events`), in the firm's audit view and
+in the audit trail of a person's own account download, as the firm's record of which connection acted. The assistant
 reads the message after one fixed line saying it was sent through an app the person connected, on
 their behalf, and not typed by them in LiTT, with the text inside an `<app-message nonce>` fence of
 its own: it treats it as the person's request, subject to the system rules (the same limits as a
