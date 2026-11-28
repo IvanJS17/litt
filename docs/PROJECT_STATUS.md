@@ -11,15 +11,15 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261128e`, tag `prod-20261128e`, `RELEASE_SHA` `7e77bcfa4` (full SHA
-  `7e77bcfa4fadd6d5a995f21e2ad6c3724482c3cf`, the merge of #381). Previous deploy:
-  `20261128d` (`247428857`). Among earlier deploys: `prod-20261128a` to `prod-20261128c`,
+- **Deploy:** `20261128g`, tag `prod-20261128g`, `RELEASE_SHA` `7dc1454bd` (full SHA
+  `7dc1454bde00a7410fce345ed544362f38d0b709`, the merge of #392). Previous deploy:
+  `20261128f` (`ae9a4424f`). Among earlier deploys: `prod-20261128a` to `prod-20261128e`,
   `prod-20261127a` and `prod-20261127b`, `prod-20261126a` to
   `prod-20261126e`, `prod-20261119a` and `prod-20261119b`,
   `prod-20261118a` to `prod-20261118e`, and `prod-20261117a` to `prod-20261117i` (see
   [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md)). Each deploy is tagged
   `prod-YYYYMMDDx`.
-- **Contents:** every merged pull request up to #382 is in a deploy. #258 and #259 shipped in
+- **Contents:** every merged pull request up to #392 is in a deploy. #258 and #259 shipped in
   `20261119b` and `20261119c`. Shipped since `20261119c`:
   - `20261119e` (`27b776f7b`): #257, review notes for #249 to #253; #260, the Word add-in
     chooses a model before a chat, with a guide; #261, AI proposals of new obligation rules
@@ -164,9 +164,22 @@
     operator guide says what changes when a private matter is made public
     ([`backend-architecture.md`](backend-architecture.md),
     [`organization-offboarding.md`](organization-offboarding.md)).
+  - `20261128f` (`ae9a4424f`): #383, review follow-ups of #377 to #382 and the status document;
+    #384, an upload attempt writes its document version only while it holds its job (migration
+    `20261128_01_litt_upload_version_holds_job.sql`, [`deployment.md`](deployment.md)); #385, a
+    message a connected app writes carries a mark, for the person and for the assistant (migration
+    `20261128_02_litt_message_origin.sql`, [`mcp-server.md`](mcp-server.md)); #386, a regression
+    test for the upload job's version write (no production change); #387, conversation reads do
+    not return the id of the connection a conversation or a message came from
+    ([`mcp-server.md`](mcp-server.md)).
+  - `20261128g` (`7dc1454bd`): #388, text placed inside a nonce fence for a model cannot carry the
+    nonce or a reserved fence tag in any written form; #389, the migration runner's filename check
+    reads the whole listing before it answers; #390, fencing a long text gives other requests
+    their turn; #391, the local ledger adoption check reads its list without a pipeline; #392, the
+    memory fences use the shared neutralization.
 - **Merged, not deployed:** no production code. `main` differs from the deployed commit only
   by documents and tests.
-- **Health:** production verified after `20261128e`: the health endpoint reports that commit, the
+- **Health:** production verified after `20261128g`: the health endpoint reports that commit, the
   LiTT containers that have a health check are healthy (the REST container is up and has
   none), the public pages answer, the other domains of the shared edge
   answer as before, and MCP is on (`mcp=401` without a token). The backend container runs
@@ -175,9 +188,10 @@
   release's backup script, and the dump is private to its account. Not checked after this
   deploy: any signed-in flow (see the open items). The conversion of a synthetic `.docx`
   inside the container was last run after `20261127a`.
-- **Migrations:** 302 in the ledger, applied in production through
-  `20261127_01_litt_training_defense_word_chat_sources.sql` (applied by `20261127a`);
-  `20261127b` and `20261128a` to `20261128e` carried none. The runner applies every
+- **Migrations:** 304 in the ledger, applied in production through
+  `20261128_02_litt_message_origin.sql` (it and
+  `20261128_01_litt_upload_version_holds_job.sql` were applied by `20261128f`);
+  `20261127b`, `20261128a` to `20261128e` and `20261128g` carried none. The runner applies every
   file the ledger does not list, in name order.
 - **Access:** invitations are issued by platform administrators (`PLATFORM_ADMIN_EMAILS`).
   Beta statistics are for platform administrators only, counts only, audited
@@ -237,8 +251,9 @@ matter now:
   #245; the ledger row stays open until the CI runs confirm them.
 - Dependabot pull requests open and not merged: #296 to #302. #207, #235, #236 and #237 are
   closed without a merge.
-- Owner check after `20261128e`, not yet run: sign in, upload a Word file and open a chat in
-  production.
+- Owner check after `20261128g`, not yet run: sign in, upload a Word file, open a chat that reads a long
+  document, write into an existing conversation from a connected app, print an open Word file, and open the
+  panel inside Word.
 - A frontend test failed once in CI on 2026-11-28 on a change that touched no frontend file
   and passed on the next run: the keyboard case of the guides tabs
   (`frontend/src/app/components/guides/guides.test.tsx`). To be made stable.
