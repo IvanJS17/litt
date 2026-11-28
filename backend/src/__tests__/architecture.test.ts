@@ -171,6 +171,67 @@ function namesOfConstantsHoldingWordChatTable(texts: readonly string[]): string[
 }
 const code = (file: string) => stripComments(read(file));
 
+/** What a tool handler may not import: the synchronous fence builders, whose work is proportional to the whole text. */
+const SYNC_FENCE_NAMES = new Set(["spotlight", "spotlightWorkflow", "spotlightAppMessage", "neutralizeFence", "fenced"]);
+/** The modules that export the fence builders. */
+const FENCE_MODULE = /(?:^|\/)(?:contextBuilders|promptFence)(?:\.[jt]s)?$/;
+
+/**
+ * Where a tool handler may fence text with a synchronous builder: only a text that is bounded below one slice
+ * of the asynchronous form (`FENCE_SLICE_UNITS`, 100,000 units), with the bound that says so.
+ */
+const SYNC_FENCE_IN_TOOLS: Record<string, string> = {
+  // The position of a firm criterion: at most FIRM_CRITERION_POSITION_MAX_CHARS (2,000) characters, enforced where it is saved.
+  "modules/chat/engine/tools/firmCriteriaTool.ts": "lib/firmCriteria.ts: FIRM_CRITERION_POSITION_MAX_CHARS",
+};
+
+/**
+ * Whether the source takes a synchronous fence builder from a fence module, under any local name: a named import
+ * (also `x as y`), a default or namespace import, a re-export, or a dynamic `import()` / `require()` of the module.
+ * Type-only imports are not looked at. A text scan of the imports: it cannot see a helper in another directory.
+ */
+function importsSynchronousFence(source: string): boolean {
+  const text = stripComments(source);
+  const clauses = [...text.matchAll(/\b(?:import|export)\s+(?!type\b)([^;'"`]*?)\s*from\s*["'`]([^"'`]+)["'`]/g)];
+  for (const [, clause, specifier] of clauses) {
+    if (!FENCE_MODULE.test(specifier)) continue;
+    const named = clause.match(/\{([^}]*)\}/)?.[1] ?? "";
+    if (clause.replace(/\{[^}]*\}/, "").replace(/,/g, "").trim() !== "") return true; // namespace or default
+    if (clause.includes("*")) return true;
+    for (const item of named.split(",")) {
+      const entry = item.trim();
+      if (entry === "" || /^type\s/.test(entry)) continue;
+      if (SYNC_FENCE_NAMES.has(entry.split(/\s+as\s+/)[0].trim())) return true;
+    }
+  }
+  return [...text.matchAll(/\b(?:import|require)\s*\(([^)]*)\)/g)].some((m) => /contextBuilders|promptFence/.test(m[1]));
+}
+
+/** The files under the tool handlers that take a synchronous fence builder and are not on the list above. */
+function toolsFencingSynchronously(files: Array<[string, string]>): string[] {
+  return files
+    .filter(([file, text]) => file.startsWith("modules/chat/engine/tools/") && !(file in SYNC_FENCE_IN_TOOLS) && importsSynchronousFence(text))
+    .map(([file]) => file);
+}
+
+/** The asynchronous fence builders: a call without its result awaited puts a promise in the prompt. */
+const ASYNC_FENCE_CALL = /(?<![\w$])(spotlightAsync|spotlightWorkflowAsync|fencedAsync|neutralizeFenceAsync)\s*\(/g;
+
+/**
+ * The calls of an asynchronous fence builder that are not directly preceded by `await` (`await name(`, or
+ * `await ns.name(`). Declarations are not calls. A builder passed on without a call (`items.map(spotlightAsync)`)
+ * is not seen.
+ */
+function unawaitedFenceCalls(source: string): string[] {
+  const text = stripComments(source);
+  return [...text.matchAll(ASYNC_FENCE_CALL)]
+    .filter((m) => {
+      const before = text.slice(0, m.index).replace(/[\w$]+\s*\.\s*$/, "");
+      return !/\bawait\s+$/.test(before) && !/\bfunction\s*\*?\s*$/.test(before);
+    })
+    .map((m) => m[1]);
+}
+
 /**
  * True when a production file reads or names the stored text where it must not: the table, the column or the
  * two slice functions appear only in the files that own them (documents.indexing.ts writes the table;
@@ -590,5 +651,80 @@ describe("backend architecture", () => {
     expect(readsScanTextOutsideTheAssembler("modules/documents/documents.ocr.state.ts", 'db.rpc("document_ocr_pages", {})')).toBe(false);
     expect(readsScanTextOutsideTheAssembler("modules/platform/platform.stats.ts", '"document_version_ocr", "version_id,requested_by,created_at"')).toBe(false);
     expect(readsScanTextOutsideTheAssembler("modules/documents/documents.ocr.ts", 'db.from("document_version_ocr").update({}).select("version_id")')).toBe(false);
+  });
+
+  it("fencing in the tool handlers: a text that can be long goes through the asynchronous builders", () => {
+    expect(toolsFencingSynchronously(PRODUCTION_FILES.map((file) => [file, read(file)]))).toEqual([]);
+    // every allowed file exists and still needs the allowance
+    for (const file of Object.keys(SYNC_FENCE_IN_TOOLS)) {
+      expect(PRODUCTION_FILES, file).toContain(file);
+      expect(importsSynchronousFence(read(file)), file).toBe(true);
+    }
+  });
+
+  it("fencing in the tool handlers: the check refuses any import of a synchronous builder and accepts the others", () => {
+    const tool = "modules/chat/engine/tools/anyTool.ts";
+    const refused = [
+      'import { spotlight } from "../contextBuilders";',
+      'import { spotlight as s } from "../contextBuilders";',
+      'import { withDocumentList, spotlightWorkflow as wf } from "../contextBuilders.js";',
+      'import {\n  spotlightAsync,\n  spotlightAppMessage,\n} from "../contextBuilders";',
+      'import * as builders from "../contextBuilders";',
+      'import builders from "../contextBuilders";',
+      'import { neutralizeFence } from "../../../../lib/promptFence";',
+      'import { neutralizeFence as clean, fencedAsync } from "../../../../lib/promptFence";',
+      'import { fenced } from "../../../../lib/promptFence";',
+      'import * as fence from "../../../../lib/promptFence";',
+      'export { spotlight } from "../contextBuilders";',
+      'export * from "../contextBuilders";',
+      'const builders = await import("../contextBuilders");',
+      'const builders = require("../../../../lib/promptFence");',
+    ];
+    const accepted = [
+      'import { spotlightAsync, withDocumentList } from "../contextBuilders";',
+      'import { spotlightWorkflowAsync, spotlightFilename } from "../contextBuilders";',
+      'import { neutralizeFenceAsync, fencedAsync } from "../../../../lib/promptFence";',
+      'import type { spotlight } from "../contextBuilders";',
+      'import { type spotlight, spotlightAsync } from "../contextBuilders";',
+      'import { spotlight } from "../somethingElse";',
+      '// import { spotlight } from "../contextBuilders";',
+      "const body = spotlight(text, nonce);",
+    ];
+    for (const sample of refused) expect(toolsFencingSynchronously([[tool, sample]]), sample).toEqual([tool]);
+    for (const sample of accepted) expect(toolsFencingSynchronously([[tool, sample]]), sample).toEqual([]);
+    expect(toolsFencingSynchronously([["modules/chat/engine/other.ts", 'import { spotlight } from "./contextBuilders";']])).toEqual([]);
+  });
+
+  it("fencing with the asynchronous builders: every call is awaited", () => {
+    const unawaited = PRODUCTION_FILES.filter((file) => unawaitedFenceCalls(read(file)).length > 0);
+    expect(unawaited).toEqual([]);
+    // the builders are called somewhere, so the rule is not vacuous
+    expect(PRODUCTION_FILES.filter((file) => /\b(spotlightAsync|spotlightWorkflowAsync)\s*\(/.test(code(file))).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("fencing with the asynchronous builders: the check refuses a call that is not awaited and accepts the others", () => {
+    const refused = [
+      "const body = spotlightAsync(text, nonce);",
+      "return nonce ? spotlightAsync(text, nonce) : text;",
+      "const wf = spotlightWorkflowAsync (text, nonce);",
+      "const safe = neutralizeFenceAsync(text, nonce, tags);",
+      "const a = builders.spotlightAsync(text, nonce);",
+      "const out = fencedAsync(text, tag, nonce).then((x) => x);",
+      "const x = await foo(spotlightAsync(text, nonce));",
+      "await Promise.all([spotlightAsync(a, n)]);",
+    ];
+    const accepted = [
+      "const body = await spotlightAsync(text, nonce);",
+      "return nonce ? await spotlightAsync(text, nonce) : text;",
+      "const wf = await   spotlightWorkflowAsync(text, nonce);",
+      "const a = await builders.spotlightAsync(text, nonce);",
+      "const safe = await neutralizeFenceAsync(text, nonce, tags);",
+      "export async function spotlightAsync(text: string, nonce: string): Promise<string> {",
+      "export async function fencedAsync(\n  text: string,\n) {",
+      "// spotlightAsync(text, nonce) in a comment",
+      'import { spotlightAsync } from "../contextBuilders";',
+    ];
+    for (const sample of refused) expect(unawaitedFenceCalls(sample).length, sample).toBeGreaterThan(0);
+    for (const sample of accepted) expect(unawaitedFenceCalls(sample), sample).toEqual([]);
   });
 });

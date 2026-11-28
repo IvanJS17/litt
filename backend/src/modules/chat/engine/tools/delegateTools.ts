@@ -22,7 +22,7 @@ import {
 import { REASONING_LEVELS, type ReasoningLevel } from "../../../../lib/llm/types";
 import { SUBAGENT_ROUTES_UNREADABLE_FOR_MODEL } from "../../../../lib/subagentRoutes";
 import { CITATIONS_OPEN_TAG } from "../citations";
-import { spotlight, withDocumentList } from "../contextBuilders";
+import { spotlightAsync, withDocumentList } from "../contextBuilders";
 import { createDocLabelResolver, type DocIndex, type DocStore } from "../types";
 import {
     actionLabel,
@@ -322,8 +322,8 @@ const frame = (payload: Record<string, unknown>) =>
 
 const textInput = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
-const untrusted = (text: string, nonce: string | undefined) =>
-    nonce ? spotlight(text, nonce) : text;
+const untrusted = async (text: string, nonce: string | undefined) =>
+    nonce ? await spotlightAsync(text, nonce) : text;
 
 const refusal = (error: string): DelegateResult => ({ content: JSON.stringify({ error }) });
 
@@ -391,12 +391,12 @@ function partialRun(error: unknown): SubagentResult {
     };
 }
 
-function childMessages(
+async function childMessages(
     system: string,
     task: string,
     earlier: ResumedTranscript | null,
     nonce: string | undefined,
-): ChildMessage[] {
+): Promise<ChildMessage[]> {
     if (!earlier) {
         return [
             { role: "system", content: system },
@@ -411,7 +411,7 @@ function childMessages(
         ? `\n\nMy question for the delegating assistant: ${earlier.question}`
         : "";
     const approvals = earlier.approvalOutcomes?.length
-        ? `\n\nOutcome of actions awaiting approval (recorded by the server):\n${untrusted(earlier.approvalOutcomes.join("\n"), nonce)}`
+        ? `\n\nOutcome of actions awaiting approval (recorded by the server):\n${await untrusted(earlier.approvalOutcomes.join("\n"), nonce)}`
         : "";
     return [
         { role: "system", content: system },
@@ -419,7 +419,7 @@ function childMessages(
         { role: "assistant", content: `${earlier.text}${asked}`.trim() || "(no findings yet)" },
         {
             role: "user",
-            content: `Earlier tool results (untrusted):\n${untrusted(results, nonce)}${approvals}\n\nFollow-up from the delegating assistant:\n${task}`,
+            content: `Earlier tool results (untrusted):\n${await untrusted(results, nonce)}${approvals}\n\nFollow-up from the delegating assistant:\n${task}`,
         },
     ];
 }
@@ -555,12 +555,12 @@ function changeLines(event: AssistantEvent): string[] {
     }
 }
 
-function delegationResultText(
+async function delegationResultText(
     event: DelegationEvent,
     citations: unknown[],
     approvals: ConnectorApprovalItem[],
     nonce: string | undefined,
-): string {
+): Promise<string> {
     const { delegation_id: id, title, status, brief, question } = event;
     if (status === "failed" && event.route_unavailable) {
         return `Delegated task "${title}" did not start: its route "${event.route}" cannot run. ${event.route_unavailable} No subagent ran, and none ran on another model. Tell the user, who can fix the route in Settings > Subagents.`;
@@ -574,13 +574,13 @@ function delegationResultText(
     const provenance = `delegation_id: ${id}; ${event.route ? `route ${event.route}, ` : ""}model ${event.model}, ${event.effort} effort`;
     const changes = event.events.flatMap(changeLines);
     const changesMade = changes.length
-        ? `\nChanges made:\n${untrusted(changes.join("\n"), nonce)}`
+        ? `\nChanges made:\n${await untrusted(changes.join("\n"), nonce)}`
         : "";
     if (approvals.length) {
-        return `Delegated task "${title}" is waiting for the user's approval of ${untrusted(approvals.map(actionLabel).join("; "), nonce)} (${provenance}). Nothing has run.${changesMade}\nOnce the user decides, continue it with delegate { continue: "${id}" }.`;
+        return `Delegated task "${title}" is waiting for the user's approval of ${await untrusted(approvals.map(actionLabel).join("; "), nonce)} (${provenance}). Nothing has run.${changesMade}\nOnce the user decides, continue it with delegate { continue: "${id}" }.`;
     }
     if (question) {
-        return `Delegated task "${title}" needs input (${provenance}).\nQuestion:\n${untrusted(question, nonce)}\nFindings so far:\n${untrusted(brief || "None yet.", nonce)}${changesMade}\nAnswer with delegate { continue: "${id}", task: <your answer> }.`;
+        return `Delegated task "${title}" needs input (${provenance}).\nQuestion:\n${await untrusted(question, nonce)}\nFindings so far:\n${await untrusted(brief || "None yet.", nonce)}${changesMade}\nAnswer with delegate { continue: "${id}", task: <your answer> }.`;
     }
     const sources = sourceLines(citations);
     const body = [
@@ -591,7 +591,7 @@ function delegationResultText(
         status === "incomplete"
             ? "stopped at its time or token budget, so its brief is partial"
             : "completed";
-    return `Delegated task "${title}" ${outcome} (${provenance}).\n${untrusted(body, nonce)}${changesMade}\n${CITE_INSTRUCTION}`;
+    return `Delegated task "${title}" ${outcome} (${provenance}).\n${await untrusted(body, nonce)}${changesMade}\n${CITE_INSTRUCTION}`;
 }
 
 function subagentApprovals(events: AssistantEvent[], title: string): ConnectorApprovalItem[] {
@@ -794,7 +794,7 @@ async function runDelegateCallInner(
             reasoning,
             routeUnavailable: governed.detail,
         });
-        return { content: delegationResultText(event, [], [], ctx.nonce), event };
+        return { content: await delegationResultText(event, [], [], ctx.nonce), event };
     }
 
     const stopper = subagentStopper(ctx.signal, preset.timeoutMs);
@@ -806,7 +806,7 @@ async function runDelegateCallInner(
     let connectionEnded: unknown;
     try {
         outcome = await ctx.spawn({
-            apiMessages: childMessages(
+            apiMessages: await childMessages(
                 `${systemPrompt}\n\n${subagentSystemPrompt(preset.steps, !!earlier)}`,
                 task,
                 earlier,
@@ -897,7 +897,7 @@ async function runDelegateCallInner(
     }
 
     return {
-        content: delegationResultText(event, outcome.citations, approvals, ctx.nonce),
+        content: await delegationResultText(event, outcome.citations, approvals, ctx.nonce),
         event,
         approvals,
         ...(connectionEnded ? { connectionEnded } : {}),

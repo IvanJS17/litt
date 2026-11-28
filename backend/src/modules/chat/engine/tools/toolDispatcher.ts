@@ -88,9 +88,9 @@ import {
   type TurnReadState,
 } from "./documentOps";
 import {
-  spotlight,
+  spotlightAsync,
   spotlightFilename,
-  spotlightWorkflow,
+  spotlightWorkflowAsync,
 } from "../contextBuilders";
 import type { Db } from "../../../../lib/supabase";
 import { CHAT_ROUTE_CREDENTIAL_REQUIRED } from "../../../../lib/chatRouteCredentialRequired";
@@ -715,7 +715,7 @@ export async function runToolCalls(
         });
       // Wrap document content in the spotlight fence: the document body
       // is entirely user-controlled and may contain injected instructions.
-      const fencedContent = nonce ? spotlight(content, nonce) : content;
+      const fencedContent = nonce ? await spotlightAsync(content, nonce) : content;
       const promptFilename = spotlightFilename(filename ?? "", nonce);
       const sourceNotice = sourceMaterialNotice(
         docStore.get(docId)?.source_kind,
@@ -829,7 +829,7 @@ export async function runToolCalls(
         coverage: result.data.coverage,
         ...(matches.length ? { document_ids: [...new Set(result.data.matches.map((match) => match.document_id))] } : {}) });
       toolResults.push({ role: "tool", tool_call_id: tc.id,
-        content: nonce ? spotlight(content, nonce) : content });
+        content: nonce ? await spotlightAsync(content, nonce) : content });
     } else if (tc.function.name === "find_in_document") {
       const rawDocId = args.doc_id as string;
       const docId = resolveDocLabel(rawDocId, docStore, docIndex) ?? rawDocId;
@@ -945,7 +945,7 @@ export async function runToolCalls(
           turnReadState.set(readIdentity.key, readIdentity);
         }
         // Document body is user-controlled; spotlight it.
-        const fencedContent = nonce ? spotlight(content, nonce) : content;
+        const fencedContent = nonce ? await spotlightAsync(content, nonce) : content;
         const promptFilename = spotlightFilename(filename, nonce);
         const sourceNotice = sourceMaterialNotice(
           docStore.get(docId)?.source_kind,
@@ -1217,7 +1217,7 @@ export async function runToolCalls(
       // break workflow execution or teach the model to ignore the fence.
       const wfContent = wf ? wf.skill_md : `Workflow '${wfId}' not found.`;
       const instructions =
-        nonce && wf ? spotlightWorkflow(wfContent, nonce) : wfContent;
+        nonce && wf ? await spotlightWorkflowAsync(wfContent, nonce) : wfContent;
       const assetNotice =
         assetHandles.length > 0
           ? `\n\nAvailable immutable workflow assets (open relevant assets with read_document; if an asset will be used as a template — edited or filled in — call replicate_document with a new_filename and work from the copy; reading one for information needs no copy):\n${assetHandles
