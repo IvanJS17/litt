@@ -29,6 +29,7 @@ import { setOperation } from "../../lib/observability/report";
 import { ensureMemoryFile, getMemoryCurrentForFile, MemoryConversationNotQuietError, MemoryDisabledError, MemoryEpochSupersededError, MemoryJobSupersededError, MemoryValidationError, writeMemoryFile, type MemoryFileRow, type MemoryScope, type MemorySurface } from "../../lib/memory/files";
 import { MEMORY_INACTIVITY_MS } from "../../lib/memory/schedule";
 import { teamOrgIdOf } from "../../lib/personalOrgs";
+import { neutralizeFence } from "../../lib/promptFence";
 import {
   createGovernedCuratorStream,
   curatorEgressAllowed,
@@ -688,10 +689,14 @@ async function loadConversation(
   };
 }
 
+// The evidence blocks of one request: none of them can be opened or closed
+// from inside any of the three texts.
+const EVIDENCE_LABELS = ["existing-memory", "conversation-transcript", "saved-personalisation"];
+
 function fenced(label: string, content: string): string {
   const nonce = randomUUID();
   const close = `</${label}-${nonce}>`;
-  return `<${label}-${nonce}>\n${content.split(close).join("[redacted-boundary]")}\n${close}`;
+  return `<${label}-${nonce}>\n${neutralizeFence(content, nonce, EVIDENCE_LABELS)}\n${close}`;
 }
 
 function savedPersonalisationForPrompt(
