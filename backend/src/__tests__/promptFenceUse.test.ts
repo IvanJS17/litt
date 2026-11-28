@@ -30,27 +30,47 @@ function code(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
+/** Names that hold a closing tag by convention. */
+const CLOSE_NAME = String.raw`(?:close|closing|closer)\w*|end\b|end\w*Tag`;
+
+/** Variables assigned, in the same file, from a text that starts with a closing tag. */
+function closingTagVariables(source: string): string[] {
+  return [...source.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*[`"']<\//g)].map((match) => match[1]);
+}
+
 /**
  * Whether the text neutralizes a fence by hand: a marker written in place of a removed token, or a
- * split on a closing tag (written out, or held in a variable named for it) joined back.
+ * closing tag (written out, as a regular expression, or held in a variable named for it or assigned
+ * from one) removed with `split(...).join(...)`, `replace` or `replaceAll`. A text scan: it cannot
+ * see a closing tag assembled from pieces or passed in from another file.
  */
 function neutralizesByHand(text: string): boolean {
   const source = code(text);
   if (/\[redacted-(?:memory-)?boundary\]/.test(source)) return true;
-  return /\.split\(\s*(?:[`"'][^`"'\n]*<\/|(?:close|closing|closer|closeTag|endTag)\w*\s*\))[^)]*\)?\s*\.join\(/i.test(source);
+  const named = [CLOSE_NAME, ...closingTagVariables(source).map((name) => `${name}\\b`)].join("|");
+  const closing = String.raw`(?:[` + "`\"'" + String.raw`][^` + "`\"'" + String.raw`\n]*<\/|\/(?:[^/\n\\]|\\.)*?<\\\/|(?:new\s+RegExp\(\s*)?(?:${named}))`;
+  const split = new RegExp(String.raw`\.split\(\s*${closing}[^)]*\)?\s*\.join\(`, "i");
+  const replace = new RegExp(String.raw`\.replace(?:All)?\(\s*${closing}`, "i");
+  const regexp = new RegExp(String.raw`\.replace(?:All)?\(\s*new\s+RegExp\([^)\n]*<\\?\/`, "i");
+  return split.test(source) || replace.test(source) || regexp.test(source);
 }
 
-/** Files whose source writes a tag with a nonce attribute for a prompt. */
-const writesNonceTag = (text: string) => / nonce="\$\{/.test(code(text));
+/** Files whose source writes a fence tag for a prompt: a tag with a nonce attribute, or one with the id in its name. */
+const writesFenceTag = (text: string) => / nonce="\$\{/.test(code(text)) || /<\/?(?:[a-z][\w-]*|\$\{[^}]*\})-\$\{/i.test(code(text));
+
+/** The builders that call the shared neutralization. */
+const SHARED_BUILDERS = String.raw`(?:neutralizeFence|neutralizeFenceAsync|fenced|fencedAsync|spotlight\w*)`;
 
 /**
- * Whether the text reaches the shared neutralization: it imports it, or it imports `fenced` of
- * the playbook drafts or the fence builders of the chat engine, which call it.
+ * Whether the text CALLS the shared neutralization or one of the builders that does (`fenced` of
+ * the playbook drafts, `spotlight…` of the chat engine). A builder defined in the file itself does
+ * not count: its own body must call the shared function. An import alone does not count either.
  */
 function reachesSharedNeutralization(text: string): boolean {
-  return /from\s+["'][^"']*\/promptFence["']/.test(text) ||
-    /from\s+["']\.\/playbooks\.draft["']/.test(text) ||
-    /from\s+["'][^"']*\/contextBuilders["']/.test(text);
+  const source = code(text);
+  const local = new Set([...source.matchAll(new RegExp(String.raw`\bfunction\s+(${SHARED_BUILDERS})\s*\(`, "g"))].map((match) => match[1]));
+  const calls = [...source.matchAll(new RegExp(String.raw`(?<![.\w])(${SHARED_BUILDERS})\s*\(`, "g"))].map((match) => match[1]);
+  return calls.some((name) => !local.has(name) || /^neutralizeFence/.test(name));
 }
 
 /** Files that write a nonce attribute outside a model prompt. */
@@ -64,7 +84,7 @@ describe("fences for a model use the shared neutralization", () => {
   });
 
   it("every production file that writes a tag with a nonce for a prompt reaches the shared function", () => {
-    const writers = PRODUCTION_FILES.filter((file) => writesNonceTag(readFileSync(join(SRC, file), "utf8")));
+    const writers = PRODUCTION_FILES.filter((file) => writesFenceTag(readFileSync(join(SRC, file), "utf8")));
     expect(writers).toEqual(expect.arrayContaining([SHARED, "lib/memory/prompt.ts", "modules/chat/engine/contextBuilders.ts", "modules/playbooks/playbooks.draft.ts"]));
     const unreached = writers.filter(
       (file) => file !== SHARED && !NOT_A_PROMPT.has(file) && !reachesSharedNeutralization(readFileSync(join(SRC, file), "utf8")),
@@ -74,19 +94,45 @@ describe("fences for a model use the shared neutralization", () => {
   });
 
   it("refuses a private copy and accepts the shared call", () => {
-    // refused
+    // refused: a neutralization by hand
     expect(neutralizesByHand('const safe = text.split(`</doc-${id}>`).join("[x]");')).toBe(true);
     expect(neutralizesByHand("const close = `</doc-${id}>`;\nreturn text.split(close).join(\"\");")).toBe(true);
     expect(neutralizesByHand('return text.replace(x, "[redacted-boundary]");')).toBe(true);
     expect(neutralizesByHand('return text.replace(x, "[redacted-memory-boundary]");')).toBe(true);
-    expect(writesNonceTag('return `<doc nonce="${nonce}">${text}</doc>`;')).toBe(true);
+    expect(neutralizesByHand('const safe = text.replaceAll(close, "");')).toBe(true);
+    expect(neutralizesByHand("const safe = text.replaceAll(`</doc-${id}>`, \"\");")).toBe(true);
+    expect(neutralizesByHand('const safe = text.replace(new RegExp(`</doc-${id}>`, "g"), "");')).toBe(true);
+    expect(neutralizesByHand('const safe = text.replace(new RegExp(closeTag, "g"), "");')).toBe(true);
+    expect(neutralizesByHand('const safe = text.replace(/<\\/doc-\\w+>/g, "");')).toBe(true);
+    expect(neutralizesByHand("const end = `</doc-${id}>`;\nreturn text.split(end).join(\"\");")).toBe(true);
+    expect(neutralizesByHand("const stop = `</doc-${id}>`;\nreturn text.replaceAll(stop, \"\");")).toBe(true);
+    expect(neutralizesByHand("const endTag = `</doc-${id}>`;\nreturn text.split(endTag).join(\"\");")).toBe(true);
+    // refused: a fence tag with the id in a nonce attribute or in its name, and a call is what counts
+    expect(writesFenceTag('return `<doc nonce="${nonce}">${text}</doc>`;')).toBe(true);
+    expect(writesFenceTag("return `<${label}-${nonce}>\\n${text}\\n</${label}-${nonce}>`;")).toBe(true);
+    expect(writesFenceTag("return `<label-${id}>${text}`;")).toBe(true);
     expect(reachesSharedNeutralization('import { x } from "./other";')).toBe(false);
+    expect(reachesSharedNeutralization('import { promptNonce } from "../promptFence";\nconst n = promptNonce();')).toBe(false);
+    expect(reachesSharedNeutralization('import { fenced } from "./playbooks.draft";')).toBe(false);
+    expect(reachesSharedNeutralization("function fenced(a) {\n  return a.split(x).join(y);\n}\nfenced(t);")).toBe(false);
     // accepted
     expect(neutralizesByHand("const safe = neutralizeFence(text, nonce, [tag]);")).toBe(false);
     expect(neutralizesByHand("// the old [redacted-boundary] marker is gone\nconst a = 1;")).toBe(false);
+    expect(neutralizesByHand("// a copy would do text.replaceAll(close, \"\") and split(close).join(\"\")\nconst a = 1;")).toBe(false);
     expect(neutralizesByHand('const parts = line.split(",").join(" ");')).toBe(false);
-    expect(writesNonceTag("return `<doc>${text}</doc>`;")).toBe(false);
-    expect(reachesSharedNeutralization('import { neutralizeFence } from "../../lib/promptFence";')).toBe(true);
-    expect(reachesSharedNeutralization('import { fenced } from "./playbooks.draft";')).toBe(true);
+    expect(neutralizesByHand('const rows = csv.split(endpoint).join("\\n");')).toBe(false);
+    expect(neutralizesByHand('const safe = text.replace(/</g, "&lt;").replaceAll(">", "&gt;");')).toBe(false);
+    expect(neutralizesByHand('const safe = text.replace(/&/g, "&amp;").replaceAll("<", "&lt;");')).toBe(false);
+    expect(neutralizesByHand('const name = path.replace(/\\\\/g, "/").replace(/^\\.\\//, "");')).toBe(false);
+    expect(neutralizesByHand('const key = name.replace(ending, "");')).toBe(false);
+    expect(writesFenceTag('import { promptNonce } from "../promptFence";\nconst n = promptNonce();')).toBe(false);
+    expect(writesFenceTag("return `<doc>${text}</doc>`;")).toBe(false);
+    expect(writesFenceTag("// writes <doc nonce=\"${n}\"> here\nconst a = 1;")).toBe(false);
+    expect(reachesSharedNeutralization('import { neutralizeFence } from "../../lib/promptFence";\nconst s = neutralizeFence(t, n, [tag]);')).toBe(true);
+    expect(reachesSharedNeutralization('const s = fenced("tag", nonce, text);')).toBe(true);
+    expect(reachesSharedNeutralization("const s = spotlightWorkflow(text, nonce);")).toBe(true);
+    expect(reachesSharedNeutralization("function fenced(a) {\n  return neutralizeFence(a, n, []);\n}")).toBe(true);
+    // a test file is not a production file
+    expect(PRODUCTION_FILES).not.toContain("__tests__/promptFenceUse.test.ts");
   });
 });
