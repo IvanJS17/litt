@@ -28,6 +28,7 @@ const realScript = path.join(repoRoot, "docker/db-init/adopt-ledger.sh");
 
 const ignoredEarly = "20260823_01_first.sql";
 const ignoredLate = "20260921_01_before_the_range.sql";
+const scopedMemory = "20260905_01_scoped_memory_files.sql";
 const closed = [
   "20260921_02_google_drive_integration.sql",
   "20260928_01_x.sql",
@@ -41,7 +42,7 @@ describe("adopt-ledger.sh decision on a failed migration", () => {
     dir = mkdtempSync(path.join(os.tmpdir(), "adopt-ledger-"));
     mkdirSync(path.join(dir, "migrations"));
     mkdirSync(path.join(dir, "bin"));
-    for (const name of [ignoredEarly, ignoredLate, ...closed]) {
+    for (const name of [ignoredEarly, scopedMemory, ignoredLate, ...closed]) {
       writeFileSync(path.join(dir, "migrations", name), "select 1;\n");
     }
     writeFileSync(
@@ -53,7 +54,16 @@ for arg in "$@"; do
   [ "$prev" = "-f" ] && file="$(basename "$arg")"
   prev="$arg"
 done
+case " $* " in
+  *" -tAc "*)
+    case "$TABLE_ANSWER" in
+      present) echo memory_files ;;
+      long) exec awk 'BEGIN { print "memory_files"; for (i = 0; i < 20000; i++) print "padding line" }' ;;
+    esac
+    exit 0 ;;
+esac
 [ -n "$file" ] || exit 0
+echo "$file" >> "${path.join(dir, "replayed")}"
 for failing in $FAILING_FILES; do
   [ "$failing" = "$file" ] && exit 3
 done
@@ -71,7 +81,7 @@ exit 0
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const run = (failing: string[]) =>
+  const run = (failing: string[], tableAnswer = "") =>
     spawnSync("bash", [realScript], {
       encoding: "utf8",
       env: {
@@ -80,9 +90,13 @@ exit 0
         MIGRATIONS_DIR: path.join(dir, "migrations"),
         MIGRATE_SH: path.join(dir, "migrate.sh"),
         FAILING_FILES: failing.join(" "),
+        TABLE_ANSWER: tableAnswer,
       },
     });
   const baselineCalled = () => existsSync(path.join(dir, "baseline-called"));
+
+  const replayed = () =>
+    readFileSync(path.join(dir, "replayed"), "utf8").trim().split("\n");
 
   it("records the baseline when every migration succeeds", () => {
     const result = run([]);
@@ -111,4 +125,23 @@ exit 0
       expect(baselineCalled()).toBe(true);
     },
   );
+
+  // The scoped-memory migration is skipped only for a database that already
+  // has the memory_files table.
+  it("replays the scoped-memory migration when the table is absent", () => {
+    const result = run([], "");
+    expect(result.status).toBe(0);
+    expect(replayed()).toContain(scopedMemory);
+  });
+
+  it.each([
+    ["the table name alone", "present"],
+    ["the table name followed by a long output", "long"],
+  ])("skips the scoped-memory migration when %s is printed", (_label, mode) => {
+    const result = run([], mode);
+    expect(result.status).toBe(0);
+    expect(replayed()).not.toContain(scopedMemory);
+    expect(replayed()).toContain(ignoredLate);
+    expect(baselineCalled()).toBe(true);
+  });
 });

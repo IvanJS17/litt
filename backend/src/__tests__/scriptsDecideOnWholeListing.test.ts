@@ -9,10 +9,18 @@ import path from "node:path";
 // whole input before they answer (`grep ... >/dev/null`, a `case`, a variable
 // captured first).
 //
-// This is a text scan. It cannot see pipelines assembled in variables or
-// `eval`ed strings built at run time, readers stopping early through other
-// commands (`sed q`, `awk '{exit}'`), `set -o pipefail` enabled in another
-// file, or workflow `run:` blocks (none uses these shapes today).
+// This is a text scan. It recognises `pipefail` set with `set` (in any
+// spelling of its options, also several on one line), `shopt -so` and a
+// shebang option, and the readers `grep`, `egrep` and `fgrep` with `-q`/`-m`,
+// and `head` feeding a deciding reader. A file in `scripts/lib` is scanned
+// whether or not it sets `pipefail` itself, because the scripts that source
+// it do. It cannot see pipelines assembled in variables or `eval`ed strings
+// built at run time, readers stopping early through other commands (`read` of
+// a first line, `while read ... break`, `sed q`, `awk '{exit}'`), the shape
+// inside a quoted string or after code in a trailing comment (reported as
+// found), `pipefail` enabled in a file that is not scanned, non-`.sh` shell
+// (the inline commands of compose files) or workflow `run:` blocks (none uses
+// these shapes today).
 const repoRoot = path.resolve(__dirname, "../../..");
 
 const shellFiles = (relativeDir: string, recursive: boolean): string[] => {
@@ -31,10 +39,21 @@ const files = [
   ...shellFiles("docker", true),
   ...shellFiles("deploy/prod", false),
   ...shellFiles("scripts", false),
+  ...shellFiles("scripts/lib", false),
+  ...shellFiles("word-addin/scripts", false),
 ];
+// Sourced by scripts that enable `pipefail`.
+const sourcedFiles = (file: string): boolean => file.startsWith("scripts/lib/");
 
-const enablesPipefail = (text: string): boolean =>
-  /^\s*set\s+-[A-Za-z]*o\s+pipefail\b|^\s*set\s+-o\s+pipefail\b/m.test(text);
+// `set` with any mix of option clusters and `-o name` pairs that ends in
+// `-o pipefail` (`-eo pipefail`, `-e -o pipefail`, `-o errexit -o pipefail`),
+// `shopt -so pipefail`, or a shebang option. Looked for on logical lines, so
+// a comment never counts.
+const setPipefail =
+  /(?:^|[;&])\s*set\s+(?:(?:-[A-Za-z]*o\s+\w+|-[A-Za-z]+)\s+)*-[A-Za-z]*o\s+pipefail\b/;
+const shoptPipefail =
+  /(?:^|[;&])\s*shopt\s+(?:-(?:so|os)|-s\s+-o|-o\s+-s)\s+pipefail\b/;
+const shebangPipefail = /^#![^\n]*\s-[A-Za-z]*o\s+pipefail\b/;
 
 // Logical lines: comments dropped, lines ending in `|` or `\` joined.
 const logicalLines = (text: string): string[] => {
@@ -54,14 +73,18 @@ const logicalLines = (text: string): string[] => {
   return out;
 };
 
+const enablesPipefail = (text: string): boolean =>
+  shebangPipefail.test(text) ||
+  logicalLines(text).some((l) => setPipefail.test(l) || shoptPipefail.test(l));
+
 // grep stages whose options include -q / -m (in any cluster) or the long forms.
 const earlyGrep =
-  /(?<!\|)\|(?!\|)\s*(?:\w+=\S+\s+)*(?:command\s+)?grep\s+(?:[^|;&]*\s)?(?:-[A-Za-z]*[qm][A-Za-z0-9]*|--quiet|--silent|--max-count\b)(?=[\s=]|$)/;
+  /(?<!\|)\|(?!\|)\s*(?:\w+=\S+\s+)*(?:command\s+)?[ef]?grep\s+(?:[^|;&]*\s)?(?:-[A-Za-z]*[qm][A-Za-z0-9]*|--quiet|--silent|--max-count\b)(?=[\s=]|$)/;
 // head feeding another deciding reader.
 const earlyHead = /\|\s*head\b[^|]*\|\s*(?:grep|read)\b/;
 
-const earlyReaders = (text: string): string[] =>
-  enablesPipefail(text)
+const earlyReaders = (text: string, sourced = false): string[] =>
+  sourced || enablesPipefail(text)
     ? logicalLines(text).filter((l) => earlyGrep.test(l) || earlyHead.test(l))
     : [];
 
@@ -70,11 +93,16 @@ describe("shell scripts decide on a whole listing", () => {
     expect(files.length).toBeGreaterThan(10);
     expect(files).toContain("docker/db-init/adopt-ledger.sh");
     expect(files).toContain("scripts/stack.sh");
+    expect(files).toContain("scripts/lib/local-secrets.sh");
+    expect(files).toContain("word-addin/scripts/dev.sh");
   });
 
   it("has no pipe into a reader that stops early in a pipefail script", () => {
     const found = files.flatMap((file) =>
-      earlyReaders(readFileSync(path.join(repoRoot, file), "utf8")).map(
+      earlyReaders(
+        readFileSync(path.join(repoRoot, file), "utf8"),
+        sourcedFiles(file),
+      ).map(
         (line) => `${file}: ${line}`,
       ),
     );
@@ -93,6 +121,10 @@ describe("shell scripts decide on a whole listing", () => {
     "cmd | LC_ALL=C grep -qE 'x'",
     "cmd |\n  grep -q x",
     "cmd | head -n 3 | grep x",
+    "cmd | egrep -q 'x|y'",
+    "cmd | fgrep -q x",
+    "cmd | egrep -m1 x",
+    "cmd | fgrep -m 1 x",
   ])("refuses %j", (sample) => {
     expect(earlyReaders(header + sample + "\n")).toHaveLength(1);
   });
@@ -113,6 +145,37 @@ describe("shell scripts decide on a whole listing", () => {
 
   it("ignores a script that does not enable pipefail", () => {
     expect(earlyReaders("cmd | grep -q x\n")).toEqual([]);
+    expect(earlyReaders("# set -o pipefail\ncmd | grep -q x\n")).toEqual([]);
+    expect(earlyReaders("set -e -o nounset\ncmd | grep -q x\n")).toEqual([]);
+  });
+
+  it.each([
+    "set -e -o pipefail",
+    "set -u -o pipefail",
+    "set -euo pipefail",
+    "set -o errexit -o pipefail",
+    "set -o pipefail -o nounset",
+    "set -e; set -o pipefail",
+    "if true; then\n  set -o pipefail\nfi",
+    "shopt -so pipefail",
+    "shopt -s -o pipefail",
+  ])("recognises pipefail enabled by %j", (setting) => {
+    expect(enablesPipefail(`#!/usr/bin/env bash\n${setting}\n`)).toBe(true);
+    expect(earlyReaders(`${setting}\ncmd | grep -q x\n`)).toHaveLength(1);
+  });
+
+  it.each(["#!/bin/bash -o pipefail", "#!/usr/bin/env -S bash -eo pipefail"])(
+    "recognises pipefail enabled by the shebang %j",
+    (shebang) => {
+      expect(earlyReaders(`${shebang}\ncmd | grep -q x\n`)).toHaveLength(1);
+    },
+  );
+
+  it("scans a sourced file whether or not it sets pipefail", () => {
+    expect(earlyReaders("cmd | grep -q x\n", true)).toHaveLength(1);
+    expect(earlyReaders("cmd | grep x >/dev/null\n", true)).toEqual([]);
+    expect(sourcedFiles("scripts/lib/local-secrets.sh")).toBe(true);
+    expect(sourcedFiles("scripts/stack.sh")).toBe(false);
   });
 
   // Each line that was changed to read its whole input is put back here.
