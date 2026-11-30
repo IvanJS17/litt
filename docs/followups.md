@@ -39,6 +39,9 @@ sections that it does not name were not re-checked.
 
 - The backend installs no `uncaughtException` or `unhandledRejection` handler outside tests. Exit: a handler
   that logs through the redacting logger and exits so the container restarts, with a test.
+- An authenticated JSON body may be up to 50 MB (`backend/src/app.ts`), and a route that takes a list (for
+  example the tags of `POST /tabular-review/prompt`) walks the whole list before its own bounds. Exit: a
+  smaller body limit per route, or the bound applied in the route.
 - **(unverified)** An empty 404 from the database gateway may be read as «no rows». Check, and if so treat it
   as an error, with a test.
 - **(unverified)** Each job-claim path (per-kind claim, analyzer branch) may read more rows than it claims.
@@ -52,8 +55,17 @@ sections that it does not name were not re-checked.
   library folder names, and the folder names made by a folder upload. Exit: each writer has a maximum, with a test.
 - The number of citations one answer carries has no maximum. The training check fences the list in the
   asynchronous form, so the size is handled; a maximum is a product decision.
-- `replicate_document` cuts a long requested name by UTF-16 units, so a cut can fall inside a surrogate pair.
-  Exit: cut on a code point, as `boundedReference` does.
+- `replicate_document` cuts a long requested name by UTF-16 units, so a cut can fall inside a surrogate pair,
+  and a source extension of 196 characters or more makes the stored name longer than 200. Its tests do not
+  cover a long name with `count` above 1. Exit: cut on a code point, as `boundedReference` does, with the
+  whole name within the limit and a test for each case.
+- `boundedReference` is not yet idempotent in one case: a reference whose cut falls on a surrogate pair
+  changes once more when it is shortened a second time (a client resends a shortened title). Exit: a value
+  that already ends with the mark comes back unchanged.
+- Not pinned by a test: the «has no readable text» branch of `readSourceForReview`
+  (`backend/src/modules/playbooks/playbooks.operations.ts`) and the per-tag maximum of the column-prompt
+  draft; the `await` of `buildBackingPrompt` is held by the type check only; the document-tool case of
+  `toolDispatcherSpotlight.test.ts` checks the fenced body, not the lines around it.
 - After #401, no test yet refuses a new single-line field interpolated into a prompt outside a delimited
   block; `promptLine` is applied by hand at each use. Exit: a guard test, or one prompt builder that takes
   labelled fields and applies it.
