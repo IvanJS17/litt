@@ -407,6 +407,18 @@ export async function neutralizeFenceAsync(
     }
 }
 
+/**
+ * The synchronous builders hold the process for the whole text, so they take only a text of at most one slice: a
+ * longer one takes the asynchronous form. A site that was thought bounded and is not fails here, at once.
+ */
+export function requireSynchronousFenceText(text: string): void {
+    if (typeof text === "string" && text.length > FENCE_SLICE_UNITS) {
+        throw new RangeError(
+            `A text of ${text.length} units is too long to fence synchronously; it takes the asynchronous form (limit ${FENCE_SLICE_UNITS})`,
+        );
+    }
+}
+
 function fenceNames(tag: string, reservedTags: readonly string[]): string[] {
     return [...new Set([tag, ...reservedTags])]
         .map((name) => name.replace(/[^a-z0-9-]/gi, ""))
@@ -424,6 +436,7 @@ export function fenced(
     nonce: string,
     reservedTags: readonly string[] = [tag],
 ): string {
+    requireSynchronousFenceText(text);
     const safe = neutralizeFence(text, nonce, fenceNames(tag, reservedTags));
     return `<${tag} nonce="${nonce}">\n${safe}\n</${tag} nonce="${nonce}">`;
 }

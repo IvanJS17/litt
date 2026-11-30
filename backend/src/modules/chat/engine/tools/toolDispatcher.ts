@@ -97,6 +97,9 @@ import { CHAT_ROUTE_CREDENTIAL_REQUIRED } from "../../../../lib/chatRouteCredent
 import { readableTableRowIds, renderTableCells } from "./tableCells";
 import { isToolAllowed, type ToolCapability } from "./toolCapabilities";
 
+/** The longest name `replicate_document` stores: the length a rename allows (`documents.rename.ts`). */
+const MAX_REPLICATED_FILENAME_CHARS = 200;
+
 /**
  * Report a server-side tool's failure and return what to log for it. The
  * kind is the one issue every tool failure files under; which tool fired is
@@ -1467,7 +1470,7 @@ export async function runToolCalls(
       const rawDocId = args.doc_id as string;
       const requestedFilename =
         typeof args.new_filename === "string" && args.new_filename.trim()
-          ? args.new_filename.trim()
+          ? args.new_filename.trim().slice(0, MAX_REPLICATED_FILENAME_CHARS)
           : null;
       const requestedCount =
         typeof args.count === "number" && Number.isFinite(args.count)

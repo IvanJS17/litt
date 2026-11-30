@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_REFERENCE_CHARS } from "../contextBuilders";
 import {
     parseChatMessages,
     parseOptionalAskInputsResponse,
@@ -41,6 +42,16 @@ describe("chat request validation", () => {
       ok: false,
       detail: "messages[0].playbook.title must be a non-empty string",
     });
+  });
+  it.each(["workflow", "playbook"] as const)("refuses a %s title longer than the prompt keeps and takes one at that length", (field) => {
+    const message = (title: string) => [{ role: "user", content: "x", [field]: { id: "item-1", title } }];
+    expect(parseChatMessages(message("t".repeat(MAX_REFERENCE_CHARS + 1)))).toEqual({
+      ok: false,
+      detail: `messages[0].${field}.title must be at most ${MAX_REFERENCE_CHARS} characters`,
+    });
+    expect(parseChatMessages(message("t".repeat(MAX_REFERENCE_CHARS)))).toMatchObject({ ok: true });
+    // A long real title (a workflow's title has no maximum of its own) is taken.
+    expect(parseChatMessages(message("t".repeat(600)))).toMatchObject({ ok: true });
   });
   it("normalizes valid messages and their nested metadata", () => {
     expect(

@@ -140,7 +140,7 @@ describe("fences for a model use the shared neutralization", () => {
 // Fences made of marker lines that carry a code instead of a tag. Their protection is that the code
 // is new for each call and the text cannot know it. The rule: every production call of one of these
 // builders passes a code that comes from `crypto.randomBytes` (in the call itself, or in a constant
-// of the same file declared from it), or omits the parameter where the default is `randomBytes`;
+// declared from it inside the function that builds the prompt; not one declared once at module level), or omits the parameter where the default is `randomBytes`;
 // never a literal, a value derived from the text or a stored value. The builders are listed by
 // name with the file that defines them: the test fails if a listed builder is gone, and if another
 // production file writes a `<<<` marker line with an interpolated code without being listed.
@@ -186,13 +186,19 @@ function splitArguments(list: string): string[] {
 
 const RANDOM_CODE = /^(?:crypto\.)?randomBytes\(/;
 
-/** Whether a value is made from `randomBytes` in place, or is a name declared in the same file from it. */
+/**
+ * Whether a value is made from `randomBytes` in place, or is a name declared from it inside a function of the same
+ * file (the code is then made again for each call; a constant declared at module level is made once).
+ */
 function isRandomCode(value: string, source: string): boolean {
   const text = value.trim();
   if (RANDOM_CODE.test(text)) return true;
   if (!/^\w+$/.test(text)) return false;
-  const declared = new RegExp(String.raw`\bconst\s+${text}\s*=\s*([^;]+);`).exec(source)?.[1].trim();
-  if (declared === undefined) return false;
+  const declaration = new RegExp(String.raw`\bconst\s+${text}\s*=\s*([^;]+);`).exec(source);
+  if (!declaration) return false;
+  // A constant declared at module level (at the start of a line) is made once, not for each call.
+  if (source.slice(source.lastIndexOf("\n", declaration.index - 1) + 1, declaration.index) === "") return false;
+  const declared = declaration[1].trim();
   if (RANDOM_CODE.test(declared)) return true;
   // a call of a small function of the same file that returns a new random code
   const helper = /^(\w+)\(\)$/.exec(declared)?.[1];
@@ -258,11 +264,14 @@ describe("line fences carry a code that is new for each call", () => {
     expect(unsafeLineFenceCalls("const a = buildReadAllPrompt(texts, sha(texts.join()));", readAll)).toHaveLength(1);
     expect(unsafeLineFenceCalls('const a = buildTriageUserPrompt({ ...input, delimiter: "DOC" });', triage)).toHaveLength(1);
     expect(unsafeLineFenceCalls("const a = buildTriageUserPrompt({ ...input });", triage)).toHaveLength(1);
+    // a code made once, at module level, is the same for every call
+    expect(unsafeLineFenceCalls('const token = randomBytes(9).toString("base64url");\nfunction build(text) {\n  return untrusted(text, token);\n}', untrusted)).toHaveLength(1);
+    expect(unsafeLineFenceCalls('const mint = (): string => randomBytes(9).toString("base64url");\nconst token = mint();\nconst a = untrusted(text, token);', untrusted)).toHaveLength(1);
     // accepted
     expect(unsafeLineFenceCalls("const a = untrusted(text);", untrusted)).toEqual([]);
     expect(unsafeLineFenceCalls('const a = untrusted(text, randomBytes(9).toString("base64url"));', untrusted)).toEqual([]);
-    expect(unsafeLineFenceCalls('const token = randomBytes(9).toString("base64url");\nconst a = untrusted(text, token);', untrusted)).toEqual([]);
-    expect(unsafeLineFenceCalls('const mint = (): string => randomBytes(9).toString("base64url");\nconst token = mint();\nconst a = untrusted(text, token);', untrusted)).toEqual([]);
+    expect(unsafeLineFenceCalls('function build(text) {\n  const token = randomBytes(9).toString("base64url");\n  return untrusted(text, token);\n}', untrusted)).toEqual([]);
+    expect(unsafeLineFenceCalls('const mint = (): string => randomBytes(9).toString("base64url");\nfunction build(text) {\n  const token = mint();\n  return untrusted(text, token);\n}', untrusted)).toEqual([]);
     expect(unsafeLineFenceCalls('const a = buildExtractionPrompt(text, crypto.randomBytes(12).toString("hex"));', extraction)).toEqual([]);
     expect(unsafeLineFenceCalls('const a = buildReadAllPrompt(docs.map((d) => d.text), crypto.randomBytes(12).toString("hex"));', readAll)).toEqual([]);
     expect(unsafeLineFenceCalls('const a = buildTriageUserPrompt({ ...input, delimiter: crypto.randomBytes(12).toString("hex") });', triage)).toEqual([]);

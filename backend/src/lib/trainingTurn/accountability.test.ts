@@ -256,6 +256,27 @@ describe("the prompt", () => {
         expect(prompt.match(/<\/answer nonce="abc">/g)).toHaveLength(1);
         expect(prompt).toContain("[1] contrato.docx, p. 3");
     });
+    it("bounds the citations it reads: how many, the title and a page given as text", () => {
+        const many = Array.from({ length: 300 }, (_, index) => ({
+            ...VERIFIED,
+            ref: index + 1,
+            filename: "t".repeat(5_000),
+            page: "p".repeat(5_000),
+        }));
+        const read = readBackingCitations(many);
+        expect(read.length).toBeLessThanOrEqual(50);
+        expect(read[0].title?.length).toBeLessThanOrEqual(200);
+        expect(String(read[0].page).length).toBeLessThanOrEqual(50);
+        expect(read[0].ref).toBe(1);
+        expect(buildBackingPrompt("Respuesta", read, "abc").length).toBeLessThan(50_000);
+    });
+    it("keeps a number page, a short title and the first citations as they are", () => {
+        const read = readBackingCitations([VERIFIED, UNVERIFIED]);
+        expect(read.map((citation) => [citation.ref, citation.title, citation.page])).toEqual([
+            [1, "contrato.docx", 3],
+            [2, "demanda.pdf", 1],
+        ]);
+    });
     it("says when there are no citations", () => {
         expect(buildBackingPrompt("a", [], "0123abcd")).toContain("(sin citas)");
     });

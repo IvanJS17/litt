@@ -33,7 +33,7 @@ async function replayOf(event: Record<string, unknown>, nonce: string | null = N
 
 describe("replayed references are cut to one length", () => {
     it("names the length", () => {
-        expect((builders as Record<string, unknown>).MAX_REPLAYED_REFERENCE_CHARS).toBe(LIMIT);
+        expect((builders as Record<string, unknown>).MAX_REFERENCE_CHARS).toBe(LIMIT);
     });
 
     it("a reference over the length is cut and marked inside the fence", async () => {

@@ -23,7 +23,7 @@ vi.mock("../tools/documentOps", async (importOriginal) => {
     };
 });
 
-import { spotlight, spotlightWorkflow } from "../contextBuilders";
+import { spotlight, spotlightAsync, spotlightWorkflowAsync } from "../contextBuilders";
 import { runToolCalls } from "../tools/toolDispatcher";
 import type { TurnReadState } from "../tools/documentOps";
 import type { DocStore, WorkflowStore } from "../types";
@@ -155,7 +155,7 @@ describe("document tool spotlighting", () => {
             readDocumentContent.mockResolvedValue(body);
             for (const name of ["read_document", "fetch_documents"] as const) {
                 const content = firstToolContent(await dispatchDocumentTool(name, new Map()));
-                const fencedBody = spotlight(body, NONCE);
+                const fencedBody = await spotlightAsync(body, NONCE);
                 expect(fencedBody).not.toContain(NONCE + " <");
                 expect(fencedBody).toContain("[redacted-nonce]");
                 expect(content).toContain(fencedBody);
@@ -223,7 +223,7 @@ describe("workflow tool spotlighting", () => {
             const content = firstToolContent(result);
             expect(typeof content).toBe("string");
             expect(content).not.toContain("[object Promise]");
-            expect(content).toBe(spotlightWorkflow(body, NONCE));
+            expect(content).toBe(await spotlightWorkflowAsync(body, NONCE));
             expect(content).toContain("[redacted-nonce]");
         }
     });

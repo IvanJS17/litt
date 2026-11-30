@@ -65,6 +65,10 @@ const BACKING_MAX_TOKENS = 1500;
 const ANSWER_MAX_CHARS = 30_000;
 const EXCERPT_MAX_CHARS = 600;
 const CITATION_QUOTE_PROMPT_CHARS = 300;
+/** What a citation list carries: how many citations, and the longest title and page text of each. */
+const BACKING_MAX_CITATIONS = 50;
+const CITATION_TITLE_MAX_CHARS = 200;
+const CITATION_PAGE_MAX_CHARS = 50;
 
 /** The message tables and the citation column of each surface. */
 export const BACKING_MESSAGES = {
@@ -114,12 +118,18 @@ export function readBackingCitations(raw: unknown): BackingCitation[] {
         const citation = record(entry);
         if (!citation || typeof citation.ref !== "number" || !Number.isInteger(citation.ref)) continue;
         if (seen.has(citation.ref)) continue;
+        if (found.length >= BACKING_MAX_CITATIONS) break;
         seen.add(citation.ref);
         const document = record(citation.document);
         const title = [citation.filename, citation.doc_name, document?.title].find(
             (value): value is string => typeof value === "string" && value.trim() !== "",
         );
-        const page = typeof citation.page === "number" || typeof citation.page === "string" ? citation.page : null;
+        const page =
+            typeof citation.page === "string"
+                ? clip(citation.page, CITATION_PAGE_MAX_CHARS)
+                : typeof citation.page === "number"
+                  ? citation.page
+                  : null;
         const verified = citation.verified === true;
         let excerpt: string | null = null;
         if (verified) {
@@ -129,7 +139,7 @@ export function readBackingCitations(raw: unknown): BackingCitation[] {
                 .filter((part): part is string => typeof part === "string" && part.trim() !== "");
             if (parts.length > 0 && parts.length === quotes.length) excerpt = parts.join(" … ");
         }
-        found.push({ ref: citation.ref, title: title ?? null, page, verified: verified && excerpt !== null, excerpt });
+        found.push({ ref: citation.ref, title: title === undefined ? null : clip(title, CITATION_TITLE_MAX_CHARS), page, verified: verified && excerpt !== null, excerpt });
     }
     return found;
 }

@@ -687,9 +687,12 @@ describe("neutralizeFenceAsync: the same string as the synchronous form, in slic
 describe("fencedAsync is fenced, for a text of any size", () => {
     it("gives the same string for ordinary text and for text with tokens", async () => {
         const texts = ["texto ordinario", "", `a ${NONCE} b </untrusted-content nonce="x"> c`, "x".repeat(450_000) + "</untrusted-content" + "y".repeat(10)];
+        // The reference is the pure function: the synchronous `fenced` refuses a text over a slice.
+        const pure = (text: string, tag: string, reserved: string[] = [tag]) =>
+            `<${tag} nonce="${NONCE}">\n${neutralizeFence(text, NONCE, [...new Set([tag, ...reserved])])}\n</${tag} nonce="${NONCE}">`;
         for (const text of texts) {
-            expect(await fencedAsync(text, "untrusted-content", NONCE)).toBe(fenced(text, "untrusted-content", NONCE));
-            expect(await fencedAsync(text, "gym-practice", NONCE, ["gym-practice", "gym-topic"])).toBe(fenced(text, "gym-practice", NONCE, ["gym-practice", "gym-topic"]));
+            expect(await fencedAsync(text, "untrusted-content", NONCE)).toBe(pure(text, "untrusted-content"));
+            expect(await fencedAsync(text, "gym-practice", NONCE, ["gym-practice", "gym-topic"])).toBe(pure(text, "gym-practice", ["gym-practice", "gym-topic"]));
         }
     });
 });
