@@ -518,6 +518,27 @@ Optional platform settings (all off or unset by default):
   `GOOGLE_WORKSPACE_DISABLED_PROVIDERS` configure the Google connectors. With
   the last one unset, Google Drive stays off. See
   [Google Workspace](google-workspace.md).
+- Other optional settings. Each is read by the backend, has the default shown, and is not set in
+  `deploy/prod/compose.yaml` unless noted:
+  - `RATE_LIMIT_AUTH_ACCOUNT_WINDOW_MINUTES` (15): the window of the password sign-in limits per account
+    (`backend/src/app.ts`).
+  - `RATE_LIMIT_UPLOAD_SESSION_IP_WINDOW_MINUTES` (15): the window of the per-address count of anonymous
+    `/upload-sessions` requests (`backend/src/app.ts`).
+  - `RATE_LIMIT_MCP_REGISTER_MAX` (60 per hour), `LITT_MCP_HEAVY_PER_USER` (2) and `LITT_MCP_GRANT_MAX_DAYS`
+    (90): see [LiTT MCP server](mcp-server.md).
+  - `DONNA_DAILY_RUN_CAP_PER_PERSON` (100): see [Donna triage of requests](request-triage.md).
+  - `LITT_CITATION_CHECK_DAILY_MAX_PER_PERSON` (2,000): see
+    [Citation support check](citation-support-check.md); `deploy/prod/compose.yaml` passes it.
+  - `LLM_MAX_OUTPUT_TOKENS` (unset: each provider's own ceiling) and `LLM_PROVIDER_DATA_RETENTION` (`deny`):
+    see [Direct provider models](direct-provider-models.md).
+  - `DISPLAY_SEND_IDLE_MS` (60000): how long a document sent to a display may make no progress before the
+    response ends (`backend/src/lib/documentDisplay.ts`).
+  - `STALE_SWEEP_INTERVAL_MS` (600000): how often the worker's periodic sweep runs
+    (`backend/src/workerRuntime.ts`; see [Organization offboarding](organization-offboarding.md)).
+  - `REDIS_PRODUCER_TIMEOUT_MS` (5000, at least 50): the command budget of a request thread's queue
+    connection (`backend/src/lib/queue/connection.ts`).
+  - `PLAYBOOK_COMPILATION_TIMEOUT_MS` (300000; falls back to `LLM_REQUEST_TIMEOUT_MS` when that is set): the
+    time a playbook compilation may take (`backend/src/modules/playbooks/playbooks.operations.ts`).
 
 Production web auth cookies are `Secure`, `HttpOnly`, `SameSite=Lax`, path `/`,
 and use the `__Host-` prefix. Word task-pane cookies additionally use

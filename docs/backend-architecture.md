@@ -471,6 +471,37 @@ Each rule has an explicit allowlist in the test. Adding an entry is a reviewed
 decision and needs a comment saying why; the ratchet for rule 4 records the
 remaining inline queries per routes file and only ever goes down.
 
+## Guard tests
+
+These tests read the source tree or exercise a boundary to hold a rule of the whole repository. When one
+fails, fix the code, not the test.
+
+| Test | Rule it holds |
+|---|---|
+| `backend/src/__tests__/architecture.test.ts` | Layering holds: `lib/` imports no module, a module is reached only through its facade, only `*.routes.ts` imports Express, and a text that can be long goes through the asynchronous fence builders. |
+| `backend/src/__tests__/dependencyCycles.test.ts` | The production source of backend, web, Word and the shared packages has no import cycle. |
+| `backend/src/__tests__/membershipStepUp.test.ts` | A write route whose path names members, roles, invitations, owners or settings carries `requireMfaIfEnrolled`. |
+| `backend/src/__tests__/termsGate.test.ts` | The routes exempt from the Terms gate are exactly the listed ones, and every mounted router authenticates through `requireAuth` or is named as authenticating another way. |
+| `backend/src/__tests__/regexShapes.test.ts` | No regular expression in backend code has a shape whose cost grows faster than the length of its input. |
+| `backend/src/__tests__/promptFenceUse.test.ts` | A fence for a model is built with the shared neutralization of `lib/promptFence.ts` and with none of its own. |
+| `backend/src/__tests__/migrationLedger.test.ts` | The `schema_migrations` list of `schema.sql` names every file of `backend/migrations`, in order, and the runner applies each migration in a transaction unless it is marked. |
+| `backend/src/__tests__/adoptLedgerFailClosedSigpipe.test.ts` | `docker/db-init/adopt-ledger.sh` stops, and records nothing as applied, when a migration of its fail-closed range fails. |
+| `backend/src/__tests__/jsonBodyAdmission.test.ts` | Before a caller is authenticated the API reads only a small uncompressed JSON body; a larger body is read for an authenticated caller. |
+| `backend/src/__tests__/littTableGrants.test.ts` | Every table a LiTT migration creates is granted to `service_role` by a LiTT migration. |
+| `backend/src/modules/mcp/__tests__/mcp.scopeDeclared.test.ts` | Every connected-apps tool declares its scope and lane, and only the toolkit checks the scope and registers tools. |
+| `backend/src/modules/uploads/__tests__/uploads.destinationGate.test.ts` | An upload session asks again whether its owner may write at the destination at each later step. |
+| `backend/src/modules/chat/engine/__tests__/liveTurnAuthority.test.ts` | A running turn asks, at each document it reads or creates, whether the person it runs for may do that now. |
+| `backend/src/__tests__/integration/turnReplay.readers.routes.test.ts` | Replaying the stream of a turn, and reading a Word chat's transcript, check that the reader can open the documents the content was computed from. |
+| `backend/src/__tests__/integration/mcp.signOut.routes.test.ts` | A global sign-out, and a password recovery that signs out everywhere, end the person's connected applications; a single-device sign-out does not. |
+| `backend/src/__tests__/integration/mcp.connectedAppCap.routes.test.ts` | Requests without a session cannot create more connected-application client rows than the cap. |
+| `backend/src/__tests__/integration/authMailCap.routes.test.ts` | Anonymous requests that make the auth service send mail are capped per target address and for the instance. |
+| `frontend/src/__tests__/architecture.test.ts` | Production frontend code stays inside the image's build context, and every rendered Markdown element goes through `withSafeMarkdownImages`. |
+| `frontend/src/__tests__/protectionHeadersCoverage.test.ts` | The browser protection headers reach every route of the web app. |
+
+Added on 2026-11-30 by #400 and #402 (merged as #404): `memoryWriters.test.ts` (the memory text has one
+writer, which normalizes it first) and `scriptsDecideOnWholeListing.test.ts` (see `AGENTS.md`, security rule
+14).
+
 ## Text from a model or a stored field
 
 Text that a model wrote, or that is stored as free text, is parsed on a thread

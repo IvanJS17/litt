@@ -15,7 +15,7 @@ Sentry. Upstream may have moved past this pin since the cut; the next intake lis
 `origin/main..upstream/main` to show it.
 
 **Next intake:** the weekly read-only intake runs every Monday at 9:00
-(America/Mexico_City); the next one is Monday 2026-11-23. It lists
+(America/Mexico_City); on 2026-11-30 `upstream/main` was 133 commits ahead of the pin. It lists
 `origin/main..upstream/main`, classifies what is new and asks the owner which
 topics to adapt; it merges nothing.
 
@@ -66,6 +66,9 @@ Once per week:
 4. classify every upstream PR/commit group;
 5. update the upstream ledger;
 6. run no merge and make no product change during intake.
+
+Before resolving a cycle, read [`upstream-overlap-20261130.md`](upstream-overlap-20261130.md) for the files
+it names.
 
 ### Biweekly sync window
 

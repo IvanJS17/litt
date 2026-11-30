@@ -30,7 +30,8 @@ the answer being shown to the user.
    conversations may also receive project memory. Shared-audience
    conversations never receive private app memory.
 3. **Memory is fenced as data.** The files are placed in the earliest synthetic
-   user message, inside delimiters the body cannot forge, and accompanied by a
+   user message, inside delimiters the body cannot forge, in any written form (the
+   shared neutralization of `backend/src/lib/promptFence.ts`), and accompanied by a
    system policy that says memory is untrusted reference material. The
    delimiter is derived from the fenced text, so the turn stays byte-identical
    while memory is unchanged and provider prompt caches keep working. Current chat input
