@@ -14,6 +14,9 @@ import {
   loadProjectFolder,
 } from "./projects.shared";
 
+/** The longest a folder name may be: the length a document's name takes when it is renamed (`documents.rename.ts`). */
+const MAX_FOLDER_NAME_CHARS = 200;
+
 export type CreateFolderResult =
   | { ok: true; folder: unknown }
   | { ok: false; kind: "forbidden" }
@@ -42,6 +45,8 @@ export async function createProjectFolder(
 
   if (typeof name !== "string" || !name.trim())
     return { ok: false, kind: "validation", detail: "name must be a non-empty string" };
+  if (name.trim().length > MAX_FOLDER_NAME_CHARS)
+    return { ok: false, kind: "validation", detail: `name must be at most ${MAX_FOLDER_NAME_CHARS} characters` };
 
   // Verify parent folder belongs to this project
   if (parent_folder_id) {
@@ -92,6 +97,8 @@ export async function updateProjectFolder(
   if ("name" in body) {
     if (typeof body.name !== "string" || !body.name.trim())
       return { ok: false, kind: "validation", detail: "name must be a non-empty string" };
+    if (body.name.trim().length > MAX_FOLDER_NAME_CHARS)
+      return { ok: false, kind: "validation", detail: `name must be at most ${MAX_FOLDER_NAME_CHARS} characters` };
     updates.name = body.name.trim();
   }
   if ("parent_folder_id" in body) {

@@ -131,6 +131,8 @@ function folded(small: string): string {
 
 const NOT_ASCII = /[^\x00-\x7f]/;
 
+const SLICE_MESSAGE = "promptFence: the slice must be a positive whole number of units";
+
 const NAME_MESSAGE = "promptFence: a reserved tag name cannot contain '<' or start with '/' or a blank";
 
 /**
@@ -181,10 +183,11 @@ function cleanRange(text: string, from: number, to: number, need: number, wantsT
 }
 
 /**
- * Units of text one slice of the asynchronous form works on before the event loop gets a turn. On the reference
- * host a slice of ordinary text takes a few milliseconds; for the slowest texts measured (a tag name repeated
- * with `<` or `</` in front, or its first letters in fullwidth form) a typical slice takes 10 to 20 ms and the
- * longest seen was about 100 ms, on a machine under a load of 8 to 10. A measurement, not a promise.
+ * Units of text one slice of the asynchronous form works on before the event loop gets a turn. Measured on a text of
+ * 16,777,216 units, three times, on different hosts: ordinary text takes 1 to 7 ms a slice; the slowest texts (a tag
+ * name repeated with `<` or `</` in front, or its first letters in fullwidth form) typically 18 to 65 ms; single
+ * slices of 100 to 140 ms were seen on a loaded shared host, and 24 ms was the worst on a quiet one. A measurement,
+ * not a promise.
  */
 export const FENCE_SLICE_UNITS = 100_000;
 
@@ -368,6 +371,8 @@ export async function neutralizeFenceAsync(
     reservedTags: readonly string[],
     slice: number = FENCE_SLICE_UNITS,
 ): Promise<string> {
+    // Before any work: a slice that cannot advance would never finish.
+    if (!Number.isSafeInteger(slice) || slice <= 0) throw new RangeError(SLICE_MESSAGE);
     const { source, key, names, plan } = prepareFence(text, nonce, reservedTags);
     const length = source.length;
     const long = length > slice;
@@ -402,6 +407,18 @@ export async function neutralizeFenceAsync(
     }
 }
 
+/**
+ * The synchronous builders hold the process for the whole text, so they take only a text of at most one slice: a
+ * longer one takes the asynchronous form. A site that was thought bounded and is not fails here, at once.
+ */
+export function requireSynchronousFenceText(text: string): void {
+    if (typeof text === "string" && text.length > FENCE_SLICE_UNITS) {
+        throw new RangeError(
+            `A text of ${text.length} units is too long to fence synchronously; it takes the asynchronous form (limit ${FENCE_SLICE_UNITS})`,
+        );
+    }
+}
+
 function fenceNames(tag: string, reservedTags: readonly string[]): string[] {
     return [...new Set([tag, ...reservedTags])]
         .map((name) => name.replace(/[^a-z0-9-]/gi, ""))
@@ -419,6 +436,7 @@ export function fenced(
     nonce: string,
     reservedTags: readonly string[] = [tag],
 ): string {
+    requireSynchronousFenceText(text);
     const safe = neutralizeFence(text, nonce, fenceNames(tag, reservedTags));
     return `<${tag} nonce="${nonce}">\n${safe}\n</${tag} nonce="${nonce}">`;
 }

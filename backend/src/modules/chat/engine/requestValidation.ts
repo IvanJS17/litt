@@ -1,4 +1,4 @@
-import { parseAskInputsResponsePayload } from "./contextBuilders";
+import { boundedReference, parseAskInputsResponsePayload } from "./contextBuilders";
 import {
   MAX_ASK_INPUT_CHOICE_LENGTH,
   MAX_ASK_INPUT_TEXT_LENGTH,
@@ -149,7 +149,10 @@ function parseMessageFiles(
   return { ok: true, value: files };
 }
 
-/** A picked workflow or playbook: `{ id, title }`. */
+/**
+ * A picked workflow or playbook: `{ id, title }`. A workflow's title has no maximum of its own, so a long one is not
+ * refused: it is shortened like any reference, and what is stored and replayed is bounded.
+ */
 function parseMessageWorkflow(
   value: unknown,
   messageIndex: number,
@@ -171,7 +174,7 @@ function parseMessageWorkflow(
     `messages[${messageIndex}].${field}.title must be a non-empty string`,
   );
   if (!title.ok) return title;
-  return { ok: true, value: { id: id.value, title: title.value } };
+  return { ok: true, value: { id: id.value, title: boundedReference(title.value) } };
 }
 
 export function parseChatMessages(
