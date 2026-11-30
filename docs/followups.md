@@ -7,9 +7,116 @@ against the current code and need checking before they are scheduled.
 **Authority:** the debt with exit criteria is in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md).
 This file lists follow-ups by area. Where it and the debt ledger disagree, the ledger wins.
 Sections below that say a PR is pending or a test is flaky were written before the
-2026-11-16 and 2026-11-17 fixes; the «Current open items» section is the up-to-date part.
+2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-11-30)» section is the up-to-date part.
 
-## Current open items (2026-11-17)
+## Current open items (2026-11-30)
+
+Checked against `origin/main` at `39c7d803a` plus pull requests #400 to #403 (merged together as #404), on
+2026-11-30. It replaces the 2026-11-17 list for the areas it names. Items of the older
+sections that it does not name were not re-checked.
+
+**Storage and documents**
+
+- The storage limit is asked on uploads and on copies (`fitsInSpace`, `resolveUploadSpace` in
+  `backend/src/lib/storageQuota.ts`). The other writers of stored bytes are still to go through the same
+  check: `persistGeneratedFile` (generated documents, `backend/src/modules/chat/engine/tools/documentOps.ts`),
+  Markdown save (`documents.markdown.ts`), assistant edits (`documents.trackedEdits.ts`), review publish
+  (`documents.reviewPublication.ts`) and in-place replace (`documents.edits.ts`). The derived-document
+  writers were not read. Exit: each asks the same check, with one test per writer.
+- A document copy that cannot be done inside the store reads the whole source into memory
+  (`downloadFile` in `backend/src/modules/documents/documents.copyFiles.ts`). Exit: the copy streams, or the
+  size is capped first, with a test that copies a large file without buffering it.
+- Overlapping saves of one document: `activate_document_version` (`backend/schema.sql`) locks the document
+  row; it should also take the expected current version, so the later of two overlapping saves is refused
+  and can be retried. Exit: the function takes the expected current version, with a two-session test.
+- The stored text of a scan is bounded per page and per reading (`OCR_PAGE_MAX_BYTES`,
+  `OCR_READING_MAX_BYTES`, `OCR_READING_MAX_PAGES` in `backend/src/lib/ocr/pages.ts`). The assistant's
+  `read_document` tool still gives the model the whole extracted text of a document, up to
+  `EXTRACTION_MAX_TEXT_BYTES` (16 MiB, `backend/src/lib/extraction/limits.ts`); `readDocumentContent` applies no
+  smaller cap. Open: decide a cap or paging for one read, with a test at the limit.
+
+**Backend process**
+
+- The backend installs no `uncaughtException` or `unhandledRejection` handler outside tests. Exit: a handler
+  that logs through the redacting logger and exits so the container restarts, with a test.
+- An authenticated JSON body may be up to 50 MB (`backend/src/app.ts`), and a route that takes a list (for
+  example the tags of `POST /tabular-review/prompt`) walks the whole list before its own bounds. Exit: a
+  smaller body limit per route, or the bound applied in the route.
+- **(unverified)** An empty 404 from the database gateway may be read as «no rows». Check, and if so treat it
+  as an error, with a test.
+- **(unverified)** Each job-claim path (per-kind claim, analyzer branch) may read more rows than it claims.
+  Check, with a test over a long pending queue.
+
+**Prompts and fences**
+
+- After #400 every synchronous fence site has a bound (a reference is shortened to `MAX_REFERENCE_CHARS`; the
+  synchronous builders refuse a text longer than `FENCE_SLICE_UNITS`). The writers behind some references still
+  have no maximum of their own: a workflow's title when it is created (`backend/src/modules/workflows/workflows.crud.ts`),
+  library folder names, and the folder names made by a folder upload. Exit: each writer has a maximum, with a test.
+- The number of citations one answer carries has no maximum. The training check fences the list in the
+  asynchronous form, so the size is handled; a maximum is a product decision.
+- `replicate_document` cuts a long requested name by UTF-16 units, so a cut can fall inside a surrogate pair,
+  and a source extension of 196 characters or more makes the stored name longer than 200. Its tests do not
+  cover a long name with `count` above 1. Exit: cut on a code point, as `boundedReference` does, with the
+  whole name within the limit and a test for each case.
+- `boundedReference` is not yet idempotent in one case: a reference whose cut falls on a surrogate pair
+  changes once more when it is shortened a second time (a client resends a shortened title). Exit: a value
+  that already ends with the mark comes back unchanged.
+- Not pinned by a test: the «has no readable text» branch of `readSourceForReview`
+  (`backend/src/modules/playbooks/playbooks.operations.ts`) and the per-tag maximum of the column-prompt
+  draft; the `await` of `buildBackingPrompt` is held by the type check only; the document-tool case of
+  `toolDispatcherSpotlight.test.ts` checks the fenced body, not the lines around it.
+- After #401, no test yet refuses a new single-line field interpolated into a prompt outside a delimited
+  block; `promptLine` is applied by hand at each use. Exit: a guard test, or one prompt builder that takes
+  labelled fields and applies it.
+- The column-prompt draft (`backend/src/modules/tabular/tabular.prompt.ts`) keeps a column title up to 8,000
+  characters and reads the first 200 tags. Nothing else in the product limits a column's title or its tags;
+  the two numbers are safety bounds, not product limits. The tags in `formatPromptSuffix` and the column name in
+  `tabular.extract.ts` are still placed as written, next to the column's own instruction text by the same
+  author.
+- `backend/src/modules/radar/` keeps its own `oneLine` helpers (`radar.proposals.shared.ts`,
+  `radar.suggest.shared.ts`, `radar.suggest.all.shared.ts`) next to `backend/src/lib/promptLine.ts`; only
+  catalog text shipped with the product reaches them. Exit: one helper remains.
+
+**Scripts, CI and dependencies**
+
+- The shell tests `deploy/prod/*.test.sh` are not run by any workflow under `.github/workflows`. Exit: CI runs
+  them and fails the build when one fails.
+- `.github/workflows/loadtest.yml` runs `grafana/k6:latest`. Exit: the image is pinned by digest.
+- `libreoffice-convert` is in `backend/package.json` and no file under `backend/src` imports it. Exit: the
+  dependency is removed.
+- After #402, the guard for shell pipelines reads `backend/scripts`, `docker/`, `deploy/prod`, `scripts`
+  (with `scripts/lib`) and `word-addin/scripts`. It does not see `backend/docker-entrypoint.sh`, the inline
+  command of `deploy/prod/compose.yaml`, the `run:` blocks of the workflows, a reader such as `read`, `sed q`
+  or `awk exit`, or `pipefail` enabled in a less usual spelling (its header lists them). Value captures of the
+  form `… | head -1` remain in `scripts/stack.sh` and `deploy/prod/auth-edge.test.sh`.
+- Dependabot pull requests open on 2026-11-30: #298, #300 and #394 to #399.
+
+**Deployment and proxy (operator)**
+
+- `deploy/prod/compose.yaml` passes `LITT_MCP_SERVER`, `LITT_MCP_PUBLIC_URL`, `LITT_MCP_ALLOWED_ORIGINS` and
+  `LITT_MCP_UNAPPROVED_CLIENTS_MAX` and not `LITT_MCP_GRANT_MAX_DAYS`, which
+  `backend/src/modules/mcp/mcp.config.ts` reads. Exit: compose passes every setting the backend reads, or
+  `docs/deployment.md` says which are fixed in production.
+- Check on the server that the proxy drops client-supplied address headers other than the one it sets, and
+  record the result in `deploy/prod/README.md`.
+- Check on the server that the proxy has a maximum number of connections and a read timeout, and record the
+  values in `deploy/prod/README.md`.
+- TD-048: the re-measure of `litt-rest` due 2026-11-22 was not done; see the debt ledger.
+
+**Access**
+
+- **(unverified)** Whether the routes that change who can open a matter's content (tabular review access,
+  workflow sharing, training) should ask for the second factor like the project access route.
+  `AGENTS.md`, security rule 1, states the present scope; widening it is an owner decision.
+
+**Owner decisions**
+
+- A monthly per-member limit on use of the firm's key.
+- Whether the release gate of `docs/RELEASE_GATES.md` for new untrusted inputs needs a recorded checklist per
+  release.
+
+## Open items as of 2026-11-17 (history)
 
 Checked against `origin/main` at `8f25fc8e0` (production deploy `20261117i`, tag `prod-20261117i`),
 2026-11-17, from the reviewer notes of PRs #193 to #245 and the 2026-11-17 review triage

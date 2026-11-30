@@ -167,6 +167,7 @@ async function replicate(
     count?: number,
     orgId: string | null = "org",
     projectId: string | null = null,
+    newFilename = "Client precedent.docx",
 ) {
     return runToolCalls(
         [
@@ -176,7 +177,7 @@ async function replicate(
                     name: "replicate_document",
                     arguments: JSON.stringify({
                         doc_id: SOURCE_LABEL,
-                        new_filename: "Client precedent.docx",
+                        new_filename: newFilename,
                         ...(count ? { count } : {}),
                     }),
                 },
@@ -371,5 +372,34 @@ describe("replicate_document names the space its copies fill", () => {
             db,
             expect.objectContaining({ destination: { scope: "project", project_id: "project-1" } }),
         );
+    });
+});
+
+describe("replicate_document keeps the name it stores within the length a rename allows", () => {
+    it("shortens a long requested name to 200 characters in all, keeping its beginning and the source's extension", async () => {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {}, undefined, "org", null, `${"n".repeat(500)}.docx`);
+
+        expect(versionRows[0][0].filename).toBe(`${"n".repeat(195)}.docx`);
+    });
+
+    it("a long requested name whose own extension lies past the limit keeps its beginning and the source's extension", async () => {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {}, undefined, "org", null, `${"n".repeat(190)}.v2.final.docx`);
+
+        expect(versionRows[0][0].filename).toBe(`${"n".repeat(190)}.v2.f.docx`);
+    });
+
+    it("a name that fits is stored as requested", async () => {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {}, undefined, "org", null, "Client precedent v2.docx");
+
+        expect(versionRows[0][0].filename).toBe("Client precedent v2.docx");
     });
 });

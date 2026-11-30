@@ -65,22 +65,29 @@ describe("parser process limits", () => {
     const dir = await scratch();
     const pidFile = path.join(dir, "pids.json");
     const binary = path.join(dir, "soffice");
-    await writeFile(binary, `#!/usr/bin/env node
-const { spawn } = require('node:child_process');
-const { writeFileSync } = require('node:fs');
-const descendant = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-writeFileSync(${JSON.stringify(pidFile)}, JSON.stringify([process.pid, descendant.pid]));
-setInterval(() => {}, 1000);
+    // A shell stand-in and a sleeping descendant: they start in milliseconds even on a busy machine.
+    await writeFile(binary, `#!/bin/sh
+sleep 3600 &
+echo "[$$, $!]" > "${pidFile}.tmp" && mv "${pidFile}.tmp" "${pidFile}"
+wait
 `, { mode: 0o755 });
     vi.stubEnv("SOFFICE_BINARY_PATH", binary);
     vi.stubEnv("EXTRACTION_ISOLATION", "on");
-    vi.stubEnv("EXTRACTION_TIMEOUT_MS", "2500");
-    const outcome = runIsolatedExtraction("legacyOfficeText", async () => new TextEncoder().encode("synthetic legacy file").buffer).catch((error: unknown) => error);
+    // The test is about what happens at the deadline, not before it. A first job
+    // the parser refuses runs the whole path once before the deadline counts (the
+    // parser process itself starts again for the timed job), and the deadline below
+    // leaves room for that start on a busy machine.
+    await expect(runIsolatedExtraction("documentText", async () => new ArrayBuffer(1), { fileType: "exe" })).rejects.toThrow("document_text_unsupported_format");
+    vi.stubEnv("EXTRACTION_TIMEOUT_MS", "10000");
+    let settled = false;
+    const outcome = runIsolatedExtraction("legacyOfficeText", async () => new TextEncoder().encode("synthetic legacy file").buffer)
+      .catch((error: unknown) => error)
+      .finally(() => { settled = true; });
     let pids: number[] = [];
-    const until = Date.now() + 2200;
-    while (Date.now() < until) {
-      try { pids = JSON.parse(await readFile(pidFile, "utf8")); break; } catch { await new Promise((resolve) => setTimeout(resolve, 20)); }
-    }
+    const readPids = async () => { try { pids = JSON.parse(await readFile(pidFile, "utf8")); } catch { /* not written yet */ } };
+    // Read the identities as soon as the stand-in writes them, for as long as the job runs.
+    while (!settled && pids.length === 0) { await readPids(); await new Promise((resolve) => setTimeout(resolve, 20)); }
+    if (pids.length === 0) await readPids();
     try {
       expect(await outcome).toBeInstanceOf(ExtractionLimitError);
       expect(pids).toHaveLength(2);
@@ -92,10 +99,10 @@ setInterval(() => {}, 1000);
             if (process.platform === "linux") return !(await readFile(`/proc/${pid}/stat`, "utf8")).includes(") Z ");
             return true;
           } catch { return false; }
-        }, { timeout: 1500 }).toBe(false);
+        }, { timeout: 10_000 }).toBe(false);
       }
     } finally {
       for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
     }
-  });
+  }, 60_000);
 });

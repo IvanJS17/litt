@@ -134,6 +134,8 @@ describe("source dependency contracts", () => {
             expect(cycles(graph)).toEqual([]);
         });
     });
+    // Reads and parses every source file of the three applications, which takes far
+    // longer than the default timeout on a busy machine; the cases above use small trees.
     it("has no cycles across backend, web, Word and the shared packages, including type-only dependencies", () => {
         const graph = dependencyGraph(ROOT, APPS);
         // The shared packages are in the graph, not only edges into nothing.
@@ -154,5 +156,5 @@ describe("source dependency contracts", () => {
         // changing an import to `import type`. This is stronger than a runtime check.
         expect(cycles(graph)).toEqual([]);
         expect(cycles(domains)).toEqual([]);
-    });
+    }, 180_000);
 });

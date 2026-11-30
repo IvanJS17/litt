@@ -221,3 +221,17 @@ it.each([null, 7, {}, [], "", "   "])("rejects an invalid project/folder name: %
   expect(await createLibraryFolder(fake.db, "actor", "file", { name })).toMatchObject({ ok: false, status: 400 });
   fake.done();
 });
+
+it("refuses a folder name over 200 characters on create and rename, and accepts one of 200", async () => {
+  mocks.access.mockResolvedValue({ ok: true, projectRole: "owner" });
+  const long = "n".repeat(201);
+  const fake = scriptedDb([]);
+  expect(await createProjectFolder(fake.db, { ...actor, name: long })).toMatchObject({ ok: false, kind: "validation" });
+  expect(await updateProjectFolder(fake.db, { ...actor, body: { name: long } })).toMatchObject({ ok: false, kind: "validation" });
+  fake.done();
+  const accepted = scriptedDb([
+    { table: "project_subfolders", op: "insert", data: { id: "new-folder", name: "n".repeat(200) } },
+  ]);
+  expect(await createProjectFolder(accepted.db, { ...actor, name: "n".repeat(200) })).toMatchObject({ ok: true });
+  accepted.done();
+});

@@ -354,6 +354,17 @@ means fix the code, not the test.
     the current version, except the routes listed in `backend/src/lib/termsGate.ts`.
     A new router authenticates through `requireAuth`, and a new entry in that
     list is a decision (`backend/src/__tests__/termsGate.test.ts`).
+13. Text from outside that goes into a model's prompt is delimited by the builders in
+    `backend/src/lib/promptFence.ts`, which make sure the text cannot carry its own delimiter in any
+    written form; a module writes no neutralization of its own
+    (`backend/src/__tests__/promptFenceUse.test.ts`). A text that can be long uses the asynchronous form,
+    so other requests get their turn (`backend/src/__tests__/architecture.test.ts`); the synchronous
+    builders refuse a text longer than one slice. A reference (a title, a file name, a path) is shortened
+    with `boundedReference` before it is fenced. A value written by a person that goes on one labelled
+    line of a prompt goes through `promptLine` in `backend/src/lib/promptLine.ts`, with a finite maximum.
+14. A shell script that runs under `pipefail` decides on a pipeline only when its last command reads the
+    whole input: `grep PATTERN >/dev/null`, never `grep -q` after a pipe
+    (`backend/src/__tests__/scriptsDecideOnWholeListing.test.ts`).
 
 ## LiTT fork
 

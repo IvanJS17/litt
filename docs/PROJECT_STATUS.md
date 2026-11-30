@@ -243,24 +243,32 @@ matter now:
 - Model guide: the Fable 5.2 entry is still under owner review and the correction is open.
   The verified contents of `20261117h` and `20261117i` do not include a change to it.
 - Small follow-up: the latent `waitFor` pattern at `WorkspaceContext.test.tsx:433`.
-- PostgREST memory grows slowly; contained by a 256 MiB limit with no swap. Re-measure
-  by 2026-11-22 (TD-048).
+- PostgREST memory grows slowly; contained by a 256 MiB limit with no swap. The
+  re-measure due 2026-11-22 was not done (TD-048).
 - Picomatch dev-only allowlist (GHSA-fc5q-39xc-vjpf, `scripts/audit-allowlist.json`): review
   by 2026-12-17; remove when a picomatch release above 4.0.7 resolves the chains.
-- Flaky backend and frontend tests seen in CI on 2026-11-14 (TD-050): the root fixes are in
-  #245; the ledger row stays open until the CI runs confirm them.
-- Dependabot pull requests open and not merged: #296 to #302. #207, #235, #236 and #237 are
+- Flaky tests (TD-050): #403 (2026-11-30) made `processLimits.test.ts`,
+  `isolated.test.ts` and `dependencyCycles.test.ts` independent of host load; TD-050 lists what remains,
+  including the keyboard case of `guides.test.tsx`.
+- Dependabot pull requests open and not merged on 2026-11-30: #298, #300 and #394 to #399. #296, #297,
+  #299, #301 and #302 were closed by Dependabot on 2026-11-30 (superseded). #207, #235, #236 and #237 are
   closed without a merge.
 - Owner check after `20261128g`, not yet run: sign in, upload a Word file, open a chat that reads a long
   document, write into an existing conversation from a connected app, print an open Word file, and open the
   panel inside Word.
-- A frontend test failed once in CI on 2026-11-28 on a change that touched no frontend file
-  and passed on the next run: the keyboard case of the guides tabs
-  (`frontend/src/app/components/guides/guides.test.tsx`). To be made stable.
 - Connector icon in Claude's connector list: it comes from the root domain's favicon, and
   `asteroitt.com` has none there, so a letter is shown. Open.
 - Google: create the OAuth client and verify scopes before enabling any Google service.
 - Not run yet: a browser flow of «Separar expediente» with a real case file.
+- Open follow-ups from the 2026-11-20 to 2026-11-30 work are in `followups.md`, «Current open items
+  (2026-11-30)».
+- Upstream: `upstream/main` is 133 commits ahead of the last merged commit (`4cbf434e9`, 2026-11-17) on
+  2026-11-30; a trial merge conflicts in 293 files. [`upstream-overlap-20261130.md`](upstream-overlap-20261130.md)
+  lists, file by file, what LiTT changed in the 76 conflicting code files and the test that protects each
+  change.
+- Pull requests #400 to #403 (bounded references and a ceiling in the synchronous fence, single-line fields
+  in prompts, shell scripts under `pipefail`, three tests made independent of host load) are merged together as
+  #404 and are not deployed; production stays at `20261128g`.
 - Owner-only checks: real iPhone test of the mobile menu; Word add-in install on
   Microsoft 365.
 - Owner or legal decisions: legal review of the English names of the obligation rules; the

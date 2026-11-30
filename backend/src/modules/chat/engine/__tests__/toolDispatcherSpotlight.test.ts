@@ -23,7 +23,13 @@ vi.mock("../tools/documentOps", async (importOriginal) => {
     };
 });
 
-import { spotlight, spotlightWorkflow } from "../contextBuilders";
+import { spotlight } from "../contextBuilders";
+import { neutralizeFence } from "../../../../lib/promptFence";
+
+// The expected fence, built from the pure function: the output is proved, not the builder against itself.
+const FENCE_TAGS = ["untrusted-content", "workflow-instructions", "user-instructions", "app-message"];
+const expectedFence = (tag: string, text: string) =>
+    `<${tag} nonce="${NONCE}">\n${neutralizeFence(text, NONCE, FENCE_TAGS)}\n</${tag} nonce="${NONCE}">`;
 import { runToolCalls } from "../tools/toolDispatcher";
 import type { TurnReadState } from "../tools/documentOps";
 import type { DocStore, WorkflowStore } from "../types";
@@ -155,7 +161,7 @@ describe("document tool spotlighting", () => {
             readDocumentContent.mockResolvedValue(body);
             for (const name of ["read_document", "fetch_documents"] as const) {
                 const content = firstToolContent(await dispatchDocumentTool(name, new Map()));
-                const fencedBody = spotlight(body, NONCE);
+                const fencedBody = expectedFence("untrusted-content", body);
                 expect(fencedBody).not.toContain(NONCE + " <");
                 expect(fencedBody).toContain("[redacted-nonce]");
                 expect(content).toContain(fencedBody);
@@ -223,7 +229,7 @@ describe("workflow tool spotlighting", () => {
             const content = firstToolContent(result);
             expect(typeof content).toBe("string");
             expect(content).not.toContain("[object Promise]");
-            expect(content).toBe(spotlightWorkflow(body, NONCE));
+            expect(content).toBe(expectedFence("workflow-instructions", body));
             expect(content).toContain("[redacted-nonce]");
         }
     });

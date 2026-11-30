@@ -51,7 +51,7 @@ vi.mock("../../documents/documents.service", async (original) => ({
   ...(await original<typeof import("../../documents/documents.service")>()), getFileStreamSource,
 }));
 
-import { blankPlaybookContent, reviewWithPlaybook } from "../playbooks.operations";
+import { blankPlaybookContent, readSourceForReview, reviewWithPlaybook } from "../playbooks.operations";
 import { COMPLETION_REASONING_HEADROOM_TOKENS } from "../../../lib/llm/aiSdk";
 import {
   addPlaybookSourceFromDocument,
@@ -409,6 +409,55 @@ describe("reviews with supplementary documents", () => {
     expect(toolResults[0]).toContain("Personal data stays in the EU.");
     expect(toolResults[1]).toMatch(/no supplementary document has that id/i);
     expect(toolResults[1]).not.toContain("Secret");
+  });
+
+  it.each(["\n", "\r", "\r\n", "\u0085", "\u2028", "\u2029", "\v", "\f"])(
+    "keeps a document's name on its own line of the list (%j)",
+    async (br) => {
+      const prompts: string[] = [];
+      const review = async (filename: string) => {
+        const { db } = database({ playbooks: [book()], playbook_sources: [source({ filename })] });
+        streamChatWithTools.mockImplementation(async (params) => {
+          prompts.push(params.messages[0].content as string);
+          return { fullText: JSON.stringify({ summary: "ok", findings: [] }) };
+        });
+        await reviewWithPlaybook({ userId: "owner", playbookId: "book", documentText: "Contract", model: "claude-opus-5", reviewMode: "strict", db });
+        return prompts.at(-1) as string;
+      };
+      const ordinary = await review("Data policy.pdf");
+      const broken = await review(`Data${br}Second line.pdf`);
+      expect(broken.split("\n")).toHaveLength(ordinary.split("\n").length);
+      expect(broken).not.toMatch(/[\r\u0085\u2028\u2029\v\f]/);
+      expect(broken.split("\n").filter((l) => l.startsWith("- id: src-1 | name: Data"))).toHaveLength(1);
+      expect(broken.split("\n").filter((l) => l.startsWith("Second line"))).toHaveLength(0);
+      expect(ordinary).toContain("- id: src-1 | name: Data policy.pdf | ");
+    },
+  );
+
+  it.each(["\n", "\r\n", "\u0085", "\u2028"])("keeps a document's name on the first line of the text read for a review (%j)", async (br) => {
+    const page = (filename: string) =>
+      database({ playbooks: [book()], playbook_sources: [source({ filename, extracted_text: "Policy text." })] }).db;
+    const read = (filename: string) =>
+      readSourceForReview(page(filename), "book", new Set(["src-1"]), { id: "c1", name: "read_supplementary_document", input: { documentId: "src-1" } } as never);
+    const ordinary = await read("Data policy.pdf");
+    const broken = await read(`Data${br}Second line.pdf`);
+    expect(ordinary.startsWith("Data policy.pdf, characters 0-")).toBe(true);
+    expect(broken.split("\n")).toHaveLength(ordinary.split("\n").length);
+    expect(broken.split("\n")[0]).toMatch(/^Data +Second line\.pdf, characters 0-/);
+    expect(broken).not.toMatch(/[\r\u0085\u2028\u2029]/);
+    expect((await read("😀".repeat(300))).startsWith(`${"😀".repeat(255)}, characters`)).toBe(true);
+  });
+
+  it("cuts a document's name in the list at the length the product stores", async () => {
+    const { db } = database({ playbooks: [book()], playbook_sources: [source({ filename: "😀".repeat(300) })] });
+    let prompt = "";
+    streamChatWithTools.mockImplementation(async (params) => {
+      prompt = params.messages[0].content as string;
+      return { fullText: JSON.stringify({ summary: "ok", findings: [] }) };
+    });
+    await reviewWithPlaybook({ userId: "owner", playbookId: "book", documentText: "Contract", model: "claude-opus-5", reviewMode: "strict", db });
+    expect(prompt).toContain(`name: ${"😀".repeat(255)} | `);
+    expect(prompt).not.toContain("😀".repeat(256));
   });
 
   it("asks for the output limit of the review without documents, plus the reasoning allowance", async () => {

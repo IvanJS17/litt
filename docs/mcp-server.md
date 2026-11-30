@@ -553,7 +553,9 @@ connection a conversation or a message came from (a person's own connections lis
 `GET /mcp-connect/grants`, and their own activity record name their own connections). The firm's audit
 record of connected-app calls is the exception, by decision of the owner (2026-11-28): it keeps the
 connection's id (`detail.grant_id` of the `mcp.*` events in `audit_events`), in the firm's audit view and
-in the audit trail of a person's own account download, as the firm's record of which connection acted. The assistant
+in the audit trail of a person's own account download, as the firm's record of which connection acted. The firm's
+event log does not show the detail of events about private content to an administrator who cannot open that
+content, so the id kept there is not shown to that administrator. The assistant
 reads the message after one fixed line saying it was sent through an app the person connected, on
 their behalf, and not typed by them in LiTT, with the text inside an `<app-message nonce>` fence of
 its own: it treats it as the person's request, subject to the system rules (the same limits as a
