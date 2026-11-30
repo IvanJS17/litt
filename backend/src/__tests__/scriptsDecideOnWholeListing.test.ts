@@ -20,7 +20,9 @@ import path from "node:path";
 // inside a quoted string or after code in a trailing comment (reported as
 // found), `pipefail` enabled in a file that is not scanned, non-`.sh` shell
 // (the inline commands of compose files) or workflow `run:` blocks (none uses
-// these shapes today).
+// these shapes today). It does not recognise `pipefail` enabled by a `set`
+// that follows `then`, `{` or `do` on the same line, by `builtin set`, or by
+// option letters written without a space before the name (`-euopipefail`).
 const repoRoot = path.resolve(__dirname, "../../..");
 
 const shellFiles = (relativeDir: string, recursive: boolean): string[] => {
@@ -81,7 +83,7 @@ const enablesPipefail = (text: string): boolean =>
 const earlyGrep =
   /(?<!\|)\|(?!\|)\s*(?:\w+=\S+\s+)*(?:command\s+)?[ef]?grep\s+(?:[^|;&]*\s)?(?:-[A-Za-z]*[qm][A-Za-z0-9]*|--quiet|--silent|--max-count\b)(?=[\s=]|$)/;
 // head feeding another deciding reader.
-const earlyHead = /\|\s*head\b[^|]*\|\s*(?:grep|read)\b/;
+const earlyHead = /\|\s*head\b[^|]*\|\s*(?:[ef]?grep|read)\b/;
 
 const earlyReaders = (text: string, sourced = false): string[] =>
   sourced || enablesPipefail(text)
@@ -121,6 +123,8 @@ describe("shell scripts decide on a whole listing", () => {
     "cmd | LC_ALL=C grep -qE 'x'",
     "cmd |\n  grep -q x",
     "cmd | head -n 3 | grep x",
+    "cmd | head -n 3 | egrep x",
+    "cmd | head -n 3 | fgrep x",
     "cmd | egrep -q 'x|y'",
     "cmd | fgrep -q x",
     "cmd | egrep -m1 x",

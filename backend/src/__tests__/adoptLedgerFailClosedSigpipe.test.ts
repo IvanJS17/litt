@@ -58,7 +58,9 @@ case " $* " in
   *" -tAc "*)
     case "$TABLE_ANSWER" in
       present) echo memory_files ;;
-      long) exec awk 'BEGIN { print "memory_files"; for (i = 0; i < 20000; i++) print "padding line" }' ;;
+      # About 1.3 MB, more than any pipe holds, so a reader that stops at the
+      # first match leaves this writer still writing whatever the pipe size.
+      long) exec awk 'BEGIN { print "memory_files"; for (i = 0; i < 100000; i++) print "padding line" }' ;;
     esac
     exit 0 ;;
 esac
