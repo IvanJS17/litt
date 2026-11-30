@@ -318,6 +318,13 @@ export const MAX_REPLAYED_REASONING_CHARS = 12_000;
 export const MAX_REPLAYED_REASONING_TOTAL_CHARS = 36_000;
 
 const MAX_REPLAYED_BRIEF_CHARS = 4_000;
+/**
+ * The most a single reference (a filename, a query, an address, a title, an answer) keeps when earlier events are
+ * replayed. Above the longest a person's answer may be (5,000), far below one slice of the fence; the stored events
+ * are not changed. A shortened reference ends with the marker, so the model sees that it was cut.
+ */
+export const MAX_REPLAYED_REFERENCE_CHARS = 8_000;
+const REPLAYED_REFERENCE_CUT_MARK = " […]";
 
 /** What a stored answer is judged on, with its events: the files, citations and events it names. */
 const PRIOR_ANSWER_COLUMNS = "id, chat_id, role, content, files, citations, created_at";
@@ -492,7 +499,16 @@ export async function enrichWithPriorEvents(
     if (info.document_id) slugByDocumentId.set(info.document_id, slug);
   }
   const untrustedRef = (value: unknown) => {
-    const text = typeof value === "string" ? value : String(value ?? "");
+    const whole = typeof value === "string" ? value : String(value ?? "");
+    let text = whole;
+    if (whole.length > MAX_REPLAYED_REFERENCE_CHARS) {
+      // Cut on a code point: a pair of units is never split.
+      let end = MAX_REPLAYED_REFERENCE_CHARS;
+      const last = whole.charCodeAt(end - 1);
+      const next = whole.charCodeAt(end);
+      if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end--;
+      text = whole.slice(0, end) + REPLAYED_REFERENCE_CUT_MARK;
+    }
     return nonce ? spotlight(text, nonce) : `"${text}"`;
   };
   const refFor = (documentId: unknown, filename: unknown) => {

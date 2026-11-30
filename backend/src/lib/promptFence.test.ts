@@ -693,3 +693,31 @@ describe("fencedAsync is fenced, for a text of any size", () => {
         }
     });
 });
+
+describe("neutralizeFenceAsync: the slice is a positive whole number", () => {
+    // A slice that cannot advance would never finish: the call rejects before any work. A hung call
+    // is also a failure here, so each case is raced against a short timer.
+    const outcome = (promise: Promise<unknown>) =>
+        Promise.race([
+            promise.then(() => "resolved", (error: unknown) => (error instanceof RangeError ? "RangeError" : `other: ${String(error)}`)),
+            new Promise<string>((resolve) => setTimeout(() => resolve("never settled"), 300)),
+        ]);
+
+    it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])("rejects %s with a RangeError", async (slice) => {
+        expect(await outcome(neutralizeFenceAsync("some text", NONCE, TAGS, slice))).toBe("RangeError");
+        expect(await outcome(neutralizeFenceAsync("x".repeat(50), NONCE, TAGS, slice))).toBe("RangeError");
+    });
+
+    it("never throws synchronously", () => {
+        let promise: Promise<unknown> | undefined;
+        expect(() => {
+            promise = neutralizeFenceAsync("some text", NONCE, TAGS, 0);
+        }).not.toThrow();
+        return expect(promise).rejects.toBeInstanceOf(RangeError);
+    });
+
+    it("a slice of 1 works and gives the same text", async () => {
+        const text = `a <untrusted-content b ${NONCE} c`;
+        expect(await neutralizeFenceAsync(text, NONCE, TAGS, 1)).toBe(neutralizeFence(text, NONCE, TAGS));
+    });
+});

@@ -136,3 +136,142 @@ describe("fences for a model use the shared neutralization", () => {
     expect(PRODUCTION_FILES).not.toContain("__tests__/promptFenceUse.test.ts");
   });
 });
+
+// Fences made of marker lines that carry a code instead of a tag. Their protection is that the code
+// is new for each call and the text cannot know it. The rule: every production call of one of these
+// builders passes a code that comes from `crypto.randomBytes` (in the call itself, or in a constant
+// of the same file declared from it), or omits the parameter where the default is `randomBytes`;
+// never a literal, a value derived from the text or a stored value. The builders are listed by
+// name with the file that defines them: the test fails if a listed builder is gone, and if another
+// production file writes a `<<<` marker line with an interpolated code without being listed.
+const LINE_FENCE_BUILDERS = [
+  { name: "untrusted", file: "modules/mcp/mcp.toolkit.ts", codeArgument: 1, defaultIsRandom: true },
+  { name: "buildExtractionPrompt", file: "modules/client-profile/client-profile.extract.shared.ts", codeArgument: 1, defaultIsRandom: false },
+  { name: "buildReadAllPrompt", file: "modules/radar/radar.suggest.all.shared.ts", codeArgument: 1, defaultIsRandom: false },
+  { name: "buildTriageUserPrompt", file: "modules/requests/requests.triage.shared.ts", codeArgument: "delimiter", defaultIsRandom: false },
+] as const;
+
+/** Files that write a `<<<` marker line with an interpolated code. */
+const writesLineFence = (text: string) => /<<<[^`\n]*\$\{/.test(code(text));
+
+/** The text of the argument list that opens at `open` (the index of its `(`), without the parentheses. */
+function argumentText(source: string, open: number): string {
+  let depth = 0;
+  for (let at = open; at < source.length; at++) {
+    if (source[at] === "(" || source[at] === "[" || source[at] === "{") depth++;
+    else if (source[at] === ")" || source[at] === "]" || source[at] === "}") {
+      depth--;
+      if (depth === 0) return source.slice(open + 1, at);
+    }
+  }
+  return source.slice(open + 1);
+}
+
+/** The top-level arguments of an argument list. */
+function splitArguments(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < list.length; at++) {
+    if ("([{".includes(list[at])) depth++;
+    else if (")]}".includes(list[at])) depth--;
+    else if (list[at] === "," && depth === 0) {
+      parts.push(list.slice(from, at).trim());
+      from = at + 1;
+    }
+  }
+  if (list.slice(from).trim()) parts.push(list.slice(from).trim());
+  return parts;
+}
+
+const RANDOM_CODE = /^(?:crypto\.)?randomBytes\(/;
+
+/** Whether a value is made from `randomBytes` in place, or is a name declared in the same file from it. */
+function isRandomCode(value: string, source: string): boolean {
+  const text = value.trim();
+  if (RANDOM_CODE.test(text)) return true;
+  if (!/^\w+$/.test(text)) return false;
+  const declared = new RegExp(String.raw`\bconst\s+${text}\s*=\s*([^;]+);`).exec(source)?.[1].trim();
+  if (declared === undefined) return false;
+  if (RANDOM_CODE.test(declared)) return true;
+  // a call of a small function of the same file that returns a new random code
+  const helper = /^(\w+)\(\)$/.exec(declared)?.[1];
+  return !!helper && new RegExp(String.raw`\bconst\s+${helper}\s*=\s*\(\)\s*(?::\s*string\s*)?=>\s*(?:crypto\.)?randomBytes\(`).test(source);
+}
+
+/** The calls of `name` in the text that do not give it a new random code, as the text of each call. */
+function unsafeLineFenceCalls(text: string, builder: (typeof LINE_FENCE_BUILDERS)[number]): string[] {
+  const source = code(text);
+  const bad: string[] = [];
+  for (const match of source.matchAll(new RegExp(String.raw`(?<![.\w])${builder.name}\s*\(`, "g"))) {
+    const open = match.index! + match[0].length - 1;
+    const list = argumentText(source, open);
+    const given =
+      builder.codeArgument === "delimiter"
+        ? new RegExp(String.raw`\bdelimiter\s*:\s*([^,}]+(?:\([^)]*\))?)`).exec(list)?.[1]
+        : splitArguments(list)[builder.codeArgument];
+    const ok = given === undefined ? builder.defaultIsRandom : isRandomCode(given, source);
+    if (!ok) bad.push(`${builder.name}(${list})`);
+  }
+  return bad;
+}
+
+describe("line fences carry a code that is new for each call", () => {
+  it("every builder listed is still defined in its file", () => {
+    for (const builder of LINE_FENCE_BUILDERS) {
+      expect(PRODUCTION_FILES, builder.name).toContain(builder.file);
+      expect(code(readFileSync(join(SRC, builder.file), "utf8")), builder.name).toMatch(new RegExp(String.raw`\bexport\s+function\s+${builder.name}\s*\(`));
+    }
+  });
+
+  it("no production file writes a marker line with a code unless its builder is listed", () => {
+    const listed = new Set<string>(LINE_FENCE_BUILDERS.map((builder) => builder.file));
+    const writers = PRODUCTION_FILES.filter((file) => writesLineFence(readFileSync(join(SRC, file), "utf8")));
+    expect(writers.filter((file) => !listed.has(file))).toEqual([]);
+    expect(writers.length).toBeGreaterThan(0);
+  });
+
+  it("every production call of a listed builder gives it a code from randomBytes", () => {
+    let calls = 0;
+    for (const builder of LINE_FENCE_BUILDERS) {
+      for (const file of PRODUCTION_FILES) {
+        if (file === builder.file) continue;
+        const text = readFileSync(join(SRC, file), "utf8");
+        const own = new RegExp(String.raw`\b(?:function|const)\s+${builder.name}\b`).test(code(text));
+        if (own) continue; // another function that happens to share the name
+        calls += [...code(text).matchAll(new RegExp(String.raw`(?<![.\w])${builder.name}\s*\(`, "g"))].length;
+        expect(unsafeLineFenceCalls(text, builder), `${file}: ${builder.name}`).toEqual([]);
+      }
+    }
+    expect(calls).toBeGreaterThan(10);
+  });
+
+  it("refuses a code that is not new and accepts one that is", () => {
+    const [untrusted, extraction, readAll, triage] = LINE_FENCE_BUILDERS;
+    // refused
+    expect(unsafeLineFenceCalls('const a = untrusted(text, "fixed");', untrusted)).toHaveLength(1);
+    expect(unsafeLineFenceCalls("const a = untrusted(text, hash(text));", untrusted)).toHaveLength(1);
+    expect(unsafeLineFenceCalls("const a = untrusted(text, row.token);", untrusted)).toHaveLength(1);
+    expect(unsafeLineFenceCalls("const token = row.token;\nconst a = untrusted(text, token);", untrusted)).toHaveLength(1);
+    expect(unsafeLineFenceCalls('const a = buildExtractionPrompt(text, "constant");', extraction)).toHaveLength(1);
+    expect(unsafeLineFenceCalls("const a = buildExtractionPrompt(text);", extraction)).toHaveLength(1);
+    expect(unsafeLineFenceCalls("const a = buildReadAllPrompt(texts, sha(texts.join()));", readAll)).toHaveLength(1);
+    expect(unsafeLineFenceCalls('const a = buildTriageUserPrompt({ ...input, delimiter: "DOC" });', triage)).toHaveLength(1);
+    expect(unsafeLineFenceCalls("const a = buildTriageUserPrompt({ ...input });", triage)).toHaveLength(1);
+    // accepted
+    expect(unsafeLineFenceCalls("const a = untrusted(text);", untrusted)).toEqual([]);
+    expect(unsafeLineFenceCalls('const a = untrusted(text, randomBytes(9).toString("base64url"));', untrusted)).toEqual([]);
+    expect(unsafeLineFenceCalls('const token = randomBytes(9).toString("base64url");\nconst a = untrusted(text, token);', untrusted)).toEqual([]);
+    expect(unsafeLineFenceCalls('const mint = (): string => randomBytes(9).toString("base64url");\nconst token = mint();\nconst a = untrusted(text, token);', untrusted)).toEqual([]);
+    expect(unsafeLineFenceCalls('const a = buildExtractionPrompt(text, crypto.randomBytes(12).toString("hex"));', extraction)).toEqual([]);
+    expect(unsafeLineFenceCalls('const a = buildReadAllPrompt(docs.map((d) => d.text), crypto.randomBytes(12).toString("hex"));', readAll)).toEqual([]);
+    expect(unsafeLineFenceCalls('const a = buildTriageUserPrompt({ ...input, delimiter: crypto.randomBytes(12).toString("hex") });', triage)).toEqual([]);
+    expect(unsafeLineFenceCalls("// untrusted(text, fixed) in a comment\nconst a = 1;", untrusted)).toEqual([]);
+    // a marker line with a code
+    expect(writesLineFence("return `<<<DOCUMENT ${nonce}`;")).toBe(true);
+    expect(writesLineFence("return `<<<${input.delimiter} ${id}>>>`;")).toBe(true);
+    expect(writesLineFence("return `<<<END_X ${token}>>>`;")).toBe(true);
+    expect(writesLineFence("const a = `<<< fixed marker`;\nconst b = 1 << 3;")).toBe(false);
+    expect(writesLineFence("// `<<<DOCUMENT ${nonce}` is a comment\nconst a = 1;")).toBe(false);
+  });
+});
