@@ -100,6 +100,44 @@ describe("draftColumnPrompt", () => {
         expect(sent).toContain("Document type/name: NDA");
     });
 
+    it.each(["\n", "\r", "\r\n", "\u0085", "\u2028", "\u2029", "\v", "\f"])(
+        "keeps the column title, the document name and each tag on their own line (%j)",
+        async (br) => {
+            completeText.mockResolvedValue('{"prompt":"p"}');
+            const ask = async (args: typeof ARGS) => {
+                await draftColumnPrompt(DB, args);
+                return completeText.mock.calls.at(-1)![0].user as string;
+            };
+            const tagArgs = { ...ARGS, format: "tag", documentName: "NDA", tags: ["Yes", "No"] };
+            const ordinary = await ask(tagArgs);
+            const broken = await ask({ ...tagArgs, title: `Law${br}Second line`, documentName: `NDA${br}Other label: x`, tags: ["Yes", `No${br}Second line`] });
+            expect(broken.split("\n")).toHaveLength(ordinary.split("\n").length);
+            expect(broken).not.toMatch(/[\r\u0085\u2028\u2029\v\f]/);
+            expect(broken.split("\n").filter((l) => l.startsWith("Column title: Law"))).toHaveLength(1);
+            expect(broken.split("\n").filter((l) => l.startsWith("Document type/name: NDA"))).toHaveLength(1);
+            expect(broken.split("\n").filter((l) => l.startsWith("Available tags: "))).toHaveLength(1);
+            expect(broken.split("\n").filter((l) => l.startsWith("Second line") || l.startsWith("Other label"))).toHaveLength(0);
+        },
+    );
+
+    it("sends the same message as before for ordinary values", async () => {
+        completeText.mockResolvedValue('{"prompt":"p"}');
+        await draftColumnPrompt(DB, { ...ARGS, title: "Governing law – Ñ 😀", format: "tag", tags: ["Yes", "No"], documentName: "NDA" });
+        expect(completeText.mock.calls[0][0].user).toBe(
+            "Column title: Governing law – Ñ 😀\nDocument type/name: NDA\nExpected response format: one of these tags: Yes, No\nAvailable tags: Yes, No\n\n" +
+                "Write the best extraction prompt for a legal tabular review column with this title. " +
+                "Do NOT include any instruction about the response format in the prompt — " +
+                "format handling is applied separately and must not be duplicated inside the prompt text.",
+        );
+    });
+
+    it("cuts a document name at the length the product stores", async () => {
+        completeText.mockResolvedValue('{"prompt":"p"}');
+        await draftColumnPrompt(DB, { ...ARGS, documentName: "😀".repeat(300) });
+        const sent = completeText.mock.calls[0][0].user as string;
+        expect(sent).toContain(`Document type/name: ${"😀".repeat(200)}\n`);
+    });
+
     it("502s an empty prompt in an otherwise valid reply", async () => {
         completeText.mockResolvedValue('{"prompt":"   "}');
         const result = await draftColumnPrompt(DB, ARGS);

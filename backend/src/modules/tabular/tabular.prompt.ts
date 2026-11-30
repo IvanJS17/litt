@@ -9,6 +9,7 @@ import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
 import { getUserModelSettings } from "../user/user.service";
 import { failure } from "../../lib/serviceResult";
+import { promptLine } from "../../lib/promptLine";
 import { statusFailure, type TabularResult } from "./tabular.shared";
 
 // ---------------------------------------------------------------------------
@@ -44,6 +45,8 @@ export function formatPromptSuffix(format?: string, tags?: string[]): string {
 // Column prompt drafting (POST /tabular-review/prompt)
 // ---------------------------------------------------------------------------
 
+const DOCUMENT_NAME_PROMPT_MAX = 200;
+
 export type DraftedColumnPrompt = { prompt: string; source: "llm" };
 
 /**
@@ -66,7 +69,12 @@ export async function draftColumnPrompt(
         tags: string[];
     },
 ): Promise<TabularResult<DraftedColumnPrompt>> {
-    const { userId, title, format, documentName, tags } = args;
+    const { userId, format } = args;
+    // Single-line labels on their own lines of the message: a column's title, a document's name
+    // (stored up to 200) and a tag. The title and the tags have no stored maximum, so they are not cut.
+    const title = promptLine(args.title, Infinity);
+    const documentName = promptLine(args.documentName, DOCUMENT_NAME_PROMPT_MAX);
+    const tags = args.tags.map((tag) => promptLine(tag, Infinity));
 
     if (!title) return failure("validation", "title is required");
 

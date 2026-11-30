@@ -411,6 +411,41 @@ describe("reviews with supplementary documents", () => {
     expect(toolResults[1]).not.toContain("Secret");
   });
 
+  it.each(["\n", "\r", "\r\n", "\u0085", "\u2028", "\u2029", "\v", "\f"])(
+    "keeps a document's name on its own line of the list (%j)",
+    async (br) => {
+      const prompts: string[] = [];
+      const review = async (filename: string) => {
+        const { db } = database({ playbooks: [book()], playbook_sources: [source({ filename })] });
+        streamChatWithTools.mockImplementation(async (params) => {
+          prompts.push(params.messages[0].content as string);
+          return { fullText: JSON.stringify({ summary: "ok", findings: [] }) };
+        });
+        await reviewWithPlaybook({ userId: "owner", playbookId: "book", documentText: "Contract", model: "claude-opus-5", reviewMode: "strict", db });
+        return prompts.at(-1) as string;
+      };
+      const ordinary = await review("Data policy.pdf");
+      const broken = await review(`Data${br}Second line.pdf`);
+      expect(broken.split("\n")).toHaveLength(ordinary.split("\n").length);
+      expect(broken).not.toMatch(/[\r\u0085\u2028\u2029\v\f]/);
+      expect(broken.split("\n").filter((l) => l.startsWith("- id: src-1 | name: Data"))).toHaveLength(1);
+      expect(broken.split("\n").filter((l) => l.startsWith("Second line"))).toHaveLength(0);
+      expect(ordinary).toContain("- id: src-1 | name: Data policy.pdf | ");
+    },
+  );
+
+  it("cuts a document's name in the list at the length the product stores", async () => {
+    const { db } = database({ playbooks: [book()], playbook_sources: [source({ filename: "😀".repeat(300) })] });
+    let prompt = "";
+    streamChatWithTools.mockImplementation(async (params) => {
+      prompt = params.messages[0].content as string;
+      return { fullText: JSON.stringify({ summary: "ok", findings: [] }) };
+    });
+    await reviewWithPlaybook({ userId: "owner", playbookId: "book", documentText: "Contract", model: "claude-opus-5", reviewMode: "strict", db });
+    expect(prompt).toContain(`name: ${"😀".repeat(255)} | `);
+    expect(prompt).not.toContain("😀".repeat(256));
+  });
+
   it("asks for the output limit of the review without documents, plus the reasoning allowance", async () => {
     const withSources = database({ playbooks: [book()], playbook_sources: [source()] });
     streamChatWithTools.mockResolvedValue({ fullText: JSON.stringify({ summary: "ok", findings: [] }) });

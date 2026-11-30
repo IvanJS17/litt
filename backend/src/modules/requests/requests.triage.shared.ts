@@ -330,10 +330,10 @@ export function selectDocuments(documents: readonly RoundDocument[], title: stri
 
 export type PlaybookRef = { id: string; name: string };
 
-/** Longest single-line field (code points) the prompt carries: what the firm may store, so an ordinary value is never cut. */
+/** Longest single-line field (code points) the prompt carries: the most each write path stores (a playbook's name: 200; its rule and topic names may be longer, but they are not in this prompt), so a stored value is never cut. */
 const PROMPT_TITLE_MAX = 160;
 const PROMPT_TYPE_LABEL_MAX = 80;
-const PROMPT_PLAYBOOK_NAME_MAX = 300;
+const PROMPT_PLAYBOOK_NAME_MAX = 200;
 
 export function buildTriageSystemPrompt(): string {
   return [

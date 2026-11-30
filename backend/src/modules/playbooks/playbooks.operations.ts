@@ -133,6 +133,7 @@ import {
   type PlaybookReportStage,
 } from "./playbooks.reporting";
 import { markStage } from "../../lib/observability/report";
+import { promptLine } from "../../lib/promptLine";
 import {
   keepServerOwnedRuleFields,
   PLAYBOOK_DRAFT_CODE,
@@ -2178,6 +2179,9 @@ const READ_SOURCE_TOOL: OpenAIToolSchema = {
 export const REVIEW_SYSTEM_PROMPT =
   "You are a cautious contract review system. Apply only the supplied playbook and return auditable JSON.";
 
+/** The most a supplementary document's name keeps when it is stored (UTF-16 units, so never more code points). */
+const SOURCE_NAME_PROMPT_MAX = 255;
+
 /** The documents a review can read on request; their text is not included. */
 function supplementaryDocumentList(sources: PlaybookSourceRow[]): string {
   if (!sources.length) return "";
@@ -2186,7 +2190,7 @@ The playbook may refer to these documents. Their text is not included here. When
 ${sources
   .map(
     (source) =>
-      `- id: ${source.id} | name: ${source.filename} | ${source.textLength} characters`,
+      `- id: ${source.id} | name: ${promptLine(source.filename, SOURCE_NAME_PROMPT_MAX)} | ${source.textLength} characters`,
   )
   .join("\n")}
 
