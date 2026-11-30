@@ -17,6 +17,7 @@ import type { MatterRequestComplexity, MatterRequestTypeSeed, TriageUrgency } fr
 import { choiceQuestion, noulQuestion, readChoice, readNoul, readScore, scoreQuestion, type JevQuestion, type JevResponse } from "../../lib/jev";
 import { envInt } from "../../lib/runtimeConfig";
 import { unwrapFencedAnswer } from "../../lib/modelJsonFence";
+import { promptLine } from "../../lib/promptLine";
 import { MAX_EXTRACT_TEXT_CHARS } from "../client-profile/client-profile.service";
 
 /** Runs a firm may start per calendar month (Mexico City). One constant, easy to adjust. */
@@ -329,6 +330,11 @@ export function selectDocuments(documents: readonly RoundDocument[], title: stri
 
 export type PlaybookRef = { id: string; name: string };
 
+/** Longest single-line field (code points) the prompt carries: what the firm may store, so an ordinary value is never cut. */
+const PROMPT_TITLE_MAX = 160;
+const PROMPT_TYPE_LABEL_MAX = 80;
+const PROMPT_PLAYBOOK_NAME_MAX = 300;
+
 export function buildTriageSystemPrompt(): string {
   return [
     "You help a lawyer at a Mexican law firm triage ONE new request of a client. You draft a starting point; the lawyer decides. You are a drafter, not an assistant.",
@@ -353,11 +359,11 @@ export function buildTriageUserPrompt(input: {
   delimiter: string;
 }): string {
   const lines = [
-    `Request title (data): ${input.title}`,
-    `Type of request chosen by the firm (data): ${input.typeLabel ?? "none"}`,
+    `Request title (data): ${promptLine(input.title, PROMPT_TITLE_MAX)}`,
+    `Type of request chosen by the firm (data): ${input.typeLabel === null ? "none" : promptLine(input.typeLabel, PROMPT_TYPE_LABEL_MAX)}`,
     "",
     "Playbooks of the firm linked to that type (id and name):",
-    ...(input.playbooks.length > 0 ? input.playbooks.map((playbook) => `- ${playbook.id} | ${playbook.name}`) : ["- none"]),
+    ...(input.playbooks.length > 0 ? input.playbooks.map((playbook) => `- ${playbook.id} | ${promptLine(playbook.name, PROMPT_PLAYBOOK_NAME_MAX)}`) : ["- none"]),
     "",
   ];
   input.docs.forEach((doc, index) => {
