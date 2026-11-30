@@ -4,8 +4,8 @@ import os from "node:os";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { crc32, deflateRawSync } from "node:zlib";
 import { Document, Packer, Paragraph } from "docx";
-import JSZip from "jszip";
 import * as XLSX from "xlsx";
 import {
   EXTRACTION_MAX_BYTES,
@@ -37,6 +37,37 @@ function workbook(): ArrayBuffer {
   );
   const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
   return Uint8Array.from(buffer).buffer;
+}
+
+/** A zip archive holding one deflated file. */
+function deflatedZip(name: string, content: Buffer): Buffer {
+  const fileName = Buffer.from(name);
+  const data = deflateRawSync(content, { level: 9 });
+  const crc = crc32(content);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(8, 8); // deflate
+  local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(data.length, 18);
+  local.writeUInt32LE(content.length, 22);
+  local.writeUInt16LE(fileName.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(crc, 16);
+  central.writeUInt32LE(data.length, 20);
+  central.writeUInt32LE(content.length, 24);
+  central.writeUInt16LE(fileName.length, 28);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length + fileName.length, 12);
+  end.writeUInt32LE(local.length + fileName.length + data.length, 16);
+  return Buffer.concat([local, fileName, data, central, fileName, end]);
 }
 
 function onePagePdf(): ArrayBuffer {
@@ -174,6 +205,8 @@ describe("runIsolatedExtraction", () => {
     expect(env.TEMP).toBe(env.TMPDIR);
   });
 
+  // Each conversion starts LibreOffice on a fresh profile; three cold starts on a
+  // busy machine take longer than the default test timeout.
   it.skipIf(!existsSync("/usr/bin/soffice"))("converts Office content using real LibreOffice inside the bounded process", async () => {
     const doc = new Document({ sections: [{ children: [new Paragraph("Synthetic lease clause 721")] }] });
     const buffer = await Packer.toBuffer(doc);
@@ -181,7 +214,7 @@ describe("runIsolatedExtraction", () => {
     for (let attempt = 0; attempt < 3; attempt++) {
       await expect(runIsolatedExtraction("legacyOfficeText", async () => Uint8Array.from(buffer).buffer)).resolves.toContain("Synthetic lease clause 721");
     }
-  });
+  }, 180_000);
 
   it("passes a parser's own failure through as an ordinary error", async () => {
     const failure = runIsolatedExtraction("documentText", async () => workbook(), {
@@ -216,15 +249,16 @@ describe("runIsolatedExtraction", () => {
     ).resolves.toContain("Rent");
   });
 
+  // The parser inflates and reads all 18 MiB, then a fresh one starts: on a busy
+  // machine that outlasts the default test timeout.
   it("rejects excessive UTF-8 output from a small compressed file and recovers", async () => {
-    const zip = new JSZip();
-    // Six million characters, but eighteen MiB of UTF-8 output.
-    zip.file("ppt/slides/slide1.xml", `<a:t>${"€".repeat(6 * 1024 * 1024)}</a:t>`);
-    const compressed = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+    // Six million characters, but eighteen MiB of UTF-8 output. Compressed with
+    // native zlib: JSZip's JavaScript deflate of 18 MiB alone took seconds.
+    const compressed = deflatedZip("ppt/slides/slide1.xml", Buffer.from(`<a:t>${"€".repeat(6 * 1024 * 1024)}</a:t>`));
     expect(compressed.byteLength).toBeLessThan(100_000);
     await expect(runIsolatedExtraction("presentation", async () => Uint8Array.from(compressed).buffer)).rejects.toBeInstanceOf(ExtractionLimitError);
     await expect(runIsolatedExtraction("spreadsheet", async () => workbook())).resolves.toContain("Rent");
-  });
+  }, 120_000);
 
   it("refuses a file over the size backstop without starting a parse", async () => {
     await expect(
