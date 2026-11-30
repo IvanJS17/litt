@@ -1,6 +1,6 @@
 # Donna triage of requests
 
-**Status:** In review (feature PR). On for every project as soon as it ships; no feature flag.
+**Status:** Shipped in `20261119h` (#275); the daily limit per person shipped in `20261125a` (#319). On for every project; no feature flag.
 
 When a new request is created in a retainer matter (docs/matter-requests.md), Donna
 reads it and proposes: its **type**, **complexity** and **urgency**, the **candidate
