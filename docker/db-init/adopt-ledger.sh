@@ -22,7 +22,7 @@ FAIL_CLOSED_FROM=20260921_02
 LAST_REPLAYED=20261009_02_user_api_key_enabled.sql
 
 has_memory_files=false
-if psql "$DB" -tAc "select to_regclass('public.memory_files')" | grep -q memory_files; then
+if psql "$DB" -tAc "select to_regclass('public.memory_files')" | grep memory_files >/dev/null; then
   has_memory_files=true
 fi
 

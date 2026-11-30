@@ -69,7 +69,7 @@ if run $((2 * GIB)); then st=0; else st=$?; fi
 check "deploy exitoso" '[ $st -eq 0 ] && grep -q "deploy $NEW terminado" "$T/out"'
 check "árbol nuevo, .env y backups conservados" '[ -f "$T/app/nuevo.txt" ] && [ ! -e "$T/app/viejo.txt" ] && [ -f "$T/app/backups/db.dump" ] && grep -qx OTRA=1 "$T/app/.env"'
 check "LITT_SOURCE_COMMIT y RELEASE_SHA = nuevo" 'grep -qx "LITT_SOURCE_COMMIT=$NEW" "$T/app/.env" && [ "$(cat "$T/app/RELEASE_SHA")" = "$NEW" ]'
-check "verifica el manifiesto de Word contra WORD_ADDIN_URL" 'tr "\n" " " < "$T/calls" | grep -q "exec -T litt-word .*https://word.example.test/taskpane.html"'
+check "verifica el manifiesto de Word contra WORD_ADDIN_URL" 'tr "\n" " " < "$T/calls" | grep "exec -T litt-word .*https://word.example.test/taskpane.html" >/dev/null'
 check "retención: retira solo la vieja, por tag y después de up" 'grep -n "rmi litt-backend:$OLD" "$T/calls" | cut -d: -f1 > "$T/a"; grep -n "up -d" "$T/calls" | cut -d: -f1 > "$T/b"; [ "$(cat "$T/a")" -gt "$(cat "$T/b")" ] && ! grep -q "rmi .*:$LIVE" "$T/calls" && ! grep -q "rmi .*:$NEW" "$T/calls"'
 check "retención también para litt-word" 'grep -qx "rmi litt-word:$OLD" "$T/calls" && ! grep -q "rmi litt-word:$LIVE" "$T/calls"'
 check "nunca usa prune" '! grep -q prune "$T/calls"'
