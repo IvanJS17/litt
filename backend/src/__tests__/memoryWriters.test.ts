@@ -70,6 +70,13 @@ function writesThroughComputedName(text: string): boolean {
   return false;
 }
 
+/** The files (name to source text) that write the memory text, by any of the three ways the scan knows. */
+function filesThatWrite(sources: Record<string, string>): string[] {
+  return Object.entries(sources)
+    .filter(([, text]) => callsWriteFunction(text) || writesContentColumn(text) || writesThroughComputedName(text))
+    .map(([file]) => file);
+}
+
 /** Whether the writer normalizes the text and sends only the normalized text to the database function. */
 function writerNormalizes(text: string): boolean {
   const source = code(text);
@@ -89,10 +96,7 @@ function schemaContentWrites(sql: string): { assigned: string[]; inserted: boole
 
 describe("the memory document is written only through its normalization", () => {
   it("no production file but the memory file module writes the text", () => {
-    const writers = PRODUCTION_FILES.filter((file) => {
-      const text = readFileSync(join(SRC, file), "utf8");
-      return callsWriteFunction(text) || writesContentColumn(text) || writesThroughComputedName(text);
-    });
+    const writers = filesThatWrite(Object.fromEntries(PRODUCTION_FILES.map((file) => [file, readFileSync(join(SRC, file), "utf8")])));
     expect(writers).toEqual([WRITER]);
   });
 
@@ -105,6 +109,16 @@ describe("the memory document is written only through its normalization", () => 
     expect(inserted).toBe(false);
     expect(assigned.length).toBeGreaterThan(0);
     expect(assigned.every((value) => value === "p_content" || value === "''")).toBe(true);
+  });
+
+  it("the scan lists a file that writes through a computed name, and not one that only reads", () => {
+    expect(
+      filesThatWrite({
+        "a.ts": 'const table = "memory_files";\nawait db.from(table).update({ content: text }).eq("id", id);',
+        "b.ts": 'await db.from("memory_files").select("content").eq("id", id);',
+        "c.ts": 'const fn = "write_memory_file";\nawait db.rpc(fn, { p_content: text });',
+      }),
+    ).toEqual(["a.ts", "c.ts"]);
   });
 
   it("refuses another writer and accepts the ordinary reads", () => {

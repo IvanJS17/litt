@@ -1470,7 +1470,7 @@ export async function runToolCalls(
       const rawDocId = args.doc_id as string;
       const requestedFilename =
         typeof args.new_filename === "string" && args.new_filename.trim()
-          ? args.new_filename.trim().slice(0, MAX_REPLICATED_FILENAME_CHARS)
+          ? args.new_filename.trim()
           : null;
       const requestedCount =
         typeof args.count === "number" && Number.isFinite(args.count)
@@ -1625,7 +1625,11 @@ export async function runToolCalls(
                     ? ""
                     : " (copy)"
                   : ` (${n})`;
-              filenames.push(`${baseStem}${suffix}${srcExt}`);
+              // A requested name keeps its beginning and the source's extension, within the length a rename allows.
+              const stem = requestedFilename
+                ? baseStem.slice(0, Math.max(1, MAX_REPLICATED_FILENAME_CHARS - suffix.length - srcExt.length))
+                : baseStem;
+              filenames.push(`${stem}${suffix}${srcExt}`);
             }
 
             // Pre-generate the document ids client-side (mirrors

@@ -1,4 +1,4 @@
-import { MAX_REFERENCE_CHARS, parseAskInputsResponsePayload } from "./contextBuilders";
+import { boundedReference, parseAskInputsResponsePayload } from "./contextBuilders";
 import {
   MAX_ASK_INPUT_CHOICE_LENGTH,
   MAX_ASK_INPUT_TEXT_LENGTH,
@@ -150,12 +150,9 @@ function parseMessageFiles(
 }
 
 /**
- * The longest title a picked workflow or playbook may carry: what the prompt keeps of a reference. A playbook's
- * name is at most 200 characters; a workflow's title has no maximum of its own, so a real title is never refused.
+ * A picked workflow or playbook: `{ id, title }`. A workflow's title has no maximum of its own, so a long one is not
+ * refused: it is shortened like any reference, and what is stored and replayed is bounded.
  */
-const MAX_PICKED_TITLE_CHARS = MAX_REFERENCE_CHARS;
-
-/** A picked workflow or playbook: `{ id, title }`. */
 function parseMessageWorkflow(
   value: unknown,
   messageIndex: number,
@@ -177,13 +174,7 @@ function parseMessageWorkflow(
     `messages[${messageIndex}].${field}.title must be a non-empty string`,
   );
   if (!title.ok) return title;
-  if (title.value.length > MAX_PICKED_TITLE_CHARS) {
-    return {
-      ok: false,
-      detail: `messages[${messageIndex}].${field}.title must be at most ${MAX_PICKED_TITLE_CHARS} characters`,
-    };
-  }
-  return { ok: true, value: { id: id.value, title: title.value } };
+  return { ok: true, value: { id: id.value, title: boundedReference(title.value) } };
 }
 
 export function parseChatMessages(

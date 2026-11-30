@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_REFERENCE_CHARS } from "../contextBuilders";
+import { boundedReference, MAX_REFERENCE_CHARS } from "../contextBuilders";
 import {
     parseChatMessages,
     parseOptionalAskInputsResponse,
@@ -43,15 +43,16 @@ describe("chat request validation", () => {
       detail: "messages[0].playbook.title must be a non-empty string",
     });
   });
-  it.each(["workflow", "playbook"] as const)("refuses a %s title longer than the prompt keeps and takes one at that length", (field) => {
-    const message = (title: string) => [{ role: "user", content: "x", [field]: { id: "item-1", title } }];
-    expect(parseChatMessages(message("t".repeat(MAX_REFERENCE_CHARS + 1)))).toEqual({
-      ok: false,
-      detail: `messages[0].${field}.title must be at most ${MAX_REFERENCE_CHARS} characters`,
-    });
-    expect(parseChatMessages(message("t".repeat(MAX_REFERENCE_CHARS)))).toMatchObject({ ok: true });
-    // A long real title (a workflow's title has no maximum of its own) is taken.
-    expect(parseChatMessages(message("t".repeat(600)))).toMatchObject({ ok: true });
+  it.each(["workflow", "playbook"] as const)("shortens a %s title longer than the prompt keeps, and keeps one that fits", (field) => {
+    const titleOf = (title: string) => {
+      const parsed = parseChatMessages([{ role: "user", content: "x", [field]: { id: "item-1", title } }]);
+      if (!parsed.ok) throw new Error(parsed.detail);
+      return parsed.value[0][field]?.title;
+    };
+    expect(titleOf("t".repeat(MAX_REFERENCE_CHARS + 500))).toBe("t".repeat(MAX_REFERENCE_CHARS) + " […]");
+    expect(titleOf("t".repeat(MAX_REFERENCE_CHARS + 500))).toBe(boundedReference("t".repeat(MAX_REFERENCE_CHARS + 500)));
+    expect(titleOf("t".repeat(MAX_REFERENCE_CHARS))).toBe("t".repeat(MAX_REFERENCE_CHARS));
+    expect(titleOf("t".repeat(600))).toBe("t".repeat(600));
   });
   it("normalizes valid messages and their nested metadata", () => {
     expect(

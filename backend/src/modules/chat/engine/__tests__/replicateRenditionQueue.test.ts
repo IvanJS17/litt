@@ -376,12 +376,30 @@ describe("replicate_document names the space its copies fill", () => {
 });
 
 describe("replicate_document keeps the name it stores within the length a rename allows", () => {
-    it("shortens a requested name to 200 characters before the extension", async () => {
+    it("shortens a long requested name to 200 characters in all, keeping its beginning and the source's extension", async () => {
         process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows } = replicationDb();
 
         await replicate(db, {}, undefined, "org", null, `${"n".repeat(500)}.docx`);
 
-        expect(versionRows[0][0].filename).toBe(`${"n".repeat(200)}.docx`);
+        expect(versionRows[0][0].filename).toBe(`${"n".repeat(195)}.docx`);
+    });
+
+    it("a long requested name whose own extension lies past the limit keeps its beginning and the source's extension", async () => {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {}, undefined, "org", null, `${"n".repeat(190)}.v2.final.docx`);
+
+        expect(versionRows[0][0].filename).toBe(`${"n".repeat(190)}.v2.f.docx`);
+    });
+
+    it("a name that fits is stored as requested", async () => {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {}, undefined, "org", null, "Client precedent v2.docx");
+
+        expect(versionRows[0][0].filename).toBe("Client precedent v2.docx");
     });
 });

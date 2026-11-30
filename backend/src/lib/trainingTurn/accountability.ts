@@ -26,7 +26,7 @@ import type { TrainingStage } from "@mike/contracts";
 import { legalReferences } from "../legalReferences";
 import { unwrapFencedJsonBlock } from "../modelJsonFence";
 import { completeText, type UserApiKeys } from "../llm";
-import { fenced, promptNonce } from "../promptFence";
+import { fenced, fencedAsync, promptNonce } from "../promptFence";
 import type { Db } from "../supabase";
 import type { AfterTurnHook, TrainingSurface } from "./types";
 
@@ -65,8 +65,7 @@ const BACKING_MAX_TOKENS = 1500;
 const ANSWER_MAX_CHARS = 30_000;
 const EXCERPT_MAX_CHARS = 600;
 const CITATION_QUOTE_PROMPT_CHARS = 300;
-/** What a citation list carries: how many citations, and the longest title and page text of each. */
-const BACKING_MAX_CITATIONS = 50;
+/** What the prompt keeps of a citation: the longest title and page text (the stored citation is not cut). */
 const CITATION_TITLE_MAX_CHARS = 200;
 const CITATION_PAGE_MAX_CHARS = 50;
 
@@ -118,18 +117,12 @@ export function readBackingCitations(raw: unknown): BackingCitation[] {
         const citation = record(entry);
         if (!citation || typeof citation.ref !== "number" || !Number.isInteger(citation.ref)) continue;
         if (seen.has(citation.ref)) continue;
-        if (found.length >= BACKING_MAX_CITATIONS) break;
         seen.add(citation.ref);
         const document = record(citation.document);
         const title = [citation.filename, citation.doc_name, document?.title].find(
             (value): value is string => typeof value === "string" && value.trim() !== "",
         );
-        const page =
-            typeof citation.page === "string"
-                ? clip(citation.page, CITATION_PAGE_MAX_CHARS)
-                : typeof citation.page === "number"
-                  ? citation.page
-                  : null;
+        const page = typeof citation.page === "number" || typeof citation.page === "string" ? citation.page : null;
         const verified = citation.verified === true;
         let excerpt: string | null = null;
         if (verified) {
@@ -139,7 +132,7 @@ export function readBackingCitations(raw: unknown): BackingCitation[] {
                 .filter((part): part is string => typeof part === "string" && part.trim() !== "");
             if (parts.length > 0 && parts.length === quotes.length) excerpt = parts.join(" … ");
         }
-        found.push({ ref: citation.ref, title: title === undefined ? null : clip(title, CITATION_TITLE_MAX_CHARS), page, verified: verified && excerpt !== null, excerpt });
+        found.push({ ref: citation.ref, title: title ?? null, page, verified: verified && excerpt !== null, excerpt });
     }
     return found;
 }
@@ -164,13 +157,13 @@ export const BACKING_SYSTEM_PROMPT =
     `Como máximo ${BACKING_MAX_CONCLUSIONS} conclusiones, de ${BACKING_CONCLUSION_MAX_CHARS} caracteres o menos, en español. ` +
     "Si la respuesta no hace conclusiones, devuelve una lista vacía.";
 
-export function buildBackingPrompt(answer: string, citations: readonly BackingCitation[], nonce: string): string {
+export async function buildBackingPrompt(answer: string, citations: readonly BackingCitation[], nonce: string): Promise<string> {
     const list = citations.length
         ? citations
               .map((citation) => {
-                  const where = [citation.title, citation.page != null ? `p. ${citation.page}` : null]
-                      .filter(Boolean)
-                      .join(", ");
+                  const title = citation.title === null ? null : clip(citation.title, CITATION_TITLE_MAX_CHARS);
+                  const page = typeof citation.page === "string" ? clip(citation.page, CITATION_PAGE_MAX_CHARS) : citation.page;
+                  const where = [title, page != null ? `p. ${page}` : null].filter(Boolean).join(", ");
                   return `[${citation.ref}] ${where || "(sin título)"}${
                       citation.excerpt ? `: «${clip(citation.excerpt, CITATION_QUOTE_PROMPT_CHARS)}»` : ""
                   }`;
@@ -182,7 +175,8 @@ export function buildBackingPrompt(answer: string, citations: readonly BackingCi
         fenced(answerForBacking(answer), "answer", nonce, BACKING_TAGS),
         "",
         "Citas de la respuesta:",
-        fenced(list, "citations", nonce, BACKING_TAGS),
+        // How many citations an answer has is not limited: the list takes the asynchronous form.
+        await fencedAsync(list, "citations", nonce, BACKING_TAGS),
     ].join("\n");
 }
 
@@ -371,7 +365,7 @@ export async function runBackingCheck(outcome: Outcome): Promise<"skipped" | "re
         const raw = await completeText({
             model: outcome.model,
             systemPrompt: BACKING_SYSTEM_PROMPT,
-            user: buildBackingPrompt(outcome.answer, citations, promptNonce()),
+            user: await buildBackingPrompt(outcome.answer, citations, promptNonce()),
             maxTokens: BACKING_MAX_TOKENS,
             apiKeys: outcome.apiKeys,
             conversationId: outcome.chatId,
