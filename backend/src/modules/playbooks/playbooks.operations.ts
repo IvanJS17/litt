@@ -2970,12 +2970,13 @@ export async function readSourceForReview(
       : 0;
   const page = await readPlaybookSourceText(db, playbookId, id, offset);
   if (!page) return "That supplementary document is no longer available.";
-  if (!page.total) return `${page.filename} has no readable text.`;
+  const name = promptLine(page.filename, SOURCE_NAME_PROMPT_MAX);
+  if (!page.total) return `${name} has no readable text.`;
   const more =
     page.next === null
       ? "This is the end of the document."
       : `Call again with offset ${page.next} to continue.`;
-  return `${page.filename}, characters ${page.start}-${page.start + page.text.length} of ${page.total}. ${more}\n\n${page.text}`;
+  return `${name}, characters ${page.start}-${page.start + page.text.length} of ${page.total}. ${more}\n\n${page.text}`;
 }
 
 export async function listPlaybookRuns(

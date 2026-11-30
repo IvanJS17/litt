@@ -9,7 +9,7 @@ import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
 import { getUserModelSettings } from "../user/user.service";
 import { failure } from "../../lib/serviceResult";
-import { promptLine } from "../../lib/promptLine";
+import { PROMPT_LINE_MAX, promptLine } from "../../lib/promptLine";
 import { statusFailure, type TabularResult } from "./tabular.shared";
 
 // ---------------------------------------------------------------------------
@@ -45,7 +45,11 @@ export function formatPromptSuffix(format?: string, tags?: string[]): string {
 // Column prompt drafting (POST /tabular-review/prompt)
 // ---------------------------------------------------------------------------
 
-const DOCUMENT_NAME_PROMPT_MAX = 200;
+/** The most a document name keeps: an upload stores up to 255 (uploads.manifest.ts, mcp.tools.uploads.ts). */
+const DOCUMENT_NAME_PROMPT_MAX = 255;
+
+/** The most tags one column's draft reads. */
+const PROMPT_TAGS_MAX = 200;
 
 export type DraftedColumnPrompt = { prompt: string; source: "llm" };
 
@@ -71,10 +75,11 @@ export async function draftColumnPrompt(
 ): Promise<TabularResult<DraftedColumnPrompt>> {
     const { userId, format } = args;
     // Single-line labels on their own lines of the message: a column's title, a document's name
-    // (stored up to 200) and a tag. The title and the tags have no stored maximum, so they are not cut.
-    const title = promptLine(args.title, Infinity);
+    // (an upload stores up to 255) and a tag. The title and the tags have no stored maximum of their own:
+    // each keeps at most PROMPT_LINE_MAX code points, and at most PROMPT_TAGS_MAX tags are read.
+    const title = promptLine(args.title, PROMPT_LINE_MAX);
     const documentName = promptLine(args.documentName, DOCUMENT_NAME_PROMPT_MAX);
-    const tags = args.tags.map((tag) => promptLine(tag, Infinity));
+    const tags = args.tags.slice(0, PROMPT_TAGS_MAX).map((tag) => promptLine(tag, PROMPT_LINE_MAX));
 
     if (!title) return failure("validation", "title is required");
 
