@@ -73,9 +73,10 @@ wait
 `, { mode: 0o755 });
     vi.stubEnv("SOFFICE_BINARY_PATH", binary);
     vi.stubEnv("EXTRACTION_ISOLATION", "on");
-    // The test is about what happens at the deadline, not before it: start the
-    // parser first (a job it refuses), so the deadline below only has to cover the
-    // stand-in's own start, with room for a busy machine.
+    // The test is about what happens at the deadline, not before it. A first job
+    // the parser refuses runs the whole path once before the deadline counts (the
+    // parser process itself starts again for the timed job), and the deadline below
+    // leaves room for that start on a busy machine.
     await expect(runIsolatedExtraction("documentText", async () => new ArrayBuffer(1), { fileType: "exe" })).rejects.toThrow("document_text_unsupported_format");
     vi.stubEnv("EXTRACTION_TIMEOUT_MS", "10000");
     let settled = false;
