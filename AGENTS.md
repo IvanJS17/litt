@@ -309,12 +309,20 @@ or local test artifacts.
 LiTT is public and holds client documents. Where a test is named, a failure
 means fix the code, not the test.
 
-1. A route that changes a firm's members, roles, invitations or settings
-   requires `requireMfaIfEnrolled`. The test goes by the route's own path as
-   registered in its router and covers paths naming members, roles,
-   invitations, owners or settings; other changes to who can reach something
-   (access to a matter or a conversation, sharing, visibility) are outside it
-   (`backend/src/__tests__/membershipStepUp.test.ts`).
+1. A route that changes who can reach something requires `requireMfaIfEnrolled`:
+   a firm's members, roles, invitations, owners or settings; access to, or
+   sharing of, a matter, a conversation, a tabular review, a workflow or a
+   playbook; and who mentors whom or is a pupil. The test goes by the route's
+   own path as registered in its router
+   (`backend/src/__tests__/membershipStepUp.test.ts`). Three routes ask only
+   when the body carries the field (`requireMfaIfBodyCarries`):
+   `PATCH /projects/:projectId` and `PATCH /workflows/:workflowId` with
+   `visibility`, and `PATCH /tabular-review/:reviewId` with `project_id`,
+   `null` included
+   (`backend/src/__tests__/integration/sharingStepUp.routes.test.ts`). No
+   connected-application tool calls the service functions behind the guarded
+   routes (`backend/src/modules/mcp/__tests__/mcp.catalog.test.ts`). Adding a
+   document to a matter and moving a folder are outside the rule.
 2. Content computed from documents (assistant conversations, tabular-review
    chat messages, playbook runs, the account export) is served only after checking,
    when it is read, that the reader can open the sources now, with

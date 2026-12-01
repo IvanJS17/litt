@@ -76,14 +76,14 @@ not re-checked.
   would queue every later request behind whoever fills it; timeouts would cut event streams). The servers bound
   their own connections with `HTTP_MAX_CONNECTIONS`. What stays open is the shared proxy's own options, under
   «Deployment and proxy (operator)» below.
-- #417 (merged with this document): changes to who can reach a matter, a conversation, a tabular review or a workflow
-  (access, shares, visibility), and to mentors and pupils, ask the second factor (`requireMfaIfEnrolled`); the three
-  body-field routes ask when the body carries the field (`requireMfaIfBodyCarries`,
+- #417 (merged in #426, deployed as `20261201c`): changes to who can reach a matter, a conversation, a tabular
+  review or a workflow (access, shares, visibility), and to mentors and pupils, ask the second factor
+  (`requireMfaIfEnrolled`); the three body-field routes ask when the body carries the field (`requireMfaIfBodyCarries`,
   `backend/src/middleware/mfaIfBodyCarries.ts`), including moving a review out of a matter. The web callers of these
   routes ask through `useMfaStepUp` (see the open list).
-- #425 (merged with this document): a member's monthly limit on jobs run with the firm's key. It counts the four
-  kinds of job a member starts on the firm's key: an assistant answer, a workflow run, a playbook review run and a
-  tabular run. The firm's owner and administrators set it; the owner's own limit only the owner
+- #425 (merged in #426, deployed as `20261201c`): a member's monthly limit on jobs run with the firm's key. It
+  counts the four kinds of job a member starts on the firm's key: an assistant answer, a workflow run, a playbook
+  review run and a tabular run. The firm's owner and administrators set it; the owner's own limit only the owner
   (`setMemberFirmKeyLimit`, `backend/src/modules/orgs/orgs.firmKeyLimit.ts`). A refused job answers 409
   `firm_key_monthly_limit` and stores nothing: the chat turn is refused before its conversation's key and model
   are pinned (`backend/src/modules/chat/chat.prepare.ts`). The screen is in the firm's settings, «Llaves del
@@ -224,6 +224,10 @@ not re-checked.
 - Adding one's own standalone document to a matter (`POST /projects/:projectId/documents/:documentId`) changes who can
   reach it and does not ask for the second factor. Uploading a document into a matter (`backend/src/modules/uploads/`)
   does not ask either. Owner decision whether contributing to a matter asks.
+- Approving a trainee's sealed version
+  (`POST /single-documents/:documentId/versions/:versionId/training-approval`, `docs/training.md`) releases it for
+  download, conversion, comparison and split, and does not ask for the second factor. Owner decision whether it
+  should.
 - Pupil urgency passes (`POST /orgs/:orgId/training/pupils/:userId/passes`, `DELETE
   /orgs/:orgId/training/pupils/:userId/passes/:passId`,
   `backend/src/modules/training-supervision/trainingSupervision.routes.ts`) do not ask for the second factor. Owner
