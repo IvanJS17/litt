@@ -153,7 +153,7 @@ missed an SLO we never agreed on".
    # or via docker (host networking so localhost resolves):
    docker run --rm -i --network host \
      -e BASE_URL=http://localhost:3001 -e AUTH_TOKEN=eyJ... -e VUS=5 \
-     -v "$PWD:/work" -w /work grafana/k6:latest run loadtest/sse-stream.js
+     -v "$PWD:/work" -w /work grafana/k6:2.4.0 run loadtest/sse-stream.js
    ```
 
 Tune with `VUS`, `RAMP_DURATION`, `HOLD_DURATION`, `PROMPT`.

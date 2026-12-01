@@ -80,7 +80,7 @@ jobs:
       # (npm/cli#4828); without it `next dev` can't compile Tailwind CSS and the
       # web server never boots, so wait-on times out and every spec fails.
       - name: Ensure lightningcss native binary
-        run: npm install --no-save lightningcss --prefix frontend
+        run: npm install --no-save lightningcss@1.33.0 --prefix frontend
 
       # Playwright transpiles TypeScript without typechecking. Keep missing
       # helpers and stale fixture signatures from hiding in gated browser flows.

@@ -77,6 +77,25 @@ jobs:
       - name: Google Workspace approval database guarantees
         run: bash scripts/test-google-workspace-db.sh
 
+  deploy-scripts:
+    name: Deployment script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Short job, no server and no secrets: the deploy and backup tests use
+      # stand-ins for docker, df and restic; the auth-edge test runs a real
+      # nginx container (the runner's docker; the image is pulled from the
+      # registry). Each script exits non-zero when a check fails, which
+      # fails this job.
+      - name: Deploy script tests
+        run: bash deploy/prod/litt-deploy.test.sh
+      - name: Backup script tests
+        run: bash deploy/prod/litt-backup.test.sh
+      - name: Auth edge tests
+        run: bash deploy/prod/auth-edge.test.sh
+
   frontend:
     name: Frontend build and tests
     runs-on: ubuntu-latest

@@ -253,7 +253,7 @@ C="docker compose --env-file .env -f deploy/prod/compose.yaml"
 $C up -d db auth rest gateway        # base + auth (el init de postgres tarda ~2-5 min)
 $C up db-init                        # esquema completo + migraciones pendientes (one-shot)
 $C up -d --remove-orphans            # backend + litt-web + litt-word
-$C ps                                # todo healthy
+$C ps                                # db, auth, gateway, backend, litt-web y litt-word: healthy; rest no tiene healthcheck (solo running); db-init termina y sale
 ```
 
 ## 5. Caddy compartido (quirúrgico)

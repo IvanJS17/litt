@@ -1,4 +1,4 @@
-# LiTT Project Status — history (to 2026-11-17)
+# LiTT Project Status — history (to 2026-11-19)
 
 > Archived. The current state is in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). This file keeps the
 > dated reconciliations, immutable identities and recovery-era evidence the older

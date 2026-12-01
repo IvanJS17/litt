@@ -108,3 +108,33 @@ updates:
       priority-3-actions:
         applies-to: version-updates
         patterns: ["*"]
+
+  # Base images in the three Dockerfiles are pinned as tag@digest; Dependabot
+  # proposes the new digest when the tag moves.
+  - package-ecosystem: "docker"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      priority-3-images:
+        applies-to: version-updates
+        patterns: ["*"]
+  - package-ecosystem: "docker"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      priority-3-images:
+        applies-to: version-updates
+        patterns: ["*"]
+  - package-ecosystem: "docker"
+    directory: "/word-addin"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      priority-3-images:
+        applies-to: version-updates
+        patterns: ["*"]
