@@ -422,6 +422,21 @@ describe("updateTabularReviewChat", () => {
         expect(payload.updated_at).toEqual(expect.any(String));
     });
 
+    it("cuts a very long title before it trims it", async () => {
+        const trimmed: number[] = [];
+        const trim = String.prototype.trim;
+        const spy = vi.spyOn(String.prototype, "trim").mockImplementation(function (this: string) {
+            trimmed.push(this.length);
+            return trim.call(this);
+        });
+        try {
+            await patch({ title: "t".repeat(1_000_000) });
+        } finally {
+            spy.mockRestore();
+        }
+        expect(Math.max(...trimmed)).toBeLessThanOrEqual(400);
+    });
+
     it("carries a model-policy rejection through with its status", async () => {
         resolveEffectiveChatModel.mockResolvedValue({
             ok: false,

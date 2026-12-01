@@ -46,10 +46,10 @@ export function formatPromptSuffix(format?: string, tags?: string[]): string {
 // ---------------------------------------------------------------------------
 
 /** The most a document name keeps: an upload stores up to 255 (uploads.manifest.ts, mcp.tools.uploads.ts). */
-const DOCUMENT_NAME_PROMPT_MAX = 255;
+export const DOCUMENT_NAME_PROMPT_MAX = 255;
 
 /** The most tags one column's draft reads. */
-const PROMPT_TAGS_MAX = 200;
+export const PROMPT_TAGS_MAX = 200;
 
 export type DraftedColumnPrompt = { prompt: string; source: "llm" };
 

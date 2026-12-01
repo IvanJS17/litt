@@ -197,3 +197,57 @@ describe("updateWorkflow visibility", () => {
         fake.done();
     });
 });
+
+describe("workflow title on create and update", () => {
+    const row = { id: "w1", user_id: "u1", org_id: null, visibility: "private", title: "t", type: "assistant" };
+    const update = async (title: unknown) => {
+        const fake = scriptedDb([
+            { table: "workflows", data: row },
+            { table: "workflows", data: row },
+            { table: "workflows", op: "update", data: row },
+        ]);
+        const result = await updateWorkflow(fake.db, {
+            workflowId: "w1",
+            userId: "u1",
+            userEmail: undefined,
+            body: { metadata: { title } as never },
+        });
+        return { result, fake };
+    };
+    const spaces = " ".repeat(1_000_000);
+
+    it.each([
+        ["followed by", "a".repeat(200) + spaces],
+        ["preceded by", spaces + "a".repeat(200)],
+    ])("stores a 200-character title %s a million spaces as exactly those 200 characters", async (_label, title) => {
+        const { result, fake } = await update(title);
+        expect(result).toMatchObject({ ok: true });
+        // Compared as booleans: a failing diff of a million-character string is unreadable and slow.
+        const stored = (fake.calls[2].payload as { title: string }).title;
+        expect(stored.length).toBe(200);
+        expect(stored === "a".repeat(200)).toBe(true);
+    });
+
+    it("stores a title without its surrounding whitespace", async () => {
+        const { fake } = await update("  title ");
+        expect(fake.calls[2].payload).toMatchObject({ title: "title" });
+    });
+
+    it("refuses a title of 201 characters, before reading anything", async () => {
+        const { result, fake } = await update("a".repeat(201) + spaces);
+        expect(result).toMatchObject({ ok: false, kind: "validation" });
+        expect(fake.calls).toHaveLength(0);
+    });
+
+    it("stores a title of only whitespace as an empty one, as it accepted one before", async () => {
+        const { result, fake } = await update("     ");
+        expect(result).toMatchObject({ ok: true });
+        expect(fake.calls[2].payload).toMatchObject({ title: "" });
+    });
+
+    it("stores the trimmed title on create", async () => {
+        const fake = scriptedDb([{ table: "workflows", op: "insert", data: row }]);
+        await createWorkflow(fake.db, { ...base, title: spaces + "a".repeat(200) + spaces });
+        expect((fake.calls[0].payload as { title: string }).title === "a".repeat(200)).toBe(true);
+    });
+});

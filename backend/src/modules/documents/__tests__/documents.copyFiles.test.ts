@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const storage = vi.hoisted(() => ({
   copyFile: vi.fn(),
-  downloadFile: vi.fn(),
-  downloadFileIfAvailable: vi.fn(),
-  uploadFile: vi.fn(),
+  headFile: vi.fn(),
 }));
 vi.mock("../../../lib/storage", () => storage);
 const quota = vi.hoisted(() => ({ space: vi.fn(), usage: vi.fn() }));
@@ -16,8 +14,7 @@ import { askRoomForBatch, copyDocumentVersionFiles } from "../documents.copyFile
 beforeEach(() => {
   vi.clearAllMocks();
   storage.copyFile.mockResolvedValue(undefined);
-  storage.downloadFile.mockResolvedValue(null);
-  storage.downloadFileIfAvailable.mockResolvedValue(null);
+  storage.headFile.mockResolvedValue({ size: 10, etag: null, contentType: null });
   quota.space.mockResolvedValue({ ok: true, space: { orgId: null, userId: "u1" } });
   quota.usage.mockResolvedValue({ usedBytes: 1500, limitBytes: 1000 });
 });
@@ -29,7 +26,6 @@ const base = {
   },
   storagePath: "copy",
   pdfStoragePath: "copy-pdf",
-  transport: "server" as const,
   rendition: "required" as const,
   room: null,
 };
@@ -56,21 +52,29 @@ describe("copying version objects", () => {
     expect(writes).toEqual(["copy", "copy-pdf"]);
   });
   it("allows a missing optional rendition but retains the source", async () => {
-    const bytes = new Uint8Array([1, 2]).buffer;
+    storage.headFile.mockResolvedValue(null);
     expect(
       await copyDocumentVersionFiles({
         ...base,
         source: { ...base.source, pdf_storage_path: "missing" },
-        transport: "download",
         rendition: "optional",
-        sourceBytes: bytes,
       }),
     ).toEqual({ pdfStoragePath: null });
-    expect(storage.uploadFile).toHaveBeenCalledWith(
-      "copy",
-      bytes,
-      "application/pdf",
-    );
+    expect(storage.copyFile).toHaveBeenCalledExactlyOnceWith("source", "copy");
+  });
+  it("copies a present optional rendition and keeps the source when it cannot be looked up", async () => {
+    const source = { ...base.source, pdf_storage_path: "rendition.pdf" };
+    expect(await copyDocumentVersionFiles({ ...base, source, rendition: "optional" })).toEqual({
+      pdfStoragePath: "copy-pdf",
+    });
+    expect(storage.copyFile).toHaveBeenLastCalledWith("rendition.pdf", "copy-pdf");
+    vi.clearAllMocks();
+    storage.copyFile.mockResolvedValue(undefined);
+    storage.headFile.mockRejectedValue(new Error("unreachable"));
+    expect(await copyDocumentVersionFiles({ ...base, source, rendition: "optional" })).toEqual({
+      pdfStoragePath: null,
+    });
+    expect(storage.copyFile).toHaveBeenCalledExactlyOnceWith("source", "copy");
   });
   it("fails a required rendition copy instead of reporting a complete asset", async () => {
     storage.copyFile
@@ -82,25 +86,6 @@ describe("copying version objects", () => {
         source: { ...base.source, pdf_storage_path: "missing" },
       }),
     ).rejects.toThrow("PDF unavailable");
-  });
-
-  // The rendition is read through the helper that answers null for a failed
-  // read as well as a missing object (reporting it once), so a storage fault
-  // on the optional PDF never aborts a copy whose source is already written.
-  it("reads the optional rendition through the failure-absorbing helper", async () => {
-    const bytes = new Uint8Array([1, 2]).buffer;
-    storage.downloadFileIfAvailable.mockResolvedValue(null);
-    const result = await copyDocumentVersionFiles({
-      ...base,
-      source: { ...base.source, pdf_storage_path: "src/rendition.pdf" },
-      transport: "download",
-      rendition: "optional",
-      sourceBytes: bytes,
-    });
-    expect(result).toEqual({ pdfStoragePath: null });
-    expect(storage.downloadFileIfAvailable).toHaveBeenCalledWith("src/rendition.pdf");
-    expect(storage.downloadFile).not.toHaveBeenCalled();
-    expect(storage.uploadFile).toHaveBeenCalledTimes(1);
   });
 });
 
