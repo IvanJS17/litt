@@ -24,6 +24,7 @@ vi.mock("../../../../lib/storage", async (importOriginal) => {
     return {
         ...actual,
         downloadFile: (...args: unknown[]) => downloadFile(...args),
+        headFile: async () => ({ size: 5 }),
         uploadFile: (...args: unknown[]) => uploadFile(...args),
     };
 });
