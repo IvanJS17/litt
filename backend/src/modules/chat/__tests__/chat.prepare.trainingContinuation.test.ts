@@ -66,6 +66,7 @@ vi.mock("../engine/index", async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     buildDocContext: vi.fn(async () => ({ docIndex: docs.index, docStore: new Map() })),
     appendAskInputsResponseToAssistantMessage: vi.fn(async () => "appended"),
+    checkAskInputsResponse: vi.fn(async () => "ok"),
     runApprovedConnectorActions: vi.fn(async () => []),
 }));
 

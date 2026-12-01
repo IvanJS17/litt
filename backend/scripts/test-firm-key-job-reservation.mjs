@@ -83,6 +83,9 @@ try {
   // A person is counted only in the firm they are a member of.
   await assert.rejects(query(reserveNow(orgB, three, "chat", randomUUID())), /not a member/);
   assert.equal(await count(orgB, three), 0);
+  // A window that is not a month it can count (inverted or empty) is refused, and counts nothing.
+  await assert.rejects(query(reserve(orgA, unlimited, "chat", randomUUID(), [NOW_WINDOW[1], NOW_WINDOW[0]])), /window that ends after it starts/);
+  await assert.rejects(query(reserve(orgA, unlimited, "chat", randomUUID(), [MONTH[0], MONTH[0]])), /window that ends after it starts/);
 
   // Two sessions at limit - 1: the second waits for the first, then is refused.
   assert.equal(await lastLine(reserveNow(orgA, pair, "chat", randomUUID())), "ok");

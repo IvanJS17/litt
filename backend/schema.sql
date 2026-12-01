@@ -24318,6 +24318,10 @@ begin
   if pg_catalog.current_setting('transaction_isolation') <> 'read committed' then
     raise exception 'reserve_firm_key_job must run at read committed';
   end if;
+  -- The window is a month the function can count.
+  if p_month_end <= p_month_start then
+    raise exception 'reserve_firm_key_job needs a window that ends after it starts';
+  end if;
   -- One person of one firm at a time: the count and the insert cannot
   -- interleave with another job of the same member. Released at transaction end.
   perform pg_catalog.pg_advisory_xact_lock(

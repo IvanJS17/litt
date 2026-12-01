@@ -2,8 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDb } from "../../../__tests__/helpers/memoryDb";
 
 // A matter's conversation: the member's monthly limit on the firm's key is asked
-// by governChatRoute, once per job, before the chat or the message is written.
-const { govern } = vi.hoisted(() => ({ govern: vi.fn() }));
+// once the turn is known to run (no response already being generated, a paused
+// turn's answer valid) and before anything is stored.
+const { govern, active } = vi.hoisted(() => ({ govern: vi.fn(), active: vi.fn() }));
+vi.mock("../../../lib/assistantTurnRuns", async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    getActiveAssistantTurn: active,
+}));
 vi.mock("../../user/user.service", async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     resolveUserChatSelection: vi.fn(async () => ({
@@ -22,7 +27,8 @@ vi.mock("../../../lib/access", async (importOriginal) => ({
 import { prepareProjectChatStream } from "../projectChat.prepare";
 
 const JOB = "00000000-0000-4000-8000-0000000000b2";
-const REFUSAL = { ok: false, status: 409, code: "firm_key_monthly_limit", detail: "Alcanzaste el límite mensual." };
+const ASK = { assistant_message_id: JOB, ask_event_id: "ask-1", responses: [] };
+const FIRM_ROUTE = { ok: true, pinNow: false, route: { provider: "claude", model: "claude-opus-5", credentialRef: "org:o1:claude:v1" }, apiKeys: {} };
 
 const turn = (extra: Record<string, unknown> = {}) => ({
     userId: "u1",
@@ -40,29 +46,69 @@ const turn = (extra: Record<string, unknown> = {}) => ({
     ...extra,
 });
 
-beforeEach(() => govern.mockReset());
+const calls: Array<{ job: unknown; kind: unknown; storedMessages: number }> = [];
+function world(answer: string) {
+    const w: ReturnType<typeof memoryDb> = memoryDb(
+        {
+            projects: [{ id: "p1", org_id: "o1", user_id: "u1" }],
+            chats: [],
+            chat_messages: [],
+        },
+        {
+            reserve_firm_key_job: (args) => {
+                calls.push({ job: args.p_job_ref, kind: args.p_kind, storedMessages: w.tables.chat_messages!.length });
+                return answer;
+            },
+        },
+    );
+    return w;
+}
+
+beforeEach(() => {
+    govern.mockReset();
+    govern.mockResolvedValue(FIRM_ROUTE);
+    active.mockReset();
+    active.mockReturnValue(null);
+    calls.length = 0;
+});
 
 describe("prepareProjectChatStream and the firm's key", () => {
-    it("names the answer as the job and returns the refusal with nothing written", async () => {
-        govern.mockResolvedValue(REFUSAL);
-        const w = memoryDb({ projects: [{ id: "p1", org_id: "o1", user_id: "u1" }], chats: [], chat_messages: [] });
+    it("returns the refusal with nothing written, naming the answer as the job", async () => {
+        const w = world("limit");
         await expect(prepareProjectChatStream(w.db, turn())).resolves.toMatchObject({
             ok: false,
             status: 409,
             code: "firm_key_monthly_limit",
         });
-        expect(govern.mock.calls[0]![1]).toMatchObject({ orgId: "o1", job: { kind: "chat", jobRef: JOB } });
-        expect(w.tables.chats).toHaveLength(0);
+        expect(calls).toEqual([{ job: JOB, kind: "chat", storedMessages: 0 }]);
         expect(w.tables.chat_messages).toHaveLength(0);
     });
 
     it("counts a message that picks a workflow as a workflow run", async () => {
-        govern.mockResolvedValue(REFUSAL);
-        const w = memoryDb({ projects: [{ id: "p1", org_id: "o1", user_id: "u1" }], chats: [], chat_messages: [] });
+        const w = world("limit");
         await prepareProjectChatStream(
             w.db,
             turn({ messages: [{ role: "user", content: "hola", workflow: { id: "w1", title: "Revisión" } }] }),
         );
-        expect(govern.mock.calls[0]![1]).toMatchObject({ job: { kind: "workflow", jobRef: JOB } });
+        expect(calls[0]).toMatchObject({ job: JOB, kind: "workflow" });
+    });
+
+    it("counts nothing when a response is already being generated", async () => {
+        active.mockReturnValue({ id: "r1" });
+        await expect(prepareProjectChatStream(world("ok").db, turn())).resolves.toMatchObject({
+            ok: false,
+            status: 409,
+            code: "turn_in_progress",
+        });
+        expect(calls).toEqual([]);
+    });
+
+    it("counts nothing when the answer to a paused turn is not valid, a malformed id included", async () => {
+        for (const id of [JOB, "not-a-uuid"]) {
+            await expect(
+                prepareProjectChatStream(world("ok").db, turn({ messages: [], askInputsResponse: { ...ASK, assistant_message_id: id } })),
+            ).resolves.toMatchObject({ ok: false, status: 409, code: "ask_inputs_stale" });
+        }
+        expect(calls).toEqual([]);
     });
 });

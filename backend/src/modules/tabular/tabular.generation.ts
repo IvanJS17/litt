@@ -20,7 +20,7 @@ import { randomUUID } from "node:crypto";
 import { readAuthorizationStamp, type AuthorizationStamp } from "../../lib/authorizationEpoch";
 import { type UserApiKeys } from "../../lib/llm";
 import { recordAudit } from "../../lib/audit";
-import { modelRunsOnFirmKey, reserveFirmKeyJob } from "../../lib/firmKeyJobs";
+import { reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
 import { failure, internalFailure } from "../../lib/serviceResult";
 import { isReported, reportError } from "../../lib/observability/report";
 import { BACKEND_REPORTING_OWNER } from "../../lib/reportedUpstreamCodes";
@@ -88,15 +88,13 @@ export async function reserveTabularRun(
     db: Db,
     args: { orgId: string | null; userId: string; model: string; apiKeys: UserApiKeys; generationId: string },
 ): Promise<TabularFailure | null> {
-    if (!args.orgId || !modelRunsOnFirmKey(args.model, args.apiKeys)) return null;
-    const reserved = await reserveFirmKeyJob(db, {
-        orgId: args.orgId,
-        userId: args.userId,
+    const reserved = await reserveIfModelOnFirmKey(db, {
+        ...args,
         kind: "tabular_run",
         jobRef: args.generationId,
     });
     if (reserved.ok) return null;
-    return statusFailure(409, { code: reserved.code, detail: reserved.detail });
+    return statusFailure(reserved.status, { ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail });
 }
 
 /**

@@ -34,6 +34,7 @@ describe("reserveFirmKeyJob", () => {
         const { db } = dbAnswering({ data: "limit" });
         await expect(reserveFirmKeyJob(db, job)).resolves.toEqual({
             ok: false,
+            status: 409,
             code: FIRM_KEY_LIMIT_CODE,
             detail: FIRM_KEY_LIMIT_DETAIL,
         });
@@ -57,5 +58,20 @@ describe("firmOfCredentialRef", () => {
         expect(firmOfCredentialRef("env:claude")).toBeNull();
         expect(firmOfCredentialRef("operator:ollama")).toBeNull();
         expect(firmOfCredentialRef(null)).toBeNull();
+    });
+
+    it("answers a person who is no longer a member with a clear refusal (403), not an error", async () => {
+        const { db } = dbAnswering({ error: { code: "42501", message: "not a member of this firm" } });
+        await expect(reserveFirmKeyJob(db, job)).resolves.toMatchObject({ ok: false, status: 403 });
+        const refused = await reserveFirmKeyJob(db, job);
+        expect(refused).not.toHaveProperty("code");
+        expect((refused as { detail: string }).detail).toMatch(/no longer a member/);
+    });
+
+    it("keeps any other database failure an error", async () => {
+        const other = dbAnswering({ error: { code: "42501", message: "permission denied for table x" } });
+        await expect(reserveFirmKeyJob(other.db, job)).rejects.toMatchObject({ code: "42501" });
+        const down = dbAnswering({ error: { code: "08006", message: "connection failure" } });
+        await expect(reserveFirmKeyJob(down.db, job)).rejects.toMatchObject({ code: "08006" });
     });
 });

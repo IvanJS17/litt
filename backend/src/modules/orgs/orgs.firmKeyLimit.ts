@@ -3,7 +3,7 @@
 // The limit itself is enforced at each job start (lib/firmKeyJobs).
 
 import type { FirmKeyMemberLimit, FirmKeyUsage } from "@mike/contracts";
-import { getOrgRole, isOrgAdmin } from "../../lib/access";
+import { getOrgRole, isOrgAdmin, isOrgOwner } from "../../lib/access";
 import { recordAudit } from "../../lib/audit";
 import { monthWindow } from "../../lib/mexicoCityMonth";
 import type { OrgResult } from "../../lib/orgs";
@@ -44,7 +44,7 @@ export async function setMemberFirmKeyLimit(
     }
     const { data: current, error: readError } = await db
         .from("org_members")
-        .select("firm_key_monthly_limit")
+        .select("firm_key_monthly_limit, role")
         .eq("org_id", params.orgId)
         .eq("user_id", params.targetUserId)
         .maybeSingle();
@@ -52,6 +52,10 @@ export async function setMemberFirmKeyLimit(
     if (readError?.code === "22P02") return { ok: false, kind: "validation", detail: NOT_A_MEMBER };
     if (readError) return { ok: false, kind: "db_error", detail: readError.message, error: readError };
     if (!current) return { ok: false, kind: "validation", detail: NOT_A_MEMBER };
+    // The owner's own limit is the owner's to set, like the firm's other owner-only settings.
+    if ((current as { role?: string | null }).role === "owner" && !isOrgOwner(role)) {
+        return { ok: false, kind: "owner_required" };
+    }
     const oldLimit = (current as { firm_key_monthly_limit: number | null }).firm_key_monthly_limit ?? null;
 
     const { data: updated, error } = await db

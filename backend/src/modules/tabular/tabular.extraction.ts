@@ -1,3 +1,4 @@
+import { reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
 import { createTextExtractionCache } from "../../lib/textExtractionCache";
 // extraction body — implementation behind the module facade.
 import { assertAuthorizationStamp } from "../../lib/authorizationEpoch";
@@ -241,6 +242,25 @@ export async function runExtractionJob(
         }
         const tabular_model = selected.model;
         const api_keys = selected.apiKeys;
+
+        // The keys are resolved afresh here: when they now land on the firm's
+        // key (a personal key removed, a policy changed since the run was
+        // queued), the run takes its place on the member's monthly limit under
+        // its own generation id (the same run is never counted twice). A
+        // single-cell regeneration is not one of the counted jobs.
+        if (generationId && columnIndex == null) {
+            const reserved = await reserveIfModelOnFirmKey(db, {
+                orgId: (review as { org_id?: string | null } | null)?.org_id ?? null,
+                userId,
+                model: tabular_model,
+                apiKeys: api_keys,
+                kind: "tabular_run",
+                jobRef: generationId,
+            });
+            if (!reserved.ok) {
+                throw new Error(`[extraction-worker] review ${reviewId} reached the member's monthly limit on the firm's key`);
+            }
+        }
 
         // 5. Run the shared extraction core; publish transitions over Redis so a
         //    tailing /generate request sees them live. Every cell write is

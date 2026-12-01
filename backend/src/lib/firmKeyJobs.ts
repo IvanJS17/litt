@@ -9,6 +9,7 @@
 
 import type { UserApiKeys } from "./llm";
 import { providerForModel } from "./llm/models";
+import { configuredModelKeySource, getConfiguredModel, keySourceFor } from "./llm/registry";
 import { monthWindow } from "./mexicoCityMonth";
 import { keyProviderFor } from "./modelKeyProvider";
 import type { Db } from "./supabase";
@@ -18,11 +19,14 @@ export const FIRM_KEY_LIMIT_CODE = "firm_key_monthly_limit";
 export const FIRM_KEY_LIMIT_DETAIL =
   "Alcanzaste el límite mensual de trabajo con la clave del despacho. Se reanuda el día 1 del mes o cuando un administrador lo aumente.";
 
+export const NOT_A_MEMBER_DETAIL = "You are no longer a member of this firm, so its key cannot be used.";
+
 export type FirmKeyJobKind = "chat" | "workflow" | "playbook_review" | "tabular_run";
 
 export type FirmKeyJobReservation =
   | { ok: true }
-  | { ok: false; code: typeof FIRM_KEY_LIMIT_CODE; detail: string };
+  | { ok: false; status: 409; code: typeof FIRM_KEY_LIMIT_CODE; detail: string }
+  | { ok: false; status: 403; code?: undefined; detail: string };
 
 /** The firm a credential reference names (`org:<firmId>:...`), or null for any other key. */
 export function firmOfCredentialRef(credentialRef: string | null | undefined): string | null {
@@ -54,9 +58,14 @@ export async function reserveFirmKeyJob(
     p_month_start: month.start,
     p_month_end: month.end,
   });
+  // A person removed from the firm between the choice of key and this call: a
+  // plain refusal. Any other failure stays an error.
+  if (error && (error as { code?: string }).code === "42501" && /not a member of this firm/.test((error as { message?: string }).message ?? "")) {
+    return { ok: false, status: 403, detail: NOT_A_MEMBER_DETAIL };
+  }
   if (error) throw error;
   if (data === "ok") return { ok: true };
-  if (data === "limit") return { ok: false, code: FIRM_KEY_LIMIT_CODE, detail: FIRM_KEY_LIMIT_DETAIL };
+  if (data === "limit") return { ok: false, status: 409, code: FIRM_KEY_LIMIT_CODE, detail: FIRM_KEY_LIMIT_DETAIL };
   throw new Error("reserve_firm_key_job returned an unexpected answer");
 }
 
@@ -76,17 +85,35 @@ export async function reserveIfFirmKey(
 }
 
 /**
- * Whether a call for `model` with this key bag sends the firm's key. The bag
- * (the effective keys of a person working in a firm) records whose key each
- * provider's entry is; a model that authenticates on the operator's side, a
- * person's own key and the deployment's are not the firm's.
+ * Whether a call for `model` with this key bag sends the firm's key, decided by
+ * the resolution the provider layer itself uses to choose the key it sends
+ * (`keySourceFor`, `configuredModelKeySource`), so the two cannot disagree. A
+ * model that authenticates on the operator's side and a person's own key or
+ * the deployment's are not the firm's.
  */
 export function modelRunsOnFirmKey(model: string, apiKeys: UserApiKeys): boolean {
-  let keyProvider;
   try {
-    keyProvider = keyProviderFor(providerForModel(model), model);
+    const provider = providerForModel(model);
+    if (provider === "ollama") return false;
+    if (provider === "openai-compatible") {
+      const configured = getConfiguredModel(model);
+      return !!configured && configuredModelKeySource(configured, apiKeys) === "org";
+    }
+    const keyProvider = keyProviderFor(provider, model);
+    return !!keyProvider && keySourceFor(apiKeys, keyProvider) === "org";
   } catch {
     return false;
   }
-  return !!keyProvider && apiKeys.keySources?.[keyProvider] === "org";
+}
+
+/**
+ * `reserveFirmKeyJob` for a job that runs `model` with this key bag: reserved
+ * only when the call sends the firm's key; otherwise it goes ahead unreserved.
+ */
+export async function reserveIfModelOnFirmKey(
+  db: Db,
+  args: { orgId: string | null; userId: string; model: string; apiKeys: UserApiKeys; kind: FirmKeyJobKind; jobRef: string },
+): Promise<FirmKeyJobReservation> {
+  if (!args.orgId || !modelRunsOnFirmKey(args.model, args.apiKeys)) return { ok: true };
+  return reserveFirmKeyJob(db, { orgId: args.orgId, userId: args.userId, kind: args.kind, jobRef: args.jobRef });
 }

@@ -16,6 +16,7 @@ type Row = Record<string, unknown>;
 const ORG = "00000000-0000-4000-8000-000000000001";
 const ACTOR = "00000000-0000-4000-8000-0000000000a1";
 const MEMBER = "00000000-0000-4000-8000-0000000000b2";
+const OWNER = "00000000-0000-4000-8000-0000000000d4";
 const STRANGER = "00000000-0000-4000-8000-0000000000c3";
 
 /** org_members rows: reads filter by `.eq`, updates change the matching row; the count function is an rpc. */
@@ -102,6 +103,21 @@ describe("setMemberFirmKeyLimit", () => {
         await expect(set(db, 5)).resolves.toMatchObject({ ok: false, kind: "not_found" });
         expect(members[1]!.firm_key_monthly_limit).toBe(20);
         expect(mocks.recordAudit).not.toHaveBeenCalled();
+    });
+
+    it("lets only the owner set the owner's limit; an administrator gets the owner-only refusal", async () => {
+        const members = [...roster(), { org_id: ORG, user_id: OWNER, role: "owner", firm_key_monthly_limit: 8 }];
+        const { db } = fakeDb(members);
+        mocks.role = "admin";
+        await expect(set(db, 1, OWNER)).resolves.toEqual({ ok: false, kind: "owner_required" });
+        expect(members[2]!.firm_key_monthly_limit).toBe(8);
+        expect(mocks.recordAudit).not.toHaveBeenCalled();
+        mocks.role = "owner";
+        await expect(set(db, 1, OWNER)).resolves.toMatchObject({ ok: true, member: { user_id: OWNER, monthly_limit: 1 } });
+        expect(members[2]!.firm_key_monthly_limit).toBe(1);
+        // An administrator still sets the limit of members and of other administrators.
+        mocks.role = "admin";
+        await expect(set(db, 2, ACTOR)).resolves.toMatchObject({ ok: true });
     });
 
     it("refuses a target who is not a current member of the firm, or not an id", async () => {

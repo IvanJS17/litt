@@ -9,6 +9,8 @@
 // assistant-message persistence) is projectChat.turn.ts — its ordering is
 // delicate. Only the pre-stream preparation lives here.
 
+import { getActiveAssistantTurn } from "../../lib/assistantTurnRuns";
+import { reserveIfFirmKey } from "../../lib/firmKeyJobs";
 import type { Db } from "../../lib/supabase";
 import {
     webSearchAccountFor,
@@ -30,6 +32,7 @@ import {
     loadUserMessageSentTimes,
     loadAppWrittenUserMessages,
     appendAskInputsResponseToAssistantMessage,
+    checkAskInputsResponse,
     runApprovedConnectorActions,
     generateSpotlightNonce,
     spotlightFilename,
@@ -457,10 +460,6 @@ export async function prepareProjectChatStream(
         requestedModel: args.requestedModel,
         selectedModel: selection.selectedModel,
         requestedCredentialRef: args.requestedCredentialRef,
-        job: {
-            kind: [...messages].reverse().find((m) => m.role === "user")?.workflow ? "workflow" : "chat",
-            jobRef: args.jobRef,
-        },
     });
     if (!governed.ok) return governed;
     const { route } = governed;
@@ -508,6 +507,40 @@ export async function prepareProjectChatStream(
         chatId = newChat.id as string;
         chatTitle = newChat.title;
     }
+    if (getActiveAssistantTurn(chatId)) {
+        return {
+            ok: false, status: 409, code: "turn_in_progress",
+            detail: "A response is already being generated for this chat.",
+        };
+    }
+    // The turn will run: now (and only now) it takes its place in the
+    // member's month when it runs on the firm's key. A paused turn's answer is
+    // validated first, so neither a refused nor a stale one counts a job.
+    if (args.askInputsResponse) {
+        const checked = await checkAskInputsResponse(db, chatId, args.askInputsResponse, userId);
+        if (checked === "forbidden") {
+            return { ok: false, status: 403, detail: "Only the user who started this turn can answer these questions" };
+        }
+        if (checked === "invalid") {
+            return { ok: false, status: 400, detail: "The answers do not match the pending questions" };
+        }
+        if (checked === "stale") {
+            return {
+                ok: false,
+                status: 409,
+                code: "ask_inputs_stale",
+                detail: "These questions have already been answered or are no longer active",
+            };
+        }
+    }
+    const reserved = await reserveIfFirmKey(db, {
+        userId,
+        credentialRef: route.credentialRef,
+        kind: [...messages].reverse().find((m) => m.role === "user")?.workflow ? "workflow" : "chat",
+        jobRef: args.jobRef,
+    });
+    if (!reserved.ok) return { ok: false, status: reserved.status, ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail };
+
     await recordChatEgress(db, {
         userId,
         orgId: projectAccess.project.org_id ?? null,

@@ -1424,19 +1424,23 @@ function canonicalAskInputsResponses(
   return canonical;
 }
 
-export async function appendAskInputsResponseToAssistantMessage(
+type AskInputsInspection =
+  | { status: "stale" | "forbidden" | "invalid" }
+  | { status: "ok"; canonical: NonNullable<ReturnType<typeof canonicalAskInputsResponses>> };
+
+async function inspectAskInputsResponse(
   db: Db,
   chatId: string,
   response: AskInputsResponseRequest,
   authorUserId: string,
-): Promise<AppendAskInputsResponseResult> {
+): Promise<AskInputsInspection> {
   const row = await loadAssistantMessage(
     db,
     chatId,
     response.assistant_message_id,
   );
-  if (!row) return "stale";
-  if (row.author_user_id !== authorUserId) return "forbidden";
+  if (!row) return { status: "stale" };
+  if (row.author_user_id !== authorUserId) return { status: "forbidden" };
   const events = Array.isArray(row.content) ? row.content : [];
   const askEvent = events.find(
     (event): event is Extract<AssistantEvent, { type: "ask_inputs" }> =>
@@ -1445,7 +1449,7 @@ export async function appendAskInputsResponseToAssistantMessage(
       (event as { type?: unknown }).type === "ask_inputs" &&
       (event as { event_id?: unknown }).event_id === response.ask_event_id,
   );
-  if (!askEvent) return "stale";
+  if (!askEvent) return { status: "stale" };
   if (
     events.some(
       (event) =>
@@ -1456,10 +1460,36 @@ export async function appendAskInputsResponseToAssistantMessage(
           response.ask_event_id,
     )
   ) {
-    return "stale";
+    return { status: "stale" };
   }
   const canonical = canonicalAskInputsResponses(askEvent.items, response);
-  if (!canonical) return "invalid";
+  return canonical ? { status: "ok", canonical } : { status: "invalid" };
+}
+
+/**
+ * Whether `authorUserId` may answer the paused turn's questions with this
+ * response, read-only: nothing is stored. The same checks the append starts
+ * with, so the answer can be validated before the turn is counted and before
+ * any of it is written.
+ */
+export async function checkAskInputsResponse(
+  db: Db,
+  chatId: string,
+  response: AskInputsResponseRequest,
+  authorUserId: string,
+): Promise<"ok" | "stale" | "forbidden" | "invalid"> {
+  return (await inspectAskInputsResponse(db, chatId, response, authorUserId)).status;
+}
+
+export async function appendAskInputsResponseToAssistantMessage(
+  db: Db,
+  chatId: string,
+  response: AskInputsResponseRequest,
+  authorUserId: string,
+): Promise<AppendAskInputsResponseResult> {
+  const inspected = await inspectAskInputsResponse(db, chatId, response, authorUserId);
+  if (inspected.status !== "ok") return inspected.status;
+  const { canonical } = inspected;
 
   const storedResponse = {
     type: "ask_inputs_response" as const,

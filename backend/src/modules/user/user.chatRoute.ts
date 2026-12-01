@@ -68,8 +68,8 @@ export type ChatRoute = {
 
 export type ChatRouteFailure = {
     ok: false;
-    status: 409 | 422;
-    code:
+    status: 403 | 409 | 422;
+    code?:
         | "chat_route_pinned"
         | "chat_route_credential_unavailable"
         | "chat_route_credential_required"
@@ -497,7 +497,7 @@ export async function governChatRoute(
         jobRef: args.job.jobRef,
     });
     if (reserved.ok) return governed;
-    return { ok: false, status: 409, code: reserved.code, detail: reserved.detail };
+    return { ok: false, status: reserved.status, ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail };
 }
 
 type GovernChatRouteArgs = {

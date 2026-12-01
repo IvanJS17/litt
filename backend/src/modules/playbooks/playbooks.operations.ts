@@ -2643,7 +2643,7 @@ export async function beginPlaybookReview(args: PlaybookReviewRequest) {
     jobRef: runId,
   });
   if (!reserved.ok)
-    throw new PlaybookRequestError(reserved.detail, 409, { code: reserved.code });
+    throw new PlaybookRequestError(reserved.detail, reserved.status, reserved.code ? { code: reserved.code } : {});
   const startedAt = new Date().toISOString();
   const row = {
     id: runId,

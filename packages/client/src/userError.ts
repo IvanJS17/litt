@@ -572,6 +572,24 @@ type CodeWithText = keyof typeof SOURCE_MESSAGES.errors.code;
  * server sentence carries a value (a limit, a model, a name) does not, and
  * keeps the server's own words.
  */
+/**
+ * Codes whose server sentence is written in Spanish. Their catalog sentence
+ * speaks the reader's language, so it is shown instead of the server's, in
+ * every language. (The server's sentence stays Spanish for connected apps.)
+ */
+const SPANISH_SERVER_SENTENCE_CODES: ReadonlySet<string> = new Set([
+    "firm_key_monthly_limit",
+    "donna_monthly_cap",
+    "donna_daily_cap",
+]);
+
+/** Limits that stay reached until a date or a person's action: trying again is refused again. */
+const LIMIT_REACHED_CODES: ReadonlySet<string> = new Set([
+    "firm_key_monthly_limit",
+    "donna_monthly_cap",
+    "donna_daily_cap",
+]);
+
 function codeText(code: string | null): string | null {
     if (!code || !Object.hasOwn(SOURCE_MESSAGES.errors.code, code)) return null;
     return clientTranslator()(`errors.code.${code as CodeWithText}`);
@@ -638,13 +656,15 @@ export function describeError(
     if (!message) {
         const known = codeText(code);
         message =
-            (clientLocale() === SOURCE_LOCALE ? detail ?? known : known ?? detail) ??
+            (clientLocale() === SOURCE_LOCALE && !(code && SPANISH_SERVER_SENTENCE_CODES.has(code))
+                ? detail ?? known
+                : known ?? detail) ??
             (kind === "unknown" && options.fallback
                 ? options.fallback
                 : clientTranslator()(`errors.message.${kind}`));
     }
 
-    let retryable = RETRYABLE.has(kind);
+    let retryable = RETRYABLE.has(kind) && !(code && LIMIT_REACHED_CODES.has(code));
     if (like?.userVisible === true && typeof like.retryable === "boolean") {
         retryable = like.retryable;
     }

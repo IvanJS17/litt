@@ -442,6 +442,37 @@ describe("useAssistantChat retry", () => {
         expect(toast?.supportHref).toMatch(/^mailto:/);
     });
 
+    const FIRM_KEY_LIMIT_SENTENCE =
+        "You have reached your monthly limit for work with the firm's key. It resumes on the 1st of the month or when an administrator raises it.";
+
+    it("tells a member at the firm key's monthly limit so before the stream starts, with nothing sent to the model", async () => {
+        fetchMock.mockResolvedValueOnce(
+            new Response(
+                JSON.stringify({
+                    code: "firm_key_monthly_limit",
+                    detail: FIRM_KEY_LIMIT_SENTENCE,
+                    request_id: "r1",
+                }),
+                { status: 409, headers: { "Content-Type": "application/json" } },
+            ),
+        );
+        const { result } = renderHook(() => ({
+            chat: useAssistantChat(),
+            toasts: useToasts(),
+        }));
+        await act(async () => {
+            await result.current.chat.handleChat(userMessage());
+        });
+
+        const assistant = result.current.chat.messages.findLast(
+            (m) => m.role === "assistant",
+        );
+        expect(assistant?.error).toBe(FIRM_KEY_LIMIT_SENTENCE);
+        expect(result.current.toasts[0]?.message).toBe(assistant?.error);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(reportErrorMock).not.toHaveBeenCalled();
+    });
+
     it("shows the backend's 4xx detail and carries its request id", async () => {
         fetchMock.mockResolvedValueOnce(
             new Response(

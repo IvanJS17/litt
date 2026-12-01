@@ -22,6 +22,7 @@ import {
   providerName,
   type ModelApiKeyField,
 } from "@/app/components/settings/modelProviders";
+import { OrganizationMemberKeyLimits } from "./OrganizationMemberKeyLimits";
 import { useWorkspace } from "@/app/contexts/WorkspaceContext";
 import { routerSelectionsFromLists } from "@/app/hooks/useModelRouterSelections";
 import {
@@ -37,7 +38,9 @@ import {
   type KeyCapability,
   type ApiKeySettings,
   type OrgApiKeySettings,
+  type OrgRole,
 } from "@/app/lib/mikeApi";
+import { isOrgOwner } from "@/app/lib/permissions";
 import { userFacingApiError } from "@/app/lib/userFacingError";
 import type { RouterSlug } from "@mike/client";
 import { GlassCardUI, PillButtonUI, ToggleSwitchUI } from "@mike/ui";
@@ -62,9 +65,12 @@ export function OrganizationProviderKeys({
   orgId,
   orgName,
   notice,
+  viewerRole,
 }: {
   orgId: string;
   orgName: string;
+  /** The caller's role in the organization, once known. */
+  viewerRole?: OrgRole;
   /** Said under the title in place of the scope line, e.g. why a member cannot add their own. */
   notice?: ReactNode;
 }) {
@@ -368,6 +374,12 @@ export function OrganizationProviderKeys({
             </div>
           )}
         </section>
+
+        {/* The monthly limit per member only means something once the firm
+            has a key, and it is the managers' alone. */}
+        {canManage && savedFields.length > 0 ? (
+          <OrganizationMemberKeyLimits orgId={orgId} viewerIsOwner={isOrgOwner(viewerRole)} />
+        ) : null}
 
         {/* Members cannot add a provider, so the list of ones to add is the
             managers' alone. The saved keys above are always in view; the

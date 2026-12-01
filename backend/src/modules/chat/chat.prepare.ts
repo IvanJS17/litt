@@ -15,6 +15,7 @@
 import { chatOriginColumns, type ChatOrigin } from "./chat.origin";
 import { AppError } from "../../lib/appError";
 import { getActiveAssistantTurn } from "../../lib/assistantTurnRuns";
+import { reserveIfFirmKey } from "../../lib/firmKeyJobs";
 import { reportError } from "../../lib/observability/report";
 import { type Db } from "../../lib/supabase";
 import {
@@ -25,7 +26,7 @@ import {
 } from "../../lib/webSearch";
 import { resolveRequestTimeZone } from "../../lib/userTime";
 import { loadFirmProfileFor } from "../../lib/firmProfileStore";
-import { createAssistantHistoryLoader, attachPriorReasoning, buildDocContext, buildMessages, buildUserPersonalisationPrompt, buildFirmProfilePrompt, devLog, enrichWithPriorEvents, loadUserMessageSentTimes, loadAppWrittenUserMessages, buildWorkflowStore, appendAskInputsResponseToAssistantMessage, runApprovedConnectorActions, generateSpotlightNonce, type AskInputsResponseRequest, type ChatMessage, type SubagentRoutePlan } from "./engine/index";
+import { createAssistantHistoryLoader, attachPriorReasoning, buildDocContext, buildMessages, buildUserPersonalisationPrompt, buildFirmProfilePrompt, devLog, enrichWithPriorEvents, loadUserMessageSentTimes, loadAppWrittenUserMessages, buildWorkflowStore, appendAskInputsResponseToAssistantMessage, checkAskInputsResponse, runApprovedConnectorActions, generateSpotlightNonce, type AskInputsResponseRequest, type ChatMessage, type SubagentRoutePlan } from "./engine/index";
 import type { McpToolEvent } from "@mike/contracts";
 import {
     chatRouteColumns,
@@ -439,7 +440,6 @@ export async function prepareChatStream(
         requestedModel: args.requestedModel,
         selectedModel: selection.selectedModel,
         requestedCredentialRef: args.requestedCredentialRef,
-        job: { kind: lastUser?.workflow ? "workflow" : "chat", jobRef: args.jobRef },
     });
     if (!governed.ok) return governed;
     const { route } = governed;
@@ -517,6 +517,34 @@ export async function prepareChatStream(
             detail: "A response is already being generated for this chat.",
         };
     }
+
+    // The turn will run: now (and only now) it takes its place in the
+    // member's month when it runs on the firm's key. A paused turn's answer is
+    // validated first, so neither a refused nor a stale one counts a job.
+    if (args.askInputsResponse) {
+        const checked = await checkAskInputsResponse(db, chatId, args.askInputsResponse, userId);
+        if (checked === "forbidden") {
+            return { ok: false, status: 403, detail: "Only the user who started this turn can answer these questions" };
+        }
+        if (checked === "invalid") {
+            return { ok: false, status: 400, detail: "The answers do not match the pending questions" };
+        }
+        if (checked === "stale") {
+            return {
+                ok: false,
+                status: 409,
+                code: "ask_inputs_stale",
+                detail: "These questions have already been answered or are no longer active",
+            };
+        }
+    }
+    const reserved = await reserveIfFirmKey(db, {
+        userId,
+        credentialRef: route.credentialRef,
+        kind: lastUser?.workflow ? "workflow" : "chat",
+        jobRef: args.jobRef,
+    });
+    if (!reserved.ok) return { ok: false, status: reserved.status, ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail };
 
     devLog("[chat/stream] resolved chatId", chatId);
     await recordChatEgress(db, {

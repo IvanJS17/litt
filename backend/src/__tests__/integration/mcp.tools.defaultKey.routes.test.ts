@@ -103,7 +103,7 @@ async function resolveTurnRoute(
         requestedCredentialRef: args.credentialRef,
     });
     if (!governed.ok) {
-        note(false, null, governed.code);
+        note(false, null, governed.code ?? null);
         return { ok: false as const, status: governed.status, code: governed.code, detail: governed.detail };
     }
     note(true, governed.route.credentialRef, null);

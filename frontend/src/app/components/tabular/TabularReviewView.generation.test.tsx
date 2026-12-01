@@ -15,7 +15,7 @@ import type {
 } from "@/app/components/shared/types";
 import type { ReviewCellStore } from "./reviewCellStore";
 import { TRView } from "./TabularReviewView";
-import { clearToasts } from "@mike/client";
+import { clearToasts, getSnapshot } from "@mike/client";
 
 const { apiKeyState } = vi.hoisted(() => ({
     apiKeyState: {
@@ -267,6 +267,24 @@ describe("TabularReviewView server-owned generation", () => {
         stream.done();
         await screen.findByTitle("Run review");
         expect(await screen.findByText(message)).toBeInTheDocument();
+    });
+
+    it("tells a member at the firm key's monthly limit so, with no cell started", async () => {
+        mockDetail({});
+        const sentence =
+            "You have reached your monthly limit for work with the firm's key. It resumes on the 1st of the month or when an administrator raises it.";
+        vi.mocked(streamTabularGeneration).mockResolvedValue(
+            new Response(
+                JSON.stringify({ code: "firm_key_monthly_limit", detail: sentence }),
+                { status: 409, headers: { "Content-Type": "application/json" } },
+            ),
+        );
+        render(<TRView reviewId="r1" />);
+        fireEvent.click(await screen.findByTitle("Run review"));
+        await waitFor(() =>
+            expect(getSnapshot().map((toast) => toast.message)).toContain(sentence),
+        );
+        expect(screen.queryByTitle("Stop generation")).not.toBeInTheDocument();
     });
 
     it("hides unsafe server error details", async () => {

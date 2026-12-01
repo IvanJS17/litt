@@ -91,6 +91,12 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   saveOrgRouterModels: mocks.saveOrgRouterModels,
 }));
 
+vi.mock("./OrganizationMemberKeyLimits", () => ({
+  OrganizationMemberKeyLimits: ({ orgId, viewerIsOwner }: { orgId: string; viewerIsOwner?: boolean }) => (
+    <p data-testid="member-key-limits">{`${orgId} ${viewerIsOwner === true ? "owner" : "not-owner"}`}</p>
+  ),
+}));
+
 import { OrganizationProviderKeys } from "./OrganizationProviderKeys";
 
 type Saved = Record<
@@ -129,7 +135,7 @@ function orgSettings(
   } as OrgApiKeySettings;
 }
 
-const renderTab = (props: { notice?: ReactNode } = {}) =>
+const renderTab = (props: { notice?: ReactNode; viewerRole?: "owner" | "admin" | "member" } = {}) =>
   render(<OrganizationProviderKeys orgId="org-1" orgName="Acme LLP" {...props} />);
 // The providers to add open with «Add provider».
 const openProviders = async (user: ReturnType<typeof userEvent.setup>) =>
@@ -699,5 +705,35 @@ describe("scan reading with LandingAI", () => {
 
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Scan reading" })).toBeNull());
     expect(screen.queryByLabelText("LandingAI API key")).toBeNull();
+  });
+});
+
+describe("the monthly limit per member", () => {
+  it("is offered to a manager once the firm has a key", async () => {
+    mocks.getOrgApiKeys.mockResolvedValue(orgSettings({ openai: {} }));
+    renderTab();
+    expect(await screen.findByTestId("member-key-limits")).toHaveTextContent("org-1 not-owner");
+  });
+
+  it("tells it whether the viewer is the owner, whose own limit only the owner sets", async () => {
+    mocks.getOrgApiKeys.mockResolvedValue(orgSettings({ openai: {} }));
+    renderTab({ viewerRole: "owner" });
+    expect(await screen.findByTestId("member-key-limits")).toHaveTextContent("org-1 owner");
+  });
+
+  it("is not offered while loading, before the firm has a key, or to a member", async () => {
+    mocks.getOrgApiKeys.mockResolvedValueOnce(orgSettings({}));
+    const first = renderTab();
+    await screen.findByRole("region", { name: "AI keys of Acme LLP" });
+    expect(screen.queryByTestId("member-key-limits")).toBeNull();
+    first.unmount();
+
+    mocks.getOrgApiKeys.mockResolvedValueOnce(
+      orgSettings({ openai: {} }, { can_manage: false }),
+    );
+    renderTab();
+    await screen.findByRole("region", { name: "AI keys of Acme LLP" });
+    expect(screen.queryByRole("switch", { name: "OpenAI provider" })).toBeNull();
+    expect(screen.queryByTestId("member-key-limits")).toBeNull();
   });
 });

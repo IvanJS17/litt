@@ -3340,6 +3340,26 @@
       "yourMembership": "Tu membresía",
       "yourRole": "Tu rol"
     },
+    "organizationMemberKeyLimits": {
+      "cancel": "Cancelar",
+      "change": "Cambiar",
+      "editLimit": "Cambiar el límite de {name}",
+      "heading": "Límite mensual por miembro",
+      "intro": "Cuenta las respuestas del asistente, las ejecuciones de flujos, las revisiones de playbooks y las revisiones tabulares que un miembro inicia con la clave del despacho. Al llegar al límite, no puede iniciar otra con esa clave hasta el día 1 del mes siguiente o hasta que subas el límite. Su propia llave, donde el despacho la permite, no se ve afectada.",
+      "jobsThisMonth": "{count, plural, one {# trabajo este mes} other {# trabajos este mes}}",
+      "limitHelp": "Un número entero de 0 a 1,000,000. Con 0 no se ejecuta nada con la clave del despacho.",
+      "limitInvalid": "Escribe un número entero de 0 a 1,000,000, o quita el límite.",
+      "limitLabel": "Límite mensual de {name}",
+      "limitOf": "Límite: {count, plural, one {# trabajo} other {# trabajos}}",
+      "loadError": "No se pudo cargar el uso de la clave del despacho por miembro.",
+      "noLimit": "Sin límite",
+      "noMembers": "El despacho no tiene miembros.",
+      "remove": "Quitar límite",
+      "save": "Guardar",
+      "saveAction": "guardar el límite mensual",
+      "saveError": "No se pudo guardar el límite mensual.",
+      "tryAgain": "Reintentar"
+    },
     "organizationMembers": {
       "actionsForLabel": "Acciones para {label}",
       "addMember": "Agregar miembro",

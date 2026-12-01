@@ -65,6 +65,7 @@ vi.mock("../../chat/engine/index", async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     buildProjectDocContext: vi.fn(async () => ({ docIndex: docs.index, docStore: new Map(), folderPaths: new Map() })),
     appendAskInputsResponseToAssistantMessage: vi.fn(async () => "appended"),
+    checkAskInputsResponse: vi.fn(async () => "ok"),
     runApprovedConnectorActions: vi.fn(async () => []),
 }));
 
