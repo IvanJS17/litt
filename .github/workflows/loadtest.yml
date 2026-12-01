@@ -47,6 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Official k6 image (v2.4.0, pinned by digest) — no toolchain to install, runner's docker only.
+      # Updated by hand: Dependabot does not watch images named in workflow files.
       # Thresholds live in loadtest/sse-stream.js and are deliberately
       # lenient (documented there and in docs/test-depth.md); a red run
       # means "streams are hanging or erroring", not "we missed an SLO".

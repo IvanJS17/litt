@@ -219,8 +219,8 @@ OAuth token refresh does not.
 
 Approvals are available in the LiTT assistant and project chats. The Word
 add-in and tabular review cannot show them, so a write that needs approval is
-refused there. Only the model receives the explanation of the refusal; the card
-shown to the person does not show it.
+refused there. The person is not shown the explanation of the refusal: the model receives it,
+and the client receives it too but does not display it.
 
 This setting is on by default for every new connector, and it was switched on
 once for the connectors that were already linked when it became the default

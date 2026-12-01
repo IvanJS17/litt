@@ -22,12 +22,12 @@ en otro bucket de R2 (`litt-backups`), cada uno con su propio token limitado a
 | `compose.yaml` | Stack completo (db, auth, rest, db-init, gateway, backend, litt-web, litt-word) |
 | `gateway.conf` | Fachada interna de Supabase (gotrue+postgrest) para el backend |
 | `auth-edge.conf` | Borde público de GoTrue: solo `GET /auth/v1/verify` del tipo `invite` (enlace del correo de invitación), con límite por visitante |
-| `auth-edge.test.sh` | Prueba de `auth-edge.conf` con un nginx real y un upstream de mentira (`bash deploy/prod/auth-edge.test.sh`; se omite sin Docker; CI no la corre) |
+| `auth-edge.test.sh` | Prueba de `auth-edge.conf` con un nginx real y un upstream de mentira (`bash deploy/prod/auth-edge.test.sh`; se omite sin Docker, salvo con `CI=true`, donde la falta de Docker es un fallo; CI la corre en el job `Deployment script tests`) |
 | `Caddyfile.litt` | Bloques de `litt.asteroitt.com`, `word.litt.asteroitt.com` y `mcp.litt.asteroitt.com` para el Caddy compartido (marcadores `# BEGIN/END litt`) |
 | `.env.example` | Contrato de variables (copiar a `/srv/litt/.env`, 600) |
 | `supabase-jwt.py` | Generador de las llaves JWT `anon` / `service_role` |
 | `litt-backup.sh` | Respaldo diario (pg_dump + restic en R2; sin documentos, por diseño) |
-| `litt-backup.test.sh` | Pruebas de `litt-backup.sh` con dobles de `docker` y `restic`, en un directorio temporal (`bash deploy/prod/litt-backup.test.sh`; CI no la corre) |
+| `litt-backup.test.sh` | Pruebas de `litt-backup.sh` con dobles de `docker` y `restic`, en un directorio temporal (`bash deploy/prod/litt-backup.test.sh`; CI la corre en el job `Deployment script tests`) |
 | `litt-restic.env.example` | Nombres de las variables de `/etc/litt-restic.env` (sin valores) |
 | `litt-deploy.sh` | Deploy de un release en el VPS: marcador, espacio, carga verificada, árbol, salud y retención (§1) |
 | `image-bytes.sh` | Tamaño en disco de un release para el chequeo de espacio (capas y blobs únicos de las tres imágenes) |
@@ -253,7 +253,7 @@ C="docker compose --env-file .env -f deploy/prod/compose.yaml"
 $C up -d db auth rest gateway        # base + auth (el init de postgres tarda ~2-5 min)
 $C up db-init                        # esquema completo + migraciones pendientes (one-shot)
 $C up -d --remove-orphans            # backend + litt-web + litt-word
-$C ps                                # db, auth, gateway, backend, litt-web y litt-word: healthy; rest no tiene healthcheck (solo running); db-init termina y sale
+$C ps                                # db, auth, auth-edge, gateway, backend, litt-web y litt-word: healthy; rest no tiene healthcheck (solo running); db-init termina y sale
 ```
 
 ## 5. Caddy compartido (quirúrgico)
