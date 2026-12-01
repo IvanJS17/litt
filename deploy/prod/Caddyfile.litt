@@ -6,17 +6,49 @@
 # litt-auth:8000 manda UNA sola dirección en X-Forwarded-For ({client_ip}) y el
 # secreto del borde en X-Litt-Edge. LITT_EDGE_SECRET debe existir también en el entorno del
 # contenedor del Caddy compartido (README.md §Dirección del cliente).
+# Las demás cabeceras con la dirección del cliente se retiran de la solicitud y el cuerpo
+# se acota (fragmento litt_solicitud, importado por cada sitio). Lo que el Caddy compartido
+# fija en sus opciones globales (plazos, conexiones por cliente) no se escribe aquí.
+(litt_upstream) {
+	# Conexiones simultáneas por upstream (cada reverse_proxy lleva las suyas): muy por
+	# encima del uso normal, incluidas las respuestas por eventos de varios minutos que
+	# retienen una conexión cada una, y por debajo de HTTP_MAX_CONNECTIONS (10000) de los
+	# servidores. Sin plazos que corten un flujo.
+	transport http {
+		max_conns_per_host 2000
+	}
+}
+(litt_solicitud) {
+	# Ningún servicio detrás del proxy lee estas cabeceras: la única dirección
+	# es X-Forwarded-For, que fija cada reverse_proxy.
+	request_header -X-Real-IP
+	request_header -CF-Connecting-IP
+	request_header -True-Client-IP
+	request_header -X-Client-IP
+	request_header -X-Cluster-Client-IP
+	request_header -Fastly-Client-IP
+	request_header -Forwarded
+	# 64 MiB: por encima de los 50 MiB que acepta el JSON autenticado del API
+	# (backend/src/app.ts). Los documentos van directo al almacén por URL firmada
+	# y no pasan por aquí.
+	request_body {
+		max_size 64MiB
+	}
+}
 litt.asteroitt.com {
+	import litt_solicitud
 	encode zstd gzip
 	# Enlaces de invitación de GoTrue: solo esta ruta llega a auth-edge, que
 	# usa la dirección y el secreto para limitar por visitante.
 	handle /auth/v1/verify {
 		reverse_proxy litt-auth:8000 {
+			import litt_upstream
 			header_up X-Forwarded-For {client_ip}
 			header_up X-Litt-Edge {env.LITT_EDGE_SECRET}
 		}
 	}
 	reverse_proxy litt:3000 {
+		import litt_upstream
 		# Preservar Host público + X-Forwarded-Host: sin esto, Next standalone
 		# genera URLs con el hostname interno del contenedor.
 		header_up Host {host}
@@ -29,8 +61,10 @@ litt.asteroitt.com {
 # mismo origen. Caddy conserva el Host público; litt-word lo pasa al backend
 # como X-Forwarded-Host.
 word.litt.asteroitt.com {
+	import litt_solicitud
 	encode zstd gzip
 	reverse_proxy litt-word:3200 {
+		import litt_upstream
 		header_up X-Forwarded-For {client_ip}
 		header_up X-Litt-Edge {env.LITT_EDGE_SECRET}
 	}
@@ -42,10 +76,12 @@ word.litt.asteroitt.com {
 # El matcher `path` de Caddy ignora mayúsculas (/MCP también entra) y el enrutado de Express
 # tampoco distingue mayúsculas; no abre nada nuevo: la autorización la decide el backend, no el matcher.
 mcp.litt.asteroitt.com {
+	import litt_solicitud
 	@mcp path /mcp /mcp/* /oauth/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/oauth-authorization-server /.well-known/oauth-authorization-server/*
 	handle @mcp {
 		rewrite * /api{path}
 		reverse_proxy litt:3000 {
+			import litt_upstream
 			header_up Host {host}
 			header_up X-Forwarded-Host {host}
 			header_up X-Forwarded-For {client_ip}

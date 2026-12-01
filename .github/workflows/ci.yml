@@ -86,8 +86,8 @@ jobs:
 
       # Short job, no server and no secrets: the deploy and backup tests use
       # stand-ins for docker, df and restic; the auth-edge test runs a real
-      # nginx container (the runner's docker; the image is pulled from the
-      # registry). Each script exits non-zero when a check fails, which
+      # nginx container and the proxy-block test a real Caddy one (the runner's
+      # docker; the images are pulled from the registry). Each script exits non-zero when a check fails, which
       # fails this job.
       - name: Deploy script tests
         run: bash deploy/prod/litt-deploy.test.sh
@@ -95,6 +95,8 @@ jobs:
         run: bash deploy/prod/litt-backup.test.sh
       - name: Auth edge tests
         run: bash deploy/prod/auth-edge.test.sh
+      - name: Proxy block tests
+        run: bash deploy/prod/proxy-block.test.sh
 
   frontend:
     name: Frontend build and tests

@@ -24,6 +24,7 @@ en otro bucket de R2 (`litt-backups`), cada uno con su propio token limitado a
 | `auth-edge.conf` | Borde público de GoTrue: solo `GET /auth/v1/verify` del tipo `invite` (enlace del correo de invitación), con límite por visitante |
 | `auth-edge.test.sh` | Prueba de `auth-edge.conf` con un nginx real y un upstream de mentira (`bash deploy/prod/auth-edge.test.sh`; se omite sin Docker, salvo con `CI=true`, donde la falta de Docker es un fallo; CI la corre en el job `Deployment script tests`) |
 | `Caddyfile.litt` | Bloques de `litt.asteroitt.com`, `word.litt.asteroitt.com` y `mcp.litt.asteroitt.com` para el Caddy compartido (marcadores `# BEGIN/END litt`) |
+| `proxy-block.test.sh` | Prueba del bloque de `Caddyfile.litt` con un Caddy real (`caddy:2.11.4-alpine`) y un upstream de mentira: una sola dirección en `X-Forwarded-For`, cabeceras de dirección retiradas, secreto del borde, tope de cuerpo, flujos de eventos y 404 del host MCP (`bash deploy/prod/proxy-block.test.sh`; mismas reglas de omisión y de CI que `auth-edge.test.sh`) |
 | `.env.example` | Contrato de variables (copiar a `/srv/litt/.env`, 600) |
 | `supabase-jwt.py` | Generador de las llaves JWT `anon` / `service_role` |
 | `litt-backup.sh` | Respaldo diario (pg_dump + restic en R2; sin documentos, por diseño) |
@@ -199,6 +200,20 @@ Nunca imprimir el contenido del `.env`.
 |---|---|---|
 | `STREAM_CHUNK_TIMEOUT_MS` | `180000` (ms; rango 5000–1800000) | Silencio máximo entre salidas (texto, razonamiento, llamada a herramienta) de un modelo antes de abortar con «stopped responding». Los comentarios SSE de OpenRouter (`: OPENROUTER PROCESSING`) y los eventos `event: ping` de Anthropic reinician este reloj y el de primera salida; una conexión sin bytes aborta igual. Sin definirla en `/srv/litt/.env` rige el valor por defecto de compose; el valor por defecto del código (60000) solo aplica fuera de compose. |
 
+### Límites y topes opcionales
+
+`compose.yaml` pasa al servicio que la lee cada variable de estas familias; vacías (o sin
+definir en `/srv/litt/.env`) rige el valor por defecto del código, que `.env.example` anota
+línea por línea: límites de solicitudes (`RATE_LIMIT_*`), servidor HTTP del backend y de
+`litt-word` (`HTTP_HEADERS_TIMEOUT_MS`, `HTTP_REQUEST_TIMEOUT_MS`, `HTTP_KEEP_ALIVE_TIMEOUT_MS`,
+`HTTP_MAX_CONNECTIONS`), aplicaciones conectadas (`LITT_MCP_*`), almacenamiento
+(`STORAGE_QUOTA_*`) y el tope diario de corridas de Donna (`DONNA_DAILY_RUN_CAP_PER_PERSON`).
+Un valor inválido en las de `HTTP_*` impide arrancar el servicio; en las demás se usa el
+default y el backend lo avisa una vez en su log. Cambiar una exige recrear el servicio
+(`up -d`). Una prueba del backend (`deploymentSettings.test.ts`) falla si el código lee una
+variable de estas familias que `compose.yaml` no pasa. `TRUST_PROXY_HOPS` queda fija en `'1'`
+(§Dirección del cliente) y no se ofrece al operador.
+
 ### Checklist: de dónde sale cada secreto
 
 Los valores viven en Bitwarden Secrets Manager; se pasan al VPS con `bws run`
@@ -282,6 +297,22 @@ sudo -n docker exec edge-caddy-1 caddy validate --config /etc/caddy/Caddyfile
 sudo -n docker exec edge-caddy-1 caddy reload   --config /etc/caddy/Caddyfile
 probe > /tmp/edge.after; diff /tmp/edge.before /tmp/edge.after   # si cambió uno ajeno: sudo -n cp "$B" "$C" y recargar
 ```
+
+El bloque define dos fragmentos propios (`litt_upstream`, `litt_solicitud`), que cada sitio importa:
+retiran de la solicitud las cabeceras con la dirección del cliente que nada de LiTT lee
+(`X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`, `X-Client-IP`, `X-Cluster-Client-IP`,
+`Fastly-Client-IP`, `Forwarded`; la única dirección es la de `X-Forwarded-For`), acotan el cuerpo
+de la solicitud (`request_body`, 64 MiB, por encima de los 50 MiB del JSON autenticado del API;
+los documentos van directo a R2 por URL firmada y no pasan por el Caddy) y acotan las conexiones
+simultáneas a cada upstream (`max_conns_per_host 2000` por `reverse_proxy`; las que pasan del
+tope esperan turno, no se cortan). No hay plazos de lectura o escritura en el bloque: cortarían
+una respuesta por eventos de varios minutos. Los plazos, el tamaño de cabeceras y el límite de
+conexiones por cliente van en las opciones globales del Caddy compartido y en el cortafuegos del
+host, que son del operador del servidor, no de este repositorio. Si cambia un nombre de
+fragmento, no debe chocar con los de otras apps del Caddyfile compartido. La prueba es
+`proxy-block.test.sh`. Si una CDN se pone delante del Caddy, hay que revisar este bloque:
+`{client_ip}` sería la dirección de la CDN, no la del visitante, y el límite por dirección dejaría de
+distinguir visitantes (hoy el registro DNS no pasa por proxy).
 
 `/srv/edge/conf/` se monta como directorio, así que editar el archivo en sitio es seguro
 (el antiguo bind de archivo suelto dejaba al Caddy leyendo una copia vieja).
