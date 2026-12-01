@@ -10,6 +10,11 @@ const mocks = vi.hoisted(() => ({
   deleteFileBestEffort: vi.fn(),
   apply: vi.fn(),
   docAccess: vi.fn(),
+  room: vi.fn(),
+}));
+vi.mock("../../../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../../lib/storageQuota")>()),
+  requireStorageRoom: mocks.room,
 }));
 // Only the verdict is stubbed; `can` stays real so the role policy under test
 // is the production one.
@@ -37,6 +42,11 @@ vi.mock("../../../../../lib/downloadTokens", () => ({
   buildDownloadUrl: (path: string, filename: string) =>
     `download:${filename}:${path}`,
 }));
+import {
+  STORAGE_QUOTA_EXCEEDED_CODE,
+  STORAGE_QUOTA_EXCEEDED_DETAIL,
+  StorageQuotaExceededError,
+} from "../../../../../lib/storageQuota";
 import { runEditDocument } from "../documentOps";
 import { applyTrackedEditsToDocument } from "../../../../documents/documents.service";
 const change = {
@@ -70,6 +80,7 @@ beforeEach(() => {
     filename: "Renamed.docx",
     storage_path: "current",
   });
+  mocks.room.mockResolvedValue(undefined);
   mocks.downloadFile.mockResolvedValue(new ArrayBuffer(4));
   mocks.apply.mockResolvedValue({
     bytes: Buffer.from("edited"),
@@ -97,7 +108,9 @@ function newVersionDb(
   options: {
     editsFail?: boolean;
     createFail?: boolean | "conflict";
-    activation?: boolean;
+    activation?: boolean | "conflict";
+    /** The database function that removes the unactivated version fails. */
+    discardFails?: boolean;
     seal?: Array<{ table: string; data?: unknown }>;
     /** The seal of the version the edit was read from (default: never sealed). */
     base?: { training_author_user_id: string; training_stage: "pasante" } | null;
@@ -107,7 +120,7 @@ function newVersionDb(
   } = {},
 ) {
   const reachesRelease =
-    !options.editsFail && !options.createFail && options.activation !== false;
+    !options.editsFail && !options.createFail && (options.activation ?? true) === true;
   const fake = scriptedDb([
     ...initial(),
     { table: "document_versions", data: { filename: "Renamed.docx" } },
@@ -139,9 +152,17 @@ function newVersionDb(
         ? { data: null, error: { message: options.createFail === "conflict" ? "document_version_conflict" : "version insert failed" } }
         : { data: { id: "version", version_number: 9 }, error: null };
     }
+    if (name === "discard_unactivated_document_version") {
+      expect(params).toEqual({ p_document_id: "doc", p_version_id: "version" });
+      return options.discardFails ? { data: null, error: { message: "delete failed" } } : { data: true, error: null };
+    }
     expect(name).toBe("activate_document_version");
     expect(fake.calls.at(-1)?.table).toBe("document_edits");
-    return { data: options.activation !== false, error: null };
+    // The save names the version it read, the document's current one.
+    expect(params).toMatchObject({ p_version_id: "version", p_base_version_id: "active" });
+    return options.activation === "conflict"
+      ? { data: null, error: { code: "P0001", message: "document_version_conflict" } }
+      : { data: options.activation !== false, error: null };
   });
   const db = { ...fake.db, rpc } as unknown as Db;
   return { ...fake, db, rpc };
@@ -265,6 +286,28 @@ describe("assistant document-edit lifecycle", () => {
     fake.done();
   });
 
+  it("asks the document's space for the edited bytes, and writes nothing when it is full", async () => {
+    const fake = newVersionDb();
+    expect((await run(fake.db)).ok).toBe(true);
+    expect(mocks.room).toHaveBeenCalledWith(
+      fake.db,
+      { purpose: "document_version_create", destination: { document_id: "doc" }, userId: "actor" },
+      6,
+    );
+    mocks.uploadFile.mockClear();
+    mocks.room.mockRejectedValueOnce(new StorageQuotaExceededError());
+    const full = scriptedDb(initial());
+    const rpc = vi.fn();
+    expect(await run({ ...full.db, rpc } as unknown as Db)).toEqual({
+      ok: false,
+      code: STORAGE_QUOTA_EXCEEDED_CODE,
+      error: STORAGE_QUOTA_EXCEEDED_DETAIL,
+    });
+    expect(mocks.uploadFile).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    full.done();
+  });
+
   it("reports a failed storage read and returns the existing edit failure without writing", async () => {
     const fake = scriptedDb([{ table: "documents", data: { id: "doc", user_id: "u", project_id: null } }]);
     const cause = new Error("private storage details");
@@ -321,9 +364,32 @@ describe("assistant document-edit lifecycle", () => {
       ok: false,
       error: "Failed to record edits.",
     });
+    // Never made current: the version this save made is removed, the answer stays the failure.
     expect(fake.rpc.mock.calls.map((call) => call[0])).toEqual([
       "create_document_version",
+      "discard_unactivated_document_version",
     ]);
+    fake.done();
+  });
+  it("still answers the failure to record edits when removing the version fails", async () => {
+    const fake = newVersionDb({ editsFail: true, discardFails: true });
+    expect(await run(fake.db)).toEqual({ ok: false, error: "Failed to record edits." });
+    fake.done();
+  });
+  it("never removes the reused version when its edits cannot be recorded", async () => {
+    mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
+    const fake = scriptedDb([
+      ...initial(),
+      { table: "documents", data: null },
+      { table: "document_versions", op: "update", data: { id: "reused" } },
+      { table: "document_edits", op: "insert", data: null, error: { message: "edit insert failed" } },
+    ]);
+    const rpc = vi.fn();
+    expect(await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" })).toEqual({
+      ok: false,
+      error: "Failed to record edits.",
+    });
+    expect(rpc).not.toHaveBeenCalled();
     fake.done();
   });
   it("reports insertion failure without persisting edits or activating, and keeps the upload", async () => {
@@ -355,6 +421,54 @@ describe("assistant document-edit lifecycle", () => {
     });
     fake.done();
   });
+  it("says the document changed when another save became current before this one was activated", async () => {
+    const fake = newVersionDb({ activation: "conflict" });
+    expect(await run(fake.db)).toEqual({
+      ok: false,
+      error: "The document changed while it was being edited. Read the latest version and try again.",
+    });
+    fake.done();
+  });
+  it("removes the version a save that lost its activation made, through the database function, and writes nothing else", async () => {
+    const fake = newVersionDb({ activation: "conflict" });
+    await run(fake.db);
+    expect(fake.rpc.mock.calls.map(([name]) => name)).toEqual([
+      "create_document_version",
+      "activate_document_version",
+      "discard_unactivated_document_version",
+    ]);
+    expect(fake.calls.filter((call) => ["update", "upsert", "delete"].includes(call.op))).toEqual([]);
+    fake.done();
+  });
+  it("still answers the conflict when removing the lost save's version fails", async () => {
+    const fake = newVersionDb({ activation: "conflict", discardFails: true });
+    expect(await run(fake.db)).toEqual({
+      ok: false,
+      error: "The document changed while it was being edited. Read the latest version and try again.",
+    });
+    fake.done();
+  });
+  it("removes nothing when the activation failed for another reason", async () => {
+    const fake = newVersionDb({ activation: false });
+    await run(fake.db);
+    expect(fake.rpc.mock.calls.map(([name]) => name)).not.toContain("discard_unactivated_document_version");
+  });
+  it("never removes the reused version when a same-turn save loses its activation", async () => {
+    mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
+    const fake = scriptedDb([
+      ...initial(),
+      { table: "documents", data: null },
+      { table: "document_versions", op: "update", data: { id: "reused" } },
+      { table: "document_edits", op: "insert", data: [editRow] },
+    ]);
+    const rpc = vi.fn(async () => ({ data: null, error: { code: "P0001", message: "document_version_conflict" } }));
+    expect(await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" })).toEqual({
+      ok: false,
+      error: "The document changed while it was being edited. Read the latest version and try again.",
+    });
+    expect(fake.calls.some((call) => call.op === "delete")).toBe(false);
+    fake.done();
+  });
   it("reuses the same turn's version with immutable bytes and appends edits without allocating another version", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
     const fake = scriptedDb([
@@ -384,6 +498,7 @@ describe("assistant document-edit lifecycle", () => {
     expect(rpc).toHaveBeenCalledExactlyOnceWith("activate_document_version", {
       p_document_id: "doc",
       p_version_id: "reused",
+      p_base_version_id: "reused",
     });
     const update = fake.calls.find((call) => call.op === "update")!;
     expect(update.filters).toContainEqual(["eq", "storage_path", "same-turn"]);
@@ -416,12 +531,67 @@ describe("assistant document-edit lifecycle", () => {
     const result = await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" });
     expect(result).toMatchObject({ ok: true, version_id: "next", version_number: 8, training_held: true });
     expect(rpc.mock.calls.map(([name]) => name)).toEqual(["create_document_version", "activate_document_version"]);
+    expect(rpc.mock.calls[1][1]).toMatchObject({ p_version_id: "next", p_base_version_id: "reused" });
     expect(rpc.mock.calls[0][1]).toMatchObject({ p_version: { training_author_user_id: "other-trainee", training_stage: "pasante" } });
     expect(numberedSources()).toContain((rpc.mock.calls[0][1] as { p_version: { source: string } }).p_version.source);
     expect(fake.calls.filter((call) => call.op === "update")).toHaveLength(1);
     expect(mocks.uploadFile).toHaveBeenCalledOnce();
     expect(mocks.deleteFileBestEffort).not.toHaveBeenCalled();
     fake.done();
+  });
+  describe("the second ask for a sealed same-turn version", () => {
+    function arrangeSealed(second: Error) {
+      mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
+      mocks.room.mockResolvedValueOnce(undefined).mockRejectedValueOnce(second);
+      const fake = scriptedDb([
+        ...initial(),
+        { table: "documents", data: null },
+        { table: "document_versions", op: "update", data: null },
+        { table: "document_versions", data: { training_stage: "pasante", storage_path: "same-turn" } },
+      ]);
+      const rpc = vi.fn();
+      return { fake, rpc, db: { ...fake.db, rpc } as unknown as Db };
+    }
+    const reuse = { versionId: "reused", versionNumber: 7, storagePath: "same-turn" };
+
+    it("is refused when the whole new version does not fit: the uploaded object is removed and no version is created", async () => {
+      const { fake, rpc, db } = arrangeSealed(new StorageQuotaExceededError());
+      expect(await run(db, reuse)).toEqual({
+        ok: false,
+        code: STORAGE_QUOTA_EXCEEDED_CODE,
+        error: STORAGE_QUOTA_EXCEEDED_DETAIL,
+      });
+      expect(mocks.room).toHaveBeenCalledTimes(2);
+      expect(mocks.room).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ purpose: "document_version_create" }), 6);
+      expect(mocks.deleteFileBestEffort).toHaveBeenCalledExactlyOnceWith(mocks.uploadFile.mock.calls[0][0], "assistant-edit-conflict");
+      expect(rpc).not.toHaveBeenCalled();
+      fake.done();
+    });
+
+    it("removes the uploaded object and still fails when the usage cannot be read", async () => {
+      const { fake, rpc, db } = arrangeSealed(new Error("usage unreadable"));
+      await expect(run(db, reuse)).rejects.toThrow("usage unreadable");
+      expect(mocks.deleteFileBestEffort).toHaveBeenCalledExactlyOnceWith(mocks.uploadFile.mock.calls[0][0], "assistant-edit-conflict");
+      expect(rpc).not.toHaveBeenCalled();
+      fake.done();
+    });
+  });
+  it.each([
+    ["the same size", 6, 0],
+    ["a smaller file", 100, 0],
+    ["a larger file", 2, 4],
+  ])("asks only for what a rewrite of the reused version adds: %s", async (_label, oldSize, asked) => {
+    mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn", size_bytes: oldSize });
+    const fake = scriptedDb([
+      ...initial(),
+      { table: "documents", data: null },
+      { table: "document_versions", op: "update", data: { id: "reused" } },
+      { table: "document_edits", op: "insert", data: [editRow] },
+      ...UNSEALED_RELEASE,
+    ]);
+    const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
+    await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" });
+    expect(mocks.room).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ purpose: "document_version_create" }), asked);
   });
   it("does not overwrite a superseded same-turn version", async () => {
     const fake = scriptedDb(initial());

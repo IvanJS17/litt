@@ -484,6 +484,7 @@ fails, fix the code, not the test.
 | `backend/src/__tests__/termsGate.test.ts` | The routes exempt from the Terms gate are exactly the listed ones, and every mounted router authenticates through `requireAuth` or is named as authenticating another way. |
 | `backend/src/__tests__/regexShapes.test.ts` | No regular expression in backend code has a shape whose cost grows faster than the length of its input. |
 | `backend/src/__tests__/promptFenceUse.test.ts` | A fence for a model is built with the shared neutralization of `lib/promptFence.ts` and with none of its own. |
+| `backend/src/__tests__/storedBytesAsk.test.ts` | Every production file that creates stored document bytes asks the storage limit in the same file (`requireStorageRoom`, the copy check or `create_upload_session`), or is listed with a reason. |
 | `backend/src/__tests__/migrationLedger.test.ts` | The `schema_migrations` list of `schema.sql` names every file of `backend/migrations`, in order, and the runner applies each migration in a transaction unless it is marked. |
 | `backend/src/__tests__/adoptLedgerFailClosedSigpipe.test.ts` | `docker/db-init/adopt-ledger.sh` stops, and records nothing as applied, when a migration of its fail-closed range fails. |
 | `backend/src/__tests__/jsonBodyAdmission.test.ts` | Before a caller is authenticated the API reads only a small uncompressed JSON body; a larger body is read for an authenticated caller. |

@@ -2,6 +2,7 @@ import { processDocumentTextInline } from "./documents.indexing";
 import { safeError } from "../../lib/safeError";
 import { logError } from "../../lib/log";
 import {
+  captureInlineDocumentCleanup,
   captureInlineVersionUpdateCleanup,
   completeInlineDocumentCleanup,
 } from "./documents.cleanupJobs";
@@ -131,17 +132,57 @@ export async function createDocumentVersions(
   return { data: data as DocumentVersionRecord[] | null, error };
 }
 
-/** Call after dependent edit rows are persisted. Reject stale/deleted targets. */
+/**
+ * Call after dependent edit rows are persisted. Reject stale/deleted targets.
+ * `baseVersionId` is the document's current version as the caller read it
+ * (null: the document has no current version yet). When another version is
+ * current, nothing changes and `error` is the version-conflict refusal
+ * (`isVersionConflict`).
+ */
 export async function activateDocumentVersion(
   db: Db,
   documentId: string,
   versionId: string,
+  baseVersionId: string | null,
 ) {
   const { data, error } = await db.rpc("activate_document_version", {
     p_document_id: documentId,
     p_version_id: versionId,
+    p_base_version_id: baseVersionId,
   });
   return { activated: data === true, error };
+}
+
+/**
+ * Remove a version that never became current, with the edit rows that point at
+ * it (they go with the row); the object it stored is released by the cleanup
+ * the removal records. The database decides under the document lock: it never
+ * removes the document's current version (a person deleting the current one
+ * promotes the newest live version, which can be this one). BEST EFFORT and
+ * never throws: the outcome is already decided, and a failure here costs only
+ * the leftover version, which no one has read.
+ */
+export async function discardUnactivatedDocumentVersion(
+  db: Db,
+  documentId: string,
+  versionId: string,
+): Promise<void> {
+  try {
+    // Only with the job queue disabled: names the object's keys before the row
+    // goes, as deleteVersion does. A read; it removes nothing.
+    const keys = await captureInlineDocumentCleanup(db, { versionIds: [versionId] });
+    const { data, error } = await db.rpc("discard_unactivated_document_version", {
+      p_document_id: documentId,
+      p_version_id: versionId,
+    });
+    if (error) {
+      logError("documents/discard-version", safeError(error));
+      return;
+    }
+    if (data === true) await completeInlineDocumentCleanup(db, keys);
+  } catch (err) {
+    logError("documents/discard-version", safeError(err));
+  }
 }
 
 export type DocumentVersionPatch = Partial<

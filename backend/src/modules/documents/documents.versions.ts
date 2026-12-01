@@ -272,7 +272,6 @@ export async function createVersionFromDocument(
             source: { ...active, file_type: suffix, size_bytes: storedBytes },
             storagePath: key,
             pdfStoragePath: convertedPdfKey(userId, documentId, versionSlug),
-            transport: "server",
             rendition: "optional",
             // A move inside one space (the source is deleted below) adds
             // nothing to it; any other copy asks the space it fills.

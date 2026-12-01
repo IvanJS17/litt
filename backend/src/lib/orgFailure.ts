@@ -72,7 +72,9 @@ export function sendOrgFailure(
             // columns, constraints and index definitions, and quote the
             // offending row — which in the org tables means somebody's email
             // address. sendInternalError logs it (with the request id, so
-            // support can correlate) and answers with the generic body.
-            return void sendInternalError(res, new Error(result.detail));
+            // support can correlate) and answers with the generic body. The
+            // original error, when the producer had it, is what is logged, so
+            // its cause and code survive.
+            return void sendInternalError(res, result.error ?? new Error(result.detail));
     }
 }

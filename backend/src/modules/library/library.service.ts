@@ -9,6 +9,7 @@
 // the thin route handlers in library.routes.ts map them onto HTTP responses.
 
 import { assertPersonalWorkspaceAllowed } from "../../lib/managedAccounts";
+import { exceedsCodePoints, NAME_TOO_LONG_DETAIL } from "../../lib/nameLimit";
 import { parseFolderPath, validateFolderMove, walkFolderGraph } from "../../lib/folderTree";
 import { readFolderSubtree } from "../../lib/folderSubtree";
 import { ID_FILTER_BATCH_SIZE } from "../../lib/batchedQuery";
@@ -548,6 +549,7 @@ export async function createLibraryFolder(
 ): Promise<ServiceResult<unknown>> {
   const { name, parent_folder_id } = body;
   if (typeof name !== "string" || !name.trim()) return err(400, "name is required");
+  if (exceedsCodePoints(name.trim())) return err(400, `name ${NAME_TOO_LONG_DETAIL}`);
 
   // A folder is in its parent's workspace; at the top level, the one the
   // caller is working in.
@@ -600,6 +602,7 @@ export async function updateLibraryFolder(
     if (typeof body.name !== "string") return err(400, "name must be a non-empty string");
     const trimmed = body.name.trim();
     if (!trimmed) return err(400, "name is required");
+    if (exceedsCodePoints(trimmed)) return err(400, `name ${NAME_TOO_LONG_DETAIL}`);
     updates.name = trimmed;
   }
   if ("parent_folder_id" in body) {

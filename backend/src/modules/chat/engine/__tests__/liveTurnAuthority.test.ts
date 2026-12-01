@@ -26,6 +26,7 @@ vi.mock("../../../../lib/storage", async (load) => ({
 // workflowAssetReplication.test.ts.
 vi.mock("../../../../lib/storageQuota", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../lib/storageQuota")>()),
+  requireStorageRoom: async () => undefined,
   resolveUploadSpace: async () => ({ ok: true, space: { orgId: null, userId: "u" } }),
   storageSpaceUsage: async () => ({ usedBytes: 0, limitBytes: 1_000_000 }),
 }));

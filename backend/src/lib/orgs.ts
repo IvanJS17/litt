@@ -30,7 +30,8 @@
 
 import type { OrgMemberHandover } from "@mike/contracts";
 import type { Db } from "./supabase";
-import { selectAllByKey, selectInBatches } from "./batchedQuery";
+import { BatchedQueryError, selectAllByKey, selectInBatches } from "./batchedQuery";
+import { isMalformedUuidError } from "./malformedUuid";
 import { INTERNAL_ERROR_MESSAGE } from "./httpError";
 import { safeError } from "./safeError";
 import { blockUnfinishedAccount, liftInvitationBlock } from "./accountBlock";
@@ -133,7 +134,9 @@ export type OrgResult<T> =
     // LiTT training: a mentor with pupils is not taken out of the
     // organization until the pupils are released or moved.
     | { ok: false; kind: "training_mentor_has_pupils" }
-    | { ok: false; kind: "db_error"; detail: string };
+    // `error` is the original failure, when there is one: the report keeps its
+    // cause while the client only gets the generic answer.
+    | { ok: false; kind: "db_error"; detail: string; error?: unknown };
 
 // ---------------------------------------------------------------------------
 // Org CRUD
@@ -695,17 +698,25 @@ async function authorizeRemovals(
 ): Promise<RemovalGate[]> {
     const actorRole = await getOrgRole(params.actorId, params.orgId, db);
     if (!actorRole) return params.targetUserIds.map(() => ({ ok: false, kind: "not_found" }));
-    const members = await selectInBatches<{ user_id: string; role: unknown }>(
-        "departing member roles",
-        params.targetUserIds,
-        (batch) =>
-            db
-                .from("org_members")
-                .select("user_id, role, organizations!inner(id)")
-                .is("organizations.deleted_at", null)
-                .eq("org_id", params.orgId)
-                .in("user_id", batch),
-    );
+    let members: { user_id: string; role: unknown }[];
+    try {
+        members = await selectInBatches<{ user_id: string; role: unknown }>(
+            "departing member roles",
+            params.targetUserIds,
+            (batch) =>
+                db
+                    .from("org_members")
+                    .select("user_id, role, organizations!inner(id)")
+                    .is("organizations.deleted_at", null)
+                    .eq("org_id", params.orgId)
+                    .in("user_id", batch),
+        );
+    } catch (error) {
+        // An id that is not a uuid names no member.
+        if (error instanceof BatchedQueryError && isMalformedUuidError(error.cause))
+            return params.targetUserIds.map(() => ({ ok: false, kind: "not_found" }));
+        throw error;
+    }
     const roleByUser = new Map(
         members.flatMap((member) =>
             isOrgRole(member.role) ? [[member.user_id, member.role] as const] : [],

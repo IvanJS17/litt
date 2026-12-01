@@ -7,9 +7,208 @@ against the current code and need checking before they are scheduled.
 **Authority:** the debt with exit criteria is in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md).
 This file lists follow-ups by area. Where it and the debt ledger disagree, the ledger wins.
 Sections below that say a PR is pending or a test is flaky were written before the
-2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-11-30)» section is the up-to-date part.
+2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
-## Current open items (2026-11-30)
+## Current open items (2026-12-01)
+
+Checked against `origin/main` plus the branches of pull requests #405 to #411, on 2026-12-01.
+It replaces the 2026-11-30 list for the areas it names. Items of the older sections that it does not name were
+not re-checked.
+
+**Closed since the 2026-11-30 list** (each read against the code of that tree):
+
+- #405: a reference is cut on a whole character and a shortened one comes back unchanged
+  (`boundedReference`, `backend/src/modules/chat/engine/contextBuilders.ts`); `replicate_document` stores a
+  requested name within 200 characters and treats a name with nothing before its extension as no name
+  (`replicatedFilename` and `requestedFilename`, `backend/src/modules/chat/engine/tools/toolDispatcher.ts`);
+  the stored memory text is bounded when it is read for the prompt (`boundedMemory`,
+  `backend/src/lib/memory/prompt.ts`). The «has no readable text» branch of `readSourceForReview`, the per-tag
+  maximum of the column-prompt draft, the `await` of `buildBackingPrompt` and the document-tool output of
+  `toolDispatcherSpotlight.test.ts` each have a test.
+- #406: a document copy is always made inside the object store (`backend/src/modules/documents/documents.copyFiles.ts`);
+  `POST /tabular-review/prompt` cuts its tags, title and document name before it walks them
+  (`backend/src/modules/tabular/tabular.routes.ts`); a workflow title and a library folder name have a maximum
+  of 200 code points where they are written (`backend/src/lib/nameLimit.ts`, `workflows.crud.ts`,
+  `library.service.ts`; the forms carry the same `maxLength`). The folder-upload segments keep their own maximum
+  of 255 and are not a gap.
+- #407: every server writer of document bytes named in the 2026-11-30 list asks the storage limit through
+  `requireStorageRoom` (`backend/src/lib/storageQuota.ts`): generated documents, assistant edits, tracked-edit
+  accept and reject, Markdown save, derived documents, review publication and the approved review report export.
+  One read of a document through `read_document` returns at most `OCR_READING_MAX_BYTES` characters and says
+  how many were not read (`boundedReadText`, `documentOps.ts`). A plain read has no pages, so the per-page bound
+  does not apply to it. A guard test, `backend/src/__tests__/storedBytesAsk.test.ts`, fails when a production
+  file creates stored document bytes and neither asks nor is listed with a reason.
+- #408: CI runs the deployment script tests (job `deploy-scripts`, `.github/workflows/ci.yml`); the three
+  Dockerfiles take `node:22-slim` by digest and the load test takes `grafana/k6:2.4.0` by digest;
+  `deploy/prod/README.md` and `deploy/prod/.env.example` were corrected (the services that have no healthcheck
+  or that exit, and the registered-clients cap that also counts metadata-document clients).
+- #409: `activate_document_version` takes the version the caller started from and refuses a stale one with
+  `document_version_conflict` (`backend/schema.sql`; two-session test
+  `backend/scripts/test-document-activation-concurrency.mjs`); the job claim reads in proportion to what it
+  claims (`db_jobs_parser_pending_owner_idx`, `claim_db_jobs`), and a claim of a kind that is not parser-bound
+  skips the parser part.
+- #410: the allow-list of the dependency gate, `scripts/audit-allowlist.json`, is empty (`[]`), and each test of
+  `scripts/audit-gate.test.mjs` states the allow-list it runs with; the picomatch entry the status document
+  once named no longer exists.
+- #411: the API process and the standalone worker end on an uncaught exception or an unhandled rejection: a
+  sanitized report line, the error itself in the local log, a wind-down with a deadline and exit code 1, also
+  when a termination signal arrives during the wind-down (`installUnexpectedErrorHandlers`,
+  `backend/src/lib/processLifecycle.ts`; `backend/src/__tests__/unexpectedErrorEntrypoints.test.ts` starts the
+  real entry points). The HTTP servers take `HTTP_HEADERS_TIMEOUT_MS`, `HTTP_REQUEST_TIMEOUT_MS`,
+  `HTTP_KEEP_ALIVE_TIMEOUT_MS` and `HTTP_MAX_CONNECTIONS` and refuse at start a value that is not a whole number
+  from 1 to 2147483647 (`backend/src/lib/runtimeConfig.ts`, `word-addin/server.mjs`). An answer that goes through
+  `requireAuth` carries `Cache-Control: no-store` unless the route sets its own header, and so do the JSON
+  answers of the connected-applications endpoint. A failed read of a person's role in a firm fails instead of
+  answering «no role» (`getOrgRole`, `backend/src/lib/access.ts`), and an id that is not a uuid answers «not
+  found» in the organization routes.
+
+**Storage and documents**
+
+- The storage limit is asked with the margin for work already in the product by `requireStorageRoom`
+  (`storageQuota.ts:110`); the copy helper asks on its own (`requireRoom` in
+  `backend/src/modules/documents/documents.copyFiles.ts`) with the same steps, and a copy that creates a new
+  document asks without the margin (`margin` is null unless the purpose is `document_version_create`), as an
+  upload does. Exit: the copy helper asks through `requireStorageRoom`, and the decision whether a copy into a
+  new document gets the margin is written in `docs/deployment.md`, with a test at the limit.
+- Two copies still read the whole source into memory: `replicate_document` (`downloadFile`,
+  `toolDispatcher.ts:1577`) and the import of a workflow add-on (`downloadFile`, `workflows.addons.ts:285`);
+  both ask the limit before writing. Exit: each copies inside the store, or caps the size before it reads,
+  with a test that copies a large file without buffering it.
+- The stored-bytes guard test reads text. A scan of text cannot see: SQL written in another
+  case or without the schema prefix, a typed `.rpc<T>(` call, an aliased or namespace import of the version
+  functions, a new writer added inside a file that is already exempt, and a database function that grows a
+  version by update. Its header states only some of these. Exit: the header states them all, or a test catches them.
+- A save that rewrites the current version in place and then loses its activation leaves the bytes and edit rows
+  it wrote on that older version (`documents.trackedEdits.ts`; the version this save made is removed, a reused
+  one never is). Exit: the rewrite is made under the document lock together with the check that the version is
+  still current, with a two-session test.
+- `discard_unactivated_document_version` (`backend/schema.sql`) removes any version of the document that is not
+  its current one, not only one that was never current; its only caller passes the version its own save made.
+  Exit: the rule is narrowed to a version that never became current, or the comment on the function says plainly
+  that any non-current version of the document may be removed; a test names the choice.
+- Tests of that removal: no repository test fails if the function's row lock is dropped (a two-session case in
+  `test-document-activation-concurrency.mjs` would); the unit test «never removes the reused version…» in
+  `documentOps.edits.test.ts` asserts that no table delete happens, and the removal is no longer a table delete;
+  `documents.lifecycle.test.ts` has no test that the inline cleanup runs only when the function returned true.
+  Exit: one test for each.
+- `db_jobs_parser_pending_idx` (`backend/schema.sql`) has the same predicate as the new
+  `db_jobs_parser_pending_owner_idx` and may no longer be read. Exit: measure which index each claim path
+  reads, and drop the one that is not.
+- The parser pick of `claim_db_jobs` reads in proportion to the number of accounts that have due parser work,
+  not to the rows queued. Left as it is; revisit if one deployment has thousands of accounts with due work.
+
+**Backend process**
+
+- An authenticated JSON body may be up to 50 MB (`JSON_BODY_LIMIT`, `backend/src/app.ts`); the tag list of
+  `POST /tabular-review/prompt` is bounded in its route and the general limit stays. A route that takes a list
+  walks it whole before its own bounds. Exit: a smaller limit per route that takes a list, or the bound
+  applied in each such route.
+- The local `[http/internal-error]` line writes the error object whole (`backend/src/lib/httpError.ts`), and a
+  database error's detail text can quote a row. Exit: the line carries the redacted form, with a test.
+- **(unverified)** An empty 404 from the database gateway may be read as «no rows». Check, and if so treat it
+  as an error, with a test.
+- A connection that sends nothing counts toward `HTTP_MAX_CONNECTIONS` until it is closed, and when the cap is
+  reached a new connection is closed without an answer. Exit: a connection that never sends its headers is
+  closed after the header timeout, with a test.
+- After an unexpected error the handler writes the error to the local log. The log redaction covers model
+  provider errors; a rejection whose value is a plain object is written with all its fields. Exit: a value that
+  is not an `Error` is written in a bounded form, with a test.
+- The line for a further error during the wind-down is written once per process, and the same error arriving
+  as both an exception and a rejection uses it. Exit: the same error is not counted twice.
+- Tests of the process handler: the worker's own rule that an unexpected error decides the exit code when a
+  termination signal follows has no test (`backend/src/worker.ts`); the header timeout's ceiling has none of
+  its own; `unexpectedErrorEntrypoints.test.ts` leaves a temporary directory behind on each run. Exit: one test
+  for each of the first two, and the directory is removed when the test ends.
+
+**Prompts and fences**
+
+- The number of citations one answer carries has no maximum in the chat engine (only the connected-applications
+  chat tool cuts at 50, `backend/src/modules/mcp/mcp.tools.chat.ts`). The training check fences the list in the
+  asynchronous form, so the size is handled; a maximum is a product decision.
+- Two helpers count a name in code points: `tooLongFolderName` (`backend/src/modules/projects/projects.folders.ts`)
+  and `exceedsCodePoints` (`backend/src/lib/nameLimit.ts`). Exit: one remains, with the tests of both kept.
+- `exceedsCodePoints` returns early when the value has more than twice the maximum in units; no test of its own
+  covers `lib/nameLimit.ts` (the route tests reach it). Exit: a unit test with a value over twice the maximum,
+  with one at the maximum and one over it.
+- Updating a workflow accepts a title of only whitespace and stores it empty
+  (`workflows.crud.ts`, test «stores a title of only whitespace as an empty one»), while creating one is refused
+  (`workflows.routes.ts`: «metadata.title is required»). Exit: both refuse, with a test for each.
+- The file name of an imported playbook has no maximum: the route trims it and checks only its type
+  (`backend/src/modules/playbooks/playbooks.routes.ts`), and it becomes the playbook's name when no name is
+  given (`fallbackName`, `playbooks.operations.ts`), while a name a person gives a new playbook is refused over
+  200 characters in the same file. Exit: the route refuses a file name over `NAME_MAX_CODE_POINTS`, with a test.
+- `replicate_document` strips the last extension of a requested name and uses the name only if a character other
+  than whitespace and a dot is left (`requestedFilename`, `toolDispatcher.ts:1496`; the forms with nothing before
+  the extension are in `replicateRenditionQueue.test.ts`). A name that is a leading dot and letters, for example
+  `.notes`, reads as an extension with nothing before it, and the copy is named as if no name had been given.
+  What should hold: a name is used whenever it has a character that is not whitespace or a dot. Exit: decide
+  whether a leading-dot name is a name, and pin the answer with a test.
+- After #401, no test yet refuses a new single-line field interpolated into a prompt outside a delimited
+  block; `promptLine` is applied by hand at each use. Exit: a guard test, or one prompt builder that takes
+  labelled fields and applies it.
+- The column-prompt draft (`backend/src/modules/tabular/tabular.prompt.ts`) keeps a column title up to 8,000
+  characters and reads the first 200 tags. Nothing else in the product limits a column's title or its tags;
+  the two numbers are safety bounds, not product limits. The tags in `formatPromptSuffix` and the column name in
+  `tabular.extract.ts` are still placed as written, next to the column's own instruction text by the same
+  author.
+- `backend/src/modules/radar/` keeps its own `oneLine` helpers (`radar.proposals.shared.ts`,
+  `radar.suggest.shared.ts`, `radar.suggest.all.shared.ts`) next to `backend/src/lib/promptLine.ts`; only
+  catalog text shipped with the product reaches them. Exit: one helper remains.
+
+**Scripts, CI and dependencies**
+
+- `libreoffice-convert` is in `backend/package.json` and no file under `backend/src` imports it. Exit: the
+  dependency is removed.
+- After #402, the guard for shell pipelines (`scriptsDecideOnWholeListing.test.ts`) reads `backend/scripts`,
+  `docker/`, `deploy/prod`, `scripts` (with `scripts/lib`) and `word-addin/scripts`. It does not see
+  `backend/docker-entrypoint.sh`, the inline command of `deploy/prod/compose.yaml`, the `run:` blocks of the
+  workflows, a reader such as `read`, `sed q` or `awk exit`, or `pipefail` enabled in a less usual spelling (its
+  header lists them). Value captures of the form `… | head -1` remain in `scripts/stack.sh` and
+  `deploy/prod/auth-edge.test.sh`.
+- Tests that compare elapsed time with a fixed bound can fail on a busy machine; the list is in TD-050
+  (`toolCallParsing.growth.test.ts`, `boundedJsonRepair.test.ts`, `workerEntrypoint.test.ts`,
+  `buildExport.streaming.test.ts`, the seeded random-text cases of `promptFence.test.ts`). Exit: each compares a
+  ratio with a measured baseline (`backend/src/__tests__/helpers/linearCost.ts`) or uses a ceiling that is not
+  the proof.
+- **(unverified)** Dependabot pull requests open on 2026-11-30: #298, #300 and #394 to #399. Their state was not
+  read on 2026-12-01.
+
+**Deployment and proxy (operator)**
+
+- `deploy/prod/compose.yaml` passes `LITT_MCP_SERVER`, `LITT_MCP_PUBLIC_URL`, `LITT_MCP_ALLOWED_ORIGINS` and
+  `LITT_MCP_UNAPPROVED_CLIENTS_MAX` and not `LITT_MCP_GRANT_MAX_DAYS`, which
+  `backend/src/modules/mcp/mcp.config.ts` reads. It also passes no `RATE_LIMIT_*` setting and has no
+  `env_file`, so production runs on the code defaults for the request limits. Exit: compose passes every setting
+  the backend reads, or `docs/deployment.md` says which are fixed in production; the same for the HTTP limit
+  settings.
+- The proxy block (`deploy/prod/Caddyfile.litt`) sets `X-Forwarded-For` from the connection and removes no other
+  client-address header; nothing in the backend reads one. Exit: the block removes them, or
+  `deploy/prod/README.md` records that no header other than the one it sets is read. Check on the server that
+  the proxy drops client-supplied address headers, and record the result there.
+- **(unverified)** Check on the server that the proxy has a maximum number of connections and a read timeout,
+  and record the values in `deploy/prod/README.md`.
+- TD-048: the re-measure of `litt-rest` due 2026-11-22 was not done; see the debt ledger.
+
+**Access**
+
+- Routes that change who can reach something do not ask for the second factor, while sharing a playbook does:
+  access to a matter and its visibility (`projects.routes.ts`), access to a conversation (`chat.routes.ts`),
+  access to a tabular review (`tabular.routes.ts`), sharing a workflow (`workflows.routes.ts`) and the mentors
+  and pupils of training (`training.routes.ts`). `AGENTS.md`, security rule 1, states the present scope. Exit:
+  they require `requireMfaIfEnrolled`, `backend/src/__tests__/membershipStepUp.test.ts` covers them, and rule 1
+  says so.
+
+**Owner decisions**
+
+- A monthly limit per member on jobs run with the firm's key, set by the firm's administrators, is approved
+  and not built.
+- Whether the release gate of `docs/RELEASE_GATES.md` for new untrusted inputs needs a recorded checklist per
+  release.
+
+## Open items as of 2026-11-30 (history)
+
+Superseded by «Current open items (2026-12-01)» above; kept for the record of what was open on that date.
+
 
 Checked against `origin/main` at `39c7d803a` plus pull requests #400 to #403 (merged together as #404), on
 2026-11-30. It replaces the 2026-11-17 list for the areas it names. Items of the older

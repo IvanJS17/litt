@@ -320,18 +320,25 @@ export async function sessionDestinationWritable(
   files: Array<Pick<UploadSessionFile, "target_folder_id" | "file_type">>,
 ): Promise<UploadOutcome> {
   const watched = watchReads(db);
-  const verdict = await validateDestinationAccess(
-    {
-      purpose: session.purpose,
-      destination: session.destination,
-      expected_total_bytes: 0,
-      files,
-    } as unknown as ParsedUploadSessionRequest,
-    session.user_id,
-    session.user_email ?? undefined,
-    watched.db,
-    { authorityOnly: true },
-  );
+  let verdict: UploadOutcome;
+  try {
+    verdict = await validateDestinationAccess(
+      {
+        purpose: session.purpose,
+        destination: session.destination,
+        expected_total_bytes: 0,
+        files,
+      } as unknown as ParsedUploadSessionRequest,
+      session.user_id,
+      session.user_email ?? undefined,
+      watched.db,
+      { authorityOnly: true },
+    );
+  } catch (error) {
+    // A membership read that failed throws; it is not a refusal either.
+    if (watched.failure()) return internalFailure(error);
+    throw error;
+  }
   const failedRead = watched.failure();
   if (!verdict.ok && verdict.kind !== "internal" && failedRead)
     return internalFailure(failedRead);

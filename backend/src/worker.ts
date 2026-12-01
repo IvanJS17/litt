@@ -21,7 +21,7 @@ import "./logRedaction";
 
 import { enforceDocumentLifecycleMigration } from "./lib/dbq/lifecycleGuard";
 import { removeLeftoverReaderScratch } from "./lib/extraction/readerUser";
-import { failBoot } from "./lib/processLifecycle";
+import { failBoot, installUnexpectedErrorHandlers, unexpectedErrorSeen } from "./lib/processLifecycle";
 import { assertReaderUserForProduction, extractionLauncherWarnings } from "./lib/runtimeConfig";
 import { removeStaleExportDirectories } from "./application/exports/exportTempFiles";
 import { startAllWorkers, stopAllWorkers } from "./workerRuntime";
@@ -68,7 +68,8 @@ const keepAlive = setInterval(() => {}, 60_000);
 
 let shuttingDown = false;
 async function shutdown(signal: string) {
-    if (shuttingDown) return;
+    // After an unexpected error the exit is the error's: exit code 1.
+    if (shuttingDown || unexpectedErrorSeen()) return;
     shuttingDown = true;
     console.log(`Worker shutting down gracefully (${signal})`);
     clearInterval(keepAlive);
@@ -79,12 +80,21 @@ async function shutdown(signal: string) {
     forceExit.unref();
     try {
         await stopAllWorkers();
-        process.exit(0);
+        process.exit(unexpectedErrorSeen() ? 1 : 0);
     } catch (err) {
         console.error("Error during worker shutdown", err);
         process.exit(1);
     }
 }
+
+// An uncaught exception or unhandled rejection ends this process (non-zero) so
+// its supervisor starts a fresh one; the wind-down has a short deadline.
+installUnexpectedErrorHandlers({
+    stop: async () => {
+        clearInterval(keepAlive);
+        await stopAllWorkers();
+    },
+});
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));

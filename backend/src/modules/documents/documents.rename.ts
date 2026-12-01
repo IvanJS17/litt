@@ -24,7 +24,8 @@ type RenameArgs = {
 
 function normalizeDocumentFilename(nextName: unknown, currentName: string) {
   if (typeof nextName !== "string") return null;
-  const trimmed = nextName.trim().slice(0, 200);
+  // The maximum is 200 characters (code points, as a folder name counts), never half a surrogate pair.
+  const trimmed = [...nextName.trim().slice(0, 400)].slice(0, 200).join("");
   if (!trimmed) return null;
   if (/\.[a-z0-9]{1,6}$/i.test(trimmed)) return trimmed;
   const ext = currentName.match(/\.[a-z0-9]{1,6}$/i)?.[0] ?? "";

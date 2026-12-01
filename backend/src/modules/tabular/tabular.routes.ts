@@ -91,7 +91,12 @@ import {
     runTabularChatTurn,
     startTabularChatTurn,
 } from "./tabular.chatTurn";
-import { draftColumnPrompt } from "./tabular.prompt";
+import {
+    DOCUMENT_NAME_PROMPT_MAX,
+    draftColumnPrompt,
+    PROMPT_TAGS_MAX,
+} from "./tabular.prompt";
+import { PROMPT_LINE_MAX } from "../../lib/promptLine";
 import { parsePaginationQuery } from "../../lib/pagination";
 import { normalizeSearchTerm } from "../../lib/search";
 import {
@@ -251,14 +256,16 @@ tabularRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
 tabularRouter.post("/prompt", requireAuth, asyncRoute(async (req, res) => {
     const result = await draftColumnPrompt(createServerSupabase(), {
         userId: res.locals.userId as string,
-        title: typeof req.body.title === "string" ? req.body.title.trim() : "",
+        title: typeof req.body.title === "string" ? req.body.title.slice(0, 2 * PROMPT_LINE_MAX).trim() : "",
         format: typeof req.body.format === "string" ? req.body.format : "text",
         documentName:
             typeof req.body.documentName === "string"
-                ? req.body.documentName.trim()
+                ? req.body.documentName.slice(0, 2 * DOCUMENT_NAME_PROMPT_MAX).trim()
                 : "",
         tags: Array.isArray(req.body.tags)
-            ? req.body.tags.filter((t: unknown) => typeof t === "string")
+            ? req.body.tags
+                  .slice(0, PROMPT_TAGS_MAX)
+                  .filter((t: unknown) => typeof t === "string")
             : [],
     });
     if (!result.ok) return void sendTabularFailure(res, result);

@@ -11,10 +11,11 @@ import type { Db } from "../../lib/supabase";
 
 export type OrgFirmProfile = { profile: FirmProfile | null; can_manage: boolean };
 
-const dbError = (error: unknown): { ok: false; kind: "db_error"; detail: string } => ({
+const dbError = (error: unknown): { ok: false; kind: "db_error"; detail: string; error: unknown } => ({
     ok: false,
     kind: "db_error",
     detail: error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error),
+    error,
 });
 
 export async function getOrgFirmProfile(

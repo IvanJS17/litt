@@ -19,7 +19,9 @@ refs below and is not kept up to date afterwards. Measure again before a cycle.
 | Last upstream commit merged (pin, cycle 13, 2026-11-17) | `4cbf434e9b0517dd94b6d37b23fd1dd959d5c919` |
 | `upstream/main` on 2026-11-30 | `4ad267a6eca9df315822b1db2597d6d9e3eebd43`, 133 commits ahead of the pin |
 | Files changed since the pin | upstream 680, LiTT 3,263, both 458 |
-| Trial merge (`git merge-tree --write-tree origin/main upstream/main`) | conflicts in 293 files: 251 content, 8 add/add, 32 modify/delete, 2 rename/delete |
+| Trial merge (`git merge-tree --write-tree origin/main upstream/main`) | conflicts in 291 files: 251 content, 8 add/add, 30 modify/delete, 2 rename/delete |
+| The same trial merge with the branches of #405 to #410 (`0799261f1`) | conflicts in 293 files: 253 content, 8 add/add, 30 modify/delete, 2 rename/delete; the two added are `backend/src/lib/memory/prompt.ts` and `backend/src/modules/tabular/tabular.prompt.ts` |
+| The same trial merge with the branch of #411 as well | conflicts in 294 files: 254 content, 8 add/add, 30 modify/delete, 2 rename/delete; the one added is `backend/src/lib/access.ts` |
 | Of those, touched by #278 to #393 | 103: 76 code or configuration files (the tables below), 19 tests, the rest lockfiles and documents |
 
 To repeat it:
@@ -31,7 +33,7 @@ git rev-list --count "$(git merge-base origin/main upstream/main)"..upstream/mai
 git merge-tree --write-tree --name-only origin/main upstream/main | grep -c '^CONFLICT'
 ```
 
-The 32 modify/delete conflicts are mostly files LiTT removed on purpose (Sentry, CourtListener,
+The 30 modify/delete conflicts are mostly files LiTT removed on purpose (Sentry, CourtListener,
 the desktop and image-publishing workflows, Legal Data Hunter, deferred in ledger section 33):
 upstream keeps editing them. They stay removed unless a recorded decision says otherwise.
 
@@ -193,3 +195,32 @@ Paths are relative to `backend/src/` unless they start with `backend/`.
 | `frontend/src/app/signup/page.tsx` | #309: after sign-up, the next page is `/signup/check-email` only when sign-up is known to be open; otherwise `?mode=invitation`, whose wording is true in both modes. | Other parts of the same page: upstream first-run and closed sign-up texts (3f74f7a33, e80dd4835, 4dd2212cc); 2 conflicts, not on the #309 lines. | `frontend/src/app/signup/page.test.tsx` ("when the mode is %s, goes on to the matching confirmation page") |
 | `.github/workflows/e2e.yml` | #278: the e2e backend gets high upload-session and account-wide auth limits, and the web server gets `R2_PUBLIC_ENDPOINT_URL` so the page policy allows the test storage. #312: every action is pinned to a full commit hash with its version as a comment. | Other part: upstream added non-fork `if:` conditions (6014e0a60) to a block LiTT removed, plus one line near the pins. | #278: none found (searched the two variable names in `frontend/src` and `e2e`: only `securityHeaders.test.ts`, which tests the policy, not this workflow). #312: none found (no test reads workflow pins) |
 | `.github/workflows/word-addin.yml` | #312: every action is pinned to a full commit hash. | Other part: upstream non-fork `if:` conditions (6014e0a60) on a block LiTT removed. | none found (no test reads workflow pins) |
+
+## Added on 2026-12-01: files changed by #405 to #411
+
+Pull requests #405 to #411 change the files below, which also exist in `upstream/main` and conflict in the
+trial merge that includes them. Where the file already has a row above, this table adds to it. The upstream diff was
+read for the two files that are new conflicts (the first and the fifth rows); for the others the column gives
+only the size of upstream's change since the pin (lines added and removed, `git diff --numstat`), and its
+hunks were not read around LiTT's lines. The tests named exist in the tree of those branches; none was run to build
+this table.
+
+| File | What LiTT changed here (by pull request) and must keep | Where upstream changed it since the pin | Test that fails if it is lost |
+|---|---|---|---|
+| `backend/src/lib/memory/prompt.ts` | #405: `boundedMemory` cuts the stored memory text at its written maximum (16 KiB, a whole character, a visible mark) and never throws; `fenceMemory` calls it before the text is fenced. | Imports `log` and replaces a `console.warn` in `buildMemoryDocuments` (+2 −1). New conflict, next to LiTT's import and function. | `backend/src/lib/memory/__tests__/prompt.test.ts` |
+| `backend/src/modules/chat/engine/contextBuilders.ts` | #405: `boundedReference` counts code points (`MAX_REFERENCE_CHARS` 8,000) and returns a shortened value unchanged when it is shortened again. | Rewrites `enrichWithPriorEvents` and extends `buildMessages` (+168 −81; see "Where the conflicts are hardest"); not read around `boundedReference`. | `backend/src/modules/chat/engine/__tests__/boundedReference.test.ts`, `replayedReferenceCut.test.ts` |
+| `backend/src/modules/chat/engine/tools/toolDispatcher.ts` | #405: `replicate_document` stores a requested name within 200 code points through `replicatedFilename` (one call), and a requested name with nothing before its extension is no name (`requestedFilename`). | Rewrites `read_table_cells` and other blocks (+76 −53); not read around the copy code. | `backend/src/modules/chat/engine/__tests__/replicateRenditionQueue.test.ts` (describe "replicate_document never stores an empty name") |
+| `backend/src/modules/playbooks/playbooks.operations.ts` | #407: `runFailureMessage` and `isPlaybookRefusal` know `StorageQuotaExceededError`, so a playbook run refused for space says the upload sentence. | +31 −13; not read. | `backend/src/modules/playbooks/__tests__/playbooks.test.ts` ("run failure messages") |
+| `backend/src/modules/tabular/tabular.prompt.ts` | #406: `PROMPT_TAGS_MAX` and the document-name maximum are exported for the route. | Adds a `workspace` argument to `draftColumnPrompt`, resolves it with `resolveWorkspaceFilter` and passes `orgId` to `getUserModelSettings` (+20 −2). New conflict. | `backend/src/modules/tabular/__tests__/tabular.prompt.routes.test.ts` |
+| `backend/src/modules/tabular/tabular.routes.ts` | #406: `POST /prompt` cuts the title and the document name to twice their maximum before trimming and reads the first `PROMPT_TAGS_MAX` tags before filtering them. | Rewrites parts of the same file (+25 −20; see its row above); not read around `POST /prompt`. | `backend/src/modules/tabular/__tests__/tabular.prompt.routes.test.ts` |
+| `backend/src/modules/tabular/tabular.chats.ts` | #406: a chat title is cut to 400 units before it is trimmed (`.slice(0, 400)`). | See its row above (+107 −77). | `backend/src/modules/tabular/__tests__/tabular.chats.service.test.ts` |
+| `backend/schema.sql` | #409: `activate_document_version` takes `p_base_version_id` and raises `document_version_conflict` for a stale one, the two-argument form is dropped, `publish_playbook_review` passes the version it verified, `discard_unactivated_document_version` exists, `db_jobs_parser_pending_owner_idx` and the new parser pick of `claim_db_jobs` exist, and the two migrations `20261130_01` and `20261130_02` close the `schema_migrations` list. | See its row above (+107 −18); not read around these functions. | `backend/scripts/test-document-activation-concurrency.mjs`, `backend/scripts/test-document-lifecycle.sql`, `backend/src/__tests__/sql/performance.jobs-claim-long-queue.sql`, `backend/src/__tests__/migrationLedger.test.ts` |
+| `backend/Dockerfile`, `frontend/Dockerfile` | #408: both stages take `node:22-slim` by tag and digest. | `backend/Dockerfile`: see its row above (+24 −5); `frontend/Dockerfile` +20 −11, not read. Re-pin the `FROM` lines after taking upstream's file. | none found: no test reads the `FROM` lines; build the images |
+| `.github/workflows/e2e.yml` | #408: `lightningcss` is installed at the version read from the frontend lockfile. | See its row above (+4 −0). | none found (no test reads the workflow) |
+| `backend/package-lock.json`, `frontend/package-lock.json` | #410: only the `node_modules/cross-spawn` entry (7.1.2), in these two and in `word-addin/package-lock.json`, which does not conflict. | `backend/package-lock.json` +29 −0, `frontend/package-lock.json` +0 −10. Take upstream's lockfile and keep `cross-spawn` at 7.1.0 or later. | `node ../scripts/audit-gate.mjs` in each workspace |
+| `scripts/audit-allowlist.json` | #410: the file is `[]`. | Upstream's copy adds 69 lines, an entry for GHSA-xcx6-jx8p-x3h5 (`@azure/msal-node`); #410 removed LiTT's entry for it because no workspace reports it any more. Keep ours unless the lockfiles resolve the old version again. | `node --test scripts/audit-gate.test.mjs` (each test states its own list) |
+| `docs/connectors.md` | #408: the refused-action sentence says only the model receives the explanation. | +19 −5; not read. Keep ours. | none found (a document) |
+| `backend/src/lib/access.ts` | #411: `getOrgRole` throws when its read fails and answers none only for an id that is not a uuid (`isMalformedUuidError`). | +60 −6; not read around `getOrgRole`. New conflict. | `backend/src/lib/__tests__/access.orgRole.test.ts` |
+| `backend/src/index.ts`, `backend/src/worker.ts` | #411: each entry point installs `installUnexpectedErrorHandlers` once, after the log redaction is imported; the worker's shutdown exits 1 after an unexpected error. | `index.ts` +11 −2, `worker.ts` +6 −1; not read around the installation. | `backend/src/__tests__/unexpectedErrorEntrypoints.test.ts` |
+| `backend/src/lib/runtimeConfig.ts` | #411: `httpServerLimits` reads the four `HTTP_*` settings as whole numbers from 1 to 2147483647 and refuses anything else at start. | +68 −3; not read around the new function. | `backend/src/lib/__tests__/httpServerLimits.test.ts` |
+| `docs/deployment.md` | #407 and #411: the storage-limit paragraph names the writers that ask before they write; the HTTP limit settings and which hop the keep-alive advice applies to. | +55 −8; not read. Keep ours and re-read upstream's additions. | none found (a document) |

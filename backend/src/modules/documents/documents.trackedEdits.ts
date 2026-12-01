@@ -10,6 +10,12 @@ import { applyTrackedEdits, type EditInput } from "../../lib/docxTrackedChanges"
 import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
 import { isVersionHeld } from "../../lib/trainingRelease";
+import {
+  requireStorageRoom,
+  STORAGE_QUOTA_EXCEEDED_CODE,
+  STORAGE_QUOTA_EXCEEDED_DETAIL,
+  StorageQuotaExceededError,
+} from "../../lib/storageQuota";
 import { deleteFileBestEffort, downloadFile, uploadFile } from "../../lib/storage";
 import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
@@ -18,6 +24,7 @@ import { isVersionConflict } from "./documents.markdown";
 import {
   activateDocumentVersion,
   createDocumentVersion,
+  discardUnactivatedDocumentVersion,
   updateDocumentVersion,
 } from "./documents.lifecycle";
 
@@ -80,7 +87,7 @@ export async function applyTrackedEditsToDocument(params: {
       annotations: EditAnnotation[];
       errors: { index: number; reason: string }[];
     }
-  | { ok: false; error: string }
+  | { ok: false; error: string; code?: string }
 > {
   const { documentId, userId, userEmail, edits, db, reuseVersion } = params;
 
@@ -168,6 +175,22 @@ export async function applyTrackedEditsToDocument(params: {
     return { ok: false, error: "The turn was stopped before the edit was saved." };
   }
 
+  // Asked before the edited bytes are stored, like an upload.
+  try {
+    await requireStorageRoom(
+      db,
+      { purpose: "document_version_create", destination: { document_id: documentId }, userId },
+      // Reusing a version replaces its bytes: only the growth is added.
+      reuseVersion
+        ? Math.max(0, editedBytes.byteLength - (activeVersion.size_bytes ?? 0))
+        : editedBytes.byteLength,
+    );
+  } catch (error) {
+    if (error instanceof StorageQuotaExceededError)
+      return { ok: false, code: STORAGE_QUOTA_EXCEEDED_CODE, error: STORAGE_QUOTA_EXCEEDED_DETAIL };
+    throw error;
+  }
+
   let versionRowId = "";
   let newPath = "";
   let nextVersionNumber = 0;
@@ -214,6 +237,22 @@ export async function applyTrackedEditsToDocument(params: {
         ab,
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       );
+    }
+
+    // A sealed version could not be rewritten: this adds a whole version.
+    if (baseSealed) {
+      try {
+        await requireStorageRoom(
+          db,
+          { purpose: "document_version_create", destination: { document_id: documentId }, userId },
+          editedBytes.byteLength,
+        );
+      } catch (error) {
+        // Either way nothing references the uploaded object.
+        await deleteFileBestEffort(newPath, "assistant-edit-conflict");
+        if (!(error instanceof StorageQuotaExceededError)) throw error;
+        return { ok: false, code: STORAGE_QUOTA_EXCEEDED_CODE, error: STORAGE_QUOTA_EXCEEDED_DETAIL };
+      }
     }
 
     // Inherit the filename from the most recent prior version so
@@ -284,11 +323,21 @@ export async function applyTrackedEditsToDocument(params: {
     );
 
   if (editsErr || !insertedEdits) {
+    // Never made current: remove the version this save made (never a reused one).
+    if (!reused) await discardUnactivatedDocumentVersion(db, documentId, versionRowId);
     return { ok: false, error: "Failed to record edits." };
   }
 
-  const activation = await activateDocumentVersion(db, documentId, versionRowId);
+  const activation = await activateDocumentVersion(db, documentId, versionRowId, activeVersion.id);
   if (activation.error || !activation.activated) {
+    // Another save became current after this one read its base.
+    if (isVersionConflict(activation.error)) {
+      // The refusal is final: remove what this save wrote, as a refusal at
+      // creation leaves nothing. A reused version is the document's own
+      // earlier version, never removed.
+      if (!reused) await discardUnactivatedDocumentVersion(db, documentId, versionRowId);
+      return { ok: false, error: "The document changed while it was being edited. Read the latest version and try again." };
+    }
     return { ok: false, error: "Failed to activate document version." };
   }
 

@@ -41,6 +41,14 @@ describe("isPersonalOrg", () => {
         fake.done();
     });
 
+    it("treats an id that cannot name a row as not available, not as a failure", async () => {
+        const fake = scriptedDb([
+            { table: "organizations", error: { code: "22P02", message: "invalid input syntax for type uuid" } },
+        ]);
+        await expect(isPersonalOrg(fake.db, "not-a-uuid")).resolves.toBe(true);
+        fake.done();
+    });
+
     it.each([null, undefined, ""])(
         "does not touch the database for %j",
         async (orgId) => {

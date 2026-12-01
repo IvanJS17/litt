@@ -17,6 +17,12 @@ import {
 /** The longest a folder name may be: the length a document's name takes when it is renamed (`documents.rename.ts`). */
 const MAX_FOLDER_NAME_CHARS = 200;
 
+/** Whether a name is longer than the maximum in characters (code points, not UTF-16 units). */
+function tooLongFolderName(name: string): boolean {
+  const trimmed = name.trim();
+  return trimmed.length > 2 * MAX_FOLDER_NAME_CHARS || (trimmed.length > MAX_FOLDER_NAME_CHARS && [...trimmed].length > MAX_FOLDER_NAME_CHARS);
+}
+
 export type CreateFolderResult =
   | { ok: true; folder: unknown }
   | { ok: false; kind: "forbidden" }
@@ -45,7 +51,7 @@ export async function createProjectFolder(
 
   if (typeof name !== "string" || !name.trim())
     return { ok: false, kind: "validation", detail: "name must be a non-empty string" };
-  if (name.trim().length > MAX_FOLDER_NAME_CHARS)
+  if (tooLongFolderName(name))
     return { ok: false, kind: "validation", detail: `name must be at most ${MAX_FOLDER_NAME_CHARS} characters` };
 
   // Verify parent folder belongs to this project
@@ -97,7 +103,7 @@ export async function updateProjectFolder(
   if ("name" in body) {
     if (typeof body.name !== "string" || !body.name.trim())
       return { ok: false, kind: "validation", detail: "name must be a non-empty string" };
-    if (body.name.trim().length > MAX_FOLDER_NAME_CHARS)
+    if (tooLongFolderName(body.name))
       return { ok: false, kind: "validation", detail: `name must be at most ${MAX_FOLDER_NAME_CHARS} characters` };
     updates.name = body.name.trim();
   }

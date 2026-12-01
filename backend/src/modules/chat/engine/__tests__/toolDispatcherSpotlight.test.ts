@@ -144,6 +144,19 @@ describe("document tool spotlighting", () => {
 
         expectFencedFilename(content);
         expect(content).toContain(spotlight(DOCUMENT_CONTENT, NONCE));
+        // The whole output: the lines around the fenced filename and body count too.
+        expect(content).toBe(
+            [
+                "[Citation requirement for doc-0]:",
+                `Document filename: ${expectedFence("untrusted-content", FILENAME)}`,
+                "If your final answer makes any factual claim from this document, include inline [N] markers and append a final <CITATIONS> JSON block.",
+                'Every citation entry for this document MUST use "doc_id": "doc-0".',
+                'Use this citation object shape: {"ref": 1, "doc_id": "doc-0", "quotes": [{"page": 1, "quote": "exact verbatim text from the document"}]}. Include top-level "page" and "quote" too only if they match the first quote.',
+                'Do not use "marker" or "text" keys in the citation block; use "ref" and "quotes".',
+                "",
+                expectedFence("untrusted-content", DOCUMENT_CONTENT),
+            ].join("\n"),
+        );
         expect(readDocumentContent).toHaveBeenCalledTimes(1);
         expect(result.docsRead).toEqual([
             {

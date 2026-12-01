@@ -4,6 +4,11 @@ import { expectLinearCostAsync } from "../../../../../__tests__/helpers/linearCo
 // A generated document's lines are typed by a model: its list markers are read
 // in time proportional to the length of the line.
 
+// The storage limit is not what this file is about: the space has room.
+vi.mock("../../../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../../lib/storageQuota")>()),
+  requireStorageRoom: async () => undefined,
+}));
 vi.mock("../../../../../lib/storage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../../lib/storage")>()),
   uploadFile: vi.fn(async () => {}),

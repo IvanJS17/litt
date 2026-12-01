@@ -284,7 +284,7 @@ export async function assignOrCopyDocument(
           size_bytes: storedBytes },
         storagePath: newKey,
         pdfStoragePath: convertedPdfKey(userId, copy.id as string),
-        transport: "server", rendition: "optional",
+        rendition: "optional",
         room: {
           db, userId, purpose: "document_create",
           destination: { scope: "project", project_id: projectId },

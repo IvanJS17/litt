@@ -2,18 +2,22 @@
 # Pruebas de auth-edge.conf contra un nginx real (nginx:1.27.5-alpine) y un
 # upstream de mentira que registra lo que recibe. Sin GoTrue, sin red externa.
 #   bash deploy/prod/auth-edge.test.sh
-# Se omite (sale 0) si no hay Docker. Los recursos llevan el prefijo
+# Se omite (sale 0, avisando) si no hay Docker; con CI=true (lo fija GitHub) la
+# falta de Docker es un fallo, para que CI no quede en verde sin haber probado. Los recursos llevan el prefijo
 # ${LITT_TEST_PREFIX:-litt-auth-edge-test} y se retiran al terminar.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 CONF="${AUTH_EDGE_CONF:-$HERE/auth-edge.conf}"
-IMAGE=nginx:1.27.5-alpine
+IMAGE=nginx:1.27.5-alpine   # actualizada a mano (Dependabot no vigila este archivo)
 P="${LITT_TEST_PREFIX:-litt-auth-edge-test}-$$"
 NET="$P-net"; STUB="$P-stub"
 SECRET=$(printf 'a1B2%.0s' {1..8})   # 32 caracteres alfanuméricos, sintético
 fails=0
 
 if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+  if [ "${CI:-}" = true ]; then
+    echo "FALLA: no hay Docker disponible y CI=true; la prueba no puede omitirse en CI" >&2; exit 1
+  fi
   echo "omitida: no hay Docker disponible"; exit 0
 fi
 T=$(mktemp -d)

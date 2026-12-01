@@ -245,11 +245,15 @@ matter now:
 - Small follow-up: the latent `waitFor` pattern at `WorkspaceContext.test.tsx:433`.
 - PostgREST memory grows slowly; contained by a 256 MiB limit with no swap. The
   re-measure due 2026-11-22 was not done (TD-048).
-- Picomatch dev-only allowlist (GHSA-fc5q-39xc-vjpf, `scripts/audit-allowlist.json`): review
-  by 2026-12-17; remove when a picomatch release above 4.0.7 resolves the chains.
+- Dependency advisories: `scripts/audit-allowlist.json` is empty, so the `dependency-audit` job accepts no
+  exception (#410; no picomatch entry remains to review).
 - Flaky tests (TD-050): #403 (2026-11-30) made `processLimits.test.ts`,
-  `isolated.test.ts` and `dependencyCycles.test.ts` independent of host load; TD-050 lists what remains,
-  including the keyboard case of `guides.test.tsx`.
+  `isolated.test.ts` and `dependencyCycles.test.ts` independent of host load, and #407 changed
+  `uploads.storageLevel.test.ts` so that its search cannot meet a run of digits in an id by chance. TD-050 lists
+  what remains: the tests that compare elapsed time with a fixed bound
+  (`toolCallParsing.growth.test.ts`, `boundedJsonRepair.test.ts`, `workerEntrypoint.test.ts`,
+  `buildExport.streaming.test.ts`, the random-text cases of `promptFence.test.ts`) and the keyboard case of
+  `guides.test.tsx`.
 - Dependabot pull requests open and not merged on 2026-11-30: #298, #300 and #394 to #399. #296, #297,
   #299, #301 and #302 were closed by Dependabot on 2026-11-30 (superseded). #207, #235, #236 and #237 are
   closed without a merge.
@@ -260,15 +264,36 @@ matter now:
   `asteroitt.com` has none there, so a letter is shown. Open.
 - Google: create the OAuth client and verify scopes before enabling any Google service.
 - Not run yet: a browser flow of «Separar expediente» with a real case file.
-- Open follow-ups from the 2026-11-20 to 2026-11-30 work are in `followups.md`, «Current open items
-  (2026-11-30)».
+- Open follow-ups from the 2026-11-20 to 2026-12-01 work are in `followups.md`, «Current open items
+  (2026-12-01)».
 - Upstream: `upstream/main` is 133 commits ahead of the last merged commit (`4cbf434e9`, 2026-11-17) on
-  2026-11-30; a trial merge conflicts in 293 files. [`upstream-overlap-20261130.md`](upstream-overlap-20261130.md)
+  2026-11-30; a trial merge of `main` at `39c7d803a` conflicts in 291 files (294 once the branches of #405 to
+  #411 are included). [`upstream-overlap-20261130.md`](upstream-overlap-20261130.md)
   lists, file by file, what LiTT changed in the 76 conflicting code files and the test that protects each
   change.
 - Pull requests #400 to #403 (bounded references and a ceiling in the synchronous fence, single-line fields
   in prompts, shell scripts under `pipefail`, three tests made independent of host load) are merged together as
   #404 and are not deployed; production stays at `20261128g`.
+- Pull requests #405 to #411 (hardening after #404), described by the change they make:
+  - #405: a reference or a name is cut on a whole character and a shortened reference comes back unchanged; the
+    stored memory text is bounded when it is read for the prompt; `replicate_document` always stores a name
+    within 200 characters and never an empty one.
+  - #406: a document copy is always made inside the object store; `POST /tabular-review/prompt` bounds its
+    input before it walks it; a workflow title and a library folder name have a maximum of 200 characters where
+    they are written.
+  - #407: every server writer that adds document bytes asks the storage limit first
+    (`requireStorageRoom`), with the margin that saving existing work gets, and a guard test fails when a new
+    writer does not; one `read_document` returns at most the reading limit and says how much was not read.
+  - #408: CI runs the deployment script tests; the base images and the load-test image are pinned by digest.
+  - #409: activating a document version names the version the save started from, so of two overlapping saves
+    only the first becomes current (migration `20261130_01_litt_activation_checks_base.sql`); a job claim reads
+    in proportion to what it claims (migration `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql`).
+  - #410: `cross-spawn` 7.1.2 in the three lockfiles and an empty allow-list for the dependency gate.
+  - #411: on an unexpected error the API and worker processes write a sanitized report and the error to the
+    local log and end with exit code 1; the HTTP servers bound their connections (`HTTP_HEADERS_TIMEOUT_MS`,
+    `HTTP_REQUEST_TIMEOUT_MS`, `HTTP_KEEP_ALIVE_TIMEOUT_MS`, `HTTP_MAX_CONNECTIONS`); answers that go through the
+    sign-in check carry `Cache-Control: no-store`; a failed read of a firm role fails instead of answering «no
+    role», and a malformed id in the organization routes answers «not found».
 - Owner-only checks: real iPhone test of the mobile menu; Word add-in install on
   Microsoft 365.
 - Owner or legal decisions: legal review of the English names of the obligation rules; the

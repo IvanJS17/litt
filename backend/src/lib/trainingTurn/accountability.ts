@@ -100,8 +100,12 @@ function record(value: unknown): Record<string, unknown> | null {
     return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
+/** `text` cut to `max` characters (code points, as `promptLine` counts), never in the middle of a surrogate pair. */
 function clip(text: string, max: number): string {
-    return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+    if (text.length <= max) return text;
+    const points = [...text.slice(0, 2 * max)];
+    if (text.length <= 2 * max && points.length <= max) return text;
+    return `${points.slice(0, max - 1).join("").trimEnd()}…`;
 }
 
 /**

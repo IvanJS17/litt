@@ -2,7 +2,7 @@
 # the runtime image keeps only LibreOffice and the production dependencies. Every
 # runtime entrypoint (API, worker, sync:workflows, the isolated parsers) runs the
 # compiled dist/*.js; tsx is only loaded for *.ts entries in development.
-FROM node:22-slim AS build
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
 WORKDIR /app
 # .npmrc sets engine-strict: on a stale cached node:22-slim older than the
 # engines floor, `npm ci` fails here with "notsup" instead of building an
@@ -16,7 +16,7 @@ COPY packages/contracts /packages/contracts
 COPY packages/i18n/messages /packages/i18n/messages
 RUN npm run build && npm prune --omit=dev
 
-FROM node:22-slim
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
 # libreoffice-convert shells out to soffice for doc conversion (see src/lib/convert.ts).
 # The code only converts Word (doc/docx) and presentation (ppt/pptx) files to PDF
 # (shouldConvertToPdf; spreadsheets are read in-process), so only the Writer and

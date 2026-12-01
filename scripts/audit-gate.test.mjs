@@ -61,16 +61,15 @@ after(() => stub.close());
 // spawn, never spawnSync: the stub registry runs on THIS process's event
 // loop, and a synchronous child would block it — the child's requests would
 // go unanswered until they timed out, turning a 0.2s test into a 100s one.
-function runGate(lockfile, { workspace = "fixture", allowlist } = {}) {
+function runGate(lockfile, { workspace = "fixture", allowlist = [] } = {}) {
     const repo = mkdtempSync(join(tmpdir(), "audit-gate-"));
     const scripts = join(repo, "scripts");
     const dir = join(repo, workspace);
     mkdirSync(scripts);
     mkdirSync(dir, { recursive: true });
-    for (const name of ["audit-gate.mjs", "audit-allowlist.json"]) {
-        copyFileSync(join(dirname(gatePath), name), join(scripts, name));
-    }
-    if (allowlist) writeFileSync(join(scripts, "audit-allowlist.json"), JSON.stringify(allowlist));
+    copyFileSync(gatePath, join(scripts, "audit-gate.mjs"));
+    // Every run states its own allow-list; the repository's live file is never copied.
+    writeFileSync(join(scripts, "audit-allowlist.json"), JSON.stringify(allowlist));
     writeFileSync(join(dir, "package-lock.json"), JSON.stringify(lockfile));
     const child = spawn(process.execPath, [join(scripts, "audit-gate.mjs")], {
         cwd: dir,
@@ -330,6 +329,26 @@ const MSAL_GHSA = "GHSA-xcx6-jx8p-x3h5";
 const MSAL_NAME = "@azure/msal-node";
 const MSAL_PATH = `node_modules/${MSAL_NAME}`;
 const MSAL_PARENT = "node_modules/@azure/identity";
+// The allow-list the scoped tests below run with. It mirrors the one exception
+// that used to live in the repository's allow-list (scopes copied verbatim), so
+// these tests no longer change when that file gains or loses an entry.
+const MSAL_ALLOWLIST = [
+    {
+        ghsa: MSAL_GHSA,
+        reason: "Developer-only sideloading tools pin ^6.0 while the fix exists only in 7.1.x; never in a production image.",
+        scopes: [
+            {
+                workspace: "word-addin",
+                package: MSAL_NAME,
+                version: "6.0.1",
+                path: "node_modules/@azure/msal-node",
+                dev: true,
+                dependents: ["node_modules/@azure/identity", "node_modules/@microsoft/m365agentstoolkit-cli"],
+            },
+        ],
+    },
+];
+
 const SCOPED_LOCK = {
     lockfileVersion: 3,
     packages: {
@@ -360,7 +379,7 @@ function respondWithMsalAdvisory(source) {
 for (const source of ["npm", "OSV"]) {
     test(`${source}: allows only the approved development dependency scope`, async () => {
         respondWithMsalAdvisory(source);
-        const result = await runGate(SCOPED_LOCK, { workspace: "word-addin" });
+        const result = await runGate(SCOPED_LOCK, { workspace: "word-addin", allowlist: MSAL_ALLOWLIST });
         strictEqual(result.status, 0, result.stderr);
         strictEqual(result.stdout.includes(`ALLOWLISTED high: ${MSAL_GHSA}`), true);
     });
@@ -394,7 +413,7 @@ for (const source of ["npm", "OSV"]) {
             respondWithMsalAdvisory(source);
             const lock = structuredClone(SCOPED_LOCK);
             mutate(lock);
-            const result = await runGate(lock, { workspace });
+            const result = await runGate(lock, { workspace, allowlist: MSAL_ALLOWLIST });
             notStrictEqual(result.status, 0, result.stdout);
             strictEqual(result.stderr.includes("outside the approved dependency scope"), true, result.stderr);
         });
@@ -404,7 +423,7 @@ for (const source of ["npm", "OSV"]) {
         respondWithMsalAdvisory(source);
         const lock = structuredClone(SCOPED_LOCK);
         lock.packages[`node_modules/runtime/node_modules/${MSAL_NAME}`] = { version: "7.1.0" };
-        const result = await runGate(lock, { workspace: "word-addin" });
+        const result = await runGate(lock, { workspace: "word-addin", allowlist: MSAL_ALLOWLIST });
         strictEqual(result.status, 0, result.stderr);
     });
 }
@@ -437,7 +456,7 @@ test("does not lose an unmatchable finding when merging the same advisory ID", a
         [MSAL_NAME]: [{ url: `https://github.com/advisories/${MSAL_GHSA}`, title: "Scoped finding", severity: "high" }],
         unknown: [{ url: `https://github.com/advisories/${MSAL_GHSA}`, title: "Unmatchable finding", severity: "high" }],
     } });
-    const result = await runGate(SCOPED_LOCK, { workspace: "word-addin" });
+    const result = await runGate(SCOPED_LOCK, { workspace: "word-addin", allowlist: MSAL_ALLOWLIST });
     notStrictEqual(result.status, 0);
     strictEqual(result.stderr.includes("outside the approved dependency scope"), true);
 });
@@ -447,7 +466,7 @@ for (const field of ["optionalDependencies", "peerDependencies"]) {
         respondWithMsalAdvisory("npm");
         const lock = structuredClone(SCOPED_LOCK);
         lock.packages["node_modules/new-consumer"] = { version: "1.0.0", dev: true, [field]: { [MSAL_NAME]: "^6.0.0" } };
-        const result = await runGate(lock, { workspace: "word-addin" });
+        const result = await runGate(lock, { workspace: "word-addin", allowlist: MSAL_ALLOWLIST });
         notStrictEqual(result.status, 0);
         strictEqual(result.stderr.includes("outside the approved dependency scope"), true);
     });

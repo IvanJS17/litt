@@ -76,7 +76,7 @@ export async function setOrgMemberDataPolicy(
         .select("allow_member_exports, allow_member_deletes")
         .eq("id", params.orgId)
         .maybeSingle();
-    if (readError) return { ok: false, kind: "db_error", detail: readError.message };
+    if (readError) return { ok: false, kind: "db_error", detail: readError.message, error: readError };
     if (!before) return { ok: false, kind: "not_found" };
 
     const policy: OrgMemberDataPolicy = {
@@ -88,7 +88,7 @@ export async function setOrgMemberDataPolicy(
         .update({ ...policy, updated_at: new Date().toISOString() })
         .eq("id", params.orgId)
         .select("id");
-    if (error) return { ok: false, kind: "db_error", detail: error.message };
+    if (error) return { ok: false, kind: "db_error", detail: error.message, error };
     if (!data?.length) return { ok: false, kind: "not_found" };
 
     // One event per setting that changed, so the audit log says which.

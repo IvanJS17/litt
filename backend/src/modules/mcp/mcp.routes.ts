@@ -243,6 +243,9 @@ mcpPublicRouter.all(
             res.setHeader("Content-Type", "application/json");
             return res.status(gate.status).send(gate.body);
         }
+        // An answer to an authorised caller is not cached. The SDK replaces
+        // this on its event streams (no-cache) and sets nothing on JSON answers.
+        res.setHeader("Cache-Control", "no-store");
         // The SDK reads the verified principal from req.auth.
         Object.assign(req, { auth: gate.authInfo });
         await new Promise<void>((resolve, reject) =>

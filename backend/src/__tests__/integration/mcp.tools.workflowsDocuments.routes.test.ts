@@ -17,7 +17,7 @@ vi.hoisted(() => {
 type Sink = { id: string; signal: AbortSignal; write: (l: string) => boolean; finish: () => void; touch: () => void };
 const h = vi.hoisted(() => ({
     caller: { id: "", email: "" },
-    state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void },
+    state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void; usage: { usedBytes: number; limitBytes: number } },
     stored: new Map<string, { size: number; contentType: string }>(),
     // chat
     started: [] as { parsed: Record<string, any>; origin: unknown; allowedCapabilities?: string[] }[], // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -986,6 +986,17 @@ describe("compare_documents", () => {
         expect(h.parserCalls).toEqual(["docxCompare"]);
     });
 
+    it("answers the storage refusal and stores nothing when the space is past its margin", async () => {
+        as("owner");
+        const token = await connect();
+        h.state!.usage.usedBytes = h.state!.usage.limitBytes * 2;
+        const out = await callTool(token, "compare_documents", { document_id: DOC_PUBLIC, against_document_id: DOC_B });
+        expect(out.ok).toBe(false);
+        expect(out.code).toBe("storage_quota_exceeded");
+        expect(tables().documents).toHaveLength(6);
+        expect(h.stored.size).toBe(0);
+    });
+
     it("writes the strict audit event before it runs (document id only) and a call row on the write lane", async () => {
         as("owner");
         await callTool(await connect(), "compare_documents", { document_id: DOC_PUBLIC, against_document_id: DOC_B });
@@ -1139,6 +1150,17 @@ describe("convert_document", () => {
         expect(tables().documents).toHaveLength(7);
         expect(tables().documents.find((d) => d.id === DOC_PUBLIC)!.current_version_id).toBe("cccccccc-0000-4000-8000-000000000001");
         expect(h.stored.size).toBe(1);
+    });
+
+    it("answers the storage refusal and stores nothing when the space is past its margin", async () => {
+        as("owner");
+        const token = await connect();
+        h.state!.usage.usedBytes = h.state!.usage.limitBytes * 2;
+        const out = await callTool(token, "convert_document", { document_id: DOC_PUBLIC, target: "markdown" });
+        expect(out.ok).toBe(false);
+        expect(out.code).toBe("storage_quota_exceeded");
+        expect(tables().documents).toHaveLength(6);
+        expect(h.stored.size).toBe(0);
     });
 
     it("writes the strict audit event before it runs (document id only) and a call row", async () => {

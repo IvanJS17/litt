@@ -4,6 +4,8 @@ import {
   authorizeObjectKey,
   buildCanonicalPrefix,
 } from "../documents/documentStoragePolicy";
+import { requireStorageRoom, StorageQuotaExceededError } from "../../storageQuota";
+import type { Db } from "../../supabase";
 import type {
   ApprovedArtifactAppend,
   ApprovedArtifactAppendPort,
@@ -71,6 +73,8 @@ export type ApprovedArtifactPersistenceOptions = {
   };
   storage: ApprovedArtifactStorage;
   revalidateBeforeUpload: ApprovedArtifactRevalidator;
+  /** The database the storage limit is read from before new bytes are stored. */
+  quotaDb: Db;
 };
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -391,6 +395,23 @@ export function createApprovedArtifactPersistence(
           sha256(before) !== artifact.artifact_sha256)
       )
         throw fail();
+      // A replay was answered above and adds no bytes. The export is a new
+      // document version in the space of the project's firm (or the actor's
+      // personal space), so those bytes are asked for before anything is stored.
+      try {
+        await requireStorageRoom(
+          options.quotaDb,
+          {
+            purpose: "document_create",
+            destination: { scope: "project", project_id: artifact.project_id },
+            userId: context.actor_user_id,
+          },
+          bytes.length,
+        );
+      } catch (error) {
+        if (error instanceof StorageQuotaExceededError) throw error;
+        throw fail();
+      }
       if (!before) {
         let fresh = false;
         try {

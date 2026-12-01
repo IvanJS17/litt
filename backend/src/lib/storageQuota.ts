@@ -2,8 +2,13 @@
 //
 // A firm's space is 10 GB for each member who has accepted, shared by the whole
 // firm; a person's personal space is 2 GB (both configurable, see
-// storageQuotaConfiguration). Only opening a NEW upload session is refused when
-// the space is full: nothing is deleted, and editing, generated documents,
+// storageQuotaConfiguration). The rule for a full space: opening a NEW upload
+// is refused at the limit. Saving work a person already has in the product (an
+// edited document, a text edit, a document the assistant generates, a document
+// derived from one already stored) is allowed up to the configured margin above
+// the limit (`versionMarginPercent`, 10 % by default) and only then refused,
+// with the same code and sentence as an upload. A rewrite of a stored version
+// in place asks only for what it adds. Nothing is deleted, and reading,
 // downloads and deletions keep working.
 //
 // `storageSpaceUsage` is the one answer to "how much does this space use and
@@ -88,6 +93,36 @@ export function fitsInSpace(
       ? limit
       : limit + (limit * BigInt(newVersionMarginPercent)) / 100n;
   return BigInt(usedBytes) + BigInt(bytes) <= allowed;
+}
+
+/**
+ * The check every server writer that adds stored bytes makes before it writes
+ * (uploads make it inside `create_upload_session`, copies in the documents
+ * module): the space the bytes fill is resolved by `resolveUploadSpace` from
+ * the purpose and destination, its use is read by `storageSpaceUsage`, and
+ * `fitsInSpace` decides. Throws `StorageQuotaExceededError` when the bytes do
+ * not fit; an unreadable space or use throws too, which also refuses. Every
+ * caller saves work already in the product, so all of them get the version
+ * margin (an upload session keeps its own check in the database). `bytes` is
+ * what the write adds. Not atomic against an upload opened at the same moment:
+ * nothing is locked here.
+ */
+export async function requireStorageRoom(
+  db: Db,
+  args: {
+    purpose: "document_create" | "document_version_create";
+    destination: Record<string, unknown>;
+    userId: string;
+  },
+  bytes: number,
+): Promise<void> {
+  // A write that adds nothing (a rewrite that does not grow the file) asks nothing.
+  if (bytes <= 0) return;
+  const space = await resolveUploadSpace(db, args);
+  if (!space.ok) throw new Error(space.detail);
+  const usage = await storageSpaceUsage(db, space.space);
+  if (!fitsInSpace(usage, bytes, storageQuotaConfiguration().versionMarginPercent))
+    throw new StorageQuotaExceededError();
 }
 
 /** How full a space is, said without a figure. */

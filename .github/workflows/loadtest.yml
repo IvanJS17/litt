@@ -46,7 +46,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Official k6 image — no toolchain to install, runner's docker only.
+      # Official k6 image (v2.4.0, pinned by digest) — no toolchain to install, runner's docker only.
+      # Updated by hand: Dependabot does not watch images named in workflow files.
       # Thresholds live in loadtest/sse-stream.js and are deliberately
       # lenient (documented there and in docs/test-depth.md); a red run
       # means "streams are hanging or erroring", not "we missed an SLO".
@@ -62,7 +63,7 @@ jobs:
           docker run --rm -i -u "$(id -u):$(id -g)" \
             -e BASE_URL -e AUTH_TOKEN -e VUS -e HOLD_DURATION \
             -v "$PWD:/work" -w /work \
-            grafana/k6:latest run loadtest/sse-stream.js \
+            grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276 run loadtest/sse-stream.js \
             --summary-export summary.json || status=$?
           # k6 exit 99 = thresholds crossed (results still valid); anything
           # else is a harness/target failure. Both FAIL the job — the

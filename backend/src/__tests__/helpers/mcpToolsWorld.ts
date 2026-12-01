@@ -159,6 +159,7 @@ export function buildWorld() {
     const base = world.db as unknown as { from: (t: string) => unknown; rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
     const emails = new Map<string, string>(Object.values(PEOPLE).map((p) => [p.id, p.email]));
 
+    const usage = { usedBytes: 0, limitBytes: 10 ** 12 };
     const rpcs: Record<string, (args: Record<string, unknown>) => Promise<unknown> | unknown> = {
         private_matter_denied_project_ids: ({ p_user_id, p_project_ids }) =>
             (p_project_ids as string[]).filter(
@@ -167,6 +168,8 @@ export function buildWorld() {
                     !tables.private_matter_team.some((t) => t.project_id === id && t.user_id === p_user_id),
             ),
         mcp_oauth_purge: () => null,
+        // The storage limit of any space: it has room unless a test sets `usage` (the writers ask it).
+        storage_space_usage: () => [{ used_bytes: usage.usedBytes, limit_bytes: usage.limitBytes }],
         // The chats the person could open (lib/access's own rule per row), newest first.
         get_chats_overview: async (args) => {
             const rows: Row[] = [];
@@ -324,5 +327,5 @@ export function buildWorld() {
         },
     } as unknown as Db;
 
-    return { db, tables, failNext: world.failNext };
+    return { db, tables, failNext: world.failNext, usage };
 }

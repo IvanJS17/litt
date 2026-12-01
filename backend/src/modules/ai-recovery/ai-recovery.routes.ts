@@ -2,6 +2,10 @@ import { Router, type Response } from "express";
 
 import { requireAuth } from "../../middleware/auth";
 import { createServerSupabase } from "../../lib/supabase";
+import {
+  STORAGE_QUOTA_EXCEEDED_CODE,
+  STORAGE_QUOTA_EXCEEDED_DETAIL,
+} from "../../lib/storageQuota";
 import { sendInternalError } from "../../lib/httpError";
 import {
   sendServiceFailure,
@@ -448,6 +452,10 @@ aiRecoveryRouter.post(
       idempotency_key: body.idempotency_key,
       expected_review_revision: body.expected_review_revision as number,
     });
+    if (!result.ok && result.kind !== "error" && result.code === STORAGE_QUOTA_EXCEEDED_CODE)
+      return res
+        .status(413)
+        .json({ code: STORAGE_QUOTA_EXCEEDED_CODE, detail: STORAGE_QUOTA_EXCEEDED_DETAIL });
     return send(res, result, result.ok ? applied(result.data.receipt) : 200);
   },
 );

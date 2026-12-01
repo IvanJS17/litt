@@ -539,6 +539,18 @@ Optional platform settings (all off or unset by default):
     connection (`backend/src/lib/queue/connection.ts`).
   - `PLAYBOOK_COMPILATION_TIMEOUT_MS` (300000; falls back to `LLM_REQUEST_TIMEOUT_MS` when that is set): the
     time a playbook compilation may take (`backend/src/modules/playbooks/playbooks.operations.ts`).
+  - `HTTP_HEADERS_TIMEOUT_MS` (60000), `HTTP_REQUEST_TIMEOUT_MS` (300000), `HTTP_KEEP_ALIVE_TIMEOUT_MS`
+    (125000) and `HTTP_MAX_CONNECTIONS` (10000): the limits of the HTTP server of the API
+    (`backend/src/lib/runtimeConfig.ts`) and of the Word add-in host (`word-addin/server.mjs`). Each is a whole
+    number above zero and at most 2147483647 (the longest time a Node timer holds); anything else stops the
+    API at start. The first two are Node 22's own defaults: the request timeout covers receiving the request,
+    not an answer streamed back, and must not be shorter than the header timeout. The proxy reaches the web
+    application and the Word add-in host; the web application reaches the backend with `fetch`, which
+    follows the keep-alive hint the backend sends. So the keep-alive timeout of the add-in host must stay
+    above the idle time of the proxy in front of it (Caddy keeps an idle upstream connection for 2 minutes
+    unless told otherwise); the backend uses the same default. The connection cap only stops a runaway
+    count (a new connection above it is closed without an answer); set it below the open-file limit of the
+    container.
 
 Production web auth cookies are `Secure`, `HttpOnly`, `SameSite=Lax`, path `/`,
 and use the `__Host-` prefix. Word task-pane cookies additionally use
@@ -843,8 +855,8 @@ the save is refused like any upload (`storage_quota_exceeded`). These saves go
 through an upload session and get the margin: the web editor's save of a Word
 document, an uploaded new version of a document, the replacement of a version,
 and the Word add-in's version upload. The Markdown save and documents the
-assistant generates are direct writes that are not checked in this part (part 2
-gives them the same margin).
+assistant generates are direct writes; they ask the same limit before they write
+(see below).
 Opening a session also says whether the space the files go to is almost full:
 the answer of `POST /upload-sessions` carries `storageLevel` (`"ok"`, or
 `"almostFull"` from 80 % of the limit, counting the use before the new files; a
@@ -869,12 +881,7 @@ refuses the copy. A copy records the size it was asked with. The copy into a
 project, the new version taken from another document and the copy into
 workflow assets are made inside the object store; the assistant's copies and
 the import of a workflow add-on download the bytes and upload them again. The
-question is not atomic against an upload opened at the same moment. These
-writers add stored bytes without asking the space yet: the files the assistant
-generates, the Markdown save, the assistant's tracked edits, the publication
-of a review's edits, the documents made by conversion, comparison, split or a
-note, and accepting or rejecting a tracked change, which replaces the edited
-version in place or, when that version is sealed, writes a new one.
+question is not atomic against an upload opened at the same moment. When a space is full, opening a new upload is refused at the limit; saving work already in the product (an edited document, a text edit, a document the assistant generates or a document derived from one already stored) is allowed up to `STORAGE_QUOTA_VERSION_MARGIN_PERCENT` (10 % by default) above the limit and only then refused, with the same message as an upload; a rewrite in place counts only what it adds. These writers ask before they write: the files the assistant generates, the Markdown save, the assistant's tracked edits, the publication of a review's edits and the approved review report export, the documents made by conversion, comparison, split or a note, and accepting or rejecting a tracked change, which replaces the edited version in place or, when that version is sealed, writes a new one. A refused review fails with the same message and publishes nothing; run it again after freeing space.
 Two reads report the figures of the use without refusing anything: `GET /user/storage` answers a
 person's own personal space, and `GET /orgs/:orgId/storage` answers a firm's space
 only to an accepted owner or administrator of that firm; both return

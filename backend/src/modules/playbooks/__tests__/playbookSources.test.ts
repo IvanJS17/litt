@@ -448,6 +448,19 @@ describe("reviews with supplementary documents", () => {
     expect((await read("😀".repeat(300))).startsWith(`${"😀".repeat(255)}, characters`)).toBe(true);
   });
 
+  it("keeps the name of a document with no readable text on one line, cut at the length the product stores", async () => {
+    const empty = (filename: string) =>
+      readSourceForReview(
+        database({ playbooks: [book()], playbook_sources: [source({ filename, extracted_text: "", text_length: 0 })] }).db,
+        "book",
+        new Set(["src-1"]),
+        { id: "c1", name: "read_supplementary_document", input: { documentId: "src-1" } } as never,
+      );
+    expect(await empty("Data policy.pdf")).toBe("Data policy.pdf has no readable text.");
+    expect(await empty("Data\nSecond line\u2028x.pdf")).toBe("Data Second line x.pdf has no readable text.");
+    expect(await empty("😀".repeat(300))).toBe(`${"😀".repeat(255)} has no readable text.`);
+  });
+
   it("cuts a document's name in the list at the length the product stores", async () => {
     const { db } = database({ playbooks: [book()], playbook_sources: [source({ filename: "😀".repeat(300) })] });
     let prompt = "";

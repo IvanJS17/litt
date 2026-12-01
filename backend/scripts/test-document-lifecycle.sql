@@ -89,8 +89,24 @@ begin
   assert jsonb_array_length(result) = 2, 'batch return';
   assert (select current_version_id = v1 from public.documents where id = d1), 'batch first activation';
   assert (select current_version_id = v2 from public.documents where id = d2), 'batch second activation';
-  assert not public.activate_document_version(d1, v2), 'cannot activate another document version';
-  assert public.activate_document_version(d1, v1), 'live version activation';
+  assert not public.activate_document_version(d1, v2, v1), 'cannot activate another document version';
+  assert public.activate_document_version(d1, v1, v1), 'live version activation';
+  -- A stale base is refused with document_version_conflict and changes
+  -- nothing; the base the caller read activates.
+  begin
+    perform public.activate_document_version(d1, v1, v2);
+    raise exception 'stale base was accepted';
+  exception when others then
+    if sqlerrm <> 'document_version_conflict' then raise; end if;
+  end;
+  begin
+    perform public.activate_document_version(d1, v1, null);
+    raise exception 'missing base was accepted';
+  exception when others then
+    if sqlerrm <> 'document_version_conflict' then raise; end if;
+  end;
+  assert (select current_version_id = v1 from public.documents where id = d1), 'a refused activation changes nothing';
+  assert public.activate_document_version(d1, v1, v1), 'the right base activates';
   begin
     perform public.create_document_versions(jsonb_build_array(
       jsonb_build_object('document_id', d1, 'storage_path', 'test/rolled-back-batch'),
@@ -106,6 +122,62 @@ begin
 end;
 $$;
 
+
+-- Removing a version that never became current: decided under the document
+-- lock, never the current version, only a version of that document.
+do $$
+declare
+  doc uuid := gen_random_uuid();
+  other_doc uuid := gen_random_uuid();
+  v1 uuid := gen_random_uuid();
+  v2 uuid := gen_random_uuid();
+  v3 uuid := gen_random_uuid();
+  o1 uuid := gen_random_uuid();
+begin
+  insert into public.documents(id) values(doc), (other_doc);
+  perform public.create_document_version(doc, jsonb_build_object('id', v1, 'storage_path', 'test/d1', 'version_number', 1));
+  perform public.create_document_version(doc, jsonb_build_object('id', v2, 'storage_path', 'test/d2'));
+  perform public.create_document_version(other_doc, jsonb_build_object('id', o1, 'storage_path', 'test/o1'));
+
+  -- A save that lost its activation: its version, edit rows and object go.
+  perform public.create_document_version(doc, jsonb_build_object('id', v3, 'storage_path', 'test/d3', 'base_version_id', v2), false);
+  insert into public.document_edits(document_id, version_id, change_id, deleted_text, inserted_text, status)
+    values (doc, v3, 'c1', 'a', 'b', 'pending');
+  assert public.discard_unactivated_document_version(doc, v3), 'an unactivated version is removed';
+  assert not exists(select 1 from public.document_versions where id = v3), 'the version is gone';
+  assert not exists(select 1 from public.document_edits where version_id = v3), 'its edit rows are gone';
+  assert exists(select 1 from public.db_jobs where kind = 'document.cleanup'
+    and payload->>'versionId' = v3::text and payload->'keys' @> '["test/d3"]'), 'its object is released';
+  assert (select current_version_id = v2 from public.documents where id = doc), 'the current version is unchanged';
+
+  -- A version of another document is not touched.
+  assert not public.discard_unactivated_document_version(doc, o1), 'another document''s version is not removed';
+  assert exists(select 1 from public.document_versions where id = o1), 'it is still there';
+  assert not public.discard_unactivated_document_version(doc, gen_random_uuid()), 'an unknown version is not removed';
+
+  -- The current version is never removed.
+  assert not public.discard_unactivated_document_version(doc, v2), 'the current version is kept';
+  assert exists(select 1 from public.document_versions where id = v2), 'it is still there';
+
+  -- A person deletes the current version while a save of the old base is in
+  -- flight: the save's version becomes current by that promotion, its
+  -- activation is refused, and the removal keeps it.
+  perform public.create_document_version(doc, jsonb_build_object('id', v3, 'storage_path', 'test/d3b', 'base_version_id', v2), false);
+  perform public.delete_document_version(doc, v2, null);
+  assert (select current_version_id = v3 from public.documents where id = doc), 'the deletion promoted the newer version';
+  begin
+    perform public.activate_document_version(doc, v3, v2);
+    raise exception 'activation on a stale base was accepted';
+  exception when others then
+    if sqlerrm <> 'document_version_conflict' then raise; end if;
+  end;
+  assert not public.discard_unactivated_document_version(doc, v3), 'the promoted version is kept';
+  assert (select current_version_id = v3 from public.documents where id = doc), 'the document still has its current version';
+  assert exists(select 1 from public.document_versions where id = v3 and deleted_at is null), 'and it is not deleted';
+  assert has_function_privilege('service_role', 'public.discard_unactivated_document_version(uuid,uuid)', 'EXECUTE'), 'service privilege';
+  assert not has_function_privilege('authenticated', 'public.discard_unactivated_document_version(uuid,uuid)', 'EXECUTE'), 'no user privilege';
+end;
+$$;
 
 -- Cleanup cannot be stranded by an exhausted stale claim or an older worker
 -- rejecting the new kind during migration-before-code rollout.

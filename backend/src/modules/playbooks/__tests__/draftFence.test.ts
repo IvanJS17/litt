@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FENCE_SLICE_UNITS } from "../../../lib/promptFence";
 import { fenced } from "../playbooks.draft";
 
 const NONCE = "0123456789abcdef0123456789abcdef";
@@ -22,4 +23,11 @@ describe("playbook draft fence keeps client text inside the block in any written
         const text = "Cláusula 2ª: a < b, señor Muñoz 👨\u200D👩";
         expect(fenced("respuestas", NONCE, text)).toBe(`<respuestas nonce="${NONCE}">\n${text}\n</respuestas nonce="${NONCE}">`);
     });
+});
+
+describe("the block builder takes only a text of at most one slice", () => {
+  it("refuses a longer one at once and accepts exactly a slice", () => {
+    expect(() => fenced("respuestas", "abc", "x".repeat(FENCE_SLICE_UNITS + 1))).toThrow(RangeError);
+    expect(fenced("respuestas", "abc", "x".repeat(FENCE_SLICE_UNITS))).toContain("x".repeat(FENCE_SLICE_UNITS));
+  });
 });

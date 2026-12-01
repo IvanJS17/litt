@@ -317,6 +317,7 @@ export const ProjectExplorer = forwardRef<ProjectExplorerHandle, Props>(function
                             autoFocus
                             className="flex-1 min-w-0 text-xs bg-transparent outline-none border-b border-gray-300 text-gray-800"
                             placeholder={t("projects.folderName")}
+                            maxLength={200} // the server refuses a folder name over 200 characters
                             value={newFolderName}
                             onChange={(e) => setNewFolderName(e.target.value)}
                             onKeyDown={(e) => {
@@ -399,6 +400,7 @@ export const ProjectExplorer = forwardRef<ProjectExplorerHandle, Props>(function
                                         autoFocus
                                         className="flex-1 min-w-0 text-xs bg-transparent outline-none border-b border-gray-300 text-gray-800"
                                         value={renameValue}
+                                        maxLength={200} // the server refuses a folder name over 200 characters
                                         onChange={(e) => setRenameValue(e.target.value)}
                                         onKeyDown={(e) => {
                                             if (e.key === "Enter") void commitRename(folder.id);

@@ -50,3 +50,28 @@ it("reads a Markdown document through the plain-text reader, not mammoth", async
   expect(await readDocumentContent("D1", docs, () => {}, index, OPEN, { actor })).toBe("# Notes");
   expect(mocks.extract).toHaveBeenCalledWith("markdownText", expect.anything());
 });
+it.each([
+  ["stored text", "stored"],
+  ["freshly extracted text", "extracted"],
+])("reports the part of a very long %s that was not read, instead of returning all of it", async (_label, source) => {
+  vi.stubEnv("OCR_READING_MAX_BYTES", "100000");
+  const long = "a".repeat(100_000) + "b".repeat(25_000);
+  if (source === "stored") mocks.text.mockResolvedValue({ revision: "r1", text: long, textlessPageCount: 0 });
+  else {
+    mocks.text.mockResolvedValue({ revision: "r1", text: null, textlessPageCount: 0 });
+    mocks.extract.mockResolvedValue(long);
+  }
+  const read = await readDocumentContent("D1", store(), () => {}, index, OPEN, { actor });
+  expect(read.startsWith("a".repeat(100_000))).toBe(true);
+  expect(read).not.toContain("bbbb");
+  expect(read).toContain("25000 of 125000 characters were not read");
+  vi.unstubAllEnvs();
+});
+
+it("returns a text at the reading limit whole, with no notice", async () => {
+  vi.stubEnv("OCR_READING_MAX_BYTES", "100000");
+  const exact = "a".repeat(100_000);
+  mocks.text.mockResolvedValue({ revision: "r1", text: exact, textlessPageCount: 0 });
+  expect(await readDocumentContent("D1", store(), () => {}, index, OPEN, { actor })).toBe(exact);
+  vi.unstubAllEnvs();
+});

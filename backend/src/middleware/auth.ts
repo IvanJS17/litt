@@ -190,6 +190,10 @@ export async function requireAuth(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  // Every answer that goes through this check is private: set once here,
+  // before any route runs. A route that sends its own header replaces it (an
+  // event stream sends no-cache).
+  res.setHeader("Cache-Control", "no-store");
   // A large JSON body is read only after the caller is authenticated (app.ts),
   // so a request can reach this middleware twice. Resolve it once: a second
   // pass would repeat the identity lookup and present a cookie refresh token

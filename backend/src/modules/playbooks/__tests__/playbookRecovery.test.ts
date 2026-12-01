@@ -8,6 +8,11 @@ import JSZip from "jszip";
 import { expect, it, vi } from "vitest";
 
 const { completeText } = vi.hoisted(() => ({ completeText: vi.fn() }));
+// The storage limit is not what this file is about: the space has room.
+vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),
+  requireStorageRoom: async () => undefined,
+}));
 vi.mock("../../../lib/llm", async (original) => ({
   ...(await original<typeof import("../../../lib/llm")>()), completeText,
 }));

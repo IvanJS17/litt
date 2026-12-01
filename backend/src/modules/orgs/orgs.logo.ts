@@ -32,7 +32,7 @@ export async function getOrgLogo(
         .select("content_type, data_base64, updated_at")
         .eq("org_id", params.orgId)
         .maybeSingle();
-    if (error) return { ok: false, kind: "db_error", detail: error.message };
+    if (error) return { ok: false, kind: "db_error", detail: error.message, error };
     const row = data as {
         content_type?: string;
         data_base64?: string;
@@ -81,7 +81,7 @@ export async function saveOrgLogo(
         },
         { onConflict: "org_id" },
     );
-    if (error) return { ok: false, kind: "db_error", detail: error.message };
+    if (error) return { ok: false, kind: "db_error", detail: error.message, error };
 
     await recordAudit(db, {
         userId: params.actorId,
@@ -107,7 +107,7 @@ export async function removeOrgLogo(
         .delete()
         .eq("org_id", params.orgId)
         .select("org_id");
-    if (error) return { ok: false, kind: "db_error", detail: error.message };
+    if (error) return { ok: false, kind: "db_error", detail: error.message, error };
     // Removing a logo that is not there is not worth an audit line.
     if (((data ?? []) as unknown[]).length > 0)
         await recordAudit(db, {

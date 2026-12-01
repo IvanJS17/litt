@@ -1,3 +1,10 @@
+import { scanReadingStoreLimits } from "../../../../lib/runtimeConfig";
+import {
+  requireStorageRoom,
+  STORAGE_QUOTA_EXCEEDED_CODE,
+  STORAGE_QUOTA_EXCEEDED_DETAIL,
+  StorageQuotaExceededError,
+} from "../../../../lib/storageQuota";
 import { loadVersionTextState, cachedTextForModel } from "../../../../lib/documentTextCache";
 import {
   applyTrackedEditsToDocument,
@@ -1012,6 +1019,23 @@ async function persistGeneratedFile(params: {
   // The person may add here NOW, whatever the turn was allowed when it began.
   const destination = { userId, userEmail, projectId, orgId };
   if (!(await mayAddDocumentHere(db, destination))) return { ok: false as const, error: NOT_ALLOWED_TO_ADD };
+  // Asked before anything is stored, like an upload: the refusal is the tool's
+  // result, in the words the upload refusal uses, so the person can be told.
+  try {
+    await requireStorageRoom(
+      db,
+      {
+        purpose: "document_create",
+        destination: projectId ? { scope: "project", project_id: projectId } : { scope: "library", org_id: orgId },
+        userId,
+      },
+      buffer.byteLength,
+    );
+  } catch (error) {
+    if (error instanceof StorageQuotaExceededError)
+      return { ok: false as const, code: STORAGE_QUOTA_EXCEEDED_CODE, error: STORAGE_QUOTA_EXCEEDED_DETAIL };
+    throw error;
+  }
   const docId = crypto.randomUUID().replace(/-/g, "");
   const filename = safeGeneratedFilename(title, extension);
   const key = generatedDocKey(userId, docId, filename);
@@ -1286,6 +1310,22 @@ export function clearTurnReadsForDocument(
 // Lifetime is one turn's DocStore; retain only the latest read per label.
 const turnDocumentTexts = new WeakMap<DocStore, Map<string, { key: string; text: string }>>();
 
+/**
+ * The text a read returns is bounded by the reading limit (the setting the
+ * stored readings of scans use, `OCR_READING_MAX_BYTES`, taken as characters):
+ * a longer text is cut at that length, never silently: the end says how much
+ * was not read.
+ */
+function boundedReadText(text: string): string {
+  const limit = scanReadingStoreLimits().readingBytes;
+  if (text.length <= limit) return text;
+  // Never cut a surrogate pair in two.
+  let end = limit;
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return `${text.slice(0, end)}\n\n[${text.length - end} of ${text.length} characters were not read: one read returns at most ${limit} characters.]`;
+}
+
 export async function readDocumentContent(
   docLabel: string,
   docStore: DocStore,
@@ -1363,7 +1403,7 @@ export async function readDocumentContent(
         `[read_document] using request-scoped inline text (chars=${docInfo.inline_text.length}) for filename="${docInfo.filename}"`,
       );
       emitDocRead();
-      return docInfo.inline_text;
+      return boundedReadText(docInfo.inline_text);
     }
 
     const cached = turnDocumentTexts.get(docStore)?.get(docLabel);
@@ -1406,7 +1446,7 @@ export async function readDocumentContent(
       const notice = stored.textless_page_count
         ? `[${stored.textless_page_count} page(s) have no text layer and need OCR. Search coverage is incomplete.]\n\n`
         : "";
-      return remember(notice + (stored.text ?? ""));
+      return remember(boundedReadText(notice + (stored.text ?? "")));
     }
 
     if (readIdentity && cached?.key === readIdentity.key) {
@@ -1417,7 +1457,7 @@ export async function readDocumentContent(
       const stored = await loadVersionTextState(db, documentId, versionId, readIdentity?.storagePath);
       if (stored?.text !== null && stored?.text !== undefined) {
         emitDocRead();
-        return remember(cachedTextForModel(stored));
+        return remember(boundedReadText(cachedTextForModel(stored)));
       }
     }
 
@@ -1564,7 +1604,7 @@ export async function readDocumentContent(
         `[read_document] DONE filename="${docInfo.filename}" finalTextLength=${text.length} firstChars=${JSON.stringify(text.slice(0, 120))}`,
       );
       emitDocRead();
-      return remember(text);
+      return remember(boundedReadText(text));
     });
   } catch (err) {
     devLog(

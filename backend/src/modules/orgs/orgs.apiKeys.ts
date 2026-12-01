@@ -76,7 +76,7 @@ async function readSettings(
         .select(Object.values(POLICY_COLUMN).join(", "))
         .eq("id", orgId)
         .maybeSingle();
-    if (error) return { ok: false, kind: "db_error", detail: error.message };
+    if (error) return { ok: false, kind: "db_error", detail: error.message, error };
     if (!data) return { ok: false, kind: "not_found" };
     try {
         const [keys, effective, routerModels, effectiveRouterModels] =
@@ -102,6 +102,7 @@ async function readSettings(
             ok: false,
             kind: "db_error",
             detail: error instanceof Error ? error.message : String(error),
+            error,
         };
     }
 }
@@ -156,6 +157,7 @@ export async function saveOrgApiKey(
                     saved.error instanceof Error
                         ? saved.error.message
                         : String(saved.error),
+                error: saved.error,
             };
         return { ok: false, kind: "validation", detail: saved.detail };
     }
@@ -207,6 +209,7 @@ export async function setOrgApiKeyEnabled(
                 "error" in result && result.error instanceof Error
                     ? result.error.message
                     : "Failed to update the organization key",
+            ...("error" in result ? { error: result.error } : {}),
         };
     }
     await recordAudit(db, {
@@ -273,6 +276,7 @@ export async function saveOrgRouterModels(
             ok: false,
             kind: "db_error",
             detail: error instanceof Error ? error.message : String(error),
+            error,
         };
     }
     await recordAudit(db, {
@@ -330,7 +334,7 @@ export async function setOrgPersonalApiKeysAllowed(
         })
         .eq("id", params.orgId)
         .select("id");
-    if (error) return { ok: false, kind: "db_error", detail: error.message };
+    if (error) return { ok: false, kind: "db_error", detail: error.message, error };
     if (!data?.length) return { ok: false, kind: "not_found" };
 
     await recordAudit(db, {

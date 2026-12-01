@@ -836,6 +836,21 @@ describe("/mcp", () => {
         expect(names).not.toContain("request_document_upload");
     });
 
+    it("sends no-store on a JSON answer to an authorised caller and leaves a stream's header to the SDK", async () => {
+        const { token } = await connect();
+        const bearer = `Bearer ${token.body.access_token}`;
+        const json = await request(app).get("/mcp").set("Accept", "text/event-stream").set("Authorization", bearer);
+        expect(json.status).toBe(405);
+        expect(json.headers["content-type"]).toContain("application/json");
+        expect(json.headers["cache-control"]).toBe("no-store");
+        const refused = await rpc("tools/list", token.body.access_token).set("Accept", "application/json");
+        expect(refused.status).toBe(406);
+        expect(refused.headers["cache-control"]).toBe("no-store");
+        const stream = await rpc("tools/list", token.body.access_token);
+        expect(stream.headers["content-type"]).toContain("text/event-stream");
+        expect(stream.headers["cache-control"]).toBe("no-cache, no-transform");
+    });
+
     it("answers whoami with the grant's principal", async () => {
         const { token } = await connect({ workspaces: ["personal", "11111111-1111-4111-8111-111111111111"] });
         const res = await rpc("tools/call", token.body.access_token, { name: "whoami", arguments: {} });

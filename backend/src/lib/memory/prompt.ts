@@ -4,7 +4,17 @@ import type { Db } from "../dbq/types";
 import { reportError } from "../observability/report";
 import { teamOrgIdOf } from "../personalOrgs";
 import { neutralizeFence } from "../promptFence";
-import { getMemoryCurrent } from "./files";
+import { getMemoryCurrent, MEMORY_MAX_BYTES } from "./files";
+
+/**
+ * The stored text is bounded when it is written (`MEMORY_MAX_BYTES`); read for the prompt, a longer row is cut at the
+ * same maximum on a whole character and marked, never refused: a chat does not fail because of an oversize row.
+ */
+function boundedMemory(content: string): string {
+  if (content.length * 3 <= MEMORY_MAX_BYTES || Buffer.byteLength(content, "utf8") <= MEMORY_MAX_BYTES) return content;
+  const head = Buffer.from(content, "utf8").subarray(0, MEMORY_MAX_BYTES).toString("utf8").replace(/\uFFFD$/, "");
+  return `${head}\n[…]`;
+}
 
 /**
  * A delimiter the memory body cannot forge that is also stable while the body
@@ -20,7 +30,8 @@ import { getMemoryCurrent } from "./files";
  * the nonce or the fence tag in any written form: `neutralizeFence` replaces
  * the matched token. Callers must never persist or reuse the nonce as a secret.
  */
-function fenceMemory(content: string, scope: "app" | "project"): string {
+function fenceMemory(stored: string, scope: "app" | "project"): string {
+  const content = boundedMemory(stored);
   const nonce = createHash("sha256")
     .update(`${scope}\n${content}`, "utf8")
     .digest("hex")

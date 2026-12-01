@@ -108,3 +108,27 @@ updates:
       priority-3-actions:
         applies-to: version-updates
         patterns: ["*"]
+
+  # Base images in the three Dockerfiles are pinned as tag@digest; Dependabot
+  # proposes updates for them. The repository stays on Node 22, so node major
+  # versions are ignored. One entry with `directories` (supported with
+  # `version: 2`) gives one grouped pull request instead of three. Images named
+  # in workflow files or in test scripts (k6 in loadtest.yml, nginx in
+  # deploy/prod/auth-edge.test.sh) are not watched by any ecosystem here and
+  # are updated by hand.
+  - package-ecosystem: "docker"
+    directories:
+      - "/backend"
+      - "/frontend"
+      - "/word-addin"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      priority-3-images:
+        applies-to: version-updates
+        patterns: ["*"]

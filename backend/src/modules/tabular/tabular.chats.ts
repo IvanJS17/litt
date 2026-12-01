@@ -420,7 +420,7 @@ export async function updateTabularReviewChat(
         );
     }
 
-    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const title = typeof body.title === "string" ? body.title.slice(0, 400).trim() : "";
     if (hasTitle && !title) return failure("validation", "title is required");
     const parsedModel = parseOptionalModel(body.model);
     if (hasModel && !parsedModel.ok)

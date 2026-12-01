@@ -57,15 +57,16 @@ describe("replayed references are cut to one length", () => {
         expect(short).not.toContain("[…]");
     });
 
-    it("a cut that would land inside a character of two units stops before it", async () => {
+    it("the cut counts code points: a character of two units at the length is kept whole, one past it is left out", async () => {
         const emoji = "\u{1F600}";
         const query = "a".repeat(LIMIT - 1) + emoji + "tail";
         const text = await replayOf({ type: "web_search", query, results: [] });
-        expect(text).toContain(`- web_search ${spotlight("a".repeat(LIMIT - 1) + CUT_MARK, NONCE)} → 0 results`);
+        expect(text).toContain(`- web_search ${spotlight("a".repeat(LIMIT - 1) + emoji + CUT_MARK, NONCE)} → 0 results`);
         expect(text).not.toMatch(LONE_SURROGATE);
-        // a whole character that ends exactly at the length is kept
+        const past = await replayOf({ type: "web_search", query: "a".repeat(LIMIT) + emoji + "tail", results: [] });
+        expect(past).toContain(`- web_search ${spotlight("a".repeat(LIMIT) + CUT_MARK, NONCE)} → 0 results`);
         const kept = await replayOf({ type: "web_search", query: "a".repeat(LIMIT - 2) + emoji + "tail", results: [] });
-        expect(kept).toContain(`- web_search ${spotlight("a".repeat(LIMIT - 2) + emoji + CUT_MARK, NONCE)} → 0 results`);
+        expect(kept).toContain(`- web_search ${spotlight("a".repeat(LIMIT - 2) + emoji + "t" + CUT_MARK, NONCE)} → 0 results`);
         expect(kept).not.toMatch(LONE_SURROGATE);
     });
 
