@@ -339,3 +339,39 @@ test("a backend's own header wins over the server's default", async () => {
     await close(answering);
   }
 });
+
+test("sets its own connection limits, and refuses a setting that is not a positive whole number", () => {
+  const defaults = createWordAddinServer({ distRoot: staticRoot, backendOrigin, env: {} });
+  assert.equal(defaults.headersTimeout, 60_000);
+  assert.equal(defaults.requestTimeout, 300_000);
+  // Above the two minutes the proxy in front keeps an idle upstream connection.
+  assert.ok(defaults.keepAliveTimeout > 120_000);
+  assert.equal(defaults.maxConnections, 10_000);
+
+  const set = createWordAddinServer({
+    distRoot: staticRoot,
+    backendOrigin,
+    env: {
+      HTTP_HEADERS_TIMEOUT_MS: "30000",
+      HTTP_REQUEST_TIMEOUT_MS: "400000",
+      HTTP_KEEP_ALIVE_TIMEOUT_MS: "200000",
+      HTTP_MAX_CONNECTIONS: "50",
+    },
+  });
+  assert.equal(set.headersTimeout, 30_000);
+  assert.equal(set.requestTimeout, 400_000);
+  assert.equal(set.keepAliveTimeout, 200_000);
+  assert.equal(set.maxConnections, 50);
+
+  for (const bad of ["0", "-1", "1.5", "10k", "abc"]) {
+    assert.throws(
+      () =>
+        createWordAddinServer({
+          distRoot: staticRoot,
+          backendOrigin,
+          env: { HTTP_MAX_CONNECTIONS: bad },
+        }),
+      /HTTP_MAX_CONNECTIONS/,
+    );
+  }
+});

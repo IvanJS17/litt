@@ -12,6 +12,7 @@
 // personal organizations; that reads as "not personal" rather than as a
 // failure.
 
+import { isMalformedUuidError } from "./malformedUuid";
 import type { Db } from "./supabase";
 
 export const PERSONAL_ORG_KIND = "personal";
@@ -30,7 +31,8 @@ function isMissingPersonalOrgSchema(error: {
 
 /**
  * Whether `orgId` is a personal organization. An id that names nothing is
- * not one.
+ * not one; an id that is not even a uuid is treated as one (see below), so the
+ * routes answer it "not found".
  *
  * A read failure throws: answering "no" would let the request through to an
  * organization it must not reach.
@@ -47,6 +49,10 @@ export async function isPersonalOrg(
         .maybeSingle();
     if (error) {
         if (isMissingPersonalOrgSchema(error)) return false;
+        // Postgres refuses a value that is not a uuid (22P02): that id names no
+        // organization. It is answered like a personal one, which every caller
+        // already answers as "not found", never as a failure.
+        if (isMalformedUuidError(error)) return true;
         throw new Error("Failed to read the organization's kind");
     }
     return isPersonalOrgRow(data);

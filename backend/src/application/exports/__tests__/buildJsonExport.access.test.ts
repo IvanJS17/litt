@@ -394,9 +394,7 @@ describe("exports enforce current read access", () => {
     it("fails closed when organization membership or scope cannot be read", async () => {
         const tables = fixtures();
         const membershipFailure = makeExportDb(tables, { org_members: { message: "unavailable" } });
-        const result = await buildUserChatsExport(membershipFailure.db, userId, email, "current-org");
-        expect(ids(result.assistant_chats.chats)).toEqual([]);
-        expect(ids(result.tabular_review_chats.chats)).toEqual([]);
+        await expect(buildUserChatsExport(membershipFailure.db, userId, email, "current-org")).rejects.toThrow("Failed to read the organization role");
 
         const scopeFailure = makeExportDb(tables, { organizations: { message: "unavailable" } });
         await expect(buildUserChatsExport(scopeFailure.db, userId, email, "current-org")).rejects.toThrow("Failed to read the organization's kind");

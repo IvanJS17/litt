@@ -561,6 +561,8 @@ export function validateRuntimeConfiguration(
     );
   }
 
+  errors.push(...httpServerSettingProblems(env));
+
   const errorsBeforeProductionChecks = errors.length;
   if (env.NODE_ENV === "production") {
     const frontend = env.FRONTEND_URL?.trim();
@@ -634,4 +636,59 @@ export function validateRuntimeConfiguration(
       },
     );
   }
+}
+
+export interface HttpServerLimits {
+  headersTimeoutMs: number;
+  requestTimeoutMs: number;
+  keepAliveTimeoutMs: number;
+  maxConnections: number;
+}
+
+/**
+ * The HTTP server's own limits. The header and request timeouts are Node 22's
+ * defaults, written down so a runtime change cannot move them. The request
+ * timeout covers receiving the request, not the answer streamed back, so a long
+ * chat stream is not cut by it. The keep-alive timeout stays above the two
+ * minutes the proxy in front keeps an idle upstream connection, so the proxy
+ * never reuses a connection this server is closing. The connection cap is far
+ * above what one instance serves and only stops a runaway count.
+ */
+export function httpServerLimits(
+  env: NodeJS.ProcessEnv = process.env,
+): HttpServerLimits {
+  return {
+    headersTimeoutMs: settingInt("HTTP_HEADERS_TIMEOUT_MS", 60_000, env),
+    requestTimeoutMs: settingInt("HTTP_REQUEST_TIMEOUT_MS", 300_000, env),
+    keepAliveTimeoutMs: settingInt("HTTP_KEEP_ALIVE_TIMEOUT_MS", 125_000, env),
+    maxConnections: settingInt("HTTP_MAX_CONNECTIONS", 10_000, env),
+  };
+}
+
+const HTTP_SERVER_SETTINGS = [
+  "HTTP_HEADERS_TIMEOUT_MS",
+  "HTTP_REQUEST_TIMEOUT_MS",
+  "HTTP_KEEP_ALIVE_TIMEOUT_MS",
+  "HTTP_MAX_CONNECTIONS",
+] as const;
+
+function httpServerSettingProblems(env: NodeJS.ProcessEnv): string[] {
+  const errors: string[] = [];
+  for (const name of HTTP_SERVER_SETTINGS) {
+    const raw = env[name];
+    if (raw === undefined || raw.trim() === "") continue;
+    const value = wholeNumber(raw);
+    if (value === null || value < 1) {
+      errors.push(`${name} must be a whole number above zero`);
+    }
+  }
+  if (errors.length === 0) {
+    const limits = httpServerLimits(env);
+    if (limits.requestTimeoutMs < limits.headersTimeoutMs) {
+      errors.push(
+        "HTTP_REQUEST_TIMEOUT_MS must not be shorter than HTTP_HEADERS_TIMEOUT_MS",
+      );
+    }
+  }
+  return errors;
 }

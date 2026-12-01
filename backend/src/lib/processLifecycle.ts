@@ -4,6 +4,8 @@
 // so cannot be exercised by a unit test.
 
 import type { Server } from "node:http";
+import { httpServerLimits, type HttpServerLimits } from "./runtimeConfig";
+import { reportError } from "./observability/report";
 
 export interface LifecycleEffects {
   /** Operator-facing log line. */
@@ -58,6 +60,7 @@ export function listenOrFail(
   onListening: () => void,
   effects: LifecycleEffects = processEffects,
   host?: string,
+  limits: HttpServerLimits = httpServerLimits(),
 ): Server {
   const onListen = (error?: Error) => {
     if (error) {
@@ -66,7 +69,11 @@ export function listenOrFail(
     }
     onListening();
   };
-  return host ? app.listen(port, host, onListen) : app.listen(port, onListen);
+  const server = host
+    ? app.listen(port, host, onListen)
+    : app.listen(port, onListen);
+  applyHttpServerLimits(server, limits);
+  return server;
 }
 
 /**
@@ -138,4 +145,71 @@ export function createShutdown({
       effects.exit(1);
     }
   };
+}
+
+export interface UnexpectedErrorOptions {
+  /**
+   * Best-effort wind-down (close the server, stop background work). It must
+   * not exit the process: the exit code is decided here.
+   */
+  stop?: () => Promise<void>;
+  effects?: LifecycleEffects;
+  /** Where the two events are listened for: the process, or an emitter in a test. */
+  target?: {
+    on(
+      event: "uncaughtException" | "unhandledRejection",
+      listener: (error: unknown) => void,
+    ): unknown;
+  };
+  /** How long the wind-down may take before the process exits regardless. */
+  deadlineMs?: number;
+}
+
+/**
+ * The one handler for an uncaught exception or an unhandled promise rejection,
+ * for the API process and the worker process alike. The state after such an
+ * error is unknown, so the process does not carry on: the error goes through
+ * the redacting report, the wind-down gets a short deadline, and the process
+ * exits non-zero so its supervisor starts a fresh one.
+ */
+export function installUnexpectedErrorHandlers({
+  stop,
+  effects = processEffects,
+  target = process,
+  deadlineMs = 5_000,
+}: UnexpectedErrorOptions = {}): void {
+  let handling = false;
+  const handle = (error: unknown) => {
+    if (handling) return;
+    handling = true;
+    try {
+      reportError(error, {
+        level: "fatal",
+        tags: { component: "process", operation: "process.unexpected_error" },
+      });
+    } catch {
+      // Reporting must not stop the exit.
+    }
+    const deadline = setTimeout(() => effects.exit(1), deadlineMs);
+    void Promise.resolve()
+      .then(() => stop?.())
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(deadline);
+        effects.exit(1);
+      });
+  };
+  target.on("uncaughtException", handle);
+  target.on("unhandledRejection", handle);
+}
+
+/** Set the server's own limits instead of relying on the runtime's defaults. */
+export function applyHttpServerLimits(
+  server: Server,
+  limits: HttpServerLimits,
+): void {
+  server.headersTimeout = limits.headersTimeoutMs;
+  server.requestTimeout = limits.requestTimeoutMs;
+  server.keepAliveTimeout = limits.keepAliveTimeoutMs;
+  server.maxConnections = limits.maxConnections;
 }

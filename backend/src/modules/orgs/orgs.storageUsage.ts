@@ -26,6 +26,7 @@ export async function getOrgStorageUsage(
             ok: false,
             kind: "db_error",
             detail: error instanceof Error ? error.message : "Failed to read the storage usage",
+            error,
         };
     }
 }

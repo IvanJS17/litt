@@ -35,6 +35,7 @@ async function authenticatedEmail(): Promise<unknown> {
     locals: {} as Record<string, unknown>,
     status: vi.fn().mockReturnThis(),
     json: vi.fn().mockReturnThis(),
+    setHeader: vi.fn(),
   };
   const next = vi.fn() as unknown as NextFunction;
   await requireAuth(req as never, res as unknown as Response, next);

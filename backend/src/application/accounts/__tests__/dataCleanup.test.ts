@@ -1638,10 +1638,10 @@ describe("bulk deletes in a firm's workspace", () => {
         expect(b.tables.tabular_reviews).toHaveLength(6);
     });
 
-    it("keeps everything when the membership lookup fails", async () => {
+    it("deletes nothing and fails when the membership lookup fails", async () => {
         const { db, tables } = firm({ selectErrors: { org_members: "boom" } });
-        await deleteAllUserChats(db, "u1", FIRM, EMAIL);
-        await deleteAllUserTabularReviews(db, "u1", FIRM, EMAIL);
+        await expect(deleteAllUserChats(db, "u1", FIRM, EMAIL)).rejects.toThrow();
+        await expect(deleteAllUserTabularReviews(db, "u1", FIRM, EMAIL)).rejects.toThrow();
         expect(tables.chats).toHaveLength(6);
         expect(tables.tabular_reviews).toHaveLength(6);
         expect(tables.tabular_review_chats).toHaveLength(6);

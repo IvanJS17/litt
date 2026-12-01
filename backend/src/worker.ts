@@ -21,7 +21,7 @@ import "./logRedaction";
 
 import { enforceDocumentLifecycleMigration } from "./lib/dbq/lifecycleGuard";
 import { removeLeftoverReaderScratch } from "./lib/extraction/readerUser";
-import { failBoot } from "./lib/processLifecycle";
+import { failBoot, installUnexpectedErrorHandlers } from "./lib/processLifecycle";
 import { assertReaderUserForProduction, extractionLauncherWarnings } from "./lib/runtimeConfig";
 import { removeStaleExportDirectories } from "./application/exports/exportTempFiles";
 import { startAllWorkers, stopAllWorkers } from "./workerRuntime";
@@ -85,6 +85,15 @@ async function shutdown(signal: string) {
         process.exit(1);
     }
 }
+
+// An uncaught exception or unhandled rejection ends this process (non-zero) so
+// its supervisor starts a fresh one; the wind-down has a short deadline.
+installUnexpectedErrorHandlers({
+    stop: async () => {
+        clearInterval(keepAlive);
+        await stopAllWorkers();
+    },
+});
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));

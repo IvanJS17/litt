@@ -63,7 +63,7 @@ export async function setOrgManagedAccounts(
         })
         .eq("id", params.orgId)
         .select("id");
-    if (error) return { ok: false, kind: "db_error", detail: error.message };
+    if (error) return { ok: false, kind: "db_error", detail: error.message, error };
     if (!data?.length) return { ok: false, kind: "not_found" };
 
     await recordAudit(db, {
@@ -90,6 +90,7 @@ export async function setOrgManagedAccounts(
             kind: "db_error",
             detail:
                 readError instanceof Error ? readError.message : String(readError),
+            error: readError,
         };
     }
 }
