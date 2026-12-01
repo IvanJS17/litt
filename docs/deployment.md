@@ -843,8 +843,8 @@ the save is refused like any upload (`storage_quota_exceeded`). These saves go
 through an upload session and get the margin: the web editor's save of a Word
 document, an uploaded new version of a document, the replacement of a version,
 and the Word add-in's version upload. The Markdown save and documents the
-assistant generates are direct writes that are not checked in this part (part 2
-gives them the same margin).
+assistant generates are direct writes; they ask the same limit before they write
+(see below).
 Opening a session also says whether the space the files go to is almost full:
 the answer of `POST /upload-sessions` carries `storageLevel` (`"ok"`, or
 `"almostFull"` from 80 % of the limit, counting the use before the new files; a
@@ -869,12 +869,7 @@ refuses the copy. A copy records the size it was asked with. The copy into a
 project, the new version taken from another document and the copy into
 workflow assets are made inside the object store; the assistant's copies and
 the import of a workflow add-on download the bytes and upload them again. The
-question is not atomic against an upload opened at the same moment. These
-writers add stored bytes without asking the space yet: the files the assistant
-generates, the Markdown save, the assistant's tracked edits, the publication
-of a review's edits, the documents made by conversion, comparison, split or a
-note, and accepting or rejecting a tracked change, which replaces the edited
-version in place or, when that version is sealed, writes a new one.
+question is not atomic against an upload opened at the same moment. When a space is full, opening a new upload is refused at the limit; saving work already in the product (an edited document, a text edit, a document the assistant generates or a document derived from one already stored) is allowed up to `STORAGE_QUOTA_VERSION_MARGIN_PERCENT` (10 % by default) above the limit and only then refused, with the same message as an upload; a rewrite in place counts only what it adds. These writers ask before they write: the files the assistant generates, the Markdown save, the assistant's tracked edits, the publication of a review's edits and the approved review report export, the documents made by conversion, comparison, split or a note, and accepting or rejecting a tracked change, which replaces the edited version in place or, when that version is sealed, writes a new one. A refused review fails with the same message and publishes nothing; run it again after freeing space.
 Two reads report the figures of the use without refusing anything: `GET /user/storage` answers a
 person's own personal space, and `GET /orgs/:orgId/storage` answers a firm's space
 only to an accepted owner or administrator of that firm; both return
