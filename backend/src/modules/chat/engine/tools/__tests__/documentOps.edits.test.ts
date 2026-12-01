@@ -97,7 +97,9 @@ function newVersionDb(
   options: {
     editsFail?: boolean;
     createFail?: boolean | "conflict";
-    activation?: boolean;
+    activation?: boolean | "conflict";
+    /** The removal of the refused version fails (only read after a lost activation). */
+    discardFails?: boolean;
     seal?: Array<{ table: string; data?: unknown }>;
     /** The seal of the version the edit was read from (default: never sealed). */
     base?: { training_author_user_id: string; training_stage: "pasante" } | null;
@@ -107,7 +109,7 @@ function newVersionDb(
   } = {},
 ) {
   const reachesRelease =
-    !options.editsFail && !options.createFail && options.activation !== false;
+    !options.editsFail && !options.createFail && (options.activation ?? true) === true;
   const fake = scriptedDb([
     ...initial(),
     { table: "document_versions", data: { filename: "Renamed.docx" } },
@@ -128,6 +130,10 @@ function newVersionDb(
         ]
       : []),
     ...(reachesRelease ? (options.release ?? UNSEALED_RELEASE) : []),
+    // A lost activation removes the version it made (its edit rows go with it).
+    ...(options.activation === "conflict"
+      ? [{ table: "document_versions", op: "delete", error: options.discardFails ? { message: "delete failed" } : null }]
+      : []),
   ]);
   const rpc = vi.fn(async (name: string, params: Record<string, unknown>) => {
     if (name === "create_document_version") {
@@ -141,7 +147,11 @@ function newVersionDb(
     }
     expect(name).toBe("activate_document_version");
     expect(fake.calls.at(-1)?.table).toBe("document_edits");
-    return { data: options.activation !== false, error: null };
+    // The save names the version it read, the document's current one.
+    expect(params).toMatchObject({ p_version_id: "version", p_base_version_id: "active" });
+    return options.activation === "conflict"
+      ? { data: null, error: { code: "P0001", message: "document_version_conflict" } }
+      : { data: options.activation !== false, error: null };
   });
   const db = { ...fake.db, rpc } as unknown as Db;
   return { ...fake, db, rpc };
@@ -355,6 +365,55 @@ describe("assistant document-edit lifecycle", () => {
     });
     fake.done();
   });
+  it("says the document changed when another save became current before this one was activated", async () => {
+    const fake = newVersionDb({ activation: "conflict" });
+    expect(await run(fake.db)).toEqual({
+      ok: false,
+      error: "The document changed while it was being edited. Read the latest version and try again.",
+    });
+    fake.done();
+  });
+  it("leaves nothing of a save that lost its activation: its version row (and so its edit rows) is removed, its object is released by the cleanup the removal records, and nothing else is touched", async () => {
+    const fake = newVersionDb({ activation: "conflict" });
+    await run(fake.db);
+    const removal = fake.calls.filter((call) => call.op === "delete");
+    expect(removal).toHaveLength(1);
+    expect(removal[0].table).toBe("document_versions");
+    expect(removal[0].filters).toEqual([["eq", "id", "version"], ["eq", "document_id", "doc"]]);
+    // Only this save's own version: no other write after the refusal.
+    expect(fake.calls.filter((call) => ["update", "upsert"].includes(call.op))).toEqual([]);
+    expect(fake.rpc.mock.calls.map(([name]) => name)).toEqual(["create_document_version", "activate_document_version"]);
+    fake.done();
+  });
+  it("still answers the conflict when removing the lost save's version fails", async () => {
+    const fake = newVersionDb({ activation: "conflict", discardFails: true });
+    expect(await run(fake.db)).toEqual({
+      ok: false,
+      error: "The document changed while it was being edited. Read the latest version and try again.",
+    });
+    fake.done();
+  });
+  it("removes nothing when the activation failed for another reason", async () => {
+    const fake = newVersionDb({ activation: false });
+    await run(fake.db);
+    expect(fake.calls.some((call) => call.op === "delete")).toBe(false);
+  });
+  it("never removes the reused version when a same-turn save loses its activation", async () => {
+    mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
+    const fake = scriptedDb([
+      ...initial(),
+      { table: "documents", data: null },
+      { table: "document_versions", op: "update", data: { id: "reused" } },
+      { table: "document_edits", op: "insert", data: [editRow] },
+    ]);
+    const rpc = vi.fn(async () => ({ data: null, error: { code: "P0001", message: "document_version_conflict" } }));
+    expect(await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" })).toEqual({
+      ok: false,
+      error: "The document changed while it was being edited. Read the latest version and try again.",
+    });
+    expect(fake.calls.some((call) => call.op === "delete")).toBe(false);
+    fake.done();
+  });
   it("reuses the same turn's version with immutable bytes and appends edits without allocating another version", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
     const fake = scriptedDb([
@@ -384,6 +443,7 @@ describe("assistant document-edit lifecycle", () => {
     expect(rpc).toHaveBeenCalledExactlyOnceWith("activate_document_version", {
       p_document_id: "doc",
       p_version_id: "reused",
+      p_base_version_id: "reused",
     });
     const update = fake.calls.find((call) => call.op === "update")!;
     expect(update.filters).toContainEqual(["eq", "storage_path", "same-turn"]);
@@ -416,6 +476,7 @@ describe("assistant document-edit lifecycle", () => {
     const result = await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" });
     expect(result).toMatchObject({ ok: true, version_id: "next", version_number: 8, training_held: true });
     expect(rpc.mock.calls.map(([name]) => name)).toEqual(["create_document_version", "activate_document_version"]);
+    expect(rpc.mock.calls[1][1]).toMatchObject({ p_version_id: "next", p_base_version_id: "reused" });
     expect(rpc.mock.calls[0][1]).toMatchObject({ p_version: { training_author_user_id: "other-trainee", training_stage: "pasante" } });
     expect(numberedSources()).toContain((rpc.mock.calls[0][1] as { p_version: { source: string } }).p_version.source);
     expect(fake.calls.filter((call) => call.op === "update")).toHaveLength(1);

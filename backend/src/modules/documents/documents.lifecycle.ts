@@ -2,6 +2,7 @@ import { processDocumentTextInline } from "./documents.indexing";
 import { safeError } from "../../lib/safeError";
 import { logError } from "../../lib/log";
 import {
+  captureInlineDocumentCleanup,
   captureInlineVersionUpdateCleanup,
   completeInlineDocumentCleanup,
 } from "./documents.cleanupJobs";
@@ -131,17 +132,55 @@ export async function createDocumentVersions(
   return { data: data as DocumentVersionRecord[] | null, error };
 }
 
-/** Call after dependent edit rows are persisted. Reject stale/deleted targets. */
+/**
+ * Call after dependent edit rows are persisted. Reject stale/deleted targets.
+ * `baseVersionId` is the document's current version as the caller read it
+ * (null: the document has no current version yet). When another version is
+ * current, nothing changes and `error` is the version-conflict refusal
+ * (`isVersionConflict`).
+ */
 export async function activateDocumentVersion(
   db: Db,
   documentId: string,
   versionId: string,
+  baseVersionId: string | null,
 ) {
   const { data, error } = await db.rpc("activate_document_version", {
     p_document_id: documentId,
     p_version_id: versionId,
+    p_base_version_id: baseVersionId,
   });
   return { activated: data === true, error };
+}
+
+/**
+ * Remove a version that never became current, with the edit rows that point at
+ * it (they go with the row); the object it stored is released by the cleanup
+ * the removal records. For a save whose activation was refused: it leaves what
+ * a refusal at creation leaves. BEST EFFORT and never throws: the refusal is
+ * already decided, and a failure here costs only the leftover version, which no
+ * one has read (it was never current).
+ */
+export async function discardUnactivatedDocumentVersion(
+  db: Db,
+  documentId: string,
+  versionId: string,
+): Promise<void> {
+  try {
+    const keys = await captureInlineDocumentCleanup(db, { versionIds: [versionId] });
+    const { error } = await db
+      .from("document_versions")
+      .delete()
+      .eq("id", versionId)
+      .eq("document_id", documentId);
+    if (error) {
+      logError("documents/discard-version", safeError(error));
+      return;
+    }
+    await completeInlineDocumentCleanup(db, keys);
+  } catch (err) {
+    logError("documents/discard-version", safeError(err));
+  }
 }
 
 export type DocumentVersionPatch = Partial<

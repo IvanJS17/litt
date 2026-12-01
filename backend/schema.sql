@@ -7789,11 +7789,23 @@ $$;
 revoke all on function public.create_document_versions(jsonb) from public, anon, authenticated;
 grant execute on function public.create_document_versions(jsonb) to service_role;
 
-create or replace function public.activate_document_version(p_document_id uuid, p_version_id uuid)
+drop function if exists public.activate_document_version(uuid, uuid);
+create or replace function public.activate_document_version(
+  p_document_id uuid, p_version_id uuid, p_base_version_id uuid
+)
 returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  v_current uuid;
 begin
-  perform 1 from public.documents where id = p_document_id for update;
+  select current_version_id into v_current from public.documents
+    where id = p_document_id for update;
   if not found then return false; end if;
+  -- The caller names the version it started from; a null names "no version
+  -- yet". Checked under the document lock, so of two overlapping saves of one
+  -- base only the first becomes current.
+  if v_current is distinct from p_base_version_id then
+    raise exception 'document_version_conflict' using errcode = 'P0001';
+  end if;
   perform 1 from public.document_versions
     where id = p_version_id and document_id = p_document_id and deleted_at is null;
   if not found then return false; end if;
@@ -7802,8 +7814,8 @@ begin
   return true;
 end;
 $$;
-revoke all on function public.activate_document_version(uuid, uuid) from public, anon, authenticated;
-grant execute on function public.activate_document_version(uuid, uuid) to service_role;
+revoke all on function public.activate_document_version(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.activate_document_version(uuid, uuid, uuid) to service_role;
 
 
 -- Kind-scoped claim scan: the document.cleanup handler coalesces its pending
@@ -12633,7 +12645,7 @@ begin
       ));
       v_findings := jsonb_set(v_findings, array[v_index::text, 'edit'], v_annotation, true);
     end loop;
-    if not public.activate_document_version(p_document_id, v_version_id) then
+    if not public.activate_document_version(p_document_id, v_version_id, p_expected_version_id) then
       raise exception 'review_activation_failed' using errcode = 'P0002';
     end if;
   end if;
@@ -23732,6 +23744,11 @@ create index if not exists db_jobs_parser_owner_idx
   where kind in ('document.extract_text', 'document.precompute_text', 'document.ocr');
 
 drop function if exists public.claim_db_jobs(integer, integer, text);
+create index if not exists db_jobs_parser_pending_owner_idx
+  on public.db_jobs ((coalesce(owner_key, '')), run_at, id)
+  where status = 'pending'
+    and kind in ('document.extract_text', 'document.precompute_text', 'document.ocr');
+
 create or replace function public.claim_db_jobs(
   p_limit integer default 5,
   p_stale_seconds integer default 600,
@@ -23770,22 +23787,54 @@ as $$
         -- Only a kind-scoped claim runs this arm: the body is planned without
         -- its argument values, and without `p_kind is not null` a poll could
         -- walk every pending row here to find that none matches.
+        -- The parser-kind exclusion is stated on the argument, not the row, so
+        -- the planner reads this arm from db_jobs_pending_kind_idx and never
+        -- walks the whole queue in run_at order looking for one kind.
         where p_kind is not null and kind = p_kind and status = 'pending' and run_at <= now()
-          and kind not in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+          and p_kind not in ('document.extract_text', 'document.precompute_text', 'document.ocr')
         order by run_at limit p_limit for update skip locked) pending_kind
       -- Parser-bound rows: the oldest due row of each owner that has none
       -- running, owners served least recently first, within the free slots.
       union all
       select * from (select id,run_at from public.db_jobs
-        where id in (
+        -- A kind-scoped claim of a kind that is not parser-bound has no
+        -- parser rows to look at: the condition below is decided before any
+        -- row is read.
+        where (p_kind is null
+               or p_kind in ('document.extract_text', 'document.precompute_text', 'document.ocr'))
+          and id in (
           select first_rows.id from (
-            select distinct on (due.owner) due.id, due.owner, due.run_at
+            -- The oldest due row of each owner that has none running. The
+            -- owners are found by seeking from one owner to the next in
+            -- db_jobs_parser_pending_owner_idx, then one seek per owner for
+            -- its oldest due row: the rows read grow with the number of
+            -- owners with due work, not with the number of rows queued.
+            select due.id, due.owner, due.run_at
               from (
-                select id, run_at, coalesce(owner_key, '') as owner
-                  from public.db_jobs p
-                 where status = 'pending' and run_at <= now()
-                   and kind in ('document.extract_text', 'document.precompute_text', 'document.ocr')
-                   and (p_kind is null or kind = p_kind)
+                with recursive owners(owner) as (
+                  (select coalesce(p.owner_key, '') from public.db_jobs p
+                    where p.status = 'pending' and p.run_at <= now()
+                      and p.kind in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+                    order by coalesce(p.owner_key, '') limit 1)
+                  union all
+                  select (select coalesce(p.owner_key, '') from public.db_jobs p
+                           where p.status = 'pending' and p.run_at <= now()
+                             and p.kind in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+                             and coalesce(p.owner_key, '') > owners.owner
+                           order by coalesce(p.owner_key, '') limit 1)
+                    from owners where owners.owner is not null
+                )
+                select first_due.id, first_due.run_at, owners.owner
+                  from owners
+                  cross join lateral (
+                    select p.id, p.run_at from public.db_jobs p
+                     where p.status = 'pending' and p.run_at <= now()
+                       and p.kind in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+                       and (p_kind is null or p.kind = p_kind)
+                       and coalesce(p.owner_key, '') = owners.owner
+                     order by p.run_at, p.id limit 1
+                  ) first_due
+                 where owners.owner is not null
               ) due
              where not exists (
                select 1 from public.db_jobs r
@@ -23794,7 +23843,6 @@ as $$
                   and coalesce(r.owner_key, '') = due.owner
                   and r.claimed_at >= now() - make_interval(secs => p_stale_seconds)
              )
-             order by due.owner, due.run_at, due.id
           ) first_rows
           order by (
             select max(s.claimed_at) from public.db_jobs s
@@ -24455,5 +24503,7 @@ insert into public.schema_migrations (filename) values
   ('20261126_95_litt_connectors_ask_before_writing.sql'),
   ('20261127_01_litt_training_defense_word_chat_sources.sql'),
   ('20261128_01_litt_upload_version_holds_job.sql'),
-  ('20261128_02_litt_message_origin.sql')
+  ('20261128_02_litt_message_origin.sql'),
+  ('20261130_01_litt_activation_checks_base.sql'),
+  ('20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql')
 on conflict (filename) do nothing;

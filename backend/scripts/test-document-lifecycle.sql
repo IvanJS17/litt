@@ -89,8 +89,8 @@ begin
   assert jsonb_array_length(result) = 2, 'batch return';
   assert (select current_version_id = v1 from public.documents where id = d1), 'batch first activation';
   assert (select current_version_id = v2 from public.documents where id = d2), 'batch second activation';
-  assert not public.activate_document_version(d1, v2), 'cannot activate another document version';
-  assert public.activate_document_version(d1, v1), 'live version activation';
+  assert not public.activate_document_version(d1, v2, v1), 'cannot activate another document version';
+  assert public.activate_document_version(d1, v1, v1), 'live version activation';
   begin
     perform public.create_document_versions(jsonb_build_array(
       jsonb_build_object('document_id', d1, 'storage_path', 'test/rolled-back-batch'),
