@@ -106,7 +106,8 @@ status() { local site=$1 path=$2; shift 2; curl -s -o /dev/null -w '%{http_code}
 hdr_count() { printf '%s\n' "$OUT" | grep -ic "^hdr:$1=" || true; }       # cuántas veces llegó, sin importar mayúsculas
 hdr_value() { printf '%s\n' "$OUT" | grep -i "^hdr:$1=" | head -1 | cut -d= -f2- || true; }
 
-REMOVED=(X-Real-IP CF-Connecting-IP True-Client-IP X-Client-IP X-Cluster-Client-IP Fastly-Client-IP Forwarded)
+REMOVED=(X-Real-IP CF-Connecting-IP True-Client-IP X-Client-IP X-Cluster-Client-IP Fastly-Client-IP Forwarded
+  Client-IP X-Original-Forwarded-For X-Envoy-External-Address X-Appengine-User-IP X-ProxyUser-Ip X-Forwarded Forwarded-For)
 FORGED='203.0.113.9, 198.51.100.77'
 
 # Rutas de prueba por sitio: litt (web), litt /auth/v1/verify (auth-edge), word, mcp (reescrito a /api).
@@ -185,14 +186,15 @@ wait
 complete=0; for i in $(seq 1 40); do [ "$(cat "$T/s$i")" = 4 ] && complete=$((complete + 1)); done
 check "40 flujos a la vez llegan completos" '[ "$complete" = 40 ]'
 
-# Directivas del bloque: acotan lo que un upstream puede retener (en el JSON adaptado).
-conns=$(grep -c '"max_conns_per_host"' "$T/adapted.json" || true)
+# Directivas del bloque: el cuerpo acotado y ningún plazo ni tope de conexiones (en el JSON adaptado).
 proxies=$(grep -c '"handler": "reverse_proxy"' "$T/adapted.json" || true)
 bodies=$(grep -c "\"max_size\": $MAX" "$T/adapted.json" || true)
-check "cada reverse_proxy acota sus conexiones por upstream" '[ "$proxies" -gt 0 ] && [ "$conns" = "$proxies" ]'
+check "el bloque tiene reverse_proxy" '[ "$proxies" -gt 0 ]'
 check "los tres sitios acotan el cuerpo de la solicitud" '[ "$bodies" = 3 ]'
 timeouts=$(grep -ciE '"(read_timeout|write_timeout|response_header_timeout|stream_timeout|stream_close_delay)"' "$T/adapted.json" || true)
 check "el bloque no pone plazos que corten un flujo" '[ "$timeouts" = 0 ]'
+conns=$(grep -c '"max_conns_per_host"' "$T/adapted.json" || true)
+check "el bloque no pone tope de conexiones por upstream (haría esperar sin plazo a los demás)" '[ "$conns" = 0 ]'
 
 echo
 [ "$fails" -eq 0 ] && echo "proxy-block.test.sh: todo bien" || { echo "proxy-block.test.sh: $fails fallas"; exit 1; }

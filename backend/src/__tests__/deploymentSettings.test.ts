@@ -13,8 +13,11 @@ import { parse } from "yaml";
 //   (STORAGE_QUOTA_*), per-person caps (DONNA_*, LITT_CITATION_*) and
 //   TRUST_PROXY_HOPS.
 //
-// A name is taken from the non-test source as a quoted string ("NAME") or a
-// read of `env.NAME` / `process.env.NAME`. It cannot see: a name assembled at
+// A name is taken from the non-test source as a quoted string ("NAME"), a read
+// of `env.NAME` / `process.env.NAME` / `process.env?.NAME`, or a destructuring
+// `const { NAME } = process.env`. Only names of the families above are looked
+// at: a setting of a family not listed here is not checked (add the family to
+// FAMILY when a new one is introduced). It cannot see: a name assembled at
 // run time from pieces; a setting read in a file outside the folders below (the
 // worker and the isolated parsers run from the backend image and are covered by
 // the backend folder); a name that appears quoted in the source without being a
@@ -56,10 +59,16 @@ function settingsRead(text: string): Set<string> {
   const names = new Set<string>();
   const patterns = [
     new RegExp(`["'\`](${NAME})["'\`]`, "g"),
-    new RegExp(`\\benv\\.(${NAME})\\b`, "g"),
+    new RegExp(`\\benv\\??\\.(${NAME})\\b`, "g"),
   ];
   for (const pattern of patterns) {
     for (const match of text.matchAll(pattern)) if (FAMILY.test(match[1])) names.add(match[1]);
+  }
+  for (const match of text.matchAll(/\{([^{}]*)\}\s*=\s*(?:process\.)?env\b/g)) {
+    for (const part of match[1].split(",")) {
+      const name = part.trim().split(/[\s:=]/)[0];
+      if (new RegExp(`^${NAME}$`).test(name) && FAMILY.test(name)) names.add(name);
+    }
   }
   return names;
 }
@@ -95,6 +104,13 @@ describe("settings the deployment passes to each service", () => {
       "RATE_LIMIT_A_MAX",
       "STORAGE_QUOTA_B",
     ]);
+  });
+
+  it("reads optional-chained env reads and destructuring of the environment", () => {
+    const found = settingsRead(
+      `process.env?.RATE_LIMIT_E_MAX; const { DONNA_F, STORAGE_QUOTA_G: g, HTTP_MAX_CONNECTIONS = 5, other } = process.env;`,
+    );
+    expect([...found].sort()).toEqual(["DONNA_F", "HTTP_MAX_CONNECTIONS", "RATE_LIMIT_E_MAX", "STORAGE_QUOTA_G"]);
   });
 
   for (const [service, { roots, extensions }] of Object.entries(SERVICES)) {

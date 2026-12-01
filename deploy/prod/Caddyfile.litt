@@ -8,16 +8,9 @@
 # contenedor del Caddy compartido (README.md §Dirección del cliente).
 # Las demás cabeceras con la dirección del cliente se retiran de la solicitud y el cuerpo
 # se acota (fragmento litt_solicitud, importado por cada sitio). Lo que el Caddy compartido
-# fija en sus opciones globales (plazos, conexiones por cliente) no se escribe aquí.
-(litt_upstream) {
-	# Conexiones simultáneas por upstream (cada reverse_proxy lleva las suyas): muy por
-	# encima del uso normal, incluidas las respuestas por eventos de varios minutos que
-	# retienen una conexión cada una, y por debajo de HTTP_MAX_CONNECTIONS (10000) de los
-	# servidores. Sin plazos que corten un flujo.
-	transport http {
-		max_conns_per_host 2000
-	}
-}
+# fija en sus opciones globales (plazos, conexiones por cliente) no se escribe aquí. El bloque
+# tampoco limita las conexiones a los upstreams: un tope aquí haría esperar, sin plazo, a todos
+# los visitantes detrás de quien lo llene.
 (litt_solicitud) {
 	# Ningún servicio detrás del proxy lee estas cabeceras: la única dirección
 	# es X-Forwarded-For, que fija cada reverse_proxy.
@@ -28,6 +21,13 @@
 	request_header -X-Cluster-Client-IP
 	request_header -Fastly-Client-IP
 	request_header -Forwarded
+	request_header -Client-IP
+	request_header -X-Original-Forwarded-For
+	request_header -X-Envoy-External-Address
+	request_header -X-Appengine-User-IP
+	request_header -X-ProxyUser-Ip
+	request_header -X-Forwarded
+	request_header -Forwarded-For
 	# 64 MiB: por encima de los 50 MiB que acepta el JSON autenticado del API
 	# (backend/src/app.ts). Los documentos van directo al almacén por URL firmada
 	# y no pasan por aquí.
@@ -42,13 +42,11 @@ litt.asteroitt.com {
 	# usa la dirección y el secreto para limitar por visitante.
 	handle /auth/v1/verify {
 		reverse_proxy litt-auth:8000 {
-			import litt_upstream
 			header_up X-Forwarded-For {client_ip}
 			header_up X-Litt-Edge {env.LITT_EDGE_SECRET}
 		}
 	}
 	reverse_proxy litt:3000 {
-		import litt_upstream
 		# Preservar Host público + X-Forwarded-Host: sin esto, Next standalone
 		# genera URLs con el hostname interno del contenedor.
 		header_up Host {host}
@@ -64,7 +62,6 @@ word.litt.asteroitt.com {
 	import litt_solicitud
 	encode zstd gzip
 	reverse_proxy litt-word:3200 {
-		import litt_upstream
 		header_up X-Forwarded-For {client_ip}
 		header_up X-Litt-Edge {env.LITT_EDGE_SECRET}
 	}
@@ -81,7 +78,6 @@ mcp.litt.asteroitt.com {
 	handle @mcp {
 		rewrite * /api{path}
 		reverse_proxy litt:3000 {
-			import litt_upstream
 			header_up Host {host}
 			header_up X-Forwarded-Host {host}
 			header_up X-Forwarded-For {client_ip}

@@ -210,7 +210,11 @@ línea por línea: límites de solicitudes (`RATE_LIMIT_*`), servidor HTTP del b
 (`STORAGE_QUOTA_*`) y el tope diario de corridas de Donna (`DONNA_DAILY_RUN_CAP_PER_PERSON`).
 Un valor inválido en las de `HTTP_*` impide arrancar el servicio; en las demás se usa el
 default y el backend lo avisa una vez en su log. Cambiar una exige recrear el servicio
-(`up -d`). Una prueba del backend (`deploymentSettings.test.ts`) falla si el código lee una
+(`up -d`). **Antes del primer despliegue con este cambio**, buscar en el `.env` del servidor
+cualquiera de estos nombres (sin imprimir valores):
+`grep -cE '^(RATE_LIMIT_|HTTP_|LITT_MCP_|STORAGE_QUOTA_|DONNA_)' /srv/litt/.env`; un valor que ya esté
+ahí empieza a aplicarse al recrear los contenedores, y un valor inválido en una de las cuatro `HTTP_*`
+impide arrancar la API y el servidor del complemento de Word. Una prueba del backend (`deploymentSettings.test.ts`) falla si el código lee una
 variable de estas familias que `compose.yaml` no pasa. `TRUST_PROXY_HOPS` queda fija en `'1'`
 (§Dirección del cliente) y no se ofrece al operador.
 
@@ -298,17 +302,21 @@ sudo -n docker exec edge-caddy-1 caddy reload   --config /etc/caddy/Caddyfile
 probe > /tmp/edge.after; diff /tmp/edge.before /tmp/edge.after   # si cambió uno ajeno: sudo -n cp "$B" "$C" y recargar
 ```
 
-El bloque define dos fragmentos propios (`litt_upstream`, `litt_solicitud`), que cada sitio importa:
-retiran de la solicitud las cabeceras con la dirección del cliente que nada de LiTT lee
-(`X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`, `X-Client-IP`, `X-Cluster-Client-IP`,
-`Fastly-Client-IP`, `Forwarded`; la única dirección es la de `X-Forwarded-For`), acotan el cuerpo
-de la solicitud (`request_body`, 64 MiB, por encima de los 50 MiB del JSON autenticado del API;
-los documentos van directo a R2 por URL firmada y no pasan por el Caddy) y acotan las conexiones
-simultáneas a cada upstream (`max_conns_per_host 2000` por `reverse_proxy`; las que pasan del
-tope esperan turno, no se cortan). No hay plazos de lectura o escritura en el bloque: cortarían
-una respuesta por eventos de varios minutos. Los plazos, el tamaño de cabeceras y el límite de
-conexiones por cliente van en las opciones globales del Caddy compartido y en el cortafuegos del
-host, que son del operador del servidor, no de este repositorio. Si cambia un nombre de
+El bloque define un fragmento propio (`litt_solicitud`), que cada sitio importa: retira de la
+solicitud las cabeceras con la dirección del cliente que nada de LiTT lee (`X-Real-IP`,
+`CF-Connecting-IP`, `True-Client-IP`, `X-Client-IP`, `X-Cluster-Client-IP`, `Fastly-Client-IP`,
+`Forwarded`, `Client-IP`, `X-Original-Forwarded-For`, `X-Envoy-External-Address`,
+`X-Appengine-User-IP`, `X-ProxyUser-Ip`, `X-Forwarded`, `Forwarded-For`; la única dirección es la de
+`X-Forwarded-For`) y acota el cuerpo de la solicitud (`request_body`, 64 MiB, por encima de los 50 MiB
+del JSON autenticado del API; los documentos van directo a R2 por URL firmada y no pasan por el
+Caddy). El bloque **no pone tope a las conexiones hacia los upstreams**: un tope en el bloque
+(`max_conns_per_host`) hace esperar sin plazo a todas las solicitudes posteriores cuando se llena, y
+basta un cliente para llenarlo. Lo que acota las conexiones es
+`HTTP_MAX_CONNECTIONS` de los propios servidores (§Límites y topes opcionales), las opciones
+globales del Caddy compartido y el cortafuegos del host. Tampoco hay plazos de lectura o escritura
+en el bloque: cortarían una respuesta por eventos de varios minutos. Los plazos, el tamaño de
+cabeceras y el límite de conexiones por cliente van en las opciones globales del Caddy compartido
+y en el cortafuegos del host, que son del operador del servidor, no de este repositorio. Si cambia un nombre de
 fragmento, no debe chocar con los de otras apps del Caddyfile compartido. La prueba es
 `proxy-block.test.sh`. Si una CDN se pone delante del Caddy, hay que revisar este bloque:
 `{client_ip}` sería la dirección de la CDN, no la del visitante, y el límite por dirección dejaría de
