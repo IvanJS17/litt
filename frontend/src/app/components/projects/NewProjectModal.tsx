@@ -12,6 +12,7 @@ import {
     updateProject,
     uploadProjectDocuments,
 } from "@/app/lib/mikeApi";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { FileDirectory } from "../shared/FileDirectory";
 import type { ContentVisibility, Document, Project } from "../shared/types";
 import { useAuth } from "@/app/contexts/AuthContext";
@@ -52,6 +53,7 @@ interface Props {
 /** Collects project details, pending access choices, and documents before creating the project. */
 export function NewProjectModal({ open, onClose, onCreated }: Props) {
     const t = useTranslations();
+    const mfa = useMfaStepUp();
     const [step, setStep] = useState<"details" | "access" | "documents">(
         "details",
     );
@@ -261,7 +263,10 @@ export function NewProjectModal({ open, onClose, onCreated }: Props) {
                     retrying &&
                     (project.visibility ?? "private") !== visibility
                 )
-                    await updateProject(project.id, { visibility });
+                {
+                    const projectId = project.id;
+                    await mfa.run(() => updateProject(projectId, { visibility }));
+                }
                 project = { ...project, visibility };
                 // Same for Donna's box: an explicit opt-out is never lost to a retry.
                 if (retrying && (project.donna_enabled ?? true) !== donnaEnabled) {
@@ -283,13 +288,12 @@ export function NewProjectModal({ open, onClose, onCreated }: Props) {
             const recipients = (
                 orgId === PERSONAL_WORKSPACE ? sharedUsers : orgOverrides
             ).filter((entry) => !ownEmail || entry.email !== ownEmail);
+            const createdId = project.id;
             const grantFailures: { email: string; detail: string }[] = [];
             for (const entry of recipients) {
                 try {
-                    await grantProjectAccess(
-                        project.id,
-                        entry.email,
-                        entry.role,
+                    await mfa.run(() =>
+                        grantProjectAccess(createdId, entry.email, entry.role),
                     );
                 } catch (err: unknown) {
                     grantFailures.push({
@@ -585,6 +589,7 @@ export function NewProjectModal({ open, onClose, onCreated }: Props) {
                         }
             }
         >
+            {mfa.popup}
             <input
                 ref={fileInputRef}
                 type="file"

@@ -8,6 +8,7 @@ import {
     shareWorkflow,
     updateWorkflow,
 } from "@/app/lib/mikeApi";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import {
     describeError,
     errorCode,
@@ -126,6 +127,7 @@ export function NewWorkflowModal({
     onUpdated,
 }: Props) {
     const t = useTranslations();
+    const mfa = useMfaStepUp();
     const [title, setTitle] = useState("");
     const [step, setStep] = useState<"details" | "access" | "assets">(
         "details",
@@ -392,7 +394,7 @@ export function NewWorkflowModal({
         setError("");
         try {
             if (isEditing && editWorkflow) {
-                const updated = await updateWorkflow(editWorkflow.id, {
+                const updated = await mfa.run(() => updateWorkflow(editWorkflow.id, {
                     metadata: {
                         title: title.trim(),
                         language: effectiveLanguage || null,
@@ -408,7 +410,7 @@ export function NewWorkflowModal({
                     visibility !== (editWorkflow.visibility ?? "private")
                         ? { visibility }
                         : {}),
-                });
+                }));
                 onUpdated?.(updated);
             } else {
                 const createPayload: Parameters<typeof createWorkflow>[0] = {
@@ -450,10 +452,10 @@ export function NewWorkflowModal({
                 const grantFailures: { email: string; detail: string }[] = [];
                 for (const assignment of recipients) {
                     try {
-                        await shareWorkflow(workflow.id, {
+                        await mfa.run(() => shareWorkflow(workflow.id, {
                             emails: [assignment.email],
                             role: assignment.role,
-                        });
+                        }));
                     } catch (err: unknown) {
                         grantFailures.push({
                             email: assignment.email,
@@ -798,6 +800,7 @@ export function NewWorkflowModal({
                     : undefined
             }
         >
+            {mfa.popup}
             <form
                 id={formId}
                 onSubmit={handleSubmit}

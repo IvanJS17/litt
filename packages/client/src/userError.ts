@@ -151,6 +151,11 @@ const SUPPORTABLE: ReadonlySet<UserErrorKind> = new Set([
     "unknown",
 ]);
 
+// Refusals the person fixes themselves, whatever the kind: a declined or
+// unfinished second-factor verification is answered by verifying again, not by
+// writing to support.
+const NOT_SUPPORTABLE_CODES: ReadonlySet<string> = new Set(["mfa_verification_required"]);
+
 /**
  * Backend `code` values whose meaning is stable across routes.
  *
@@ -651,7 +656,7 @@ export function describeError(
         title: titleFor(kind, options.action),
         message,
         retryable,
-        supportable: SUPPORTABLE.has(kind),
+        supportable: SUPPORTABLE.has(kind) && !(code && NOT_SUPPORTABLE_CODES.has(code)),
         status,
         code,
         requestId,

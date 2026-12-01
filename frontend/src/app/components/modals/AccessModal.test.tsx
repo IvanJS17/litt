@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { userFacingApiError } from "@/app/lib/userFacingError";
 import userEvent from "@testing-library/user-event";
 import {
     getOrg,
@@ -22,6 +23,24 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
         email: "known@firm.example",
         display_name: "Known",
     }),
+}));
+
+vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
+    MfaVerificationPopup: ({
+        open,
+        onVerified,
+        onCancel,
+    }: {
+        open: boolean;
+        onVerified: () => void;
+        onCancel: () => void;
+    }) =>
+        open ? (
+            <div role="alertdialog" aria-label="Second factor">
+                <button type="button" onClick={onVerified}>Verify second factor</button>
+                <button type="button" onClick={onCancel}>Decline second factor</button>
+            </div>
+        ) : null,
 }));
 
 const PROJECT = {
@@ -457,6 +476,118 @@ describe("AccessModal — per-recipient roles", () => {
         await waitFor(() =>
             expect(onRevoke).toHaveBeenCalledWith("counsel@outside.example"),
         );
+    });
+
+    describe("when the server asks for the second factor", () => {
+        const needsSecondFactor = () =>
+            new MikeApiError({
+                status: 403,
+                message: "MFA verification required",
+                code: "mfa_verification_required",
+            });
+        const answer = async (
+            user: ReturnType<typeof userEvent.setup>,
+            name: string,
+        ) =>
+            user.click(
+                await within(await screen.findByRole("alertdialog")).findByRole(
+                    "button",
+                    { name },
+                ),
+            );
+        const addSomeone = async (user: ReturnType<typeof userEvent.setup>) => {
+            await screen.findByRole("button", {
+                name: /Role for the new recipient/,
+            });
+            await user.click(screen.getByPlaceholderText("Add by email..."));
+            await user.paste("someone@firm.example");
+            await user.click(screen.getByRole("button", { name: "Add" }));
+        };
+
+        it("repeats a grant once the code is accepted", async () => {
+            const user = userEvent.setup();
+            const onGrant = vi
+                .fn()
+                .mockRejectedValueOnce(needsSecondFactor())
+                .mockResolvedValueOnce(undefined);
+            renderRoleAware({ onGrant });
+            await addSomeone(user);
+            expect(onGrant).toHaveBeenCalledTimes(1);
+
+            await answer(user, "Verify second factor");
+
+            await waitFor(() => expect(onGrant).toHaveBeenCalledTimes(2));
+            expect(onGrant).toHaveBeenLastCalledWith(
+                "someone@firm.example",
+                "editor",
+            );
+            expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+            expect(
+                screen.queryByText("MFA verification required"),
+            ).not.toBeInTheDocument();
+            expect(
+                screen.queryByText("Could not add this user. Try again."),
+            ).not.toBeInTheDocument();
+        });
+
+        it("repeats a removal once the code is accepted", async () => {
+            const user = userEvent.setup();
+            const onRevoke = vi
+                .fn()
+                .mockRejectedValueOnce(needsSecondFactor())
+                .mockResolvedValueOnce(undefined);
+            renderRoleAware({ onRevoke });
+            await user.click(
+                await screen.findByRole("button", {
+                    name: "Actions for counsel@outside.example",
+                }),
+            );
+            await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+
+            await answer(user, "Verify second factor");
+
+            await waitFor(() => expect(onRevoke).toHaveBeenCalledTimes(2));
+            expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+        });
+
+        it("says that the second factor is still needed when the code is declined", async () => {
+            const user = userEvent.setup();
+            const onGrant = vi.fn().mockRejectedValue(needsSecondFactor());
+            renderRoleAware({ onGrant });
+            await addSomeone(user);
+
+            await answer(user, "Decline second factor");
+
+            await waitFor(() =>
+                expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+            );
+            expect(onGrant).toHaveBeenCalledTimes(1);
+            expect(
+                await screen.findByText(
+                    userFacingApiError(needsSecondFactor(), "unused"),
+                ),
+            ).toBeInTheDocument();
+        });
+
+        it("does not open the prompt for another refusal", async () => {
+            const user = userEvent.setup();
+            renderRoleAware({
+                onGrant: () =>
+                    Promise.reject(
+                        new MikeApiError({
+                            status: 403,
+                            message: "Only a project owner can change who has access.",
+                        }),
+                    ),
+            });
+            await addSomeone(user);
+            expect(
+                await screen.findByText(
+                    "Only a project owner can change who has access.",
+                ),
+            ).toBeInTheDocument();
+            expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+        });
     });
 
     it("shows roles read-only to somebody who cannot manage access", async () => {

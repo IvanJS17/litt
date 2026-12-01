@@ -430,3 +430,15 @@ describe("the Terms refusal", () => {
         expect(describeError(refusal).message).toBe("Accept the current Terms in LiTT on the web to continue.");
     });
 });
+
+describe("a declined second-factor verification", () => {
+    it("is a refusal the person can fix: its sentence, no support hand-off and no retry", () => {
+        const declined = new FakeApiError({ message: "MFA verification required", status: 403, code: "mfa_verification_required" });
+        const described = describeError(declined, { action: "remove the mentor" });
+        expect(described).toMatchObject({ kind: "forbidden", code: "mfa_verification_required", supportable: false, retryable: false });
+        expect(described.message).toBe("MFA verification required"); // the API's own sentence in the source locale; the catalog has the Spanish one
+        // Any other refusal keeps the support hand-off.
+        expect(describeError(new FakeApiError({ message: "Forbidden", status: 403, code: "matter_write_required" })).supportable).toBe(true);
+        expect(describeError(new FakeApiError({ message: "Forbidden", status: 403 })).supportable).toBe(true);
+    });
+});

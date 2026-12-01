@@ -1596,7 +1596,14 @@
       "loadYourProjects": "cargar tus proyectos",
       "loadMoreFiles": "cargar más archivos",
       "loadMoreTemplates": "cargar más plantillas",
-      "loadMoreProjects": "cargar más proyectos"
+      "loadMoreProjects": "cargar más proyectos",
+      "designateMentor": "designar al mentor",
+      "removeMentor": "retirar al mentor",
+      "assignPupil": "asignar al aprendiz",
+      "releasePupil": "liberar al aprendiz",
+      "addPupil": "agregar al aprendiz",
+      "removeStage": "quitar la etapa",
+      "setStage": "fijar la etapa"
     }
   },
   "history": {
@@ -8117,6 +8124,7 @@
     "org": {
       "loadFailed": "No se pudo cargar la formación.",
       "memberIntro": "Aquí lees los criterios de tu despacho. Tu formación personal (tu mentor y tus etapas) está en Ajustes → Mi formación.",
+      "pupilHasMentor": "Esta persona ya tiene mentor. Solo el propietario o un administrador puede cambiarlo.",
       "mentorHasPupils": "Esta persona todavía tiene aprendices. Libéralos o asígnales otro mentor primero.",
       "mentorLabel": "Su mentor:",
       "mentorOf": "Elegir mentor para {name}",

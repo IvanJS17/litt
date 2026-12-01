@@ -6,6 +6,7 @@
 
 import { Router, type Response } from "express";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
+import { requireMfaIfBodyCarries } from "../../middleware/mfaIfBodyCarries";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import { sendInternalError } from "../../lib/httpError";
@@ -359,7 +360,7 @@ projectsRouter.get("/:projectId/access", requireAuth, asyncRoute(async (req, res
 }));
 
 // POST /projects/:projectId/access — grant or re-role one recipient.
-projectsRouter.post("/:projectId/access", requireAuth, asyncRoute(async (req, res) => {
+projectsRouter.post("/:projectId/access", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const userEmail = res.locals.userEmail as string | undefined;
   const { projectId } = req.params;
@@ -379,6 +380,7 @@ projectsRouter.post("/:projectId/access", requireAuth, asyncRoute(async (req, re
 projectsRouter.delete(
   "/:projectId/access/:email",
   requireAuth,
+  requireMfaIfEnrolled,
   asyncRoute(async (req, res) => {
     const userId = res.locals.userId as string;
     const userEmail = res.locals.userEmail as string | undefined;
@@ -397,7 +399,7 @@ projectsRouter.delete(
 );
 
 // PATCH /projects/:projectId
-projectsRouter.patch("/:projectId", requireAuth, asyncRoute(async (req, res) => {
+projectsRouter.patch("/:projectId", requireAuth, requireMfaIfBodyCarries("visibility"), asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const userEmail = res.locals.userEmail as string | undefined;
   const { projectId } = req.params;

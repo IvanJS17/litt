@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { draftColumnPrompt } = vi.hoisted(() => ({ draftColumnPrompt: vi.fn() }));
 
 vi.mock("../../../middleware/auth", () => ({
+  requireMfaIfEnrolled: (_req: unknown, _res: unknown, next: () => void) => next(),
   requireAuth: (_req: express.Request, res: express.Response, next: express.NextFunction) => {
     res.locals.userId = "u1";
     next();

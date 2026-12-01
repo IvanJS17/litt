@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import { userFacingApiError } from "@/app/lib/userFacingError";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { within } from "@testing-library/react";
 import { MikeApiError, getProject, listOrgs } from "@/app/lib/mikeApi";
 import type { Project } from "@/app/components/shared/types";
 import { ProjectDetailsModal } from "./ProjectDetailsModal";
@@ -9,6 +11,24 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     listOrgs: vi.fn(),
     getProject: vi.fn(),
+}));
+
+vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
+    MfaVerificationPopup: ({
+        open,
+        onVerified,
+        onCancel,
+    }: {
+        open: boolean;
+        onVerified: () => void;
+        onCancel: () => void;
+    }) =>
+        open ? (
+            <div role="alertdialog" aria-label="Second factor">
+                <button type="button" onClick={onVerified}>Verify second factor</button>
+                <button type="button" onClick={onCancel}>Decline second factor</button>
+            </div>
+        ) : null,
 }));
 
 vi.mock("./ProjectPracticeField", () => ({
@@ -177,6 +197,81 @@ describe("ProjectDetailsModal", () => {
                 cmNumber: "CM-123",
                 practice: "Litigation",
                 visibility: "organization",
+            });
+        });
+
+        describe("when the server asks for the second factor", () => {
+            const needsSecondFactor = () =>
+                new MikeApiError({
+                    status: 403,
+                    message: "MFA verification required",
+                    code: "mfa_verification_required",
+                });
+            const makePublic = async (
+                user: ReturnType<typeof userEvent.setup>,
+                onSave: () => Promise<void>,
+            ) => {
+                render(
+                    <ProjectDetailsModal
+                        open
+                        project={orgProject()}
+                        canEdit
+                        onClose={vi.fn()}
+                        onSave={onSave}
+                    />,
+                );
+                await user.click(screen.getByRole("button", { name: "Public" }));
+                await user.click(screen.getByRole("button", { name: "Update" }));
+            };
+            const answer = async (
+                user: ReturnType<typeof userEvent.setup>,
+                name: string,
+            ) =>
+                user.click(
+                    await within(
+                        await screen.findByRole("alertdialog"),
+                    ).findByRole("button", { name }),
+                );
+
+            it("repeats the save once the code is accepted", async () => {
+                const user = userEvent.setup();
+                const onSave = vi
+                    .fn()
+                    .mockRejectedValueOnce(needsSecondFactor())
+                    .mockResolvedValueOnce(undefined);
+                await makePublic(user, onSave);
+                expect(onSave).toHaveBeenCalledTimes(1);
+
+                await answer(user, "Verify second factor");
+
+                await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+                expect(onSave).toHaveBeenLastCalledWith(
+                    expect.objectContaining({ visibility: "organization" }),
+                );
+                expect(
+                    screen.queryByText("MFA verification required"),
+                ).not.toBeInTheDocument();
+                expect(await screen.findByText("Updated")).toBeInTheDocument();
+            });
+
+            it("says that the second factor is still needed when the code is declined", async () => {
+                const user = userEvent.setup();
+                const onSave = vi.fn().mockRejectedValue(needsSecondFactor());
+                await makePublic(user, onSave);
+
+                await answer(user, "Decline second factor");
+
+                await waitFor(() =>
+                    expect(
+                        screen.queryByRole("alertdialog"),
+                    ).not.toBeInTheDocument(),
+                );
+                expect(onSave).toHaveBeenCalledTimes(1);
+                expect(
+                    await screen.findByText(
+                        userFacingApiError(needsSecondFactor(), "unused"),
+                    ),
+                ).toBeInTheDocument();
             });
         });
 

@@ -2,6 +2,7 @@
 
 import { clientTranslator } from "@mike/client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import {
   updatePlaybook,
   type Playbook,
@@ -15,8 +16,13 @@ type Change = {
   access: Pick<Playbook, "visibility">;
 };
 
-/** Serialize writes so a slow response cannot overwrite more recent typing. */
+/**
+ * Serialize writes so a slow response cannot overwrite more recent typing.
+ * A save the server wants the second factor for opens the verification popup
+ * and is repeated once; render `popup` once beside the workspace.
+ */
 export function usePlaybookAutosave(onSaved: (playbook: Playbook) => void) {
+  const { run: runWithSecondFactor, popup } = useMfaStepUp();
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">(
     "idle",
   );
@@ -47,10 +53,8 @@ export function usePlaybookAutosave(onSaved: (playbook: Playbook) => void) {
       try {
         while (pending.current.size) {
           const change = pending.current.values().next().value!;
-          const saved = await updatePlaybook(
-            change.id,
-            change.content,
-            change.access,
+          const saved = await runWithSecondFactor(() =>
+            updatePlaybook(change.id, change.content, change.access),
           );
           if (pending.current.get(change.id) === change) {
             pending.current.delete(change.id);
@@ -74,7 +78,7 @@ export function usePlaybookAutosave(onSaved: (playbook: Playbook) => void) {
       }
     })();
     return running.current;
-  }, []);
+  }, [runWithSecondFactor]);
 
   const schedule = useCallback(
     (change: Change) => {
@@ -120,5 +124,6 @@ export function usePlaybookAutosave(onSaved: (playbook: Playbook) => void) {
     flush,
     cancel,
     resetStatus: () => setStatus("idle"),
+    popup,
   };
 }

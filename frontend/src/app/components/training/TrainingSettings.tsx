@@ -14,6 +14,7 @@ import { SettingsDescription, SettingsLabel } from "@/app/components/settings/Se
 import { ModalSelect } from "@/app/components/modals/ModalSelect";
 import { FormTextInput } from "@/app/components/ui/form-field";
 import { practiceAreaLabel } from "@/app/onboarding/options";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { useWorkspace } from "@/app/contexts/WorkspaceContext";
 import {
     assignTrainingPupil,
@@ -251,6 +252,7 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
     const [data, setData] = useState<TrainingMyPupils | null>(null);
     const [candidate, setCandidate] = useState("");
     const [busy, setBusy] = useState(false);
+    const mfa = useMfaStepUp();
 
     const load = useCallback(async () => {
         try {
@@ -267,15 +269,14 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
     const run = async (action: string, change: () => Promise<void>) => {
         setBusy(true);
         try {
-            await change();
+            await mfa.run(change);
             await load();
         } catch (error) {
             notifyError(error, {
                 action,
                 operation: "training.manage",
                 codeMessages: {
-                    training_pupil_has_mentor:
-                        "Esta persona ya tiene mentor. Solo el propietario o un administrador puede cambiarlo.",
+                    training_pupil_has_mentor: t("training.org.pupilHasMentor"),
                 },
             });
         } finally {
@@ -288,6 +289,7 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
 
     return (
         <GlassCardUI>
+            {mfa.popup}
             <SettingsRow layout="stacked">
                 <SettingsLabel>{orgName}</SettingsLabel>
                 {data === null ? (
@@ -313,7 +315,7 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
                             size="sm"
                             disabled={busy || !candidate}
                             onClick={() =>
-                                void run("add the pupil", async () => {
+                                void run(t("errors.action.addPupil"), async () => {
                                     await assignTrainingPupil(orgId, candidate);
                                     setCandidate("");
                                 })
@@ -339,7 +341,7 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
                             size="sm"
                             disabled={busy}
                             onClick={() =>
-                                void run("release the pupil", () => releaseTrainingPupil(orgId, pupil.user_id))
+                                void run(t("errors.action.releasePupil"), () => releaseTrainingPupil(orgId, pupil.user_id))
                             }
                         >
                             {t("training.liberar")}
@@ -349,7 +351,7 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
                         stages={pupil.stages}
                         busy={busy}
                         onRemove={(practice) =>
-                            void run("remove the stage", () =>
+                            void run(t("errors.action.removeStage"), () =>
                                 removeTrainingStage(orgId, pupil.user_id, practice),
                             )
                         }
@@ -359,7 +361,7 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
                         practices={practices}
                         disabled={busy}
                         onSave={(practice, stage) =>
-                            void run("set the stage", () =>
+                            void run(t("errors.action.setStage"), () =>
                                 setTrainingStage(orgId, pupil.user_id, practice, stage),
                             )
                         }

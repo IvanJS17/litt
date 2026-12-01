@@ -25,7 +25,25 @@ vi.mock("@/app/components/organizations/OrganizationSettingsShell", () => ({
         org: { id: "org-1", name: "Despacho Ruiz", role: settings.role },
     }),
 }));
-vi.mock("@/app/lib/mikeApi", () => ({
+vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
+    MfaVerificationPopup: ({
+        open,
+        onVerified,
+        onCancel,
+    }: {
+        open: boolean;
+        onVerified: () => void;
+        onCancel: () => void;
+    }) =>
+        open ? (
+            <div role="alertdialog" aria-label="Second factor">
+                <button type="button" onClick={onVerified}>Verify second factor</button>
+                <button type="button" onClick={onCancel}>Decline second factor</button>
+            </div>
+        ) : null,
+}));
+vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     listOrgMembers: vi.fn(),
     getOrgTraining: vi.fn(),
     designateTrainingMentor: vi.fn(async () => undefined),
@@ -100,6 +118,63 @@ describe("Ajustes del despacho → Formación, for an owner or admin", () => {
         await waitFor(() => expect(api.designateTrainingMentor).toHaveBeenCalledWith("org-1", "pupil-1"));
     });
 
+    describe("when the server asks for the second factor", () => {
+        const needsSecondFactor = () =>
+            new api.MikeApiError({
+                status: 403,
+                message: "MFA verification required",
+                code: "mfa_verification_required",
+            });
+        const answer = async (name: string) =>
+            fireEvent.click(
+                await within(await screen.findByRole("alertdialog")).findByRole("button", { name }),
+            );
+
+        it("repeats designating a mentor once the code is accepted", async () => {
+            vi.mocked(api.designateTrainingMentor)
+                .mockRejectedValueOnce(needsSecondFactor())
+                .mockResolvedValueOnce(undefined);
+            renderEs(<OrganizationTraining />);
+            fireEvent.click(await screen.findByRole("switch", { name: "Mentor: Luis Pasante" }));
+            await answer("Verify second factor");
+            await waitFor(() => expect(api.designateTrainingMentor).toHaveBeenCalledTimes(2));
+            expect(api.designateTrainingMentor).toHaveBeenLastCalledWith("org-1", "pupil-1");
+            expect(notifyError).not.toHaveBeenCalled();
+        });
+
+        it("repeats assigning a pupil once the code is accepted", async () => {
+            vi.mocked(api.assignTrainingPupil)
+                .mockRejectedValueOnce(needsSecondFactor())
+                .mockResolvedValueOnce(undefined);
+            renderEs(<OrganizationTraining />);
+            const free = await screen.findByRole("combobox", { name: "Elegir mentor para Eva Libre" });
+            fireEvent.change(free, { target: { value: "mentor-1" } });
+            await answer("Verify second factor");
+            await waitFor(() => expect(api.assignTrainingPupil).toHaveBeenCalledTimes(2));
+            expect(notifyError).not.toHaveBeenCalled();
+        });
+
+        it("reports the refusal like any other failure when the code is declined", async () => {
+            const refusal = needsSecondFactor();
+            vi.mocked(api.removeTrainingMentor).mockRejectedValue(refusal);
+            renderEs(<OrganizationTraining />);
+            fireEvent.click(await screen.findByRole("switch", { name: "Mentor: Ana Mentora" }));
+            await answer("Decline second factor");
+            await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+            expect(api.removeTrainingMentor).toHaveBeenCalledTimes(1);
+            expect(notifyError).toHaveBeenCalledWith(refusal, expect.anything());
+        });
+
+        it("reports any other refusal as before, with no prompt", async () => {
+            const refusal = new api.MikeApiError({ status: 409, message: "Busy", code: "training_mentor_has_pupils" });
+            vi.mocked(api.removeTrainingMentor).mockRejectedValue(refusal);
+            renderEs(<OrganizationTraining />);
+            fireEvent.click(await screen.findByRole("switch", { name: "Mentor: Ana Mentora" }));
+            await waitFor(() => expect(notifyError).toHaveBeenCalledWith(refusal, expect.anything()));
+            expect(screen.queryByRole("alertdialog")).toBeNull();
+        });
+    });
+
     it("assigns a member without a mentor to the one it chooses, moves them and frees them", async () => {
         renderEs(<OrganizationTraining />);
         const free = await screen.findByRole("combobox", { name: "Elegir mentor para Eva Libre" });
@@ -137,6 +212,31 @@ describe("Ajustes del despacho → Formación, for an owner or admin", () => {
         expect(screen.getByRole("heading", { name: "Criterios del despacho" })).toBeInTheDocument();
         expect(await screen.findByRole("button", { name: "Escribir un criterio" })).toBeEnabled();
         expect(api.listFirmCriteria).toHaveBeenCalledWith("org-1");
+    });
+
+    it("names what failed in Spanish: no English fragment reaches the title of a failed change", async () => {
+        const failure = new Error("boom");
+        const actions = () => vi.mocked(notifyError).mock.calls.map(([, options]) => (options as { action: string }).action);
+        vi.mocked(api.designateTrainingMentor).mockRejectedValueOnce(failure);
+        vi.mocked(api.removeTrainingMentor).mockRejectedValueOnce(failure);
+        vi.mocked(api.assignTrainingPupil).mockRejectedValueOnce(failure);
+        vi.mocked(api.releaseTrainingPupil).mockRejectedValueOnce(failure);
+        renderEs(<OrganizationTraining />);
+        fireEvent.click(await screen.findByRole("switch", { name: "Mentor: Luis Pasante" }));
+        await waitFor(() => expect(actions()).toHaveLength(1));
+        fireEvent.click(screen.getByRole("switch", { name: "Mentor: Ana Mentora" }));
+        await waitFor(() => expect(actions()).toHaveLength(2));
+        fireEvent.change(screen.getByRole("combobox", { name: "Elegir mentor para Eva Libre" }), { target: { value: "mentor-1" } });
+        await waitFor(() => expect(actions()).toHaveLength(3));
+        fireEvent.change(screen.getByRole("combobox", { name: "Elegir mentor para Luis Pasante" }), { target: { value: "" } });
+        await waitFor(() => expect(actions()).toHaveLength(4));
+        expect(actions()).toEqual([
+            esMX.errors.action.designateMentor,
+            esMX.errors.action.removeMentor,
+            esMX.errors.action.assignPupil,
+            esMX.errors.action.releasePupil,
+        ]);
+        for (const action of actions()) expect(action, action).not.toMatch(/\b(the|designate|remove|assign|release|pupil)\b/i);
     });
 
     it("explains why a mentor with aprendices cannot be retired", async () => {

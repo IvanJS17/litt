@@ -1,6 +1,8 @@
 // Routes that change who belongs to a firm, what role they hold, who is
-// invited, or a firm's settings need the second factor when the acting account
-// has one (`requireMfaIfEnrolled`).
+// invited, a firm's settings, or who can reach a matter, a conversation, a
+// review, a workflow or a playbook (access, sharing, visibility), or who mentors
+// whom, need the second factor when the acting account has one
+// (`requireMfaIfEnrolled`).
 //
 // `modules/orgs/orgs.routes.stepUp.test.ts` walks every write of the
 // organization router. This test covers the rest of the backend: it loads the
@@ -15,21 +17,13 @@
 // something (granting access to a matter or a conversation, sharing, visibility)
 // are outside this test.
 
-import { readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
 import { Router } from "express";
 import { describe, expect, it } from "vitest";
 import { requireMfaIfEnrolled } from "../middleware/auth";
+import { type Found, type Layer, routers } from "./helpers/routeRegistry";
 
-type Layer = {
-    handle: unknown;
-    route?: { path: string | string[]; methods: Record<string, boolean>; stack: { handle: unknown }[] };
-};
-const isRouter = (value: unknown): value is { stack: Layer[] } =>
-    typeof value === "function" && Array.isArray((value as { stack?: unknown }).stack);
-
-// What makes a write a membership, role, invitation or settings change.
-const SENSITIVE_PATH = /(^|\/)(members?|roles?|invitations?|owners?|settings?)(\/|$|:)|\/(owner|retainer|drive-folder)(\/|$)/i;
+// What makes a write a membership, role, invitation, settings, access, sharing, visibility or mentoring change.
+const SENSITIVE_PATH = /(^|\/)(members?|roles?|invitations?|owners?|settings?|access|shares?|visibility|mentors?|pupils?)(\/|$|:)|\/(owner|retainer|drive-folder)(\/|$)/i;
 
 // Routes that match but legitimately skip the second factor, with the reason.
 // An entry is keyed by method, path, file and the exported router's name, and
@@ -43,22 +37,9 @@ const ALLOWLIST: { label: string; reason: string }[] = [
     },
     { label: "POST /invitations/:invitationId/accept (user/user.routes.ts userRouter)", reason: "the invited person answers their own invitation; it changes nothing for the firm's other members" },
     { label: "POST /invitations/:invitationId/decline (user/user.routes.ts userRouter)", reason: "the invited person answers their own invitation; it changes nothing for the firm's other members" },
+    { label: "PUT /pupils/:userId/stages (training/training.routes.ts orgTrainingRouter)", reason: "sets a pupil's stage in one practice area; changes neither who mentors them nor who is a pupil" },
+    { label: "DELETE /pupils/:userId/stages (training/training.routes.ts orgTrainingRouter)", reason: "clears a pupil's stage in a practice area; changes neither who mentors them nor who is a pupil" },
 ];
-
-const MODULES = resolve(__dirname, "../modules");
-
-async function routers(): Promise<Found[]> {
-    const found: Found[] = [];
-    for (const domain of readdirSync(MODULES)) {
-        for (const file of readdirSync(join(MODULES, domain)).filter((f) => /\.routes\.ts$/.test(f))) {
-            const loaded = (await import(join(MODULES, domain, file))) as Record<string, unknown>;
-            for (const [name, value] of Object.entries(loaded)) if (isRouter(value)) found.push({ file: `${domain}/${file}`, name, stack: value.stack });
-        }
-    }
-    return found;
-}
-
-type Found = { file: string; name: string; stack: Layer[] };
 
 /** Judges every non-read route whose path matches: which lack the guard, how many matched, and how often each allowlist entry matched. */
 function judge(found: Found[], allowlist: { label: string }[] = ALLOWLIST) {
@@ -92,10 +73,10 @@ function judge(found: Found[], allowlist: { label: string }[] = ALLOWLIST) {
 const wrongEntries = (matches: Map<string, number>) =>
     [...matches].filter(([, count]) => count !== 1).map(([label, count]) => `${label} matches ${count} registered routes (it must match exactly one)`);
 
-describe("second factor on membership, role, invitation and settings writes", () => {
+describe("second factor on membership, role, invitation, settings, access, sharing, visibility and mentoring writes", () => {
     it("every such write route carries requireMfaIfEnrolled ahead of its handler", async () => {
         const { missing, sensitive } = judge(await routers());
-        expect(sensitive, "the path pattern should still find the firm's member, invitation and settings routes").toBeGreaterThanOrEqual(8);
+        expect(sensitive, "the path pattern should still find the firm's member, invitation and settings routes").toBeGreaterThanOrEqual(20);
         expect(missing, "add requireMfaIfEnrolled before the handler of each route listed (or list it in ALLOWLIST with a reason)").toEqual([]);
     });
 
