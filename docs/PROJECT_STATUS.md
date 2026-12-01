@@ -11,17 +11,17 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261201b`, tag `prod-20261201b`, commit `f2f062dee` (full SHA
-  `f2f062deeb357cc0f814eede392cd8e51dc2f34f`, the merge of #416). Previous deploys:
-  `20261201a` (`93add770a`, the merge of #413), `20261130a` (`3daffbbab`, the merge of #404) and
-  `20261128g` (`7dc1454bd`, the merge of #392).
+- **Deploy:** `20261201c`, tag `prod-20261201c`, commit `c5c42213c` (full SHA
+  `c5c42213c5ff7411fc5e4fa5f279849acf463b1c`, the merge of #426). Previous deploys:
+  `20261201b` (`f2f062dee`, the merge of #416), `20261201a` (`93add770a`, the merge of #413),
+  `20261130a` (`3daffbbab`, the merge of #404) and `20261128g` (`7dc1454bd`, the merge of #392).
   Among earlier deploys: `prod-20261128a` to `prod-20261128f` (`20261128f` is `ae9a4424f`),
   `prod-20261127a` and `prod-20261127b`, `prod-20261126a` to
   `prod-20261126e`, `prod-20261119a` and `prod-20261119b`,
   `prod-20261118a` to `prod-20261118e`, and `prod-20261117a` to `prod-20261117i` (see
   [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md)). Each deploy is tagged
   `prod-YYYYMMDDx`.
-- **Contents:** every merged pull request up to #416 is in a deploy. #258 and #259 shipped in
+- **Contents:** every merged pull request up to #426 is in a deploy. #258 and #259 shipped in
   `20261119b` and `20261119c`. Shipped since `20261119c`:
   - `20261119e` (`27b776f7b`): #257, review notes for #249 to #253; #260, the Word add-in
     chooses a model before a chat, with a guide; #261, AI proposals of new obligation rules
@@ -190,21 +190,26 @@
     versions of the three workspaces and two workflow action pins; #415, the LiTT proxy block removes the other
     client-address headers and keeps one `X-Forwarded-For`, sets no connection cap, and `compose.yaml` passes
     the settings the servers read. No migration.
-- **Merged, not deployed:** nothing up to #416 is undeployed. Merged with this document and not deployed: #417
-  (changes to who can reach something ask the second factor) and #425 (a monthly limit per member on jobs run with
-  the firm's key; one migration, `20261201_01_litt_firm_key_member_limit.sql`, not applied in production). The
-  current deployment stays `20261201b`.
-- **Health:** production verified after `20261201b`: the health endpoint reports that commit; the LiTT containers
+  - `20261201c` (`c5c42213c`): #426, the merge of #417 and #425 and a documents commit. #417, changes to who can
+    reach a matter, a conversation, a tabular review or a workflow, and to mentors and pupils, ask the second
+    factor; #425, a member's monthly limit on jobs run with the firm's key. One migration,
+    `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after).
+- **Merged, not deployed:** nothing up to #426 is undeployed. The current deployment is `20261201c`.
+- **Health:** production verified after `20261201c`: the health endpoint reports that commit; the LiTT containers
   that have a health check are healthy; the public pages answer; the connected-applications endpoint answers
-  `401` without a token; the live proxy block is byte-identical to the repository's; a 70 MB request body is
-  refused by the proxy with `413` and a small one passes as before; the other domains of the shared proxy answer
-  as before; the backend receives the optional settings' names, and only the three that already had a value have
-  one; no error line in the backend since it started; a backup was taken before the deployment with the release's
-  backup script, and its dump is private to its account. Not checked after this deployment: any signed-in flow,
-  an upload, a long chat. After `20261201a`: the health endpoint reported that commit; no backend errors since the
-  backend started; the activation function has its three-argument form only; the removal function is executable
-  by the service role only; the claim index exists; the API layer reloaded its schema; no document is left without
-  a current version; no version was left behind by the seconds between the migration and the new backend; the other
+  `401` without a token; the other domains of the shared proxy answer as before; the migration is recorded; the
+  new column exists and no member has a limit; the reservations table has row security, no rows, no access for the
+  anonymous or signed-in database roles, and insert without update for the server role; the two functions are
+  executable by the server role only; no error line in the backend since it started; a backup was taken before the
+  deployment with the release's backup script, and its dump is private to its account. Not checked after this
+  deployment: any signed-in flow, setting a limit, a refused job, an upload, a chat, the second-factor prompt on a
+  sharing screen. After `20261201b`: the health endpoint reported that commit; the live proxy block was
+  byte-identical to the repository's; a 70 MB request body was refused by the proxy with `413` and a small one
+  passed; the backend received the optional settings' names. After `20261201a`: the health endpoint reported that
+  commit; no backend errors since the backend started; the activation function has its three-argument form only;
+  the removal function is executable by the service role only; the claim index exists; the API layer reloaded its
+  schema; no document is left without a current version; no version was left behind by the seconds between the
+  migration and the new backend; the other
   domains unchanged. The same basic checks held after `20261201a` (containers healthy, public pages, `401` without
   a token, backend under an init with `cap_drop: ALL`, started without a settings or extraction warning, backup
   before the deployment). Not exercised in production: no real save or queued job crossed the new functions at
@@ -212,13 +217,13 @@
   open items). After `20261130a`: the health endpoint reported that commit, there were no backend errors, and the
   other domains of the shared proxy were unchanged. The conversion of a synthetic `.docx` inside the container was
   last run after `20261127a`.
-- **Migrations:** 307 files in the repository, 306 applied in production:
-  `20261201_01_litt_firm_key_member_limit.sql` is merged with this document and not applied in production. 306 in
-  the ledger after `20261201b`, which carried none (306 before and after). `20261201a` applied
-  `20261130_01_litt_activation_checks_base.sql` and `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304
-  before). `20261128f` applied `20261128_01_litt_upload_version_holds_job.sql` and
-  `20261128_02_litt_message_origin.sql`; `20261127b`, `20261128a` to `20261128e`, `20261128g`, `20261130a` and
-  `20261201b` carried none. The runner applies every file the ledger does not list, in name order.
+- **Migrations:** 307 files in the repository, 307 applied in production. `20261201c` applied
+  `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after). `20261201b` carried none (306 before and
+  after). `20261201a` applied `20261130_01_litt_activation_checks_base.sql` and
+  `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304 before). `20261128f` applied
+  `20261128_01_litt_upload_version_holds_job.sql` and `20261128_02_litt_message_origin.sql`; `20261127b`,
+  `20261128a` to `20261128e`, `20261128g`, `20261130a` and `20261201b` carried none. The runner applies every file
+  the ledger does not list, in name order.
 - **Access:** invitations are issued by platform administrators (`PLATFORM_ADMIN_EMAILS`).
   Beta statistics are for platform administrators only, counts only, audited
   ([`beta-stats.md`](beta-stats.md)).
@@ -283,7 +288,7 @@ matter now:
 - Dependabot pull requests open and not merged on 2026-11-30: #298, #300 and #394 to #399. #296, #297,
   #299, #301 and #302 were closed by Dependabot on 2026-11-30 (superseded). #207, #235, #236 and #237 are
   closed without a merge.
-- Owner check after `20261201b`, not yet run: sign in, upload a Word file, open a chat that reads a long
+- Owner check after `20261201c`, not yet run: sign in, upload a Word file, open a chat that reads a long
   document, write into an existing conversation from a connected app, print an open Word file, and open the
   panel inside Word.
 - Connector icon in Claude's connector list: it comes from the root domain's favicon, and
