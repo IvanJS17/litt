@@ -13,6 +13,12 @@ import {
     isMarkdownDocumentType,
     MAX_DOCUMENT_UPLOAD_BYTES,
 } from "../../lib/documentTypes";
+import {
+    requireStorageRoom,
+    STORAGE_QUOTA_EXCEEDED_CODE,
+    STORAGE_QUOTA_EXCEEDED_DETAIL,
+    StorageQuotaExceededError,
+} from "../../lib/storageQuota";
 import { deleteFile, uploadFile, versionStorageKey } from "../../lib/storage";
 import { logError } from "../../lib/log";
 import { safeError } from "../../lib/safeError";
@@ -108,6 +114,17 @@ export async function saveMarkdownEdit(
 
     const filename = (current.filename as string | null)?.trim() || "Untitled document.md";
     const key = versionStorageKey(userId, documentId, randomUUID().replace(/-/g, ""), filename);
+    try {
+        await requireStorageRoom(
+            db,
+            { purpose: "document_version_create", destination: { document_id: documentId }, userId },
+            bytes.byteLength,
+        );
+    } catch (error) {
+        if (error instanceof StorageQuotaExceededError)
+            return failure("unprocessable", STORAGE_QUOTA_EXCEEDED_DETAIL, STORAGE_QUOTA_EXCEEDED_CODE);
+        return internalFailure(error);
+    }
     try {
         await uploadFile(
             key,

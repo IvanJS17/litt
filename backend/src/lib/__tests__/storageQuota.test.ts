@@ -4,7 +4,9 @@ import { storageQuotaConfiguration } from "../runtimeConfig";
 import {
   fitsInSpace,
   quotaRpcArgs,
+  requireStorageRoom,
   resolveUploadSpace,
+  StorageQuotaExceededError,
   storageSpaceUsage,
 } from "../storageQuota";
 import type { Db } from "../supabase";
@@ -249,5 +251,49 @@ describe("the room a copy needs", () => {
     expect(fitsInSpace(space, 201, 10)).toBe(false);
     expect(fitsInSpace({ usedBytes: 0, limitBytes: 19 }, 20, 10)).toBe(true);
     expect(fitsInSpace({ usedBytes: 0, limitBytes: 19 }, 21, 10)).toBe(false);
+  });
+});
+
+describe("the room a server writer asks for before it adds bytes", () => {
+  const PERSONAL = 2 * GIB;
+  const usedRpc = (usedBytes: number) =>
+    vi.fn(async () => ({ data: [{ used_bytes: usedBytes, limit_bytes: PERSONAL }], error: null }));
+  const create = (rpc: ReturnType<typeof usedRpc>, bytes: number) =>
+    requireStorageRoom(
+      { rpc } as unknown as Db,
+      { purpose: "document_create", destination: { scope: "library", org_id: null }, userId: USER },
+      bytes,
+    );
+
+  it("lets a new document go over the limit by the margin only", async () => {
+    const margin = Math.floor((PERSONAL * storageQuotaConfiguration().versionMarginPercent) / 100);
+    await expect(create(usedRpc(PERSONAL), margin)).resolves.toBeUndefined();
+    await expect(create(usedRpc(PERSONAL), margin + 1)).rejects.toBeInstanceOf(StorageQuotaExceededError);
+  });
+
+  it("asks nothing for a write that adds no bytes, even in a space past the margin", async () => {
+    const rpc = usedRpc(PERSONAL * 2);
+    await expect(create(rpc, 0)).resolves.toBeUndefined();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("lets a new version of an existing document go over by the version margin only", async () => {
+    const base = tableDb({ documents: [{ id: DOCUMENT, org_id: null, user_id: USER }] }).db;
+    const margin = Math.floor((PERSONAL * storageQuotaConfiguration().versionMarginPercent) / 100);
+    const version = (used: number, bytes: number) =>
+      requireStorageRoom(
+        Object.assign(base, { rpc: usedRpc(used) }) as unknown as Db,
+        { purpose: "document_version_create", destination: { document_id: DOCUMENT }, userId: USER },
+        bytes,
+      );
+    await expect(version(PERSONAL, margin)).resolves.toBeUndefined();
+    await expect(version(PERSONAL, margin + 1)).rejects.toBeInstanceOf(StorageQuotaExceededError);
+  });
+
+  it("refuses, with another error, when the use of the space cannot be read", async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { message: "boom" } }));
+    const refused = create(rpc as unknown as ReturnType<typeof usedRpc>, 1);
+    await expect(refused).rejects.toThrow();
+    await expect(refused).rejects.not.toBeInstanceOf(StorageQuotaExceededError);
   });
 });

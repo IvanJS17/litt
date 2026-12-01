@@ -9,7 +9,7 @@ import { createHash, randomBytes } from "node:crypto";
 // with what the web route answers.
 const h = vi.hoisted(() => ({
     caller: { id: "", email: "" },
-    state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void },
+    state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void; usage: { usedBytes: number; limitBytes: number } },
     stored: new Map<string, { size: number; contentType: string }>(),
 }));
 
@@ -376,6 +376,29 @@ describe("create_note_document", () => {
         as("editor");
         const plain = await note(await connect());
         expect(tables().document_versions.find((v) => v.id === plain.data.version_id)).not.toHaveProperty("training_stage");
+    });
+
+    it("answers the storage refusal and stores nothing when the space is past its margin", async () => {
+        as("editor");
+        const token = await connect();
+        h.state!.usage.usedBytes = h.state!.usage.limitBytes * 2;
+        const made = await note(token);
+        expect(made.ok).toBe(false);
+        expect(made.code).toBe("storage_quota_exceeded");
+        expect(tables().documents).toHaveLength(3);
+        expect(tables().document_versions.filter((v) => v.source === "mcp_client")).toEqual([]);
+        expect(h.stored.size).toBe(0);
+    });
+
+    it("answers an internal failure, not the storage refusal, when the space cannot be read", async () => {
+        as("editor");
+        const token = await connect();
+        h.state!.usage.usedBytes = Number.NaN;
+        const made = await note(token);
+        expect(made.ok).toBe(false);
+        expect(made.code).not.toBe("storage_quota_exceeded");
+        expect(tables().documents).toHaveLength(3);
+        expect(h.stored.size).toBe(0);
     });
 
     it("never overwrites: the same title again is another document", async () => {

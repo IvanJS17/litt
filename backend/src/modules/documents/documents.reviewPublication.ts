@@ -5,6 +5,7 @@ import { can, ensureDocAccess } from "../../lib/access";
 import { AppError } from "../../lib/appError";
 import { applyTrackedEdits, type EditInput } from "../../lib/docxTrackedChanges";
 import { contentSha256 } from "../../lib/documentVersions";
+import { requireStorageRoom } from "../../lib/storageQuota";
 import { deleteFileBestEffort, downloadFile, uploadFile } from "../../lib/storage";
 import type { Db } from "../../lib/supabase";
 import { profileAttributionName } from "../../lib/userLookup";
@@ -116,6 +117,13 @@ export async function prepareDocumentReviewEdits(db: Db, args: {
   if (filenameError) throw filenameError;
   // A read failure throws: the version must not be written without its seal.
   const seal = await authorSeal(db, args.documentId, args.userId);
+  // Asked before the edited bytes are stored. A full space throws the storage
+  // refusal: nothing is published or stored, and the caller says why.
+  await requireStorageRoom(
+    db,
+    { purpose: "document_version_create", destination: { document_id: args.documentId }, userId: args.userId },
+    edited.bytes.byteLength,
+  );
   const id = crypto.randomUUID();
   const path = `documents/${args.userId}/${args.documentId}/edits/${id.replace(/-/g, "")}.docx`;
   try {

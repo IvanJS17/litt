@@ -3,6 +3,12 @@
 
 import { randomUUID } from "node:crypto";
 import { downloadFile, uploadFile, deleteFileBestEffort, versionStorageKey } from "../../lib/storage";
+import {
+    requireStorageRoom,
+    STORAGE_QUOTA_EXCEEDED_CODE,
+    STORAGE_QUOTA_EXCEEDED_DETAIL,
+    StorageQuotaExceededError,
+} from "../../lib/storageQuota";
 import { resolveTrackedChange } from "../../lib/docxTrackedChanges";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
 import { isVersionHeld } from "../../lib/trainingRelease";
@@ -22,7 +28,7 @@ import { devLog } from "../../lib/log";
 
 type ResolveEditResult =
     | { ok: true; body: Record<string, unknown> }
-    | { ok: false; detail: string; status?: number; error?: unknown };
+    | { ok: false; detail: string; status?: number; code?: string; error?: unknown };
 
 // Each lost swap means exactly one competing review landed, so N reviews fired
 // together need up to N attempts. Five covers a burst of clicks; the short,
@@ -221,6 +227,23 @@ async function resolveEditOnce(
         resolvedBytes.byteOffset,
         resolvedBytes.byteOffset + resolvedBytes.byteLength,
     ) as ArrayBuffer;
+    try {
+        await requireStorageRoom(
+            db,
+            { purpose: "document_version_create", destination: { document_id: documentId }, userId },
+            // The version's bytes are replaced: only the growth is added.
+            Math.max(0, ab.byteLength - (active.size_bytes ?? 0)),
+        );
+    } catch (error) {
+        if (error instanceof StorageQuotaExceededError)
+            return {
+                ok: false,
+                status: 413,
+                code: STORAGE_QUOTA_EXCEEDED_CODE,
+                detail: STORAGE_QUOTA_EXCEEDED_DETAIL,
+            };
+        return { ok: false, detail: "Failed to resolve edit", error };
+    }
     const nextPath = versionStorageKey(userId, documentId, randomUUID(), active?.filename || "document.docx");
     await uploadFile(nextPath, ab, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     const contentPatch = {
@@ -243,6 +266,19 @@ async function resolveEditOnce(
     if ("sealed" in written && written.sealed) {
         // A sealed version keeps its content: the result is a new version
         // with its own approval, on top of the one it came from.
+        try {
+            await requireStorageRoom(
+                db,
+                { purpose: "document_version_create", destination: { document_id: documentId }, userId },
+                ab.byteLength,
+            );
+        } catch (error) {
+            // Either way nothing references the uploaded object.
+            await deleteFileBestEffort(nextPath, "edit-resolution-conflict");
+            if (!(error instanceof StorageQuotaExceededError))
+                return { ok: false, detail: "Failed to resolve edit", error };
+            return { ok: false, status: 413, code: STORAGE_QUOTA_EXCEEDED_CODE, detail: STORAGE_QUOTA_EXCEEDED_DETAIL };
+        }
         const created = await createDocumentVersion(db, {
             // Whoever resolves the change, the result stays held under the
             // sealed version's own training author.

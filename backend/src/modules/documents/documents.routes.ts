@@ -15,7 +15,7 @@ import { requireAuth } from "../../middleware/auth";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import { abortOnClose } from "../../lib/responseClosed";
-import { sendServiceFailure } from "../../lib/serviceResult";
+import { sendServiceFailure, type ServiceFailure } from "../../lib/serviceResult";
 import { sendInternalError } from "../../lib/httpError";
 import { pipeToResponse } from "../../lib/pipeToResponse";
 import { setOperation } from "../../lib/observability/report";
@@ -57,6 +57,15 @@ import {
     createSplitDocuments,
 } from "./documents.service";
 
+
+// A write refused because the space is full answers like an upload does (413,
+// same code and sentence); every other failure keeps the module's mapping.
+function sendDocumentFailure(res: import("express").Response, failure: ServiceFailure) {
+    if (failure.kind !== "error" && failure.code === STORAGE_QUOTA_EXCEEDED_CODE)
+        return res.status(413).json({ code: STORAGE_QUOTA_EXCEEDED_CODE, detail: STORAGE_QUOTA_EXCEEDED_DETAIL });
+    return sendServiceFailure(res, failure);
+}
+
 export const documentsRouter = Router();
 
 // One bounded poll replaces a request per converting document.
@@ -66,7 +75,7 @@ documentsRouter.post("/status", requireAuth, asyncRoute(async (req, res) => {
         userId: res.locals.userId as string,
         userEmail: res.locals.userEmail as string | undefined,
     });
-    if (!result.ok) return void sendServiceFailure(res, result);
+    if (!result.ok) return void sendDocumentFailure(res, result);
     res.json(result.data);
 }));
 
@@ -226,7 +235,7 @@ documentsRouter.post("/download-zip", requireAuth, asyncRoute(async (req, res) =
         if (result.kind === "internal")
             return void sendInternalError(res, result.error);
         if (result.kind === "conflict")
-            return void sendServiceFailure(res, result);
+            return void sendDocumentFailure(res, result);
         const status = result.kind === "limit" ? 413 : 404;
         return void res.status(status).json({ detail: result.detail });
     }
@@ -290,7 +299,7 @@ documentsRouter.get("/:documentId/url", requireAuth, asyncRoute(async (req, res)
             return void res.status(503).json({ detail: result.detail });
         if (result.kind === "not_found")
             return void res.status(404).json({ detail: result.detail });
-        return void sendServiceFailure(res, result);
+        return void sendDocumentFailure(res, result);
     }
     res.json(result.payload);
 }));
@@ -392,7 +401,7 @@ documentsRouter.get(
             baseVersionId: req.query.base,
             headVersionId: req.query.head,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.setHeader("Cache-Control", "no-store");
         res.json(result.data);
     }),
@@ -414,7 +423,7 @@ documentsRouter.post(
             text: req.body?.text,
             baseVersionId: req.body?.base_version_id,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.status(201).json(result.data);
     }),
 );
@@ -434,7 +443,7 @@ documentsRouter.get(
             userEmail: res.locals.userEmail as string | undefined,
             target: req.query.target,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.setHeader("Cache-Control", "no-store");
         res.json(result.data);
     }),
@@ -454,7 +463,7 @@ documentsRouter.post(
             userEmail: res.locals.userEmail as string | undefined,
             target: req.body?.target,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.status(201).json(result.data);
     }),
 );
@@ -473,7 +482,7 @@ documentsRouter.get(
             userId: res.locals.userId as string,
             userEmail: res.locals.userEmail as string | undefined,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.setHeader("Cache-Control", "no-store");
         res.json(result.data);
     }),
@@ -494,7 +503,7 @@ documentsRouter.post(
             userId: res.locals.userId as string,
             userEmail: res.locals.userEmail as string | undefined,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.status(202).json(result.data);
     }),
 );
@@ -513,7 +522,7 @@ documentsRouter.get(
             userId: res.locals.userId as string,
             userEmail: res.locals.userEmail as string | undefined,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.setHeader("Cache-Control", "no-store");
         res.json(result.data);
     }),
@@ -537,7 +546,7 @@ documentsRouter.post(
             userId: res.locals.userId as string,
             userEmail: res.locals.userEmail as string | undefined,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.setHeader("Cache-Control", "no-store");
         res.json(result.data);
     }),
@@ -561,7 +570,7 @@ documentsRouter.post(
             versionId: req.body?.version_id,
             body: req.body,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.status(201).json(result.data);
     }),
 );
@@ -583,7 +592,7 @@ documentsRouter.post(
             userId: res.locals.userId as string,
             userEmail: res.locals.userEmail as string | undefined,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.status(201).json(result.data);
     }),
 );
@@ -601,7 +610,7 @@ documentsRouter.post(
             userId: res.locals.userId as string,
             userEmail: res.locals.userEmail as string | undefined,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.json(result.data);
     }),
 );
@@ -620,7 +629,7 @@ documentsRouter.get(
             userId: res.locals.userId as string,
             userEmail: res.locals.userEmail as string | undefined,
         });
-        if (!result.ok) return void sendServiceFailure(res, result);
+        if (!result.ok) return void sendDocumentFailure(res, result);
         res.setHeader("Cache-Control", "no-store");
         res.json(result.data);
     }),
@@ -722,7 +731,7 @@ async function handleEditResolution(
         if (result.error) return void sendInternalError(res, result.error);
         return void res
             .status(result.status ?? 404)
-            .json({ detail: result.detail });
+            .json({ ...(result.code ? { code: result.code } : {}), detail: result.detail });
     }
     res.json(result.body);
 }

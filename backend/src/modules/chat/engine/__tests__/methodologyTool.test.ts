@@ -9,6 +9,11 @@ const { streamChatWithTools, uploadFileMock } = vi.hoisted(() => ({
   uploadFileMock: vi.fn(),
 }));
 
+// The storage limit is not what this file is about: the space has room.
+vi.mock("../../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../lib/storageQuota")>()),
+  requireStorageRoom: async () => undefined,
+}));
 vi.mock("../../../../lib/llm", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("../../../../lib/llm/models")),
   streamChatWithTools: (params: StreamChatCall) => streamChatWithTools(params),

@@ -5,6 +5,11 @@ const { uploadFileMock } = vi.hoisted(() => ({
   uploadFileMock: vi.fn(),
 }));
 
+// The storage limit is not what this file is about: the space has room.
+vi.mock("../../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../lib/storageQuota")>()),
+  requireStorageRoom: async () => undefined,
+}));
 vi.mock("../../../../lib/storage", () => ({
   downloadFile: vi.fn(),
   generatedDocKey: (userId: string, docId: string, filename: string) =>
