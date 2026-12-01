@@ -97,6 +97,17 @@ export function closeHttpServer(
   });
 }
 
+// Effects whose process has met an unexpected error: that outcome decides the
+// exit code, whatever else (a termination signal) runs during the wind-down.
+const crashed = new WeakSet<LifecycleEffects>();
+
+/** True once an unexpected error has started the wind-down of this process. */
+export function unexpectedErrorSeen(
+  effects: LifecycleEffects = processEffects,
+): boolean {
+  return crashed.has(effects);
+}
+
 export interface ShutdownOptions {
   closeServer: () => Promise<void>;
   stopBackgroundWork: () => Promise<void>;
@@ -122,7 +133,8 @@ export function createShutdown({
 }: ShutdownOptions): (signal: string) => Promise<void> {
   let started = false;
   return async (signal) => {
-    if (started) return;
+    // After an unexpected error the exit is the error's: exit code 1.
+    if (started || unexpectedErrorSeen(effects)) return;
     started = true;
     onStart?.();
     effects.logInfo(`Shutting down gracefully (${signal})`);
@@ -138,7 +150,7 @@ export function createShutdown({
       await stopBackgroundWork();
       clearTimeout(forceExit);
       effects.logInfo("Shutdown complete");
-      effects.exit(0);
+      effects.exit(unexpectedErrorSeen(effects) ? 1 : 0);
     } catch (err) {
       clearTimeout(forceExit);
       effects.logError("Error during graceful shutdown", { stage, err });
@@ -169,7 +181,8 @@ export interface UnexpectedErrorOptions {
  * The one handler for an uncaught exception or an unhandled promise rejection,
  * for the API process and the worker process alike. The state after such an
  * error is unknown, so the process does not carry on: the error goes through
- * the redacting report, the wind-down gets a short deadline, and the process
+ * the sanitized report and, for the local log, to console.error (which the
+ * entry points' log redaction covers), the wind-down gets a short deadline, and the process
  * exits non-zero so its supervisor starts a fresh one.
  */
 export function installUnexpectedErrorHandlers({
@@ -178,15 +191,30 @@ export function installUnexpectedErrorHandlers({
   target = process,
   deadlineMs = 5_000,
 }: UnexpectedErrorOptions = {}): void {
-  let handling = false;
+  let furtherLogged = false;
   const handle = (error: unknown) => {
-    if (handling) return;
-    handling = true;
+    if (unexpectedErrorSeen(effects)) {
+      // The wind-down is already running and is not restarted; a later error
+      // is still written to the log, once.
+      if (!furtherLogged) {
+        furtherLogged = true;
+        try {
+          effects.logError("[process] further unexpected error", error);
+        } catch {
+          // Logging must not stop the exit.
+        }
+      }
+      return;
+    }
+    crashed.add(effects);
     try {
       reportError(error, {
         level: "fatal",
         tags: { component: "process", operation: "process.unexpected_error" },
       });
+      // The report line is sanitized; like sendInternalError, keep the full
+      // local detail in the log (the error log redaction applies to it).
+      effects.logError("[process] unexpected error", error);
     } catch {
       // Reporting must not stop the exit.
     }

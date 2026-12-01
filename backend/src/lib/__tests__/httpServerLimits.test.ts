@@ -1,6 +1,8 @@
 import http from "node:http";
-import { describe, expect, it } from "vitest";
-import { applyHttpServerLimits } from "../processLifecycle";
+import { describe, expect, it, vi } from "vitest";
+import express from "express";
+import type { AddressInfo } from "node:net";
+import { applyHttpServerLimits, listenOrFail } from "../processLifecycle";
 import {
   httpServerLimits,
   validateRuntimeConfiguration,
@@ -13,11 +15,11 @@ const validEnv = {
 } as NodeJS.ProcessEnv;
 
 describe("httpServerLimits", () => {
-  it("defaults keep Node's header and request timeouts and outlast the proxy's idle connections", () => {
+  it("defaults keep Node's header and request timeouts and set a keep-alive above two minutes", () => {
     const limits = httpServerLimits({});
     expect(limits.headersTimeoutMs).toBe(60_000);
     expect(limits.requestTimeoutMs).toBe(300_000);
-    // The proxy keeps an idle upstream connection for 2 minutes by default.
+    // The same default as the add-in host, whose proxy keeps an idle connection for 2 minutes.
     expect(limits.keepAliveTimeoutMs).toBeGreaterThan(120_000);
     expect(limits.maxConnections).toBe(10_000);
   });
@@ -55,6 +57,27 @@ describe("httpServerLimits", () => {
     expect(() => validateRuntimeConfiguration(validEnv)).not.toThrow();
   });
 
+  it.each([
+    "HTTP_HEADERS_TIMEOUT_MS",
+    "HTTP_REQUEST_TIMEOUT_MS",
+    "HTTP_KEEP_ALIVE_TIMEOUT_MS",
+    "HTTP_MAX_CONNECTIONS",
+  ])("%s above what a Node timer holds (2147483647) is refused at start", (name) => {
+    expect(() =>
+      validateRuntimeConfiguration({ ...validEnv, [name]: "2147483648" }),
+    ).toThrow(name);
+    expect(() =>
+      validateRuntimeConfiguration({ ...validEnv, [name]: "3000000000" }),
+    ).toThrow(name);
+    expect(() =>
+      validateRuntimeConfiguration({
+        ...validEnv,
+        HTTP_REQUEST_TIMEOUT_MS: "2147483647",
+        [name]: "2147483647",
+      }),
+    ).not.toThrow();
+  });
+
   it("refuses a request timeout shorter than the header timeout", () => {
     expect(() =>
       validateRuntimeConfiguration({
@@ -79,5 +102,35 @@ describe("applyHttpServerLimits", () => {
     expect(server.requestTimeout).toBe(301_000);
     expect(server.keepAliveTimeout).toBe(125_000);
     expect(server.maxConnections).toBe(777);
+  });
+});
+
+describe("listenOrFail", () => {
+  it("applies the limits to the server it returns", async () => {
+    const onListening = vi.fn();
+    const effects = { logError: vi.fn(), logInfo: vi.fn(), exit: vi.fn() };
+    const server = listenOrFail(
+      express(),
+      0,
+      onListening,
+      effects,
+      "127.0.0.1",
+      {
+        headersTimeoutMs: 31_000,
+        requestTimeoutMs: 301_000,
+        keepAliveTimeoutMs: 126_000,
+        maxConnections: 778,
+      },
+    );
+    try {
+      await vi.waitFor(() => expect(onListening).toHaveBeenCalledOnce());
+      expect((server.address() as AddressInfo).port).toBeGreaterThan(0);
+      expect(server.headersTimeout).toBe(31_000);
+      expect(server.requestTimeout).toBe(301_000);
+      expect(server.keepAliveTimeout).toBe(126_000);
+      expect(server.maxConnections).toBe(778);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

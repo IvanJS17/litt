@@ -649,9 +649,12 @@ export interface HttpServerLimits {
  * The HTTP server's own limits. The header and request timeouts are Node 22's
  * defaults, written down so a runtime change cannot move them. The request
  * timeout covers receiving the request, not the answer streamed back, so a long
- * chat stream is not cut by it. The keep-alive timeout stays above the two
- * minutes the proxy in front keeps an idle upstream connection, so the proxy
- * never reuses a connection this server is closing. The connection cap is far
+ * chat stream is not cut by it. The web application reaches this server with
+ * `fetch`, which follows the keep-alive hint the server sends, so it never
+ * reuses a connection this server is closing; the 125 s default matches the
+ * add-in host (word-addin/server.mjs), which the proxy reaches directly and
+ * which must outlast the proxy's two minutes of idle upstream connection.
+ * The connection cap is far
  * above what one instance serves and only stops a runaway count.
  */
 export function httpServerLimits(
@@ -664,6 +667,9 @@ export function httpServerLimits(
     maxConnections: settingInt("HTTP_MAX_CONNECTIONS", 10_000, env),
   };
 }
+
+// The longest time a Node timer holds; a longer one silently becomes 1 ms.
+const MAX_TIMER_MS = 2_147_483_647;
 
 const HTTP_SERVER_SETTINGS = [
   "HTTP_HEADERS_TIMEOUT_MS",
@@ -678,8 +684,10 @@ function httpServerSettingProblems(env: NodeJS.ProcessEnv): string[] {
     const raw = env[name];
     if (raw === undefined || raw.trim() === "") continue;
     const value = wholeNumber(raw);
-    if (value === null || value < 1) {
-      errors.push(`${name} must be a whole number above zero`);
+    if (value === null || value < 1 || value > MAX_TIMER_MS) {
+      errors.push(
+        `${name} must be a whole number above zero and at most ${MAX_TIMER_MS}`,
+      );
     }
   }
   if (errors.length === 0) {

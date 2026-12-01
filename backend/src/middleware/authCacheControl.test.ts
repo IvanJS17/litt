@@ -25,13 +25,13 @@ vi.mock("../lib/supabase", () => ({
 import { requireAuth } from "./auth";
 import { LEGAL_VERSION } from "../modules/user/user.service";
 
-function appWithRoutes() {
+function appWith(middleware: typeof requireAuth) {
   const app = express();
-  app.get("/projects-like", requireAuth, (_req, res) => res.json({ ok: true }));
-  app.get("/orgs-like", requireAuth, (_req, res) => res.json({ ok: true }));
-  app.get("/user-like", requireAuth, (_req, res) => res.json({ ok: true }));
+  app.get("/projects-like", middleware, (_req, res) => res.json({ ok: true }));
+  app.get("/orgs-like", middleware, (_req, res) => res.json({ ok: true }));
+  app.get("/user-like", middleware, (_req, res) => res.json({ ok: true }));
   // A route that sends its own, more specific header keeps it.
-  app.get("/download-like", requireAuth, (_req, res) => {
+  app.get("/download-like", middleware, (_req, res) => {
     res.setHeader("Cache-Control", "private, max-age=600");
     res.send("bytes");
   });
@@ -56,7 +56,7 @@ describe("Cache-Control on answers to signed-in callers", () => {
   it.each(["/projects-like", "/orgs-like", "/user-like"])(
     "%s answers no-store",
     async (path) => {
-      const res = await request(appWithRoutes())
+      const res = await request(appWith(requireAuth))
         .get(path)
         .set("Authorization", "Bearer token");
       expect(res.status).toBe(200);
@@ -65,14 +65,14 @@ describe("Cache-Control on answers to signed-in callers", () => {
   );
 
   it("keeps the header a route sets itself", async () => {
-    const res = await request(appWithRoutes())
+    const res = await request(appWith(requireAuth))
       .get("/download-like")
       .set("Authorization", "Bearer token");
     expect(res.headers["cache-control"]).toBe("private, max-age=600");
   });
 
   it("does not touch a route that needs no sign-in", async () => {
-    const res = await request(appWithRoutes()).get("/public-like");
+    const res = await request(appWith(requireAuth)).get("/public-like");
     expect(res.headers["cache-control"]).toBeUndefined();
   });
 });

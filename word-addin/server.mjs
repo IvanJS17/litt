@@ -280,8 +280,10 @@ async function serveStatic(req, res, distRoot) {
 // The server's own connection limits, with the same names and defaults as the
 // backend's (backend/src/lib/runtimeConfig.ts). The header and request timeouts
 // are Node 22's defaults; the request timeout covers receiving the request, not
-// a streamed answer. The keep-alive timeout stays above the two minutes the
-// proxy in front keeps an idle upstream connection.
+// a streamed answer. The proxy in front reaches this host directly and keeps
+// an idle upstream connection for two minutes, so the keep-alive timeout stays
+// above that. A timer holds at most 2,147,483,647 ms (a longer one becomes 1 ms).
+const MAX_TIMER_MS = 2_147_483_647;
 const SERVER_LIMITS = Object.freeze([
   ["HTTP_HEADERS_TIMEOUT_MS", "headersTimeout", 60_000],
   ["HTTP_REQUEST_TIMEOUT_MS", "requestTimeout", 300_000],
@@ -295,10 +297,12 @@ export function serverLimits(env) {
     const raw = env[name]?.trim();
     if (!raw) {
       limits[property] = fallback;
-    } else if (/^[1-9][0-9]{0,14}$/.test(raw)) {
+    } else if (/^[1-9][0-9]{0,14}$/.test(raw) && Number(raw) <= MAX_TIMER_MS) {
       limits[property] = Number(raw);
     } else {
-      throw new Error(`${name} must be a whole number above zero`);
+      throw new Error(
+        `${name} must be a whole number above zero and at most ${MAX_TIMER_MS}`,
+      );
     }
   }
   if (limits.requestTimeout < limits.headersTimeout) {
