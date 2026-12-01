@@ -79,16 +79,40 @@ select pg_temp.assert_true(
   and not (select require_write_approval from public.user_google_workspace_tokens where user_id = '00000000-0000-0000-0000-0000000000a1'),
   'a second run does not switch back on what a person turned off');
 
--- 3. A table left with any other default makes the migration fail: it never
--- records itself as applied having left a connector table as it was.
+-- 3. A table left with any other default makes the migration fail, and the
+-- other two tables are left exactly as they were: it never records itself as
+-- applied having changed some connector tables and not others. The other two
+-- are put back to the old default (rows off) first, so a migration that
+-- changed them before failing would be seen. With ON_ERROR_ROLLBACK only the
+-- failed statement is undone, so the state it left behind can be read.
+update public.user_mcp_connectors set require_write_approval = false;
+update public.user_google_drive_tokens set require_write_approval = false;
+update public.user_google_workspace_tokens set require_write_approval = false;
+alter table public.user_mcp_connectors alter column require_write_approval set default false;
+alter table public.user_google_workspace_tokens alter column require_write_approval set default false;
 savepoint other_default;
 alter table public.user_google_drive_tokens alter column require_write_approval drop default;
 \set ON_ERROR_STOP off
+\set ON_ERROR_ROLLBACK on
 \ir ../migrations/20261126_95_litt_connectors_ask_before_writing.sql
 \set migration_failed :ERROR
+\set ON_ERROR_ROLLBACK off
 \set ON_ERROR_STOP on
-rollback to savepoint other_default;
 select pg_temp.assert_true(:'migration_failed' = 'true', 'the migration fails when a connector table is left with another default');
+select pg_temp.assert_true(
+  (select count(*) = 2 from information_schema.columns
+    where table_schema = 'public' and column_name = 'require_write_approval'
+      and table_name in ('user_mcp_connectors', 'user_google_workspace_tokens')
+      and column_default = 'false')
+  and (select column_default is null from information_schema.columns
+    where table_schema = 'public' and table_name = 'user_google_drive_tokens' and column_name = 'require_write_approval'),
+  'a failed migration leaves the defaults of the three tables as they were');
+select pg_temp.assert_true(
+  not (select bool_or(require_write_approval) from public.user_mcp_connectors)
+  and not (select bool_or(require_write_approval) from public.user_google_drive_tokens)
+  and not (select bool_or(require_write_approval) from public.user_google_workspace_tokens),
+  'a failed migration switches on no connector row in any of the three tables');
+rollback to savepoint other_default;
 
 rollback;
 \echo connectors ask before writing: ok

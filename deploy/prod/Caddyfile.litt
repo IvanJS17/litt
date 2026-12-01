@@ -6,7 +6,37 @@
 # litt-auth:8000 manda UNA sola dirección en X-Forwarded-For ({client_ip}) y el
 # secreto del borde en X-Litt-Edge. LITT_EDGE_SECRET debe existir también en el entorno del
 # contenedor del Caddy compartido (README.md §Dirección del cliente).
+# Las demás cabeceras con la dirección del cliente se retiran de la solicitud y el cuerpo
+# se acota (fragmento litt_solicitud, importado por cada sitio). Lo que el Caddy compartido
+# fija en sus opciones globales (plazos, conexiones por cliente) no se escribe aquí. El bloque
+# tampoco limita las conexiones a los upstreams: un tope aquí haría esperar, sin plazo, a todos
+# los visitantes detrás de quien lo llene.
+(litt_solicitud) {
+	# Ningún servicio detrás del proxy lee estas cabeceras: la única dirección
+	# es X-Forwarded-For, que fija cada reverse_proxy.
+	request_header -X-Real-IP
+	request_header -CF-Connecting-IP
+	request_header -True-Client-IP
+	request_header -X-Client-IP
+	request_header -X-Cluster-Client-IP
+	request_header -Fastly-Client-IP
+	request_header -Forwarded
+	request_header -Client-IP
+	request_header -X-Original-Forwarded-For
+	request_header -X-Envoy-External-Address
+	request_header -X-Appengine-User-IP
+	request_header -X-ProxyUser-Ip
+	request_header -X-Forwarded
+	request_header -Forwarded-For
+	# 64 MiB: por encima de los 50 MiB que acepta el JSON autenticado del API
+	# (backend/src/app.ts). Los documentos van directo al almacén por URL firmada
+	# y no pasan por aquí.
+	request_body {
+		max_size 64MiB
+	}
+}
 litt.asteroitt.com {
+	import litt_solicitud
 	encode zstd gzip
 	# Enlaces de invitación de GoTrue: solo esta ruta llega a auth-edge, que
 	# usa la dirección y el secreto para limitar por visitante.
@@ -29,6 +59,7 @@ litt.asteroitt.com {
 # mismo origen. Caddy conserva el Host público; litt-word lo pasa al backend
 # como X-Forwarded-Host.
 word.litt.asteroitt.com {
+	import litt_solicitud
 	encode zstd gzip
 	reverse_proxy litt-word:3200 {
 		header_up X-Forwarded-For {client_ip}
@@ -42,6 +73,7 @@ word.litt.asteroitt.com {
 # El matcher `path` de Caddy ignora mayúsculas (/MCP también entra) y el enrutado de Express
 # tampoco distingue mayúsculas; no abre nada nuevo: la autorización la decide el backend, no el matcher.
 mcp.litt.asteroitt.com {
+	import litt_solicitud
 	@mcp path /mcp /mcp/* /oauth/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/oauth-authorization-server /.well-known/oauth-authorization-server/*
 	handle @mcp {
 		rewrite * /api{path}

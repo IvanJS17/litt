@@ -867,6 +867,90 @@ describe("a cleanup is queued only by the attempt that ends the job", () => {
     },
   );
 
+  /** Run `before` just ahead of the first update of a job row that carries `status`. */
+  const beforeJobUpdate = (w: World, status: string, before: () => void) => {
+    const base = w.db.from.bind(w.db);
+    (w.db as any).from = (t: string) => {
+      const b = base(t) as any;
+      b.gte ??= (column: string, value: number) => b.gt(column, value - 1);
+      if (t !== "upload_processing_jobs") return b;
+      const update = b.update.bind(b);
+      b.update = (payload: Row, ...rest: unknown[]) => {
+        if (payload.status === status) before();
+        return update(payload, ...rest);
+      };
+      return b;
+    };
+  };
+
+  it.each(["create", "newVersion", "replace"])(
+    "queues nothing when the attempt loses the job at the update that would end it (%s)",
+    async (kindKey) => {
+      const w = world();
+      versionRpc(w);
+      openSession(w, KINDS[kindKey]);
+      claim(w, UPLOAD_JOB_MAX_ATTEMPTS);
+      failStore();
+      beforeJobUpdate(w, "completed", () => stealLease(w));
+
+      await expect(processUploadJob(w.db, "job-1", "w1")).rejects.toThrow("upload_job_lease_lost");
+
+      expect(w.tables.upload_processing_jobs[0]).toMatchObject({ status: "running", locked_by: "w2" });
+      expect(mocks.enqueueStorageCleanup).not.toHaveBeenCalled();
+      expect(cleanupJobs(w)).toEqual([]);
+    },
+  );
+
+  it.each(["create", "newVersion", "replace"])(
+    "queues nothing when the sweep finds the job already ended by another update (%s)",
+    async (kindKey) => {
+      const w = world();
+      versionRpc(w);
+      openSession(w, KINDS[kindKey]);
+      claim(w, 1);
+      Object.assign(w.tables.upload_processing_jobs[0], {
+        status: "running", locked_by: "gone", attempts: UPLOAD_JOB_MAX_ATTEMPTS,
+        locked_at: new Date(Date.now() - (UPLOAD_JOB_LEASE_SECONDS + 60) * 1000).toISOString(),
+      });
+      // Between the sweep's read and its own update, the job ends some other way.
+      beforeJobUpdate(w, "error", () => {
+        Object.assign(w.tables.upload_processing_jobs[0], { status: "completed", locked_by: null });
+      });
+
+      await cleanupUploadSessions(w.db);
+
+      expect(w.tables.upload_processing_jobs[0].status).toBe("completed");
+      expect(mocks.enqueueStorageCleanup).not.toHaveBeenCalled();
+      expect(cleanupJobs(w)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["create", "invalid_pdf_file"],
+    ["newVersion", "size_mismatch"],
+    ["replace", "document_changed"],
+  ] as const)(
+    "queues the job's keys when it ends on a file that failed for good (%s, %s)",
+    async (kindKey, errorCode) => {
+      const w = world();
+      versionRpc(w);
+      openSession(w, KINDS[kindKey], "error");
+      Object.assign(w.tables.upload_session_files[0], { error_code: errorCode });
+      claim(w, 1);
+
+      await processUploadJob(w.db, "job-1", "w1");
+
+      expect(w.tables.upload_processing_jobs[0]).toMatchObject({ status: "completed", error_code: "partial_failure" });
+      expect(mocks.copyFile).not.toHaveBeenCalled();
+      const queued = cleanupJobs(w);
+      expect(queued).toHaveLength(1);
+      expect(queued[0].payload).toMatchObject({ unlessUsedByVersion: true });
+      const keys = (queued[0].payload as { keys: string[] }).keys;
+      expect(keys.length).toBeGreaterThan(0);
+      expect(keys.every((key) => key.includes(KINDS[kindKey].resource.replace(/-/g, "")) || key.includes(KINDS[kindKey].resource))).toBe(true);
+    },
+  );
+
   it.each(["create", "newVersion", "replace"])(
     "queues nothing and deletes nothing when a later attempt succeeds (%s)",
     async (kindKey) => {
