@@ -283,8 +283,8 @@ export async function importWorkflowAddon(
       })),
     );
     for (const asset of assets ?? []) {
-      // The store's own size first: an asset larger than one uploaded
-      // document may be is not read.
+      // The store's own size first: an asset larger than the upload
+      // maximum is not read.
       const head = await headFile(asset.storage_path);
       const bytes =
         head && head.size <= MAX_DOCUMENT_UPLOAD_BYTES
