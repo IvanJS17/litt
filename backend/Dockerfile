@@ -17,7 +17,7 @@ COPY packages/i18n/messages /packages/i18n/messages
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
-# libreoffice-convert shells out to soffice for doc conversion (see src/lib/convert.ts).
+# The backend shells out to soffice for doc conversion (see src/lib/convert.ts).
 # The code only converts Word (doc/docx) and presentation (ppt/pptx) files to PDF
 # (shouldConvertToPdf; spreadsheets are read in-process), so only the Writer and
 # Impress headless components are installed, not the `libreoffice` metapackage
