@@ -88,6 +88,23 @@ not re-checked.
   `firm_key_monthly_limit` and stores nothing: the chat turn is refused before its conversation's key and model
   are pinned (`backend/src/modules/chat/chat.prepare.ts`). The screen is in the firm's settings, «Llaves del
   despacho», under «Límite mensual por miembro» (`OrganizationMemberKeyLimits.tsx`).
+- #428: the two copies that read a whole source ask the store for its size first and do not read one larger
+  than an uploaded document may be (`MAX_DOCUMENT_UPLOAD_BYTES`): `replicate_document`
+  (`backend/src/modules/chat/engine/tools/toolDispatcher.ts`) and the import of a workflow add-on
+  (`backend/src/modules/workflows/workflows.addons.ts`). A source within that maximum is read whole, as
+  before, and so is its rendition.
+- #428: `libreoffice-convert` is no longer a dependency of the backend (nothing imported it; the conversion
+  starts `soffice` itself, `backend/src/lib/convert.ts`).
+- #428: five test files no longer take elapsed time against a fixed bound as their proof
+  (`toolCallParsing.growth.test.ts`, `boundedJsonRepair.test.ts`, `workerEntrypoint.test.ts`,
+  `buildExport.streaming.test.ts`, the seeded random-text cases of `backend/src/lib/promptFence.test.ts`); see
+  TD-050.
+- An empty error reply of the database gateway is an error, not «no rows» (`failNonObjectErrorReplies`,
+  `backend/src/lib/supabase.ts`, #378); the earlier «unverified» line is removed.
+- Decided on 2026-12-01: the general limit of an authenticated JSON body stays at 50 MB (`JSON_BODY_LIMIT`,
+  `backend/src/app.ts`), the value upstream ships and the clients are built against
+  (`packages/client/src/requestLimits.ts`). A route that takes a list bounds it in the route before it walks
+  it, as `POST /tabular-review/prompt` does.
 
 
 **Storage and documents**
@@ -98,10 +115,6 @@ not re-checked.
   document asks without the margin (`margin` is null unless the purpose is `document_version_create`), as an
   upload does. Exit: the copy helper asks through `requireStorageRoom`, and the decision whether a copy into a
   new document gets the margin is written in `docs/deployment.md`, with a test at the limit.
-- Two copies still read the whole source into memory: `replicate_document` (`downloadFile`,
-  `toolDispatcher.ts:1577`) and the import of a workflow add-on (`downloadFile`, `workflows.addons.ts:285`);
-  both ask the limit before writing. Exit: each copies inside the store, or caps the size before it reads,
-  with a test that copies a large file without buffering it.
 - The stored-bytes guard test reads text. A scan of text cannot see: SQL written in another
   case or without the schema prefix, a typed `.rpc<T>(` call, an aliased or namespace import of the version
   functions, a new writer added inside a file that is already exempt, and a database function that grows a
@@ -127,14 +140,8 @@ not re-checked.
 
 **Backend process**
 
-- An authenticated JSON body may be up to 50 MB (`JSON_BODY_LIMIT`, `backend/src/app.ts`); the tag list of
-  `POST /tabular-review/prompt` is bounded in its route and the general limit stays. A route that takes a list
-  walks it whole before its own bounds. Exit: a smaller limit per route that takes a list, or the bound
-  applied in each such route.
 - The local `[http/internal-error]` line writes the error object whole (`backend/src/lib/httpError.ts`), and a
   database error's detail text can quote a row. Exit: the line carries the redacted form, with a test.
-- **(unverified)** An empty 404 from the database gateway may be read as «no rows». Check, and if so treat it
-  as an error, with a test.
 - A connection that sends nothing counts toward `HTTP_MAX_CONNECTIONS` until it is closed, and when the cap is
   reached a new connection is closed without an answer. Exit: a connection that never sends its headers is
   closed after the header timeout, with a test.
@@ -150,6 +157,13 @@ not re-checked.
 
 **Prompts and fences**
 
+- `neutralizeFence` called directly takes a text of any length (`backend/src/lib/memory/prompt.ts`,
+  `backend/src/modules/chat/engine/contextBuilders.ts`, `backend/src/modules/memory/memory.curator.ts`,
+  `backend/src/modules/playbooks/playbooks.draft.ts`); the builders refuse one longer than a slice. The review
+  of #404 read the inputs of these callers as bounded on 2026-11-30. Exit: each goes through a builder that
+  refuses, or a test holds its bound.
+- The naming tests of `replicate_document` were seen, when that change was checked, not to cover more than one
+  copy with a long name; not re-run since.
 - The number of citations one answer carries has no maximum in the chat engine (only the connected-applications
   chat tool cuts at 50, `backend/src/modules/mcp/mcp.tools.chat.ts`). The training check fences the list in the
   asynchronous form, so the size is handled; a maximum is a product decision.
@@ -185,21 +199,19 @@ not re-checked.
 
 **Scripts, CI and dependencies**
 
-- `libreoffice-convert` is in `backend/package.json` and no file under `backend/src` imports it. Exit: the
-  dependency is removed.
 - After #402, the guard for shell pipelines (`scriptsDecideOnWholeListing.test.ts`) reads `backend/scripts`,
   `docker/`, `deploy/prod`, `scripts` (with `scripts/lib`) and `word-addin/scripts`. It does not see
   `backend/docker-entrypoint.sh`, the inline command of `deploy/prod/compose.yaml`, the `run:` blocks of the
   workflows, a reader such as `read`, `sed q` or `awk exit`, or `pipefail` enabled in a less usual spelling (its
   header lists them). Value captures of the form `… | head -1` remain in `scripts/stack.sh` and
   `deploy/prod/auth-edge.test.sh`.
-- Tests that compare elapsed time with a fixed bound can fail on a busy machine; the list is in TD-050
-  (`toolCallParsing.growth.test.ts`, `boundedJsonRepair.test.ts`, `workerEntrypoint.test.ts`,
-  `buildExport.streaming.test.ts`, the seeded random-text cases of `promptFence.test.ts`). Exit: each compares a
-  ratio with a measured baseline (`backend/src/__tests__/helpers/linearCost.ts`) or uses a ceiling that is not
-  the proof.
-- The updater's pull requests #298, #300 and #394 to #399 stay open after #414 took part of each; they are
-  closed or reduced when the updater recalculates them. Exit: none of them is open with a change already taken.
+- Tests that compare elapsed time with a fixed bound can fail on a busy machine; the two left are in TD-050
+  (`backend/src/lib/legalReferences.redos.test.ts`,
+  `frontend/src/app/components/assistant/message/markdownBlocks.test.tsx`). Exit: each compares a ratio with a
+  measured baseline (`backend/src/__tests__/helpers/linearCost.ts`) or uses a ceiling that is not the proof.
+- The updater's pull requests open on 2026-12-01 are #394 and #418 to #424 (its weekly proposals); #298, #300
+  and #395 to #399 were closed by the updater after #414. They follow the rule #414 used: a version is taken
+  once it has been published for seven days.
 - Watch on the next dependency update: `@eloqnt/extractor` and `@eloqnt/messages` (0.1.0 each) arrived as
   dependencies of `next-intl` 4.16.0 in the internationalization update, and the development package
   `@testing-library/jest-dom` moved from 7.0.1 to 8.0.0 (`frontend/package-lock.json`).
@@ -273,6 +285,10 @@ not re-checked.
 - Monthly limit on the firm's key: whether cell-by-cell regeneration should count.
 - Whether the release gate of `docs/RELEASE_GATES.md` for new untrusted inputs needs a recorded checklist per
   release.
+- Connected applications that ask before writing (`docs/connectors.md`): whether reconnecting a connector with
+  another account asks again (today the earlier choice is kept); whether the tabular review and the Word add-in
+  show the person the reason of a refusal (today only the model receives it); whether an approval nobody
+  answers expires (today it does not).
 
 **Added 2026-12-01 after the review of #413**
 
