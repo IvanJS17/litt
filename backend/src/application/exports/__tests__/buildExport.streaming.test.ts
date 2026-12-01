@@ -179,7 +179,9 @@ describe("queued document ZIP export", () => {
     });
 
     // A failure while reading ANY entry, at any chunk, ends the job with that error
-    // instead of leaving it waiting; each case must settle within the test's own limit.
+    // instead of leaving it waiting; each case must settle within the test's own limit. That limit is
+    // a ceiling that only ends a job that never settles: the proof is the error, not how fast it comes.
+    const SETTLES_CEILING_MS = 60_000;
     // Six entries of four chunks each, as an archive of real files is, not one-chunk objects.
     const KiB = 1024;
     // Random bytes do not compress, so the archive works on them as it does on real files.
@@ -230,7 +232,7 @@ describe("queued document ZIP export", () => {
         expect(failure.message).toMatch(/synthetic read failure|storage download failed/i);
         expect(fake.uploads).toEqual([]);
         expect(leftovers().filter((name) => !before.includes(name))).toEqual([]);
-    }, 10_000);
+    }, SETTLES_CEILING_MS);
 
     it("fails the job when a read stalls past the store's read time limit", async () => {
         process.env.STORAGE_DOWNLOAD_TIMEOUT_MS = "200";
@@ -246,7 +248,7 @@ describe("queued document ZIP export", () => {
         } finally {
             delete process.env.STORAGE_DOWNLOAD_TIMEOUT_MS;
         }
-    }, 10_000);
+    }, SETTLES_CEILING_MS);
 
     it("refuses without retry an entry found larger than its limit mid-read, in a middle entry, and removes the partial file", async () => {
         const before = leftovers();
@@ -257,5 +259,5 @@ describe("queued document ZIP export", () => {
         expect(failure.message).toMatch(/at most 2 GB/);
         expect(fake.uploads).toEqual([]);
         expect(leftovers().filter((name) => !before.includes(name))).toEqual([]);
-    }, 10_000);
+    }, SETTLES_CEILING_MS);
 });

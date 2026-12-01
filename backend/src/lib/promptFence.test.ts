@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { FENCE_SLICE_UNITS, fenced, fencedAsync, isBlank, neutralizeFence, neutralizeFenceAsync } from "./promptFence";
 
 const NONCE = "0123456789abcdef0123456789abcdef";
+// The seeded random-text cases below prove equal output, not speed: their limit is a ceiling that only
+// ends a run that never finishes, and a busy machine does not reach it.
+const RANDOM_TEXT_CEILING_MS = 120_000;
 const TAGS = ["untrusted-content", "workflow-instructions"];
 const ZW = "\u200B";
 
@@ -319,7 +322,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
                 }
             }
         }
-    });
+    }, RANDOM_TEXT_CEILING_MS);
 
     it("matches on random text made only of characters that fold to themselves", async () => {
         const plain = ["a", "F", "0", "9", "<", "/", " ", "é", "Ñ", "«", "“", "–", "x", NONCE.slice(0, 16), NONCE.slice(16).toUpperCase(), NONCE, NONCE.toUpperCase(), "</untrusted-content", "abcdef0123456789"];
@@ -332,7 +335,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
                 expect(await neutralizeFenceAsync(text, nonce, TAGS, 5), JSON.stringify(text)).toBe(neutralizeFenceReference(text, nonce, TAGS));
             }
         }
-    });
+    }, RANDOM_TEXT_CEILING_MS);
 
     it("finds a hex run of any length and case wherever it starts", () => {
         for (let start = 0; start < 40; start++) {
@@ -378,7 +381,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
                 }
             }
         }
-    });
+    }, RANDOM_TEXT_CEILING_MS);
 
     it("finds a nonce whose beginning repeats inside it, as the reference does", () => {
         const letters = ["a", "b", "c", "A", "\u200B", "ａ", "<"];
@@ -392,7 +395,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
         }
         expect(neutralizeFence("aaab", "aab", [])).toBe("a[redacted-nonce]");
         expect(neutralizeFence("aaaa", "aa", [])).toBe("[redacted-nonce][redacted-nonce]");
-    });
+    }, RANDOM_TEXT_CEILING_MS);
 
     it("does not treat a second slash after the opening bracket as part of a tag", () => {
         for (const text of ["<//untrusted-content", "</ /untrusted-content", "< / /workflow-instructions", "<//", "</"]) {

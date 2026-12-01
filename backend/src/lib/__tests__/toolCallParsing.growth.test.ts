@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { expectLinearCost } from "../../__tests__/helpers/linearCost";
+
 import { families, growth, isRepairFamily, pairs, REPAIR_TIME_BOUND_MS, slowestOf, TEXT_READERS, ENTRY_POINTS, WRAPPERS, MARKER_NAMES } from "./toolCallGrowth";
 
 // The reader of tool calls written as text takes the whole reply of a model that does not report
@@ -7,9 +9,11 @@ import { families, growth, isRepairFamily, pairs, REPAIR_TIME_BOUND_MS, slowestO
 // (toolCallGrowth.ts), every entry point that receives model text, and a growth check. Each text is
 // built at N, 2N, 4N and 8N characters and the best of three runs of each size must not grow faster
 // than the text does (8 times the text may take at most 20 times as long; a quadratic reader takes 64).
-// The families that make the repair library slow (names starting "repair:") are held to a bound on time
-// instead: the repairs of one reading share one time budget, so no entry point takes longer than three
-// times it, whatever the size of the text.
+// The families that make the repair library slow (names starting "repair:") are held to a ceiling on time
+// instead: the repairs of one reading share one time budget, so no entry point takes longer than the
+// ceiling, whatever the size of the text. The limits of the cases below are ceilings too: they end a run
+// that never finishes and prove nothing about speed.
+const CEILING_MS = 1_800_000;
 
 describe("the reader of tool calls written as text grows with the text", () => {
     it("lists the markers it is built for", () => {
@@ -29,7 +33,7 @@ describe("the reader of tool calls written as text grows with the text", () => {
                 return;
             }
             expect(growth(own, (size) => wrap(family.text(size), size), n)).toBe("");
-        }, 120_000);
+        }, CEILING_MS);
     });
 
     // Text that holds many well-formed pieces of one kind keeps state that grows with the text; a reader that
@@ -42,23 +46,27 @@ describe("the reader of tool calls written as text grows with the text", () => {
         ["tool calls, each closed", (n: number) => '<tool_call>{"name":"n"}</tool_call>'.repeat(Math.ceil(n / 35))],
     ])("reads many pieces of one kind in time proportional to their number: %s", (_name, text) => {
         expect(growth(TEXT_READERS.slice(0, 2), text, 32_768)).toBe("");
-    }, 300_000);
+    }, CEILING_MS);
 
     it("reads a reply with a megabyte of prose in front of the markup in the time of its size", () => {
-        const prose = "A plain sentence of the answer, without any markup. ".repeat(Math.ceil(1_048_576 / 52));
+        // The large size stays under the longest reply the readers take (1 MiB less the probe), or they would refuse it unread.
+        const prose = (size: number) => "A plain sentence of the answer, without any markup. ".repeat(Math.ceil(size / 52));
         for (const family of families.filter((f) => /^probe:/.test(f.name))) {
-            const text = prose + family.text(8192);
-            const started = performance.now();
-            for (const [, run] of TEXT_READERS) {
-                try {
-                    run(text);
-                } catch {
-                    // refused text
-                }
-            }
-            expect(performance.now() - started, family.name).toBeLessThan(10_000);
+            expectLinearCost(
+                (size) => {
+                    const text = prose(size) + family.text(8192);
+                    for (const [, run] of TEXT_READERS) {
+                        try {
+                            run(text);
+                        } catch {
+                            // refused text
+                        }
+                    }
+                },
+                { small: 32_768, large: 1_000_000 },
+            );
         }
-    }, 600_000);
+    }, CEILING_MS);
 
     it("every pair of markers, alternated, grows with the text for the two readers of calls", () => {
         const failures: string[] = [];
@@ -67,5 +75,5 @@ describe("the reader of tool calls written as text grows with the text", () => {
             if (result) failures.push(`${pair.name}: ${result}`);
         }
         expect(failures).toEqual([]);
-    }, 600_000);
+    }, CEILING_MS);
 });

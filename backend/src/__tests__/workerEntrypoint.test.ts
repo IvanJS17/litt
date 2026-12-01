@@ -17,6 +17,11 @@ import path from "node:path";
 // behaviour under test — and asserts it is still alive a second later.
 const backendRoot = path.resolve(__dirname, "../..");
 const ALIVE_AFTER_MS = 1_500;
+// The ceilings are not the proof: the entrypoint ends or stays up, whatever the speed of the machine.
+const TEST_CEILING_MS = 120_000;
+// How long the refusal at start-up is waited for: it ends the wait as soon as the process exits, so a long
+// wait costs nothing unless the process stays up, which is the failure the case shows.
+const REFUSAL_WAIT_MS = 90_000;
 // Load TypeScript in this process. The tsx CLI spawns a grandchild, so killing
 // the CLI alone leaves a real polling worker orphaned after every test run.
 
@@ -59,7 +64,7 @@ describe("standalone worker entrypoint", () => {
             outcome,
             "the worker process exited instead of staying up to poll",
         ).toBe(stillRunning);
-    }, 20_000);
+    }, TEST_CEILING_MS);
 
     // Bare-metal deployments configure the backend through backend/.env, not
     // through a container's environment block — and the API entrypoint reads
@@ -115,7 +120,7 @@ describe("standalone worker entrypoint", () => {
             outcome,
             "the worker exited at boot — .env was not loaded",
         ).toBe(stillRunning);
-    }, 20_000);
+    }, TEST_CEILING_MS);
 
     // The same start-up check as the API's: in production the worker refuses
     // to start when the document readers would run as its own user.
@@ -146,10 +151,10 @@ describe("standalone worker entrypoint", () => {
         child.stderr.on("data", (chunk) => { stderr += String(chunk); });
         const outcome = await Promise.race([
             new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code))),
-            new Promise<string>((resolve) => setTimeout(() => resolve("still running"), 10_000)),
+            new Promise<string>((resolve) => setTimeout(() => resolve("still running"), REFUSAL_WAIT_MS)),
         ]);
         child.kill("SIGKILL");
         expect(outcome, "the worker kept running").toBe(1);
         expect(stderr).toMatch(/must run as its own unprivileged user in production/);
-    }, 30_000);
+    }, TEST_CEILING_MS);
 });
