@@ -8,7 +8,8 @@ import type { DonnaUsage } from "@mike/contracts";
 import { internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { manager } from "./requests.types";
-import { DONNA_MONTHLY_RUN_CAP, monthWindow } from "./requests.triage.shared";
+import { monthWindow } from "../../lib/mexicoCityMonth";
+import { DONNA_MONTHLY_RUN_CAP } from "./requests.triage.shared";
 
 const MAX_RUNS_READ = 20_000;
 

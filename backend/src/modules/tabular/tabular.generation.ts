@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { readAuthorizationStamp, type AuthorizationStamp } from "../../lib/authorizationEpoch";
 import { type UserApiKeys } from "../../lib/llm";
 import { recordAudit } from "../../lib/audit";
+import { reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
 import { failure, internalFailure } from "../../lib/serviceResult";
 import { isReported, reportError } from "../../lib/observability/report";
 import { BACKEND_REPORTING_OWNER } from "../../lib/reportedUpstreamCodes";
@@ -46,6 +47,7 @@ import {
     type Column,
     statusFailure,
     type Db,
+    type TabularFailure,
     type TabularResult,
 } from "./tabular.shared";
 
@@ -76,6 +78,24 @@ export type StartedTabularGeneration = {
     /** Stop the lease heartbeat, give the lease back and end the run. Safe to call twice. */
     release: () => Promise<void>;
 };
+
+/**
+ * A tabular run's place in the member's month on the firm's key: the run's
+ * generation id is the job's reference. Null when the run goes ahead (not the
+ * firm's key, or room left); the refusal otherwise. A database failure throws.
+ */
+export async function reserveTabularRun(
+    db: Db,
+    args: { orgId: string | null; userId: string; model: string; apiKeys: UserApiKeys; generationId: string },
+): Promise<TabularFailure | null> {
+    const reserved = await reserveIfModelOnFirmKey(db, {
+        ...args,
+        kind: "tabular_run",
+        jobRef: args.generationId,
+    });
+    if (reserved.ok) return null;
+    return statusFailure(reserved.status, { ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail });
+}
 
 /**
  * Claim the lease and set the run up. The caller has already passed the
@@ -169,6 +189,19 @@ export async function startTabularGeneration(
     } catch (stampError) {
         await release();
         return internalFailure(stampError);
+    }
+
+    // The run is one job on the member's monthly limit when it runs on the
+    // firm's key, taken before any cell is claimed or any model is called.
+    try {
+        const refused = await reserveTabularRun(db, { orgId, userId, model: args.model, apiKeys: args.apiKeys, generationId });
+        if (refused) {
+            await release();
+            return refused;
+        }
+    } catch (reserveError) {
+        await release();
+        return internalFailure(reserveError);
     }
 
     // Everything used to decide which cells need work is loaded only after the

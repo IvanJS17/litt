@@ -2524,6 +2524,28 @@ export async function setOrgPersonalApiKeysAllowed(
     });
 }
 
+/** Each member's jobs this month on the firm's key and monthly limit; owners and admins read it. */
+export async function getFirmKeyUsage(orgId: string): Promise<import("@mike/contracts").FirmKeyUsage> {
+    return apiRequest("organizations.manage", `/orgs/${encodeURIComponent(orgId)}/firm-key-usage`);
+}
+
+/** Set, change or remove (null) a member's monthly limit on the firm's key; asks for the second factor. */
+export async function setMemberFirmKeyLimit(
+    orgId: string,
+    userId: string,
+    monthlyLimit: number | null,
+): Promise<import("@mike/contracts").FirmKeyMemberLimit> {
+    return apiRequest(
+        "organizations.manage",
+        `/orgs/${encodeURIComponent(orgId)}/members/${encodeURIComponent(userId)}/firm-key-limit`,
+        {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ monthly_limit: monthlyLimit }),
+        },
+    );
+}
+
 export async function listOrgMembers(orgId: string): Promise<OrgMember[]> {
     return apiRequest<OrgMember[]>("organizations.manage", `/orgs/${orgId}/members`);
 }

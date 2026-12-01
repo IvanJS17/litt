@@ -6,6 +6,7 @@ import type {
   UserApiKeys,
 } from "./types";
 import { trimChars } from "../modelJsonFence";
+import type { ProviderKeySource } from "./providerErrors";
 
 // Deployment-declared models. The static catalog in models.ts covers the
 // hosted providers Mike ships with; this registry is how an operator adds a
@@ -175,6 +176,38 @@ export function apiKeyForConfiguredModel(
     return process.env[model.apiKeyEnv.trim()]?.trim() || null;
   }
   return null;
+}
+
+/**
+ * Whose key a call for `provider` sends. The credential store lays saved
+ * keys over the environment's, so `apiKeys[provider]` is often the
+ * deployment's own key, and keySources says which (see UserApiKeys). An
+ * empty entry means requiredKey, routerKey or the cloud credential helpers
+ * fall back to the environment: the deployment's key too. A key without a
+ * recorded origin (built outside the store) counts as the user's, the quiet
+ * default: a refusal is then logged, never reported.
+ */
+export function keySourceFor(
+  apiKeys: UserApiKeys | undefined,
+  provider: ApiKeyName,
+): ProviderKeySource {
+  if (!apiKeys?.[provider]?.trim()) return "deployment";
+  const origin = apiKeys.keySources?.[provider];
+  if (origin === "env") return "deployment";
+  return origin === "org" ? "org" : "user";
+}
+
+/**
+ * Whose key a declared model sends, in apiKeyForConfiguredModel's order: a
+ * key written into the declaration is the deployment's, then the user's own
+ * key for apiKeyProvider, then the deployment's apiKeyEnv.
+ */
+export function configuredModelKeySource(
+  configured: ConfiguredModel,
+  apiKeys?: UserApiKeys,
+): ProviderKeySource {
+  if (configured.apiKey?.trim() || !configured.apiKeyProvider) return "deployment";
+  return keySourceFor(apiKeys, configured.apiKeyProvider);
 }
 
 /** Whether the declaration names an authentication source that must resolve. */

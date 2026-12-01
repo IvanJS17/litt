@@ -167,7 +167,7 @@ describe("word chat service failures", () => {
         persistChat: true,
         clientToolsEnabled: false,
         requestedModel: null,
-        requestedReasoning: undefined,
+        requestedReasoning: undefined, jobRef: "00000000-0000-4000-8000-0000000000e1",
       },
     );
 

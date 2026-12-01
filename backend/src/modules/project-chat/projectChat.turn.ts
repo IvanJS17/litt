@@ -226,6 +226,7 @@ export async function startProjectChatTurn(
         messages: parsed.messages,
         chatId: parsed.chatId ?? null,
         inputMessageId,
+        jobRef: turnMessageId,
         displayed_doc: parsed.displayedDoc,
         attached_documents: parsed.attachedDocuments,
         askInputsResponse,

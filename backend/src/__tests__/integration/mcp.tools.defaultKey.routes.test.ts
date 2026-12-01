@@ -27,6 +27,9 @@ const h = vi.hoisted(() => ({
     state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void },
     routes: [] as { seam: string; ok: boolean; credentialRef: string | null; code: string | null; requested: string | null | undefined; model: string | null }[],
     generated: [] as { apiKeys: Record<string, unknown> }[],
+    // The member's monthly limit on the firm's key: each reservation asked, and the answer given.
+    reservations: [] as Record<string, unknown>[],
+    reservationAnswer: "ok",
     matrix: [] as string[],
 }));
 
@@ -100,7 +103,7 @@ async function resolveTurnRoute(
         requestedCredentialRef: args.credentialRef,
     });
     if (!governed.ok) {
-        note(false, null, governed.code);
+        note(false, null, governed.code ?? null);
         return { ok: false as const, status: governed.status, code: governed.code, detail: governed.detail };
     }
     note(true, governed.route.credentialRef, null);
@@ -301,6 +304,10 @@ function seedWorkflows() {
     const db = world.db as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
     const base = db.rpc.bind(db);
     db.rpc = async (fn, args) => {
+        if (fn === "reserve_firm_key_job") {
+            h.reservations.push(args);
+            return { data: h.reservationAnswer, error: null };
+        }
         if (fn !== "get_workflows_overview") return base(fn, args);
         const rows: Record<string, unknown>[] = [];
         for (const row of world.tables.workflows) {
@@ -319,6 +326,8 @@ beforeEach(() => {
     h.state = buildWorld();
     h.routes = [];
     h.generated = [];
+    h.reservations = [];
+    h.reservationAnswer = "ok";
     h.caller = { id: OWNER, email: PEOPLE.owner.email };
     resetGrantBudgets();
     resetAssistantTurnRunsForTests();
@@ -638,5 +647,44 @@ describe("an existing conversation keeps its key and gets no default", () => {
             expect(h.routes.at(-1)).toMatchObject({ ok: true, credentialRef: ref });
             expect(h.routes.at(-1)?.requested ?? null).toBeNull();
         });
+    });
+});
+
+// The member's monthly limit on the firm's key, for the connected application's
+// playbook review: one place per run on the firm's key, none for the person's
+// own key, and a refusal at the limit that stores nothing and uses no key.
+describe("run_playbook_review and the member's monthly limit on the firm's key", () => {
+    const WORKSPACES = [ORG, ORG2, "personal"];
+    const review = async (document: string) => {
+        const token = await connect(WORKSPACES);
+        tables().playbook_runs.length = 0;
+        return callTool(token, "run_playbook_review", { playbook_id: PLAYBOOK_READY, document_id: document, model: MODEL });
+    };
+
+    it("takes one place for a run on the firm's key", async () => {
+        await setUp("own_key_allowed");
+        const reply = await review(DOC_FIRM);
+        expect(reply.ok).toBe(true);
+        expect(h.reservations).toHaveLength(1);
+        expect(h.reservations[0]).toMatchObject({ p_org_id: ORG, p_user_id: OWNER, p_kind: "playbook_review" });
+        expect(h.reservations[0]!.p_job_ref).toBe(tables().playbook_runs[0]!.id);
+    });
+
+    it("refuses a run on the firm's key at the limit with the code, and stores nothing", async () => {
+        await setUp("own_key_allowed");
+        h.reservationAnswer = "limit";
+        const reply = await review(DOC_FIRM);
+        expect(reply.ok).toBe(false);
+        expect(reply.code).toBe("firm_key_monthly_limit");
+        expect(reply.data.message ?? reply.data.detail ?? JSON.stringify(reply.data)).toMatch(/límite mensual/);
+        expect(tables().playbook_runs).toHaveLength(0);
+    });
+
+    it("neither takes a place nor refuses a run on the person's own key", async () => {
+        await setUp("own_key_allowed");
+        h.reservationAnswer = "limit";
+        const reply = await review(DOC_PERSONAL);
+        expect(reply.ok).toBe(true);
+        expect(h.reservations).toHaveLength(0);
     });
 });

@@ -59,6 +59,7 @@ describe("prepareChatStream web search key", () => {
             messages: [{ role: "user" as const, content: "What is new today?" }],
             chatId: null,
             inputMessageId: null,
+            jobRef: "00000000-0000-4000-8000-0000000000e1",
             projectIdProvided: false,
             projectId: null,
             askInputsResponse: null,

@@ -4,6 +4,7 @@ import { publishCellUpdate } from "../../lib/queue/runProgress";
 import { type ExtractionJobData } from "../../lib/queue/extractionQueue";
 import { type Db, type DbJob } from "../../lib/dbq/types";
 import { NonRetryableJobError } from "../../lib/dbq/runner";
+import { FirmKeyRefusedError } from "../../lib/firmKeyJobs";
 import { ExtractionParseError } from "../../lib/extraction/failure";
 import { ExtractionLimitError } from "../../lib/extraction/limits";
 import { isDeterministicProviderRefusal, providerFailureLevel } from "../../lib/llm/providerErrors";
@@ -33,6 +34,10 @@ export async function handleExtractionExtract(
         }
         if (error instanceof ExtractionLimitError) {
             throw new NonRetryableJobError("document_too_large", { cause: error });
+        }
+        if (error instanceof FirmKeyRefusedError) {
+            // Refused by the member's limit: the grid was told why.
+            throw new NonRetryableJobError("firm_key_refused", { cause: error, reportLevel: null });
         }
         if (isDeterministicProviderRefusal(error)) {
             throw new NonRetryableJobError("provider_refused", {

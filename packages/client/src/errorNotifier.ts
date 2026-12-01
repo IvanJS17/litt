@@ -13,6 +13,7 @@
  * from an application (`frontend/src/app/` or `word-addin/src/`).
  */
 import {
+    isLimitReachedCode,
     describeError,
     type DescribeErrorOptions,
     type UserFacingError,
@@ -86,7 +87,7 @@ export function createErrorNotifier<O extends NotifyErrorOptions>(
         const own = client.present(
             described,
             options,
-            options.support ?? described.supportable,
+            (options.support ?? described.supportable) && !isLimitReachedCode(described.code),
         );
         const actions: ToastAction[] = [...(options.actions ?? [])];
         if (options.onRetry && described.retryable) {

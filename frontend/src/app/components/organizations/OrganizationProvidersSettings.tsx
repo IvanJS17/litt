@@ -46,6 +46,7 @@ export function OrganizationProvidersSettings() {
   return (
     <OrganizationProviderKeys
       orgId={orgId}
+      viewerRole={org?.role}
       orgName={org?.name ?? t("organizations.organizationProvidersSettings.organization")}
     />
   );

@@ -5,6 +5,7 @@ import { markErrorHandled, reportError } from "../../lib/observability/report";
 import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/limits";
 import type { ExtractionJobData } from "../../lib/queue/extractionQueue";
 import { AppError } from "../../lib/appError";
+import { FirmKeyRefusedError } from "../../lib/firmKeyJobs";
 import { toProviderStreamError } from "../../lib/llm/providerErrors";
 
 const mocks = vi.hoisted(() => ({ run: vi.fn(), failed: vi.fn(), on: vi.fn(), worker: vi.fn() }));
@@ -101,4 +102,21 @@ it.each([503, 429])("keeps retrying a provider %i", async (status) => {
     expect(thrown).toBe(error);
     expect(reportError).toHaveBeenCalledWith(thrown, expect.objectContaining({ level: "warning", tags: expect.objectContaining({ terminal: false }) }));
     expect(mocks.failed).not.toHaveBeenCalled();
+});
+
+it("ends a row refused by the firm key's limit at once, cleans its cells and sends no report", async () => {
+    const refused = new FirmKeyRefusedError("limit sentence");
+    mocks.run.mockRejectedValueOnce(refused);
+    createExtractionWorker();
+    const processJob = mocks.worker.mock.calls[0][1] as (job: Job<ExtractionJobData>) => Promise<void>;
+    const onFailed = mocks.on.mock.calls.find(([event]) => event === "failed")![1] as
+        (job: Job<ExtractionJobData>, error: Error) => Promise<void>;
+    const job = { data: { reviewId: "review", rowId: "row" }, attemptsMade: 1, opts: { attempts: 3 } } as Job<ExtractionJobData>;
+    const thrown = await processJob(job).catch((err: Error) => err);
+    expect(thrown).toBeInstanceOf(UnrecoverableError);
+    expect((thrown as Error).cause).toBe(refused);
+    await onFailed(job, thrown as Error);
+    expect(reportError).not.toHaveBeenCalled();
+    expect(markErrorHandled).toHaveBeenCalledWith(thrown);
+    expect(mocks.failed).toHaveBeenCalledWith(job.data);
 });

@@ -689,6 +689,8 @@ export async function prepareWordChatStream(
     requestedModel: string | null | undefined;
     /** The credential chosen for a NEW chat; refused on a pinned one. */
     requestedCredentialRef?: string | null;
+    /** The turn's own reference for the member's monthly limit on the firm's key. */
+    jobRef: string;
     requestedReasoning:
       ReturnType<typeof resolveEffectiveReasoningLevel> | undefined;
     /** The task pane's IANA time zone; unvalidated request input. */
@@ -870,6 +872,7 @@ export async function prepareWordChatStream(
     requestedModel: args.requestedModel,
     selectedModel: selection.selectedModel,
     requestedCredentialRef: args.requestedCredentialRef,
+    job: { kind: lastUser?.workflow ? "workflow" : "chat", jobRef: args.jobRef },
   });
   if (!governed.ok) return governed;
   const { route } = governed;

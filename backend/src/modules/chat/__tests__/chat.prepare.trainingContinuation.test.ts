@@ -66,6 +66,7 @@ vi.mock("../engine/index", async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     buildDocContext: vi.fn(async () => ({ docIndex: docs.index, docStore: new Map() })),
     appendAskInputsResponseToAssistantMessage: vi.fn(async () => "appended"),
+    checkAskInputsResponse: vi.fn(async () => "ok"),
     runApprovedConnectorActions: vi.fn(async () => []),
 }));
 
@@ -101,6 +102,7 @@ const continuation = (messages: Sent[] = usual) =>
         messages,
         chatId: "chat-1",
         inputMessageId: null,
+        jobRef: "00000000-0000-4000-8000-0000000000e1",
         projectIdProvided: false,
         projectId: null,
         askInputsResponse: {

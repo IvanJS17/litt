@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { JEV_MODEL, type JevResponse } from "../../../lib/jev";
+import { monthWindow } from "../../../lib/mexicoCityMonth";
 import {
     applyAlarm,
     buildJevQuestions,
@@ -12,7 +13,6 @@ import {
     dayWindow,
     hasAlarmWord,
     jevState,
-    monthWindow,
     parseGenerative,
     readClassification,
     selectDocuments,

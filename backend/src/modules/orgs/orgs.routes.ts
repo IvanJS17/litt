@@ -52,6 +52,8 @@ import {
     setOrgManagedAccounts,
     setOrgMemberDataPolicy,
     setOrgPersonalApiKeysAllowed,
+    setMemberFirmKeyLimit,
+    getFirmKeyUsage,
     getOrgLogo,
     saveOrgLogo,
     removeOrgLogo,
@@ -557,6 +559,42 @@ orgsRouter.put(
         });
         if (!result.ok) return sendOrgFailure(res, result);
         res.json(result.settings);
+    }),
+);
+
+// PUT /orgs/:orgId/members/:userId/firm-key-limit — { monthly_limit: whole
+// number 0..1,000,000 | null } a member's monthly limit on jobs run with the
+// firm's key (owner or admin; null clears it).
+orgsRouter.put(
+    "/:orgId/members/:userId/firm-key-limit",
+    requireOrgMutation,
+    asyncRoute(async (req, res) => {
+        const db = createServerSupabase();
+        const result = await setMemberFirmKeyLimit(db, {
+            actorId: res.locals.userId as string,
+            actorEmail: res.locals.userEmail as string | undefined,
+            orgId: req.params.orgId,
+            targetUserId: req.params.userId,
+            limit: req.body?.monthly_limit,
+        });
+        if (!result.ok) return sendOrgFailure(res, result);
+        res.json(result.member);
+    }),
+);
+
+// GET /orgs/:orgId/firm-key-usage — each member's limit and the month's jobs
+// run with the firm's key (owner or admin).
+orgsRouter.get(
+    "/:orgId/firm-key-usage",
+    requireOrgAuth,
+    asyncRoute(async (req, res) => {
+        const db = createServerSupabase();
+        const result = await getFirmKeyUsage(db, {
+            actorId: res.locals.userId as string,
+            orgId: req.params.orgId,
+        });
+        if (!result.ok) return sendOrgFailure(res, result);
+        res.json(result.usage);
     }),
 );
 

@@ -114,6 +114,9 @@ async function signedIn(page: Page, s: Scenario) {
                 can_manage: manages,
             });
         }
+        if (p === `/orgs/${FIRM}/firm-key-usage`) {
+            return ok({ month: "2026-12", members: members.map((m) => ({ user_id: m.user_id, monthly_limit: null, jobs: 0 })) });
+        }
         if (p === `/orgs/${FIRM}/donna/usage`) {
             return ok({
                 month: "2026-11",
@@ -378,6 +381,8 @@ test.describe("el despacho decide, lo personal enlaza", () => {
         const savedBox = await page.getByRole("heading", { name: "Llaves de IA de Socium Abogados" }).boundingBox();
         expect(switchBox!.y).toBeLessThan(savedBox!.y);
         await expect(page.getByText("Los miembros pueden usar sus propias llaves de…")).toBeVisible();
+        // With a saved key, a manager also sees the monthly limit per member.
+        await expect(page.getByRole("heading", { name: "Límite mensual por miembro" })).toBeVisible();
         // The saved keys are in view; the providers to add open with «Agregar proveedor».
         await expect(page.getByRole("switch", { name: "Proveedor Anthropic (Claude)" })).toBeVisible();
         const opener = page.getByRole("button", { name: "Agregar proveedor" });

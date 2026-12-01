@@ -4,6 +4,7 @@ import { ExtractionParseError } from "../lib/extraction/failure";
 import { ExtractionLimitError } from "../lib/extraction/limits";
 import { runIsolated } from "../lib/dbq/jobScope";
 import { getRedisConnection, watchQueueErrors } from "../lib/queue/connection";
+import { FirmKeyRefusedError } from "../lib/firmKeyJobs";
 import { isDeterministicProviderRefusal, providerFailureLevel } from "../lib/llm/providerErrors";
 import { markErrorHandled, reportError } from "../lib/observability/report";
 import { EXTRACTION_QUEUE, type ExtractionJobData } from "../lib/queue/extractionQueue";
@@ -30,6 +31,9 @@ export function createExtractionWorker(): Worker<ExtractionJobData> {
                 } catch (error) {
                     if (error instanceof ExtractionLimitError || error instanceof ExtractionParseError) {
                         throw Object.assign(new UnrecoverableError(error instanceof ExtractionParseError ? "document_text_unreadable" : "document_too_large"), { cause: error });
+                    }
+                    if (error instanceof FirmKeyRefusedError) {
+                        throw Object.assign(new UnrecoverableError("firm_key_refused"), { cause: error });
                     }
                     if (isDeterministicProviderRefusal(error)) {
                         throw Object.assign(new UnrecoverableError("provider_refused"), { cause: error });
