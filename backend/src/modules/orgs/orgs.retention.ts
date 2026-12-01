@@ -3,6 +3,7 @@ import type {
 } from "@mike/contracts";
 import { AppError } from "../../lib/appError";
 import { getOrgRole } from "../../lib/access";
+import { isMalformedUuidError } from "../../lib/malformedUuid";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { captureInlineDocumentCleanup, completeInlineDocumentCleanup } from "../documents/documents.service";
@@ -128,6 +129,7 @@ async function resolveArchive(db: Db, actor: ResolveActor): Promise<ServiceResul
     }
     const { data: item, error: readError } = await db.from("org_departure_archives")
         .select("kind, item_id").eq("org_id", actor.orgId).eq("id", actor.archiveId).maybeSingle();
+    if (readError && isMalformedUuidError(readError)) return failure("not_found", "Archived item not found.");
     if (readError) return internalFailure(readError);
     if (!item) return failure("not_found", "Archived item not found.");
     const keys = actor.delete ? await cleanupKeys(db, item as OrgDepartureArchive) : [];

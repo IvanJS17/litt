@@ -26,6 +26,7 @@ import {
   closeHttpServer,
   createShutdown,
   failBoot,
+  installUnexpectedErrorHandlers,
   listenOrFail,
 } from "./lib/processLifecycle";
 
@@ -211,6 +212,16 @@ const shutdown = createShutdown({
   },
   closeServer: () => closeHttpServer(server),
   stopBackgroundWork,
+});
+
+// An uncaught exception or unhandled rejection ends this process (non-zero) so
+// its supervisor starts a fresh one; the wind-down below has a short deadline.
+installUnexpectedErrorHandlers({
+  stop: async () => {
+    shuttingDown = true;
+    await closeHttpServer(server);
+    await stopBackgroundWork();
+  },
 });
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

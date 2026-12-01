@@ -277,6 +277,42 @@ async function serveStatic(req, res, distRoot) {
   }
 }
 
+// The server's own connection limits, with the same names and defaults as the
+// backend's (backend/src/lib/runtimeConfig.ts). The header and request timeouts
+// are Node 22's defaults; the request timeout covers receiving the request, not
+// a streamed answer. The proxy in front reaches this host directly and keeps
+// an idle upstream connection for two minutes, so the keep-alive timeout stays
+// above that. A timer holds at most 2,147,483,647 ms (a longer one becomes 1 ms).
+const MAX_TIMER_MS = 2_147_483_647;
+const SERVER_LIMITS = Object.freeze([
+  ["HTTP_HEADERS_TIMEOUT_MS", "headersTimeout", 60_000],
+  ["HTTP_REQUEST_TIMEOUT_MS", "requestTimeout", 300_000],
+  ["HTTP_KEEP_ALIVE_TIMEOUT_MS", "keepAliveTimeout", 125_000],
+  ["HTTP_MAX_CONNECTIONS", "maxConnections", 10_000],
+]);
+
+export function serverLimits(env) {
+  const limits = {};
+  for (const [name, property, fallback] of SERVER_LIMITS) {
+    const raw = env[name]?.trim();
+    if (!raw) {
+      limits[property] = fallback;
+    } else if (/^[1-9][0-9]{0,14}$/.test(raw) && Number(raw) <= MAX_TIMER_MS) {
+      limits[property] = Number(raw);
+    } else {
+      throw new Error(
+        `${name} must be a whole number above zero and at most ${MAX_TIMER_MS}`,
+      );
+    }
+  }
+  if (limits.requestTimeout < limits.headersTimeout) {
+    throw new Error(
+      "HTTP_REQUEST_TIMEOUT_MS must not be shorter than HTTP_HEADERS_TIMEOUT_MS",
+    );
+  }
+  return limits;
+}
+
 export function createWordAddinServer(options = {}) {
   const distRoot = path.resolve(options.distRoot ?? defaultDistRoot);
   const backend = configuredBackend(
@@ -284,7 +320,8 @@ export function createWordAddinServer(options = {}) {
   );
   const edgeSecret = options.edgeSecret ?? process.env.LITT_EDGE_SECRET ?? "";
   const env = options.env ?? process.env;
-  return http.createServer((req, res) => {
+  const limits = serverLimits(env);
+  const server = http.createServer((req, res) => {
     // Set before routing, so every answer below (pages, assets, errors, the
     // API proxy) has them; a header the backend sends itself replaces ours.
     for (const [name, value] of Object.entries(
@@ -309,6 +346,8 @@ export function createWordAddinServer(options = {}) {
     }
     void serveStatic(req, res, distRoot);
   });
+  Object.assign(server, limits);
+  return server;
 }
 
 const isMain =

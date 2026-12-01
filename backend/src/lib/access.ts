@@ -1,4 +1,5 @@
 import { mapWithConcurrency } from "./concurrency";
+import { isMalformedUuidError } from "./malformedUuid";
 import type { Db } from "./supabase";
 import { chunkArray } from "./arrays";
 
@@ -295,7 +296,8 @@ export function normalizeEmail(
 }
 
 /**
- * The caller's role in a single org, or null if they are not a member.
+ * The caller's role in a single org, or null if they are not a member (or the
+ * id is not a uuid). A failed read throws.
  */
 export async function getOrgRole(
     userId: string,
@@ -303,13 +305,18 @@ export async function getOrgRole(
     db: Db,
 ): Promise<OrgRole | null> {
     if (!orgId) return null;
-    const { data } = await db
+    const { data, error } = await db
         .from("org_members")
         .select("role, organizations!inner(id)")
         .is("organizations.deleted_at", null)
         .eq("org_id", orgId)
         .eq("user_id", userId)
         .maybeSingle();
+    // An id that is not a uuid names nothing. A failed read is not "no role".
+    if (error) {
+        if (isMalformedUuidError(error)) return null;
+        throw new Error("Failed to read the organization role", { cause: error });
+    }
     const role = (data as { role?: string } | null)?.role;
     return isOrgRole(role) ? role : null;
 }

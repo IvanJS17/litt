@@ -304,7 +304,8 @@ test("storage and the report-only switch come from the environment", async () =>
     distRoot: staticRoot,
     backendOrigin,
     edgeSecret: "",
-    env: { R2_PUBLIC_ENDPOINT_URL: "https://storage.example.test/bucket", LITT_CSP_REPORT_ONLY: "true" },
+    // A short keep-alive: closing the server waits for the client's idle connection.
+    env: { R2_PUBLIC_ENDPOINT_URL: "https://storage.example.test/bucket", LITT_CSP_REPORT_ONLY: "true", HTTP_KEEP_ALIVE_TIMEOUT_MS: "200" },
   });
   const origin = await listen(server);
   try {
@@ -338,4 +339,67 @@ test("a backend's own header wins over the server's default", async () => {
     await close(server);
     await close(answering);
   }
+});
+
+test("sets its own connection limits, and refuses a setting that is not a positive whole number", () => {
+  const defaults = createWordAddinServer({ distRoot: staticRoot, backendOrigin, env: {} });
+  assert.equal(defaults.headersTimeout, 60_000);
+  assert.equal(defaults.requestTimeout, 300_000);
+  // Above the two minutes the proxy in front keeps an idle upstream connection.
+  assert.ok(defaults.keepAliveTimeout > 120_000);
+  assert.equal(defaults.maxConnections, 10_000);
+
+  const set = createWordAddinServer({
+    distRoot: staticRoot,
+    backendOrigin,
+    env: {
+      HTTP_HEADERS_TIMEOUT_MS: "30000",
+      HTTP_REQUEST_TIMEOUT_MS: "400000",
+      HTTP_KEEP_ALIVE_TIMEOUT_MS: "200000",
+      HTTP_MAX_CONNECTIONS: "50",
+    },
+  });
+  assert.equal(set.headersTimeout, 30_000);
+  assert.equal(set.requestTimeout, 400_000);
+  assert.equal(set.keepAliveTimeout, 200_000);
+  assert.equal(set.maxConnections, 50);
+
+  for (const bad of ["0", "-1", "1.5", "10k", "abc"]) {
+    assert.throws(
+      () =>
+        createWordAddinServer({
+          distRoot: staticRoot,
+          backendOrigin,
+          env: { HTTP_MAX_CONNECTIONS: bad },
+        }),
+      /HTTP_MAX_CONNECTIONS/,
+    );
+  }
+});
+
+test("refuses a limit above what a Node timer holds", () => {
+  for (const name of [
+    "HTTP_HEADERS_TIMEOUT_MS",
+    "HTTP_REQUEST_TIMEOUT_MS",
+    "HTTP_KEEP_ALIVE_TIMEOUT_MS",
+    "HTTP_MAX_CONNECTIONS",
+  ]) {
+    for (const tooLong of ["2147483648", "3000000000"]) {
+      assert.throws(
+        () =>
+          createWordAddinServer({
+            distRoot: staticRoot,
+            backendOrigin,
+            env: { [name]: tooLong },
+          }),
+        new RegExp(name),
+      );
+    }
+  }
+  const atTheLimit = createWordAddinServer({
+    distRoot: staticRoot,
+    backendOrigin,
+    env: { HTTP_REQUEST_TIMEOUT_MS: "2147483647", HTTP_KEEP_ALIVE_TIMEOUT_MS: "2147483647" },
+  });
+  assert.equal(atTheLimit.keepAliveTimeout, 2_147_483_647);
 });

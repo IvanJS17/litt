@@ -539,6 +539,18 @@ Optional platform settings (all off or unset by default):
     connection (`backend/src/lib/queue/connection.ts`).
   - `PLAYBOOK_COMPILATION_TIMEOUT_MS` (300000; falls back to `LLM_REQUEST_TIMEOUT_MS` when that is set): the
     time a playbook compilation may take (`backend/src/modules/playbooks/playbooks.operations.ts`).
+  - `HTTP_HEADERS_TIMEOUT_MS` (60000), `HTTP_REQUEST_TIMEOUT_MS` (300000), `HTTP_KEEP_ALIVE_TIMEOUT_MS`
+    (125000) and `HTTP_MAX_CONNECTIONS` (10000): the limits of the HTTP server of the API
+    (`backend/src/lib/runtimeConfig.ts`) and of the Word add-in host (`word-addin/server.mjs`). Each is a whole
+    number above zero and at most 2147483647 (the longest time a Node timer holds); anything else stops the
+    API at start. The first two are Node 22's own defaults: the request timeout covers receiving the request,
+    not an answer streamed back, and must not be shorter than the header timeout. The proxy reaches the web
+    application and the Word add-in host; the web application reaches the backend with `fetch`, which
+    follows the keep-alive hint the backend sends. So the keep-alive timeout of the add-in host must stay
+    above the idle time of the proxy in front of it (Caddy keeps an idle upstream connection for 2 minutes
+    unless told otherwise); the backend uses the same default. The connection cap only stops a runaway
+    count (a new connection above it is closed without an answer); set it below the open-file limit of the
+    container.
 
 Production web auth cookies are `Secure`, `HttpOnly`, `SameSite=Lax`, path `/`,
 and use the `__Host-` prefix. Word task-pane cookies additionally use

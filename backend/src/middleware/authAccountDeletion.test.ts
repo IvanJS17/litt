@@ -14,7 +14,7 @@ it.each([
 ])("blocks pending deletion and fails closed when its status cannot be checked", async (result, status) => {
     mocks.profile.mockResolvedValue(result);
     const req = { headers: { authorization: "Bearer valid-token" }, method: "GET", originalUrl: "/projects" } as Request;
-    const res = { locals: {}, status: vi.fn().mockReturnThis(), json: vi.fn() };
+    const res = { locals: {}, status: vi.fn().mockReturnThis(), json: vi.fn(), setHeader: vi.fn() };
     const next = vi.fn();
     await requireAuth(req as never, res as unknown as Response, next);
     expect(res.status).toHaveBeenCalledWith(status); expect(next).not.toHaveBeenCalled();

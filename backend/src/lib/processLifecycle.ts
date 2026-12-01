@@ -4,6 +4,8 @@
 // so cannot be exercised by a unit test.
 
 import type { Server } from "node:http";
+import { httpServerLimits, type HttpServerLimits } from "./runtimeConfig";
+import { reportError } from "./observability/report";
 
 export interface LifecycleEffects {
   /** Operator-facing log line. */
@@ -58,6 +60,7 @@ export function listenOrFail(
   onListening: () => void,
   effects: LifecycleEffects = processEffects,
   host?: string,
+  limits: HttpServerLimits = httpServerLimits(),
 ): Server {
   const onListen = (error?: Error) => {
     if (error) {
@@ -66,7 +69,11 @@ export function listenOrFail(
     }
     onListening();
   };
-  return host ? app.listen(port, host, onListen) : app.listen(port, onListen);
+  const server = host
+    ? app.listen(port, host, onListen)
+    : app.listen(port, onListen);
+  applyHttpServerLimits(server, limits);
+  return server;
 }
 
 /**
@@ -88,6 +95,17 @@ export function closeHttpServer(
       }
     });
   });
+}
+
+// Effects whose process has met an unexpected error: that outcome decides the
+// exit code, whatever else (a termination signal) runs during the wind-down.
+const crashed = new WeakSet<LifecycleEffects>();
+
+/** True once an unexpected error has started the wind-down of this process. */
+export function unexpectedErrorSeen(
+  effects: LifecycleEffects = processEffects,
+): boolean {
+  return crashed.has(effects);
 }
 
 export interface ShutdownOptions {
@@ -115,7 +133,8 @@ export function createShutdown({
 }: ShutdownOptions): (signal: string) => Promise<void> {
   let started = false;
   return async (signal) => {
-    if (started) return;
+    // After an unexpected error the exit is the error's: exit code 1.
+    if (started || unexpectedErrorSeen(effects)) return;
     started = true;
     onStart?.();
     effects.logInfo(`Shutting down gracefully (${signal})`);
@@ -131,11 +150,94 @@ export function createShutdown({
       await stopBackgroundWork();
       clearTimeout(forceExit);
       effects.logInfo("Shutdown complete");
-      effects.exit(0);
+      effects.exit(unexpectedErrorSeen(effects) ? 1 : 0);
     } catch (err) {
       clearTimeout(forceExit);
       effects.logError("Error during graceful shutdown", { stage, err });
       effects.exit(1);
     }
   };
+}
+
+export interface UnexpectedErrorOptions {
+  /**
+   * Best-effort wind-down (close the server, stop background work). It must
+   * not exit the process: the exit code is decided here.
+   */
+  stop?: () => Promise<void>;
+  effects?: LifecycleEffects;
+  /** Where the two events are listened for: the process, or an emitter in a test. */
+  target?: {
+    on(
+      event: "uncaughtException" | "unhandledRejection",
+      listener: (error: unknown) => void,
+    ): unknown;
+  };
+  /** How long the wind-down may take before the process exits regardless. */
+  deadlineMs?: number;
+}
+
+/**
+ * The one handler for an uncaught exception or an unhandled promise rejection,
+ * for the API process and the worker process alike. The state after such an
+ * error is unknown, so the process does not carry on: the error goes through
+ * the sanitized report and, for the local log, to console.error (which the
+ * entry points' log redaction covers), the wind-down gets a short deadline, and the process
+ * exits non-zero so its supervisor starts a fresh one.
+ */
+export function installUnexpectedErrorHandlers({
+  stop,
+  effects = processEffects,
+  target = process,
+  deadlineMs = 5_000,
+}: UnexpectedErrorOptions = {}): void {
+  let furtherLogged = false;
+  const handle = (error: unknown) => {
+    if (unexpectedErrorSeen(effects)) {
+      // The wind-down is already running and is not restarted; a later error
+      // is still written to the log, once.
+      if (!furtherLogged) {
+        furtherLogged = true;
+        try {
+          effects.logError("[process] further unexpected error", error);
+        } catch {
+          // Logging must not stop the exit.
+        }
+      }
+      return;
+    }
+    crashed.add(effects);
+    try {
+      reportError(error, {
+        level: "fatal",
+        tags: { component: "process", operation: "process.unexpected_error" },
+      });
+      // The report line is sanitized; like sendInternalError, keep the full
+      // local detail in the log (the error log redaction applies to it).
+      effects.logError("[process] unexpected error", error);
+    } catch {
+      // Reporting must not stop the exit.
+    }
+    const deadline = setTimeout(() => effects.exit(1), deadlineMs);
+    void Promise.resolve()
+      .then(() => stop?.())
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(deadline);
+        effects.exit(1);
+      });
+  };
+  target.on("uncaughtException", handle);
+  target.on("unhandledRejection", handle);
+}
+
+/** Set the server's own limits instead of relying on the runtime's defaults. */
+export function applyHttpServerLimits(
+  server: Server,
+  limits: HttpServerLimits,
+): void {
+  server.headersTimeout = limits.headersTimeoutMs;
+  server.requestTimeout = limits.requestTimeoutMs;
+  server.keepAliveTimeout = limits.keepAliveTimeoutMs;
+  server.maxConnections = limits.maxConnections;
 }
