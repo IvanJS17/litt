@@ -470,6 +470,8 @@ describe("useAssistantChat retry", () => {
         );
         expect(assistant?.error).toBe(FIRM_KEY_LIMIT_SENTENCE);
         expect(result.current.toasts[0]?.message).toBe(assistant?.error);
+        // The chat asks for the support link on every failure; a limit is not support's to answer.
+        expect(result.current.toasts[0]?.supportHref).toBeUndefined();
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(reportErrorMock).not.toHaveBeenCalled();
     });

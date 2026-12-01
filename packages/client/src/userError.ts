@@ -584,6 +584,11 @@ const LIMIT_REACHED_CODES: ReadonlySet<string> = new Set([
     "donna_daily_cap",
 ]);
 
+/** A reached limit is settled by the calendar or the firm's administrator: not support's to answer, whoever asks for the link. */
+export function isLimitReachedCode(code: string | null | undefined): boolean {
+    return typeof code === "string" && LIMIT_REACHED_CODES.has(code);
+}
+
 /**
  * The catalog's sentence for a backend `code`, or null. Only codes whose
  * meaning is the same on every route have one (`errors.code`); a code whose
@@ -674,7 +679,7 @@ export function describeError(
         title: titleFor(kind, options.action),
         message,
         retryable,
-        supportable: SUPPORTABLE.has(kind) && !(code && LIMIT_REACHED_CODES.has(code)),
+        supportable: SUPPORTABLE.has(kind) && !isLimitReachedCode(code),
         status,
         code,
         requestId,
