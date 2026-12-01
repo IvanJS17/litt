@@ -209,7 +209,8 @@ línea por línea: límites de solicitudes (`RATE_LIMIT_*`), servidor HTTP del b
 `HTTP_MAX_CONNECTIONS`), aplicaciones conectadas (`LITT_MCP_*`), almacenamiento
 (`STORAGE_QUOTA_*`) y el tope diario de corridas de Donna (`DONNA_DAILY_RUN_CAP_PER_PERSON`).
 Un valor inválido en las de `HTTP_*` impide arrancar el servicio; en las demás se usa el
-default y el backend lo avisa una vez en su log. Cambiar una exige recrear el servicio
+default y el backend lo avisa una vez en su log, salvo en `STORAGE_QUOTA_*`, `LITT_MCP_CONSENT_URL` y
+`LITT_MCP_CIMD`, que usan el default sin aviso. Cambiar una exige recrear el servicio
 (`up -d`). **Antes del primer despliegue con este cambio**, buscar en el `.env` del servidor
 cualquiera de estos nombres (sin imprimir valores):
 `grep -cE '^(RATE_LIMIT_|HTTP_|LITT_MCP_|STORAGE_QUOTA_|DONNA_)' /srv/litt/.env`; un valor que ya esté
