@@ -13,7 +13,8 @@
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
 - **Deploy:** `20261201d`, tag `prod-20261201d`, commit `e741d46f9` (full SHA
   `e741d46f93877af991043066d05d4fbce4b803b9`, the merge of #428). Previous deploys:
-  `20261201c` (`c5c42213c`, the merge of #426), `20261201b` (`f2f062dee`, the merge of #416), `20261201a` (`93add770a`, the merge of #413),
+  `20261201c` (`c5c42213c`, the merge of #426), `20261201b` (`f2f062dee`, the merge of #416),
+  `20261201a` (`93add770a`, the merge of #413),
   `20261130a` (`3daffbbab`, the merge of #404) and `20261128g` (`7dc1454bd`, the merge of #392).
   Among earlier deploys: `prod-20261128a` to `prod-20261128f` (`20261128f` is `ae9a4424f`),
   `prod-20261127a` and `prod-20261127b`, `prod-20261126a` to
