@@ -205,10 +205,13 @@ not re-checked.
   workflows, a reader such as `read`, `sed q` or `awk exit`, or `pipefail` enabled in a less usual spelling (its
   header lists them). Value captures of the form `… | head -1` remain in `scripts/stack.sh` and
   `deploy/prod/auth-edge.test.sh`.
-- Tests that compare elapsed time with a fixed bound can fail on a busy machine; the two left are in TD-050
-  (`backend/src/lib/legalReferences.redos.test.ts`,
+- Tests that compare elapsed time with a fixed bound can fail on a busy machine. Other test files still do; the
+  two with the tightest budgets are named in TD-050 (`backend/src/lib/legalReferences.redos.test.ts`,
   `frontend/src/app/components/assistant/message/markdownBlocks.test.tsx`). Exit: each compares a ratio with a
   measured baseline (`backend/src/__tests__/helpers/linearCost.ts`) or uses a ceiling that is not the proof.
+- After #428 the repair tests assert the deadline each repair is given and its refusal, not how late the
+  refusal comes, and the growth test's limit per entry point is thirty times the budget of one reading; a
+  repair that honours its deadline seconds late is not caught. Exit: a comparison with the budget observed.
 - The updater's pull requests open on 2026-12-01 are #394 and #418 to #424 (its weekly proposals); #298, #300
   and #395 to #399 were closed by the updater after #414. They follow the rule #414 used: a version is taken
   once it has been published for seven days.
@@ -287,8 +290,8 @@ not re-checked.
   release.
 - Connected applications that ask before writing (`docs/connectors.md`): whether reconnecting a connector with
   another account asks again (today the earlier choice is kept); whether the tabular review and the Word add-in
-  show the person the reason of a refusal (today only the model receives it); whether an approval nobody
-  answers expires (today it does not).
+  show the person the reason of a refusal (today the model and the client receive it and the client does not
+  display it); whether an approval nobody answers expires (today it does not).
 
 **Added 2026-12-01 after the review of #413**
 
