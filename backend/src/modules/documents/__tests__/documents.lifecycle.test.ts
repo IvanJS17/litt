@@ -5,6 +5,7 @@ import {
   createDocumentVersion,
   createDocumentVersions,
   activateDocumentVersion,
+  discardUnactivatedDocumentVersion,
   updateDocumentVersion,
   isUploadJobNotHeld,
 } from "../documents.lifecycle";
@@ -80,14 +81,51 @@ describe("document version persistence boundary", () => {
     async (data) => {
       const rpc = vi.fn().mockResolvedValue({ data, error: null });
       expect(
-        await activateDocumentVersion({ rpc } as unknown as Db, "doc", "v"),
+        await activateDocumentVersion({ rpc } as unknown as Db, "doc", "v", "base"),
       ).toEqual({ activated: false, error: null });
       expect(rpc).toHaveBeenCalledWith("activate_document_version", {
         p_document_id: "doc",
         p_version_id: "v",
+        p_base_version_id: "base",
       });
     },
   );
+
+  it("names the version it started from, or explicitly none", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
+    await activateDocumentVersion({ rpc } as unknown as Db, "doc", "v", null);
+    expect(rpc).toHaveBeenCalledWith("activate_document_version", {
+      p_document_id: "doc",
+      p_version_id: "v",
+      p_base_version_id: null,
+    });
+  });
+
+  it("returns the database's stale-base refusal as the error", async () => {
+    const error = { code: "P0001", message: "document_version_conflict" };
+    const rpc = vi.fn().mockResolvedValue({ data: null, error });
+    expect(
+      await activateDocumentVersion({ rpc } as unknown as Db, "doc", "v", "base"),
+    ).toEqual({ activated: false, error });
+  });
+
+  it("asks the database to remove a version that never became current, inside its document", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
+    await discardUnactivatedDocumentVersion({ rpc } as unknown as Db, "doc", "v");
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("discard_unactivated_document_version", {
+      p_document_id: "doc",
+      p_version_id: "v",
+    });
+  });
+
+  it("never throws when the removal is refused, declined or the database is unreachable", async () => {
+    const refused = vi.fn().mockResolvedValue({ data: null, error: { message: "restricted" } });
+    await expect(discardUnactivatedDocumentVersion({ rpc: refused } as unknown as Db, "doc", "v")).resolves.toBeUndefined();
+    const declined = vi.fn().mockResolvedValue({ data: false, error: null });
+    await expect(discardUnactivatedDocumentVersion({ rpc: declined } as unknown as Db, "doc", "v")).resolves.toBeUndefined();
+    const down = { rpc: () => { throw new Error("unreachable"); } } as unknown as Db;
+    await expect(discardUnactivatedDocumentVersion(down, "doc", "v")).resolves.toBeUndefined();
+  });
 
   it("replacement repeats the document boundary and excludes tombstones", async () => {
     const fake = scriptedDb([

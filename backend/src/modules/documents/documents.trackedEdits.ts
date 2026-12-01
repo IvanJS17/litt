@@ -24,6 +24,7 @@ import { isVersionConflict } from "./documents.markdown";
 import {
   activateDocumentVersion,
   createDocumentVersion,
+  discardUnactivatedDocumentVersion,
   updateDocumentVersion,
 } from "./documents.lifecycle";
 
@@ -322,11 +323,21 @@ export async function applyTrackedEditsToDocument(params: {
     );
 
   if (editsErr || !insertedEdits) {
+    // Never made current: remove the version this save made (never a reused one).
+    if (!reused) await discardUnactivatedDocumentVersion(db, documentId, versionRowId);
     return { ok: false, error: "Failed to record edits." };
   }
 
-  const activation = await activateDocumentVersion(db, documentId, versionRowId);
+  const activation = await activateDocumentVersion(db, documentId, versionRowId, activeVersion.id);
   if (activation.error || !activation.activated) {
+    // Another save became current after this one read its base.
+    if (isVersionConflict(activation.error)) {
+      // The refusal is final: remove what this save wrote, as a refusal at
+      // creation leaves nothing. A reused version is the document's own
+      // earlier version, never removed.
+      if (!reused) await discardUnactivatedDocumentVersion(db, documentId, versionRowId);
+      return { ok: false, error: "The document changed while it was being edited. Read the latest version and try again." };
+    }
     return { ok: false, error: "Failed to activate document version." };
   }
 
