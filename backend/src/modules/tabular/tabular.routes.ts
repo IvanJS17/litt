@@ -27,6 +27,7 @@ import {
 import { openAssistantSse } from "../../lib/assistantSse";
 import { mayWatchRun } from "../../lib/tabularReadAccess";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
+import { requireMfaIfBodyCarries } from "../../middleware/mfaIfBodyCarries";
 import { createServerSupabase } from "../../lib/supabase";
 import { recordAudit } from "../../lib/audit";
 import { sendInternalError } from "../../lib/httpError";
@@ -353,7 +354,7 @@ tabularRouter.delete(
 );
 
 // PATCH /tabular-review/:reviewId
-tabularRouter.patch("/:reviewId", requireAuth, asyncRoute(async (req, res) => {
+tabularRouter.patch("/:reviewId", requireAuth, requireMfaIfBodyCarries("project_id", { whenNull: true }), asyncRoute(async (req, res) => {
     const result = await updateTabularReview(createServerSupabase(), {
         reviewId: req.params.reviewId,
         userId: res.locals.userId as string,

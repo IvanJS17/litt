@@ -183,6 +183,7 @@ describe("MCP catalog", () => {
         "DELETE /:chatId/access/:email (chat/chat.routes.ts chatRouter): removes someone's access to a conversation",
         "POST /:reviewId/access (tabular/tabular.routes.ts tabularRouter): grants or changes who can open a review",
         "DELETE /:reviewId/access/:email (tabular/tabular.routes.ts tabularRouter): removes someone's access to a review",
+        "PATCH /:reviewId (tabular/tabular.routes.ts tabularRouter): only when the body carries project_id, which moves a review into or out of a matter",
         "PATCH /:workflowId (workflows/workflows.routes.ts workflowsRouter): only when the body sets the workflow's visibility",
         "DELETE /:workflowId/shares/:shareId (workflows/workflows.routes.ts workflowsRouter): unshares a workflow",
         "POST /:workflowId/share (workflows/workflows.routes.ts workflowsRouter): shares a workflow",
@@ -191,6 +192,8 @@ describe("MCP catalog", () => {
     const GUARDED_SERVICE_FUNCTIONS = [
         // access to a matter, a conversation, a review
         "grantProjectAccess", "revokeProjectAccess", "grantChatAccess", "revokeChatAccess", "grantTabularReviewAccess", "revokeTabularReviewAccess",
+        // moving a review into or out of a matter
+        "updateTabularReview",
         // visibility and sharing of a matter or a workflow
         "updateProject", "updateWorkflow", "shareWorkflow", "deleteWorkflowShare",
         // playbooks: sharing, saving, copying, state, sources

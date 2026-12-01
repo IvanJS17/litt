@@ -1,21 +1,23 @@
 // Routes that change who belongs to a firm, what role they hold, who is
 // invited, a firm's settings, or who can reach a matter, a conversation, a
-// review, a workflow or a playbook (access, sharing, visibility), or who mentors
-// whom, need the second factor when the acting account has one
-// (`requireMfaIfEnrolled`).
+// review, a workflow or a playbook (access, sharing, visibility, moving a
+// review into or out of a matter), or who mentors whom, need the second factor
+// when the acting account has one (`requireMfaIfEnrolled`).
 //
 // `modules/orgs/orgs.routes.stepUp.test.ts` walks every write of the
 // organization router. This test covers the rest of the backend: it loads the
 // router of every module, reads the registered routes (not a list kept by
 // hand) and fails when a write whose path names members, roles, invitations,
-// owners or settings has no `requireMfaIfEnrolled` ahead of its handler. A new
-// route in any module is judged without anyone remembering to add it here.
+// owners, settings, access, sharing, visibility, mentors or pupils has no
+// `requireMfaIfEnrolled` ahead of its handler. A new route in any module is
+// judged without anyone remembering to add it here.
 //
 // Scope: the test goes by the route's own path as registered in its router, not
-// by the prefix the router is mounted under. It covers paths naming members,
-// roles, invitations, owners or settings; other kinds of change to who can reach
-// something (granting access to a matter or a conversation, sharing, visibility)
-// are outside this test.
+// by the prefix the router is mounted under. Routes whose path does not name
+// one of those things but whose body can change who can reach something (the
+// visibility of a matter or a workflow, the matter of a review) carry a
+// conditional guard (`requireMfaIfBodyCarries`); they are listed in
+// CONDITIONAL below and checked one by one.
 
 import { Router } from "express";
 import { describe, expect, it } from "vitest";
@@ -39,6 +41,13 @@ const ALLOWLIST: { label: string; reason: string }[] = [
     { label: "POST /invitations/:invitationId/decline (user/user.routes.ts userRouter)", reason: "the invited person answers their own invitation; it changes nothing for the firm's other members" },
     { label: "PUT /pupils/:userId/stages (training/training.routes.ts orgTrainingRouter)", reason: "sets a pupil's stage in one practice area; changes neither who mentors them nor who is a pupil" },
     { label: "DELETE /pupils/:userId/stages (training/training.routes.ts orgTrainingRouter)", reason: "clears a pupil's stage in a practice area; changes neither who mentors them nor who is a pupil" },
+];
+
+// Routes that ask for the second factor only when the body carries the field that changes who can reach the item.
+const CONDITIONAL: { method: string; path: string; file: string; field: string }[] = [
+    { method: "patch", path: "/:projectId", file: "projects/projects.routes.ts", field: "visibility" },
+    { method: "patch", path: "/:workflowId", file: "workflows/workflows.routes.ts", field: "visibility" },
+    { method: "patch", path: "/:reviewId", file: "tabular/tabular.routes.ts", field: "project_id" },
 ];
 
 /** Judges every non-read route whose path matches: which lack the guard, how many matched, and how often each allowlist entry matched. */
@@ -76,13 +85,31 @@ const wrongEntries = (matches: Map<string, number>) =>
 describe("second factor on membership, role, invitation, settings, access, sharing, visibility and mentoring writes", () => {
     it("every such write route carries requireMfaIfEnrolled ahead of its handler", async () => {
         const { missing, sensitive } = judge(await routers());
-        expect(sensitive, "the path pattern should still find the firm's member, invitation and settings routes").toBeGreaterThanOrEqual(20);
+        expect(sensitive, "the path pattern should still find the firm's member, invitation, settings, access, sharing, visibility and mentoring routes").toBeGreaterThanOrEqual(20);
         expect(missing, "add requireMfaIfEnrolled before the handler of each route listed (or list it in ALLOWLIST with a reason)").toEqual([]);
     });
 
     it("every ALLOWLIST entry names exactly one registered route", async () => {
         const { matches } = judge(await routers());
         expect(wrongEntries(matches), "fix or remove each ALLOWLIST entry listed: one that matches no route is stale, one that matches several exempts more than its reason says").toEqual([]);
+    });
+
+    it.each(CONDITIONAL)("$method $path ($file) asks only when the body carries $field, ahead of its handler", async ({ method, path, file, field }) => {
+        const matching = (await routers([file])).flatMap(({ stack }) => stack).filter(({ route }) => route && [route.path].flat().includes(path) && route.methods[method]);
+        expect(matching, "exactly one such route is registered in that file").toHaveLength(1);
+        const handlers = matching[0].route!.stack.map((s) => s.handle);
+        const guard = handlers.findIndex((h) => typeof h === "function" && h !== requireMfaIfEnrolled && h.toString().includes("requireMfaIfEnrolled"));
+        expect(guard, "a conditional second-factor guard before the handler").toBeGreaterThanOrEqual(0);
+        expect(guard).toBeLessThan(handlers.length - 1);
+        // It is the guard for this field: a body that carries it reaches the second-factor check (here, with no session, it answers 401 and never calls next); one that does not goes straight on.
+        const run = async (body: unknown) => {
+            const out: string[] = [];
+            const res = { locals: {}, status: () => ({ json: () => out.push("answered") }) };
+            await (handlers[guard] as (...a: unknown[]) => unknown)({ body, method: "PATCH", originalUrl: "/x" }, res, () => out.push("next"));
+            return out;
+        };
+        expect(await run({ unrelated: 1 })).toEqual(["next"]);
+        expect(await run({ [field]: "value" })).toEqual(["answered"]);
     });
 
     describe("the judgement itself", () => {

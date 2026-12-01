@@ -306,10 +306,13 @@ function TabularReviewsWorkspacePage({ workspace }: { workspace?: string }) {
             refuse(detailsReview.id, "edit tabular review details", "editor");
             return;
         }
-        const updated = await updateTabularReview(detailsReview.id, {
+        // Only send project_id when it changes: it moves the review.
+        const nextProjectId = values.projectId ?? null;
+        const moved = nextProjectId !== (detailsReview.project_id ?? null);
+        const updated = await mfa.run(() => updateTabularReview(detailsReview.id, {
             title: values.title,
-            project_id: values.projectId ?? null,
-        });
+            ...(moved ? { project_id: nextProjectId } : {}),
+        }));
         setReviews((prev) =>
             prev.map((review) =>
                 review.id === updated.id ? { ...review, ...updated } : review,
