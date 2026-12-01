@@ -14,6 +14,10 @@
 -- caller, publish_playbook_review, is re-created below with the version it
 -- already verified under its own lock (its body is otherwise unchanged).
 --
+-- discard_unactivated_document_version removes a version a save made and never
+-- made current, only while it is not the document's current version (decided
+-- under the same document lock).
+--
 -- Safe to re-run: drop if exists, create or replace, grants repeated. An
 -- application older than this change calls the two-argument form and fails
 -- until it is replaced; deploy the migration with the matching backend.
@@ -45,6 +49,32 @@ end;
 $$;
 revoke all on function public.activate_document_version(uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.activate_document_version(uuid, uuid, uuid) to service_role;
+
+-- Remove a version that never became current (a save that lost its
+-- activation, or could not record its edits). Decided under the document row
+-- lock activation and delete_document_version take: the version goes only when
+-- it belongs to that document and is not the document's current version, which
+-- it can become when a person deletes the current one and the newest live
+-- version is promoted. Returns whether it deleted. The delete trigger records
+-- the object's cleanup and the edit rows go by cascade; a restricting
+-- reference's error is not caught.
+create or replace function public.discard_unactivated_document_version(
+  p_document_id uuid, p_version_id uuid
+)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  v_current uuid;
+begin
+  select current_version_id into v_current from public.documents
+    where id = p_document_id for update;
+  if not found or v_current is not distinct from p_version_id then return false; end if;
+  delete from public.document_versions
+    where id = p_version_id and document_id = p_document_id;
+  return found;
+end;
+$$;
+revoke all on function public.discard_unactivated_document_version(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.discard_unactivated_document_version(uuid, uuid) to service_role;
 
 create or replace function public.publish_playbook_review(
   p_run_id uuid,

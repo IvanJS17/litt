@@ -46,13 +46,16 @@ async function query(sql) {
 }
 const doc = randomUUID();
 const [v1, v2a, v2b, v3, v4] = [1, 2, 3, 4, 5].map(() => randomUUID());
+const otherDoc = randomUUID();
+const otherVersion = randomUUID();
 const create = (id, n) =>
   `select public.create_document_version('${doc}', '${JSON.stringify({ id, source: "user_upload", storage_path: `test/${id}`, version_number: n })}'::jsonb, false);`;
 const activate = (id, base) =>
   `select public.activate_document_version('${doc}', '${id}', ${base ? `'${base}'` : "null"}::uuid);`;
 const current = () => query(`select current_version_id from public.documents where id = '${doc}';`);
 try {
-  await query(`insert into public.documents(id) values('${doc}');`);
+  await query(`insert into public.documents(id) values('${doc}'), ('${otherDoc}');`);
+  await query(`select public.create_document_version('${otherDoc}', '${JSON.stringify({ id: otherVersion, source: "user_upload", storage_path: `test/${otherVersion}`, version_number: 1 })}'::jsonb, false);`);
   for (const [id, n] of [[v1, 1], [v2a, 2], [v2b, 3], [v3, 4], [v4, 5]]) await query(create(id, n));
   assert.equal(await current(), "", "created without activating");
 
@@ -117,9 +120,10 @@ try {
   );
 
   // Another document's version is not activated.
-  assert.equal(await query(`select public.activate_document_version('${doc}', '${randomUUID()}', '${v4}'::uuid);`), "f");
+  assert.equal(await query(`select public.activate_document_version('${doc}', '${otherVersion}', '${v4}'::uuid);`), "f");
+  assert.equal(await current(), v4);
   console.log("Overlapping document activations: exactly one wins; sequential ones succeed.");
 } finally {
-  await query(`delete from public.documents where id = '${doc}';
-delete from public.db_jobs where kind = 'document.cleanup' and payload->>'versionId' in ('${[v1, v2a, v2b, v3, v4].join("','")}');`);
+  await query(`delete from public.documents where id in ('${doc}', '${otherDoc}');
+delete from public.db_jobs where kind = 'document.cleanup' and payload->>'versionId' in ('${[v1, v2a, v2b, v3, v4, otherVersion].join("','")}');`);
 }

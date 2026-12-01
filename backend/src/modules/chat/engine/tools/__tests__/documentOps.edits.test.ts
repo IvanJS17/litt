@@ -98,7 +98,7 @@ function newVersionDb(
     editsFail?: boolean;
     createFail?: boolean | "conflict";
     activation?: boolean | "conflict";
-    /** The removal of the refused version fails (only read after a lost activation). */
+    /** The database function that removes the unactivated version fails. */
     discardFails?: boolean;
     seal?: Array<{ table: string; data?: unknown }>;
     /** The seal of the version the edit was read from (default: never sealed). */
@@ -130,10 +130,6 @@ function newVersionDb(
         ]
       : []),
     ...(reachesRelease ? (options.release ?? UNSEALED_RELEASE) : []),
-    // A lost activation removes the version it made (its edit rows go with it).
-    ...(options.activation === "conflict"
-      ? [{ table: "document_versions", op: "delete", error: options.discardFails ? { message: "delete failed" } : null }]
-      : []),
   ]);
   const rpc = vi.fn(async (name: string, params: Record<string, unknown>) => {
     if (name === "create_document_version") {
@@ -144,6 +140,10 @@ function newVersionDb(
       return options.createFail
         ? { data: null, error: { message: options.createFail === "conflict" ? "document_version_conflict" : "version insert failed" } }
         : { data: { id: "version", version_number: 9 }, error: null };
+    }
+    if (name === "discard_unactivated_document_version") {
+      expect(params).toEqual({ p_document_id: "doc", p_version_id: "version" });
+      return options.discardFails ? { data: null, error: { message: "delete failed" } } : { data: true, error: null };
     }
     expect(name).toBe("activate_document_version");
     expect(fake.calls.at(-1)?.table).toBe("document_edits");
@@ -331,9 +331,32 @@ describe("assistant document-edit lifecycle", () => {
       ok: false,
       error: "Failed to record edits.",
     });
+    // Never made current: the version this save made is removed, the answer stays the failure.
     expect(fake.rpc.mock.calls.map((call) => call[0])).toEqual([
       "create_document_version",
+      "discard_unactivated_document_version",
     ]);
+    fake.done();
+  });
+  it("still answers the failure to record edits when removing the version fails", async () => {
+    const fake = newVersionDb({ editsFail: true, discardFails: true });
+    expect(await run(fake.db)).toEqual({ ok: false, error: "Failed to record edits." });
+    fake.done();
+  });
+  it("never removes the reused version when its edits cannot be recorded", async () => {
+    mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
+    const fake = scriptedDb([
+      ...initial(),
+      { table: "documents", data: null },
+      { table: "document_versions", op: "update", data: { id: "reused" } },
+      { table: "document_edits", op: "insert", data: null, error: { message: "edit insert failed" } },
+    ]);
+    const rpc = vi.fn();
+    expect(await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" })).toEqual({
+      ok: false,
+      error: "Failed to record edits.",
+    });
+    expect(rpc).not.toHaveBeenCalled();
     fake.done();
   });
   it("reports insertion failure without persisting edits or activating, and keeps the upload", async () => {
@@ -373,16 +396,15 @@ describe("assistant document-edit lifecycle", () => {
     });
     fake.done();
   });
-  it("leaves nothing of a save that lost its activation: its version row (and so its edit rows) is removed, its object is released by the cleanup the removal records, and nothing else is touched", async () => {
+  it("removes the version a save that lost its activation made, through the database function, and writes nothing else", async () => {
     const fake = newVersionDb({ activation: "conflict" });
     await run(fake.db);
-    const removal = fake.calls.filter((call) => call.op === "delete");
-    expect(removal).toHaveLength(1);
-    expect(removal[0].table).toBe("document_versions");
-    expect(removal[0].filters).toEqual([["eq", "id", "version"], ["eq", "document_id", "doc"]]);
-    // Only this save's own version: no other write after the refusal.
-    expect(fake.calls.filter((call) => ["update", "upsert"].includes(call.op))).toEqual([]);
-    expect(fake.rpc.mock.calls.map(([name]) => name)).toEqual(["create_document_version", "activate_document_version"]);
+    expect(fake.rpc.mock.calls.map(([name]) => name)).toEqual([
+      "create_document_version",
+      "activate_document_version",
+      "discard_unactivated_document_version",
+    ]);
+    expect(fake.calls.filter((call) => ["update", "upsert", "delete"].includes(call.op))).toEqual([]);
     fake.done();
   });
   it("still answers the conflict when removing the lost save's version fails", async () => {
@@ -396,7 +418,7 @@ describe("assistant document-edit lifecycle", () => {
   it("removes nothing when the activation failed for another reason", async () => {
     const fake = newVersionDb({ activation: false });
     await run(fake.db);
-    expect(fake.calls.some((call) => call.op === "delete")).toBe(false);
+    expect(fake.rpc.mock.calls.map(([name]) => name)).not.toContain("discard_unactivated_document_version");
   });
   it("never removes the reused version when a same-turn save loses its activation", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });

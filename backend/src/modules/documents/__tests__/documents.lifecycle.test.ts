@@ -109,17 +109,21 @@ describe("document version persistence boundary", () => {
     ).toEqual({ activated: false, error });
   });
 
-  it("removes a version that never became current, inside its document only", async () => {
-    const fake = scriptedDb([{ table: "document_versions", op: "delete" }]);
-    await discardUnactivatedDocumentVersion(fake.db, "doc", "v");
-    expect(fake.calls[0].filters).toEqual([["eq", "id", "v"], ["eq", "document_id", "doc"]]);
-    fake.done();
+  it("asks the database to remove a version that never became current, inside its document", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
+    await discardUnactivatedDocumentVersion({ rpc } as unknown as Db, "doc", "v");
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("discard_unactivated_document_version", {
+      p_document_id: "doc",
+      p_version_id: "v",
+    });
   });
 
-  it("never throws when the removal is refused or the database is unreachable", async () => {
-    const refused = scriptedDb([{ table: "document_versions", op: "delete", error: { message: "restricted" } }]);
-    await expect(discardUnactivatedDocumentVersion(refused.db, "doc", "v")).resolves.toBeUndefined();
-    const down = { from: () => { throw new Error("unreachable"); } } as unknown as Db;
+  it("never throws when the removal is refused, declined or the database is unreachable", async () => {
+    const refused = vi.fn().mockResolvedValue({ data: null, error: { message: "restricted" } });
+    await expect(discardUnactivatedDocumentVersion({ rpc: refused } as unknown as Db, "doc", "v")).resolves.toBeUndefined();
+    const declined = vi.fn().mockResolvedValue({ data: false, error: null });
+    await expect(discardUnactivatedDocumentVersion({ rpc: declined } as unknown as Db, "doc", "v")).resolves.toBeUndefined();
+    const down = { rpc: () => { throw new Error("unreachable"); } } as unknown as Db;
     await expect(discardUnactivatedDocumentVersion(down, "doc", "v")).resolves.toBeUndefined();
   });
 

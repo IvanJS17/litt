@@ -156,10 +156,11 @@ export async function activateDocumentVersion(
 /**
  * Remove a version that never became current, with the edit rows that point at
  * it (they go with the row); the object it stored is released by the cleanup
- * the removal records. For a save whose activation was refused: it leaves what
- * a refusal at creation leaves. BEST EFFORT and never throws: the refusal is
- * already decided, and a failure here costs only the leftover version, which no
- * one has read (it was never current).
+ * the removal records. The database decides under the document lock: it never
+ * removes the document's current version (a person deleting the current one
+ * promotes the newest live version, which can be this one). BEST EFFORT and
+ * never throws: the outcome is already decided, and a failure here costs only
+ * the leftover version, which no one has read.
  */
 export async function discardUnactivatedDocumentVersion(
   db: Db,
@@ -167,17 +168,18 @@ export async function discardUnactivatedDocumentVersion(
   versionId: string,
 ): Promise<void> {
   try {
+    // Only with the job queue disabled: names the object's keys before the row
+    // goes, as deleteVersion does. A read; it removes nothing.
     const keys = await captureInlineDocumentCleanup(db, { versionIds: [versionId] });
-    const { error } = await db
-      .from("document_versions")
-      .delete()
-      .eq("id", versionId)
-      .eq("document_id", documentId);
+    const { data, error } = await db.rpc("discard_unactivated_document_version", {
+      p_document_id: documentId,
+      p_version_id: versionId,
+    });
     if (error) {
       logError("documents/discard-version", safeError(error));
       return;
     }
-    await completeInlineDocumentCleanup(db, keys);
+    if (data === true) await completeInlineDocumentCleanup(db, keys);
   } catch (err) {
     logError("documents/discard-version", safeError(err));
   }

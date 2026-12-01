@@ -285,6 +285,8 @@ export async function applyTrackedEditsToDocument(params: {
     );
 
   if (editsErr || !insertedEdits) {
+    // Never made current: remove the version this save made (never a reused one).
+    if (!reused) await discardUnactivatedDocumentVersion(db, documentId, versionRowId);
     return { ok: false, error: "Failed to record edits." };
   }
 
