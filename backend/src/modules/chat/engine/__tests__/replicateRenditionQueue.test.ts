@@ -465,3 +465,41 @@ describe("replicate_document keeps the name it stores within the length a rename
         expect(storedNames(versionRows)).toEqual([`${"😀".repeat(195)}.docx`]);
     });
 });
+
+describe("replicate_document never stores an empty name", () => {
+    const storedNames = (versionRows: Record<string, unknown>[][]) => versionRows.flat().map((row) => String(row.filename));
+    const sources = ["Precedent.docx", "Precedent", `Precedent.${"e".repeat(250)}`];
+    const nothingBeforeTheExtension = [".docx", "   .docx", " . ", ".", "..", "  .docx  "];
+
+    async function namesFor(count: number, newFilename: string | null, sourceFilename: string) {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        loadActiveVersion.mockResolvedValue({ id: "source-version", storage_path: "documents/source.docx", pdf_storage_path: null });
+        const index = { [SOURCE_LABEL]: { document_id: "source-doc", filename: sourceFilename } };
+        const { db, versionRows } = replicationDb();
+        await replicate(db, index, count, "org", null, newFilename, sourceFilename, "document");
+        return storedNames(versionRows);
+    }
+
+    for (const sourceFilename of sources) {
+        for (const count of [1, 3]) {
+            it(`a requested name with nothing before its extension is named as when none is requested (${sourceFilename.slice(0, 14)}, count ${count})`, async () => {
+                const unnamed = await namesFor(count, null, sourceFilename);
+                expect(unnamed).toHaveLength(count);
+                for (const requested of nothingBeforeTheExtension) {
+                    const names = await namesFor(count, requested, sourceFilename);
+                    expect(names, JSON.stringify(requested)).toEqual(unnamed);
+                    for (const name of names) expect(name.trim()).not.toBe("");
+                }
+            });
+        }
+    }
+
+    it("a requested contract.docx is stored as requested", async () => {
+        expect(await namesFor(1, "contract.docx", "Precedent.docx")).toEqual(["contract.docx"]);
+        expect(await namesFor(3, "contract.docx", "Precedent.docx")).toEqual([1, 2, 3].map((n) => `contract (${n}).docx`));
+    });
+
+    it("a source named only as an extension keeps that name with the usual suffix when no name is requested", async () => {
+        expect(await namesFor(1, null, ".env")).toEqual([" (copy).env"]);
+    });
+});

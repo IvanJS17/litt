@@ -110,7 +110,8 @@ function firstCodePoints(text: string, max: number): string[] {
 /**
  * The name a copy is stored under: `stem + suffix + extension`, at most `MAX_REPLICATED_FILENAME_CHARS` code points
  * (the folder-name limit counts the same way). A name that fits is returned as it is; a longer one keeps its
- * beginning and, when there is room for it, the extension; an extension too long to leave room is dropped.
+ * beginning and, when there is room for it, the extension; an extension too long to leave room is dropped. The
+ * stem is never empty: the one caller passes a requested name only when something precedes its extension.
  */
 function replicatedFilename(stem: string, suffix: string, extension: string): string {
   const max = MAX_REPLICATED_FILENAME_CHARS;
@@ -1490,8 +1491,11 @@ export async function runToolCalls(
       }
     } else if (tc.function.name === "replicate_document" && docIndex) {
       const rawDocId = args.doc_id as string;
+      // A requested name with nothing before its extension (".docx", "  .docx", ".") is no name: the copy is
+      // named as when none is requested.
       const requestedFilename =
-        typeof args.new_filename === "string" && args.new_filename.trim()
+        typeof args.new_filename === "string" &&
+        args.new_filename.trim().replace(/\.[^./\\]+$/, "").replace(/[\s.]/g, "")
           ? args.new_filename.trim()
           : null;
       const requestedCount =
