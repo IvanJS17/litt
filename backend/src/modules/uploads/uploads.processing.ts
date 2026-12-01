@@ -145,19 +145,13 @@ const TERMINAL_UPLOAD_ERROR_CODES = new Set([
  * never to recreate the row.
  */
 class DeletedDocumentError extends AppError {
-  /** Objects this job uploaded that nothing will reference now. */
-  readonly orphanedKeys: string[];
-
-  constructor(documentId: string, orphanedKeys: (string | null)[] = []) {
+  constructor(documentId: string) {
     super("upload.document_deleted", `document_deleted:${documentId}`);
-    this.orphanedKeys = orphanedKeys.filter(
-      (key): key is string => typeof key === "string" && key.length > 0,
-    );
   }
 }
 
 class ChangedDocumentError extends AppError {
-  constructor(readonly orphanedKeys: string[] = []) {
+  constructor() {
     super("upload.document_changed", "document_changed");
   }
 }
@@ -165,10 +159,11 @@ class ChangedDocumentError extends AppError {
 /**
  * The session's owner may no longer write to its destination (membership,
  * matter wall, role, or the destination is gone). Terminal: the job writes
- * nothing, and the bytes it already copied are handed to cleanup.
+ * nothing, and the bytes it already copied are handed to cleanup when the
+ * job ends.
  */
 class DestinationUnavailableError extends AppError {
-  constructor(readonly orphanedKeys: string[] = []) {
+  constructor() {
     super("upload.destination_unavailable", "upload_destination_unavailable");
   }
 }
@@ -252,18 +247,16 @@ async function requireWritableDestination(
   db: Db,
   session: UploadSessionRow,
   file: UploadFileRow,
-  orphanedKeys: (string | null)[] = [],
   holdsJob?: HoldsJob,
 ): Promise<void> {
   // An attempt whose job was taken over writes nothing: the live attempt owns
   // the same keys. Ending here is not a refusal, so no cleanup is queued; the
   // attempt that ends the job queues it.
   await holdsJob?.();
-  const keys = orphanedKeys.filter((key): key is string => !!key);
   // Nothing is written for an account whose erasure was requested. A failed
   // lookup is not a verdict: the job retries it.
   if (await accountErasureRequested(db, session.user_id))
-    throw new DestinationUnavailableError(keys);
+    throw new DestinationUnavailableError();
   let writable;
   try {
     // Direct shares are matched by address: ask with the one the account has
@@ -277,13 +270,13 @@ async function requireWritableDestination(
     // A personal workspace closed by the person's firm is a refusal, not a
     // fault to retry.
     if (error instanceof PersonalWorkspaceDisabledError)
-      throw new DestinationUnavailableError(keys);
+      throw new DestinationUnavailableError();
     throw error;
   }
   if (writable.ok) return;
   // A lookup that failed is not a verdict: let the job retry it.
   if (writable.kind === "internal") throw writable.error;
-  throw new DestinationUnavailableError(keys);
+  throw new DestinationUnavailableError();
 }
 
 class InvalidPdfFileError extends Error {
@@ -598,7 +591,7 @@ async function processCreatedDocument(
   const documentId = file.resource_id;
   const versionId = file.id;
 
-  await requireWritableDestination(db, session, file, [], holdsJob);
+  await requireWritableDestination(db, session, file, holdsJob);
 
   // A document created inside an org project belongs to the organization —
   // the org_id stamp is an authorization input, so a failed lookup must fail
@@ -640,10 +633,7 @@ async function processCreatedDocument(
       .maybeSingle();
     if (existingError) throw existingError;
     if (!existing)
-      throw new DeletedDocumentError(documentId, [
-        storageKey(session.user_id, documentId, file.filename),
-        convertedPdfKey(session.user_id, documentId),
-      ]);
+      throw new DeletedDocumentError(documentId);
   }
 
   // Insert-only (ON CONFLICT DO NOTHING): the row is created if it is absent,
@@ -674,28 +664,17 @@ async function processCreatedDocument(
     // Only a row this attempt inserted and that holds nothing yet goes. A
     // document an earlier attempt finished (or that existed before) is left
     // for the erasure's own sweep to classify, and its objects stay.
-    let removed: { id: string } | null = null;
     if (!file.document_created_at) {
-      const { data, error: removeError } = await db
+      const { error: removeError } = await db
         .from("documents")
         .delete()
         .eq("id", documentId)
         .eq("user_id", session.user_id)
         .eq("status", "processing")
-        .is("current_version_id", null)
-        .select("id")
-        .maybeSingle();
+        .is("current_version_id", null);
       if (removeError) throw removeError;
-      removed = data as { id: string } | null;
     }
-    throw new DestinationUnavailableError(
-      removed
-        ? [
-            storageKey(session.user_id, documentId, file.filename),
-            convertedPdfKey(session.user_id, documentId),
-          ]
-        : [],
-    );
+    throw new DestinationUnavailableError();
   }
   if (file.document_created_at) {
     // A retry finds the row the way an earlier failure left it. Put it back to
@@ -737,7 +716,7 @@ async function processCreatedDocument(
   const pageCount = pdfCounts?.pageCount ?? null;
   const textlessPageCount = pdfCounts?.textlessPageCount ?? null;
 
-  await requireWritableDestination(db, session, file, [], holdsJob);
+  await requireWritableDestination(db, session, file, holdsJob);
   // The check above may have waited on the database: the job is proven held
   // once more immediately before the version is stored.
   await holdsJob?.();
@@ -760,7 +739,7 @@ async function processCreatedDocument(
   // The document went while we were converting: stop, and hand the bytes we
   // just uploaded to cleanup rather than leaving them for a retry to adopt.
   if (versionError && isMissingDocumentError(versionError))
-    throw new DeletedDocumentError(documentId, [sourcePath, pdfPath]);
+    throw new DeletedDocumentError(documentId);
   if (versionError) throw versionError;
 
   const { data: document, error: updateError } = await db
@@ -832,7 +811,7 @@ async function processNewDocumentVersion(
     versionSlug,
     file.filename,
   );
-  await requireWritableDestination(db, session, file, [], holdsJob);
+  await requireWritableDestination(db, session, file, holdsJob);
   await copyFile(file.sealed_storage_path, sourcePath);
   // An editor save (base_version_id) only persists the source: no eager PDF.
   const baseVersionId = session.destination.base_version_id as
@@ -855,7 +834,7 @@ async function processNewDocumentVersion(
   const pageCount = pdfCounts?.pageCount ?? null;
   const textlessPageCount = pdfCounts?.textlessPageCount ?? null;
 
-  await requireWritableDestination(db, session, file, [sourcePath, pdfPath], holdsJob);
+  await requireWritableDestination(db, session, file, holdsJob);
   await holdsJob?.();
   const { data: version, error } = await createDocumentVersion(db, {
     authorship: { kind: "author", userId: session.user_id },
@@ -877,11 +856,11 @@ async function processNewDocumentVersion(
   // The document moved on while the upload was processed: the RPC refused the
   // edit under the document lock. Nothing was written; drop these bytes.
   if (baseVersionId && isVersionConflict(error))
-    throw new ChangedDocumentError([sourcePath, ...(pdfPath ? [pdfPath] : [])]);
+    throw new ChangedDocumentError();
   // Adding a version to a document that has been deleted is the same race as
   // the create path, with the same answer: stop, and clean up these bytes.
   if (error && isMissingDocumentError(error))
-    throw new DeletedDocumentError(documentId, [sourcePath, pdfPath]);
+    throw new DeletedDocumentError(documentId);
   if (error || !version)
     throw error ?? new Error("version_insert_returned_no_data");
 
@@ -926,7 +905,7 @@ async function processReplacementDocumentVersion(
 ) {
   const documentId = session.destination.document_id as string;
   const versionId = session.destination.version_id as string;
-  await requireWritableDestination(db, session, file, [], holdsJob);
+  await requireWritableDestination(db, session, file, holdsJob);
   const { data: current, error: currentError } = await db
     .from("document_versions")
     .select(
@@ -989,7 +968,7 @@ async function processReplacementDocumentVersion(
     file.file_type === "pdf" ? await readPdfCounts(artifact.filePath) : null;
   const pageCount = pdfCounts?.pageCount ?? null;
   const textlessPageCount = pdfCounts?.textlessPageCount ?? null;
-  await requireWritableDestination(db, session, file, [sourcePath, pdfPath], holdsJob);
+  await requireWritableDestination(db, session, file, holdsJob);
   await holdsJob?.();
   const written = await updateDocumentVersion(
     db,
@@ -1038,7 +1017,7 @@ async function processReplacementDocumentVersion(
     }, ...forJob(job));
     requireJobHeld(created.error);
     if (isVersionConflict(created.error))
-      throw new ChangedDocumentError([sourcePath, ...(pdfPath ? [pdfPath] : [])]);
+      throw new ChangedDocumentError();
     error = created.error;
     updated = created.data
       ? {
@@ -1056,7 +1035,7 @@ async function processReplacementDocumentVersion(
     resultVersionId = created.data?.id ?? versionId;
   }
   if (!error && !updated && expectedHash)
-    throw new ChangedDocumentError([sourcePath, ...(pdfPath ? [pdfPath] : [])]);
+    throw new ChangedDocumentError();
   if (error || !updated)
     throw error ?? new Error("version_update_returned_no_data");
 

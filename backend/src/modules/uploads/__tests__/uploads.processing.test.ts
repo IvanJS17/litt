@@ -1455,13 +1455,12 @@ describe("upload processing", () => {
       expect(args.p_version).not.toHaveProperty("base_version_id");
     });
 
-    it("refuses with document_changed when the document moved on, and records the bytes it wrote for cleanup", async () => {
+    it("refuses with document_changed when the document moved on", async () => {
       mocks.createFileReadStream.mockImplementation(() => Readable.from([docxBytes]));
       const db = versionDb();
       db.rpc.mockResolvedValueOnce({ data: null, error: { message: "document_version_conflict" } });
       await expect(processUploadFile(db as never, editSession, docxFile)).rejects.toMatchObject({
         message: "document_changed",
-        orphanedKeys: [expect.stringMatching(/\.docx$/)],
       });
     });
 
@@ -1670,7 +1669,7 @@ describe("upload processing", () => {
       ...baseSession, purpose: "document_version_replace",
       destination: { document_id: "doc", version_id: "v", expected_content_sha256: "a".repeat(64) },
     }, baseFile).catch((error: unknown) => error);
-    expect(thrown).toMatchObject({ message: "document_changed", orphanedKeys: expect.arrayContaining([expect.stringContaining("doc")]) });
+    expect(thrown).toMatchObject({ message: "document_changed" });
     // The kind, not the message, is what reaches the report line.
     expect(diagnosticErrorTags(thrown)).toEqual({ error_kind: "upload.document_changed" });
   });
