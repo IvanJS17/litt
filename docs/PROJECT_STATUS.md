@@ -11,9 +11,9 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261201c`, tag `prod-20261201c`, commit `c5c42213c` (full SHA
-  `c5c42213c5ff7411fc5e4fa5f279849acf463b1c`, the merge of #426). Previous deploys:
-  `20261201b` (`f2f062dee`, the merge of #416), `20261201a` (`93add770a`, the merge of #413),
+- **Deploy:** `20261201d`, tag `prod-20261201d`, commit `e741d46f9` (full SHA
+  `e741d46f93877af991043066d05d4fbce4b803b9`, the merge of #428). Previous deploys:
+  `20261201c` (`c5c42213c`, the merge of #426), `20261201b` (`f2f062dee`, the merge of #416), `20261201a` (`93add770a`, the merge of #413),
   `20261130a` (`3daffbbab`, the merge of #404) and `20261128g` (`7dc1454bd`, the merge of #392).
   Among earlier deploys: `prod-20261128a` to `prod-20261128f` (`20261128f` is `ae9a4424f`),
   `prod-20261127a` and `prod-20261127b`, `prod-20261126a` to
@@ -21,7 +21,7 @@
   `prod-20261118a` to `prod-20261118e`, and `prod-20261117a` to `prod-20261117i` (see
   [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md)). Each deploy is tagged
   `prod-YYYYMMDDx`.
-- **Contents:** every merged pull request up to #426 is in a deploy. #258 and #259 shipped in
+- **Contents:** every merged pull request up to #428 is in a deploy. #258 and #259 shipped in
   `20261119b` and `20261119c`. Shipped since `20261119c`:
   - `20261119e` (`27b776f7b`): #257, review notes for #249 to #253; #260, the Word add-in
     chooses a model before a chat, with a guide; #261, AI proposals of new obligation rules
@@ -194,8 +194,18 @@
     reach a matter, a conversation, a tabular review or a workflow, and to mentors and pupils, ask the second
     factor; #425, a member's monthly limit on jobs run with the firm's key. One migration,
     `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after).
-- **Merged, not deployed:** nothing up to #426 is undeployed. The current deployment is `20261201c`.
-- **Health:** production verified after `20261201c`: the health endpoint reports that commit; the LiTT containers
+  - `20261201d` (`e741d46f9`): #427, documents; #428, the assistant's document copy and the import of a workflow
+    add-on ask the store for the source's size before they read it, the backend no longer depends on
+    `libreoffice-convert`, and five test files stop depending on how busy the machine is. No migration.
+- **Merged, not deployed:** nothing up to #428 is undeployed. The current deployment is `20261201d`.
+- **Health:** production verified after `20261201d`: the health endpoint reports that commit; the LiTT containers
+  that have a health check are healthy; the public pages answer; the connected-applications endpoint answers
+  `401` without a token; the other domains of the shared proxy answer as before; the backend image has no
+  `libreoffice-convert` and has `soffice`; the live proxy block is byte-identical to the repository's and still
+  refuses a 70 MB request body with `413`; 307 migrations, none applied; no error line in the backend since it
+  started; a backup was taken before the deployment and its dump is private to its account. Not checked after
+  this deployment: any signed-in flow, a copy made by the assistant, the import of a workflow add-on, a
+  conversion. After `20261201c`: the health endpoint reported that commit; the LiTT containers
   that have a health check are healthy; the public pages answer; the connected-applications endpoint answers
   `401` without a token; the other domains of the shared proxy answer as before; the migration is recorded; the
   new column exists and no member has a limit; the reservations table has row security, no rows, no access for the
@@ -217,7 +227,7 @@
   open items). After `20261130a`: the health endpoint reported that commit, there were no backend errors, and the
   other domains of the shared proxy were unchanged. The conversion of a synthetic `.docx` inside the container was
   last run after `20261127a`.
-- **Migrations:** 307 files in the repository, 307 applied in production. `20261201c` applied
+- **Migrations:** 307 files in the repository, 307 applied in production. `20261201d` carried none. `20261201c` applied
   `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after). `20261201b` carried none (306 before and
   after). `20261201a` applied `20261130_01_litt_activation_checks_base.sql` and
   `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304 before). `20261128f` applied
@@ -288,7 +298,7 @@ matter now:
 - Dependabot pull requests open and not merged on 2026-11-30: #298, #300 and #394 to #399. #296, #297,
   #299, #301 and #302 were closed by Dependabot on 2026-11-30 (superseded). #207, #235, #236 and #237 are
   closed without a merge.
-- Owner check after `20261201c`, not yet run: sign in, upload a Word file, open a chat that reads a long
+- Owner check after `20261201d`, not yet run: sign in, upload a Word file, open a chat that reads a long
   document, write into an existing conversation from a connected app, print an open Word file, and open the
   panel inside Word.
 - Connector icon in Claude's connector list: it comes from the root domain's favicon, and
