@@ -81,6 +81,7 @@ import {
   providerForModel,
 } from "../../lib/llm/models";
 import type { Provider } from "../../lib/llm/types";
+import { reserveIfFirmKey } from "../../lib/firmKeyJobs";
 import { hasApiKeyForModel, resolveEffectiveChatModel } from "../../lib/modelSelection";
 import { getUserApiKeys, getEffectiveApiKeys, loadOrgKeyScope } from "../../lib/providerCredentials/index";
 import {
@@ -2631,6 +2632,18 @@ export async function beginPlaybookReview(args: PlaybookReviewRequest) {
       "The playbook is too large for a complete review. Split it into smaller playbooks.",
     );
   const runId = crypto.randomUUID();
+  // Every refusal above leaves nothing behind; from here the run is a job on
+  // the member's monthly limit when it runs on the firm's key. Taken before
+  // the run is stored; the run's own id is the job's, so running it again
+  // (a queued job claimed twice) never counts it twice.
+  const reserved = await reserveIfFirmKey(db, {
+    userId: args.userId,
+    credentialRef: pinned.route.credentialRef,
+    kind: "playbook_review",
+    jobRef: runId,
+  });
+  if (!reserved.ok)
+    throw new PlaybookRequestError(reserved.detail, 409, { code: reserved.code });
   const startedAt = new Date().toISOString();
   const row = {
     id: runId,

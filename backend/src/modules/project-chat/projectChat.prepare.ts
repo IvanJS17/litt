@@ -201,6 +201,8 @@ export async function prepareProjectChatStream(
         // Pre-generated id for the user message this turn persists, so the
         // route can link the assistant row to it via memory_input_message_id.
         inputMessageId: string | null;
+        /** The turn's own reference for the member's monthly limit on the firm's key (see prepareChatStream). */
+        jobRef: string;
         displayed_doc: ChatDocumentReference | undefined;
         attached_documents: ChatDocumentReference[] | undefined;
         // Parsed `ask_inputs_response` payload (answers to an ask_inputs
@@ -455,6 +457,10 @@ export async function prepareProjectChatStream(
         requestedModel: args.requestedModel,
         selectedModel: selection.selectedModel,
         requestedCredentialRef: args.requestedCredentialRef,
+        job: {
+            kind: [...messages].reverse().find((m) => m.role === "user")?.workflow ? "workflow" : "chat",
+            jobRef: args.jobRef,
+        },
     });
     if (!governed.ok) return governed;
     const { route } = governed;

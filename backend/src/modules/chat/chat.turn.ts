@@ -263,6 +263,7 @@ export async function startChatTurn(
         messages,
         chatId: chat_id ?? null,
         inputMessageId,
+        jobRef: turnMessageId,
         projectIdProvided: parsed.project.provided,
         projectId: parsed.project.projectId,
         askInputsResponse,

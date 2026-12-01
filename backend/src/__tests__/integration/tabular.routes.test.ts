@@ -65,6 +65,8 @@ type QueryResult = { data: unknown; error: unknown };
 let supabaseState: {
     rpc: QueryResult;
     rpcCalls: { fn: string; args: unknown }[];
+    /** An answer for one function by name; every other function gets `rpc`. */
+    rpcByName: Record<string, QueryResult>;
     operations: string[];
     tables: Record<string, QueryResult | QueryResult[]>;
     inserts: { table: string; payload: unknown }[];
@@ -76,6 +78,7 @@ function resetSupabaseState() {
     supabaseState = {
         rpc: { data: [], error: null },
         rpcCalls: [],
+        rpcByName: {},
         operations: [],
         tables: {},
         inserts: [],
@@ -187,7 +190,7 @@ function mockSupabase() {
         rpc: vi.fn((fn: string, args: unknown) => {
             supabaseState.operations.push(`rpc:${fn}`);
             supabaseState.rpcCalls.push({ fn, args });
-            return Promise.resolve(supabaseState.rpc);
+            return Promise.resolve(supabaseState.rpcByName[fn] ?? supabaseState.rpc);
         }),
         auth: {
             getUser: () =>
@@ -2195,6 +2198,76 @@ describe("tabular.routes", () => {
         });
         afterEach(() => {
             resetStreamRunsForTests();
+        });
+
+        describe("a member's monthly limit on the firm's key", () => {
+            const onFirmKey = () => {
+                (supabaseState.tables.tabular_reviews as { data: Record<string, unknown> }).data.org_id = "o1";
+                supabaseState.tables.organizations = { data: { id: "o1", authorization_epoch: 1 }, error: null };
+                getUserModelSettings.mockResolvedValue({
+                    title_model: null,
+                    tabular_model: "claude-sonnet-5-5",
+                    last_selected_chat_model: "claude-sonnet-5-5",
+                    last_selected_reasoning_level: "high",
+                    api_keys: { claude: "sk-firm", keySources: { claude: "org" } },
+                });
+            };
+
+            it("refuses a new run at the limit with 409, claims no cell, calls no model and gives the lease back", async () => {
+                onFirmKey();
+                supabaseState.rpcByName.reserve_firm_key_job = { data: "limit", error: null };
+                const res = await startGeneration();
+                expect(res.status).toBe(409);
+                expect(res.body.code).toBe("firm_key_monthly_limit");
+                expect(res.body.detail).toMatch(/límite mensual.*clave del despacho/);
+                expect(rpcNames()).toEqual([
+                    "begin_tabular_review_generation",
+                    "reserve_firm_key_job",
+                    "finish_tabular_review_generation",
+                ]);
+                expect(extractRowColumns).not.toHaveBeenCalled();
+            });
+
+            it("refuses the same way on the queued path, before any cell is claimed", async () => {
+                vi.stubEnv("ASYNC_TABULAR_EXTRACTION", "true");
+                try {
+                    onFirmKey();
+                    supabaseState.rpcByName.reserve_firm_key_job = { data: "limit", error: null };
+                    const res = await startGeneration();
+                    expect(res.status).toBe(409);
+                    expect(res.body.code).toBe("firm_key_monthly_limit");
+                    expect(rpcNames()).toEqual([
+                        "begin_tabular_review_generation",
+                        "reserve_firm_key_job",
+                        "finish_tabular_review_generation",
+                    ]);
+                    expect(extractRowColumns).not.toHaveBeenCalled();
+                } finally {
+                    vi.unstubAllEnvs();
+                }
+            });
+
+            it("takes one place for a run on the firm's key with room, and none for a person's own key", async () => {
+                onFirmKey();
+                supabaseState.rpcByName.reserve_firm_key_job = { data: "ok", error: null };
+                expect((await startGeneration()).status).toBe(200);
+                expect(rpcNames().filter((name) => name === "reserve_firm_key_job")).toHaveLength(1);
+
+                resetStreamRunsForTests();
+                seedRunnableReview();
+                supabaseState.rpcCalls = [];
+                (supabaseState.tables.tabular_reviews as { data: Record<string, unknown> }).data.org_id = "o1";
+                getUserModelSettings.mockResolvedValue({
+                    title_model: null,
+                    tabular_model: "claude-sonnet-5-5",
+                    last_selected_chat_model: "claude-sonnet-5-5",
+                    last_selected_reasoning_level: "high",
+                    api_keys: { claude: "sk-own", keySources: { claude: "user" } },
+                });
+                supabaseState.rpcByName.reserve_firm_key_job = { data: "limit", error: null };
+                expect((await startGeneration()).status).toBe(200);
+                expect(rpcNames()).not.toContain("reserve_firm_key_job");
+            });
         });
 
         it("returns a safe internal error and releases the claimed lease when document access lookup fails", async () => {

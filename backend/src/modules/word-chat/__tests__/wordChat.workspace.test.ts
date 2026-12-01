@@ -12,7 +12,7 @@ describe("Word chat preparation workspace", () => {
       userId: "u", userEmail: "u@example.com", chatId: null,
       messages: [{ role: "user", content: "Read this", files: [{ document_id: "doc", filename: "secret.pdf" }] }],
       clientDocumentId: "word-document", activeDocumentName: "Draft", documentContext: undefined,
-      persistChat, clientToolsEnabled: false, requestedModel: null, requestedReasoning: undefined,
+      persistChat, clientToolsEnabled: false, requestedModel: null, requestedReasoning: undefined, jobRef: "00000000-0000-4000-8000-0000000000e1",
     });
     expect(result).toMatchObject({ ok: false, status: 400, code: "document_workspace_mismatch" });
     fake.done();

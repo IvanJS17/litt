@@ -274,6 +274,9 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // the latest run's can be decided.
     donna_monthly_cap: "rate_limited",
     donna_daily_cap: "rate_limited",
+    // A member reached the firm's monthly limit on work run with the firm's key (409):
+    // it resumes on the 1st or when an administrator raises it; no other key is used.
+    firm_key_monthly_limit: "conflict",
     donna_disabled: "conflict",
     triage_trainee: "forbidden",
     triage_in_progress: "conflict",

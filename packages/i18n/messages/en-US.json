@@ -1503,6 +1503,7 @@
       "donna_disabled": "Donna is off in this project. The project owner or a firm admin can turn it on.",
       "donna_daily_cap": "Your daily limit for Donna has been reached. It resumes tomorrow.",
       "donna_monthly_cap": "Donna's monthly limit for this firm has been reached. It resumes on the 1st of the month.",
+      "firm_key_monthly_limit": "You have reached your monthly limit for work with the firm's key. It resumes on the 1st of the month or when an administrator raises it.",
       "invalid_triage_decision": "That decision could not be recorded: check the value you chose.",
       "triage_in_progress": "Donna is already analysing this request. Wait for it to finish.",
       "triage_item_decided": "That suggestion was already decided.",

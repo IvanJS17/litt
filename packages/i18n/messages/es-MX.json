@@ -1503,6 +1503,7 @@
       "donna_disabled": "Donna está apagada en este proyecto. El propietario del proyecto o un administrador del despacho puede encenderla.",
       "donna_daily_cap": "Alcanzaste el límite diario de Donna. Se reanuda mañana.",
       "donna_monthly_cap": "Límite mensual de Donna alcanzado para este despacho. Se reanuda el día 1 del mes.",
+      "firm_key_monthly_limit": "Alcanzaste el límite mensual de trabajo con la clave del despacho. Se reanuda el día 1 del mes o cuando un administrador lo aumente.",
       "invalid_triage_decision": "No se pudo registrar esa decisión: revisa el valor que elegiste.",
       "triage_in_progress": "Donna ya está analizando esta solicitud. Espera a que termine.",
       "triage_item_decided": "Esa propuesta ya se decidió.",

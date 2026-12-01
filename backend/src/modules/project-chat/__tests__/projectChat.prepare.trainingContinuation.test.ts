@@ -96,6 +96,7 @@ const run = (messages: Sent[], extra: Record<string, unknown> = {}) =>
         messages,
         chatId: "chat-1",
         inputMessageId: null,
+        jobRef: "00000000-0000-4000-8000-0000000000e1",
         displayed_doc: undefined,
         attached_documents: undefined,
         ...extra,

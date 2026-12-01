@@ -721,6 +721,8 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
     clientToolsEnabled,
     requestedModel: parsedModel.value,
     requestedCredentialRef: parsedCredentialRef.value,
+    // The turn's own reference for the member's monthly limit on the firm's key.
+    jobRef: randomUUID(),
     requestedReasoning: parsedReasoning.value,
     requestedTimeZone: req.body?.time_zone,
     attempt: readTrainingBody(body).attempt,

@@ -35,6 +35,7 @@ const turn = {
     messages: [{ role: "user" as const, content: "Summarise this" }],
     chatId: null,
     inputMessageId: null,
+    jobRef: "00000000-0000-4000-8000-0000000000e1",
     projectIdProvided: false,
     projectId: null,
     askInputsResponse: null,

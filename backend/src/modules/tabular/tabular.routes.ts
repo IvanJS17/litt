@@ -48,6 +48,7 @@ import {
     prepareTabularRunView,
 } from "./tabular.generate";
 import {
+    reserveTabularRun,
     reviewRunKey,
     runTabularGeneration,
     startTabularGeneration,
@@ -519,6 +520,18 @@ tabularRouter.post("/:reviewId/generate", requireAuth, asyncRoute(async (req, re
     });
 
     try {
+        // One job on the member's monthly limit when the run uses the firm's
+        // key, taken before any cell is claimed; the lease is given back by
+        // `finally` when it is refused.
+        const refused = await reserveTabularRun(db, {
+            orgId: (prepared.data.review.org_id as string | null | undefined) ?? null,
+            userId,
+            model: tabular_model,
+            apiKeys: api_keys,
+            generationId,
+        });
+        if (refused) return void sendTabularFailure(res, refused);
+
         // Losing the lease means a successor now owns these cells, so the
         // only safe response is to stop writing: abort, and let `finally`
         // close the stream.

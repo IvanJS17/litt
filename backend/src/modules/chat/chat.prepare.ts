@@ -144,6 +144,12 @@ export async function prepareChatStream(
         // Pre-generated id for the user message this turn persists, so the
         // route can link the reserved assistant row back to it.
         inputMessageId: string | null;
+        /**
+         * The turn's own reference for the member's monthly limit on the
+         * firm's key: the assistant message it answers into, which a
+         * continuation of the turn (answers to its questions) reuses.
+         */
+        jobRef: string;
         projectIdProvided: boolean;
         projectId: string | null;
         // Parsed `ask_inputs_response` payload (answers to an ask_inputs
@@ -433,6 +439,7 @@ export async function prepareChatStream(
         requestedModel: args.requestedModel,
         selectedModel: selection.selectedModel,
         requestedCredentialRef: args.requestedCredentialRef,
+        job: { kind: lastUser?.workflow ? "workflow" : "chat", jobRef: args.jobRef },
     });
     if (!governed.ok) return governed;
     const { route } = governed;

@@ -26,6 +26,7 @@ import { AppError } from "../../lib/appError";
 import { estimateCostUsd, meteredCompletion, recordAiCallUsage } from "../../lib/aiCallUsage";
 import { insertAuditEvent } from "../../lib/audit";
 import { loadVersionTextState } from "../../lib/documentTextCache";
+import { monthWindow } from "../../lib/mexicoCityMonth";
 import { askJev, jevApiKey, JEV_MODEL, JevError } from "../../lib/jev";
 import { completeText } from "../../lib/llm";
 import { reportError } from "../../lib/observability/report";
@@ -52,7 +53,6 @@ import {
   DONNA_DISABLED_CODE,
   DONNA_MONTHLY_RUN_CAP,
   dayWindow,
-  monthWindow,
   docId,
   hasAlarmWord,
   JEV_SURFACE,
