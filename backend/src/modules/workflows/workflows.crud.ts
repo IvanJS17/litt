@@ -1,5 +1,6 @@
 import { captureInlineDocumentCleanup, completeInlineDocumentCleanup } from "../documents/documents.service";
 // workflows crud — implementation behind the module facade.
+import { exceedsCodePoints, NAME_TOO_LONG_DETAIL } from "../../lib/nameLimit";
 import { type Db } from "../../lib/supabase";
 import { getOrgRole, parseContentVisibility } from "../../lib/access";
 import { isPersonalOrg } from "../../lib/personalOrgs";
@@ -76,6 +77,8 @@ export async function createWorkflow(
       kind: "validation",
       detail: requestedVisibility.detail,
     };
+  if (typeof title === "string" && exceedsCodePoints(title.trim()))
+    return { ok: false, kind: "validation", detail: `metadata.title ${NAME_TOO_LONG_DETAIL}` };
   devLog("[workflows/create] request", {
     userId,
     title: title.trim(),
@@ -174,6 +177,8 @@ export async function updateWorkflow(
   const { workflowId, userId, userEmail, body } = params;
   const updates: Record<string, unknown> = {};
   const metadata = body.metadata;
+  if (typeof metadata?.title === "string" && exceedsCodePoints(metadata.title.trim()))
+    return { ok: false, kind: "validation", detail: `metadata.title ${NAME_TOO_LONG_DETAIL}` };
   if (metadata?.title != null) updates.title = metadata.title;
   if (body.skill_md != null) updates.prompt_md = body.skill_md;
   if (body.columns_config != null)

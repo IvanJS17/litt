@@ -2279,6 +2279,7 @@ export function DocTable({
                             autoFocus
                             className="flex-1 min-w-0 text-xs text-gray-800 bg-transparent outline-none border-b border-gray-300"
                             placeholder={t("documents.table.folderName")}
+                            maxLength={200} // the server refuses a folder name over 200 characters
                             value={newFolderName}
                             onChange={(e) => setNewFolderName(e.target.value)}
                             onKeyDown={(e) => {
@@ -3245,6 +3246,7 @@ export function DocTable({
                                                 autoFocus
                                                 className="flex-1 min-w-0 text-xs text-gray-800 bg-transparent outline-none"
                                                 value={renameFolderValue}
+                                                maxLength={200} // the server refuses a folder name over 200 characters
                                                 onDragStart={(e) => {
                                                     e.preventDefault();
                                                     e.stopPropagation();

@@ -838,6 +838,7 @@ export function NewWorkflowModal({
                                     id="workflow-title"
                                     type="text"
                                     value={title}
+                                    maxLength={200} // the server refuses a workflow title over 200 characters
                                     onChange={(e) => setTitle(e.target.value)}
                                     placeholder={t("workflows.addWorkflowName")}
                                     variant="minimal"

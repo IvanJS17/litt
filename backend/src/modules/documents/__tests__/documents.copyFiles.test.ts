@@ -3,6 +3,7 @@ const storage = vi.hoisted(() => ({
   copyFile: vi.fn(),
   downloadFile: vi.fn(),
   downloadFileIfAvailable: vi.fn(),
+  headFile: vi.fn(),
   uploadFile: vi.fn(),
 }));
 vi.mock("../../../lib/storage", () => storage);
@@ -12,12 +13,14 @@ vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
   resolveUploadSpace: quota.space,
   storageSpaceUsage: quota.usage,
 }));
+import { MAX_DOCUMENT_UPLOAD_BYTES } from "../../../lib/documentTypes";
 import { askRoomForBatch, copyDocumentVersionFiles } from "../documents.copyFiles";
 beforeEach(() => {
   vi.clearAllMocks();
   storage.copyFile.mockResolvedValue(undefined);
   storage.downloadFile.mockResolvedValue(null);
   storage.downloadFileIfAvailable.mockResolvedValue(null);
+  storage.headFile.mockResolvedValue({ size: 10, etag: null, contentType: null });
   quota.space.mockResolvedValue({ ok: true, space: { orgId: null, userId: "u1" } });
   quota.usage.mockResolvedValue({ usedBytes: 1500, limitBytes: 1000 });
 });
@@ -101,6 +104,39 @@ describe("copying version objects", () => {
     expect(storage.downloadFileIfAvailable).toHaveBeenCalledWith("src/rendition.pdf");
     expect(storage.downloadFile).not.toHaveBeenCalled();
     expect(storage.uploadFile).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("copying by download", () => {
+  const download = { ...base, transport: "download" as const, rendition: "required" as const };
+  it("checks the source's size before reading any byte and refuses over the upload maximum", async () => {
+    storage.headFile.mockResolvedValue({ size: MAX_DOCUMENT_UPLOAD_BYTES + 1, etag: null, contentType: null });
+    await expect(copyDocumentVersionFiles(download)).rejects.toMatchObject({ code: "upload_file_too_large" });
+    expect(storage.downloadFile).not.toHaveBeenCalled();
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+  });
+  it("refuses a rendition over the upload maximum before reading it", async () => {
+    storage.headFile.mockImplementation(async (key: string) => ({
+      size: key === "rendition.pdf" ? MAX_DOCUMENT_UPLOAD_BYTES + 1 : 10,
+      etag: null,
+      contentType: null,
+    }));
+    storage.downloadFile.mockResolvedValue(new ArrayBuffer(10));
+    await expect(
+      copyDocumentVersionFiles({
+        ...download,
+        source: { ...base.source, pdf_storage_path: "rendition.pdf" },
+        rendition: "optional",
+      }),
+    ).rejects.toMatchObject({ code: "upload_file_too_large" });
+    expect(storage.downloadFileIfAvailable).not.toHaveBeenCalled();
+  });
+  it("copies a source at the maximum as before", async () => {
+    const bytes = new ArrayBuffer(8);
+    storage.headFile.mockResolvedValue({ size: MAX_DOCUMENT_UPLOAD_BYTES, etag: null, contentType: null });
+    storage.downloadFile.mockResolvedValue(bytes);
+    await copyDocumentVersionFiles(download);
+    expect(storage.uploadFile).toHaveBeenCalledWith("copy", bytes, "application/pdf");
   });
 });
 

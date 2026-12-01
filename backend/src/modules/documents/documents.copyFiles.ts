@@ -7,7 +7,7 @@ import {
   headFile,
   uploadFile,
 } from "../../lib/storage";
-import { contentTypeForDocumentType } from "../../lib/documentTypes";
+import { contentTypeForDocumentType, MAX_DOCUMENT_UPLOAD_BYTES } from "../../lib/documentTypes";
 import {
   fitsInSpace,
   resolveUploadSpace,
@@ -50,6 +50,28 @@ export class AskedRoom {
   static ask(): AskedRoom {
     return new AskedRoom();
   }
+}
+
+/** A copy by download whose source is over the upload maximum; refused before any byte is read. */
+export class CopySourceTooLargeError extends Error {
+  readonly code = "upload_file_too_large";
+  constructor() {
+    super("upload_file_too_large");
+    this.name = "CopySourceTooLargeError";
+  }
+}
+
+/**
+ * The store client only writes a whole buffer, so a copy by download cannot be
+ * streamed. The object's size is read from its metadata first and a source over
+ * the upload maximum is refused before anything is downloaded. Returns false
+ * when the object has no metadata (missing).
+ */
+async function withinUploadMaximum(key: string): Promise<boolean> {
+  const head = await headFile(key);
+  if (!head) return false;
+  if (head.size > MAX_DOCUMENT_UPLOAD_BYTES) throw new CopySourceTooLargeError();
+  return true;
 }
 
 /** The stored size of a source: the recorded one, else the object's own. */
@@ -137,6 +159,8 @@ export async function copyDocumentVersionFiles(args: {
   ) => {
     args.beforeWrite?.(to);
     if (args.transport === "server") return copyFile(from, to);
+    if (bytes && bytes.byteLength > MAX_DOCUMENT_UPLOAD_BYTES) throw new CopySourceTooLargeError();
+    if (!bytes && !(await withinUploadMaximum(from))) throw new Error("copy_source_unavailable");
     const body = bytes ?? (await downloadFile(from));
     if (!body) throw new Error("copy_source_unavailable");
     await uploadFile(to, body, contentType);
@@ -154,7 +178,11 @@ export async function copyDocumentVersionFiles(args: {
   if (args.transport === "download" && args.rendition === "optional") {
     // The rendition is optional: a copy without it is still a copy, and the
     // source has already been written. A failed read is reported, not thrown.
-    const bytes = await downloadFileIfAvailable(pdf);
+    const present = await withinUploadMaximum(pdf).catch((error) => {
+      if (error instanceof CopySourceTooLargeError) throw error;
+      return false;
+    });
+    const bytes = present ? await downloadFileIfAvailable(pdf) : null;
     if (!bytes) return { pdfStoragePath: null };
     await transfer(pdf, args.pdfStoragePath, "application/pdf", bytes);
   } else {
