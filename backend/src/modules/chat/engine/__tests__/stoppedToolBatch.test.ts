@@ -54,6 +54,7 @@ vi.mock("../../../playbooks/playbooks.service", async (original) => ({
 vi.mock("../../../../lib/storage", async (original) => ({
   ...(await original<typeof import("../../../../lib/storage")>()),
   downloadFile,
+  headFile: async () => ({ size: 8 }),
   downloadFileIfAvailable: vi.fn(async () => null),
   uploadFile,
 }));

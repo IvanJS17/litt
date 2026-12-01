@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   downloadFile,
+  headFile,
   uploadFile,
   loadDocumentDisplay,
   prepareDocumentDisplay,
@@ -15,6 +16,7 @@ const {
   usage,
 } = vi.hoisted(() => ({
   downloadFile: vi.fn(),
+  headFile: vi.fn(),
   uploadFile: vi.fn(),
   loadDocumentDisplay: vi.fn(),
   prepareDocumentDisplay: vi.fn(),
@@ -31,7 +33,7 @@ vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
 
 vi.mock("../../../lib/storage", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../lib/storage")>();
-  return { ...actual, downloadFile, uploadFile };
+  return { ...actual, downloadFile, headFile, uploadFile };
 });
 
 vi.mock("../../../lib/documentDisplay", async (importOriginal) => {
@@ -46,6 +48,7 @@ vi.mock("../../../lib/dbq/enqueue", () => ({
   enqueueStorageCleanup: (...args: unknown[]) => enqueueStorageCleanup(...args),
 }));
 
+import { MAX_DOCUMENT_UPLOAD_BYTES } from "../../../lib/documentTypes";
 import { AppError } from "../../../lib/appError";
 import type { Db } from "../../../lib/supabase";
 import {
@@ -109,6 +112,7 @@ const filtersOf = (calls: Call[], table: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  headFile.mockResolvedValue({ size: 9 });
   space.mockResolvedValue({ ok: true, space: { orgId: null, userId: "u1" } });
   usage.mockResolvedValue({ usedBytes: 0, limitBytes: 1000 });
 });
@@ -619,6 +623,20 @@ describe("importing an add-on asks the storage space", () => {
       expect.objectContaining({ purpose: "document_create", userId: "u1" }),
     );
     expect(downloadFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses an asset larger than one uploaded document before reading any of it", async () => {
+    headFile.mockResolvedValue({ size: MAX_DOCUMENT_UPLOAD_BYTES + 1 });
+    const { db, calls } = world();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const result = await importWorkflowAddon(db, { addonId: "a1", userId: "u1" });
+    log.mockRestore();
+    expect(result).toMatchObject({ ok: false, kind: "assets_copy_failed" });
+    expect(headFile).toHaveBeenCalledWith("catalog/a.docx");
+    expect(downloadFile).not.toHaveBeenCalled();
+    expect(uploadFile).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.table === "documents" || c.table === "document_versions")).toBe(false);
+    expect(calls.some((c) => c.table === "workflows" && c.op === "delete")).toBe(true);
   });
 
   it.each([

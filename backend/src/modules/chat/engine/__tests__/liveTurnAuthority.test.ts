@@ -21,6 +21,7 @@ vi.mock("../../../../lib/extraction/isolated", async (load) => ({
 vi.mock("../../../../lib/storage", async (load) => ({
   ...await load<object>(),
   downloadFile: mocks.download, downloadFileIfAvailable: mocks.download, uploadFile: mocks.upload,
+  headFile: async () => ({ size: 5 }),
 }));
 // These tests are about what is copied; the room the copies fill is asked in
 // workflowAssetReplication.test.ts.

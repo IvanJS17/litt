@@ -13,11 +13,12 @@ import { StorageQuotaExceededError } from "../../lib/storageQuota";
 import crypto from "crypto";
 import { AppError } from "../../lib/appError";
 import type { Db } from "../../lib/supabase";
-import { downloadFile, storageKey, uploadFile } from "../../lib/storage";
+import { downloadFile, headFile, storageKey, uploadFile } from "../../lib/storage";
 import { enqueueStorageCleanup } from "../../lib/dbq/enqueue";
 import { chunkArray } from "../../lib/arrays";
 import {
   contentTypeForDocumentType,
+  MAX_DOCUMENT_UPLOAD_BYTES,
   shouldConvertToPdf,
 } from "../../lib/documentTypes";
 import { contentSha256 } from "../../lib/documentVersions";
@@ -282,7 +283,13 @@ export async function importWorkflowAddon(
       })),
     );
     for (const asset of assets ?? []) {
-      const bytes = await downloadFile(asset.storage_path);
+      // The store's own size first: an asset larger than one uploaded
+      // document may be is not read.
+      const head = await headFile(asset.storage_path);
+      const bytes =
+        head && head.size <= MAX_DOCUMENT_UPLOAD_BYTES
+          ? await downloadFile(asset.storage_path)
+          : null;
       if (!bytes) throw new Error(`Asset '${asset.filename}' is unavailable`);
       const documentId = crypto.randomUUID();
       const versionId = crypto.randomUUID();
