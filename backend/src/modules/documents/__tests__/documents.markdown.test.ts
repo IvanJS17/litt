@@ -8,6 +8,11 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   stored: vi.fn(),
   log: vi.fn(),
+  room: vi.fn(),
+}));
+vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),
+  requireStorageRoom: mocks.room,
 }));
 vi.mock("../documents.access", () => ({ ensureDocumentAccess: mocks.access }));
 vi.mock("../documents.lifecycle", () => ({ createDocumentVersion: mocks.create }));
@@ -19,6 +24,11 @@ vi.mock("../../../lib/storage", () => ({
 }));
 vi.mock("../../../lib/log", () => ({ logError: mocks.log }));
 
+import {
+  STORAGE_QUOTA_EXCEEDED_CODE,
+  STORAGE_QUOTA_EXCEEDED_DETAIL,
+  StorageQuotaExceededError,
+} from "../../../lib/storageQuota";
 import {
   COMPARE_MAX_TEXT_CHARS,
   compareVersionTexts,
@@ -52,6 +62,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.upload.mockResolvedValue(undefined);
   mocks.remove.mockResolvedValue(undefined);
+  mocks.room.mockReset();
+  mocks.room.mockResolvedValue(undefined);
 });
 
 describe("saveMarkdownEdit", () => {
@@ -87,6 +99,31 @@ describe("saveMarkdownEdit", () => {
     );
     expect(fake.calls[0].filters).toEqual(expect.arrayContaining([["eq", "id", V1], ["eq", "document_id", DOC]]));
     fake.done();
+  });
+
+  it("asks the document's space for the new version's bytes before storing them", async () => {
+    allow();
+    mocks.create.mockResolvedValue({ data: { id: "new", version_number: 2, source: "user_edit", created_at: "t", filename: "notes.md" }, error: null });
+    const fake = scriptedDb([{ table: "document_versions", data: mdVersion }]);
+    await save(fake.db);
+    expect(mocks.room).toHaveBeenCalledWith(
+      fake.db,
+      { purpose: "document_version_create", destination: { document_id: DOC }, userId: "u1" },
+      15,
+    );
+  });
+
+  it("refuses with the upload refusal when the space is full, storing nothing", async () => {
+    allow();
+    mocks.room.mockRejectedValueOnce(new StorageQuotaExceededError());
+    const fake = scriptedDb([{ table: "document_versions", data: mdVersion }]);
+    expect(await save(fake.db)).toMatchObject({
+      ok: false,
+      code: STORAGE_QUOTA_EXCEEDED_CODE,
+      detail: STORAGE_QUOTA_EXCEEDED_DETAIL,
+    });
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 
   it("falls back to a default name and the version's own filename", async () => {

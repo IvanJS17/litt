@@ -13,10 +13,10 @@ import { describe, expect, it } from "vitest";
 // document, an uploaded new version, a replaced version, the add-in's version
 // upload) is checked against the limit plus the margin, so saving an edit keeps
 // working when the space is full (uploadSessions.routes.test.ts and
-// uploads.storageQuota.sql exercise both). The Markdown save and documents the
-// assistant generates are direct writes that are not checked in this part (part
-// 2 gives them the same margin); downloads and deletions never ask. Only the
-// upload session opening refuses by the quota. Two reads, a person's own
+// uploads.storageQuota.sql exercise both). The other server writers (generated
+// documents, the assistant's edits, the Markdown save, derived documents, the
+// edit resolution, the review's edited version) ask through `requireStorageRoom`
+// before they store, with the same margin; downloads and deletions never ask. Two reads, a person's own
 // personal space and a firm's space (owners and administrators), only report
 // the usage and refuse nothing. This pins which files may know about the quota.
 const SRC = path.resolve(__dirname, "../../..");
@@ -47,11 +47,18 @@ describe("who asks the storage quota", () => {
     expect(askers).toEqual([
       "lib/runtimeConfig.ts",
       "lib/storageQuota.ts",
+      "modules/chat/engine/tools/documentOps.ts",
       "modules/chat/engine/tools/toolDispatcher.ts",
+      "modules/documents/documents.convert.ts",
       "modules/documents/documents.copyFiles.ts",
+      "modules/documents/documents.edits.ts",
+      "modules/documents/documents.markdown.ts",
+      "modules/documents/documents.reviewPublication.ts",
       "modules/documents/documents.routes.ts",
+      "modules/documents/documents.trackedEdits.ts",
       "modules/documents/documents.versions.ts",
       "modules/orgs/orgs.storageUsage.ts",
+      "modules/playbooks/playbooks.operations.ts",
       "modules/projects/projects.documents.ts",
       "modules/projects/projects.routes.ts",
       "modules/uploads/uploads.open.ts",
@@ -115,6 +122,22 @@ describe("who asks the storage quota", () => {
     expect(readFileSync(path.join(SRC, "modules/documents/documents.versions.ts"), "utf8")).toMatch(
       /room:\s*staysInOneSpace\s*\?\s*null\b/,
     );
+  });
+
+  it("lets only the server writers that add stored bytes call the shared room check", () => {
+    const callers = files
+      .filter((file) => /\brequireStorageRoom\(/.test(readFileSync(file, "utf8")))
+      .map(relative)
+      .sort();
+    expect(callers).toEqual([
+      "lib/storageQuota.ts",
+      "modules/chat/engine/tools/documentOps.ts",
+      "modules/documents/documents.convert.ts",
+      "modules/documents/documents.edits.ts",
+      "modules/documents/documents.markdown.ts",
+      "modules/documents/documents.reviewPublication.ts",
+      "modules/documents/documents.trackedEdits.ts",
+    ]);
   });
 
   it("opens sessions through one function only", () => {

@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { scriptedDb } from "../../../__tests__/helpers/scriptedDb";
 
 const mocks = vi.hoisted(() => ({ access: vi.fn(), upload: vi.fn(), remove: vi.fn() }));
+// The storage limit is not what this file is about: the space has room.
+vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),
+  requireStorageRoom: async () => undefined,
+}));
 vi.mock("../documents.access", () => ({ ensureDocumentAccess: mocks.access }));
 vi.mock("../documents.textSearch", () => ({ readStoredDocumentText: vi.fn() }));
 vi.mock("../documents.indexing", () => ({ processDocumentTextInline: vi.fn().mockResolvedValue(undefined) }));

@@ -44,11 +44,22 @@ vi.mock("../../../../../lib/downloadTokens", () => ({
   buildDownloadUrl: (key: string) => `https://dl.test/${key}`,
 }));
 
+const requireStorageRoom = vi.fn();
+vi.mock("../../../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../../lib/storageQuota")>()),
+  requireStorageRoom: (...args: unknown[]) => requireStorageRoom(...args),
+}));
+
 vi.mock("../../../../../lib/supabase", () => ({
   createServerSupabase: vi.fn(),
 }));
 
 import { ExtractionBusyError } from "../../../../../lib/extraction/limits";
+import {
+  STORAGE_QUOTA_EXCEEDED_CODE,
+  STORAGE_QUOTA_EXCEEDED_DETAIL,
+  StorageQuotaExceededError,
+} from "../../../../../lib/storageQuota";
 import { generatePpt } from "../documentOps";
 
 type Insert = { table: string; payload: Record<string, unknown> };
@@ -100,6 +111,8 @@ beforeEach(() => {
   uploadFile.mockClear();
   docxToPdf.mockClear();
   enqueueConversion.mockClear();
+  requireStorageRoom.mockReset();
+  requireStorageRoom.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -179,5 +192,31 @@ describe("generatePpt rendition path", () => {
     expect(out).not.toHaveProperty("error");
     expect(docxToPdf).not.toHaveBeenCalled();
     expect(enqueueConversion).not.toHaveBeenCalled();
+  });
+});
+
+describe("generated documents and the storage limit", () => {
+  it("asks the space the new document fills before anything is stored", async () => {
+    const db = makeDb();
+
+    const out = await generatePpt("Deck", SLIDES, "user-1", db as never, { projectId: null, orgId: null, userEmail: null });
+
+    expect(out).not.toHaveProperty("error");
+    expect(requireStorageRoom).toHaveBeenCalledWith(
+      db,
+      { purpose: "document_create", destination: { scope: "library", org_id: null }, userId: "user-1" },
+      expect.any(Number),
+    );
+  });
+
+  it("refuses with the upload refusal's words when the space is full, storing nothing", async () => {
+    requireStorageRoom.mockRejectedValueOnce(new StorageQuotaExceededError());
+    const db = makeDb();
+
+    const out = await generatePpt("Deck", SLIDES, "user-1", db as never, { projectId: null, orgId: null, userEmail: null });
+
+    expect(out).toMatchObject({ ok: false, code: STORAGE_QUOTA_EXCEEDED_CODE, error: STORAGE_QUOTA_EXCEEDED_DETAIL });
+    expect(uploadFile).not.toHaveBeenCalled();
+    expect(db.inserts).toEqual([]);
   });
 });

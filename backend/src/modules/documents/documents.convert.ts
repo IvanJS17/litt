@@ -36,6 +36,12 @@ import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { uploadConversionTimeoutMs } from "../../lib/runtimeConfig";
 import { safeError } from "../../lib/safeError";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
+import {
+    requireStorageRoom,
+    STORAGE_QUOTA_EXCEEDED_CODE,
+    STORAGE_QUOTA_EXCEEDED_DETAIL,
+    StorageQuotaExceededError,
+} from "../../lib/storageQuota";
 import { deleteFile, downloadFile, uploadFile, versionStorageKey } from "../../lib/storage";
 import { selectAllByKey, selectInBatches } from "../../lib/batchedQuery";
 import { assertVersionReleasable } from "../../lib/trainingRelease";
@@ -468,6 +474,23 @@ export async function storeDerivedDocument(
         source === "compared" ? "compare" : source === "split" ? "split" : source === "generated" || source === "mcp_client" ? "note" : "convert";
     const documentId = randomUUID();
     const key = versionStorageKey(args.userId, documentId, randomUUID().replace(/-/g, ""), filename);
+    try {
+        await requireStorageRoom(
+            db,
+            {
+                purpose: "document_create",
+                destination: doc.project_id
+                    ? { scope: "project", project_id: doc.project_id }
+                    : { scope: "library", org_id: doc.org_id ?? null },
+                userId: args.userId,
+            },
+            output.byteLength,
+        );
+    } catch (error) {
+        if (error instanceof StorageQuotaExceededError)
+            return failure("unprocessable", STORAGE_QUOTA_EXCEEDED_DETAIL, STORAGE_QUOTA_EXCEEDED_CODE);
+        return internalFailure(error);
+    }
     try {
         await uploadFile(
             key,

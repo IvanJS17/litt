@@ -12,9 +12,14 @@ const mocks = vi.hoisted(() => ({
   deleteFile: vi.fn(),
   docxToPdf: vi.fn(),
   log: vi.fn(),
+  room: vi.fn(),
   extraction: { fail: null as unknown },
 }));
 
+vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),
+  requireStorageRoom: mocks.room,
+}));
 vi.mock("../documents.access", () => ({ ensureDocumentAccess: mocks.access }));
 vi.mock("../documents.lifecycle", () => ({ createDocumentVersion: mocks.create }));
 vi.mock("../../../lib/log", () => ({ logError: mocks.log }));
@@ -40,6 +45,11 @@ vi.mock("../../../lib/extraction/isolated", async (original) => {
   };
 });
 
+import {
+  STORAGE_QUOTA_EXCEEDED_CODE,
+  STORAGE_QUOTA_EXCEEDED_DETAIL,
+  StorageQuotaExceededError,
+} from "../../../lib/storageQuota";
 import { ConversionError } from "../../../lib/convert";
 import { EXTRACTION_OPS } from "../../../lib/extraction/ops";
 import { ExtractionBusyError, ExtractionLimitError } from "../../../lib/extraction/isolated";
@@ -119,6 +129,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.files.clear();
   mocks.extraction.fail = null;
+  mocks.room.mockReset();
+  mocks.room.mockResolvedValue(undefined);
   mocks.uploadFile.mockImplementation(async (key: string, bytes: ArrayBuffer) => void mocks.files.set(key, bytes));
   mocks.deleteFile.mockResolvedValue(undefined);
   mocks.create.mockImplementation(async (_db: unknown, v: Record<string, unknown>) => ({ data: { id: "new-version", ...v }, error: null }));
@@ -423,6 +435,31 @@ describe("a library document", () => {
   it("lands at the root of the library when the original is there", async () => {
     const { fake } = seed({ fileType: "md", filename: "n.md", bytes: Buffer.from("x"), doc: { project_id: null, folder_id: null, library_folder_id: null } });
     expect(await run(fake.db as never, "docx")).toMatchObject({ ok: true, data: { folder_id: null } });
+  });
+});
+
+describe("the storage limit", () => {
+  it("asks the space the new document fills before storing it, then converts as before", async () => {
+    const { fake } = seed({ fileType: "md", filename: "a.md", bytes: Buffer.from("# x") });
+    const out = await run(fake.db as never, "docx");
+    expect(out).toMatchObject({ ok: true });
+    expect(mocks.room).toHaveBeenCalledWith(
+      fake.db,
+      { purpose: "document_create", destination: { scope: "project", project_id: "proj" }, userId: USER },
+      expect.any(Number),
+    );
+  });
+
+  it("refuses with the upload refusal when the space is full: nothing stored, no document", async () => {
+    mocks.room.mockRejectedValue(new StorageQuotaExceededError());
+    const { fake } = seed({ fileType: "md", filename: "a.md", bytes: Buffer.from("# x") });
+    expect(await run(fake.db as never, "docx")).toMatchObject({
+      ok: false,
+      code: STORAGE_QUOTA_EXCEEDED_CODE,
+      detail: STORAGE_QUOTA_EXCEEDED_DETAIL,
+    });
+    expect(mocks.uploadFile).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 });
 

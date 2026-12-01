@@ -15,6 +15,11 @@ const uploadFile = vi.fn(
     async (_key: string, _content: ArrayBuffer, _contentType: string) => {},
 );
 
+// The storage limit is not what this file is about: the space has room.
+vi.mock("../../../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../../lib/storageQuota")>()),
+  requireStorageRoom: async () => undefined,
+}));
 vi.mock("../../../../../lib/storage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../../lib/storage")>()),
   uploadFile: (key: string, content: ArrayBuffer, contentType: string) =>

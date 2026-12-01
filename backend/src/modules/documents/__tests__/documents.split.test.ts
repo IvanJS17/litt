@@ -20,6 +20,11 @@ const mocks = vi.hoisted(() => ({
   extraction: { fail: null as unknown },
 }));
 
+// The storage limit is not what this file is about: the space has room.
+vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),
+  requireStorageRoom: async () => undefined,
+}));
 vi.mock("../documents.access", () => ({ ensureDocumentAccess: mocks.access }));
 vi.mock("../documents.lifecycle", () => ({ createDocumentVersion: mocks.create }));
 vi.mock("../documents.ocr", () => ({ OCR_KEY_MISSING_CODE: "ocr_key_missing", publishReading: mocks.publish }));

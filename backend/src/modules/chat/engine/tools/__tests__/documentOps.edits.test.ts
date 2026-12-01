@@ -10,6 +10,11 @@ const mocks = vi.hoisted(() => ({
   deleteFileBestEffort: vi.fn(),
   apply: vi.fn(),
   docAccess: vi.fn(),
+  room: vi.fn(),
+}));
+vi.mock("../../../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../../lib/storageQuota")>()),
+  requireStorageRoom: mocks.room,
 }));
 // Only the verdict is stubbed; `can` stays real so the role policy under test
 // is the production one.
@@ -37,6 +42,11 @@ vi.mock("../../../../../lib/downloadTokens", () => ({
   buildDownloadUrl: (path: string, filename: string) =>
     `download:${filename}:${path}`,
 }));
+import {
+  STORAGE_QUOTA_EXCEEDED_CODE,
+  STORAGE_QUOTA_EXCEEDED_DETAIL,
+  StorageQuotaExceededError,
+} from "../../../../../lib/storageQuota";
 import { runEditDocument } from "../documentOps";
 import { applyTrackedEditsToDocument } from "../../../../documents/documents.service";
 const change = {
@@ -70,6 +80,7 @@ beforeEach(() => {
     filename: "Renamed.docx",
     storage_path: "current",
   });
+  mocks.room.mockResolvedValue(undefined);
   mocks.downloadFile.mockResolvedValue(new ArrayBuffer(4));
   mocks.apply.mockResolvedValue({
     bytes: Buffer.from("edited"),
@@ -265,6 +276,28 @@ describe("assistant document-edit lifecycle", () => {
     fake.done();
   });
 
+  it("asks the document's space for the edited bytes, and writes nothing when it is full", async () => {
+    const fake = newVersionDb();
+    expect((await run(fake.db)).ok).toBe(true);
+    expect(mocks.room).toHaveBeenCalledWith(
+      fake.db,
+      { purpose: "document_version_create", destination: { document_id: "doc" }, userId: "actor" },
+      6,
+    );
+    mocks.uploadFile.mockClear();
+    mocks.room.mockRejectedValueOnce(new StorageQuotaExceededError());
+    const full = scriptedDb(initial());
+    const rpc = vi.fn();
+    expect(await run({ ...full.db, rpc } as unknown as Db)).toEqual({
+      ok: false,
+      code: STORAGE_QUOTA_EXCEEDED_CODE,
+      error: STORAGE_QUOTA_EXCEEDED_DETAIL,
+    });
+    expect(mocks.uploadFile).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    full.done();
+  });
+
   it("reports a failed storage read and returns the existing edit failure without writing", async () => {
     const fake = scriptedDb([{ table: "documents", data: { id: "doc", user_id: "u", project_id: null } }]);
     const cause = new Error("private storage details");
@@ -422,6 +455,23 @@ describe("assistant document-edit lifecycle", () => {
     expect(mocks.uploadFile).toHaveBeenCalledOnce();
     expect(mocks.deleteFileBestEffort).not.toHaveBeenCalled();
     fake.done();
+  });
+  it.each([
+    ["the same size", 6, 0],
+    ["a smaller file", 100, 0],
+    ["a larger file", 2, 4],
+  ])("asks only for what a rewrite of the reused version adds: %s", async (_label, oldSize, asked) => {
+    mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn", size_bytes: oldSize });
+    const fake = scriptedDb([
+      ...initial(),
+      { table: "documents", data: null },
+      { table: "document_versions", op: "update", data: { id: "reused" } },
+      { table: "document_edits", op: "insert", data: [editRow] },
+      ...UNSEALED_RELEASE,
+    ]);
+    const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
+    await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" });
+    expect(mocks.room).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ purpose: "document_version_create" }), asked);
   });
   it("does not overwrite a superseded same-turn version", async () => {
     const fake = scriptedDb(initial());

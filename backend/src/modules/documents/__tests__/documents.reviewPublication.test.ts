@@ -14,10 +14,16 @@ const storage = vi.hoisted(() => ({
 }));
 const indexing = vi.hoisted(() => ({ processDocumentTextInline: vi.fn() }));
 const logging = vi.hoisted(() => ({ logError: vi.fn() }));
+const quota = vi.hoisted(() => ({ requireStorageRoom: vi.fn() }));
+vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),
+  requireStorageRoom: quota.requireStorageRoom,
+}));
 vi.mock("../../../lib/storage", () => storage);
 vi.mock("../documents.indexing", () => indexing);
 vi.mock("../../../lib/log", () => logging);
 
+import { StorageQuotaExceededError } from "../../../lib/storageQuota";
 // Keep access, permissions, Supabase's query builders, and the DOCX matcher real.
 import {
   DocumentReviewRetryableError,
@@ -184,6 +190,7 @@ beforeEach(async () => {
   storage.downloadFile.mockResolvedValue(await docx());
   storage.uploadFile.mockResolvedValue(undefined);
   indexing.processDocumentTextInline.mockResolvedValue(undefined);
+  quota.requireStorageRoom.mockResolvedValue(undefined);
 });
 
 describe("prepareDocumentReviewEdits", () => {
@@ -237,6 +244,23 @@ describe("prepareDocumentReviewEdits", () => {
     expect(f.calls.every(call => call.method === "GET")).toBe(true);
     expect(f.calls.find(call => call.target === "document_versions" && call.params.has("id"))?.params.toString())
       .toContain("document_id=eq.doc-1");
+    noCleanup();
+  });
+
+  it("asks the document's space for the new version, and fails with the storage refusal when the space is full: nothing stored", async () => {
+    const f = database();
+    const input = { ...args(), edits: [{ findingIndex: 2, edit: edit("30 days", "45 days") }] };
+    const prepared = await prepareDocumentReviewEdits(f.db, input);
+    expect(prepared).not.toBeNull();
+    expect(quota.requireStorageRoom).toHaveBeenCalledWith(
+      f.db,
+      { purpose: "document_version_create", destination: { document_id: "doc-1" }, userId: "user-1" },
+      prepared!.version.size_bytes,
+    );
+    storage.uploadFile.mockClear();
+    quota.requireStorageRoom.mockRejectedValueOnce(new StorageQuotaExceededError());
+    await expect(prepareDocumentReviewEdits(f.db, input)).rejects.toBeInstanceOf(StorageQuotaExceededError);
+    expect(storage.uploadFile).not.toHaveBeenCalled();
     noCleanup();
   });
 

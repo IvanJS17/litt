@@ -15,6 +15,11 @@ const dbq = vi.hoisted(() => ({
 }));
 const docx = vi.hoisted(() => ({ resolveTrackedChange: vi.fn() }));
 const access = vi.hoisted(() => ({ ensureDocAccess: vi.fn() }));
+const quota = vi.hoisted(() => ({ requireStorageRoom: vi.fn() }));
+vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),
+  requireStorageRoom: quota.requireStorageRoom,
+}));
 
 vi.mock("../../../lib/storage", () => ({
   ...storage,
@@ -38,6 +43,11 @@ vi.mock("../../../lib/documentVersions", async (importOriginal) => ({
   })),
 }));
 
+import {
+  STORAGE_QUOTA_EXCEEDED_CODE,
+  STORAGE_QUOTA_EXCEEDED_DETAIL,
+  StorageQuotaExceededError,
+} from "../../../lib/storageQuota";
 import { loadActiveVersion } from "../../../lib/documentVersions";
 import { resolveEdit } from "../documents.edits";
 import { numberedSources } from "../../../__tests__/helpers/numberedSources";
@@ -80,6 +90,51 @@ const run = (db: Parameters<typeof resolveEdit>[5]) =>
   resolveEdit("accept", "doc-1", "edit-1", "user-1", "u@example.test", db);
 
 describe("resolving a tracked edit", () => {
+  it.each([
+    ["the same size", 3, 0],
+    ["a smaller file", 50, 0],
+    ["a larger file", 1, 2],
+  ])("asks only for what the rewrite adds: %s", async (_label, oldSize, asked) => {
+    arrange();
+    vi.mocked(loadActiveVersion).mockResolvedValueOnce({
+      id: "v1", storage_path: "docs/v1.docx", filename: "Clause.docx", version_number: 2, source: "assistant_edit", size_bytes: oldSize,
+    } as never);
+    const fake = scriptedDb([
+      { table: "document_edits", data: PENDING_EDIT },
+      { table: "documents", data: DOC },
+      { table: "documents", data: null },
+      { table: "document_versions", op: "update", data: { id: "v1" } },
+      { table: "document_edits", op: "update" },
+      { table: "document_edits", data: [] },
+      { table: "document_versions", data: { training_stage: null, content_sha256: "h" } },
+    ]);
+    expect((await run(fake.db)).ok).toBe(true);
+    expect(quota.requireStorageRoom).toHaveBeenCalledWith(fake.db, expect.objectContaining({ purpose: "document_version_create" }), asked);
+  });
+
+  it("is refused with the upload refusal when the space is full, writing nothing", async () => {
+    arrange();
+    quota.requireStorageRoom.mockRejectedValueOnce(new StorageQuotaExceededError());
+    const fake = scriptedDb([
+      { table: "document_edits", data: PENDING_EDIT },
+      { table: "documents", data: DOC },
+    ]);
+    expect(await run(fake.db)).toEqual({
+      ok: false,
+      status: 413,
+      code: STORAGE_QUOTA_EXCEEDED_CODE,
+      detail: STORAGE_QUOTA_EXCEEDED_DETAIL,
+    });
+    expect(quota.requireStorageRoom).toHaveBeenCalledWith(
+      fake.db,
+      { purpose: "document_version_create", destination: { document_id: "doc-1" }, userId: "user-1" },
+      3,
+    );
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+    expect(fake.calls.some(call => call.op === "update")).toBe(false);
+    fake.done();
+  });
+
   it("publishes new immutable bytes and their hash in a single conditional update", async () => {
     arrange();
     const fake = scriptedDb([

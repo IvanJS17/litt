@@ -6,6 +6,7 @@ import {
     reviewSchema,
 } from "./playbooks.schemas";
 export { playbookContentSchema, editablePlaybookSchema } from "./playbooks.schemas";
+import { STORAGE_QUOTA_EXCEEDED_DETAIL, StorageQuotaExceededError } from "../../lib/storageQuota";
 import type {
     PlaybookContent,
     PlaybookFinding,
@@ -153,6 +154,7 @@ const DEFAULT_PLAYBOOK_COMPILATION_TIMEOUT_MS = 300_000;
  * passed through.
  */
 export function runFailureMessage(error: unknown): string {
+  if (error instanceof StorageQuotaExceededError) return STORAGE_QUOTA_EXCEEDED_DETAIL;
   if (error instanceof PlaybookRequestError) return error.message;
   if (error instanceof PlaybookImportError) return error.message;
   if (error instanceof Error && error.name === "TimeoutError")
@@ -237,7 +239,9 @@ export class PlaybookModelOutputError extends PlaybookRequestError {
 export function isPlaybookRefusal(error: unknown): boolean {
   if (error instanceof PlaybookModelOutputError) return false;
   return (
-    error instanceof PlaybookRequestError || error instanceof UserFacingError
+    error instanceof PlaybookRequestError ||
+    error instanceof UserFacingError ||
+    error instanceof StorageQuotaExceededError
   );
 }
 

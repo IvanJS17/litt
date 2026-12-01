@@ -155,13 +155,15 @@ describe("opening an upload session says how full the space is", () => {
   });
 
   it("says the level of the firm's space to a member, with no figure anywhere in the answer", async () => {
-    mocks.usage.firm = { used_bytes: 900, limit_bytes: 1000 };
+    // Figures longer than any run of digits in a generated id or a date, so the
+    // search below cannot meet them by chance.
+    mocks.usage.firm = { used_bytes: 900_000_000_000_000, limit_bytes: 1_000_000_000_000_000 };
     const response = await request(app).post("/upload-sessions").send(firmUpload);
     expect(response.status).toBe(201);
     expect(response.body.storageLevel).toBe("almostFull");
     expect(response.body.storageSpace).toEqual({ kind: "firm", id: FIRM });
     const text = JSON.stringify(response.body);
-    expect(text).not.toMatch(/900|limit_bytes|used_bytes|usedBytes|limitBytes/);
+    expect(text).not.toMatch(/9000000000|1000000000|limit_bytes|used_bytes|usedBytes|limitBytes/);
   });
 
   it("is the level of the space the upload goes to, not of the person's other space", async () => {

@@ -1,3 +1,4 @@
+import { STORAGE_QUOTA_EXCEEDED_DETAIL, StorageQuotaExceededError } from "../../../lib/storageQuota";
 import { describe, expect, it } from "vitest";
 import { AppError } from "../../../lib/appError";
 import { diagnosticErrorTags } from "../../../lib/observability/diagnostics";
@@ -14,6 +15,7 @@ import {
   PlaybookImportError,
   PlaybookRequestError,
   runFailureMessage,
+  isPlaybookRefusal,
   validatePlaybookCompilationWithRetry,
 } from "../playbooks.operations";
 
@@ -456,6 +458,12 @@ describe("review finding normalization", () => {
 });
 
 describe("run failure messages", () => {
+  it("says a review whose edited document could not be saved because the space is full, with the upload sentence", () => {
+    const error = new StorageQuotaExceededError();
+    expect(runFailureMessage(error)).toBe(STORAGE_QUOTA_EXCEEDED_DETAIL);
+    expect(isPlaybookRefusal(error)).toBe(true);
+  });
+
   it("passes through a message this module wrote", () => {
     expect(runFailureMessage(new PlaybookRequestError("Select a model."))).toBe(
       "Select a model.",
