@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    boundedReference,
     buildMessages,
     spotlight,
     spotlightAppMessage,
@@ -52,11 +53,11 @@ describe("a workflow or playbook title is shortened where it is fenced", () => {
     });
 
     it.each(kinds)("a %s title is cut on a code point, not between the two units of a pair", (_kind, extra) => {
-        const title = "t".repeat(LIMIT - 1) + "😀" + "tail";
+        const title = "t".repeat(LIMIT) + "😀" + "tail";
         for (const nonce of [NONCE, undefined]) {
             const text = userText(extra(title), nonce);
             expect(text).not.toMatch(LONE_SURROGATE);
-            expect(text).toContain("t".repeat(LIMIT - 1) + CUT_MARK);
+            expect(text).toContain("t".repeat(LIMIT) + CUT_MARK);
         }
     });
 });
@@ -128,5 +129,50 @@ describe("a synchronous builder refuses a text that takes the asynchronous form"
 
     it("the pure function stays the reference for a long text", () => {
         expect(neutralizeFence(over, NONCE, ["untrusted-content"])).toBe(over);
+    });
+});
+
+describe("boundedReference counts code points, as promptLine does, and gives the same value when applied again", () => {
+    const points = (text: string) => [...text].length;
+
+    it("keeps a text of 8,000 code points whole, whatever its length in UTF-16 units", () => {
+        const text = "😀".repeat(LIMIT);
+        expect(boundedReference(text)).toBe(text);
+    });
+
+    it("cuts a longer text after 8,000 code points and marks it", () => {
+        expect(boundedReference("😀".repeat(LIMIT + 1))).toBe("😀".repeat(LIMIT) + CUT_MARK);
+        expect(boundedReference("a" + "😀".repeat(LIMIT))).toBe("a" + "😀".repeat(LIMIT - 1) + CUT_MARK);
+    });
+
+    it("gives a text of at most 8,000 units what it always gave", () => {
+        expect(boundedReference("")).toBe("");
+        expect(boundedReference("t".repeat(LIMIT))).toBe("t".repeat(LIMIT));
+        expect(boundedReference("t".repeat(LIMIT + 1))).toBe("t".repeat(LIMIT) + CUT_MARK);
+    });
+
+    it("a value it shortened comes back unchanged when shortened again, also when the cut fell on a pair", () => {
+        const text = "t".repeat(LIMIT - 1) + "😀" + "tail";
+        const once = boundedReference(text);
+        expect(once).toBe("t".repeat(LIMIT - 1) + "😀" + CUT_MARK);
+        expect(boundedReference(once)).toBe(once);
+    });
+
+    it("is idempotent, and leaves unchanged what is within the bound, over random values with pairs and lone halves", () => {
+        let seed = 20261130;
+        const next = (n: number) => {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            return seed % n;
+        };
+        const pieces = ["a", "é", "😀", "\uD83D", "\uDE00", "👨\u200D👩", " […]"];
+        for (let round = 0; round < 300; round++) {
+            const size = [LIMIT - 3, LIMIT, LIMIT + 3, 2 * LIMIT + 5][next(4)];
+            let value = "";
+            while (value.length < size) value += pieces[next(pieces.length)];
+            const once = boundedReference(value);
+            expect(boundedReference(once) === once, `round ${round}`).toBe(true);
+            if (points(value) <= LIMIT) expect(once === value, `round ${round}`).toBe(true);
+            else expect(points(once)).toBe(LIMIT + points(CUT_MARK));
+        }
     });
 });

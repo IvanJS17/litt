@@ -284,15 +284,16 @@ ${spotlight(JSON.stringify(facts, null, 2), nonce)}`;
 export const MAX_REFERENCE_CHARS = 8_000;
 const REFERENCE_CUT_MARK = " […]";
 
-/** A reference at most `MAX_REFERENCE_CHARS` long, cut on a code point and marked when it was shortened. */
+/**
+ * A reference of at most `MAX_REFERENCE_CHARS` code points (as `promptLine` counts them, never half a surrogate pair),
+ * marked when it was shortened. A shortened value is the first `MAX_REFERENCE_CHARS` code points and the mark, so
+ * shortening it again gives the same value.
+ */
 export function boundedReference(value: string): string {
   if (value.length <= MAX_REFERENCE_CHARS) return value;
-  // A pair of units is never split.
-  let end = MAX_REFERENCE_CHARS;
-  const last = value.charCodeAt(end - 1);
-  const next = value.charCodeAt(end);
-  if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end--;
-  return value.slice(0, end) + REFERENCE_CUT_MARK;
+  const points = [...value.slice(0, 2 * MAX_REFERENCE_CHARS)];
+  if (value.length <= 2 * MAX_REFERENCE_CHARS && points.length <= MAX_REFERENCE_CHARS) return value;
+  return points.slice(0, MAX_REFERENCE_CHARS).join("") + REFERENCE_CUT_MARK;
 }
 
 /** Fences a user-controlled filename when spotlighting is enabled; a long one is shortened first. */

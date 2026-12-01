@@ -99,6 +99,29 @@ import { isToolAllowed, type ToolCapability } from "./toolCapabilities";
 
 /** The longest name `replicate_document` stores: the length a rename allows (`documents.rename.ts`). */
 const MAX_REPLICATED_FILENAME_CHARS = 200;
+/** An extension is kept only when it and the suffix leave at least this many characters for the name's beginning. */
+const MIN_REPLICATED_STEM_CHARS = 50;
+
+/** The first `max` code points of `text` (never half a surrogate pair), at a cost that does not depend on its length. */
+function firstCodePoints(text: string, max: number): string[] {
+  return [...text.slice(0, 2 * max)].slice(0, max);
+}
+
+/**
+ * The name a copy is stored under: `stem + suffix + extension`, at most `MAX_REPLICATED_FILENAME_CHARS` code points
+ * (the folder-name limit counts the same way). A name that fits is returned as it is; a longer one keeps its
+ * beginning and, when there is room for it, the extension; an extension too long to leave room is dropped. The
+ * stem is never empty: the one caller passes a requested name only when something precedes its extension.
+ */
+function replicatedFilename(stem: string, suffix: string, extension: string): string {
+  const max = MAX_REPLICATED_FILENAME_CHARS;
+  const suffixLength = firstCodePoints(suffix, max + 1).length;
+  const extensionLength = firstCodePoints(extension, max + 1).length;
+  if (firstCodePoints(stem, max + 1).length + suffixLength + extensionLength <= max) return `${stem}${suffix}${extension}`;
+  const keep = suffixLength + extensionLength <= max - MIN_REPLICATED_STEM_CHARS;
+  const room = Math.max(1, max - suffixLength - (keep ? extensionLength : 0));
+  return `${firstCodePoints(stem, room).join("")}${suffix}${keep ? extension : ""}`;
+}
 
 /**
  * Report a server-side tool's failure and return what to log for it. The
@@ -1468,8 +1491,11 @@ export async function runToolCalls(
       }
     } else if (tc.function.name === "replicate_document" && docIndex) {
       const rawDocId = args.doc_id as string;
+      // A requested name with nothing before its extension (".docx", "  .docx", ".") is no name: the copy is
+      // named as when none is requested.
       const requestedFilename =
-        typeof args.new_filename === "string" && args.new_filename.trim()
+        typeof args.new_filename === "string" &&
+        args.new_filename.trim().replace(/\.[^./\\]+$/, "").replace(/[\s.]/g, "")
           ? args.new_filename.trim()
           : null;
       const requestedCount =
@@ -1625,11 +1651,8 @@ export async function runToolCalls(
                     ? ""
                     : " (copy)"
                   : ` (${n})`;
-              // A requested name keeps its beginning and the source's extension, within the length a rename allows.
-              const stem = requestedFilename
-                ? baseStem.slice(0, Math.max(1, MAX_REPLICATED_FILENAME_CHARS - suffix.length - srcExt.length))
-                : baseStem;
-              filenames.push(`${stem}${suffix}${srcExt}`);
+              // Only a requested name is held to the maximum; a copy that keeps the source's name keeps it whole.
+              filenames.push(requestedFilename ? replicatedFilename(baseStem, suffix, srcExt) : `${baseStem}${suffix}${srcExt}`);
             }
 
             // Pre-generate the document ids client-side (mirrors

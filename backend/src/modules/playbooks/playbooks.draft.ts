@@ -20,7 +20,7 @@ import {
   readAuthorizationStamp,
 } from "../../lib/authorizationEpoch";
 import { completeText } from "../../lib/llm";
-import { neutralizeFence } from "../../lib/promptFence";
+import { neutralizeFence, requireSynchronousFenceText } from "../../lib/promptFence";
 import { safeError } from "../../lib/safeError";
 import { downloadFile, headFile } from "../../lib/storage";
 import { createServerSupabase, type Db } from "../../lib/supabase";
@@ -288,6 +288,9 @@ export function fenced(
   text: string,
   attributes = "",
 ): string {
+  // Every text reaching this builder is bounded where it is received (answers: parseAnswers, 30,000; an attachment:
+  // MAX_DRAFT_ATTACHMENT_CHARS; corrections: MAX_CORRECTIONS_TOTAL_CHARS): one slice is never exceeded.
+  requireSynchronousFenceText(text);
   const safe = neutralizeFence(text, nonce, FENCED_TAGS);
   return `<${tag}${attributes} nonce="${nonce}">\n${safe}\n</${tag} nonce="${nonce}">`;
 }

@@ -97,6 +97,10 @@ describe("shared document rename", () => {
     ["Renamed.docx", "Original.pdf", "Renamed.docx"],
     ["Renamed", "No extension", "Renamed"],
     ["x".repeat(210), "Original.pdf", "x".repeat(200) + ".pdf"],
+    // The maximum counts characters, not UTF-16 units, and never cuts half a pair.
+    ["😀".repeat(200), "Original.pdf", "😀".repeat(200) + ".pdf"],
+    ["😀".repeat(201), "Original.pdf", "😀".repeat(200) + ".pdf"],
+    ["x".repeat(199) + "😀tail", "Original.pdf", "x".repeat(199) + "😀.pdf"],
   ])(
     "preserves existing filename policy for %s",
     async (filename, current, expected) => {

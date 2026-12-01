@@ -235,3 +235,20 @@ it("refuses a folder name over 200 characters on create and rename, and accepts 
   expect(await createProjectFolder(accepted.db, { ...actor, name: "n".repeat(200) })).toMatchObject({ ok: true });
   accepted.done();
 });
+
+it("counts a folder name in characters, not UTF-16 units: 200 emoji are accepted, 201 refused, on create and rename", async () => {
+  mocks.access.mockResolvedValue({ ok: true, projectRole: "owner" });
+  const fits = "😀".repeat(200);
+  const long = "😀".repeat(201);
+  const refused = scriptedDb([]);
+  expect(await createProjectFolder(refused.db, { ...actor, name: long })).toMatchObject({ ok: false, kind: "validation" });
+  expect(await updateProjectFolder(refused.db, { ...actor, body: { name: long } })).toMatchObject({ ok: false, kind: "validation" });
+  refused.done();
+  const accepted = scriptedDb([
+    { table: "project_subfolders", op: "insert", data: { id: "new-folder", name: fits } },
+    { table: "project_subfolders", op: "update", data: { id: "new-folder", name: fits } },
+  ]);
+  expect(await createProjectFolder(accepted.db, { ...actor, name: fits })).toMatchObject({ ok: true });
+  expect(await updateProjectFolder(accepted.db, { ...actor, body: { name: fits } })).toMatchObject({ ok: true });
+  accepted.done();
+});
