@@ -365,6 +365,13 @@ means fix the code, not the test.
 14. A shell script that runs under `pipefail` decides on a pipeline only when its last command reads the
     whole input: `grep PATTERN >/dev/null`, never `grep -q` after a pipe
     (`backend/src/__tests__/scriptsDecideOnWholeListing.test.ts`).
+    The deployment script tests `deploy/prod/*.test.sh` run in CI (job `deploy-scripts` of
+    `.github/workflows/ci.yml`); with `CI=true` a missing Docker fails `auth-edge.test.sh` instead of skipping it.
+15. A server writer that adds stored document bytes asks the storage limit before it writes, through
+    `requireStorageRoom` in `backend/src/lib/storageQuota.ts` (an upload asks inside `create_upload_session`, a
+    copy through the check in `documents.copyFiles.ts`). A production file that creates stored document bytes
+    without asking is listed with its reason in `backend/src/__tests__/storedBytesAsk.test.ts`; the header of
+    that test says what its text scan checks.
 
 ## LiTT fork
 
