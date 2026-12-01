@@ -284,6 +284,17 @@ describe("the prompt", () => {
         expect(prompt).toContain("[1] " + "t".repeat(199) + "…, p. " + "p".repeat(49) + "…");
         expect(read[0].title).toBe("t".repeat(5_000));
     });
+    it("cuts a title and a page on a code point, never between the two units of a pair", async () => {
+        const title = "t".repeat(198) + "😀" + "tail";
+        const page = "p".repeat(48) + "😀" + "tail";
+        const prompt = await buildBackingPrompt("Respuesta", readBackingCitations([{ ...VERIFIED, filename: title, page }]), "abc");
+        expect(prompt).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+        expect(prompt).toContain("[1] " + "t".repeat(198) + "😀…, p. " + "p".repeat(48) + "😀…");
+    });
+    it("counts characters, not units: a title of 200 emoji is not cut", async () => {
+        const prompt = await buildBackingPrompt("Respuesta", readBackingCitations([{ ...VERIFIED, filename: "😀".repeat(200) }]), "abc");
+        expect(prompt).toContain("[1] " + "😀".repeat(200) + ", p. 3");
+    });
     it("gives the same prompt as before for a short list", async () => {
         const prompt = await buildBackingPrompt("Respuesta", readBackingCitations([VERIFIED, UNVERIFIED]), "abc");
         expect(prompt).toBe(
@@ -355,6 +366,16 @@ describe("runBackingCheck", () => {
         const [row] = tables.training_backing_checks;
         expect(row).toMatchObject({ org_id: ORG, trainee_user_id: USER, chat_id: CHAT, message_id: MESSAGE, status: "ready" });
         expect((row.conclusions as { status: string }[]).map((c) => c.status)).toEqual(["backed", "unbacked"]);
+    });
+
+    it("sends the model the built prompt as text, with the answer and the citations fenced", async () => {
+        const { db } = world();
+        vi.mocked(completeText).mockResolvedValue(JSON.stringify({ conclusions: [] }));
+        await runBackingCheck(outcome(db));
+        const { user } = vi.mocked(completeText).mock.calls[0][0] as { user: unknown };
+        expect(typeof user).toBe("string");
+        expect(user).toMatch(/^Respuesta recibida:\n<answer nonce="[0-9a-f]+">/);
+        expect(user).toContain("[1] contrato.docx, p. 3");
     });
 
     it("judges and shows a conclusion resting on a late citation, as for a short list", async () => {

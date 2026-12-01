@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getMemoryCurrent } = vi.hoisted(() => ({ getMemoryCurrent: vi.fn() }));
-vi.mock("../files", () => ({
+vi.mock("../files", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../files")>()),
   getMemoryCurrent: (...args: unknown[]) => getMemoryCurrent(...args),
 }));
 vi.mock("../../personalOrgs", () => ({ teamOrgIdOf: vi.fn() }));

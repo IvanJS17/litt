@@ -144,6 +144,14 @@ describe("draftColumnPrompt", () => {
         expect(sent).toContain(`Document type/name: ${"😀".repeat(255)}\n`);
     });
 
+    it("keeps each tag to PROMPT_LINE_MAX code points", async () => {
+        completeText.mockResolvedValue('{"prompt":"p"}');
+        await draftColumnPrompt(DB, { ...ARGS, format: "tag", tags: ["Yes", "x".repeat(PROMPT_LINE_MAX + 1)] });
+        const sent = completeText.mock.calls.at(-1)![0].user as string;
+        expect(sent).toContain(`Available tags: Yes, ${"x".repeat(PROMPT_LINE_MAX)}\n`);
+        expect(sent).not.toContain("x".repeat(PROMPT_LINE_MAX + 1));
+    });
+
     it("reads the first 200 tags only", async () => {
         completeText.mockResolvedValue('{"prompt":"p"}');
         const tags = Array.from({ length: 201 }, (_, i) => `tag${i + 1}`);

@@ -147,15 +147,15 @@ function replicationDb(sealRows: unknown[] = [UNSEALED]) {
 // A DOCX workflow asset with no rendition — the exact case that pays for
 // LibreOffice inside replicate_document.
 const SOURCE_LABEL = "workflow-ref-workflow-1-1";
-function makeStore(): DocStore {
+function makeStore(sourceFilename = "Precedent.docx", kind: "workflow_asset" | "document" = "workflow_asset"): DocStore {
     return new Map([
         [
             SOURCE_LABEL,
             {
-                filename: "Precedent.docx",
+                filename: sourceFilename,
                 file_type: "docx",
                 storage_path: "workflow-assets/precedent.docx",
-                source_kind: "workflow_asset" as const,
+                ...(kind === "workflow_asset" ? { source_kind: "workflow_asset" as const } : {}),
             },
         ],
     ]);
@@ -167,7 +167,9 @@ async function replicate(
     count?: number,
     orgId: string | null = "org",
     projectId: string | null = null,
-    newFilename = "Client precedent.docx",
+    newFilename: string | null = "Client precedent.docx",
+    sourceFilename = "Precedent.docx",
+    kind: "workflow_asset" | "document" = "workflow_asset",
 ) {
     return runToolCalls(
         [
@@ -177,13 +179,13 @@ async function replicate(
                     name: "replicate_document",
                     arguments: JSON.stringify({
                         doc_id: SOURCE_LABEL,
-                        new_filename: newFilename,
+                        ...(newFilename === null ? {} : { new_filename: newFilename }),
                         ...(count ? { count } : {}),
                     }),
                 },
             },
         ],
-        makeStore(),
+        makeStore(sourceFilename, kind),
         "user-1",
         db as never,
         () => undefined,
@@ -394,6 +396,19 @@ describe("replicate_document keeps the name it stores within the length a rename
         expect(versionRows[0][0].filename).toBe(`${"n".repeat(190)}.v2.f.docx`);
     });
 
+    it("a copy that keeps the source's own name is stored under it whatever its length, as before", async () => {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        const stem = "s".repeat(225);
+        loadActiveVersion.mockResolvedValue({ id: "source-version", storage_path: "documents/source.docx", pdf_storage_path: null });
+        const index = { [SOURCE_LABEL]: { document_id: "source-doc", filename: `${stem}.docx` } };
+        const one = replicationDb();
+        await replicate(one.db, index, undefined, "org", null, null, `${stem}.docx`, "document");
+        expect(storedNames(one.versionRows)).toEqual([`${stem} (copy).docx`]);
+        const three = replicationDb();
+        await replicate(three.db, index, 3, "org", null, null, `${stem}.docx`, "document");
+        expect(storedNames(three.versionRows)).toEqual([1, 2, 3].map((n) => `${stem} (${n}).docx`));
+    });
+
     it("a name that fits is stored as requested", async () => {
         process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows } = replicationDb();
@@ -401,5 +416,52 @@ describe("replicate_document keeps the name it stores within the length a rename
         await replicate(db, {}, undefined, "org", null, "Client precedent v2.docx");
 
         expect(versionRows[0][0].filename).toBe("Client precedent v2.docx");
+    });
+
+    const storedNames = (versionRows: Record<string, unknown>[][]) => versionRows.flat().map((row) => String(row.filename));
+    const lengths = (names: string[]) => names.map((name) => [...name].length);
+    const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+    it("a long requested name with several copies keeps every stored name within 200 characters, numbered", async () => {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {}, 3, "org", null, `${"n".repeat(500)}.docx`);
+
+        expect(storedNames(versionRows)).toEqual([1, 2, 3].map((n) => `${"n".repeat(191)} (${n}).docx`));
+    });
+
+    it("a source extension of 250 characters leaves a name within 200 that keeps the beginning of the requested one", async () => {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {}, 3, "org", null, "Client precedent.docx", `Precedent.${"e".repeat(250)}`);
+
+        const names = storedNames(versionRows);
+        expect(names).toEqual([1, 2, 3].map((n) => `Client precedent (${n})`));
+        expect(Math.max(...lengths(names))).toBeLessThanOrEqual(200);
+    });
+
+    it("an emoji at the cut is kept whole or left out, and the name stays within 200 characters", async () => {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {}, undefined, "org", null, `${"n".repeat(194)}😀tail.docx`);
+        await replicate(db, {}, undefined, "org", null, `${"n".repeat(195)}😀tail.docx`);
+
+        const [whole, left] = storedNames(versionRows);
+        expect(whole).toBe(`${"n".repeat(194)}😀.docx`);
+        expect(left).toBe(`${"n".repeat(195)}.docx`);
+        for (const name of [whole, left]) expect(name).not.toMatch(LONE_SURROGATE);
+        expect(Math.max(...lengths([whole, left]))).toBeLessThanOrEqual(200);
+    });
+
+    it("counts characters, not UTF-16 units: a requested name of 195 emoji and the extension is stored as written", async () => {
+        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {}, undefined, "org", null, `${"😀".repeat(195)}.docx`);
+
+        expect(storedNames(versionRows)).toEqual([`${"😀".repeat(195)}.docx`]);
     });
 });

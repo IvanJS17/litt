@@ -4,7 +4,8 @@ const { getMemoryCurrent } = vi.hoisted(() => ({
   getMemoryCurrent: vi.fn(),
 }));
 
-vi.mock("../files", () => ({
+vi.mock("../files", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../files")>()),
   getMemoryCurrent: (...args: unknown[]) => getMemoryCurrent(...args),
 }));
 
@@ -20,6 +21,7 @@ vi.mock("../../observability/report", async (importOriginal) => ({
 }));
 
 import { AppError } from "../../appError";
+import { MEMORY_MAX_BYTES } from "../files";
 import { buildMemoryTurn, MEMORY_SYSTEM_POLICY } from "../prompt";
 
 beforeEach(() => {
@@ -332,5 +334,35 @@ describe("buildMemoryTurn", () => {
     expect((reported as AppError).cause).toBe(unavailable);
     expect(context).toEqual({ level: "warning" });
     warn.mockRestore();
+  });
+});
+
+// The stored text is bounded when it is written; the prompt bounds it again when it is read, so a row
+// that is longer than a write allows never makes a chat fail or grows the prompt without limit.
+describe("a stored memory longer than a write allows", () => {
+  const turnWith = async (content: string) => {
+    getMemoryCurrent.mockResolvedValue({ current: { enabled: true, content } });
+    return buildMemoryTurn({ db: {} as never, systemPrompt: "BASE", userId: "user-1" });
+  };
+
+  it("is cut at the written maximum with a visible mark, and the chat goes on", async () => {
+    const turn = await turnWith(`${"m".repeat(MEMORY_MAX_BYTES)}${"z".repeat(500_000)}`);
+    const body = turn.message!.content;
+    expect(body).toContain(`${"m".repeat(MEMORY_MAX_BYTES)}\n[…]`);
+    expect(body).not.toContain("z");
+    expect(body.length).toBeLessThan(MEMORY_MAX_BYTES + 1_000);
+  });
+
+  it("is cut on a whole character", async () => {
+    const turn = await turnWith(`${"m".repeat(MEMORY_MAX_BYTES - 1)}é${"z".repeat(10)}`);
+    const body = turn.message!.content;
+    expect(body).not.toContain("\uFFFD");
+    expect(body).toContain(`${"m".repeat(MEMORY_MAX_BYTES - 1)}\n[…]`);
+  });
+
+  it("reads a memory within the maximum as it is stored", async () => {
+    const content = `${"m".repeat(MEMORY_MAX_BYTES - 2)}é`;
+    const turn = await turnWith(content);
+    expect(turn.message!.content).toContain(`\n${content}\n</memory-document`);
   });
 });
