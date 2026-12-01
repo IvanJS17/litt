@@ -273,9 +273,10 @@ async function resolveEditOnce(
                 ab.byteLength,
             );
         } catch (error) {
+            // Either way nothing references the uploaded object.
+            await deleteFileBestEffort(nextPath, "edit-resolution-conflict");
             if (!(error instanceof StorageQuotaExceededError))
                 return { ok: false, detail: "Failed to resolve edit", error };
-            await deleteFileBestEffort(nextPath, "edit-resolution-conflict");
             return { ok: false, status: 413, code: STORAGE_QUOTA_EXCEEDED_CODE, detail: STORAGE_QUOTA_EXCEEDED_DETAIL };
         }
         const created = await createDocumentVersion(db, {

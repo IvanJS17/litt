@@ -17,7 +17,7 @@ vi.hoisted(() => {
 type Call = { key: string; characters: number; pages: number };
 const h = vi.hoisted(() => ({
     caller: { id: "", email: "" },
-    state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void },
+    state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void; usage: { usedBytes: number; limitBytes: number } },
     stored: new Map<string, { size: number; contentType: string }>(),
     key: "landingai-test-key" as string | null,
     keyCalls: 0,
@@ -780,6 +780,17 @@ describe("create_split_documents", () => {
         expect(h.stored.size).toBe(2);
         expect(h.splitCalls).toHaveLength(0);
         expect(h.keyCalls).toBe(0);
+    });
+
+    it("answers the storage refusal and stores nothing when the space is past its margin", async () => {
+        as("owner");
+        const token = await connect();
+        h.state!.usage.usedBytes = h.state!.usage.limitBytes * 2;
+        const out = await callTool(token, "create_split_documents", { document_id: DOC_CASE, version_id: V_CASE, groups: GROUPS });
+        expect(out.ok).toBe(false);
+        expect(out.code).toBe("storage_quota_exceeded");
+        expect(tables().documents).toHaveLength(6);
+        expect(h.stored.size).toBe(0);
     });
 
     it("writes the strict audit event (document and version ids only) and a call row on the write lane", async () => {

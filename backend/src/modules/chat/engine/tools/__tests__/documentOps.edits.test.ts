@@ -456,6 +456,43 @@ describe("assistant document-edit lifecycle", () => {
     expect(mocks.deleteFileBestEffort).not.toHaveBeenCalled();
     fake.done();
   });
+  describe("the second ask for a sealed same-turn version", () => {
+    function arrangeSealed(second: Error) {
+      mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
+      mocks.room.mockResolvedValueOnce(undefined).mockRejectedValueOnce(second);
+      const fake = scriptedDb([
+        ...initial(),
+        { table: "documents", data: null },
+        { table: "document_versions", op: "update", data: null },
+        { table: "document_versions", data: { training_stage: "pasante", storage_path: "same-turn" } },
+      ]);
+      const rpc = vi.fn();
+      return { fake, rpc, db: { ...fake.db, rpc } as unknown as Db };
+    }
+    const reuse = { versionId: "reused", versionNumber: 7, storagePath: "same-turn" };
+
+    it("is refused when the whole new version does not fit: the uploaded object is removed and no version is created", async () => {
+      const { fake, rpc, db } = arrangeSealed(new StorageQuotaExceededError());
+      expect(await run(db, reuse)).toEqual({
+        ok: false,
+        code: STORAGE_QUOTA_EXCEEDED_CODE,
+        error: STORAGE_QUOTA_EXCEEDED_DETAIL,
+      });
+      expect(mocks.room).toHaveBeenCalledTimes(2);
+      expect(mocks.room).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ purpose: "document_version_create" }), 6);
+      expect(mocks.deleteFileBestEffort).toHaveBeenCalledExactlyOnceWith(mocks.uploadFile.mock.calls[0][0], "assistant-edit-conflict");
+      expect(rpc).not.toHaveBeenCalled();
+      fake.done();
+    });
+
+    it("removes the uploaded object and still fails when the usage cannot be read", async () => {
+      const { fake, rpc, db } = arrangeSealed(new Error("usage unreadable"));
+      await expect(run(db, reuse)).rejects.toThrow("usage unreadable");
+      expect(mocks.deleteFileBestEffort).toHaveBeenCalledExactlyOnceWith(mocks.uploadFile.mock.calls[0][0], "assistant-edit-conflict");
+      expect(rpc).not.toHaveBeenCalled();
+      fake.done();
+    });
+  });
   it.each([
     ["the same size", 6, 0],
     ["a smaller file", 100, 0],

@@ -27,6 +27,11 @@ import {
   type ApprovedArtifactPersistenceClient,
   type ApprovedArtifactReadExpectation,
 } from "../../lib/recovery/persistence/approvedArtifactPersistence";
+import {
+  STORAGE_QUOTA_EXCEEDED_CODE,
+  STORAGE_QUOTA_EXCEEDED_DETAIL,
+  StorageQuotaExceededError,
+} from "../../lib/storageQuota";
 import { approvedDocxRenderer } from "../../lib/recovery/review/approvedDocxRenderer";
 import { produceApprovedReviewReport } from "../../lib/recovery/review/approvedReviewReport";
 import {
@@ -68,6 +73,15 @@ const AUTHORIZATION_REVOKED = {
   kind: "forbidden",
   code: "authorization_revoked",
   detail: "Authorization revoked.",
+} as const;
+
+// The report would not fit in the space it fills; the route answers it as an
+// upload is refused (413, same code and sentence).
+const STORAGE_FULL = {
+  ok: false,
+  kind: "unprocessable",
+  code: STORAGE_QUOTA_EXCEEDED_CODE,
+  detail: STORAGE_QUOTA_EXCEEDED_DETAIL,
 } as const;
 
 const storage = createApprovedArtifactStorage;
@@ -253,12 +267,14 @@ export async function produceReport(
       },
       storage: storage(),
       revalidateBeforeUpload: revalidateCurrent,
+      quotaDb: db,
     });
     const expected = reportExpectation(
       review,
       evidence.execution,
       input.idempotency_key,
     );
+    let storageFull = false;
     const replayAwareRenderer = {
       render: async (
         plan: Parameters<typeof approvedDocxRenderer.render>[0],
@@ -284,9 +300,21 @@ export async function produceReport(
       execution: evidence.execution,
       evidence_receipt: evidence.evidence_receipt,
       renderer: replayAwareRenderer,
-      append_port: persistence,
+      append_port: {
+        // The report producer folds every append failure into one class; the
+        // refusal for a full space is remembered here so it can be told apart.
+        append: async (artifact) => {
+          try {
+            return await persistence.append(artifact);
+          } catch (error) {
+            if (error instanceof StorageQuotaExceededError) storageFull = true;
+            throw error;
+          }
+        },
+      },
     });
     if (!result.ok) {
+      if (storageFull) return STORAGE_FULL;
       if (result.error_class === "invalid_approved_report")
         return INVALID_REPORT;
       if (result.error_class === "approved_report_authorization_failed")
@@ -452,6 +480,7 @@ export async function readReport(
       },
       storage: storage(),
       revalidateBeforeUpload: revalidateCurrent,
+      quotaDb: db,
     });
     const bytes = await persistence.read({
       project_id: input.project_id,

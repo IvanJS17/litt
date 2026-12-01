@@ -247,8 +247,9 @@ export async function applyTrackedEditsToDocument(params: {
           editedBytes.byteLength,
         );
       } catch (error) {
-        if (!(error instanceof StorageQuotaExceededError)) throw error;
+        // Either way nothing references the uploaded object.
         await deleteFileBestEffort(newPath, "assistant-edit-conflict");
+        if (!(error instanceof StorageQuotaExceededError)) throw error;
         return { ok: false, code: STORAGE_QUOTA_EXCEEDED_CODE, error: STORAGE_QUOTA_EXCEEDED_DETAIL };
       }
     }

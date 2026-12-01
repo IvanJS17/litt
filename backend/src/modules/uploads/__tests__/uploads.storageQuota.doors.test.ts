@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 // working when the space is full (uploadSessions.routes.test.ts and
 // uploads.storageQuota.sql exercise both). The other server writers (generated
 // documents, the assistant's edits, the Markdown save, derived documents, the
-// edit resolution, the review's edited version) ask through `requireStorageRoom`
+// edit resolution, the review's edited version, the approved review report) ask through `requireStorageRoom`
 // before they store, with the same margin; downloads and deletions never ask. Two reads, a person's own
 // personal space and a firm's space (owners and administrators), only report
 // the usage and refuse nothing. This pins which files may know about the quota.
@@ -45,8 +45,11 @@ describe("who asks the storage quota", () => {
       .map(relative)
       .sort();
     expect(askers).toEqual([
+      "lib/recovery/persistence/approvedArtifactPersistence.ts",
       "lib/runtimeConfig.ts",
       "lib/storageQuota.ts",
+      "modules/ai-recovery/ai-recovery.reports.ts",
+      "modules/ai-recovery/ai-recovery.routes.ts",
       "modules/chat/engine/tools/documentOps.ts",
       "modules/chat/engine/tools/toolDispatcher.ts",
       "modules/documents/documents.convert.ts",
@@ -130,6 +133,7 @@ describe("who asks the storage quota", () => {
       .map(relative)
       .sort();
     expect(callers).toEqual([
+      "lib/recovery/persistence/approvedArtifactPersistence.ts",
       "lib/storageQuota.ts",
       "modules/chat/engine/tools/documentOps.ts",
       "modules/documents/documents.convert.ts",

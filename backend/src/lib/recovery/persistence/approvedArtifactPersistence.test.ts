@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { requireStorageRoom } = vi.hoisted(() => ({ requireStorageRoom: vi.fn() }));
+vi.mock("../../storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../storageQuota")>()),
+  requireStorageRoom,
+}));
+import { StorageQuotaExceededError } from "../../storageQuota";
 import {
   createApprovedArtifactPersistence,
   type ApprovedArtifactReadExpectation,
@@ -149,8 +156,14 @@ function options(
     },
     storage,
     revalidateBeforeUpload: vi.fn(async () => true),
+    quotaDb: db as never,
   };
 }
+
+// The space has room unless a test says otherwise.
+beforeEach(() => {
+  requireStorageRoom.mockReset().mockResolvedValue(undefined);
+});
 
 describe("approved artifact persistence", () => {
   it("does not acknowledge committed replay after revocation during durable read", async () => {
@@ -359,5 +372,88 @@ describe("approved artifact persistence", () => {
     ).rejects.toThrow("approved artifact persistence failed");
     expect(storage.putIfAbsent).not.toHaveBeenCalled();
     expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  describe("the storage limit", () => {
+    function memoryStorage() {
+      const objects = new Map<string, Uint8Array>();
+      return {
+        objects,
+        putIfAbsent: vi.fn(async (key: string, value: Uint8Array) => {
+          objects.set(key, new Uint8Array(value));
+          return "created" as const;
+        }),
+        getStrict: vi.fn(async (key: string) => objects.get(key) ?? null),
+      };
+    }
+
+    it("asks the project's space for the size of the file before storing anything", async () => {
+      const storage = memoryStorage();
+      const db = client();
+      const order: string[] = [];
+      requireStorageRoom.mockImplementation(async () => void order.push("ask"));
+      storage.putIfAbsent.mockImplementationOnce(async (key: string, value: Uint8Array) => {
+        order.push("storage");
+        storage.objects.set(key, new Uint8Array(value));
+        return "created" as const;
+      });
+      await createApprovedArtifactPersistence(options(db, storage)).append(artifact);
+      expect(requireStorageRoom).toHaveBeenCalledWith(
+        db,
+        {
+          purpose: "document_create",
+          destination: { scope: "project", project_id: "project" },
+          userId: "reviewer",
+        },
+        bytes.length,
+      );
+      expect(order).toEqual(["ask", "storage"]);
+    });
+
+    it("stores nothing and appends nothing when the space has no room", async () => {
+      requireStorageRoom.mockImplementation(async () => {
+        throw new StorageQuotaExceededError();
+      });
+      const storage = memoryStorage();
+      const db = client();
+      await expect(
+        createApprovedArtifactPersistence(options(db, storage)).append(artifact),
+      ).rejects.toBeInstanceOf(StorageQuotaExceededError);
+      expect(storage.putIfAbsent).not.toHaveBeenCalled();
+      expect(db.rpc).not.toHaveBeenCalled();
+    });
+
+    it("refuses without storing when the usage cannot be read", async () => {
+      requireStorageRoom.mockImplementation(async () => {
+        throw new Error("usage unreadable");
+      });
+      const storage = memoryStorage();
+      const db = client();
+      const failure = await createApprovedArtifactPersistence(options(db, storage))
+        .append(artifact)
+        .catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure).not.toBeInstanceOf(StorageQuotaExceededError);
+      expect(storage.putIfAbsent).not.toHaveBeenCalled();
+      expect(db.rpc).not.toHaveBeenCalled();
+    });
+
+    it("does not ask again for a report that is already stored", async () => {
+      requireStorageRoom.mockImplementation(async () => {
+        throw new StorageQuotaExceededError();
+      });
+      const storage = memoryStorage();
+      storage.objects.set(
+        `orgs/org/matters/matter/projects/project/documents/${stableUuid("document")}/${hash}.docx`,
+        bytes,
+      );
+      const db = client(row());
+      await expect(
+        createApprovedArtifactPersistence(options(db, storage)).append(artifact),
+      ).resolves.toMatchObject({ disposition: "replayed" });
+      expect(requireStorageRoom).not.toHaveBeenCalled();
+      expect(storage.putIfAbsent).not.toHaveBeenCalled();
+      expect(db.rpc).not.toHaveBeenCalled();
+    });
   });
 });

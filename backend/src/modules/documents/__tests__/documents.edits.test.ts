@@ -413,6 +413,52 @@ describe.each([
   });
 });
 
+// A sealed version keeps its content, so the result is a whole new version: its
+// bytes are asked for again once that is known, with the object already uploaded.
+describe("the second ask for a sealed version", () => {
+  const SEALED_ACTIVE = { id: "v1", storage_path: "docs/v1.docx", filename: "Clause.docx", file_type: "docx", version_number: 2, source: "assistant_edit", training_stage: "pasante", size_bytes: 1 };
+  function arrangeSealed(second: Error) {
+    arrange();
+    vi.mocked(loadActiveVersion).mockResolvedValueOnce(SEALED_ACTIVE as never);
+    quota.requireStorageRoom.mockResolvedValueOnce(undefined).mockRejectedValueOnce(second);
+    const fake = scriptedDb([
+      { table: "document_edits", data: PENDING_EDIT },
+      { table: "documents", data: DOC },
+      { table: "documents", data: null },
+      { table: "document_versions", op: "update", data: null },
+      { table: "document_versions", data: { training_stage: "pasante", storage_path: "docs/v1.docx" } },
+    ]);
+    return { fake, rpc: vi.fn() };
+  }
+
+  it("is refused when the whole new version does not fit: the uploaded object is removed and nothing is recorded", async () => {
+    const { fake, rpc } = arrangeSealed(new StorageQuotaExceededError());
+    expect(await run({ ...fake.db, rpc } as never)).toEqual({
+      ok: false,
+      status: 413,
+      code: STORAGE_QUOTA_EXCEEDED_CODE,
+      detail: STORAGE_QUOTA_EXCEEDED_DETAIL,
+    });
+    expect(quota.requireStorageRoom).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ purpose: "document_version_create" }),
+      3,
+    );
+    expect(storage.deleteFileBestEffort).toHaveBeenCalledExactlyOnceWith(storage.uploadFile.mock.calls[0][0], "edit-resolution-conflict");
+    expect(rpc).not.toHaveBeenCalled();
+    expect(fake.calls.some(call => call.table === "document_edits" && call.op === "update")).toBe(false);
+    fake.done();
+  });
+
+  it("removes the uploaded object and answers an internal failure when the usage cannot be read", async () => {
+    const { fake, rpc } = arrangeSealed(new Error("usage unreadable"));
+    expect(await run({ ...fake.db, rpc } as never)).toMatchObject({ ok: false, detail: "Failed to resolve edit" });
+    expect(storage.deleteFileBestEffort).toHaveBeenCalledExactlyOnceWith(storage.uploadFile.mock.calls[0][0], "edit-resolution-conflict");
+    expect(rpc).not.toHaveBeenCalled();
+    fake.done();
+  });
+});
+
 it("answers its failure, not a raw error, when the sealed base cannot be copied from", async () => {
   arrange();
   vi.mocked(loadActiveVersion).mockResolvedValueOnce({ id: "v1", storage_path: "docs/v1.docx", filename: "Clause.docx", file_type: "docx", training_stage: "pasante" } as never);
