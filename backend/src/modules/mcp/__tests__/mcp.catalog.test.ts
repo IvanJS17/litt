@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Router } from "express";
+import { requireMfaIfEnrolled } from "../../../middleware/auth";
+import { requireMfaIfBodyCarries } from "../../../middleware/mfaIfBodyCarries";
+import { routers, type Found } from "../../../__tests__/helpers/routeRegistry";
 import { MCP_TOOLS } from "../mcp.catalog";
 
 describe("MCP catalog", () => {
@@ -168,15 +172,92 @@ describe("MCP catalog", () => {
         }
     });
 
-    it("keeps the layer 2a, 2b and 2c tools off the routes that ask for two-step verification (design §6.3)", async () => {
-        // The routes these tools sit on carry no requireMfaIfEnrolled; if one ever does, the tool must go.
-        const { readFileSync } = await import("node:fs");
-        const { join } = await import("node:path");
-        const modules = join(__dirname, "..", "..");
-        for (const file of ["documents/documents.routes.ts", "workflows/workflows.routes.ts", "quick-actions/quickActions.routes.ts", "chat/chat.routes.ts", "tabular/tabular.routes.ts", "project-chat/projectChat.routes.ts"])
-            expect(readFileSync(join(modules, file), "utf8"), file).not.toContain("requireMfaIfEnrolled");
-        // The firm profile's READ route (the one get_firm_profile and its resource stand on) carries none; only its PUT does.
-        const orgs = readFileSync(join(modules, "orgs/orgs.routes.ts"), "utf8");
+    // What a connected-application tool must not do, because the web asks the second factor for it and a tool
+    // call cannot answer that prompt (design §6.3): change who can reach a matter, a conversation, a review, a
+    // workflow or a playbook, change visibility, mentors and pupils, or the firm's members, roles, invitations
+    // and settings.
+    //
+    // (a) The routes the tools stand on: the set of routes that carry a guard is exactly this list.
+    const GUARDED_ON_TOOL_ROUTES = [
+        "POST /:chatId/access (chat/chat.routes.ts chatRouter): grants or changes who can open a conversation",
+        "DELETE /:chatId/access/:email (chat/chat.routes.ts chatRouter): removes someone's access to a conversation",
+        "POST /:reviewId/access (tabular/tabular.routes.ts tabularRouter): grants or changes who can open a review",
+        "DELETE /:reviewId/access/:email (tabular/tabular.routes.ts tabularRouter): removes someone's access to a review",
+        "PATCH /:reviewId (tabular/tabular.routes.ts tabularRouter): only when the body carries project_id, which moves a review into or out of a matter",
+        "PATCH /:workflowId (workflows/workflows.routes.ts workflowsRouter): only when the body sets the workflow's visibility",
+        "DELETE /:workflowId/shares/:shareId (workflows/workflows.routes.ts workflowsRouter): unshares a workflow",
+        "POST /:workflowId/share (workflows/workflows.routes.ts workflowsRouter): shares a workflow",
+    ];
+    // (b) The service functions those guarded routes (and the other guarded sharing, membership, mentoring and settings routes) call.
+    const GUARDED_SERVICE_FUNCTIONS = [
+        // access to a matter, a conversation, a review
+        "grantProjectAccess", "revokeProjectAccess", "grantChatAccess", "revokeChatAccess", "grantTabularReviewAccess", "revokeTabularReviewAccess",
+        // moving a review into or out of a matter
+        "updateTabularReview",
+        // visibility and sharing of a matter or a workflow
+        "updateProject", "updateWorkflow", "shareWorkflow", "deleteWorkflowShare",
+        // playbooks: sharing, saving, copying, state, sources
+        "sharePlaybook", "revokePlaybookShare", "createPlaybook", "updatePlaybookContent", "copyPlaybook", "setPlaybookState", "deletePlaybook",
+        "decidePlaybookChange", "addPlaybookSourceFromDocument", "addPlaybookSourceFromUpload", "deletePlaybookSource",
+        // mentors and pupils; who owns a matter
+        "designateMentor", "removeMentor", "assignPupil", "releasePupil", "assignMatterOwner",
+        // the firm: members, roles, invitations, settings
+        "updateMember", "removeMember", "createInvitation", "cancelInvitation", "resendInvitation", "deleteInvitation", "updateOrg",
+        "saveOrgFirmProfileBody", "saveOrgSplitClassesList", "setOrgMemberDataPolicy", "setOrgManagedAccounts", "setOrgPersonalApiKeysAllowed",
+        "saveOrgApiKey", "setOrgApiKeyEnabled", "saveOrgRouterModels", "saveOrgLogo", "removeOrgLogo", "restoreOrganization",
+        "resolveDepartureArchive", "resolveDepartureArchives",
+    ];
+    // The module's own consent screen asks the second factor of the person who authorizes an application; it is not a tool.
+    const NOT_TOOLS = new Set(["mcp.routes.ts", "mcp.consent.ts"]);
+
+    const toolRouteFiles = [
+        "documents/documents.routes.ts",
+        "workflows/workflows.routes.ts",
+        "quick-actions/quickActions.routes.ts",
+        "chat/chat.routes.ts",
+        "tabular/tabular.routes.ts",
+        "project-chat/projectChat.routes.ts",
+    ];
+    const asksSecondFactor = (handle: unknown) => handle === requireMfaIfEnrolled || (typeof handle === "function" && handle.toString().includes("requireMfaIfEnrolled"));
+    /** The routes of the given router files that carry a second-factor guard, as method, path, file and router name. */
+    function guardedRoutes(found: Found[]) {
+        const labels: string[] = [];
+        for (const { file, name, stack } of found)
+            for (const { route } of stack) {
+                if (!route) continue;
+                if (!route.stack.some((s) => asksSecondFactor(s.handle))) continue;
+                for (const path of [route.path].flat()) for (const method of Object.keys(route.methods)) labels.push(`${method.toUpperCase()} ${path} (${file} ${name})`);
+            }
+        return labels.sort();
+    }
+    const guardedList = GUARDED_ON_TOOL_ROUTES.map((entry) => entry.slice(0, entry.indexOf("):") + 1)).sort();
+
+    it("lists exactly the routes of the files the tools stand on that ask for two-step verification (design §6.3)", async () => {
+        const found = await routers(toolRouteFiles);
+        expect(new Set(found.map((f) => f.file))).toEqual(new Set(toolRouteFiles));
+        expect(guardedRoutes(found), "a route that now asks for the second factor in one of these files: decide whether a tool stands on it, then list it in GUARDED_ON_TOOL_ROUTES").toEqual(guardedList);
+        for (const entry of GUARDED_ON_TOOL_ROUTES) expect(entry.slice(entry.indexOf("):") + 3).length, entry).toBeGreaterThan(10);
+    });
+
+    it("tells a route that asks for the second factor from one that does not", async () => {
+        const router = Router();
+        const noop = () => {};
+        router.post("/a", requireMfaIfEnrolled, noop);
+        router.post("/b", requireMfaIfBodyCarries("visibility"), noop);
+        router.post("/c", noop);
+        expect(guardedRoutes([{ file: "x/x.routes.ts", name: "xRouter", stack: router.stack as unknown as Found["stack"] }])).toEqual(["POST /a (x/x.routes.ts xRouter)", "POST /b (x/x.routes.ts xRouter)"]);
+    });
+
+    it("keeps every tool, toolkit, prompt and resource off the service functions the guarded routes call (design §6.3)", () => {
+        const dir = join(__dirname, "..");
+        const files = readdirSync(dir).filter((f) => /\.ts$/.test(f) && !NOT_TOOLS.has(f));
+        expect(files.length).toBeGreaterThan(20);
+        const names = new RegExp(`\\b(${GUARDED_SERVICE_FUNCTIONS.join("|")})\\b`);
+        for (const file of files) expect(readFileSync(join(dir, file), "utf8"), file).not.toMatch(names);
+    });
+
+    it("keeps the firm profile's read route (the one get_firm_profile and its resource stand on) free of the guard, and its write route guarded", async () => {
+        const orgs = readFileSync(join(__dirname, "..", "..", "orgs/orgs.routes.ts"), "utf8");
         const read = orgs.slice(orgs.indexOf('orgsRouter.get("/:orgId/profile"'), orgs.indexOf('orgsRouter.put(\n    "/:orgId/profile"'));
         expect(read.length).toBeGreaterThan(50);
         expect(read).not.toContain("requireMfaIfEnrolled");

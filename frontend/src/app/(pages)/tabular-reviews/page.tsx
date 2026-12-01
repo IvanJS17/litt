@@ -24,6 +24,7 @@ import {
 } from "@/app/components/popups/PermissionDeniedPopup";
 import { can, roleFrom } from "@/app/lib/permissions";
 import { userFacingApiError } from "@/app/lib/userFacingError";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { ConfirmPopup } from "@/app/components/popups/ConfirmPopup";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { useWorkspaceOrgId, useWorkspaceParam } from "@/app/contexts/WorkspaceContext";
@@ -62,6 +63,7 @@ function TabularReviewsWorkspacePage({ workspace }: { workspace?: string }) {
         { id: "in-project", label: t("tabular.inProject") },
         { id: "standalone", label: t("tabular.standalone") },
     ];
+    const mfa = useMfaStepUp();
     const router = useRouter();
     const searchParams = useSearchParams();
     const [projects, setProjects] = useState<Project[]>([]);
@@ -233,10 +235,12 @@ function TabularReviewsWorkspacePage({ workspace }: { workspace?: string }) {
             const grantFailures: { email: string; detail: string }[] = [];
             for (const assignment of accessAssignments) {
                 try {
-                    await grantTabularReviewAccess(
-                        review.id,
-                        assignment.email,
-                        assignment.role,
+                    await mfa.run(() =>
+                        grantTabularReviewAccess(
+                            review.id,
+                            assignment.email,
+                            assignment.role,
+                        ),
                     );
                 } catch (error: unknown) {
                     grantFailures.push({
@@ -302,10 +306,13 @@ function TabularReviewsWorkspacePage({ workspace }: { workspace?: string }) {
             refuse(detailsReview.id, "edit tabular review details", "editor");
             return;
         }
-        const updated = await updateTabularReview(detailsReview.id, {
+        // Only send project_id when it changes: it moves the review.
+        const nextProjectId = values.projectId ?? null;
+        const moved = nextProjectId !== (detailsReview.project_id ?? null);
+        const updated = await mfa.run(() => updateTabularReview(detailsReview.id, {
             title: values.title,
-            project_id: values.projectId ?? null,
-        });
+            ...(moved ? { project_id: nextProjectId } : {}),
+        }));
         setReviews((prev) =>
             prev.map((review) =>
                 review.id === updated.id ? { ...review, ...updated } : review,
@@ -515,6 +522,7 @@ function TabularReviewsWorkspacePage({ workspace }: { workspace?: string }) {
                 onSave={handleDetailsSave}
             />
 
+            {mfa.popup}
             <PermissionDeniedPopup
                 open={!!ownerOnlyAction}
                 action={ownerOnlyAction?.action}

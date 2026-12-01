@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { userFacingApiError } from "@/app/lib/userFacingError";
 import type { ReactNode } from "react";
 import { listProjects, MikeApiError } from "@/app/lib/mikeApi";
 import type { TabularReview } from "@/app/components/shared/types";
@@ -36,6 +37,24 @@ vi.mock("@/app/contexts/WorkspaceContext", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/contexts/WorkspaceContext")>()),
     useWorkspaceOrgId: () => workspaceOrg.id,
     useWorkspaceParam: () => workspaceOrg.id ?? "personal",
+}));
+
+vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
+    MfaVerificationPopup: ({
+        open,
+        onVerified,
+        onCancel,
+    }: {
+        open: boolean;
+        onVerified: () => void;
+        onCancel: () => void;
+    }) =>
+        open ? (
+            <div role="alertdialog" aria-label="Second factor">
+                <button type="button" onClick={onVerified}>Verify second factor</button>
+                <button type="button" onClick={onCancel}>Decline second factor</button>
+            </div>
+        ) : null,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -282,6 +301,51 @@ describe("Tabular reviews page creation", () => {
             expect(grantTabularReviewAccess).toHaveBeenCalledTimes(2),
         );
         expect(createTabularReview).toHaveBeenCalledTimes(1);
+    });
+
+    describe("when the server asks for the second factor", () => {
+        const needsSecondFactor = () =>
+            new MikeApiError({
+                message: "MFA verification required",
+                status: 403,
+                code: "mfa_verification_required",
+            });
+        const answer = async (name: string) =>
+            fireEvent.click(
+                await within(await screen.findByRole("alertdialog")).findByRole(
+                    "button",
+                    { name },
+                ),
+            );
+
+        it("repeats the grant for a chosen person once the code is accepted", async () => {
+            createTabularReview.mockResolvedValue(createdReview);
+            grantTabularReviewAccess
+                .mockRejectedValueOnce(needsSecondFactor())
+                .mockResolvedValueOnce({});
+
+            fireEvent.click(await openDialogAndReachCreate());
+            await answer("Verify second factor");
+
+            await waitFor(() => expect(push).toHaveBeenCalled());
+            expect(grantTabularReviewAccess).toHaveBeenCalledTimes(2);
+            expect(createTabularReview).toHaveBeenCalledTimes(1);
+        });
+
+        it("reports the refusal like any other failed grant when the code is declined", async () => {
+            createTabularReview.mockResolvedValue(createdReview);
+            grantTabularReviewAccess.mockRejectedValue(needsSecondFactor());
+
+            fireEvent.click(await openDialogAndReachCreate());
+            await answer("Decline second factor");
+
+            expect(
+                await screen.findByText(
+                    `Review created, but access was not granted to colleague@firm.test: ${userFacingApiError(needsSecondFactor(), "unused")}`,
+                ),
+            ).toBeInTheDocument();
+            expect(push).not.toHaveBeenCalled();
+        });
     });
 
     it("stops taking documents once the review exists", async () => {

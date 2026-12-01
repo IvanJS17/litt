@@ -1596,7 +1596,14 @@
       "loadYourProjects": "load your projects",
       "loadMoreFiles": "load more files",
       "loadMoreTemplates": "load more templates",
-      "loadMoreProjects": "load more projects"
+      "loadMoreProjects": "load more projects",
+      "designateMentor": "designate the mentor",
+      "removeMentor": "remove the mentor",
+      "assignPupil": "assign the pupil",
+      "releasePupil": "release the pupil",
+      "addPupil": "add the pupil",
+      "removeStage": "remove the stage",
+      "setStage": "set the stage"
     }
   },
   "history": {
@@ -8117,6 +8124,7 @@
     "org": {
       "loadFailed": "Could not load training.",
       "memberIntro": "Here you read your firm's criteria. Your own training (your mentor and your stages) is in Settings → My training.",
+      "pupilHasMentor": "This person already has a mentor. Only the owner or an administrator can change it.",
       "mentorHasPupils": "This person still has pupils. Release them or give them another mentor first.",
       "mentorLabel": "Their mentor:",
       "mentorOf": "Choose a mentor for {name}",

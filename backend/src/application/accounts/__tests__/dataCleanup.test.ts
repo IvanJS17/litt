@@ -34,6 +34,8 @@ vi.mock("../../../middleware/auth", () => ({
         res.locals.userEmail = "u1@test.local";
         next();
     },
+    // The chat router also mounts routes that ask the second factor; none is called here.
+    requireMfaIfEnrolled: (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
 vi.mock("../../../lib/supabase", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../lib/supabase")>()),

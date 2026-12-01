@@ -1,14 +1,36 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePlaybookAutosave } from "./usePlaybookAutosave";
 import {
   updatePlaybook,
   type Playbook,
   type PlaybookContent,
+  MikeApiError,
 } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
-vi.mock("@/app/lib/mikeApi", () => ({ updatePlaybook: vi.fn() }));
+vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
+  updatePlaybook: vi.fn(),
+}));
 vi.mock("@/app/lib/userFacingError", () => ({ notifyError: vi.fn() }));
+vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
+    MfaVerificationPopup: ({
+        open,
+        onVerified,
+        onCancel,
+    }: {
+        open: boolean;
+        onVerified: () => void;
+        onCancel: () => void;
+    }) =>
+        open ? (
+            <div role="alertdialog" aria-label="Second factor">
+                <button type="button" onClick={onVerified}>Verify second factor</button>
+                <button type="button" onClick={onCancel}>Decline second factor</button>
+            </div>
+        ) : null,
+}));
+
 const change = (name: string) => ({
   id: "book",
   content: { name } as PlaybookContent,
@@ -193,5 +215,64 @@ describe("playbook autosave", () => {
       { name: "Last edit" },
       change("").access,
     );
+  });
+});
+
+describe("playbook autosave and the second factor", () => {
+  const needsSecondFactor = () =>
+    new MikeApiError({
+      status: 403,
+      message: "MFA verification required",
+      code: "mfa_verification_required",
+    });
+  function Harness({ onSaved }: { onSaved: (playbook: Playbook) => void }) {
+    const autosave = usePlaybookAutosave(onSaved);
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            autosave.schedule(change("Shared"));
+            void autosave.flush();
+          }}
+        >
+          Save now
+        </button>
+        {autosave.popup}
+      </>
+    );
+  }
+  const answer = async (name: string) =>
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name,
+      }),
+    );
+
+  it("saves again once the code is accepted, without reporting a failure", async () => {
+    vi.useRealTimers();
+    vi.mocked(updatePlaybook)
+      .mockRejectedValueOnce(needsSecondFactor())
+      .mockResolvedValueOnce(saved("Shared"));
+    const onSaved = vi.fn();
+    render(<Harness onSaved={onSaved} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save now" }));
+    await answer("Verify second factor");
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved("Shared")));
+    expect(vi.mocked(updatePlaybook)).toHaveBeenCalledTimes(2);
+    expect(notifyError).not.toHaveBeenCalled();
+  });
+
+  it("reports the refusal like any other failed save when the code is declined", async () => {
+    vi.useRealTimers();
+    const refusal = needsSecondFactor();
+    vi.mocked(updatePlaybook).mockRejectedValue(refusal);
+    render(<Harness onSaved={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save now" }));
+    await answer("Decline second factor");
+    await waitFor(() =>
+      expect(notifyError).toHaveBeenCalledWith(refusal, expect.anything()),
+    );
+    expect(vi.mocked(updatePlaybook)).toHaveBeenCalledTimes(1);
   });
 });

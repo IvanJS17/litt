@@ -12,7 +12,7 @@ import {
 // which writes frames to the run rather than to `res`.
 
 import { Router } from "express";
-import { requireAuth } from "../../middleware/auth";
+import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import {
@@ -303,7 +303,7 @@ chatRouter.get("/:chatId/access", requireAuth, asyncRoute(async (req, res) => {
 }));
 
 // POST /chat/:chatId/access — grant or re-role one recipient.
-chatRouter.post("/:chatId/access", requireAuth, asyncRoute(async (req, res) => {
+chatRouter.post("/:chatId/access", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
     const userId = res.locals.userId as string;
     const userEmail = res.locals.userEmail as string | undefined;
     const { chatId } = req.params;
@@ -347,7 +347,7 @@ chatRouter.post("/:chatId/access", requireAuth, asyncRoute(async (req, res) => {
 }));
 
 // DELETE /chat/:chatId/access/:email — revoke one recipient.
-chatRouter.delete("/:chatId/access/:email", requireAuth, asyncRoute(async (req, res) => {
+chatRouter.delete("/:chatId/access/:email", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
     const userId = res.locals.userId as string;
     const userEmail = res.locals.userEmail as string | undefined;
     const { chatId } = req.params;
