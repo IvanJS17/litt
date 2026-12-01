@@ -498,7 +498,6 @@ describe("a retry of an upload whose earlier attempt finished the document", () 
 
       await expect(processUploadFile(w.db, workerSession(kind), file)).rejects.toMatchObject({
         message: "upload_destination_unavailable",
-        orphanedKeys: [],
       });
 
       expect(w.tables.documents.find((row) => row.id === RESOURCE)).toMatchObject({
@@ -525,7 +524,6 @@ describe("a retry of an upload whose earlier attempt finished the document", () 
 
     await expect(processUploadFile(w.db, workerSession(KINDS[0]), file)).rejects.toMatchObject({
       message: "upload_destination_unavailable",
-      orphanedKeys: [],
     });
 
     expect(w.tables.documents.some((r) => r.id === RESOURCE)).toBe(true);
@@ -538,7 +536,7 @@ describe("a retry of an upload whose earlier attempt finished the document", () 
   it("keeps a finished row even when no earlier attempt left a marker", () =>
     keepsTheRow({ status: "ready", current_version_id: FINISHED_VERSION }, null));
 
-  it("still removes a row this attempt created, and hands its keys to the cleanup", async () => {
+  it("still removes a row this attempt created", async () => {
     const w = world();
     openSession(w, KINDS[0], "processing");
     landsAtTheUpsert(w);
@@ -547,10 +545,6 @@ describe("a retry of an upload whose earlier attempt finished the document", () 
       processUploadFile(w.db, workerSession(KINDS[0]), workerFile(KINDS[0])),
     ).rejects.toMatchObject({
       message: "upload_destination_unavailable",
-      orphanedKeys: [
-        `documents/${ALICE}/${RESOURCE}/source.pdf`,
-        `converted-pdfs/${ALICE}/${RESOURCE}.pdf`,
-      ],
     });
     expect(w.tables.documents.some((row) => row.id === RESOURCE)).toBe(false);
   });

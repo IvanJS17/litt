@@ -24,7 +24,8 @@ sql() { docker exec -i "$workspace_container" psql -h 127.0.0.1 -X -q -v ON_ERRO
 sql <<'SQL'
 create role anon; create role authenticated; create role service_role bypassrls;
 create schema auth; create table auth.users(id uuid primary key);
-create table public.user_mcp_connectors(id uuid primary key, user_id uuid references auth.users(id), require_write_approval boolean not null default false);
+create table public.user_mcp_connectors(id uuid primary key, user_id uuid references auth.users(id));
+create table public.user_mcp_connector_tools(id uuid primary key default gen_random_uuid(), connector_id uuid references public.user_mcp_connectors(id), requires_confirmation boolean not null default false, enabled boolean not null default true, updated_at timestamptz not null default now());
 create table public.organizations(id uuid primary key, kind text not null default 'team', deleted_at timestamptz);
 create table public.org_members(org_id uuid references public.organizations(id) on delete cascade, user_id uuid references auth.users(id) on delete cascade, unique(org_id, user_id));
 create table public.user_mcp_oauth_tokens(id uuid primary key, connector_id uuid unique references public.user_mcp_connectors(id));

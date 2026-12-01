@@ -93,4 +93,66 @@ describe("tableDb", () => {
     expect(Array.isArray(maybe.data)).toBe(false);
     expect(maybe.data).toMatchObject({ slug: "six" });
   });
+
+  it("fails a single-row read unless exactly one row came back, with no data", async () => {
+    const { db } = tableDb(seed());
+    const none = await db.from("items").select().eq("slug", "absent").single();
+    expect(none.data).toBeNull();
+    expect(none.error).toMatchObject({ code: "PGRST116" });
+    const many = await db.from("items").select().single();
+    expect(many.data).toBeNull();
+    expect(many.error).toMatchObject({ code: "PGRST116" });
+    const one = await db.from("items").select().eq("slug", "one").single();
+    expect(one.error).toBeNull();
+    expect(one.data).toMatchObject({ id: "a" });
+  });
+
+  it("answers a maybe-single read with nothing for no row and fails for several", async () => {
+    const { db } = tableDb(seed());
+    const none = await db.from("items").select().eq("slug", "absent").maybeSingle();
+    expect(none).toEqual({ data: null, error: null });
+    const many = await db.from("items").select().maybeSingle();
+    expect(many.data).toBeNull();
+    expect(many.error).toMatchObject({ code: "PGRST116" });
+  });
+
+  it("applies the single-row rule to a write that asked for its rows", async () => {
+    const { db } = tableDb(seed());
+    const updated = await db.from("items").update({ n: 0 }).select().single();
+    expect(updated.data).toBeNull();
+    expect(updated.error).toMatchObject({ code: "PGRST116" });
+    const missed = await db.from("items").update({ n: 0 }).eq("slug", "absent").select().single();
+    expect(missed.error).toMatchObject({ code: "PGRST116" });
+  });
+
+  it("answers a write with no rows unless it asked for them", async () => {
+    const { db, tables } = tableDb(seed());
+    expect(await db.from("items").update({ n: 5 }).eq("slug", "one")).toEqual({ data: null, error: null });
+    expect(await db.from("items").insert({ slug: "three", n: 3 })).toEqual({ data: null, error: null });
+    expect(await db.from("items").upsert({ slug: "four", n: 4 })).toEqual({ data: null, error: null });
+    expect(tables.items.map((row) => row.slug)).toEqual(["one", "two", "three", "four"]);
+    expect(tables.items[0].n).toBe(5);
+    const asked = await db.from("items").update({ n: 6 }).eq("slug", "one").select();
+    expect(asked.data).toEqual([{ id: "a", slug: "one", n: 6 }]);
+  });
+
+  it("refuses a plain insert that repeats a key, and stores none of the statement", async () => {
+    const { db, tables } = tableDb(seed(), { unique: { items: [["slug"]] } });
+    const sameId = await db.from("items").insert({ id: "a", slug: "fresh", n: 9 });
+    expect(sameId.data).toBeNull();
+    expect(sameId.error).toMatchObject({ code: "23505" });
+    const sameSlug = await db.from("items").insert([{ slug: "fresh", n: 1 }, { slug: "two", n: 2 }]);
+    expect(sameSlug.error).toMatchObject({ code: "23505" });
+    const twice = await db.from("items").insert([{ slug: "dup", n: 1 }, { slug: "dup", n: 2 }]);
+    expect(twice.error).toMatchObject({ code: "23505" });
+    expect(tables.items).toHaveLength(2);
+    expect((await db.from("items").insert({ slug: "fresh", n: 1 })).error).toBeNull();
+  });
+
+  it("knows no key besides id until a test declares one, and lets a null not collide", async () => {
+    const open = tableDb({ pairs: [{ id: "p", a: 1 }] });
+    expect((await open.db.from("pairs").insert({ a: 1 })).error).toBeNull();
+    const declared = tableDb({ pairs: [{ id: "p", a: null }] }, { unique: { pairs: [["a"]] } });
+    expect((await declared.db.from("pairs").insert({ a: null })).error).toBeNull();
+  });
 });
