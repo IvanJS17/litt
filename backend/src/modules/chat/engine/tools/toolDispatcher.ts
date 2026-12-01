@@ -55,12 +55,13 @@ import {
   resolveDocLabel,
   createDocLabelResolver,
 } from "../types";
-import { downloadFile, downloadFileIfAvailable, storageKey, uploadFile } from "../../../../lib/storage";
+import { downloadFile, downloadFileIfAvailable, headFile, storageKey, uploadFile } from "../../../../lib/storage";
 import { convertedPdfKey, docxToPdf } from "../../../../lib/convert";
 import { ExtractionBusyError } from "../../../../lib/extraction/limits";
 import { enqueueConversion } from "../../../../lib/queue/conversionQueue";
 import {
   contentTypeForDocumentType,
+  MAX_DOCUMENT_UPLOAD_BYTES,
   shouldConvertToPdf,
 } from "../../../../lib/documentTypes";
 import { buildDownloadUrl } from "../../../../lib/downloadTokens";
@@ -1574,8 +1575,14 @@ export async function runToolCalls(
             : null;
           const sourcePath = active?.storage_path ?? sourceInfo.storage_path;
           const sourcePdfPath = active?.pdf_storage_path ?? null;
-          const raw = await downloadFile(sourcePath);
-          let pdfBytes = sourcePdfPath
+          // The store's own size is asked first: a source larger than the
+          // upload maximum is not read.
+          const sourceHead = await headFile(sourcePath);
+          const raw =
+            sourceHead && sourceHead.size <= MAX_DOCUMENT_UPLOAD_BYTES
+              ? await downloadFile(sourcePath)
+              : null;
+          let pdfBytes = raw && sourcePdfPath
             ? await downloadFileIfAvailable(sourcePdfPath)
             : null;
           if (!raw) {

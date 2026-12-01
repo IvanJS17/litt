@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { downloadFile, uploadFile, space, usage } = vi.hoisted(() => ({
+const { downloadFile, headFile, uploadFile, space, usage } = vi.hoisted(() => ({
     downloadFile: vi.fn(),
+    headFile: vi.fn(),
     uploadFile: vi.fn(),
     // A space with plenty of room unless a test says otherwise.
     space: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({ ok: true, space: { orgId: null, userId: "user-1" } })),
@@ -19,6 +20,7 @@ vi.mock("../../../../lib/storage", async (importOriginal) => {
     return {
         ...actual,
         downloadFile: (...args: unknown[]) => downloadFile(...args),
+        headFile: (...args: unknown[]) => headFile(...args),
         uploadFile: (...args: unknown[]) => uploadFile(...args),
     };
 });
@@ -42,6 +44,7 @@ vi.mock("../tools/documentOps", async (importOriginal) => ({
 }));
 import { runToolCalls } from "../tools/toolDispatcher";
 import { PROJECT_EXTRA_TOOLS, TOOLS } from "../tools/toolSchemas";
+import { MAX_DOCUMENT_UPLOAD_BYTES } from "../../../../lib/documentTypes";
 import type { DocIndex, DocStore, WorkflowStore } from "../types";
 
 function toolNames(tools: readonly { function: { name: string } }[]) {
@@ -122,7 +125,50 @@ describe("workflow asset replication", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         downloadFile.mockResolvedValue(new TextEncoder().encode("asset").buffer);
+        headFile.mockResolvedValue({ size: 5 });
         uploadFile.mockResolvedValue(undefined);
+    });
+
+    it("refuses a source larger than one uploaded document before reading any of it", async () => {
+        headFile.mockResolvedValue({ size: MAX_DOCUMENT_UPLOAD_BYTES + 1 });
+        const sourceLabel = "workflow-asset-workflow-1-1";
+        const store: DocStore = new Map([
+            [
+                sourceLabel,
+                {
+                    filename: "Precedent.pdf",
+                    file_type: "pdf",
+                    storage_path: "workflow-assets/precedent.pdf",
+                    source_kind: "workflow_asset",
+                },
+            ],
+        ]);
+        const { db, documentRows } = replicationDb();
+
+        const result = await runToolCalls(
+            [
+                {
+                    id: "replicate-large",
+                    function: {
+                        name: "replicate_document",
+                        arguments: JSON.stringify({ doc_id: sourceLabel, new_filename: "Copy.pdf" }),
+                    },
+                },
+            ],
+            store,
+            "user-1",
+            db as never,
+            () => undefined,
+            undefined,
+            undefined,
+            {},
+        );
+
+        expect(headFile).toHaveBeenCalledWith("workflow-assets/precedent.pdf");
+        expect(downloadFile).not.toHaveBeenCalled();
+        expect(uploadFile).not.toHaveBeenCalled();
+        expect(documentRows).toHaveLength(0);
+        expect(JSON.stringify(result.toolResults)).toContain("Could not read the source document's bytes");
     });
 
     it("exposes workflow assets as immutable document handles", async () => {
