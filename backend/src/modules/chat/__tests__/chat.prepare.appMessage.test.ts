@@ -43,6 +43,7 @@ const turn = (messages: { role: "user" | "assistant"; content: string }[], extra
     messages,
     chatId: CHAT as string | null,
     inputMessageId: "00000000-0000-4000-8000-0000000000d9",
+    jobRef: "00000000-0000-4000-8000-0000000000e1",
     projectIdProvided: false,
     projectId: null,
     askInputsResponse: null,

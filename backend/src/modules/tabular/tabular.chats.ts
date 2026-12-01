@@ -903,6 +903,10 @@ export async function prepareTabularChat(
         });
     const { modelSettings, selectedReasoningLevel } = selection;
 
+    // The id the user's message is stored under is also the answer's own
+    // reference for the member's monthly limit on the firm's key.
+    const inputMessageId = randomUUID();
+
     // Governed BYOK: the review chat's provider + model + credential are fixed
     // when it is created; later turns use exactly that route.
     const governed = await governChatRoute(db, {
@@ -912,6 +916,10 @@ export async function prepareTabularChat(
         requestedModel,
         selectedModel: selection.selectedModel,
         requestedCredentialRef: args.requestedCredentialRef,
+        job: {
+            kind: [...messages].reverse().find((m) => m.role === "user")?.workflow ? "workflow" : "chat",
+            jobRef: inputMessageId,
+        },
     });
     if (!governed.ok)
         return statusFailure(governed.status, {
@@ -995,7 +1003,6 @@ export async function prepareTabularChat(
     }
 
     let memoryTurn: MemoryConversationTurn | null = null;
-    const inputMessageId = randomUUID();
 
     // Persist user message
     if (chatId) {

@@ -15,7 +15,7 @@ import type { ServiceResult } from "../../lib/serviceResult";
 import { sendServiceFailure } from "../../lib/serviceResult";
 import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
-import { requireAuth } from "../../middleware/auth";
+import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import {
     assignPupil,
     designateMentor,
@@ -71,14 +71,14 @@ orgTrainingRouter.get("/mentors", requireAuth, asyncRoute(async (req, res) => {
     send(res, await getOrgTraining(createServerSupabase(), actorOf(req, res)));
 }));
 
-orgTrainingRouter.post("/mentors", requireAuth, asyncRoute(async (req, res) => {
+orgTrainingRouter.post("/mentors", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
     send(res, await designateMentor(createServerSupabase(), {
         ...actorOf(req, res),
         userId: (req.body as Partial<TrainingDesignateMentorBody> | undefined)?.user_id,
     }), 201);
 }));
 
-orgTrainingRouter.delete("/mentors/:userId", requireAuth, asyncRoute(async (req, res) => {
+orgTrainingRouter.delete("/mentors/:userId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
     send(res, await removeMentor(createServerSupabase(), {
         ...actorOf(req, res),
         userId: req.params.userId,
@@ -89,7 +89,7 @@ orgTrainingRouter.get("/pupils", requireAuth, asyncRoute(async (req, res) => {
     send(res, await getMyPupils(createServerSupabase(), actorOf(req, res)));
 }));
 
-orgTrainingRouter.post("/pupils", requireAuth, asyncRoute(async (req, res) => {
+orgTrainingRouter.post("/pupils", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
     send(res, await assignPupil(createServerSupabase(), {
         ...actorOf(req, res),
         userId: (req.body as Partial<TrainingAssignPupilBody> | undefined)?.user_id,
@@ -97,7 +97,7 @@ orgTrainingRouter.post("/pupils", requireAuth, asyncRoute(async (req, res) => {
     }), 201);
 }));
 
-orgTrainingRouter.delete("/pupils/:userId", requireAuth, asyncRoute(async (req, res) => {
+orgTrainingRouter.delete("/pupils/:userId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
     send(res, await releasePupil(createServerSupabase(), {
         ...actorOf(req, res),
         userId: req.params.userId,

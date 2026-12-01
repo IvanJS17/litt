@@ -87,6 +87,7 @@ export {
   createAssistantHistoryLoader,
   enrichWithPriorEvents,
   appendAskInputsResponseToAssistantMessage,
+  checkAskInputsResponse,
   runApprovedConnectorActions,
   writeApprovedConnectorFrames,
   generateSpotlightNonce,

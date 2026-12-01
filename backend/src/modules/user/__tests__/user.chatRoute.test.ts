@@ -509,3 +509,102 @@ describe("subagentRoutePlan", () => {
         ).resolves.toMatchObject({ ok: false, detail: expect.stringContaining("could not be read") });
     });
 });
+
+// A member's monthly limit on jobs that run with the firm's key: one
+// reservation per job start, only where the conversation's key is the firm's.
+describe("governChatRoute and the member's monthly limit on the firm's key", () => {
+    const firmChat = { model: "claude-sonnet-5-5", model_provider: "claude", credential_ref: "org:o1:claude:v2" };
+    const job = { kind: "chat", jobRef: "11111111-1111-4111-8111-111111111111" } as const;
+
+    async function firmDb(answer: string) {
+        const fake = fakeDb({
+            org_members: [{ org_id: "o1", user_id: "u1" }],
+            organizations: [{ id: "o1", allow_personal_ai_keys: true }],
+            org_api_keys: [await keyRow({ kind: "org", id: "o1" }, "claude", "sk-firm", 2)],
+            user_api_keys: [await keyRow({ kind: "user", id: "u1" }, "claude", "sk-own", 1)],
+        });
+        const rpc = vi.fn(async () => ({ data: answer, error: null }));
+        return { db: { ...fake.db, rpc } as unknown as Db, rpc, tables: fake.tables };
+    }
+
+    it("refuses a new job on the firm's key at the limit, with the code, and moves nothing to another key", async () => {
+        const { db, rpc } = await firmDb("limit");
+        const result = await governChatRoute(db, {
+            userId: "u1",
+            orgId: "o1",
+            chat: firmChat,
+            selectedModel: "claude-sonnet-5-5",
+            job,
+        });
+        expect(result).toMatchObject({ ok: false, status: 409, code: "firm_key_monthly_limit" });
+        expect(rpc).toHaveBeenCalledTimes(1);
+        expect(rpc).toHaveBeenCalledWith(
+            "reserve_firm_key_job",
+            expect.objectContaining({ p_org_id: "o1", p_user_id: "u1", p_kind: "chat", p_job_ref: job.jobRef }),
+        );
+    });
+
+    it("reserves once for a job on the firm's key with room, new chat or pinned", async () => {
+        const pinned = await firmDb("ok");
+        await expect(
+            governChatRoute(pinned.db, { userId: "u1", orgId: "o1", chat: firmChat, selectedModel: "claude-sonnet-5-5", job }),
+        ).resolves.toMatchObject({ ok: true, route: { credentialRef: "org:o1:claude:v2" } });
+        expect(pinned.rpc).toHaveBeenCalledTimes(1);
+
+        const fresh = await firmDb("ok");
+        await expect(
+            governChatRoute(fresh.db, {
+                userId: "u1",
+                orgId: "o1",
+                chat: null,
+                selectedModel: "claude-sonnet-5-5",
+                requestedCredentialRef: "org:o1:claude:v2",
+                job,
+            }),
+        ).resolves.toMatchObject({ ok: true, pinNow: true });
+        expect(fresh.rpc).toHaveBeenCalledTimes(1);
+    });
+
+    it("neither reserves nor refuses a job on the person's own key or the deployment's", async () => {
+        const own = await firmDb("limit");
+        await expect(
+            governChatRoute(own.db, {
+                userId: "u1",
+                orgId: "o1",
+                chat: { ...firmChat, credential_ref: "user:u1:claude:v1" },
+                selectedModel: "claude-sonnet-5-5",
+                job,
+            }),
+        ).resolves.toMatchObject({ ok: true });
+        expect(own.rpc).not.toHaveBeenCalled();
+
+        vi.stubEnv("GEMINI_API_KEY", "env-gemini");
+        const env = await firmDb("limit");
+        await expect(
+            governChatRoute(env.db, {
+                userId: "u1",
+                orgId: "o1",
+                chat: { model: "gemini-3.8-flash", model_provider: "gemini", credential_ref: "env:gemini" },
+                selectedModel: "gemini-3.8-flash",
+                job,
+            }),
+        ).resolves.toMatchObject({ ok: true });
+        expect(env.rpc).not.toHaveBeenCalled();
+    });
+
+    it("does not count a call that names no job (work the system starts)", async () => {
+        const { db, rpc } = await firmDb("limit");
+        await expect(
+            governChatRoute(db, { userId: "u1", orgId: "o1", chat: firmChat, selectedModel: "claude-sonnet-5-5" }),
+        ).resolves.toMatchObject({ ok: true });
+        expect(rpc).not.toHaveBeenCalled();
+    });
+
+    it("fails closed when the reservation cannot be made", async () => {
+        const { db, rpc } = await firmDb("ok");
+        rpc.mockResolvedValueOnce({ data: null, error: { message: "down" } } as never);
+        await expect(
+            governChatRoute(db, { userId: "u1", orgId: "o1", chat: firmChat, selectedModel: "claude-sonnet-5-5", job }),
+        ).rejects.toBeDefined();
+    });
+});

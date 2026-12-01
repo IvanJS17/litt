@@ -151,6 +151,11 @@ const SUPPORTABLE: ReadonlySet<UserErrorKind> = new Set([
     "unknown",
 ]);
 
+// Refusals the person fixes themselves, whatever the kind: a declined or
+// unfinished second-factor verification is answered by verifying again, not by
+// writing to support.
+const NOT_SUPPORTABLE_CODES: ReadonlySet<string> = new Set(["mfa_verification_required"]);
+
 /**
  * Backend `code` values whose meaning is stable across routes.
  *
@@ -274,6 +279,9 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // the latest run's can be decided.
     donna_monthly_cap: "rate_limited",
     donna_daily_cap: "rate_limited",
+    // A member reached the firm's monthly limit on work run with the firm's key (409):
+    // it resumes on the 1st or when an administrator raises it; no other key is used.
+    firm_key_monthly_limit: "conflict",
     donna_disabled: "conflict",
     triage_trainee: "forbidden",
     triage_in_progress: "conflict",
@@ -564,6 +572,29 @@ function titleFor(kind: UserErrorKind, action?: string): string {
 type CodeWithText = keyof typeof SOURCE_MESSAGES.errors.code;
 
 /**
+ * Codes whose server sentence is written in Spanish. Their catalog sentence
+ * speaks the reader's language, so it is shown instead of the server's, in
+ * every language. (The server's sentence stays Spanish for connected apps.)
+ */
+const SPANISH_SERVER_SENTENCE_CODES: ReadonlySet<string> = new Set([
+    "firm_key_monthly_limit",
+    "donna_monthly_cap",
+    "donna_daily_cap",
+]);
+
+/** Limits that stay reached until a date or a person's action: trying again is refused again. */
+const LIMIT_REACHED_CODES: ReadonlySet<string> = new Set([
+    "firm_key_monthly_limit",
+    "donna_monthly_cap",
+    "donna_daily_cap",
+]);
+
+/** A reached limit is settled by the calendar or the firm's administrator: not support's to answer, whoever asks for the link. */
+export function isLimitReachedCode(code: string | null | undefined): boolean {
+    return typeof code === "string" && LIMIT_REACHED_CODES.has(code);
+}
+
+/**
  * The catalog's sentence for a backend `code`, or null. Only codes whose
  * meaning is the same on every route have one (`errors.code`); a code whose
  * server sentence carries a value (a limit, a model, a name) does not, and
@@ -635,13 +666,15 @@ export function describeError(
     if (!message) {
         const known = codeText(code);
         message =
-            (clientLocale() === SOURCE_LOCALE ? detail ?? known : known ?? detail) ??
+            (clientLocale() === SOURCE_LOCALE && !(code && SPANISH_SERVER_SENTENCE_CODES.has(code))
+                ? detail ?? known
+                : known ?? detail) ??
             (kind === "unknown" && options.fallback
                 ? options.fallback
                 : clientTranslator()(`errors.message.${kind}`));
     }
 
-    let retryable = RETRYABLE.has(kind);
+    let retryable = RETRYABLE.has(kind) && !(code && LIMIT_REACHED_CODES.has(code));
     if (like?.userVisible === true && typeof like.retryable === "boolean") {
         retryable = like.retryable;
     }
@@ -651,7 +684,7 @@ export function describeError(
         title: titleFor(kind, options.action),
         message,
         retryable,
-        supportable: SUPPORTABLE.has(kind),
+        supportable: SUPPORTABLE.has(kind) && !(code && NOT_SUPPORTABLE_CODES.has(code)) && !isLimitReachedCode(code),
         status,
         code,
         requestId,

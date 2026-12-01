@@ -1,3 +1,4 @@
+import { FirmKeyRefusedError, reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
 import { createTextExtractionCache } from "../../lib/textExtractionCache";
 // extraction body — implementation behind the module facade.
 import { assertAuthorizationStamp } from "../../lib/authorizationEpoch";
@@ -70,6 +71,8 @@ export function gridErrorFrame(error: unknown): ReturnType<typeof assistantStrea
  * access) leaves the user with bare failed cells, so it keeps its warning.
  */
 export function isRefusalShownToUser(error: unknown): boolean {
+    for (let current = error, depth = 0; current && depth < 8; current = (current as { cause?: unknown }).cause, depth++)
+        if (current instanceof FirmKeyRefusedError) return true;
     return isUserProviderRefusal(error) && gridErrorFrame(error) !== null;
 }
 
@@ -241,6 +244,27 @@ export async function runExtractionJob(
         }
         const tabular_model = selected.model;
         const api_keys = selected.apiKeys;
+
+        // The keys are resolved afresh here: when they now land on the firm's
+        // key (a personal key removed, a policy changed since the run was
+        // queued), the run takes its place on the member's monthly limit under
+        // its own generation id (the same run is never counted twice). A
+        // single-cell regeneration is not one of the counted jobs.
+        if (generationId && columnIndex == null) {
+            const reserved = await reserveIfModelOnFirmKey(db, {
+                orgId: (review as { org_id?: string | null } | null)?.org_id ?? null,
+                userId,
+                model: tabular_model,
+                apiKeys: api_keys,
+                kind: "tabular_run",
+                jobRef: generationId,
+            });
+            if (!reserved.ok) {
+                // Final, and told to the grid: the person reads why.
+                await publish(reviewId, { type: "error", message: reserved.detail, safe_to_display: true });
+                throw new FirmKeyRefusedError(reserved.detail);
+            }
+        }
 
         // 5. Run the shared extraction core; publish transitions over Redis so a
         //    tailing /generate request sees them live. Every cell write is

@@ -4,22 +4,24 @@
 > not the project roadmap or source of truth. Dated history up to 2026-11-19 (deploy `20261119c`) is in
 > [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md).
 
-**Last reconciled:** 2026-11-28<br>
+**Last reconciled:** 2026-12-01<br>
 **Repository:** `IvanJS17/litt` (standalone since 2026-10-23; previously the GitHub fork `IvanJS17/mike`)<br>
 **Upstream:** `Open-Legal-Products/mike` (fetch-only; pin and intake in [`UPSTREAM_POLICY.md`](UPSTREAM_POLICY.md))
 
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261128g`, tag `prod-20261128g`, `RELEASE_SHA` `7dc1454bd` (full SHA
-  `7dc1454bde00a7410fce345ed544362f38d0b709`, the merge of #392). Previous deploy:
-  `20261128f` (`ae9a4424f`). Among earlier deploys: `prod-20261128a` to `prod-20261128e`,
+- **Deploy:** `20261201b`, tag `prod-20261201b`, commit `f2f062dee` (full SHA
+  `f2f062deeb357cc0f814eede392cd8e51dc2f34f`, the merge of #416). Previous deploys:
+  `20261201a` (`93add770a`, the merge of #413), `20261130a` (`3daffbbab`, the merge of #404) and
+  `20261128g` (`7dc1454bd`, the merge of #392).
+  Among earlier deploys: `prod-20261128a` to `prod-20261128f` (`20261128f` is `ae9a4424f`),
   `prod-20261127a` and `prod-20261127b`, `prod-20261126a` to
   `prod-20261126e`, `prod-20261119a` and `prod-20261119b`,
   `prod-20261118a` to `prod-20261118e`, and `prod-20261117a` to `prod-20261117i` (see
   [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md)). Each deploy is tagged
   `prod-YYYYMMDDx`.
-- **Contents:** every merged pull request up to #392 is in a deploy. #258 and #259 shipped in
+- **Contents:** every merged pull request up to #416 is in a deploy. #258 and #259 shipped in
   `20261119b` and `20261119c`. Shipped since `20261119c`:
   - `20261119e` (`27b776f7b`): #257, review notes for #249 to #253; #260, the Word add-in
     chooses a model before a chat, with a guide; #261, AI proposals of new obligation rules
@@ -177,22 +179,46 @@
     reads the whole listing before it answers; #390, fencing a long text gives other requests
     their turn; #391, the local ledger adoption check reads its list without a pipeline; #392, the
     memory fences use the shared neutralization.
-- **Merged, not deployed:** no production code. `main` differs from the deployed commit only
-  by documents and tests.
-- **Health:** production verified after `20261128g`: the health endpoint reports that commit, the
-  LiTT containers that have a health check are healthy (the REST container is up and has
-  none), the public pages answer, the other domains of the shared edge
-  answer as before, and MCP is on (`mcp=401` without a token). The backend container runs
-  under an init with `cap_drop: ALL`, as documented, and it started without a settings or
-  extraction warning. A backup was taken before the deploy with the
-  release's backup script, and the dump is private to its account. Not checked after this
-  deploy: any signed-in flow (see the open items). The conversion of a synthetic `.docx`
-  inside the container was last run after `20261127a`.
-- **Migrations:** 304 in the ledger, applied in production through
-  `20261128_02_litt_message_origin.sql` (it and
-  `20261128_01_litt_upload_version_holds_job.sql` were applied by `20261128f`);
-  `20261127b`, `20261128a` to `20261128e` and `20261128g` carried none. The runner applies every
-  file the ledger does not list, in name order.
+  - `20261130a` (`3daffbbab`): #404, the merge of #400 to #403 (bounded references and a ceiling in the
+    synchronous fence, single-line fields in prompts, shell scripts under `pipefail`, three tests made
+    independent of host load); no migration.
+  - `20261201a` (`93add770a`): #413, the merge of #405 to #411 and a documents commit (described under
+    open items); migrations `20261130_01_litt_activation_checks_base.sql` and
+    `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql`.
+  - `20261201b` (`f2f062dee`): #416, the merge of #412, #414 and #415. #412, the upload job's cleanup keys are
+    computed from its rows, and the table test double answers like the database client; #414, dependency
+    versions of the three workspaces and two workflow action pins; #415, the LiTT proxy block removes the other
+    client-address headers and keeps one `X-Forwarded-For`, sets no connection cap, and `compose.yaml` passes
+    the settings the servers read. No migration.
+- **Merged, not deployed:** nothing up to #416 is undeployed. Merged with this document and not deployed: #417
+  (changes to who can reach something ask the second factor) and #425 (a monthly limit per member on jobs run with
+  the firm's key; one migration, `20261201_01_litt_firm_key_member_limit.sql`, not applied in production). The
+  current deployment stays `20261201b`.
+- **Health:** production verified after `20261201b`: the health endpoint reports that commit; the LiTT containers
+  that have a health check are healthy; the public pages answer; the connected-applications endpoint answers
+  `401` without a token; the live proxy block is byte-identical to the repository's; a 70 MB request body is
+  refused by the proxy with `413` and a small one passes as before; the other domains of the shared proxy answer
+  as before; the backend receives the optional settings' names, and only the three that already had a value have
+  one; no error line in the backend since it started; a backup was taken before the deployment with the release's
+  backup script, and its dump is private to its account. Not checked after this deployment: any signed-in flow,
+  an upload, a long chat. After `20261201a`: the health endpoint reported that commit; no backend errors since the
+  backend started; the activation function has its three-argument form only; the removal function is executable
+  by the service role only; the claim index exists; the API layer reloaded its schema; no document is left without
+  a current version; no version was left behind by the seconds between the migration and the new backend; the other
+  domains unchanged. The same basic checks held after `20261201a` (containers healthy, public pages, `401` without
+  a token, backend under an init with `cap_drop: ALL`, started without a settings or extraction warning, backup
+  before the deployment). Not exercised in production: no real save or queued job crossed the new functions at
+  verification time (the queue was empty). The owner's check as a user in production is still not run (see the
+  open items). After `20261130a`: the health endpoint reported that commit, there were no backend errors, and the
+  other domains of the shared proxy were unchanged. The conversion of a synthetic `.docx` inside the container was
+  last run after `20261127a`.
+- **Migrations:** 307 files in the repository, 306 applied in production:
+  `20261201_01_litt_firm_key_member_limit.sql` is merged with this document and not applied in production. 306 in
+  the ledger after `20261201b`, which carried none (306 before and after). `20261201a` applied
+  `20261130_01_litt_activation_checks_base.sql` and `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304
+  before). `20261128f` applied `20261128_01_litt_upload_version_holds_job.sql` and
+  `20261128_02_litt_message_origin.sql`; `20261127b`, `20261128a` to `20261128e`, `20261128g`, `20261130a` and
+  `20261201b` carried none. The runner applies every file the ledger does not list, in name order.
 - **Access:** invitations are issued by platform administrators (`PLATFORM_ADMIN_EMAILS`).
   Beta statistics are for platform administrators only, counts only, audited
   ([`beta-stats.md`](beta-stats.md)).
@@ -257,7 +283,7 @@ matter now:
 - Dependabot pull requests open and not merged on 2026-11-30: #298, #300 and #394 to #399. #296, #297,
   #299, #301 and #302 were closed by Dependabot on 2026-11-30 (superseded). #207, #235, #236 and #237 are
   closed without a merge.
-- Owner check after `20261128g`, not yet run: sign in, upload a Word file, open a chat that reads a long
+- Owner check after `20261201b`, not yet run: sign in, upload a Word file, open a chat that reads a long
   document, write into an existing conversation from a connected app, print an open Word file, and open the
   panel inside Word.
 - Connector icon in Claude's connector list: it comes from the root domain's favicon, and
@@ -273,8 +299,9 @@ matter now:
   change.
 - Pull requests #400 to #403 (bounded references and a ceiling in the synchronous fence, single-line fields
   in prompts, shell scripts under `pipefail`, three tests made independent of host load) are merged together as
-  #404 and are not deployed; production stays at `20261128g`.
-- Pull requests #405 to #411 (hardening after #404), described by the change they make:
+  #404 and deployed in `20261130a`.
+- Pull requests #405 to #411 (hardening after #404), merged together as #413 with a documents commit and
+  deployed in `20261201a`, described by the change they make:
   - #405: a reference or a name is cut on a whole character and a shortened reference comes back unchanged; the
     stored memory text is bounded when it is read for the prompt; `replicate_document` always stores a name
     within 200 characters and never an empty one.

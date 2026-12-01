@@ -1,15 +1,17 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { TabularReview } from "@/app/components/shared/types";
 import { ToastViewportUI, clearToasts } from "@mike/ui";
+import { MikeApiError } from "@/app/lib/mikeApi";
 import TabularReviewsPage from "./page";
 
-const { data, push, deleteReview } = vi.hoisted(() => ({
+const { data, push, deleteReview, updateReview } = vi.hoisted(() => ({
     data: { reviews: [] as TabularReview[], selectedIds: [] as string[] },
     push: vi.fn(),
     deleteReview: vi.fn(),
+    updateReview: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -24,6 +26,11 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     listProjects: vi.fn(async () => []),
     deleteTabularReview: deleteReview,
+    updateTabularReview: updateReview,
+}));
+vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
+    MfaVerificationPopup: ({ open, onVerified }: { open: boolean; onVerified: () => void }) =>
+        open ? <div role="alertdialog" aria-label="Second factor"><button type="button" onClick={onVerified}>Verify second factor</button></div> : null,
 }));
 vi.mock("@/app/hooks/usePaginatedTabularReviews", () => ({
     usePaginatedTabularReviews: () => ({
@@ -48,8 +55,14 @@ vi.mock("@/app/components/shared/PageHeader", () => ({
 }));
 vi.mock("@/app/components/tabular/NewTRModal", () => ({ NewTRModal: () => null }));
 vi.mock("@/app/components/tabular/TabularReviewDetailsModal", () => ({
-    TabularReviewDetailsModal: ({ open, review }: { open: boolean; review: TabularReview | null }) =>
-        open ? <div role="dialog" aria-label="Review details">{review?.title}</div> : null,
+    TabularReviewDetailsModal: ({ open, review, onSave }: { open: boolean; review: TabularReview | null; onSave: (values: { title: string; projectId?: string | null }) => Promise<void> }) =>
+        open ? (
+            <div role="dialog" aria-label="Review details">
+                {review?.title}
+                <button type="button" onClick={() => void onSave({ title: "Renamed", projectId: "p1" })}>rename only</button>
+                <button type="button" onClick={() => void onSave({ title: "Renamed", projectId: null })}>move out</button>
+            </div>
+        ) : null,
 }));
 
 beforeEach(() => {
@@ -106,6 +119,34 @@ describe("review overview selection actions", () => {
         await user.click(screen.getByRole("button", { name: "Actions" }));
         await user.click(screen.getByRole("menuitem", { name: "Edit details" }));
         expect(screen.getByRole("dialog", { name: "Review details" })).toHaveTextContent("Review r1");
+    });
+
+    describe("saving details", () => {
+        const openDetails = async () => {
+            const user = userEvent.setup();
+            render(<TabularReviewsPage />);
+            await user.click(screen.getByRole("button", { name: "Actions" }));
+            await user.click(screen.getByRole("menuitem", { name: "Edit details" }));
+            return user;
+        };
+
+        it("leaves project_id out when the review stays in its matter, so a rename is not a move", async () => {
+            updateReview.mockResolvedValue({ id: "r1", title: "Renamed" });
+            const user = await openDetails();
+            await user.click(screen.getByRole("button", { name: "rename only" }));
+            await waitFor(() => expect(updateReview).toHaveBeenCalledWith("r1", { title: "Renamed" }));
+        });
+
+        it("sends project_id: null to move the review out of its matter, and repeats it once the second factor is verified", async () => {
+            updateReview
+                .mockRejectedValueOnce(new MikeApiError({ message: "MFA verification required", status: 403, code: "mfa_verification_required" }))
+                .mockResolvedValueOnce({ id: "r1", title: "Renamed", project_id: null });
+            const user = await openDetails();
+            await user.click(screen.getByRole("button", { name: "move out" }));
+            await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Verify second factor" }));
+            await waitFor(() => expect(updateReview).toHaveBeenCalledTimes(2));
+            expect(updateReview).toHaveBeenLastCalledWith("r1", { title: "Renamed", project_id: null });
+        });
     });
 
     it("deletes all selected reviews, including a selection beyond the loaded page", async () => {

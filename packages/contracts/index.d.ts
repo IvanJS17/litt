@@ -2411,6 +2411,22 @@ export type DonnaUsage = {
   projects: { label: string; runs: number }[];
 };
 
+/**
+ * One member's monthly limit on jobs run with the firm's key (null: no limit;
+ * 0: nothing runs on the firm's key).
+ */
+export type FirmKeyMemberLimit = {
+  user_id: string;
+  monthly_limit: number | null;
+};
+
+/** What the firm's owner or administrators read: each member's month of work with the firm's key. */
+export type FirmKeyUsage = {
+  /** The month the counts are of, `YYYY-MM` (Mexico City). */
+  month: string;
+  members: (FirmKeyMemberLimit & { jobs: number })[];
+};
+
 export type MatterRequestDetail = MatterRequest & {
   rounds: MatterRequestRound[];
   events: MatterRequestEvent[];

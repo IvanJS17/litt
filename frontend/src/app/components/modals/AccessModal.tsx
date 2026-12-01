@@ -9,6 +9,7 @@ import type {
     UserLookupResult,
 } from "@/app/lib/mikeApi";
 import { getOrg, listOrgMembers } from "@/app/lib/mikeApi";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import type { ContentVisibility } from "@/app/components/shared/types";
 import { isOrgOwner, type ProjectRole } from "@/app/lib/permissions";
 import { userFacingApiError } from "@/app/lib/userFacingError";
@@ -86,6 +87,7 @@ export function AccessModal({
     access,
 }: Props) {
     const t = useTranslations();
+    const mfa = useMfaStepUp();
     const [busy, setBusy] = useState(false);
     const [pendingEmail, setPendingEmail] = useState<string | null>(null);
     const [newRole, setNewRole] = useState<ProjectRole>("editor");
@@ -269,6 +271,9 @@ export function AccessModal({
         return null;
     }
 
+    // A change the server wants a second factor for opens the verification
+    // popup and is repeated once; a declined prompt is reported like any
+    // other refusal.
     async function add(user: UserLookupResult) {
         const email = user.email.trim().toLowerCase();
         setLookupNames((current) =>
@@ -277,7 +282,7 @@ export function AccessModal({
         setBusy(true);
         setError(null);
         try {
-            await access.onGrant(email, newRole);
+            await mfa.run(() => access.onGrant(email, newRole));
         } catch (cause) {
             // A refused grant used to escape as an unhandled rejection with no
             // message; the sibling changeRole/remove paths already report.
@@ -293,12 +298,13 @@ export function AccessModal({
         row: AccessRow,
         role: AccessAssignmentRole,
     ) {
-        if (!row.email) return;
+        const email = row.email;
+        if (!email) return;
         setBusy(true);
-        setPendingEmail(row.email);
+        setPendingEmail(email);
         setError(null);
         try {
-            await access.onGrant(row.email, role);
+            await mfa.run(() => access.onGrant(email, role));
         } catch (cause) {
             setError(userFacingApiError(cause, t("modals.couldNotChangeThatRole")));
         } finally {
@@ -308,12 +314,13 @@ export function AccessModal({
     }
 
     async function remove(row: AccessRow) {
-        if (!row.email) return;
+        const email = row.email;
+        if (!email) return;
         setBusy(true);
-        setPendingEmail(row.email);
+        setPendingEmail(email);
         setError(null);
         try {
-            await access.onRevoke(row.email);
+            await mfa.run(() => access.onRevoke(email));
         } catch (cause) {
             setError(userFacingApiError(cause, t("modals.couldNotRemoveAccess")));
         } finally {
@@ -410,6 +417,7 @@ export function AccessModal({
                     t("modals.people"),
                 ]}
             >
+                {mfa.popup}
                 <div className="flex min-h-0 flex-1 flex-col pb-5">
                     <OrganizationAccessEditor
                         members={organizationMembers}
@@ -446,6 +454,7 @@ export function AccessModal({
             onClose={onClose}
             breadcrumbs={[...breadcrumb.slice(0, -1), t("modals.access")]}
         >
+            {mfa.popup}
             <div className="flex min-h-0 flex-1 flex-col pb-5">
                 <AccessEditor
                     scope={scope}

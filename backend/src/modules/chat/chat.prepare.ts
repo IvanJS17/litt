@@ -15,6 +15,7 @@
 import { chatOriginColumns, type ChatOrigin } from "./chat.origin";
 import { AppError } from "../../lib/appError";
 import { getActiveAssistantTurn } from "../../lib/assistantTurnRuns";
+import { reserveIfFirmKey } from "../../lib/firmKeyJobs";
 import { reportError } from "../../lib/observability/report";
 import { type Db } from "../../lib/supabase";
 import {
@@ -25,7 +26,7 @@ import {
 } from "../../lib/webSearch";
 import { resolveRequestTimeZone } from "../../lib/userTime";
 import { loadFirmProfileFor } from "../../lib/firmProfileStore";
-import { createAssistantHistoryLoader, attachPriorReasoning, buildDocContext, buildMessages, buildUserPersonalisationPrompt, buildFirmProfilePrompt, devLog, enrichWithPriorEvents, loadUserMessageSentTimes, loadAppWrittenUserMessages, buildWorkflowStore, appendAskInputsResponseToAssistantMessage, runApprovedConnectorActions, generateSpotlightNonce, type AskInputsResponseRequest, type ChatMessage, type SubagentRoutePlan } from "./engine/index";
+import { createAssistantHistoryLoader, attachPriorReasoning, buildDocContext, buildMessages, buildUserPersonalisationPrompt, buildFirmProfilePrompt, devLog, enrichWithPriorEvents, loadUserMessageSentTimes, loadAppWrittenUserMessages, buildWorkflowStore, appendAskInputsResponseToAssistantMessage, checkAskInputsResponse, runApprovedConnectorActions, generateSpotlightNonce, type AskInputsResponseRequest, type ChatMessage, type SubagentRoutePlan } from "./engine/index";
 import type { McpToolEvent } from "@mike/contracts";
 import {
     chatRouteColumns,
@@ -144,6 +145,12 @@ export async function prepareChatStream(
         // Pre-generated id for the user message this turn persists, so the
         // route can link the reserved assistant row back to it.
         inputMessageId: string | null;
+        /**
+         * The turn's own reference for the member's monthly limit on the
+         * firm's key: the assistant message it answers into, which a
+         * continuation of the turn (answers to its questions) reuses.
+         */
+        jobRef: string;
         projectIdProvided: boolean;
         projectId: string | null;
         // Parsed `ask_inputs_response` payload (answers to an ask_inputs
@@ -438,6 +445,43 @@ export async function prepareChatStream(
     const { route } = governed;
     const selectedModel = route.model;
 
+    // The turn will run when it is not refused here: a conversation that is
+    // already being generated and a paused turn's invalid answer come first;
+    // then the turn takes its place in the member's month when it runs on the
+    // firm's key. This is before the conversation is created or its model and
+    // key are pinned, so a refused turn leaves nothing stored. A new
+    // conversation has no turn in progress and no paused question.
+    if (chatId && getActiveAssistantTurn(chatId)) {
+        return {
+            ok: false, status: 409, code: "turn_in_progress",
+            detail: "A response is already being generated for this chat.",
+        };
+    }
+    if (args.askInputsResponse) {
+        const checked = chatId ? await checkAskInputsResponse(db, chatId, args.askInputsResponse, userId) : "stale";
+        if (checked === "forbidden") {
+            return { ok: false, status: 403, detail: "Only the user who started this turn can answer these questions" };
+        }
+        if (checked === "invalid") {
+            return { ok: false, status: 400, detail: "The answers do not match the pending questions" };
+        }
+        if (checked === "stale") {
+            return {
+                ok: false,
+                status: 409,
+                code: "ask_inputs_stale",
+                detail: "These questions have already been answered or are no longer active",
+            };
+        }
+    }
+    const reserved = await reserveIfFirmKey(db, {
+        userId,
+        credentialRef: route.credentialRef,
+        kind: lastUser?.workflow ? "workflow" : "chat",
+        jobRef: args.jobRef,
+    });
+    if (!reserved.ok) return { ok: false, status: reserved.status, ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail };
+
     if (
         chatId &&
         (governed.pinNow || chatReasoningLevel !== selectedReasoningLevel)
@@ -501,13 +545,6 @@ export async function prepareChatStream(
             ok: false,
             status: 500,
             detail: "Failed to initialize chat",
-        };
-    }
-
-    if (getActiveAssistantTurn(chatId)) {
-        return {
-            ok: false, status: 409, code: "turn_in_progress",
-            detail: "A response is already being generated for this chat.",
         };
     }
 

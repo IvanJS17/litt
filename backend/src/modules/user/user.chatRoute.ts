@@ -27,6 +27,8 @@
 // Versions are assigned by the database (assign_api_key_credential_ref,
 // 20261023_15), so "read, then bump" never happens in the application.
 
+import { FIRM_KEY_LIMIT_CODE, reserveIfFirmKey, type FirmKeyJobKind } from "../../lib/firmKeyJobs";
+import { keyProviderFor } from "../../lib/modelKeyProvider";
 import { isManagedAccount } from "../../lib/managedAccounts";
 import type { Db } from "../../lib/supabase";
 import type { ApiKeyOrigin, Provider, UserApiKeys } from "../../lib/llm";
@@ -52,7 +54,6 @@ import {
     envApiKeys,
     isSettingsApiKeyProvider,
     loadOrgKeyScope,
-    normalizeApiKeyProvider,
     normalizeProviderSettings,
     type ApiKeyOwner,
     type ApiKeyProvider,
@@ -67,11 +68,12 @@ export type ChatRoute = {
 
 export type ChatRouteFailure = {
     ok: false;
-    status: 409 | 422;
-    code:
+    status: 403 | 409 | 422;
+    code?:
         | "chat_route_pinned"
         | "chat_route_credential_unavailable"
-        | "chat_route_credential_required";
+        | "chat_route_credential_required"
+        | typeof FIRM_KEY_LIMIT_CODE;
     detail: string;
 };
 
@@ -110,23 +112,6 @@ function unavailable(): ChatRouteFailure {
         code: "chat_route_credential_unavailable",
         detail: UNAVAILABLE,
     };
-}
-
-/**
- * The saved-key provider whose key a model runs on, or null when the model
- * authenticates on the operator's side (Ollama, a declared endpoint with its
- * own key or none).
- */
-function keyProviderFor(provider: Provider, model: string): ApiKeyProvider | null {
-    if (provider === "ollama") return null;
-    if (provider === "openai-compatible") {
-        const configured = getConfiguredModel(model);
-        if (!configured || configured.apiKey || configured.apiKeyEnv) return null;
-        return configured.apiKeyProvider
-            ? normalizeApiKeyProvider(String(configured.apiKeyProvider))
-            : null;
-    }
-    return normalizeApiKeyProvider(provider);
 }
 
 /** A bag with one credential and every other provider turned off. */
@@ -499,19 +484,44 @@ export async function loadPinnedChatRoute(
  */
 export async function governChatRoute(
     db: Db,
-    args: {
-        userId: string;
-        orgId: string | null;
-        chat: {
-            model?: string | null;
-            model_provider?: string | null;
-            credential_ref?: string | null;
-        } | null;
-        requestedModel?: string | null;
-        /** The model the shared selection resolved for this turn. */
-        selectedModel: string;
-        requestedCredentialRef?: string | null;
-    },
+    args: GovernChatRouteArgs,
+): Promise<(ResolvedChatRoute & { pinNow: boolean }) | ChatRouteFailure> {
+    const governed = await governRoute(db, args);
+    if (!governed.ok || !args.job) return governed;
+    // A job on the firm's key takes its place in the member's month before
+    // anything is written or sent; on any other key this does nothing.
+    const reserved = await reserveIfFirmKey(db, {
+        userId: args.userId,
+        credentialRef: governed.route.credentialRef,
+        kind: args.job.kind,
+        jobRef: args.job.jobRef,
+    });
+    if (reserved.ok) return governed;
+    return { ok: false, status: reserved.status, ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail };
+}
+
+type GovernChatRouteArgs = {
+    userId: string;
+    orgId: string | null;
+    chat: {
+        model?: string | null;
+        model_provider?: string | null;
+        credential_ref?: string | null;
+    } | null;
+    requestedModel?: string | null;
+    /** The model the shared selection resolved for this turn. */
+    selectedModel: string;
+    requestedCredentialRef?: string | null;
+    /**
+     * The job this turn is, for the member's monthly limit on the firm's
+     * key. Absent for work the system starts: it is not counted.
+     */
+    job?: { kind: FirmKeyJobKind; jobRef: string };
+};
+
+async function governRoute(
+    db: Db,
+    args: GovernChatRouteArgs,
 ): Promise<(ResolvedChatRoute & { pinNow: boolean }) | ChatRouteFailure> {
     const pinned = args.chat ? chatRouteOf(args.chat) : null;
     if (pinned) {

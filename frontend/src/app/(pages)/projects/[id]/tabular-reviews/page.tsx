@@ -14,6 +14,7 @@ import {
     type LoadPeople,
     type PersonOption,
 } from "@/app/components/shared/PersonFilter";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { ReviewsListTable } from "@/app/components/tabular/ReviewsListTable";
 import { TabularReviewDetailsModal } from "@/app/components/tabular/TabularReviewDetailsModal";
 import {
@@ -46,6 +47,7 @@ export default function ProjectTabularReviewsPage({ params }: Props) {
     const workspace = useProjectWorkspace();
     const router = useRouter();
     const searchParams = useSearchParams();
+    const mfa = useMfaStepUp();
     const { user } = useAuth();
     const previewEmptyStates = searchParams.get("emptyStates") === "1";
     const { project, projectId, search, setOwnerOnlyAction } = workspace;
@@ -126,10 +128,10 @@ export default function ProjectTabularReviewsPage({ params }: Props) {
             });
             return;
         }
-        const updated = await updateTabularReview(detailsReview.id, {
+        // The review is already in this matter: send only what changes.
+        const updated = await mfa.run(() => updateTabularReview(detailsReview.id, {
             title: values.title,
-            project_id: projectId,
-        });
+        }));
         setReviews((prev) =>
             prev.map((review) =>
                 review.id === updated.id ? { ...review, ...updated } : review,
@@ -287,6 +289,7 @@ export default function ProjectTabularReviewsPage({ params }: Props) {
                 onClose={() => setDetailsReview(null)}
                 onSave={handleDetailsSave}
             />
+            {mfa.popup}
         </>
     );
 }

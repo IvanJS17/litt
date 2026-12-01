@@ -14,7 +14,7 @@ import { BACKEND_REPORTING_OWNER } from "../../lib/reportedUpstreamCodes";
 
 import { Router, type Response } from "express";
 import { randomUUID } from "node:crypto";
-import { requireAuth } from "../../middleware/auth";
+import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import {
     attachStreamRunSse,
     getActiveStreamRun,
@@ -27,6 +27,7 @@ import {
 import { openAssistantSse } from "../../lib/assistantSse";
 import { mayWatchRun } from "../../lib/tabularReadAccess";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
+import { requireMfaIfBodyCarries } from "../../middleware/mfaIfBodyCarries";
 import { createServerSupabase } from "../../lib/supabase";
 import { recordAudit } from "../../lib/audit";
 import { sendInternalError } from "../../lib/httpError";
@@ -48,6 +49,7 @@ import {
     prepareTabularRunView,
 } from "./tabular.generate";
 import {
+    reserveTabularRun,
     reviewRunKey,
     runTabularGeneration,
     startTabularGeneration,
@@ -323,7 +325,7 @@ tabularRouter.get("/:reviewId/access", requireAuth, asyncRoute(async (req, res) 
 }));
 
 // POST /tabular-review/:reviewId/access — grant or re-role one recipient.
-tabularRouter.post("/:reviewId/access", requireAuth, asyncRoute(async (req, res) => {
+tabularRouter.post("/:reviewId/access", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
     const result = await grantTabularReviewAccess(createServerSupabase(), {
         reviewId: req.params.reviewId,
         userId: res.locals.userId as string,
@@ -339,6 +341,7 @@ tabularRouter.post("/:reviewId/access", requireAuth, asyncRoute(async (req, res)
 tabularRouter.delete(
     "/:reviewId/access/:email",
     requireAuth,
+    requireMfaIfEnrolled,
     asyncRoute(async (req, res) => {
         const result = await revokeTabularReviewAccess(createServerSupabase(), {
             reviewId: req.params.reviewId,
@@ -352,7 +355,7 @@ tabularRouter.delete(
 );
 
 // PATCH /tabular-review/:reviewId
-tabularRouter.patch("/:reviewId", requireAuth, asyncRoute(async (req, res) => {
+tabularRouter.patch("/:reviewId", requireAuth, requireMfaIfBodyCarries("project_id", { whenNull: true }), asyncRoute(async (req, res) => {
     const result = await updateTabularReview(createServerSupabase(), {
         reviewId: req.params.reviewId,
         userId: res.locals.userId as string,
@@ -519,6 +522,18 @@ tabularRouter.post("/:reviewId/generate", requireAuth, asyncRoute(async (req, re
     });
 
     try {
+        // One job on the member's monthly limit when the run uses the firm's
+        // key, taken before any cell is claimed; the lease is given back by
+        // `finally` when it is refused.
+        const refused = await reserveTabularRun(db, {
+            orgId: (prepared.data.review.org_id as string | null | undefined) ?? null,
+            userId,
+            model: tabular_model,
+            apiKeys: api_keys,
+            generationId,
+        });
+        if (refused) return void sendTabularFailure(res, refused);
+
         // Losing the lease means a successor now owns these cells, so the
         // only safe response is to stop writing: abort, and let `finally`
         // close the stream.

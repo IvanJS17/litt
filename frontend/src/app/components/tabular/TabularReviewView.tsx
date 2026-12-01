@@ -94,6 +94,7 @@ import { missingById } from "@/app/lib/idCollections";
 import { TRSidePanel } from "./TRSidePanel";
 import { TRTable } from "./TRTable";
 import type { TRTableHandle } from "./TRTable";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { TRChatPanel } from "./TRChatPanel";
 import { TabularReviewDetailsModal } from "./TabularReviewDetailsModal";
 import { exportTabularReviewToExcel } from "./exportToExcel";
@@ -308,6 +309,7 @@ export function TRView({ reviewId, projectId }: Props) {
         [],
     );
     const router = useRouter();
+    const mfa = useMfaStepUp();
     const tAudit = useTranslations("training.criterion.audit");
     const canAuditQuestions = useReviewAuditEntry(reviewId, !loading);
     const { profile, loading: profileLoading } = useUserProfile();
@@ -1543,10 +1545,10 @@ export function TRView({ reviewId, projectId }: Props) {
             });
             return;
         }
-        const updated = await updateTabularReview(reviewId, {
+        const updated = await mfa.run(() => updateTabularReview(reviewId, {
             title: values.title,
             ...(projectChanged ? { project_id: nextProjectId } : {}),
-        });
+        }));
         setReview((prev) =>
             prev
                 ? {
@@ -2227,6 +2229,7 @@ export function TRView({ reviewId, projectId }: Props) {
                 onClose={() => setDetailsOpen(false)}
                 onSave={handleDetailsSave}
             />
+            {mfa.popup}
 
             <AccessModal
                 open={accessModalOpen}

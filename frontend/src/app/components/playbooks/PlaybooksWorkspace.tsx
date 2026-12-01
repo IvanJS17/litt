@@ -1679,6 +1679,7 @@ function PlaybooksWorkspace() {
           }}
         />
       )}
+      {autosave.popup}
       {accessPlaybook && accessOpen && (
         <AccessModal
           open={accessOpen}

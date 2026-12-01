@@ -202,6 +202,8 @@ export function database(
       writes.push({ table: "playbook_sources", op: "rpc", payload: { name } });
       return { data: gone.map((row) => row.storage_key), error: null };
     }
+    // The member's monthly limit on the firm's key: room left (tests of the limit answer for themselves).
+    if (name === "reserve_firm_key_job") return { data: "ok", error: null };
     // The review publication RPC (upstream's contract model, below).
     return publicationRpc(tables, writes)(name, args);
   };

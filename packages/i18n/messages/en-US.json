@@ -1503,6 +1503,7 @@
       "donna_disabled": "Donna is off in this project. The project owner or a firm admin can turn it on.",
       "donna_daily_cap": "Your daily limit for Donna has been reached. It resumes tomorrow.",
       "donna_monthly_cap": "Donna's monthly limit for this firm has been reached. It resumes on the 1st of the month.",
+      "firm_key_monthly_limit": "You have reached your monthly limit for work with the firm's key. It resumes on the 1st of the month or when an administrator raises it.",
       "invalid_triage_decision": "That decision could not be recorded: check the value you chose.",
       "triage_in_progress": "Donna is already analysing this request. Wait for it to finish.",
       "triage_item_decided": "That suggestion was already decided.",
@@ -1596,7 +1597,14 @@
       "loadYourProjects": "load your projects",
       "loadMoreFiles": "load more files",
       "loadMoreTemplates": "load more templates",
-      "loadMoreProjects": "load more projects"
+      "loadMoreProjects": "load more projects",
+      "designateMentor": "designate the mentor",
+      "removeMentor": "remove the mentor",
+      "assignPupil": "assign the pupil",
+      "releasePupil": "release the pupil",
+      "addPupil": "add the pupil",
+      "removeStage": "remove the stage",
+      "setStage": "set the stage"
     }
   },
   "history": {
@@ -3338,6 +3346,27 @@
       "youWillLoseAccessToEverything": "You will lose access to everything shared with you in this organization.",
       "yourMembership": "Your Membership",
       "yourRole": "Your role"
+    },
+    "organizationMemberKeyLimits": {
+      "cancel": "Cancel",
+      "change": "Change",
+      "editLimit": "Change the limit of {name}",
+      "heading": "Monthly limit per member",
+      "intro": "It counts the assistant's answers, workflow runs, playbook reviews and tabular runs that a member starts with the firm's key. At the limit, the member cannot start another with that key until the 1st of next month or until you raise the limit. Their own key, where the firm allows it, is not affected.",
+      "jobsThisMonth": "{count, plural, one {# job this month} other {# jobs this month}}",
+      "limitHelp": "A whole number from 0 to 1,000,000. With 0, the member cannot start any of these jobs with the firm's key.",
+      "limitInvalid": "Enter a whole number from 0 to 1,000,000, or remove the limit.",
+      "limitLabel": "Monthly limit of {name}",
+      "limitOf": "Limit: {count, plural, one {# job} other {# jobs}}",
+      "loadError": "Couldn't load the use of the firm's key by member.",
+      "noLimit": "No limit",
+      "noMembers": "The firm has no members.",
+      "ownerOnly": "Only the owner changes their own limit.",
+      "remove": "Remove limit",
+      "save": "Save",
+      "saveAction": "save the monthly limit",
+      "saveError": "Couldn't save the monthly limit.",
+      "tryAgain": "Try again"
     },
     "organizationMembers": {
       "actionsForLabel": "Actions for {label}",
@@ -8117,6 +8146,7 @@
     "org": {
       "loadFailed": "Could not load training.",
       "memberIntro": "Here you read your firm's criteria. Your own training (your mentor and your stages) is in Settings → My training.",
+      "pupilHasMentor": "This person already has a mentor. Only the owner or an administrator can change it.",
       "mentorHasPupils": "This person still has pupils. Release them or give them another mentor first.",
       "mentorLabel": "Their mentor:",
       "mentorOf": "Choose a mentor for {name}",

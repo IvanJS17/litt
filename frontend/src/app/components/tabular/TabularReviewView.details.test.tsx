@@ -30,6 +30,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/app/lib/mikeApi", () => ({
     MikeApiError: class MikeApiError extends Error {},
+    isMfaRequiredError: (error: unknown) => error instanceof Error && error.message === "needs second factor",
     clearTabularCells: vi.fn(),
     deleteTabularReview: vi.fn(),
     getTabularReview: vi.fn(),
@@ -91,6 +92,10 @@ vi.mock("../popups/ApiKeyMissingPopup", () => ({
                 <span>{message}</span>
             </div>
         ) : null,
+}));
+vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
+    MfaVerificationPopup: ({ open, onVerified }: { open: boolean; onVerified: () => void }) =>
+        open ? <button onClick={onVerified}>verify second factor</button> : null,
 }));
 vi.mock("./TabularReviewDetailsModal", () => ({
     TabularReviewDetailsModal: ({
@@ -313,6 +318,20 @@ describe("TabularReviewView details gate", () => {
                 project_id: "p9",
             }),
         );
+    });
+
+    it("asks the second factor for a move and repeats it once verified", async () => {
+        mockDetail({ access_role: "owner", user_id: "me" });
+        vi.mocked(updateTabularReview).mockRejectedValueOnce(new Error("needs second factor"));
+        render(<TRView reviewId="r1" />);
+
+        await openActionsMenu();
+        fireEvent.click(screen.getByText("Edit details"));
+        fireEvent.click(screen.getByText("move to p9"));
+        fireEvent.click(await screen.findByText("verify second factor"));
+
+        await waitFor(() => expect(updateTabularReview).toHaveBeenCalledTimes(2));
+        expect(updateTabularReview).toHaveBeenLastCalledWith("r1", { title: "T", project_id: "p9" });
     });
 
     it("lets an org admin change the model of a review they did not create", async () => {

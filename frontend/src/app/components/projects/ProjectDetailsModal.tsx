@@ -15,6 +15,7 @@ import type {
     Project,
 } from "@/app/components/shared/types";
 import { getProject, listOrgs, type Org } from "@/app/lib/mikeApi";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { userFacingApiError } from "@/app/lib/userFacingError";
 import { ProjectPracticeField } from "./ProjectPracticeField";
 import { useTranslations } from "next-intl";
@@ -47,6 +48,7 @@ export function ProjectDetailsModal({
     onShareProject,
 }: ProjectDetailsModalProps) {
     const t = useTranslations();
+    const mfa = useMfaStepUp();
     const [nameDraft, setNameDraft] = useState("");
     const [cmDraft, setCmDraft] = useState("");
     const [practiceDraft, setPracticeDraft] = useState("");
@@ -167,7 +169,7 @@ export function ProjectDetailsModal({
         setSaved(false);
         setError(null);
         try {
-            await onSave({
+            await mfa.run(() => onSave({
                 name: trimmedName,
                 cmNumber: trimmedCm,
                 practice:
@@ -181,7 +183,7 @@ export function ProjectDetailsModal({
                 ...(project?.org_id && donnaCurrent !== null && donnaDraft !== donnaCurrent
                     ? { donnaEnabled: donnaDraft }
                     : {}),
-            });
+            }));
             if (project?.org_id && donnaCurrent !== null) setDonnaCurrent(donnaDraft);
             setSaved(true);
         } catch (err: unknown) {
@@ -227,6 +229,7 @@ export function ProjectDetailsModal({
             }
             cancelAction={canEdit ? undefined : false}
         >
+            {mfa.popup}
             <div className="flex min-h-0 flex-1 flex-col gap-6 py-1">
                 <div>
                     <FieldLabel htmlFor="project-details-name">

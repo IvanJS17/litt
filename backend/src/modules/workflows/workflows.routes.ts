@@ -8,7 +8,8 @@ import {
 } from "../../lib/storageQuota";
 import { Router, type Request, type Response } from "express";
 import type { ParamsFlatDictionary } from "express-serve-static-core";
-import { requireAuth } from "../../middleware/auth";
+import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
+import { requireMfaIfBodyCarries } from "../../middleware/mfaIfBodyCarries";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import { parsePaginationQuery } from "../../lib/pagination";
@@ -320,7 +321,7 @@ async function handleWorkflowUpdate(
 }
 
 // PATCH /workflows/:workflowId
-workflowsRouter.patch("/:workflowId", requireAuth, asyncRoute(handleWorkflowUpdate));
+workflowsRouter.patch("/:workflowId", requireAuth, requireMfaIfBodyCarries("visibility"), asyncRoute(handleWorkflowUpdate));
 
 // DELETE /workflows/:workflowId
 workflowsRouter.delete("/:workflowId", requireAuth, asyncRoute(async (req, res) => {
@@ -501,7 +502,7 @@ workflowsRouter.get("/:workflowId/shares", requireAuth, asyncRoute(async (req, r
 }));
 
 // DELETE /workflows/:workflowId/shares/:shareId
-workflowsRouter.delete("/:workflowId/shares/:shareId", requireAuth, asyncRoute(async (req, res) => {
+workflowsRouter.delete("/:workflowId/shares/:shareId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const userEmail = res.locals.userEmail as string | undefined;
   const { workflowId, shareId } = req.params;
@@ -524,7 +525,7 @@ workflowsRouter.delete("/:workflowId/shares/:shareId", requireAuth, asyncRoute(a
 }));
 
 // POST /workflows/:workflowId/share
-workflowsRouter.post("/:workflowId/share", requireAuth, asyncRoute(async (req, res) => {
+workflowsRouter.post("/:workflowId/share", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const userEmail = res.locals.userEmail as string | undefined;
   const { workflowId } = req.params;

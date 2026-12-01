@@ -23,6 +23,9 @@ script needs bash and `psql`, and a `DATABASE_URL` for a role that owns the
 `public` schema: on Supabase, the `postgres` direct or session-pooler
 connection string (not the transaction pooler).
 
+`20261201_01_litt_firm_key_member_limit` adds a nullable limit to the membership rows, an insert-only table of the
+jobs run with the firm's key and two functions. There is no limit until an owner or administrator sets one.
+
 ### Fresh install
 
 Run the contents of `backend/schema.sql` in the Supabase SQL editor (or with
@@ -543,7 +546,7 @@ Optional platform settings (all off or unset by default):
     (125000) and `HTTP_MAX_CONNECTIONS` (10000): the limits of the HTTP server of the API
     (`backend/src/lib/runtimeConfig.ts`) and of the Word add-in host (`word-addin/server.mjs`). Each is a whole
     number above zero and at most 2147483647 (the longest time a Node timer holds); anything else stops the
-    API at start. The first two are Node 22's own defaults: the request timeout covers receiving the request,
+    API and the Word add-in host at start. The first two are Node 22's own defaults: the request timeout covers receiving the request,
     not an answer streamed back, and must not be shorter than the header timeout. The proxy reaches the web
     application and the Word add-in host; the web application reaches the backend with `fetch`, which
     follows the keep-alive hint the backend sends. So the keep-alive timeout of the add-in host must stay

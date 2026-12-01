@@ -15,7 +15,7 @@ Checked against `origin/main` plus the branches of pull requests #405 to #411, o
 It replaces the 2026-11-30 list for the areas it names. Items of the older sections that it does not name were
 not re-checked.
 
-**Closed since the 2026-11-30 list** (each read against the code of that tree):
+**Closed since the 2026-11-30 list** (each read against the code of that tree; #416 is merged and deployed as `20261201b`):
 
 - #405: a reference is cut on a whole character and a shortened one comes back unchanged
   (`boundedReference`, `backend/src/modules/chat/engine/contextBuilders.ts`); `replicate_document` stores a
@@ -61,6 +61,34 @@ not re-checked.
   answers of the connected-applications endpoint. A failed read of a person's role in a firm fails instead of
   answering «no role» (`getOrgRole`, `backend/src/lib/access.ts`), and an id that is not a uuid answers «not
   found» in the organization routes.
+- #414 (merged in #416): the open updater proposals of 2026-11-30 are partly taken. The versions of the three
+  workspaces' manifests and lockfiles and of the `codeql` and `scorecard` workflow action pins were taken; the
+  other proposals stay open until the updater recalculates them. `docxodus` stays at 15.1.0 because newer versions
+  change the tracked-change counts that `backend/src/lib/__tests__/docxCompare.test.ts` holds, so a person has to
+  compare the documents before it moves.
+- #415 (merged in #416): the proxy block (`deploy/prod/Caddyfile.litt`) removes the client-address headers that
+  nothing in LiTT reads and keeps one `X-Forwarded-For`; `deploy/prod/proxy-block.test.sh` checks it with a real
+  Caddy.
+- #415 (merged in #416): `deploy/prod/compose.yaml` passes every `RATE_LIMIT_*`, `HTTP_*`, `LITT_MCP_*`,
+  `STORAGE_QUOTA_*` and `DONNA_*` setting the backend reads, an empty value meaning the code's default;
+  `backend/src/__tests__/deploymentSettings.test.ts` fails when a setting is read and not passed.
+- #415 (merged in #416): the proxy block sets no connection cap and no read or write timeout, on purpose (a cap
+  would queue every later request behind whoever fills it; timeouts would cut event streams). The servers bound
+  their own connections with `HTTP_MAX_CONNECTIONS`. What stays open is the shared proxy's own options, under
+  «Deployment and proxy (operator)» below.
+- #417 (merged with this document): changes to who can reach a matter, a conversation, a tabular review or a workflow
+  (access, shares, visibility), and to mentors and pupils, ask the second factor (`requireMfaIfEnrolled`); the three
+  body-field routes ask when the body carries the field (`requireMfaIfBodyCarries`,
+  `backend/src/middleware/mfaIfBodyCarries.ts`), including moving a review out of a matter. The web callers of these
+  routes ask through `useMfaStepUp` (see the open list).
+- #425 (merged with this document): a member's monthly limit on jobs run with the firm's key. It counts the four
+  kinds of job a member starts on the firm's key: an assistant answer, a workflow run, a playbook review run and a
+  tabular run. The firm's owner and administrators set it; the owner's own limit only the owner
+  (`setMemberFirmKeyLimit`, `backend/src/modules/orgs/orgs.firmKeyLimit.ts`). A refused job answers 409
+  `firm_key_monthly_limit` and stores nothing: the chat turn is refused before its conversation's key and model
+  are pinned (`backend/src/modules/chat/chat.prepare.ts`). The screen is in the firm's settings, «Llaves del
+  despacho», under «Límite mensual por miembro» (`OrganizationMemberKeyLimits.tsx`).
+
 
 **Storage and documents**
 
@@ -170,40 +198,90 @@ not re-checked.
   `buildExport.streaming.test.ts`, the seeded random-text cases of `promptFence.test.ts`). Exit: each compares a
   ratio with a measured baseline (`backend/src/__tests__/helpers/linearCost.ts`) or uses a ceiling that is not
   the proof.
-- **(unverified)** Dependabot pull requests open on 2026-11-30: #298, #300 and #394 to #399. Their state was not
-  read on 2026-12-01.
+- The updater's pull requests #298, #300 and #394 to #399 stay open after #414 took part of each; they are
+  closed or reduced when the updater recalculates them. Exit: none of them is open with a change already taken.
+- Watch on the next dependency update: `@eloqnt/extractor` and `@eloqnt/messages` (0.1.0 each) arrived as
+  dependencies of `next-intl` 4.16.0 in the internationalization update, and the development package
+  `@testing-library/jest-dom` moved from 7.0.1 to 8.0.0 (`frontend/package-lock.json`).
 
 **Deployment and proxy (operator)**
 
-- `deploy/prod/compose.yaml` passes `LITT_MCP_SERVER`, `LITT_MCP_PUBLIC_URL`, `LITT_MCP_ALLOWED_ORIGINS` and
-  `LITT_MCP_UNAPPROVED_CLIENTS_MAX` and not `LITT_MCP_GRANT_MAX_DAYS`, which
-  `backend/src/modules/mcp/mcp.config.ts` reads. It also passes no `RATE_LIMIT_*` setting and has no
-  `env_file`, so production runs on the code defaults for the request limits. Exit: compose passes every setting
-  the backend reads, or `docs/deployment.md` says which are fixed in production; the same for the HTTP limit
-  settings.
-- The proxy block (`deploy/prod/Caddyfile.litt`) sets `X-Forwarded-For` from the connection and removes no other
-  client-address header; nothing in the backend reads one. Exit: the block removes them, or
-  `deploy/prod/README.md` records that no header other than the one it sets is read. Check on the server that
-  the proxy drops client-supplied address headers, and record the result there.
-- **(unverified)** Check on the server that the proxy has a maximum number of connections and a read timeout,
-  and record the values in `deploy/prod/README.md`.
+- The shared proxy's global options (timeouts, header size, connections per client) belong to the server operator
+  and were not read on 2026-12-01; `deploy/prod/README.md` does not record their values.
 - TD-048: the re-measure of `litt-rest` due 2026-11-22 was not done; see the debt ledger.
 
 **Access**
 
-- Routes that change who can reach something do not ask for the second factor, while sharing a playbook does:
-  access to a matter and its visibility (`projects.routes.ts`), access to a conversation (`chat.routes.ts`),
-  access to a tabular review (`tabular.routes.ts`), sharing a workflow (`workflows.routes.ts`) and the mentors
-  and pupils of training (`training.routes.ts`). `AGENTS.md`, security rule 1, states the present scope. Exit:
-  they require `requireMfaIfEnrolled`, `backend/src/__tests__/membershipStepUp.test.ts` covers them, and rule 1
-  says so.
+- Every web caller of a guarded sharing or mentor route asks the second factor and then repeats the action: the access
+  dialogs (`AccessModal.tsx`), the matter details save (`ProjectDetailsModal.tsx`), new matter
+  (`NewProjectModal.tsx`), new workflow (`NewWorkflowModal.tsx`), the tabular review pages and
+  `TabularReviewView.tsx`, the playbook autosave (`usePlaybookAutosave.ts`), and the two mentor and pupil screens
+  (`OrganizationTraining.tsx`, `TrainingSettings.tsx`). The backend tests do not read the web callers; a new screen
+  that calls one of these routes must do the same.
+- Creating a matter or a workflow with `visibility` in the body (`POST /projects`, `POST /workflows`, and the
+  connected-application tool that creates a matter) does not ask for the second factor: it adds an item, and no
+  existing item changes.
+- Adding one's own standalone document to a matter (`POST /projects/:projectId/documents/:documentId`) changes who can
+  reach it and does not ask for the second factor. Uploading a document into a matter (`backend/src/modules/uploads/`)
+  does not ask either. Owner decision whether contributing to a matter asks.
+- Pupil urgency passes (`POST /orgs/:orgId/training/pupils/:userId/passes`, `DELETE
+  /orgs/:orgId/training/pupils/:userId/passes/:passId`,
+  `backend/src/modules/training-supervision/trainingSupervision.routes.ts`) do not ask for the second factor. Owner
+  decision.
+- Revoking a connected application's grant (`DELETE /grants/:grantId`, `backend/src/modules/mcp/mcp.routes.ts`) does
+  not ask for the second factor: it only removes reach.
+- The body-field guard counts a field the request body carries (a value that is not `null`, or any presence for
+  `project_id`). The review's handler reads `project_id` with `!== undefined`
+  (`backend/src/modules/tabular/tabular.reviews.ts`). The two are written differently; one shared expression would
+  remove the question.
+- The structural test of the conditional routes (`membershipStepUp.test.ts`) runs the guard with a body that carries
+  the field and one that does not; it does not run `null` for the review's `project_id`. Only the route test «review
+  move out of a matter» (`sharingStepUp.routes.test.ts`) catches a guard that ignores `null`.
+- The in-memory database double in `sharingStepUp.routes.test.ts` answers its `upsert` with every row of the table,
+  not the rows written. The workflow share code reads only the `error` of that upsert
+  (`backend/src/modules/workflows/workflows.sharing.ts`), so no assertion depends on the answer today.
+- An enrolled account that has not verified in the session is refused a review `PATCH` that carries an unchanged,
+  empty or invalid `project_id`. The web client sends the field only when it changes
+  (`frontend/src/app/(pages)/tabular-reviews/page.tsx`, `TabularReviewView.tsx`).
+
+**Monthly limit on the firm's key (#425): open**
+
+- A regeneration of one cell of a review (`POST /tabular-review/:reviewId/regenerate-cell`) takes no place in the
+  month: the reservation is made by the run routes and the queued run, not by the cell route
+  (`backend/src/modules/tabular/tabular.cells.ts`; `tabular.extraction.ts` counts a row job only when it is not a
+  single-cell job).
+- A job can be counted without having run. The place is taken before the chat turn writes anything; when a server
+  error follows it (the conversation update in `chat.prepare.ts`), nothing gives the place back: the reservations
+  table is insert-only. A review-chat turn takes its place the same way (`tabular.chats.ts`).
+- A queued run refused by the limit ends its cells in error (`markExtractionFailed`, `tabular.extraction.ts`). Where
+  run progress is published (the Redis queue) the grid shows the server's sentence as it was sent: Spanish,
+  whatever the reader's language (`FIRM_KEY_LIMIT_DETAIL`, `backend/src/lib/firmKeyJobs.ts`). On the database
+  queue nothing is published and the cells carry no text.
+- Retries: each request has its own job reference (a new id per request, or the user message's id), so a request
+  sent again after a server error is counted again. A request refused before the place is taken (for example, a
+  turn already running) is not counted. A client-supplied request id would make a retry one job.
 
 **Owner decisions**
 
-- A monthly limit per member on jobs run with the firm's key, set by the firm's administrators, is approved
-  and not built.
+- Monthly limit on the firm's key: what happens to the limits when the firm removes its last key. Today they stay
+  stored and the section is hidden (`OrganizationProviderKeys.tsx` shows it only while a key is saved); nothing
+  clears them.
+- Monthly limit on the firm's key: whether cell-by-cell regeneration should count.
 - Whether the release gate of `docs/RELEASE_GATES.md` for new untrusted inputs needs a recorded checklist per
   release.
+
+**Added 2026-12-01 after the review of #413**
+
+- When an edit reuses a version that turns out to be sealed, the storage question for the whole file is asked
+  after the object has been uploaded; the object is removed on refusal and nothing stays counted. The wanted
+  order is to ask before uploading there too.
+- `activate_document_version` reports a conflict before it checks that the version named exists and belongs to
+  the document; an unknown version with a stale base reads as «the document changed». The wanted order is to
+  check the version first and report an unknown one as such.
+- A failed read of a person's role now answers an error on every caller that does not handle it (before, the
+  same failure gave no access). The wanted behaviour is that each caller handles it on purpose; watch for it
+  after deployments.
+- #416 is merged and deployed as `20261201b`; the items it answers are in the closed list above.
 
 ## Open items as of 2026-11-30 (history)
 

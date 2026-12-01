@@ -430,3 +430,54 @@ describe("the Terms refusal", () => {
         expect(describeError(refusal).message).toBe("Accept the current Terms in LiTT on the web to continue.");
     });
 });
+
+describe("a declined second-factor verification", () => {
+    it("is a refusal the person can fix: its sentence, no support hand-off and no retry", () => {
+        const declined = new FakeApiError({ message: "MFA verification required", status: 403, code: "mfa_verification_required" });
+        const described = describeError(declined, { action: "remove the mentor" });
+        expect(described).toMatchObject({ kind: "forbidden", code: "mfa_verification_required", supportable: false, retryable: false });
+        expect(described.message).toBe("MFA verification required"); // the API's own sentence in the source locale; the catalog has the Spanish one
+        // Any other refusal keeps the support hand-off.
+        expect(describeError(new FakeApiError({ message: "Forbidden", status: 403, code: "matter_write_required" })).supportable).toBe(true);
+        expect(describeError(new FakeApiError({ message: "Forbidden", status: 403 })).supportable).toBe(true);
+    });
+});
+
+describe("a limit that does not clear by trying again", () => {
+    const LIMIT_CODES = ["firm_key_monthly_limit", "donna_monthly_cap", "donna_daily_cap"];
+    it.each(LIMIT_CODES)("%s offers no retry, and says what it is", (code) => {
+        const described = describeError(new FakeApiError({ message: "Límite alcanzado.", status: code.startsWith("donna") ? 429 : 409, code }));
+        expect(described.retryable).toBe(false);
+        expect(described.supportable).toBe(false);
+    });
+
+    it.each(LIMIT_CODES)("%s offers no support button even when the refusal arrives with no status", (code) => {
+        const described = describeError(Object.assign(new Error("Límite alcanzado."), { code, userVisible: true }));
+        expect(described.retryable).toBe(false);
+        expect(described.supportable).toBe(false);
+    });
+
+    it("keeps the retry on a conflict that a retry can clear", () => {
+        const described = describeError(new FakeApiError({ message: "A response is already being generated.", status: 409, code: "turn_in_progress" }));
+        expect(described.retryable).toBe(true);
+    });
+});
+
+describe("a code whose server sentence is Spanish", () => {
+    const SPANISH_SENTENCE = "Alcanzaste el límite mensual de trabajo con la llave del despacho.";
+    it("shows the English catalog sentence to an English reader, not the Spanish one", () => {
+        const described = describeError(new FakeApiError({ message: SPANISH_SENTENCE, status: 409, code: "firm_key_monthly_limit" }));
+        expect(described.message).toMatch(/^You have reached your monthly limit/);
+        expect(described.message).not.toContain("Alcanzaste");
+    });
+
+    it.each(["donna_monthly_cap", "donna_daily_cap"])("does the same for %s", (code) => {
+        const described = describeError(new FakeApiError({ message: "Límite alcanzado, en español.", status: 429, code }));
+        expect(described.message).not.toContain("español");
+    });
+
+    it("still shows the server's own sentence for a code whose server sentence is English", () => {
+        const described = describeError(new FakeApiError({ message: "A valid email address is required", status: 400, code: "invitation_email_invalid" }));
+        expect(described.message).toBe("A valid email address is required");
+    });
+});

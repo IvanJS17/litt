@@ -20,6 +20,7 @@ import {
 } from "@/app/lib/mikeApi";
 import { isOrgAdmin } from "@/app/lib/permissions";
 import { notifyError, userFacingApiError } from "@/app/lib/userFacingError";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { FirmCriteriaSection } from "./firmCriteria/FirmCriteriaSettings";
 import { MemberIdentity, membersById } from "./trainingShared";
 
@@ -56,6 +57,7 @@ export function OrganizationTraining() {
 
 function MentorsAndPupils({ orgId }: { orgId: string }) {
     const t = useTranslations();
+    const mfa = useMfaStepUp();
     const [members, setMembers] = useState<OrgMember[] | null>(null);
     const [overview, setOverview] = useState<TrainingOrgOverview | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -97,7 +99,7 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
     const run = async (key: string, action: string, change: () => Promise<void>) => {
         setSaving(key);
         try {
-            await change();
+            await mfa.run(change);
             await load();
         } catch (error) {
             notifyError(error, {
@@ -115,14 +117,14 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
     const toggleMentor = (userId: string, mentor: boolean) =>
         run(
             userId,
-            mentor ? "designate the mentor" : "remove the mentor",
+            mentor ? t("errors.action.designateMentor") : t("errors.action.removeMentor"),
             () => (mentor ? designateTrainingMentor(orgId, userId) : removeTrainingMentor(orgId, userId)),
         );
 
     const chooseMentor = (userId: string, mentorId: string) =>
         run(
             userId,
-            mentorId === NO_MENTOR ? "release the pupil" : "assign the pupil",
+            mentorId === NO_MENTOR ? t("errors.action.releasePupil") : t("errors.action.assignPupil"),
             () =>
                 mentorId === NO_MENTOR
                     ? releaseTrainingPupil(orgId, userId)
@@ -131,6 +133,7 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
 
     return (
         <section className="space-y-3">
+            {mfa.popup}
             <SettingsHeading id="mentores-y-aprendices">{t("training.org.mentorsHeading")}</SettingsHeading>
             <SettingsDescription>{t("training.org.mentorsHelpShort")}</SettingsDescription>
             <SettingsMoreInfo>
