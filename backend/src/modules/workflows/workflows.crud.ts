@@ -179,7 +179,10 @@ export async function updateWorkflow(
   const metadata = body.metadata;
   if (typeof metadata?.title === "string" && exceedsCodePoints(metadata.title.trim()))
     return { ok: false, kind: "validation", detail: `metadata.title ${NAME_TOO_LONG_DETAIL}` };
-  if (metadata?.title != null) updates.title = metadata.title;
+  // The stored title is the one that was measured.
+  if (metadata?.title != null)
+    updates.title =
+      typeof metadata.title === "string" ? metadata.title.trim() : metadata.title;
   if (body.skill_md != null) updates.prompt_md = body.skill_md;
   if (body.columns_config != null)
     updates.columns_config = body.columns_config;

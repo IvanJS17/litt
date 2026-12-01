@@ -175,6 +175,15 @@ describe("folders", () => {
     expect(made.map((folder) => folder.org_id ?? null)).toEqual([ORG, null]);
   });
 
+  it("stores a folder name as the trimmed value that was measured, on create and rename", async () => {
+    const { db, tables } = seed();
+    const name = "f".repeat(200);
+    await createLibraryFolder(db, "u1", "file", { name: `${" ".repeat(100_000)}${name}${" ".repeat(100_000)}` }, ORG);
+    expect(tables.library_folders.find((f) => f.name === name)).toBeDefined();
+    await updateLibraryFolder(db, "u1", "file", "f-firm", { name: ` ${name} ` });
+    expect(tables.library_folders.find((f) => f.id === "f-firm")?.name).toBe(name);
+  });
+
   it("puts a subfolder in its parent's workspace", async () => {
     const { db, tables } = seed();
     // Asked for without naming a workspace: the parent still decides.

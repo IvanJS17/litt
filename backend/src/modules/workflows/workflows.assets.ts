@@ -238,7 +238,7 @@ export async function copyDocumentsToWorkflowAssets(
       await copyDocumentVersionFiles({
         source: plan.sourceVersion, storagePath: plan.sourcePath,
         pdfStoragePath: plan.pdfPath ?? plan.sourcePath,
-        transport: "server", rendition: "required",
+        rendition: "required",
         room,
         beforeWrite: (key) => { copiedPaths.add(key); },
       });
