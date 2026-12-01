@@ -6,7 +6,8 @@
 -- by default.
 --
 -- 1. org_members.firm_key_monthly_limit: the member's limit (null: none; 0:
---    nothing runs on the firm's key). It lives on the membership row, so a
+--    none of the four kinds of job starts on the firm's key; other work a
+--    person starts on that key is neither counted nor refused by this limit). It lives on the membership row, so a
 --    member who is removed and added again starts without a limit.
 -- 2. firm_key_job_reservations: one insert-only row per job that starts on the
 --    firm's key, written when the job starts. Ids and a time, no text. Rows are

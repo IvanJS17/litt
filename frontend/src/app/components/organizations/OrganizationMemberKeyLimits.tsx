@@ -30,6 +30,10 @@ function parseLimit(text: string): { ok: true; value: number | null } | { ok: fa
   return value <= MAX_LIMIT ? { ok: true, value } : { ok: false };
 }
 
+// The firm's members list orders people owners, then administrators, then
+// members, each by name; the server's order is not one, so the rows follow it.
+const ROLE_ORDER: Record<string, number> = { owner: 0, admin: 1, member: 2 };
+
 type Loaded = { members: OrgMember[]; usage: FirmKeyUsage };
 
 export function OrganizationMemberKeyLimits({
@@ -105,7 +109,7 @@ export function OrganizationMemberKeyLimits({
       <section aria-labelledby="org-member-key-limits" className="space-y-3">
         {heading}
         <div className="space-y-3" role="alert">
-          <SettingsDescription>{loadError}</SettingsDescription>
+          <p className="text-sm text-red-600">{loadError}</p>
           <PillButtonUI tone="white" size="sm" onClick={() => void load()}>
             {t("tryAgain")}
           </PillButtonUI>
@@ -115,6 +119,17 @@ export function OrganizationMemberKeyLimits({
 
   const names = new Map(
     (loaded?.members ?? []).map((member) => [member.user_id, member]),
+  );
+  const nameOf = (userId: string) => {
+    const member = names.get(userId);
+    return member?.display_name || member?.email || userId;
+  };
+  const rows = [...(loaded?.usage.members ?? [])].sort(
+    (a, b) =>
+      (ROLE_ORDER[names.get(a.user_id)?.role ?? "member"] ?? 2) -
+        (ROLE_ORDER[names.get(b.user_id)?.role ?? "member"] ?? 2) ||
+      nameOf(a.user_id).localeCompare(nameOf(b.user_id)) ||
+      (names.get(a.user_id)?.email ?? "").localeCompare(names.get(b.user_id)?.email ?? ""),
   );
 
   return (
@@ -136,7 +151,7 @@ export function OrganizationMemberKeyLimits({
       ) : (
         <GlassCardUI>
           <ul className="divide-y divide-gray-100">
-            {loaded.usage.members.map((row) => {
+            {rows.map((row) => {
               const member = names.get(row.user_id);
               const name = member?.display_name || member?.email || row.user_id;
               const isEditing = editing?.userId === row.user_id;
@@ -228,7 +243,9 @@ export function OrganizationMemberKeyLimits({
                           ? t("noLimit")
                           : t("limitOf", { count: row.monthly_limit })}
                       </span>
-                      {member?.role === "owner" && !viewerIsOwner ? null : (
+                      {member?.role === "owner" && !viewerIsOwner ? (
+                        <span className="text-xs text-gray-500">{t("ownerOnly")}</span>
+                      ) : (
                       <PillButtonUI
                         tone="white"
                         size="sm"

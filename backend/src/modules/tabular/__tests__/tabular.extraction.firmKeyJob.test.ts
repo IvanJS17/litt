@@ -27,6 +27,7 @@ vi.mock("../../../lib/supabase", () => ({ createServerSupabase: () => ({}) }));
 vi.mock("../../../lib/authorizationEpoch", () => ({ assertAuthorizationStamp: vi.fn(async () => undefined) }));
 
 import { runExtractionJob } from "../tabular.extraction";
+import { FIRM_KEY_LIMIT_DETAIL, NOT_A_MEMBER_DETAIL } from "../../../lib/firmKeyJobs";
 import { makeFakeDb } from "./fakeDb";
 
 const ORG = "00000000-0000-4000-8000-000000000001";
@@ -49,10 +50,11 @@ const db = () => {
     return { from: fake.from, rpc } as never;
 };
 
+const publish = vi.fn().mockResolvedValue(undefined);
 const run = (data: Record<string, unknown> = {}) =>
     runExtractionJob(
         { reviewId: REVIEW_ID, userId: "user-1", rowId: ROW_ID, generationId: GENERATION_ID, ...data } as never,
-        { db: db(), publish: vi.fn().mockResolvedValue(undefined) },
+        { db: db(), publish },
     );
 
 const firmBag = { claude: "sk-firm", keySources: { claude: "org" } };
@@ -79,8 +81,20 @@ describe("a queued tabular row and the member's monthly limit on the firm's key"
 
     it("extracts nothing when the limit is reached", async () => {
         answer("limit");
-        await expect(run()).rejects.toThrow(/monthly limit/);
+        await expect(run()).rejects.toMatchObject({ name: "FirmKeyRefusedError", message: FIRM_KEY_LIMIT_DETAIL });
         expect(service.extractRowColumns).not.toHaveBeenCalled();
+    });
+
+    it("tells the run's grid why, with the sentence of the synchronous refusal", async () => {
+        answer("limit");
+        await run().catch(() => undefined);
+        expect(publish).toHaveBeenCalledWith(REVIEW_ID, { type: "error", message: FIRM_KEY_LIMIT_DETAIL, safe_to_display: true });
+    });
+
+    it("refuses a person who left the firm the same way", async () => {
+        rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "not a member of this firm" } });
+        await expect(run()).rejects.toMatchObject({ name: "FirmKeyRefusedError", message: NOT_A_MEMBER_DETAIL });
+        expect(publish).toHaveBeenCalledWith(REVIEW_ID, expect.objectContaining({ type: "error", message: NOT_A_MEMBER_DETAIL, safe_to_display: true }));
     });
 
     it("reserves nothing for a person's own key", async () => {

@@ -112,4 +112,32 @@ describe("prepareChatStream and the firm's key", () => {
         await prepareChatStream(w.db, turn({ chatId: CHAT })).catch(() => undefined);
         expect(calls).toEqual([{ job: JOB, storedMessages: 0 }]);
     });
+
+    describe("a refused turn stores nothing", () => {
+        const refusals: Array<[string, (w: ReturnType<typeof memoryDb>) => void, number]> = [
+            ["the monthly limit", () => undefined, 409],
+            ["a person no longer in the firm", (w) => w.failNext("reserve_firm_key_job", "rpc", { code: "42501", message: "not a member of this firm" }), 403],
+        ];
+        for (const [name, arm, status] of refusals) {
+            it(`leaves no conversation behind for a new conversation: ${name}`, async () => {
+                const w = world("limit");
+                arm(w);
+                const before = structuredClone(w.tables.chats);
+                await expect(prepareChatStream(w.db, turn({ chatId: null }))).resolves.toMatchObject({ ok: false, status });
+                expect(w.tables.chats).toEqual(before);
+                expect(w.tables.chat_messages).toHaveLength(0);
+            });
+
+            it(`leaves the pinned route of an existing conversation as it was: ${name}`, async () => {
+                govern.mockResolvedValue({ ...FIRM_ROUTE, pinNow: true });
+                const w = world("limit");
+
+                arm(w);
+                const before = structuredClone(w.tables.chats);
+                await expect(prepareChatStream(w.db, turn({ chatId: CHAT }))).resolves.toMatchObject({ ok: false, status });
+                expect(w.tables.chats).toEqual(before);
+                expect(w.tables.chat_messages).toHaveLength(0);
+            });
+        }
+    });
 });

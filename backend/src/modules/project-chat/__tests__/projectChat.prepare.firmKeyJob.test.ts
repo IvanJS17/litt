@@ -22,11 +22,13 @@ vi.mock("../../user/user.service", async (importOriginal) => ({
 vi.mock("../../../lib/access", async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     checkProjectAccess: vi.fn(async () => ({ ok: true, projectRole: "owner", project: { id: "p1", org_id: "o1", user_id: "u1" } })),
+    ensureChatAccess: vi.fn(async () => ({ ok: true, projectRole: "owner" })),
 }));
 
 import { prepareProjectChatStream } from "../projectChat.prepare";
 
 const JOB = "00000000-0000-4000-8000-0000000000b2";
+const CHAT = "00000000-0000-4000-8000-0000000000c2";
 const ASK = { assistant_message_id: JOB, ask_event_id: "ask-1", responses: [] };
 const FIRM_ROUTE = { ok: true, pinNow: false, route: { provider: "claude", model: "claude-opus-5", credentialRef: "org:o1:claude:v1" }, apiKeys: {} };
 
@@ -95,7 +97,9 @@ describe("prepareProjectChatStream and the firm's key", () => {
 
     it("counts nothing when a response is already being generated", async () => {
         active.mockReturnValue({ id: "r1" });
-        await expect(prepareProjectChatStream(world("ok").db, turn())).resolves.toMatchObject({
+        const w = world("ok");
+        w.tables.chats!.push({ id: CHAT, user_id: "u1", org_id: "o1", project_id: "p1" });
+        await expect(prepareProjectChatStream(w.db, turn({ chatId: CHAT }))).resolves.toMatchObject({
             ok: false,
             status: 409,
             code: "turn_in_progress",
@@ -110,5 +114,33 @@ describe("prepareProjectChatStream and the firm's key", () => {
             ).resolves.toMatchObject({ ok: false, status: 409, code: "ask_inputs_stale" });
         }
         expect(calls).toEqual([]);
+    });
+
+    describe("a refused turn stores nothing", () => {
+        const refusals: Array<[string, (w: ReturnType<typeof memoryDb>) => void, number]> = [
+            ["the monthly limit", () => undefined, 409],
+            ["a person no longer in the firm", (w) => w.failNext("reserve_firm_key_job", "rpc", { code: "42501", message: "not a member of this firm" }), 403],
+        ];
+        for (const [name, arm, status] of refusals) {
+            it(`leaves no conversation behind for a new conversation: ${name}`, async () => {
+                const w = world("limit");
+                arm(w);
+                const before = structuredClone(w.tables.chats);
+                await expect(prepareProjectChatStream(w.db, turn({ chatId: null }))).resolves.toMatchObject({ ok: false, status });
+                expect(w.tables.chats).toEqual(before);
+                expect(w.tables.chat_messages).toHaveLength(0);
+            });
+
+            it(`leaves the pinned route of an existing conversation as it was: ${name}`, async () => {
+                govern.mockResolvedValue({ ...FIRM_ROUTE, pinNow: true });
+                const w = world("limit");
+                w.tables.chats!.push({ id: CHAT, user_id: "u1", org_id: "o1", project_id: "p1" });
+                arm(w);
+                const before = structuredClone(w.tables.chats);
+                await expect(prepareProjectChatStream(w.db, turn({ chatId: CHAT }))).resolves.toMatchObject({ ok: false, status });
+                expect(w.tables.chats).toEqual(before);
+                expect(w.tables.chat_messages).toHaveLength(0);
+            });
+        }
     });
 });

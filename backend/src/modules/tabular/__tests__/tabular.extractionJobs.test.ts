@@ -20,6 +20,7 @@ import {
     ExtractionBusyError,
     ExtractionLimitError,
 } from "../../../lib/extraction/limits";
+import { FirmKeyRefusedError } from "../../../lib/firmKeyJobs";
 import type { DbJob } from "../../../lib/dbq/types";
 import { AppError } from "../../../lib/appError";
 import { toProviderStreamError } from "../../../lib/llm/providerErrors";
@@ -73,6 +74,15 @@ describe("handleExtractionExtract", () => {
         expect(error).toBeInstanceOf(NonRetryableJobError);
         expect((error as NonRetryableJobError).message).toBe("document_too_large");
         expect((error as NonRetryableJobError).cause).toBe(limit);
+    });
+
+    it("ends retries for a refusal by the firm key's limit, without a report: the grid was told why", async () => {
+        const refused = new FirmKeyRefusedError("limit sentence");
+        const error = await thrownFor(refused);
+
+        expect(error).toBeInstanceOf(NonRetryableJobError);
+        expect((error as NonRetryableJobError).cause).toBe(refused);
+        expect((error as NonRetryableJobError).reportLevel).toBeNull();
     });
 
     it.each([

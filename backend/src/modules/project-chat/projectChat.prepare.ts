@@ -465,6 +465,43 @@ export async function prepareProjectChatStream(
     const { route } = governed;
     const selectedModel = route.model;
 
+    // The turn will run when it is not refused here: a conversation that is
+    // already being generated and a paused turn's invalid answer come first;
+    // then the turn takes its place in the member's month when it runs on the
+    // firm's key. This is before the conversation is created or its model and
+    // key are pinned, so a refused turn leaves nothing stored. A new
+    // conversation has no turn in progress and no paused question.
+    if (chatId && getActiveAssistantTurn(chatId)) {
+        return {
+            ok: false, status: 409, code: "turn_in_progress",
+            detail: "A response is already being generated for this chat.",
+        };
+    }
+    if (args.askInputsResponse) {
+        const checked = chatId ? await checkAskInputsResponse(db, chatId, args.askInputsResponse, userId) : "stale";
+        if (checked === "forbidden") {
+            return { ok: false, status: 403, detail: "Only the user who started this turn can answer these questions" };
+        }
+        if (checked === "invalid") {
+            return { ok: false, status: 400, detail: "The answers do not match the pending questions" };
+        }
+        if (checked === "stale") {
+            return {
+                ok: false,
+                status: 409,
+                code: "ask_inputs_stale",
+                detail: "These questions have already been answered or are no longer active",
+            };
+        }
+    }
+    const reserved = await reserveIfFirmKey(db, {
+        userId,
+        credentialRef: route.credentialRef,
+        kind: [...messages].reverse().find((m) => m.role === "user")?.workflow ? "workflow" : "chat",
+        jobRef: args.jobRef,
+    });
+    if (!reserved.ok) return { ok: false, status: reserved.status, ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail };
+
     if (
         chatId &&
         (governed.pinNow || chatReasoningLevel !== selectedReasoningLevel)
@@ -507,39 +544,6 @@ export async function prepareProjectChatStream(
         chatId = newChat.id as string;
         chatTitle = newChat.title;
     }
-    if (getActiveAssistantTurn(chatId)) {
-        return {
-            ok: false, status: 409, code: "turn_in_progress",
-            detail: "A response is already being generated for this chat.",
-        };
-    }
-    // The turn will run: now (and only now) it takes its place in the
-    // member's month when it runs on the firm's key. A paused turn's answer is
-    // validated first, so neither a refused nor a stale one counts a job.
-    if (args.askInputsResponse) {
-        const checked = await checkAskInputsResponse(db, chatId, args.askInputsResponse, userId);
-        if (checked === "forbidden") {
-            return { ok: false, status: 403, detail: "Only the user who started this turn can answer these questions" };
-        }
-        if (checked === "invalid") {
-            return { ok: false, status: 400, detail: "The answers do not match the pending questions" };
-        }
-        if (checked === "stale") {
-            return {
-                ok: false,
-                status: 409,
-                code: "ask_inputs_stale",
-                detail: "These questions have already been answered or are no longer active",
-            };
-        }
-    }
-    const reserved = await reserveIfFirmKey(db, {
-        userId,
-        credentialRef: route.credentialRef,
-        kind: [...messages].reverse().find((m) => m.role === "user")?.workflow ? "workflow" : "chat",
-        jobRef: args.jobRef,
-    });
-    if (!reserved.ok) return { ok: false, status: reserved.status, ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail };
 
     await recordChatEgress(db, {
         userId,

@@ -15,7 +15,7 @@ const NOT_A_MEMBER = "That person is not a member of this organization.";
 
 /**
  * Set a member's monthly limit on jobs run with the firm's key, or clear it
- * (null: no limit; 0: nothing runs on the firm's key). Owner or administrator
+ * (null: no limit; 0: none of the four kinds of job starts on the firm's key). Owner or administrator
  * only. Each change is written to the insert-only event log, with the old and the new value.
  */
 export async function setMemberFirmKeyLimit(

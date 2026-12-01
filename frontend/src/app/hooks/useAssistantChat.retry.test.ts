@@ -450,7 +450,8 @@ describe("useAssistantChat retry", () => {
             new Response(
                 JSON.stringify({
                     code: "firm_key_monthly_limit",
-                    detail: FIRM_KEY_LIMIT_SENTENCE,
+                    // What the server really sends: the Spanish sentence, which an English reader does not see.
+                    detail: "Alcanzaste el límite mensual de trabajo con la llave del despacho. Se reanuda el día 1 del mes o cuando un administrador lo aumente.",
                     request_id: "r1",
                 }),
                 { status: 409, headers: { "Content-Type": "application/json" } },

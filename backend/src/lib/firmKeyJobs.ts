@@ -17,9 +17,21 @@ import type { Db } from "./supabase";
 export const FIRM_KEY_LIMIT_CODE = "firm_key_monthly_limit";
 
 export const FIRM_KEY_LIMIT_DETAIL =
-  "Alcanzaste el límite mensual de trabajo con la clave del despacho. Se reanuda el día 1 del mes o cuando un administrador lo aumente.";
+  "Alcanzaste el límite mensual de trabajo con la llave del despacho. Se reanuda el día 1 del mes o cuando un administrador lo aumente.";
 
 export const NOT_A_MEMBER_DETAIL = "You are no longer a member of this firm, so its key cannot be used.";
+
+/**
+ * A queued job refused by the monthly limit or because the person left the
+ * firm: the same on every attempt, and its message is the sentence the person
+ * reads.
+ */
+export class FirmKeyRefusedError extends Error {
+  constructor(detail: string) {
+    super(detail);
+    this.name = "FirmKeyRefusedError";
+  }
+}
 
 export type FirmKeyJobKind = "chat" | "workflow" | "playbook_review" | "tabular_run";
 

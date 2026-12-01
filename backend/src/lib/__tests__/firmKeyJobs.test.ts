@@ -39,7 +39,7 @@ describe("reserveFirmKeyJob", () => {
             detail: FIRM_KEY_LIMIT_DETAIL,
         });
         expect(FIRM_KEY_LIMIT_CODE).toBe("firm_key_monthly_limit");
-        expect(FIRM_KEY_LIMIT_DETAIL).toMatch(/límite mensual.*clave del despacho.*día 1.*administrador/);
+        expect(FIRM_KEY_LIMIT_DETAIL).toMatch(/límite mensual.*llave del despacho.*día 1.*administrador/);
     });
 
     it("fails closed: a database failure or an unknown answer is an error, never ok", async () => {

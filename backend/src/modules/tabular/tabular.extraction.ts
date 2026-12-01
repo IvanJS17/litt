@@ -1,4 +1,4 @@
-import { reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
+import { FirmKeyRefusedError, reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
 import { createTextExtractionCache } from "../../lib/textExtractionCache";
 // extraction body — implementation behind the module facade.
 import { assertAuthorizationStamp } from "../../lib/authorizationEpoch";
@@ -71,6 +71,8 @@ export function gridErrorFrame(error: unknown): ReturnType<typeof assistantStrea
  * access) leaves the user with bare failed cells, so it keeps its warning.
  */
 export function isRefusalShownToUser(error: unknown): boolean {
+    for (let current = error, depth = 0; current && depth < 8; current = (current as { cause?: unknown }).cause, depth++)
+        if (current instanceof FirmKeyRefusedError) return true;
     return isUserProviderRefusal(error) && gridErrorFrame(error) !== null;
 }
 
@@ -258,7 +260,9 @@ export async function runExtractionJob(
                 jobRef: generationId,
             });
             if (!reserved.ok) {
-                throw new Error(`[extraction-worker] review ${reviewId} reached the member's monthly limit on the firm's key`);
+                // Final, and told to the grid: the person reads why.
+                await publish(reviewId, { type: "error", message: reserved.detail, safe_to_display: true });
+                throw new FirmKeyRefusedError(reserved.detail);
             }
         }
 

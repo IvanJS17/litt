@@ -436,6 +436,13 @@ describe("a limit that does not clear by trying again", () => {
     it.each(LIMIT_CODES)("%s offers no retry, and says what it is", (code) => {
         const described = describeError(new FakeApiError({ message: "Límite alcanzado.", status: code.startsWith("donna") ? 429 : 409, code }));
         expect(described.retryable).toBe(false);
+        expect(described.supportable).toBe(false);
+    });
+
+    it.each(LIMIT_CODES)("%s offers no support button even when the refusal arrives with no status", (code) => {
+        const described = describeError(Object.assign(new Error("Límite alcanzado."), { code, userVisible: true }));
+        expect(described.retryable).toBe(false);
+        expect(described.supportable).toBe(false);
     });
 
     it("keeps the retry on a conflict that a retry can clear", () => {
@@ -445,7 +452,7 @@ describe("a limit that does not clear by trying again", () => {
 });
 
 describe("a code whose server sentence is Spanish", () => {
-    const SPANISH_SENTENCE = "Alcanzaste el límite mensual de trabajo con la clave del despacho.";
+    const SPANISH_SENTENCE = "Alcanzaste el límite mensual de trabajo con la llave del despacho.";
     it("shows the English catalog sentence to an English reader, not the Spanish one", () => {
         const described = describeError(new FakeApiError({ message: SPANISH_SENTENCE, status: 409, code: "firm_key_monthly_limit" }));
         expect(described.message).toMatch(/^You have reached your monthly limit/);

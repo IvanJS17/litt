@@ -2219,7 +2219,7 @@ describe("tabular.routes", () => {
                 const res = await startGeneration();
                 expect(res.status).toBe(409);
                 expect(res.body.code).toBe("firm_key_monthly_limit");
-                expect(res.body.detail).toMatch(/límite mensual.*clave del despacho/);
+                expect(res.body.detail).toMatch(/límite mensual.*llave del despacho/);
                 expect(rpcNames()).toEqual([
                     "begin_tabular_review_generation",
                     "reserve_firm_key_job",

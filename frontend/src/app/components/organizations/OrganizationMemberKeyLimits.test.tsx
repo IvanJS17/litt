@@ -102,8 +102,10 @@ describe("OrganizationMemberKeyLimits", () => {
     expect(within(ana).getByText("4 jobs this month")).toBeInTheDocument();
     expect(within(ana).getByText("No limit")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Change the limit of Ana Pérez" })).toBeNull();
+    expect(within(ana).getByText("Only the owner changes their own limit.")).toBeInTheDocument();
     // Members and other administrators are still the administrator's to limit.
     expect(screen.getByRole("button", { name: "Change the limit of luis@example.com" })).toBeInTheDocument();
+    expect(within(row("luis@example.com")).queryByText("Only the owner changes their own limit.")).toBeNull();
   });
 
   it("shows a skeleton of the same layout while it loads", () => {
@@ -121,8 +123,43 @@ describe("OrganizationMemberKeyLimits", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't load the use of the firm's key by member.");
     expect(alert).not.toHaveTextContent("boom");
+    expect(within(alert).getByText(/Couldn't load/)).toHaveClass("text-red-600");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("listitem", { name: "Ana Pérez" })).toBeInTheDocument();
+  });
+
+  it("lists owners, then administrators, then members, each by name, whatever order the server answers in", async () => {
+    mocks.listOrgMembers.mockResolvedValue([
+      { id: "a", user_id: "u9", role: "member", email: "zoe@example.com", display_name: "Zoe" },
+      { id: "b", user_id: "u8", role: "member", email: "b@example.com", display_name: null },
+      { id: "c", user_id: "u7", role: "admin", email: "adm@example.com", display_name: "Beto" },
+      { id: "d", user_id: "u6", role: "owner", email: "own@example.com", display_name: "Óscar" },
+      { id: "e", user_id: "u5", role: "member", email: "ana2@example.com", display_name: "Ana" },
+    ] as OrgMember[]);
+    mocks.getFirmKeyUsage.mockResolvedValue({
+      month: "2026-12",
+      members: ["u9", "u8", "u7", "u6", "u5"].map((user_id) => ({ user_id, monthly_limit: null, jobs: 0 })),
+    });
+    render(<OrganizationMemberKeyLimits orgId="org-1" viewerIsOwner />);
+    await screen.findByRole("listitem", { name: "Óscar" });
+    expect(screen.getAllByRole("listitem").map((item) => item.getAttribute("aria-label"))).toEqual([
+      "Óscar",
+      "Beto",
+      "Ana",
+      "b@example.com",
+      "Zoe",
+    ]);
+  });
+
+  it("keeps a row where it was after its limit is saved and the screen loads again", async () => {
+    const user = userEvent.setup();
+    render(<OrganizationMemberKeyLimits orgId="org-1" viewerIsOwner />);
+    const before = (await screen.findAllByRole("listitem")).map((item) => item.getAttribute("aria-label"));
+    await user.click(within(row("luis@example.com")).getByRole("button", { name: /change/i }));
+    await user.type(screen.getByRole("textbox"), "2");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.setMemberFirmKeyLimit).toHaveBeenCalled());
+    expect(screen.getAllByRole("listitem").map((item) => item.getAttribute("aria-label"))).toEqual(before);
   });
 
   it("says when the firm has no members", async () => {

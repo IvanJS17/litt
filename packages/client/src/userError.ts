@@ -567,12 +567,6 @@ function titleFor(kind: UserErrorKind, action?: string): string {
 type CodeWithText = keyof typeof SOURCE_MESSAGES.errors.code;
 
 /**
- * The catalog's sentence for a backend `code`, or null. Only codes whose
- * meaning is the same on every route have one (`errors.code`); a code whose
- * server sentence carries a value (a limit, a model, a name) does not, and
- * keeps the server's own words.
- */
-/**
  * Codes whose server sentence is written in Spanish. Their catalog sentence
  * speaks the reader's language, so it is shown instead of the server's, in
  * every language. (The server's sentence stays Spanish for connected apps.)
@@ -590,6 +584,12 @@ const LIMIT_REACHED_CODES: ReadonlySet<string> = new Set([
     "donna_daily_cap",
 ]);
 
+/**
+ * The catalog's sentence for a backend `code`, or null. Only codes whose
+ * meaning is the same on every route have one (`errors.code`); a code whose
+ * server sentence carries a value (a limit, a model, a name) does not, and
+ * keeps the server's own words.
+ */
 function codeText(code: string | null): string | null {
     if (!code || !Object.hasOwn(SOURCE_MESSAGES.errors.code, code)) return null;
     return clientTranslator()(`errors.code.${code as CodeWithText}`);
@@ -674,7 +674,7 @@ export function describeError(
         title: titleFor(kind, options.action),
         message,
         retryable,
-        supportable: SUPPORTABLE.has(kind),
+        supportable: SUPPORTABLE.has(kind) && !(code && LIMIT_REACHED_CODES.has(code)),
         status,
         code,
         requestId,
