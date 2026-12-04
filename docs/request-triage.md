@@ -146,40 +146,62 @@ An egress record (`llm.egress`, surfaces `donna_triage_jev` and `donna_triage`) 
 
 ## Who should take it
 
-The card carries `suggested_owner`: up to three of the matter's own owners and editors, in
-order, each with reasons (`requests.triage.suggest.ts`). It is made in code from data LiTT
-already holds, with no model call, and **none of it is sent to Jev or to the firm's AI**
-(`requestTriage.routes.test.ts` compares both payloads). Only somebody who decides on the
-card receives it: a viewer or a person in training gets `null`.
+The card can also say **who could take the request and why**. It is a short, ordered list
+made in code from data LiTT already holds; it uses no model, shows no score, and assigns
+nobody. Nothing in it is sent to Jev or to the firm's AI: they receive exactly what they
+received before (`requestTriage.routes.test.ts` compares both payloads with and without
+capacity, practice areas, load, a marked type and a training route recorded).
 
-It compares the candidates with one another, in this order of weight: the person's cost
-level against the request's complexity; the matter's practice area against the areas the
-person declared; whether they are *within* or *near* their capacity (never a number); and the
-requests of the same type the person closed **in this matter** (never in another one). An
-urgent request (alarm words included) is not suggested to an apprentice unless their mentor is
-on the matter; a routine one is not suggested to a partner who is near their capacity. Equal
-candidates are told apart by a hash of the request and the person, so the list does not depend
-on who comes first in the alphabet and is the same every time for the same request. Missing
-data is said as `*_no_data`, never filled in. A reason is a code (`level_fits`,
-`practice_match`, `practice_other`, `practice_no_data`, `load_within`, `load_near`,
-`load_no_data`, `history`, `mentor_in_matter`) and the screen words it. Jev's candidate is
-marked beside the list, never merged into it. There is no score, no hours and no rating, and
-nobody is assigned by it. To see whether requests concentrate on a level, a firm admin reads
-the by-level table of the firm's request counts.
+It is built in layers, each of them usable alone:
 
-**Assigning.** Under the card, **Assign to…** (shown to whoever decides on the card, when the
-matter has someone to assign) opens a person and a cost level with nothing chosen. Choosing
-a person offers the level the firm's roles suggest; the lawyer confirms. It calls the
-request's own `PATCH` with `assignee_user_id`, `assignee_level` and the `version` read, so a
-change made meanwhile answers `409 request_version_conflict` and nothing is written. The
-event is `assigned` with the ids and the level, never a text. A reader cannot assign (403
-`matter_write_required`), and only an owner or editor of the matter can be assigned
-(400 `assignee_not_eligible`): a person outside the matter is not in the list.
+| Layer | What it adds | Where it is described |
+|---|---|---|
+| Capacity and practice areas | Two values per person, set by owners, admins and a pupil's mentor | [person-capacity.md](person-capacity.md) |
+| Open load | How many open requests a person carries, as «within» or «near» their capacity | [person-capacity.md](person-capacity.md) |
+| The list with reasons | Up to three of the matter's own people, in order | below |
+| Assign to… | A button that assigns through the request's own `PATCH` | below |
+| Add to the matter | Adds a person of the firm to the matter, with confirmation | below |
+| Training route | A routine request offered as training for a pupil with their mentor | below |
 
-**Adding a person to the matter.** Next to it, **Add to the matter and assign** (shown only
-when the list says `can_add_member`: the matter owner or a firm owner or admin who can open
-the matter, and not a person in training) lists the firm's people who are not active on the
-matter (`GET .../requests/:id/members/candidates`). A confirmation says the person will open
+Only somebody who decides on the card receives any of it: a viewer or a person in training
+gets `suggested_owner: null`.
+
+### The list with reasons
+
+`suggested_owner.options` holds up to three of the matter's own owners and editors
+(`requests.triage.suggest.ts`). It compares the candidates with one another, in this order
+of weight: the person's cost level against the request's complexity; the matter's practice
+area against the areas the person declared; whether they are *within* or *near* their
+capacity (never a number); and the requests of the same type the person closed **in this
+matter** (never in another one). An urgent request (alarm words included) is not suggested
+to an apprentice unless their mentor is on the matter; a routine one is not suggested to a
+partner who is near their capacity. Equal candidates are told apart by a hash of the request
+and the person, so the list does not depend on who comes first in the alphabet and is the
+same every time for the same request. Missing data is said as `*_no_data`, never filled in.
+A reason is a code (`level_fits`, `practice_match`, `practice_other`, `practice_no_data`,
+`load_within`, `load_near`, `load_no_data`, `history`, `mentor_in_matter`) and the screen
+words it. Jev's candidate is marked beside the list, never merged into it. There is no score,
+no hours and no rating, and nobody is assigned by it. To see whether requests concentrate on
+a level, a firm admin reads the by-level table of the firm's request counts.
+
+### Assigning
+
+Under the card, **Assign to…** (shown to whoever decides on the card, when the matter has
+someone to assign) opens a person and a cost level with nothing chosen. Choosing a person
+offers the level the firm's roles suggest; the lawyer confirms. It calls the request's own
+`PATCH` with `assignee_user_id`, `assignee_level` and the `version` read, so a change made
+meanwhile answers `409 request_version_conflict` and nothing is written. The event is
+`assigned` with the ids and the level, never a text. A reader cannot assign (403
+`matter_write_required`), a person in training cannot (403 `assign_trainee`), and only an
+owner or editor of the matter can be assigned (400 `assignee_not_eligible`): a person outside
+the matter is not in the list.
+
+### Adding a person to the matter
+
+Next to it, **Add to the matter and assign** (shown only when the list says
+`can_add_member`: the matter owner or a firm owner or admin who can open the matter, and not
+a person in training) lists the firm's people who are not active on the matter
+(`GET .../requests/:id/members/candidates`). A confirmation says the person will open
 everything in the matter and reminds the checks for conflict of interest and the client's
 contract. Only then does `POST .../requests/:id/members` with `{ user_id, confirm: true }`
 write one `matter_memberships` row, **always as `editor`** (a role in the body is refused,
@@ -194,9 +216,49 @@ epoch advances, as for any change of a matter's team; removing the member (statu
 event (who, whom, role, `from: suggestion`; never text) plus an audit row. The screen then
 assigns through the same `PATCH` as above.
 
+### The training route
+
+Repeatable work can become real training without a new mechanism. `suggested_owner.training`
+holds up to three **pupils of the matter** for whom the request is good practice. All of
+these must hold, and nothing else qualifies a request:
+
+- **The firm marked the type.** Each type of the firm's catalog has a «good for training»
+  mark (`matter_request_types.formative`, off by default; migration
+  `20261204_05_litt_request_type_formative.sql`). A firm owner or admin sets it in Settings of
+  the firm > General, under the request types, through the catalog's own
+  `PATCH .../request-types/:typeId` with `{ formative: true | false }`. A body that carries
+  `formative` asks for the second factor when the account has one (`formative` is the only
+  field of that route that does), a non-boolean is `400 invalid_request`, and the change is
+  recorded in the firm's audit log (`request_types.updated`, with the type and the new value).
+  Members read the mark; they cannot change it.
+- **The request is routine and not urgent.** The complexity is the card's current one (a
+  proposal the lawyer discarded does not count), and the urgency must be known and `low` or
+  `normal`: an alarm word forces `urgent`, and an urgency Jev did not give is not «not
+  urgent», so no route is offered.
+- **The practice area is within the pupil's stage.** The person is an owner or editor of the
+  matter and holds a stage (`pasante` or `junior`) for the matter's practice area, or the stage
+  that covers every area ([training](training.md)).
+- **The pupil has a mentor, and the mentor can open the matter.** The mentor is the pupil's
+  own ([training](training.md)); they can open the matter when they are an active member of
+  it. When they are not, the option is sent **only** to somebody who may add people (the
+  matter owner or a firm owner or admin who can open it): it carries
+  `mentor_on_matter: false` and the screen offers **Add «mentor» to the matter**, with the
+  same confirmation and the same `POST .../members` as above, which adds the mentor as an
+  editor and assigns nothing to them. For anybody else the pupil is simply not offered.
+
+The card shows it under the list, as «Good for training»: the pupil, their stage and their
+mentor, with a note that it is only a suggestion. It has no assign button of its own: the
+lawyer assigns, if at all, with **Assign to…** like for anybody else, and pupils never assign
+(403 `assign_trainee`). The pupil sees the whole matter, as any member does, and what already
+protects a pupil's work stays as it is: the pupil's own attempt comes first in the chat, their
+drafts are sealed, and the mentor reviews them ([training](training.md)). The route reads the
+firm's catalog, the pupils' stages and mentors and the matter's team, and **writes nothing**: no
+learning history, no evidence for a promotion, no note about the pupil, and it does not change
+the request.
+
 ## Never
 
-No message to the client; no assignment without a click; nobody added to a matter alone or in a batch; no request written without a click; no time,
+No message to the client; no assignment without a click; nobody added to a matter alone or in a batch; no training route for a type the firm did not mark; no request written without a click; no time,
 hours or estimate; no use of the learning history or the person's memory; no Jev outside
 classification; no firm key for Jev; no platform key for the drafts.
 
@@ -204,6 +266,6 @@ classification; no firm key for Jev; no platform key for the drafts.
 
 `lib/__tests__/jev.test.ts` (client contract), `requests.triage.shared.test.ts`,
 `requestTriage.routes.test.ts` (auto-run, switch, permissions, cap, BYOK absent, no text
-stored, decisions, usage, who should take it), `requests.triage.suggest.test.ts` (the ordering), `projects.donna.test.ts`, `requestTriage.postgres.test.ts`
+stored, decisions, usage, who should take it, the training route), `requests.triage.suggest.test.ts` (the ordering and the training route), `projects.donna.test.ts`, `requestTriage.postgres.test.ts`
 (opt in with `MIKE_TEST_POSTGRES_CONTAINER`), `dbDonnaReservation.supabase.test.ts` (the function and its lock, in CI), and the frontend `TriageCard`,
 `DonnaUsageSettings`, `NewProjectModal` and `ProjectDetailsModal` suites.
