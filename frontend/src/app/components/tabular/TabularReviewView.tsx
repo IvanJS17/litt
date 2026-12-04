@@ -1901,11 +1901,7 @@ export function TRView({ reviewId, projectId }: Props) {
                                               disabled: loading,
                                               title: t("tabular.access"),
                                               icon: <Users className="h-4 w-4" />,
-                                              label: (
-                                                  <span className="hidden sm:inline">
-                                                      {t("tabular.access")}
-                                                  </span>
-                                              ),
+                                              label: t("tabular.access"),
                                           },
                                       ]
                                     : []),

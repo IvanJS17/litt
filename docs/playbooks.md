@@ -153,12 +153,17 @@ or topic, or a topic to remove the group while keeping its rules. The same
 menus open with Shift+F10 or the keyboard's context-menu key. Changes autosave.
 Select a rule to edit its concept, scope, positions, and sample clauses. Drag
 the divider to adjust the panel widths, or focus it and use the arrow keys.
-The panels stack on narrow screens. A toolbar above them contains **Rules**,
-**References**, and **Runs**, with a button on the right for the current view:
-**New rule** adds and selects an ungrouped rule, **Upload** adds a reference
+Side by side, the rule list and the editor are one card parted by a 1 px line
+(the line is the divider); the panels stack, each its own card, on narrow
+screens. Rules are added from the rule list's own **+** button (the toolbar
+has no *New rule* and the list's **…** menu no *Add rule*; a topic's menu does
+have it). A toolbar above them contains **Rules**,
+**References**, and **Runs** as plain (outline-less) pills, with a button on the
+right for the current view: **Upload** adds a reference
 document, and **New run** opens the new-run form.
-**Use** is in the page header: **Run playbook** opens the new-run form on
-**Runs**, and **Use in assistant** saves pending edits and opens a new
+**Run** is in the page header (a 28 px circle with only its icon below md):
+**Run playbook** opens the new-run form on
+**Runs**, and **Use in assistant** (*Run in assistant* in English) saves pending edits and opens a new
 assistant chat with the playbook attached, ready for documents. **Edit details** (**View details** for a
 reader), in the header's actions menu or a table row's menu, opens a dialog for
 the playbook name, represented party, document types, jurisdictions,
@@ -506,7 +511,7 @@ ask the assistant to make the suggested changes as Word edits.
 ## Contract review
 
 Select **New run** on the **Runs** tab (in the toolbar or beside **Your
-runs**), or **Use** then **Run playbook**. The form takes the main pane: drop PDF,
+runs**), or **Run** then **Run playbook**. The form takes the main pane: drop PDF,
 DOCX, or TXT contracts on the document area, or click it to choose saved files
 or upload more, then choose:
 

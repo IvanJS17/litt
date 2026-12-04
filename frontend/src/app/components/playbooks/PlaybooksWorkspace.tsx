@@ -66,7 +66,6 @@ import {
   PlaybookSources,
   type PlaybookSourcesHandle,
 } from "@/app/components/playbooks/PlaybookSources";
-import { createPlaybookRule } from "@/app/components/playbooks/playbookRules";
 import { HeaderButtonUI, Dropdown, DropdownContent, DropdownItem, DropdownTrigger } from "@mike/ui";
 import { ConfirmPopup } from "@/app/components/popups/ConfirmPopup";
 import { reportFault, notifyError } from "@/app/lib/userFacingError";
@@ -484,17 +483,6 @@ function PlaybooksWorkspace() {
     setSharesError(null);
     setAccessOpen(true);
     if (playbook.canManageAccess) void refreshShares(playbook.id);
-  }
-
-  function addRule() {
-    if (!content || !canEdit || busy) return;
-    const rules = content.rules ?? [];
-    const count =
-      rules.length +
-      content.topics.reduce((total, topic) => total + topic.rules.length, 0);
-    const rule = createPlaybookRule(count + 1);
-    changeContent({ ...content, rules: [...rules, rule] });
-    setSelectedRuleId(rule.id);
   }
 
   /** Shows the new-run form on the Runs tab. */
@@ -1369,12 +1357,13 @@ function PlaybooksWorkspace() {
                       render: (
                         <Dropdown>
                           <DropdownTrigger asChild>
+                            {/* Icon only below md (a 28px circle), labelled from there. */}
                             <HeaderButtonUI disabled={!!busy}>
                               <Play
                                 aria-hidden="true"
                                 className="h-3.5 w-3.5"
                               />
-                              {t("playbooks.use")}
+                              {t("playbooks.run")}
                             </HeaderButtonUI>
                           </DropdownTrigger>
                           <DropdownContent align="end" className="w-52">
@@ -1436,7 +1425,6 @@ function PlaybooksWorkspace() {
             canEdit={canEdit}
             view={playbookView}
             onViewChange={setPlaybookView}
-            onAddRule={addRule}
             onUpload={() => sourcesRef.current?.upload()}
             onNewRun={startNewRun}
             runDisabled={isDraft}

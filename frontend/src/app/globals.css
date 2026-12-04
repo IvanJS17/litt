@@ -45,6 +45,59 @@
     border: 1px solid var(--table-grid-border);
 }
 
+/* Side by side, a playbook's two panes are one card (PlaybookPanels): its
+   hairline divider parts them, and the edges that meet it are square, with no
+   border of their own. A pane is either a grid item or inside one, as the
+   runs tab nests a run's results and document on the right. Stacked, each is
+   its own card. */
+@container playbook-panels (width >= 48rem) {
+    [data-slot="playbook-panels"][data-variant="sidebar"]
+        > .playbook-pane:has(+ [data-slot="playbook-panels-divider"]),
+    [data-slot="playbook-panels"][data-variant="sidebar"]
+        > :has(+ [data-slot="playbook-panels-divider"])
+        .playbook-pane {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+        border-right-width: 0;
+    }
+
+    [data-slot="playbook-panels"][data-variant="sidebar"]
+        > [data-slot="playbook-panels-divider"]
+        + .playbook-pane,
+    [data-slot="playbook-panels"][data-variant="sidebar"]
+        > [data-slot="playbook-panels-divider"]
+        + *
+        .playbook-pane {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+        border-left-width: 0;
+    }
+}
+
+@container run-layout (width >= 41rem) {
+    [data-slot="playbook-panels"][data-variant="trailing"]
+        > .playbook-pane:has(+ [data-slot="playbook-panels-divider"]),
+    [data-slot="playbook-panels"][data-variant="trailing"]
+        > :has(+ [data-slot="playbook-panels-divider"])
+        .playbook-pane {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+        border-right-width: 0;
+    }
+
+    [data-slot="playbook-panels"][data-variant="trailing"]
+        > [data-slot="playbook-panels-divider"]
+        + .playbook-pane,
+    [data-slot="playbook-panels"][data-variant="trailing"]
+        > [data-slot="playbook-panels-divider"]
+        + *
+        .playbook-pane {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+        border-left-width: 0;
+    }
+}
+
 /* A page sheet (PageSheet) is the hoja from md up; below md the page is the
    window's own, with no material. */
 @media (width < 48rem) {
