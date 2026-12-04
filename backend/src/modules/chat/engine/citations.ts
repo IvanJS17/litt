@@ -1,8 +1,14 @@
 import { type DocIndex, type DocStore, resolveDoc, resolveDocLabel } from "./types";
 import {
   sourceDocumentType,
+  type SourceDocument,
   type SourceDocumentQuote,
 } from "../../../lib/sourceDocuments";
+import {
+  isExternalSourceDocumentId,
+  sourceProviderFor,
+} from "../../source-documents/sourceDocuments.service";
+import { quoteOccursVerbatim } from "./tools/externalSources";
 import { extractDelimitedBlock } from "../../../lib/textBlocks";
 
 // ---------------------------------------------------------------------------
@@ -252,6 +258,53 @@ export function parsePartialCitationObjects(text: string): ParsedCitation[] {
   return createPartialCitationParser().push(text);
 }
 
+/**
+ * A citation of a source read from a provider during this request. The source
+ * is not an upload: there is no page or version. A provider that verifies
+ * quotes exactly accepts a quote only when it occurs verbatim in the canonical
+ * text, so a changed legal quotation can never be surfaced as verified; such a
+ * citation is returned null when any quote fails. The citation carries the
+ * provider's reference, never the text: the panel reads it again.
+ */
+function createExternalSourceCitation(
+  citation: ParsedDocumentCitation,
+  label: string,
+  document: SourceDocument,
+  text: string,
+) {
+  const exact = sourceProviderFor(document.document_id)?.quoteVerification !== "fuzzy";
+  if (exact && citation.quotes.some(({ quote }) => !quoteOccursVerbatim(text, quote))) {
+    return null;
+  }
+  const subdocumentId = document.subdocuments?.[0]?.document_id;
+  const quotes: SourceDocumentQuote[] = citation.quotes.map((quote) => ({
+    quote: quote.quote,
+    verification: { verified: exact },
+    target: subdocumentId ? { subdocument_id: subdocumentId } : {},
+  }));
+  return {
+    type: "citation_data",
+    kind: "document",
+    ref: citation.ref,
+    document: { ...document, quotes },
+    doc_id: label,
+    document_id: document.document_id,
+    version_id: null,
+    version_number: null,
+    filename: document.title,
+    verified: exact,
+    page: citation.page,
+    quote: citation.quote,
+    quotes: citation.quotes,
+  };
+}
+
+/**
+ * Builds the citation annotation for one parsed citation, or null when it
+ * names a request-scoped external source of an exact provider whose quotes do
+ * not occur verbatim in it, or a provider id that was never read in this
+ * request (callers drop those).
+ */
 export function createCitation(
   citation: ParsedCitation,
   docIndex: DocIndex,
@@ -264,6 +317,31 @@ export function createCitation(
     citation.doc_id;
   const docInfo = resolveDoc(label, docIndex);
   const requestScopedDocument = docStore?.get(label);
+  if (docStore && requestScopedDocument?.external_source) {
+    // A title names a source only when it names one document: with two
+    // sharing it, the first would take quotes meant for the other.
+    if (!docStore.has(citation.doc_id) && citation.doc_id === requestScopedDocument.filename) {
+      let sameTitle = 0;
+      for (const entry of docStore.values()) {
+        if (entry.filename === citation.doc_id) sameTitle += 1;
+      }
+      if (sameTitle > 1) return null;
+    }
+    return createExternalSourceCitation(
+      citation,
+      label,
+      requestScopedDocument.external_source,
+      requestScopedDocument.inline_text ?? "",
+    );
+  }
+  // A provider's document id cited without that source having been read in
+  // this request has no text to verify against: it never becomes a citation.
+  if (
+    isExternalSourceDocumentId(citation.doc_id) ||
+    (docInfo && isExternalSourceDocumentId(docInfo.document_id))
+  ) {
+    return null;
+  }
   const documentId = docInfo?.document_id ?? label;
   const filename =
     docInfo?.filename ?? requestScopedDocument?.filename ?? citation.doc_id;

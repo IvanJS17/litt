@@ -219,6 +219,16 @@ impide arrancar la API y el servidor del complemento de Word. Una prueba del bac
 variable de estas familias que `compose.yaml` no pasa. `TRUST_PROXY_HOPS` queda fija en `'1'`
 (§Dirección del cliente) y no se ofrece al operador.
 
+### Fuentes legales (opcional)
+
+| Variable | Valor | Uso |
+|---|---|---|
+| `LITT_LEGAL_SOURCES` | `contextlex-mx=https://contextlexmx.asteroitt.com/mcp` (varias entradas, separadas por comas) | Enciende en el despliegue la fuente legal ContextLex MX. Vacía (o sin definir): ninguna fuente, ninguna tarjeta en Conectores. La dirección debe ser `https` y es la única que LiTT trata como la fuente. No lleva llave ni secreto: cada persona autoriza con su propia cuenta (OAuth del conector) y cada despacho paga su cuenta de ContextLex MX. Además, cada espacio la enciende en sus ajustes (apagada por defecto). `compose.yaml` la pasa al `backend`; cambiarla exige recrear el servicio (`up -d`). |
+
+La migración `backend/migrations/20261203_01_litt_legal_sources_flag.sql` agrega el interruptor por
+espacio (`organizations.legal_sources_enabled`, `user_profiles.legal_sources_enabled`); la aplica
+`db-init` en el despliegue. No toca ningún servidor de ContextLex MX.
+
 ### Checklist: de dónde sale cada secreto
 
 Los valores viven en Bitwarden Secrets Manager; se pasan al VPS con `bws run`

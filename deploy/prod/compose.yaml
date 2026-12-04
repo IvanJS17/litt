@@ -363,6 +363,9 @@ services:
       STORAGE_QUOTA_VERSION_MARGIN_PERCENT: ${STORAGE_QUOTA_VERSION_MARGIN_PERCENT:-}
       # Tope diario de corridas de Donna por persona.
       DONNA_DAILY_RUN_CAP_PER_PERSON: ${DONNA_DAILY_RUN_CAP_PER_PERSON:-}
+      # Fuentes legales (docs/connectors.md): `id=https://host/mcp`, separadas por
+      # comas. Vacío = ninguna; cada despacho además la enciende en sus ajustes.
+      LITT_LEGAL_SOURCES: ${LITT_LEGAL_SOURCES:-}
       # Servidor HTTP del API (mismos nombres y defaults en litt-word).
       HTTP_HEADERS_TIMEOUT_MS: ${HTTP_HEADERS_TIMEOUT_MS:-}
       HTTP_REQUEST_TIMEOUT_MS: ${HTTP_REQUEST_TIMEOUT_MS:-}

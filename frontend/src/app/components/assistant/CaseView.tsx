@@ -5,6 +5,8 @@ import DOMPurify from "dompurify";
 import { Loader2 } from "lucide-react";
 import { PillButtonUI, LIQUID_GLASS_FLAT_CLASS } from "@mike/ui";
 import { cn } from "@/app/lib/utils";
+import { documentCapabilities } from "../shared/documentCapabilities";
+import { LegalSourceInfo } from "../shared/LegalSourceInfo";
 import type {
     PanelDocument,
     PanelDocumentQuote,
@@ -123,6 +125,7 @@ export function CaseView({
             null,
     );
     const contentRef = useRef<HTMLElement | null>(null);
+    const { exactQuotes } = documentCapabilities(document);
 
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronize the first opinion when a new document is supplied
@@ -153,7 +156,12 @@ export function CaseView({
         ) {
             return;
         }
-        const match = highlightDocxQuote(root, activeQuote.quote);
+        // A quote verified word for word is highlighted exactly, and only in
+        // the plain-text body, never the title; any other keeps the tolerant
+        // letters-only match it was verified with.
+        const textBody = root.querySelector<HTMLElement>("[data-case-text-body]");
+        const exact = exactQuotes && !!textBody;
+        const match = highlightDocxQuote(exact ? textBody : root, activeQuote.quote, true, exact);
         if (!match) return;
         root.querySelectorAll(`.${QUOTE_HIGHLIGHT_CLASS}`).forEach((element) =>
             element.classList.add("case-quote-highlight"),
@@ -162,14 +170,20 @@ export function CaseView({
             match.scrollIntoView({ behavior: "smooth", block: "center" });
         }, 50);
         return () => window.clearTimeout(timer);
-    }, [activeQuote, activeSubdocument, quoteFocusKey]);
+    }, [activeQuote, activeSubdocument, exactQuotes, quoteFocusKey]);
 
     const surfaceClassName = LIQUID_GLASS_FLAT_CLASS;
-    const visibleLoading = isLoading && subdocuments.length === 0;
-    const visibleError = subdocuments.length === 0 ? error : null;
+    // A source cited by reference keeps its subdocument but not its text until
+    // the legal source answers, so "loaded" means a body is here to show.
+    const hasContent = subdocuments.some(
+        (subdocument) => !!subdocument.html || !!subdocument.text,
+    );
+    const visibleLoading = isLoading && !hasContent;
+    const visibleError = hasContent ? null : error;
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
+            {document.legal_source ? <LegalSourceInfo info={document.legal_source} /> : null}
             {!visibleLoading && !visibleError && subdocuments.length > 1 && (
                 <div className="relative px-1">
                     <div className="relative z-10 flex items-end gap-1 overflow-hidden px-2 pt-1">
@@ -202,10 +216,18 @@ export function CaseView({
 
             <div className="flex min-h-0 flex-1 flex-col">
                 {visibleLoading && (
-                    <div className={cn("h-full min-h-0", surfaceClassName)}>
-                        <div className="flex h-full items-center justify-center p-5">
-                            <Loader2 className="h-7 w-7 animate-spin text-gray-400" />
-                        </div>
+                    <div
+                        role="status"
+                        aria-label={t("assistant.caseView.loadingDocument")}
+                        className={cn(
+                            "flex h-full min-h-0 items-center justify-center p-5",
+                            surfaceClassName,
+                        )}
+                    >
+                        <Loader2
+                            aria-hidden="true"
+                            className="h-7 w-7 animate-spin text-gray-400"
+                        />
                     </div>
                 )}
                 {visibleError && (
@@ -289,7 +311,10 @@ function CaseSubdocument({
                     dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
                 />
             ) : (
-                <div className="whitespace-pre-wrap font-serif text-sm leading-7 text-gray-900 [&_p]:my-3">
+                <div
+                    data-case-text-body
+                    className="whitespace-pre-wrap font-serif text-sm leading-7 text-gray-900 [&_p]:my-3"
+                >
                     {subdocument.text || t("assistant.caseView.noDocumentTextReturned")}
                 </div>
             )}

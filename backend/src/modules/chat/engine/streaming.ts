@@ -32,6 +32,8 @@ import {
 import type { Db } from "../../../lib/supabase";
 import type { StreamRunWriteOptions } from "../../../lib/streamRuns";
 import { buildUserMcpTools } from "../../../lib/mcpConnectors";
+import { configuredLegalSources } from "../../../lib/legalSources";
+import { checkLegalSourceCitations } from "./legalSourceChecks";
 import { buildGoogleDriveTools } from "../../../lib/integrations/googleDrive";
 import { createProviderWebSearchTracker } from "./tools/providerWebSearch";
 import {
@@ -530,6 +532,23 @@ export async function runLLMStream(params: {
         ...(await buildGoogleWorkspaceTools(owner, db)),
       ];
     })());
+  // A subagent's transcript is stored; a legal source's text never is, so a
+  // subagent is not offered the legal sources' tools.
+  const subagentConnectorTools = await (async () => {
+    if (!subagentRuns || isSubagent || configuredLegalSources().length === 0) {
+      return connectorTools;
+    }
+    const without = await buildUserMcpTools(
+      { userId, orgId: await teamOrgIdOf(db, orgId) },
+      db,
+      { legalSources: false },
+    );
+    const plain = new Set(without.map((tool) => tool.function.name));
+    return connectorTools.filter((tool) => {
+      const name = (tool as { function?: { name?: string } }).function?.name;
+      return !name?.startsWith("mcp_") || plain.has(name);
+    });
+  })();
   // A subagent's approvals pause its answer, which puts them to the user.
   const canPauseForApproval =
     connectorApprovals && (includeAskInputs || isSubagent);
@@ -697,9 +716,8 @@ export async function runLLMStream(params: {
     const completed = citationParser.push(delta);
     if (completed.length === 0) return;
     for (const c of completed) {
-      streamedCitations.push(
-        createCitation(c, docIndex, docStore),
-      );
+      const citation = createCitation(c, docIndex, docStore);
+      if (citation) streamedCitations.push(citation);
     }
     emitCitationStreamSnapshot("partial", streamedCitations);
   };
@@ -838,7 +856,7 @@ export async function runLLMStream(params: {
         maxIterations: spawn.maxSteps,
         signal: spawn.signal,
         subagentRun: {
-          connectorTools,
+          connectorTools: subagentConnectorTools,
           webTurnState: spawn.webTurnState,
           turnEditState,
           documentLocks,
@@ -1377,9 +1395,9 @@ export async function runLLMStream(params: {
     // Custom builders (tabular) bypass document-citation verification.
     citations = buildCitations(fullText);
   } else {
-    const rawCitations = parsedCitations.map((c) =>
-      createCitation(c, docIndex, docStore),
-    );
+    const rawCitations = parsedCitations
+      .map((c) => createCitation(c, docIndex, docStore))
+      .filter((citation) => citation !== null);
     // Server-side quote verification. Fetch each document's extracted source
     // text at most once per turn (memoized by doc_id), reading only bytes
     // already in storage with emitEvents:false.
@@ -1400,6 +1418,35 @@ export async function runLLMStream(params: {
       return pending;
     };
     citations = await verifyCitations(rawCitations, getSourceText);
+    // Every provision cited from a legal source is checked again by the
+    // source itself; a failure of the source is recorded on the turn.
+    const checkedByLegalSource = await checkLegalSourceCitations({
+      citations,
+      userId,
+      orgId: orgId ?? null,
+      db,
+      signal,
+    });
+    citations = checkedByLegalSource.citations;
+    for (const failure of checkedByLegalSource.failures) {
+      events.push(failure);
+      write(
+        `data: ${JSON.stringify({ type: "mcp_tool_start", name: failure.openai_tool_name })}\n\n`,
+      );
+      write(
+        `data: ${JSON.stringify({
+          type: "mcp_tool_result",
+          name: failure.openai_tool_name,
+          connector_name: failure.connector_name,
+          tool_name: failure.tool_name,
+          status: failure.status,
+          error: failure.error,
+          legal_source: failure.legal_source,
+          searched: failure.searched,
+          failure: failure.failure,
+        })}\n\n`,
+      );
+    }
     if (params.onCitationSupportInputs && !isSubagent) {
       try {
         params.onCitationSupportInputs(

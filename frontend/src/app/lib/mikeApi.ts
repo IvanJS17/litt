@@ -2509,6 +2509,41 @@ export async function setOrgManagedAccounts(
     });
 }
 
+/** The legal sources a deployment offers and whether a workspace uses them. */
+export type LegalSourceSettings = {
+    sources: { id: string; name: string; url: string }[];
+    enabled: boolean;
+    /** The person may change the switch in this workspace. */
+    can_manage: boolean;
+};
+
+/** `workspace`: "personal" (or omitted) or a firm's id. */
+export async function getLegalSourceSettings(
+    workspace?: string,
+): Promise<LegalSourceSettings> {
+    return apiRequest<LegalSourceSettings>(
+        "settings.connectors",
+        connectorPath("/user/legal-sources", workspace),
+    );
+}
+
+/** Turn legal sources on or off: the person's own space, or a firm's (owners and admins). */
+export async function setLegalSourcesEnabled(
+    workspace: string | undefined,
+    enabled: boolean,
+): Promise<void> {
+    const firm = workspace && workspace !== "personal" ? workspace : null;
+    await apiRequest<unknown>(
+        firm ? "organizations.manage" : "settings.connectors",
+        firm ? `/orgs/${encodeURIComponent(firm)}/legal-sources` : "/user/legal-sources",
+        {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ legal_sources_enabled: enabled }),
+        },
+    );
+}
+
 /** The firm's profile; any member reads it, owners and admins save it (null clears it). */
 export async function getOrgFirmProfile(orgId: string): Promise<import("@mike/contracts").FirmProfileSettings> {
     return apiRequest("organizations.manage", `/orgs/${encodeURIComponent(orgId)}/profile`);
@@ -4717,14 +4752,23 @@ export async function deleteChat(chatId: string): Promise<void> {
 
 const panelDocumentRequests = new Map<string, Promise<PanelDocument>>();
 
+/**
+ * A source from a legal source, read again. `workspace` is the workspace the
+ * citation came from: the text is read with that workspace's connection of
+ * the person asking. Omitted, the server reads it as Personal.
+ */
 export async function getPanelDocument(
     documentId: string,
+    workspace?: string,
 ): Promise<PanelDocument> {
-    let request = panelDocumentRequests.get(documentId);
+    // The same document in two workspaces is two requests: each may use a
+    // different connection, and one may be refused where the other is not.
+    const key = JSON.stringify([workspace ?? null, documentId]);
+    let request = panelDocumentRequests.get(key);
     if (!request) {
         request = apiRequest<unknown>(
             "documents.directory",
-            `/documents/${encodeURIComponent(documentId)}`,
+            workspacePath(`/documents/${encodeURIComponent(documentId)}`, workspace),
         )
             .then((value) => {
                 if (!isPanelDocument(value)) {
@@ -4732,8 +4776,8 @@ export async function getPanelDocument(
                 }
                 return value;
             })
-            .finally(() => panelDocumentRequests.delete(documentId));
-        panelDocumentRequests.set(documentId, request);
+            .finally(() => panelDocumentRequests.delete(key));
+        panelDocumentRequests.set(key, request);
     }
     return request;
 }

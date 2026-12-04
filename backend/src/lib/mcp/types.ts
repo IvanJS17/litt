@@ -50,6 +50,38 @@ export type { McpToolEvent } from "@mike/contracts";
 import type { ConnectorApprovalItem, McpToolEvent } from "@mike/contracts";
 
 /**
+ * A successful connector call as the server answered it, for the code that
+ * can recognise a citable source in it (the source-documents module). The
+ * result is what the server sent, before it is cut for the model.
+ */
+export type McpCallRecord = {
+    connectorId: string;
+    serverUrl: string;
+    toolName: string;
+    arguments: Record<string, unknown>;
+    result: unknown;
+    /** The text the model received was cut: the source must not be promoted. */
+    truncated: boolean;
+};
+
+/** What running a connector tool gives back to the caller. */
+export type McpToolCallResult = {
+    content: string;
+    event: McpToolEvent;
+    /** Set for a call that succeeded. */
+    call?: McpCallRecord;
+};
+
+/** A tool to run on whichever of a person's connectors is that server. */
+export type McpServerToolRequest = {
+    serverUrl: string;
+    toolName: string;
+    arguments: Record<string, unknown>;
+    /** The connector a citation was read through, when the person still has it. */
+    preferConnectorId?: string;
+};
+
+/**
  * What to do with a connector tool call: run it now, pause for the user's
  * approval, or answer without running (the tool is unavailable or failed to
  * prepare). Shared by MCP, Google Workspace and Google Drive.

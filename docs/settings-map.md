@@ -84,6 +84,7 @@ Ajustes del despacho · <nombre>
 | Document types for splitting a case file | Personal: Lectura de escaneados (personal space only). Firm: Lectura de escaneados | In a firm's space the personal page links to the firm's list. |
 | Request counts of the firm's retainer matters (numbers only, owners and administrators) | Firm: General, below the request types (`RequestCountsSettings`). Not a new tab | — |
 | Mentors and pupils; the firm's criteria | Firm: Formación | «Mi formación» (personal) has only what is mine. |
+| «Usar fuentes legales» (legal sources such as ContextLex MX; off until turned on) | Personal: Conectores, above Discover (my own space). Firm: General, below «Cuentas administradas por el despacho» (owners and administrators). Not a new tab | In a firm's Conectores a member who cannot change it is told that the owners and administrators manage it; the form is not repeated. Each person still connects their own account in Conectores. |
 
 ## Old addresses
 

@@ -188,7 +188,8 @@
     "caseView": {
       "noContentWasReturnedForThis": "No content was returned for this document.",
       "noDocumentTextReturned": "No document text returned.",
-      "tryAgain": "Try again"
+      "tryAgain": "Try again",
+      "loadingDocument": "Loading document"
     },
     "chatAccessModal": {
       "access": "Access",
@@ -2817,6 +2818,40 @@
     "changeTitle": "Changes to the Terms and Privacy Notice from November 20, 2026.",
     "changeBody": "Donna comes to requests from retainer clients. In projects with the \"Activate Donna in this project\" box checked, each new request and the text of its documents will be sent automatically to TypeSafe, in the United States, to suggest its type, complexity, urgency and lawyer, and to the AI provider the project's chat uses, with that key, to suggest a strategy, questions and documents. The box will be checked in all projects. We also name ContextLex MX, a law lookup service run by the same person who runs LiTT, as an optional connector. If you disagree, you can download your content and delete your account.",
     "checkRequired": "Tick the box to continue."
+  },
+  "legalSources": {
+    "check": {
+      "notFound": "ContextLex MX did not find this provision.",
+      "repealed": "Repealed: it cannot be cited as in force.",
+      "unchecked": "Could not be checked with ContextLex MX.",
+      "valid": "Checked with ContextLex MX.",
+      "withoutText": "ContextLex MX holds this provision without its text."
+    },
+    "connectToView": "Connect ContextLex MX in Settings → Connectors to see this source.",
+    "consultedOn": "Consulted on {date}",
+    "failure": {
+      "notConnected": "Connect ContextLex MX in Settings → Connectors.",
+      "quota": "The query limit of your ContextLex MX account was reached.",
+      "unverified": "not verified: ContextLex MX failed"
+    },
+    "inForceSince": "In force since {date}",
+    "infoLabel": "About this source",
+    "officialLink": "Official source",
+    "searched": "Searched: {query}",
+    "searchedFailed": "Searched: {query} · failed",
+    "settings": {
+      "enabled": "Use legal sources",
+      "firmHelp": "Lets the assistant of {firm} consult legal sources such as ContextLex MX for the firm's work. It is off until you turn it on. Each person connects their own account in Settings → Connectors, and the firm pays for its own account with the source. The words the assistant searches for are sent to the source.",
+      "managedByFirm": "This workspace's legal sources are managed by its owners and administrators.",
+      "notOffered": "No legal source is available in this deployment.",
+      "off": "Off",
+      "on": "On",
+      "personalHelp": "Lets your assistant consult legal sources such as ContextLex MX in your personal space. It is off until you turn it on. You connect your own account below, and you pay for it. The words the assistant searches for are sent to the source.",
+      "saveFailed": "Legal sources",
+      "title": "Legal sources"
+    },
+    "validityUnaccredited": "Validity not accredited by ContextLex MX",
+    "until": "until {date}"
   },
   "library": {
     "emptyDocuments": "You have no documents yet",
@@ -6483,7 +6518,8 @@
       "saving": "Saving…",
       "stopEditing": "Stop editing",
       "thisFileCouldNotBeDownloaded": "This file could not be downloaded. Please try again.",
-      "unsaved": "Unsaved changes"
+      "unsaved": "Unsaved changes",
+      "openLink": "Open link"
     },
     "documentUploadMenu": {
       "savedDocuments": "Saved Documents",

@@ -12,9 +12,8 @@ import type { TrainingRelease } from "@/app/hooks/useTrainingVersionStatus";
 import { useDocumentPermissions } from "@/app/hooks/useDocumentPermissions";
 import { type DocumentActions } from "../shared/DocumentTabActions";
 import type { DocumentVersion } from "@/app/lib/mikeApi";
-import { SvgAssetIcon } from "@/app/components/ui/svg-asset-icon";
-import caseLaw from "../../../../public/icons/legal-sources/case-law.svg";
-import legislation from "../../../../public/icons/legal-sources/legislation.svg";
+import { LegalSourceIcon } from "../shared/LegalSourceIcon";
+import { documentCapabilities } from "../shared/documentCapabilities";
 import { BookOpenText } from "lucide-react";
 import { DocumentContent, type DocumentContentMode } from "@/app/components/shared/DocumentContent";
 import { DocumentTabBar } from "../shared/DocumentTabBar";
@@ -247,7 +246,7 @@ export function AssistantSidePanel({
 }: Props) {
     const t = useTranslations();
     const panelRef = useRef<HTMLDivElement>(null);
-    const permissions = useDocumentPermissions(tabs.filter((tab) => !["case", "legislation"].includes(tab.document.type)).map((tab) => tab.document.document_id), canEdit);
+    const permissions = useDocumentPermissions(tabs.filter((tab) => !documentCapabilities(tab.document).external).map((tab) => tab.document.document_id), canEdit);
     const viewers = useDocumentViewers();
     // LiTT training: each open viewer reports whether its version may leave
     // LiTT; a tab offers its download only once it is known to be released.
@@ -365,9 +364,8 @@ export function AssistantSidePanel({
                 addLabel={t("assistant.assistantSidePanel.openDocuments")}
                 onReorder={onReorderTabs}
                 tabs={tabs.map((tab) => {
-                    const isLegalSource =
-                        tab.document.type === "case" ||
-                        tab.document.type === "legislation";
+                    const { external: isLegalSource, legalIcon } =
+                        documentCapabilities(tab.document);
                     const actions = isLegalSource
                         ? undefined
                         : documentActions?.(tab.document);
@@ -378,19 +376,7 @@ export function AssistantSidePanel({
                                 ? t("shared.types.caseTitle")
                                 : tab.document.title,
                         versionNumber: tab.document.version_number,
-                        icon: isLegalSource ? (
-                            <SvgAssetIcon
-                                src={
-                                    tab.document.type === "case"
-                                        ? caseLaw
-                                        : legislation
-                                }
-                                aria-hidden="true"
-                                width={14}
-                                height={14}
-                                className="h-3.5 w-3.5 shrink-0 object-contain"
-                            />
-                        ) : undefined,
+                        icon: legalIcon ? <LegalSourceIcon kind={legalIcon} /> : undefined,
                         actions: {
                             ...actions,
                             onRename: permissions(tab.document.document_id).canEdit ? actions?.onRename : undefined,

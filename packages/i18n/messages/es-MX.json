@@ -188,7 +188,8 @@
     "caseView": {
       "noContentWasReturnedForThis": "No se devolvió contenido para este documento.",
       "noDocumentTextReturned": "No se devolvió texto del documento.",
-      "tryAgain": "Inténtalo de nuevo"
+      "tryAgain": "Inténtalo de nuevo",
+      "loadingDocument": "Cargando documento"
     },
     "chatAccessModal": {
       "access": "Acceso",
@@ -2817,6 +2818,40 @@
     "changeTitle": "Cambios a los Términos y al Aviso de Privacidad desde el 20 de noviembre de 2026.",
     "changeBody": "Llega Donna a las solicitudes de los clientes de iguala. En los proyectos que tengan marcada la casilla «Activar Donna en este proyecto», cada solicitud nueva y el texto de sus documentos se enviarán automáticamente a TypeSafe, en Estados Unidos, para proponer su tipo, complejidad, urgencia y abogado, y al proveedor de IA que usa el chat del proyecto, con esa llave, para proponer una estrategia, preguntas y documentos. La casilla vendrá marcada en todos los proyectos. También nombramos a ContextLex MX, un servicio de consulta de leyes que opera la misma persona que opera LiTT, como conector opcional. Si no estás de acuerdo, puedes descargar tu contenido y borrar tu cuenta.",
     "checkRequired": "Marca la casilla para continuar."
+  },
+  "legalSources": {
+    "check": {
+      "notFound": "ContextLex MX no encontró esta disposición.",
+      "repealed": "Derogada: no puede citarse como vigente.",
+      "unchecked": "No se pudo validar con ContextLex MX.",
+      "valid": "Validada con ContextLex MX.",
+      "withoutText": "ContextLex MX tiene esta disposición sin su texto."
+    },
+    "connectToView": "Conecta ContextLex MX en Ajustes → Conectores para ver esta fuente.",
+    "consultedOn": "Consultado el {date}",
+    "failure": {
+      "notConnected": "Conecta ContextLex MX en Ajustes → Conectores.",
+      "quota": "Se agotó la cuota de consultas de tu cuenta de ContextLex MX.",
+      "unverified": "no verificado: falla de ContextLex MX"
+    },
+    "inForceSince": "Vigente desde {date}",
+    "infoLabel": "Sobre esta fuente",
+    "officialLink": "Fuente oficial",
+    "searched": "Buscó: {query}",
+    "searchedFailed": "Buscó: {query} · falló",
+    "settings": {
+      "enabled": "Usar fuentes legales",
+      "firmHelp": "Permite que el asistente de {firm} consulte fuentes legales como ContextLex MX en el trabajo del despacho. Está apagado hasta que lo enciendas. Cada persona conecta su propia cuenta en Ajustes → Conectores, y el despacho paga su propia cuenta con la fuente. Las palabras que busca el asistente se envían a la fuente.",
+      "managedByFirm": "Las fuentes legales de este espacio las administran sus propietarios y administradores.",
+      "notOffered": "Este despliegue no ofrece ninguna fuente legal.",
+      "off": "Apagadas",
+      "on": "Encendidas",
+      "personalHelp": "Permite que tu asistente consulte fuentes legales como ContextLex MX en tu espacio personal. Está apagado hasta que lo enciendas. Conectas tu propia cuenta más abajo, y tú la pagas. Las palabras que busca el asistente se envían a la fuente.",
+      "saveFailed": "Fuentes legales",
+      "title": "Fuentes legales"
+    },
+    "validityUnaccredited": "Vigencia no acreditada por ContextLex MX",
+    "until": "hasta {date}"
   },
   "library": {
     "emptyDocuments": "Aún no tienes documentos",
@@ -6483,7 +6518,8 @@
       "saving": "Guardando…",
       "stopEditing": "Dejar de editar",
       "thisFileCouldNotBeDownloaded": "No se pudo descargar este archivo. Inténtalo de nuevo.",
-      "unsaved": "Cambios sin guardar"
+      "unsaved": "Cambios sin guardar",
+      "openLink": "Abrir enlace"
     },
     "documentUploadMenu": {
       "savedDocuments": "Documentos guardados",

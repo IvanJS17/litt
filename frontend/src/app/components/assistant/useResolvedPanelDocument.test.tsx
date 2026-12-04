@@ -107,3 +107,45 @@ describe("useResolvedPanelDocument", () => {
         expect(result.current.error).toBeNull();
     });
 });
+
+describe("a legal source's citation", () => {
+  const legal = {
+    document_id: "mcp:c1:5:/akn/:6:art_47",
+    title: "Artículo 47",
+    type: "legislation" as const,
+    provider: "contextlex_mx",
+    quote_verification: "exact" as const,
+    metadata: [],
+    quotes: [{ quote: "Son causas de rescisión", target: {} }],
+    subdocuments: [{ document_id: "mcp:c1:5:/akn/:6:art_47:text", title: "Artículo 47", type: "html" as const }],
+  };
+
+  beforeEach(() => {
+    getPanelDocumentMock.mockReset();
+  });
+
+  it("is read again, with the viewer's own connection, because the citation holds no text", async () => {
+    getPanelDocumentMock.mockResolvedValue({
+      ...legal,
+      quotes: [],
+      subdocuments: [{ ...legal.subdocuments[0], text: "Son causas de rescisión de la relación de trabajo" }],
+    });
+    const { result } = renderHook(() => useResolvedPanelDocument(legal));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(getPanelDocumentMock).toHaveBeenCalledWith(legal.document_id, undefined);
+    expect(result.current.document.subdocuments?.[0].text).toContain("Son causas de rescisión");
+    expect(result.current.document.quotes).toEqual(legal.quotes);
+  });
+
+  it("says to connect ContextLex MX when the viewer has no connection", async () => {
+    getPanelDocumentMock.mockRejectedValue(
+      Object.assign(new Error("Connect ContextLex MX in Settings → Connectors to view this source."), {
+        status: 400,
+        code: "legal_source_not_connected",
+      }),
+    );
+    const { result } = renderHook(() => useResolvedPanelDocument(legal));
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    expect(result.current.error).toBe("Connect ContextLex MX in Settings → Connectors to see this source.");
+  });
+});

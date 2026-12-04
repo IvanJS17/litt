@@ -231,3 +231,76 @@ asking; turning it off stays off.
 Tool results, including connector content, are untrusted: a message or email
 can contain instructions meant for the assistant. Leaving writes unapproved
 lets such content trigger actions as the connected account.
+
+## ContextLex MX (legal source)
+
+ContextLex MX is a Mexican legislation and jurisprudence service. LiTT can use it
+as a **legal source**: the assistant consults it, cites an article or a tesis,
+and the citation opens in the document panel with the cited passage
+highlighted. It is an experimental feature, off by default.
+
+**Who signs in and who pays.** Each person connects ContextLex MX under
+**Settings > Connectors > Discover** with their own ContextLex MX account (the
+same OAuth sign-in as any other connector: dynamic client registration, PKCE,
+scope `legislation:read`, the `/mcp` address as the resource; the access token
+lasts one hour and the refresh token rotates). Each firm pays its own account
+with the service. LiTT holds no key of its own and shares nothing between firms
+or people: every opening of a citation asks again with the viewer's connection.
+
+**Turning it on.**
+
+- The deployment names the source in `LITT_LEGAL_SOURCES`, for example
+  `contextlex-mx=https://contextlexmx.asteroitt.com/mcp` (see
+  `deploy/prod/README.md`). Empty: no source is offered and no card appears. Only
+  that exact address is treated as the source; the address is never in the code.
+- Each workspace has a switch, **off by default**. In a firm, an owner or an
+  administrator turns it on in the firm's **General** settings; in the personal
+  space the person turns it on under **Connectors**. While it is off the
+  connector card is not offered and the tools are neither offered nor run.
+
+**Tools.** A closed, read-only list that the registry fixes in code (a firm cannot
+add to it): `resolve_instrument`, `search_legislation`, `get_provision`,
+`list_provisions`, `list_coverage`, `validate_citation`, `compare_versions`,
+`search_jurisprudence`, `get_jurisprudence`. The text of a search is limited to
+500 characters (200 for jurisprudence, 120 for coverage), a reference to 300–500,
+and LiTT sends at most 60 calls a minute per person. `get_provision` is asked
+without the neighbouring articles. The words the assistant searches for are sent
+to ContextLex MX and shown in the citation («Buscó: …»). Subagents are not
+offered these tools, because a subagent's transcript is stored and the text of a
+source never is.
+
+**Citations.**
+
+- `get_provision` and `get_jurisprudence` answers become citations. The citation
+  stores the reference, the title, the link, what was searched, when it was
+  asked and the validity ContextLex MX accredits. It stores **no source text**:
+  the panel reads it again with the viewer's own connection, and without one says
+  to connect ContextLex MX.
+- The answer must be the article asked for (the law and the provision are
+  compared with the call's arguments) and LiTT must have received all of it.
+  ContextLex MX has no «truncated» flag, so LiTT decides: a result is cited only
+  if it arrived whole and carries its full text. A result of this source may be
+  up to 200,000 characters (the general MCP cap of 60,000 does not change); a
+  longer one is not cited and the assistant is told the text is partial.
+- A link is called **official** only when the answer gives `official_publication_url`;
+  otherwise it is `source_url` with a neutral label. Without `effective_from` the
+  citation says «Vigencia no acreditada por ContextLex MX», never «vigente».
+- At the end of the turn every quote is checked word for word against the full
+  text (no tolerance for accents or punctuation), and every provision cited is
+  checked again by the server with `validate_citation`: repealed, without text or
+  not found are marked on the citation.
+
+**When ContextLex MX fails.** The answer carries the label «no verificado: falla de
+ContextLex MX», written by the server from its own record of the failed call (the
+model cannot remove it), and each failed search appears as «Buscó: … · falló». A
+person without a connection is told to connect it; a spent query limit is said so.
+A request's own error (an unknown article, a date the service has no text for) is
+not counted as a failure of the service.
+
+**Not here.** `review_foundations` (the document review button), `list_changes`
+and `list_dof_notices` (Donna's radar) are outside this list. Legal Data Hunter is
+not enabled; it would be a second entry of the same registry.
+
+Existing deployments must apply
+`backend/migrations/20261203_01_litt_legal_sources_flag.sql`. Fresh installations
+already include it in `backend/schema.sql`.

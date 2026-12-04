@@ -1202,7 +1202,9 @@ export function extractCitations(
   docIndex: DocIndex,
   docStore?: DocStore,
 ): unknown[] {
-  return parseCitations(fullText).map((c) => createCitation(c, docIndex, docStore));
+  return parseCitations(fullText)
+    .map((c) => createCitation(c, docIndex, docStore))
+    .filter((citation) => citation !== null);
 }
 
 export function stripTransientAssistantEvents(events: AssistantEvent[]) {

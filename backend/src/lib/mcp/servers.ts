@@ -1,11 +1,20 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { ConnectorApprovalItem } from "@mike/contracts";
+import type { ConnectorApprovalItem, LegalSourceFailure } from "@mike/contracts";
 import type { OpenAIToolSchema } from "../llm";
 import { type ConnectorOwner, workspaceFilter } from "../connectorOwner";
 import { AppError } from "../appError";
 import { reportError } from "../observability/report";
 import { createServerSupabase } from "../supabase";
+import {
+    legalSourceCallArguments,
+    legalSourceCallProblem,
+    legalSourceForServerUrl,
+    legalSourcesEnabledFor,
+    takeLegalSourceCall,
+    isCanonicalSourceUrl,
+    summarizeSearch,
+} from "../legalSources";
 import {
     authConfigPatch,
     guardedFetch,
@@ -45,6 +54,9 @@ import {
     type Db,
     type McpConnectorAuthConfig,
     type McpConnectorSummary,
+    type McpCallRecord,
+    type McpServerToolRequest,
+    type McpToolCallResult,
     type ConnectorCallPlan,
     type McpToolEvent,
     type OAuthTokenRow,
@@ -485,6 +497,13 @@ export async function setUserMcpToolEnabled(
 export async function buildUserMcpTools(
     owner: ConnectorOwner,
     db: Db = createServerSupabase(),
+    options: {
+        /**
+         * Offer a legal source's tools (default). A subagent's tool record is
+         * stored for 30 days, and a legal source's text is never stored.
+         */
+        legalSources?: boolean;
+    } = {},
 ): Promise<OpenAIToolSchema[]> {
     const { data, error } = await db
         .from("user_mcp_connector_tools")
@@ -513,11 +532,28 @@ export async function buildUserMcpTools(
         return [];
     }
 
-    return (data ?? []).filter((row) => {
-        const joined = row.user_mcp_connectors as { read_only?: boolean } | { read_only?: boolean }[];
+    // A legal source's tools are offered only from the closed list and only
+    // where the workspace turned legal sources on; the switch is read once.
+    let legalSourcesOn: boolean | null = null;
+    const offered: typeof data = [];
+    for (const row of data ?? []) {
+        const joined = row.user_mcp_connectors as
+            | { read_only?: boolean; server_url?: string }
+            | { read_only?: boolean; server_url?: string }[];
         const connector = Array.isArray(joined) ? joined[0] : joined;
-        return !(connector?.read_only && mcpToolRequiresWriteAccess(row));
-    }).map((row) => {
+        if (connector?.read_only && mcpToolRequiresWriteAccess(row)) continue;
+        const source = connector?.server_url
+            ? legalSourceForServerUrl(connector.server_url)
+            : null;
+        if (source) {
+            if (options.legalSources === false) continue;
+            if (!source.allowedTools.includes(String(row.tool_name))) continue;
+            legalSourcesOn ??= await legalSourcesEnabledFor(db, owner.userId, owner.orgId);
+            if (!legalSourcesOn) continue;
+        }
+        offered.push(row);
+    }
+    return offered.map((row) => {
         const raw = row as Record<string, unknown>;
         const connector = raw.user_mcp_connectors as
             | { name?: string }
@@ -569,10 +605,31 @@ async function resolveCallableTool(
         ? row.user_mcp_connectors[0]
         : row.user_mcp_connectors;
     if (connector.read_only && mcpToolRequiresWriteAccess(row)) return null;
+    if (await legalSourceBlocked(owner, connector, row.tool_name, db)) return null;
     return { connector, tool: row };
 }
 
-function stringifyMcpResult(result: unknown): string {
+/**
+ * A legal source's tool is callable only when it is on the source's closed
+ * list and the workspace has legal sources turned on. Any other connector is
+ * not affected.
+ */
+async function legalSourceBlocked(
+    owner: ConnectorOwner,
+    connector: Pick<ConnectorRow, "server_url">,
+    toolName: string,
+    db: Db,
+): Promise<boolean> {
+    const source = legalSourceForServerUrl(connector.server_url);
+    if (!source) return false;
+    if (!source.allowedTools.includes(toolName)) return true;
+    return !(await legalSourcesEnabledFor(db, owner.userId, owner.orgId));
+}
+
+function stringifyMcpResult(
+    result: unknown,
+    maxChars: number = MAX_MCP_RESULT_CHARS,
+): string {
     const text = JSON.stringify(
         {
             result,
@@ -581,14 +638,14 @@ function stringifyMcpResult(result: unknown): string {
         null,
         2,
     );
-    if (text.length <= MAX_MCP_RESULT_CHARS) return text;
-    return `${text.slice(0, MAX_MCP_RESULT_CHARS)}\n\n[Truncated MCP result to ${MAX_MCP_RESULT_CHARS} characters]`;
+    if (text.length <= maxChars) return text;
+    return `${text.slice(0, maxChars)}\n\n[Truncated MCP result to ${maxChars} characters]`;
 }
 
 function unavailableTool(
     openaiToolName: string,
     error = "MCP tool is not available or is disabled.",
-): { content: string; event: McpToolEvent } {
+): McpToolCallResult {
     return {
         content: JSON.stringify({ ok: false, error }),
         event: {
@@ -665,10 +722,7 @@ export async function executeMcpToolCall(
     openaiToolName: string,
     args: Record<string, unknown>,
     db: Db = createServerSupabase(),
-): Promise<{
-    content: string;
-    event: McpToolEvent;
-}> {
+): Promise<McpToolCallResult> {
     const resolved = await resolveCallableTool(owner, openaiToolName, db);
     if (!resolved) return unavailableTool(openaiToolName);
     return callResolvedTool(
@@ -689,7 +743,7 @@ export async function executeApprovedMcpToolCall(
     owner: ConnectorOwner,
     item: ConnectorApprovalItem,
     db: Db = createServerSupabase(),
-): Promise<{ content: string; event: McpToolEvent }> {
+): Promise<McpToolCallResult> {
     const resolved =
         item.binding.type === "mcp"
             ? await resolveCallableTool(owner, item.tool_name, db)
@@ -736,8 +790,35 @@ async function callResolvedTool(
     args: Record<string, unknown>,
     db: Db,
     approvedFingerprint?: string,
-): Promise<{ content: string; event: McpToolEvent }> {
+): Promise<McpToolCallResult> {
     const started = Date.now();
+    const source = legalSourceForServerUrl(connector.server_url);
+    const sourceTag = (failure?: LegalSourceFailure) =>
+        source
+            ? {
+                  legal_source: source.id,
+                  searched: summarizeSearch(args),
+                  ...(failure ? { failure } : {}),
+              }
+            : {};
+    if (source) {
+        // The closed list and the argument lengths are checked here, so the
+        // model's text cannot reach the server outside them.
+        const problem = legalSourceCallProblem(source, tool.tool_name, args);
+        if (problem) return refusedSourceCall(connector, tool, problem, sourceTag());
+        if (!takeLegalSourceCall(`${owner.userId}:${connector.id}`, source)) {
+            return refusedSourceCall(
+                connector,
+                tool,
+                `${source.displayName} allows ${source.callsPerMinute} queries a minute; wait a moment.`,
+                sourceTag("quota"),
+            );
+        }
+    }
+    const callArgs = source
+        ? legalSourceCallArguments(tool.tool_name, args)
+        : args;
+    const maxChars = source?.resultChars ?? MAX_MCP_RESULT_CHARS;
     try {
         const fingerprint =
             approvedFingerprint ?? (await connectionFingerprint(connector, db));
@@ -771,7 +852,7 @@ async function callResolvedTool(
                 return client.callTool(
                     {
                         name: tool.tool_name,
-                        arguments: args,
+                        arguments: callArgs,
                     },
                     undefined,
                     {
@@ -803,11 +884,14 @@ async function callResolvedTool(
                 serverResponse: sanitizeMcpToolErrorResult(result),
                 reported: rejected,
             });
-            const content = stringifyMcpResult({
-                ok: false,
-                error: toolError,
-                serverResult: result,
-            });
+            const content = stringifyMcpResult(
+                {
+                    ok: false,
+                    error: toolError,
+                    serverResult: result,
+                },
+                maxChars,
+            );
             await insertMcpAuditLog(db, {
                 user_id: owner.userId,
                 connector_id: connector.id,
@@ -833,10 +917,11 @@ async function callResolvedTool(
                     openai_tool_name: tool.openai_tool_name,
                     status: "error",
                     error: toolError,
+                    ...sourceTag(source ? classifyToolFailure(toolError) : undefined),
                 },
             };
         }
-        const content = stringifyMcpResult(result);
+        const content = stringifyMcpResult(result, maxChars);
         await insertMcpAuditLog(db, {
             user_id: owner.userId,
             connector_id: connector.id,
@@ -847,8 +932,17 @@ async function callResolvedTool(
             duration_ms: Date.now() - started,
             result_size_chars: content.length,
         });
+        const call: McpCallRecord = {
+            connectorId: connector.id,
+            serverUrl: connector.server_url,
+            toolName: tool.tool_name,
+            arguments: args,
+            result,
+            truncated: content.length > maxChars,
+        };
         return {
             content,
+            call,
             event: {
                 type: "mcp_tool_call",
                 connector_id: connector.id,
@@ -857,6 +951,7 @@ async function callResolvedTool(
                 ...(tool.title ? { tool_title: tool.title } : {}),
                 openai_tool_name: tool.openai_tool_name,
                 status: "ok",
+                ...sourceTag(),
             },
         };
     } catch (err) {
@@ -888,7 +983,8 @@ async function callResolvedTool(
         // tool-error paths — otherwise a hostile server could smuggle prompt
         // injection into the model-facing content through the transport-error
         // channel alone.
-        const content = stringifyMcpResult({
+        const content = stringifyMcpResult(
+            {
             ok: false,
             error: diagnostic.message,
             ...(diagnostic.httpStatus
@@ -900,7 +996,9 @@ async function callResolvedTool(
             ...(diagnostic.serverError
                 ? { serverError: diagnostic.serverError }
                 : {}),
-        });
+            },
+            maxChars,
+        );
         await insertMcpAuditLog(db, {
             user_id: owner.userId,
             connector_id: connector.id,
@@ -923,9 +1021,106 @@ async function callResolvedTool(
                 openai_tool_name: tool.openai_tool_name,
                 status: "error",
                 error: diagnostic.message,
+                ...sourceTag(source ? classifyTransportFailure(err, diagnostic.httpStatus) : undefined),
             },
         };
     }
+}
+
+const SOURCE_REJECTION_QUOTA = /\b429\b|quota|rate.?limit/i;
+const SOURCE_REJECTION_FAULT = /\b5\d\d\b|unavailable|timed?.?out|internal|integrity|bad gateway/i;
+
+/**
+ * Whether a legal source's own error is the source failing, and how: a quota
+ * or rate limit, or a fault on its side. An error that is the request's own
+ * (an unknown article, a date it has no text for, a bad argument) is the
+ * model's to correct and is not a failure of the source.
+ */
+export function classifyToolFailure(message: string): LegalSourceFailure | undefined {
+    if (SOURCE_REJECTION_QUOTA.test(message)) return "quota";
+    if (SOURCE_REJECTION_FAULT.test(message)) return "failed";
+    return undefined;
+}
+
+function classifyTransportFailure(
+    err: unknown,
+    httpStatus: number | undefined,
+): LegalSourceFailure {
+    if (err instanceof McpOAuthRequiredError) return "not_connected";
+    if (httpStatus === 429) return "quota";
+    return "failed";
+}
+
+function refusedSourceCall(
+    connector: ConnectorRow,
+    tool: ToolCacheRow,
+    error: string,
+    tag: Partial<McpToolEvent>,
+): McpToolCallResult {
+    return {
+        content: JSON.stringify({ ok: false, error }),
+        event: {
+            type: "mcp_tool_call",
+            connector_id: connector.id,
+            connector_name: connector.name,
+            tool_name: tool.tool_name,
+            ...(tool.title ? { tool_title: tool.title } : {}),
+            openai_tool_name: tool.openai_tool_name,
+            status: "error",
+            error,
+            ...tag,
+        },
+    };
+}
+
+/**
+ * Runs `request.toolName` on one of `owner`'s enabled connectors to that
+ * server, in their workspace: the connector a citation was read through is
+ * preferred when they still have it, otherwise any of theirs to that server
+ * serves, since the identifiers are the provider's. A write tool is never run
+ * this way. Null means the person has no such connection here (or the
+ * workspace has the source turned off).
+ */
+export async function executeMcpToolOnServer(
+    owner: ConnectorOwner,
+    request: McpServerToolRequest,
+    db: Db = createServerSupabase(),
+): Promise<McpToolCallResult | null> {
+    const { data, error } = await db
+        .from("user_mcp_connector_tools")
+        .select("*, user_mcp_connectors!inner(*)")
+        .eq("tool_name", request.toolName)
+        .eq("enabled", true)
+        .eq("user_mcp_connectors.user_id", owner.userId)
+        .filter(...workspaceFilter(owner, "user_mcp_connectors.org_id"))
+        .eq("user_mcp_connectors.enabled", true);
+    if (error) throw error;
+    const rows = (data ?? []) as (ToolCacheRow & {
+        user_mcp_connectors: ConnectorRow | ConnectorRow[];
+    })[];
+    const candidates = rows
+        .map((row) => ({
+            tool: row,
+            connector: Array.isArray(row.user_mcp_connectors)
+                ? row.user_mcp_connectors[0]
+                : row.user_mcp_connectors,
+        }))
+        .filter(
+            ({ connector, tool }) =>
+                !!connector &&
+                isCanonicalSourceUrl(connector.server_url, request.serverUrl) &&
+                !mcpToolRequiresWriteAccess(tool),
+        )
+        .sort(
+            (a, b) =>
+                Number(b.connector.id === request.preferConnectorId) -
+                Number(a.connector.id === request.preferConnectorId),
+        );
+    for (const chosen of candidates) {
+        if (await legalSourceBlocked(owner, chosen.connector, chosen.tool.tool_name, db)) continue;
+        return callResolvedTool(owner, chosen.connector, chosen.tool, request.arguments, db);
+    }
+    return null;
 }
 
 async function insertMcpAuditLog(

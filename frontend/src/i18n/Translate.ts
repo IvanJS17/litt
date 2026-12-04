@@ -35,7 +35,8 @@ export type AppKey =
     | Leaves<Messages["documents"], "documents">
     | Leaves<Messages["ui"], "ui">
     | Leaves<Messages["history"], "history">
-    | Leaves<Messages["training"], "training">;
+    | Leaves<Messages["training"], "training">
+    | Leaves<Messages["legalSources"], "legalSources">;
 
 /** `Translate` for helpers outside Settings: same shape, more namespaces. */
 export type AppTranslate = (

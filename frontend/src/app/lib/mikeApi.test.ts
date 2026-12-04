@@ -89,7 +89,9 @@ import {
     getChatPeople,
     getAuditHistory,
     getAuditActors,
+    getLegalSourceSettings,
     getPanelDocument,
+    setLegalSourcesEnabled,
     getDocument,
     getDocumentStatuses,
     getDocumentFile,
@@ -3125,6 +3127,30 @@ describe("thin endpoint wrappers", () => {
             method: "PATCH",
             body: { enabled: true },
         },
+        // Legal sources (ContextLex MX): the switch of one workspace.
+        { name: "getLegalSourceSettings", call: () => getLegalSourceSettings(), url: "/user/legal-sources" },
+        { name: "getLegalSourceSettings (workspace)", call: () => getLegalSourceSettings("org-1"), url: "/user/legal-sources?workspace=org-1" },
+        {
+            name: "setLegalSourcesEnabled (a firm)",
+            call: () => setLegalSourcesEnabled("org-1", true),
+            url: "/orgs/org-1/legal-sources",
+            method: "PUT",
+            body: { legal_sources_enabled: true },
+        },
+        {
+            name: "setLegalSourcesEnabled (own space)",
+            call: () => setLegalSourcesEnabled(undefined, false),
+            url: "/user/legal-sources",
+            method: "PUT",
+            body: { legal_sources_enabled: false },
+        },
+        {
+            name: "setLegalSourcesEnabled (personal workspace)",
+            call: () => setLegalSourcesEnabled("personal", true),
+            url: "/user/legal-sources",
+            method: "PUT",
+            body: { legal_sources_enabled: true },
+        },
         // MCP connectors
         {
             name: "listMcpConnectors",
@@ -4137,6 +4163,22 @@ describe("unwrapping and blob wrappers", () => {
         const { url, init } = lastFetchCall();
         expect(url).toBe("/api/documents/case%3A123");
         expect(init.method).toBeUndefined();
+    });
+
+    it("getPanelDocument reads a legal source with the connection of the workspace it was opened from", async () => {
+        const document = {
+            document_id: "mcp:c1:5:/akn/:6:art_47",
+            title: "Artículo 47",
+            type: "legislation",
+            metadata: [],
+            quotes: [],
+        };
+        fetchMock.mockResolvedValue(jsonResponse(document));
+
+        await expect(getPanelDocument(document.document_id, "org-1")).resolves.toEqual(document);
+        expect(lastFetchCall().url).toBe(
+            `/api/documents/${encodeURIComponent(document.document_id)}?workspace=org-1`,
+        );
     });
 
     it("coalesces concurrent panel-document hydration requests", async () => {

@@ -1,8 +1,7 @@
 "use client";
 
-import { SvgAssetIcon } from "@/app/components/ui/svg-asset-icon";
-import caseLaw from "../../../../public/icons/legal-sources/case-law.svg";
-import legislation from "../../../../public/icons/legal-sources/legislation.svg";
+import { LegalSourceIcon } from "./LegalSourceIcon";
+import { legalSourceIconKind } from "./documentCapabilities";
 import { useEffect, useState } from "react";
 import { Download, ExternalLink, SquarePen } from "lucide-react";
 import { downloadDocumentFile } from "@/app/lib/downloadDocument";
@@ -73,6 +72,10 @@ export function DocumentTitleRow({
         onTrainingReleaseChange?.(training.release);
     }, [onTrainingReleaseChange, training.release]);
 
+    const linkLabel = document.legal_source?.official_link
+        ? t("legalSources.officialLink")
+        : t("shared.documentTitleRow.openLink");
+
     return (
         <div className="shrink-0 px-3 py-2">
             {/* Centred against the actions: they are taller than the title,
@@ -80,19 +83,8 @@ export function DocumentTitleRow({
             <div className="flex items-center gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="shrink-0">
-                        {document.type === "case" ||
-                        document.type === "legislation" ? (
-                            <SvgAssetIcon
-                                src={
-                                    document.type === "case"
-                                        ? caseLaw
-                                        : legislation
-                                }
-                                aria-hidden="true"
-                                width={14}
-                                height={14}
-                                className="h-3.5 w-3.5 shrink-0 object-contain"
-                            />
+                        {legalSourceIconKind(document.type) ? (
+                            <LegalSourceIcon kind={legalSourceIconKind(document.type)!} />
                         ) : (
                             <FileTypeIcon
                                 fileType={document.title}
@@ -185,8 +177,11 @@ export function DocumentTitleRow({
                                 key={`${action.type}:${action.url}:${index}`}
                                 link={{
                                     href: action.url,
-                                    label: action.label,
-                                    title: action.title ?? action.label,
+                                    // A legal source's link carries no label: it is
+                                    // called official only when the source gave the
+                                    // official publication.
+                                    label: action.label ?? linkLabel,
+                                    title: action.title ?? action.label ?? linkLabel,
                                 }}
                                 compact={compactActions}
                             />
