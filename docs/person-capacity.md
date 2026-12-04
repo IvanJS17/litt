@@ -1,7 +1,8 @@
 # Capacity and practice areas of a person
 
-**Status:** Donna layer 3, slices C3-1 (the values) and C3-2 (the load). Nothing
-reads them yet to suggest who should take a request (a later slice does). No flag.
+**Status:** Donna layer 3, slices C3-1 (the values) and C3-2 (the load). The list of
+who could take a request reads them, as «within» or «near» a capacity and as a practice
+area match, never as numbers ([request triage](request-triage.md#who-should-take-it)). No flag.
 
 A person of a firm has two values the firm records about their work:
 
