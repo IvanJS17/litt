@@ -464,6 +464,11 @@ async function toApiError(
                     ? INTERNAL_ERROR_MESSAGE
                     : MALFORMED_ERROR_RESPONSE_MESSAGE,
         });
+        if (response.status === 413) {
+            // Not JSON, so not the backend's own 413: a proxy's or host's
+            // request-size cap (see reportGatewayLimit).
+            reportGatewayLimit("payload-too-large", { path, method, status: 413, requestId: apiError.requestId });
+        }
         return apiError;
     }
 }

@@ -788,7 +788,7 @@ export function TRView({ reviewId, projectId }: Props) {
             void refreshAfterGeneration().catch(error => {
                 console.error("Failed to reconcile the running review", error);
                 notifyError(error, {
-                    action: "refresh this review",
+                    action: clientTranslator()("errors.action.refreshThisReview"),
                     onRetry: () => { void retryRef.current?.reloadReview(); },
                 });
             });
