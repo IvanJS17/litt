@@ -6,6 +6,7 @@ import { GlassCardUI, PillButtonUI } from "@mike/ui";
 import type { PersonCapacityPerson, PersonCapacityValues, PersonCapacityView, PersonOwnLoad } from "@mike/contracts";
 import { TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
 import { FormTextInput } from "@/app/components/ui/form-field";
+import { GuideTrigger } from "@/app/components/guides/GuideTrigger";
 import { SettingsHeading } from "@/app/components/settings/SettingsHeading";
 import { SettingsRow } from "@/app/components/settings/SettingsRow";
 import { SettingsDescription } from "@/app/components/settings/SettingsText";
@@ -118,7 +119,10 @@ export function PersonCapacitySettings({ orgId }: { orgId: string }) {
   return (
     <section aria-labelledby={headingId} className="space-y-3">
       {mfa.popup}
-      <SettingsHeading id={headingId}>{t("requests.capacity.title")}</SettingsHeading>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <SettingsHeading id={headingId}>{t("requests.capacity.title")}</SettingsHeading>
+        <GuideTrigger id="donna_requests" />
+      </div>
       <GlassCardUI>
         <SettingsRow layout="stacked">
           <div className="min-w-0 space-y-1">

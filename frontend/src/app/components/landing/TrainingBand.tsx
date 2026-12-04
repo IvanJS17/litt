@@ -16,7 +16,7 @@ const GROUPS = [
     { id: "pupil", items: ["turn", "hints", "map"] },
     { id: "junior", items: ["accountability", "annex"] },
     { id: "mentor", items: ["review", "defense", "pass", "promotion", "gym"] },
-    { id: "firm", items: ["seal", "stages", "criteria"] },
+    { id: "firm", items: ["seal", "stages", "criteria", "route"] },
 ] as const;
 
 /**
