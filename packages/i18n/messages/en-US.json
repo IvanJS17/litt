@@ -5194,6 +5194,33 @@
         "rounds": "Rounds",
         "median": "Median days"
       }
+    },
+    "capacity": {
+      "title": "My capacity",
+      "intro": "Your capacity and practice areas are work data your firm records to share out its requests with fixed rules, no AI. They use no hours, rates or ratings, and they are not sent to any AI.",
+      "fixedBy": "An owner or admin of the firm sets them or, if you are in training, your mentor. You see them here, with who changed them and when.",
+      "notReview": "This is not a performance review: a person at the firm decides every assignment.",
+      "capacityLabel": "Capacity",
+      "capacityValue": "{count, plural, one {# open request at a time} other {# open requests at a time}}",
+      "capacityNone": "No capacity set",
+      "areasLabel": "Practice areas",
+      "areasNone": "No practice areas set",
+      "historyHeading": "Changes",
+      "historyNone": "Nobody has changed your values yet.",
+      "historyEntry": "{when}: {name} set capacity to {capacity} and practice areas to {areas}",
+      "historyCapacityNone": "none",
+      "historyAreasNone": "none",
+      "historyUnknown": "A deleted account",
+      "manageHeading": "Capacity of the people you manage",
+      "manageHelp": "Capacity counts open requests, never hours. Choose up to {max} of the practice areas in the firm's profile.",
+      "noAreasInProfile": "The firm's profile has no practice areas yet. Add them in the firm profile to assign them here.",
+      "capacityInput": "Capacity of {name} (1 to {max}; empty for none)",
+      "areasLegend": "Practice areas of {name}",
+      "save": "Save",
+      "saved": "Saved the capacity of {name}.",
+      "unnamed": "Unnamed person",
+      "couldNotLoad": "Could not load the capacity.",
+      "couldNotSave": "Could not save the capacity."
     }
   },
   "settings": {

@@ -47,6 +47,7 @@ import { ManagedAccountsSetting } from "./ManagedAccountsSetting";
 import { LegalSourcesSwitch } from "@/app/components/settings/LegalSourcesSwitch";
 import { DonnaUsageSettings } from "@/app/components/requests/DonnaUsageSettings";
 import { RequestCountsSettings } from "@/app/components/requests/RequestCountsSettings";
+import { PersonCapacitySettings } from "@/app/components/requests/PersonCapacitySettings";
 import { RequestTypesSettings } from "@/app/components/requests/RequestTypesSettings";
 import { OrganizationFirmProfile } from "./OrganizationFirmProfile";
 import { OrganizationLogoModal } from "./OrganizationLogoModal";
@@ -369,6 +370,7 @@ export function OrganizationGeneralSettings() {
       {org && canRename ? <LegalSourcesSwitch workspace={org.id} firmName={org.name} /> : null}
       {org ? <OrganizationFirmProfile orgId={org.id} /> : null}
       {org ? <RequestTypesSettings orgId={org.id} /> : null}
+      {org ? <PersonCapacitySettings orgId={org.id} /> : null}
       {org && canRename ? <RequestCountsSettings orgId={org.id} /> : null}
       {org && canRename ? <DonnaUsageSettings orgId={org.id} /> : null}
 
