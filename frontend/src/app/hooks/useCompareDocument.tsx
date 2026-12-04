@@ -52,7 +52,7 @@ export function useCompareDocument({
                 setRequest(null);
                 showToast({
                     tone: "success",
-                    message: t("documents.compare.created", { filename: result.filename }),
+                    title: t("documents.compare.created", { filename: result.filename }),
                 });
                 void onCompared(result);
             }}

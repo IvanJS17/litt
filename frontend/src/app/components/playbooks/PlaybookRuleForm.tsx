@@ -34,7 +34,8 @@ type RuleAction = PlaybookRule["actions"][number];
  */
 export type UndoableRuleChange = (
   next: PlaybookRule,
-  message: string,
+  /** A short title and the sentence under it: a toast with an action has both. */
+  notice: { title: string; message: string },
   undo: (latest: PlaybookRule) => PlaybookRule,
 ) => void;
 
@@ -477,7 +478,10 @@ function PositionGroup({
     }
     onUndoableChange(
       next,
-      t("playbooks.removedPosition", { position: positionLabel(kind, index, t) }),
+      {
+        title: t("playbooks.positionRemoved", { position: positionLabel(kind, index, t) }),
+        message: t("playbooks.undoToPutItBack"),
+      },
       (latest) => {
         const current = positionsOf(latest, kind);
         if (kind === "standard" && current.length) return latest;
@@ -515,7 +519,10 @@ function PositionGroup({
     }
     onUndoableChange(
       next,
-      t("playbooks.removedClauseFromPosition", { clause: clauseIndex + 1, position: positionLabel(kind, positionIndex, t) }),
+      {
+        title: t("playbooks.sampleClauseRemoved"),
+        message: t("playbooks.removedClauseFromPosition", { clause: clauseIndex + 1, position: positionLabel(kind, positionIndex, t) }),
+      },
       (latest) => {
         const current = positionsOf(latest, kind);
         if (!current[positionIndex]) return latest;

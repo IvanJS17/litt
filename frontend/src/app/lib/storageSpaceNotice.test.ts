@@ -14,7 +14,9 @@ describe("noticeStorageAlmostFull", () => {
     it("says the person's own space and a firm's space in their own words, in words only", () => {
         noticeStorageAlmostFull({ kind: "personal", id: "user-1" });
         noticeStorageAlmostFull({ kind: "firm", id: "firm-1" });
-        const [own, firm] = notify.notifyInfo.mock.calls.map(([text]) => String(text));
+        const [own, firm] = notify.notifyInfo.mock.calls.map(([, text]) => String(text));
+        // Every notice leads with a short title; the sentence sits under it.
+        expect(notify.notifyInfo.mock.calls[0][0]).toBe("Space almost full");
         expect(own).toMatch(/almost full/i);
         expect(own).toMatch(/refused/i);
         expect(own).toMatch(/already stored stays/i);

@@ -165,7 +165,7 @@ describe("ConnectedAppsSection", () => {
         fireEvent.click(screen.getByRole("button", { name: "Yes, remove" }));
         await waitFor(() => expect(revokeMcpGrant).toHaveBeenCalledWith("g1"));
         await waitFor(() => expect(screen.queryByText("Claude")).toBeNull());
-        expect(notifySuccess).toHaveBeenCalledWith("You removed Claude's access.");
+        expect(notifySuccess).toHaveBeenCalledWith("You removed Claude's access");
         expect(document.activeElement?.textContent).toBe("Apps with access to your account");
     });
 

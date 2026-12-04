@@ -38,10 +38,16 @@ export function retryToastAction(
     };
 }
 
-export interface ToastInput {
+interface ToastInputFields {
     tone?: ToastTone;
-    title?: string;
-    message: ReactNode;
+    /**
+     * Every notice has a title: a short headline ("Couldn't save the
+     * document", "You're back online"). A one-line confirmation is a title
+     * alone.
+     */
+    title: string;
+    /** The sentence under the title, when there is more to say. */
+    message?: ReactNode;
     /**
      * Milliseconds before auto-dismiss. `null` keeps the toast until the
      * user closes it. Defaults: error 10s (sticky when it has actions),
@@ -59,12 +65,22 @@ export interface ToastInput {
     dedupeKey?: string;
 }
 
-export interface ToastRecord extends ToastInput {
+/**
+ * A toast with buttons also has a message: a title alone beside an action
+ * row leaves the card looking half empty.
+ */
+export type ToastInput = ToastInputFields &
+    (
+        | { actions?: undefined }
+        | { actions: ToastAction[]; message: NonNullable<ReactNode> }
+    );
+
+export type ToastRecord = ToastInput & {
     id: string;
     tone: ToastTone;
     createdAt: number;
     durationMs: number | null;
-}
+};
 
 const DEFAULT_DURATION: Record<ToastTone, number> = {
     error: 10_000,

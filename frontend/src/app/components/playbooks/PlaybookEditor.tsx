@@ -390,11 +390,12 @@ export function PlaybookEditor({
     current.onSelectRule(ruleId);
   }
 
-  const replaceRuleWithUndo: UndoableRuleChange = (next, message, undo) => {
+  const replaceRuleWithUndo: UndoableRuleChange = (next, notice, undo) => {
     replaceRule(next);
     const toastId = showToast({
       tone: "info",
-      message,
+      title: notice.title,
+      message: notice.message,
       durationMs: 8000,
       actions: [
         {

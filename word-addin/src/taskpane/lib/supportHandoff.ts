@@ -37,14 +37,14 @@ export interface SupportContext {
   userAgent?: string;
 }
 
-/** Both steps worked: the draft is open and the block is on the clipboard. */
-export function supportDraftAndClipboardMessage(): string {
-  return clientTranslator()("word.notify.supportDraftClipboard");
+/** The draft opened; with the clipboard refused, this title is the notice. */
+export function supportDraftTitle(): string {
+  return clientTranslator()("word.notify.supportDraft");
 }
 
-/** The draft opened, but the clipboard was refused. */
-export function supportDraftMessage(): string {
-  return clientTranslator()("word.notify.supportDraft");
+/** Under the draft's title when the block was copied as well. */
+export function supportClipboardTooMessage(): string {
+  return clientTranslator()("word.notify.supportDraftClipboard");
 }
 
 /**
@@ -68,7 +68,10 @@ export function buildSupportDiagnostics(
 
 export interface SupportHandoffResult {
   tone: "success" | "info";
-  message: string;
+  /** The notice's short headline. */
+  title: string;
+  /** The sentence under it, when there is more to say. */
+  message?: string;
   /**
    * Present only when neither the draft nor the clipboard worked: the block
    * goes on screen so the user can select and copy it by hand.
@@ -91,12 +94,17 @@ export function supportHandoffResult(args: {
 }): SupportHandoffResult {
   if (args.opened) {
     return args.copied
-      ? { tone: "success", message: supportDraftAndClipboardMessage() }
-      : { tone: "success", message: supportDraftMessage() };
+      ? {
+          tone: "success",
+          title: supportDraftTitle(),
+          message: supportClipboardTooMessage(),
+        }
+      : { tone: "success", title: supportDraftTitle() };
   }
   if (args.copied) {
     return {
       tone: "info",
+      title: clientTranslator()("word.notify.detailsCopied"),
       message: clientTranslator()("word.notify.emailAddressClipboard", {
         email: SUPPORT_EMAIL,
       }),
@@ -104,7 +112,7 @@ export function supportHandoffResult(args: {
   }
   return {
     tone: "info",
-    message: clientTranslator()("word.notify.emailAddress", {
+    title: clientTranslator()("word.notify.emailAddress", {
       email: SUPPORT_EMAIL,
     }),
     details: args.details,

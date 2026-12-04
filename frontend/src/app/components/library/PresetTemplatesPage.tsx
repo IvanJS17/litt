@@ -239,6 +239,7 @@ export function PresetTemplatesPage({
       </div>
       <WarningPopup
         open={error !== null}
+        title={t("library.presetNotAddedTitle")}
         message={error}
         onClose={() => setError(null)}
       />

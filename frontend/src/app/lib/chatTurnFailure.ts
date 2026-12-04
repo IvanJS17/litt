@@ -16,6 +16,7 @@ export const turnInterruptedMessage = () => clientTranslator()("assistant.turnFa
 export const turnMayBeRunningMessage = () => clientTranslator()("assistant.turnFailure.theAnswerMayStillBeRunning");
 
 /** A Retry raised for one thread fired after the view moved to another. */
+export const chatChangedTitle = () => clientTranslator()("assistant.turnFailure.chatChangedTitle");
 export const chatChangedMessage = () => clientTranslator()("assistant.turnFailure.thisChatHasChanged");
 
 /**
