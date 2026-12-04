@@ -3210,8 +3210,20 @@ create table if not exists public.tabular_cells (
   citations jsonb,
   status text not null default 'pending',
   generation_id uuid,
+  cache_revision uuid not null default '00000000-0000-0000-0000-000000000000',
   created_at timestamptz not null default now()
 );
+
+create or replace function public.stamp_tabular_cell_revision()
+returns trigger language plpgsql set search_path = pg_catalog as $$
+begin
+  new.cache_revision := gen_random_uuid();
+  return new;
+end;
+$$;
+drop trigger if exists stamp_tabular_cell_revision on public.tabular_cells;
+create trigger stamp_tabular_cell_revision before insert or update on public.tabular_cells
+for each row execute function public.stamp_tabular_cell_revision();
 
 create or replace function public.begin_tabular_review_generation(
   target_review_id uuid,
@@ -3306,7 +3318,7 @@ create or replace function public.get_tabular_review_history_status(
   p_user_email text,
   p_review_ids uuid[]
 )
-returns table (id uuid, is_running boolean, is_complete boolean)
+returns table (id uuid, is_running boolean, is_complete boolean, updated_at timestamptz, title text, project_id uuid, org_id uuid)
 language sql
 stable
 set search_path = public
@@ -3327,7 +3339,7 @@ as $$
               and c.column_index = (col->>'index')::integer
               and c.status = 'done' and c.content is not null
           )
-      ) as is_complete
+      ) as is_complete, tr.updated_at, tr.title, tr.project_id, tr.org_id
   from public.tabular_reviews tr
   where tr.id = any(p_review_ids)
     and public.review_access_role(
@@ -24659,6 +24671,7 @@ insert into public.schema_migrations (filename) values
   ('20261113_60_litt_text_size.sql'),
   ('20261114_10_litt_theme.sql'),
   ('20261114_20_litt_citation_support.sql'),
+  ('20261116_01_tabular_cache_revisions.sql'),
   ('20261116_10_litt_citation_support_scope.sql'),
   ('20261116_20_litt_mcp_oauth.sql'),
   ('20261116_30_litt_matter_requests.sql'),
@@ -24671,6 +24684,7 @@ insert into public.schema_migrations (filename) values
   ('20261117_30_litt_matter_obligation_rules.sql'),
   ('20261117_40_litt_matter_report_sent.sql'),
   ('20261117_50_litt_radar_item_guard_due_on.sql'),
+  ('20261118_01_connector_write_approval_default.sql'),
   ('20261119_10_litt_version_source_mcp_client.sql'),
   ('20261119_20_litt_rule_suggestions.sql'),
   ('20261119_30_litt_rule_proposals.sql'),

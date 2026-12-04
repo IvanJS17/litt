@@ -44,6 +44,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 - [Memory](memory.md) — app and project Markdown memory: permissions, learning, deletion. Shipped by deploy `20261117a` (no flag).
 - [Subagents](subagents.md) — delegated chat tasks on the user's routes. Shipped; flag `LITT_CHAT_SUBAGENTS` (compose default `enabled`).
 - [Web search](web-search.md) — provider search and page reading. Shipped; flag `LITT_CHAT_WEB_SEARCH` (compose default `enabled`).
+- [Tool-call validation](tool-call-validation.md) — schema checks on the model's tool calls before they run. Shipped (no flag).
 - [Citation support check](citation-support-check.md) — TypeSafe Jev in silent mode; per-person opt-out. Shipped; flag `LITT_CITATION_CHECK` (on in production, `disabled` in the repository defaults).
 - [AI call usage](ai-call-usage.md) — tokens, engine and (when priced) cost of each retainer AI call in `ai_call_usage`; base for the triage cap. Shipped.
 - [Tamper-evident exports](tamper-evident-exports.md) — document hashes and optional signed manifests. Shipped (no flag; signing key `MANIFEST_SIGNING_KEY`).
@@ -90,7 +91,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 ## Upstream and governance
 
 - [Upstream policy](UPSTREAM_POLICY.md) — how LiTT takes MikeOSS changes; current pin and next intake
-- [Upstream compatibility ledger](UPSTREAM_COMPATIBILITY_LEDGER.md) — per-cycle dispositions of upstream changes (cycle 13, 2026-11-17, is the latest)
+- [Upstream compatibility ledger](UPSTREAM_COMPATIBILITY_LEDGER.md) — per-cycle dispositions of upstream changes (cycle 14, 2026-12-03, is the latest)
 - [Upstream overlap on 2026-11-30](upstream-overlap-20261130.md) — what LiTT changed in the files the next upstream merge conflicts on, and the test that protects each change
 - [Upstream sync plan](UPSTREAM_SYNC_PLAN.md) — the 2026-10-23 sync plan (completed)
 - [Technical debt](TECHNICAL_DEBT.md) and [open follow-ups](followups.md)

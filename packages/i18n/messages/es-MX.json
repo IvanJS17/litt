@@ -1591,6 +1591,7 @@
       "deleteThoseReviews": "eliminar esas revisiones",
       "uploadThatFile": "subir ese archivo",
       "uploadThoseFiles": "subir esos archivos",
+      "refreshThisReview": "actualizar esta revisión",
       "addSource": "agregar {name}",
       "removeSource": "quitar {name}",
       "deleteProject": "eliminar «{name}»",

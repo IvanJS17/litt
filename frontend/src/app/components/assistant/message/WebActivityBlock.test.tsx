@@ -23,6 +23,7 @@ describe("web activity blocks", () => {
         expect(links[0]).toHaveAccessibleName(/Companies Act 2006, s 172/);
         expect(links[0]).toHaveAttribute("href", search.results[0].url);
         expect(links[0]).toHaveAttribute("target", "_blank");
+        expect(links[0]).toHaveAttribute("rel", "noopener noreferrer");
         expect(screen.getByText("Trap")).toBeInTheDocument();
     });
 

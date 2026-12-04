@@ -23,7 +23,7 @@ import {
 import { UserFacingError } from "../../../lib/userFacingError";
 import { InvalidApiKeyError } from "../../../lib/llm/apiKeyErrors";
 import { markStage, markErrorHandled, isReported } from "../../../lib/observability/report";
-import { ProviderConfigurationError, isUserProviderRefusal, providerFailureKind } from "../../../lib/llm/providerErrors";
+import { ProviderConfigurationError, isSelfServiceProviderRefusal, isUserProviderRefusal, providerFailureKind } from "../../../lib/llm/providerErrors";
 import { reportModelFailure } from "../../../lib/llm/providerFailureReport";
 import {
   chatSubagentsEnabled,
@@ -209,10 +209,14 @@ function modelFailureEvent(
     message: safeToDisplay ? err.message : ASSISTANT_ERROR_MESSAGE,
     ...(safeToDisplay ? { safe_to_display: true } : {}),
     // A rejected key is worth naming: the client turns this into a prompt
-    // to go fix the key rather than a suggestion to retry.
+    // to go fix the key rather than a suggestion to retry. An account the
+    // user or their organization owns is named too, so the client does not
+    // send them to support for something only they can fix.
     ...(err instanceof InvalidApiKeyError
       ? { code: "invalid_api_key" as const }
-      : {}),
+      : safeToDisplay && isSelfServiceProviderRefusal(err)
+        ? { code: "provider_account_refused" as const }
+        : {}),
   };
 }
 
@@ -576,7 +580,6 @@ export async function runLLMStream(params: {
         (tool) => !SUBAGENT_EXCLUDED_TOOL_NAMES.has(toolName(tool) ?? ""),
       )
     : permittedTools;
-
   // Extract system prompt; pass remaining turns to the adapter as
   // plain user/assistant messages (assistant turns may carry stored
   // reasoning, which only reasoning-replaying models receive).
@@ -655,7 +658,7 @@ export async function runLLMStream(params: {
   // The tokens are this assistant's own, summed over its steps; each
   // subagent reports its own on its delegation event.
   let answerModel: string | null = null;
-  let answerUsage: { input_tokens: number; output_tokens: number } | null = null;
+  let answerUsage: NonNullable<import("@mike/contracts").ResponseDetailsEvent["usage"]> | null = null;
   let fullText = "";
   let iterText = "";
   let iterVisibleText = "";
@@ -1030,9 +1033,14 @@ export async function runLLMStream(params: {
         onActivity: params.onActivity,
         onUsage: (usage, finishReason) => {
           answerUsage = {
+            ...answerUsage,
             input_tokens: (answerUsage?.input_tokens ?? 0) + usage.inputTokens,
             output_tokens: (answerUsage?.output_tokens ?? 0) + usage.outputTokens,
           };
+          if (usage.cacheReadTokens !== undefined)
+            answerUsage.cache_read_tokens = (answerUsage.cache_read_tokens ?? 0) + usage.cacheReadTokens;
+          if (usage.cacheWriteTokens !== undefined)
+            answerUsage.cache_write_tokens = (answerUsage.cache_write_tokens ?? 0) + usage.cacheWriteTokens;
           subagentRun?.onUsage(usage, finishReason);
         },
         onContentDelta: (delta) => {
@@ -1360,12 +1368,6 @@ export async function runLLMStream(params: {
   }
 
   flushText();
-
-  const citedWebSources = providerWebSearch.citedSources();
-  if (citedWebSources) {
-    events.push(citedWebSources);
-    write(`data: ${JSON.stringify(citedWebSources)}\n\n`);
-  }
 
   // Parse and emit citations from <CITATIONS> block
   const { citations: parsedCitations, diagnostics: citationDiagnostics } =

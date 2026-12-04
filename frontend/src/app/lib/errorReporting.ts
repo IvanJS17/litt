@@ -60,6 +60,23 @@ export function reportApiFailure(failure: {
     return null;
 }
 
+/**
+ * A limit of whatever sits in front of the API (a reverse proxy or the host's
+ * /api gateway) seen from the browser: a request refused as too large before
+ * it reached the backend, or an assistant stream that ended without its
+ * `[DONE]` marker. Nothing is sent: the call site's own console line is the
+ * only record, and the failure is not marked, because the caller still
+ * shows its own message.
+ */
+export function reportGatewayLimit(
+    kind: "payload-too-large" | "stream-incomplete",
+    details: { path?: string; method?: string; status?: number; requestId?: string | null } = {},
+): string | null {
+    void kind;
+    void details;
+    return null;
+}
+
 /** Fetch failed without an HTTP response. */
 export function reportNetworkFailure(
     error: unknown,

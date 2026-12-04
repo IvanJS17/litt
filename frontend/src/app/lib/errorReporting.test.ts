@@ -4,6 +4,7 @@ import {
     markErrorHandled,
     reportApiFailure,
     reportError,
+    reportGatewayLimit,
     reportNetworkFailure,
     setReportingUser,
     trackPendingRequest,
@@ -34,6 +35,15 @@ describe("errorReporting (local only, no third-party telemetry)", () => {
         for (const error of [reported, handled, api, network]) {
             expect(isReported(error)).toBe(true);
         }
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing about a gateway limit and leaves the failure to its caller", () => {
+        const fetchSpy = vi.spyOn(globalThis, "fetch");
+        expect(reportGatewayLimit("stream-incomplete")).toBeNull();
+        expect(
+            reportGatewayLimit("payload-too-large", { path: "/projects/x/chat", method: "POST", status: 413 }),
+        ).toBeNull();
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 

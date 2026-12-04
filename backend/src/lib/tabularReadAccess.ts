@@ -168,12 +168,12 @@ export function createRowReadCheck(args: {
 export async function loadReviewRows(
     db: Db,
     reviewId: string,
+    selectedIds?: string[],
 ): Promise<ReviewRow[]> {
-    const rows = await selectAllByKey<ReviewRow>("review rows", () =>
-        db
-            .from("tabular_review_rows")
-            .select("*")
-            .eq("review_id", reviewId));
+    const query = () => db.from("tabular_review_rows").select("*").eq("review_id", reviewId);
+    const rows = selectedIds
+        ? await selectInBatches<ReviewRow>("selected review rows", selectedIds, batch => query().in("id", batch))
+        : await selectAllByKey<ReviewRow>("review rows", query);
     if (!rows.length) return rows;
     rows.sort((a, b) => a.sort_index - b.sort_index || a.id.localeCompare(b.id));
     type Source = { row_id: string; document_id: string; sort_index: number };

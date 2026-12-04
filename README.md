@@ -160,9 +160,11 @@ open a public issue. See [SECURITY.md](SECURITY.md).
 ## Attribution
 
 LiTT is a modified version of **MikeOSS** (`open-legal-products/mike`,
-<https://github.com/open-legal-products/mike>), an open-source legal AI platform,
-licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only).
-The MikeOSS copyright notices and the license are kept in this repository.
+<https://github.com/open-legal-products/mike>), an open-source legal AI platform.
+The MikeOSS copyright notices are kept in this repository. Since 2026-12-03
+MikeOSS is distributed under the MIT License (© 2026 Open Legal Products, Inc.,
+see [LICENSES/MIT-MikeOSS.txt](LICENSES/MIT-MikeOSS.txt)); LiTT remains
+AGPL-3.0-only.
 
 LiTT adds the changes for Mexican legal practice and firm use, and is maintained
 by Iván Juárez Soria. LiTT is not an official MikeOSS release. Third-party
@@ -188,7 +190,7 @@ demás.
 - **Local:** sigue el [inicio rápido](#quick-start-local-docker-compose) con Docker
   Compose; usa solo datos sintéticos.
 - **Atribución:** LiTT es una versión modificada de MikeOSS
-  (`open-legal-products/mike`), con licencia AGPL-3.0-only. Ver
-  [Atribución](#attribution).
+  (`open-legal-products/mike`, con licencia MIT desde 2026-12-03); LiTT sigue
+  en AGPL-3.0-only. Ver [Atribución](#attribution).
 - **Contribuir:** por pull request; los issues están desactivados. Ver
   [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -69,6 +69,7 @@ const KEEPS_SERVER_WORDS = new Set([
     "password_too_short", // the policy's number
     "password_too_long", // the policy's number
     "missing_api_key", // the model and provider
+    "provider_account_refused", // the provider and its stated reason
     "model_unavailable", // the model
     "model_required", // where to choose it
     "org_successor_required", // the organization

@@ -56,6 +56,7 @@ import { hasDirectContentGrants } from "../../lib/contentAccess";
 import { can } from "../../lib/permissions";
 import { resolveEffectiveReasoningLevel } from "../../lib/modelSelection";
 import { replaysReasoning } from "../../lib/llm/registry";
+import { disownsReplayedToolRecord } from "../../lib/llm/models";
 import { beginMemoryConversationTurn, releaseMemoryConversationTurn, type MemoryConversationTurn } from "../../lib/memory/schedule";
 import { getAccessibleChat, validateAccessibleProjectId } from "./chat.access";
 import { loadChatHistory } from "./chat.history";
@@ -576,6 +577,7 @@ export async function prepareChatStream(
             chatId,
             args.askInputsResponse,
             userId,
+            lastUser?.files,
         );
         if (appendResult === "forbidden") {
             return {
@@ -683,6 +685,7 @@ export async function prepareChatStream(
             : messages;
         const historyMessages = trainingContinuation ? storedFilesOnly(historyWithFiles, docIndex) : historyWithFiles;
         const timeZone = resolveRequestTimeZone(args.requestedTimeZone);
+        const recordForUser = disownsReplayedToolRecord(selectedModel);
         const enrichedMessages = await enrichWithPriorEvents(
             historyMessages,
             chatId,
@@ -692,6 +695,7 @@ export async function prepareChatStream(
             "chat_messages",
             timeZone,
             { userId, userEmail },
+            recordForUser,
         );
         // Only the pinned credential leaves this function: titles, tools and
         // helpers of this turn cannot reach another key or provider.
@@ -738,6 +742,7 @@ export async function prepareChatStream(
             "append",
             { timeZone, now: new Date(), userSentAt },
             appWritten.marks,
+            recordForUser,
         );
 
         const workflowStore = await buildWorkflowStore(userId, userEmail, db, contentOrgId);

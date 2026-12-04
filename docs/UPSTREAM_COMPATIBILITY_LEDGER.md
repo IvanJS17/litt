@@ -1908,6 +1908,8 @@ A resolver reads both.
 | A copy that reads its source asks the store for the size first and does not read a source larger than an uploaded document may be (2026-12-01, #428): `replicate_document` and the import of a workflow add-on call `headFile` before `downloadFile` and compare with `MAX_DOCUMENT_UPLOAD_BYTES` | **Shared with upstream:** `backend/src/modules/chat/engine/tools/toolDispatcher.ts`, `backend/src/modules/workflows/workflows.addons.ts`, `backend/src/modules/chat/engine/__tests__/replicateRenditionQueue.test.ts`, `stoppedToolBatch.test.ts` (their storage doubles answer `headFile`), and the two test files of the last column (one case added to each) | The `headFile` question and the comparison in front of each `downloadFile`; if upstream makes either copy inside the store, take upstream's and drop the question | `backend/src/modules/chat/engine/__tests__/workflowAssetReplication.test.ts`, `backend/src/modules/workflows/__tests__/workflows.addons.test.ts` |
 | `libreoffice-convert` is not a backend dependency (2026-12-01, #428): nothing imported it; the conversion starts `soffice` itself | **Shared with upstream:** `backend/package.json`, `backend/package-lock.json` (the package and the two it alone brought), `CREDITS.md` (its row), `backend/Dockerfile` (one comment) | The line stays out unless upstream starts importing the package; regenerate the lockfile after a merge | the install step of CI (`npm ci`) |
 | The time limits of the worker entry-point test are ceilings, not the proof (2026-12-01, #428): `TEST_CEILING_MS` and `REFUSAL_WAIT_MS` | **Shared with upstream:** `backend/src/__tests__/workerEntrypoint.test.ts` | LiTT's two constants | the file itself |
+| The previous answer's tool record and citations are replayed only to a reader who can open its sources now (2026-12-03, cycle 14, upstream #919): the quotes of `priorCitationsBlock` come back only when `readablePriorRows` says the reader may open that answer; `recordForUser` (`disownsReplayedToolRecord`) is one more argument after LiTT's `reader` (`enrichWithPriorEvents`) and after `appWritten` (`buildMessages`) | **Shared with upstream:** `backend/src/modules/chat/engine/contextBuilders.ts` (`enrichWithPriorEvents`, `buildMessages`, `priorCitationsBlock`), `chat/chat.prepare.ts`, `project-chat/projectChat.prepare.ts` (upstream edits `projectChat.service.ts`, which LiTT split), `word-chat/wordChat.service.ts` (`buildMessages(…, undefined, recordForUser)`: the Word chat has no connected-app marks) | `citations` is `recordForUser && readable ? priorCitationsBlock(...) : null`; parameter order `timeZone, reader, recordForUser` and `time, appWritten, recordForUser`. If upstream moves the record again, keep the `readable` condition. | `backend/src/modules/chat/engine/__tests__/priorTurnReplay.test.ts` ("replays no citation quote of an answer the reader can no longer open"); `priorTurnAccess.test.ts` |
+| A table review's cells load on demand and only for rows the person may read now (2026-12-03, cycle 14, upstream #921): `tabularStore.loadCells` re-checks the review and each row's sources before and after the read; `renderTableCells` asks for the rows `readableTableRowIds` allowed and handles a failed load as a tool result; the review detail answers with only the changed cells when the client names its last `cell_revision`, except when the review has citation hints (they ride on whole cells), then in full | **Shared with upstream:** `backend/src/modules/tabular/tabular.chats.ts` (`recheck` stays beside `loadCells`), `tabular.reviews.ts` (`getTabularReviewDetail`), `tabular.routes.ts` (`cell_revision` query), `chat/engine/tools/tableCells.ts`, `chat/engine/tools/toolDispatcher.ts` (`read_table_cells`), `lib/tabularReadAccess.ts` (`loadReviewRows(..., selectedIds)`; upstream edits `tabular.rows.ts`, where LiTT only re-exports); LiTT's own: `tabular.cellSnapshots.ts` returns `visibleCellIds` | `loadCells` never reads a row outside `readable.rows`; `recheck` and `readableRows` stay; the delta is only for a token of the same person and review. | `backend/src/modules/tabular/__tests__/tabular.chats.service.test.ts` ("reauthorizes the intermediate source behind cached cells"), `tabular.reviews.crud.test.ts`, `backend/src/__tests__/sql/performance.tabular-cache.sql` |
 
 ## 31. Cycle 2026-11-12 (cycle 11)
 
@@ -2091,7 +2093,72 @@ direct dependency. Only `@napi-rs/canvas` (1.1.1 to 1.1.0, optional, used by pdf
 production dependency, and it is not in the image. No advisory and no test covers the delta.
 Watch for a native render failure; no code change.
 
-## 34. Ports made between cycles
+## 34. Cycle 2026-12-03 (cycle 14, one change for the whole range)
+
+Pin `9e28a807efe3e8a85962d5aa7a66cf982f006876` (`upstream/main`; the whole
+tip), 163 commits after `da5d0a515`, merged in two steps on one branch
+(`sync/upstream-c14`): the merge of `311cd3d21` (66 commits, PR #910) and then
+the merge of the tip (97 commits). Intake: `artifacts/upstream-intake-20261203/`;
+plan: `artifacts/upstream-c14/PLAN.md`. Owner decisions 2026-12-03: topics T01,
+T03 to T16 approved; T17 to T20, Legal Data Hunter and `run_script` deferred;
+the hosted one-click deployment and the Sentry fix rejected; the license stays
+AGPL-3.0-only (legal opinion received).
+
+### 34.1 Disposition by topic
+
+| Topic | Disposition | What is in this change |
+|---|---|---|
+| T03 error notices (#913, #916, #887) | adapt | Gateway limit hook is a local no-op; refusal wording and `provider_account_refused` code; diagnostics keep the catch-all type out of the labels. Sentry privacy files stay deleted. |
+| T04 no withdrawn answer (#919) | adapt | LiTT's reader check gates the replayed citation quotes (§30). |
+| T05 tool-call schema check (#914) | adopt | `pi-schema` 1.5.2, mode `log` by default, docs say LiTT. |
+| T06 picked documents stay readable (3881bc187, e971731a3) | adapt | Only the reader's own `ask_inputs_response` ids are read back, and each still goes through the per-document access verdict. UUID check on message files. |
+| T09 web results as pills (#930) | adapt | Server no longer emits the cited-sources list; pills and globe icon; strings through the catalog. |
+| T16 review and chat caches (#921) | adapt | Cell revisions and lazy cell loading behind LiTT's read-time checks (§30); migration `20261116_01_tabular_cache_revisions.sql`. |
+| T01 maintenance (#928, tests, `bun.lock`) | partly | Test and lockfile commits taken where LiTT has the file; `25d51254a` (Next.js build cache) not taken because its action is not pinned by digest; the 00609258e image workflow stays deleted. |
+| T02 dependency advisories | not here | Done in LiTT's own PR #432; upstream's lockfiles and allowlist are not copied. |
+| T07 password reset second factor | not here | Hand-ported in PR #433 (§35); LiTT's files kept. |
+| T14 smaller images (#949) | no net change | LiTT's Dockerfiles already have a build and a runtime stage on a digest-pinned base; none of the files changes. |
+| R1 to R9 | no net change | LiTT's versions kept (`#340`, `#342`, `#385`, `#410`, C2, `mayWatchRun`). Only `20261118_01_connector_write_approval_default.sql` (a no-op while the default is true) and its replay test are added. |
+| T08 sign-in buttons at first paint (#926) | **held back** | It reads the hosted setup's sign-in options (rejected, X1). LiTT's login and sign-up pages are kept. |
+| T10 a title on every notice | **held back** | Changes the toast contract and about forty components whose text is in the catalog; needs the catalog entries and Word strings. |
+| T11 workspace in My activity (#947) | **held back** | Touches the audit export and history components; needs its own review against the insert-only audit rules. |
+| T12 tabular recovery (#951) | **held back** | Conflicts with LiTT's claim and stillAuthorized checks. |
+| T13 central logger and tool counts (#924) | **held back** | The new logger has Sentry sinks; adapting it to the local logger is its own change. The R4 part is already in LiTT. |
+| T15 sidebar, settings overview, table redesign | **held back** | Needs the designer first, and builds on the deferred Settings regrouping. |
+| T17 citations registered first (#931, #965) | **defer** | Removed in its own commit: `d403a70b4 8d56ace86 faf3f9f7c c3859f68a 1f39f630f a7e245c18 c080018dc 4ad267a6e`. |
+| T18 native tracked-changes engine | **defer, do not port** | Removed in its own commit: `7b93e3ea5 be4b5d285 0cd80a2f5 8f8b578ea ff96ff557 1835f401a 5b838527b 502ac768f 2b729f94e e92d1993b 4dd55a76e 7a3a60c05 561b5ecf3 59fb3a044`. |
+| T19 firm-chosen defaults and Settings regrouping (#932) | **defer** | Removed in its own commit: `74745a6f4`. LiTT's Settings map is unchanged. |
+| T20 Word chats in the firm space (#652) | **defer** | Removed in its own commit: `25c76a81b`. |
+| P1 provider-backed legal sources (#910) | **defer** | `206a30aa7 fb75bece3 bd996cefa 7b3912545 b5289742d bc2a6e338` and merge `311cd3d21`. |
+| P2 `run_script` (#915, #922) | **defer** | `46613ac33 c8b555f61 6e65ae740 f986afec7 df634f6a6 370696b0d 220579a67 ad9e5d31a f3da169c2 da344fed5 74c87777e 2171a440b`, merges `4f27aee85`, `90180ec3e`. |
+| X1 hosted one-click deployment (#917) | **reject** | Contradicts the owner's recorded decisions (2026-12-03): own server with Compose, beta by invitation. |
+| X2 Sentry AI integration fix (#990) | **reject** | Contradicts the owner's recorded decision (2026-12-03): no telemetry to third parties; the file stays deleted. |
+| D1 relicense of MikeOSS to MIT | owner decision | `LICENSE` and every `license` field stay AGPL-3.0-only. `LICENSES/MIT-MikeOSS.txt` carries upstream's MIT text byte for byte from `ba46f592b`, and the README attribution says so. |
+
+"Held back" topics were approved: their hunks that merge cleanly were left out
+too, because taking part of a redesign or of a logger leaves the code half
+changed. Their commits are listed in `artifacts/upstream-intake-20261203/classification.json`
+and are the next intake's first items.
+
+### 34.2 Conflicts
+
+331 `CONFLICT` lines against `da5d0a515` for the whole tip. The deletions stay
+(workflows for desktop and image publishing, CourtListener and legal-source
+tests, Sentry files). Files only deferred, rejected or already-in-LiTT topics
+touched took LiTT's side; the rest were merged by hand as listed in §30.
+
+### 34.3 Watch
+
+- `f3da169c2` fences the names in the review chat prompt; it left with P2, so
+  the review chat prompt builder is unchanged from `main`.
+- `TOOL_INPUT_VALIDATION=log` is the default: nothing is refused until an
+  operator sets `enforce`.
+- The new migrations `20261116_01_tabular_cache_revisions.sql` and
+  `20261118_01_connector_write_approval_default.sql` are added in filename
+  order; `get_tabular_review_history_status` still filters through
+  `review_access_role`.
+
+## 35. Ports made between cycles
 
 | Upstream | LiTT version | What to keep when a cycle brings the same files | Test |
 |---|---|---|---|

@@ -1591,6 +1591,7 @@
       "deleteThoseReviews": "delete those reviews",
       "uploadThatFile": "upload that file",
       "uploadThoseFiles": "upload those files",
+      "refreshThisReview": "refresh this review",
       "addSource": "add {name}",
       "removeSource": "remove {name}",
       "deleteProject": "delete “{name}”",

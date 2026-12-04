@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantEvent, Message } from "@/app/components/shared/types";
 import type { ConnectorApprovalItem } from "@mike/contracts";
 import { streamChatTurn } from "./mikeApi";
+import { reportGatewayLimit } from "@/app/lib/errorReporting";
 import { beginAssistantTurn } from "./assistantTurns";
 import {
   consumeAssistantTurnStream,
@@ -11,7 +12,9 @@ import {
 } from "./assistantTurnStream";
 
 vi.mock("./mikeApi", () => ({ streamChatTurn: vi.fn(), stopChatTurn: vi.fn() }));
+vi.mock("@/app/lib/errorReporting", () => ({ reportGatewayLimit: vi.fn() }));
 const streamChatTurnMock = vi.mocked(streamChatTurn);
+const reportGatewayLimitMock = vi.mocked(reportGatewayLimit);
 
 /** An SSE body that emits the given chunks; `fail` makes it error out after them. */
 function sseResponse(chunks: string[], opts?: { fail?: boolean; status?: number }) {
@@ -79,6 +82,23 @@ describe("consumeAssistantTurnStream drawing rate", () => {
 });
 
 describe("consumeAssistantTurnStream", () => {
+  it("reports a stream that ends without [DONE], and not one that finishes or is stopped", async () => {
+    const consume = async (chunks: string[], signal?: AbortSignal) => {
+      const turn = begin();
+      await consumeAssistantTurnStream(sseResponse(chunks), {
+        turn, sink: createTurnEventSink(turn, []), cursor: createTurnCursor("chat-a"), signal,
+      });
+      turn.finish();
+    };
+
+    await consume([frame(1, { type: "content_delta", text: "Half an ans" })]);
+    expect(reportGatewayLimitMock).toHaveBeenCalledExactlyOnceWith("stream-incomplete");
+
+    reportGatewayLimitMock.mockClear();
+    await consume([frame(1, { type: "content_delta", text: "Done." }), "data: [DONE]\n\n"]);
+    expect(reportGatewayLimitMock).not.toHaveBeenCalled();
+  });
+
   it("keeps text cards between prose segments and ignores malformed cards", async () => {
     const turn = begin();
     const card = { type: "text_card" as const, card_id: "card-1", title: "Draft", text: "First paragraph.\n\nSecond paragraph." };
@@ -1593,7 +1613,7 @@ describe("web activity", () => {
     ]);
   });
 
-  it("keeps valid cited sources and search results while discarding malformed entries", async () => {
+  it("keeps valid search results while discarding malformed entries", async () => {
     const sources = [
       null, {}, "not a source", { url: 42 }, { url: "" },
       { url: "https://law.example/act", title: "Act" },
@@ -1609,15 +1629,15 @@ describe("web activity", () => {
     ];
     expect(web(await eventsOf([
       { type: "web_search", search_id: "ws-1", query: "law", results: sources },
-      { type: "web_sources", sources },
     ]))).toEqual([
       { type: "web_search", search_id: "ws-1", query: "law", results: valid, isStreaming: false },
-      { type: "web_sources", sources: valid },
     ]);
   });
 
-  it.each([undefined, null, {}, [], [null, { url: "" }]])("omits empty or malformed source lists: %j", async (sources) => {
-    expect(await eventsOf([{ type: "web_sources", sources }])).toEqual([]);
+  it("ignores a cited-pages frame from an older server", async () => {
+    expect(await eventsOf([
+      { type: "web_sources", sources: [{ url: "https://law.example/act" }] },
+    ])).toEqual([]);
   });
 
   it("completes a search and a read from their start frames", async () => {

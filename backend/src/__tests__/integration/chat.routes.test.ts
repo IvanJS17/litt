@@ -515,6 +515,7 @@ vi.mock("../../lib/llm", async (importOriginal) => {
 // organization credential paths are covered in user.chatRoute.test.ts.
 process.env.GEMINI_API_KEY ??= "test-key";
 process.env.OPENAI_API_KEY ??= "test-key";
+process.env.ANTHROPIC_API_KEY ??= "test-key";
 import { app } from "../../app";
 import { resetAssistantTurnRunsForTests } from "../../lib/assistantTurnRuns";
 import { chatTurnAuditEvents, type ChatTurnAuditBase } from "../../lib/audit";
@@ -603,7 +604,7 @@ describe("POST /chat — streaming endpoint", () => {
         expect(res.text).toContain('"type":"chat_title"');
         expect(runLLMStream).toHaveBeenCalledTimes(1);
         // What the previous answer replays is judged for the person whose turn it is.
-        expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)?.at(-1)).toEqual({ userId: "u1", userEmail: "u1@test.local" });
+        expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)?.at(-2)).toEqual({ userId: "u1", userEmail: "u1@test.local" });
         expect(runLLMStream).toHaveBeenCalledWith(
             expect.objectContaining({
                 emitDone: false,
@@ -684,6 +685,44 @@ describe("POST /chat — streaming endpoint", () => {
     });
     expect(scheduleMemoryConsolidation).toHaveBeenCalledTimes(1);
     expect(releaseMemoryConversationTurn).not.toHaveBeenCalled();
+  });
+
+  it("moves the earlier-turn record for Claude Sonnet 5.5 only", async () => {
+    const chatLib = await import("../../modules/chat/engine/index.js");
+    const userSettings = await import("../../modules/user/user.settings.js");
+    runLLMStream.mockResolvedValue({
+      fullText: "hi",
+      events: [{ type: "content", text: "hi" }],
+      citations: [],
+    });
+    for (const [model, expected, provider] of [
+      ["claude-sonnet-5-5", true, "claude"],
+      ["gemini-3.8-flash", false, "gemini"],
+      ["gpt-6.1-sol", false, "openai"],
+      ["claude-opus-5-5", false, "claude"],
+    ] as const) {
+      vi.mocked(userSettings.getUserModelSettings).mockResolvedValueOnce({
+        web_search: DEFAULT_WEB_SEARCH_SETTINGS,
+        title_model: null,
+        memory_curator_model: null,
+        subagent_model: null,
+        subagent_reasoning: null,
+        subagent_routes: { routes: [], default: null },
+        last_selected_reasoning_level: null,
+        tabular_model: null,
+        last_selected_chat_model: null,
+        api_keys: { [provider]: "test-key" },
+      });
+      const res = await request(app)
+        .post("/chat")
+        .set("Authorization", "Bearer test")
+        .send({ ...VALID_BODY, model });
+      expect(res.status, model).toBe(200);
+      // The same answer goes to both: the record's place and its explanation
+      // in the system prompt must not disagree.
+      expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)![8], model).toBe(expected);
+      expect(vi.mocked(chatLib.buildMessages).mock.calls.at(-1)![8], model).toBe(expected);
+    }
   });
 
   it("gives the model the browser's time zone and today's date", async () => {

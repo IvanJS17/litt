@@ -789,7 +789,7 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
 
 ## Password change and the second factor (2026-12-03)
 
-- The reset screen now asks for the verification code (ledger §34). Two neighbours are still
+- The reset screen now asks for the verification code (ledger §35). Two neighbours are still
   as before: Settings > Set password (a Google account adding its first password) shows the
   auth server's message instead of the code prompt when the session is first-level, and
   `PATCH /auth/password` has no `requireMfaIfEnrolled` of its own; it relies on the auth

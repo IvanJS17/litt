@@ -7,6 +7,10 @@ export type TabularReviewHistoryStatus = {
   id: string;
   is_running: boolean;
   is_complete: boolean;
+  updated_at?: string;
+  title?: string | null;
+  project_id?: string | null;
+  org_id?: string | null;
 };
 
 export type SourceDocumentType =
@@ -276,7 +280,10 @@ export type WebToolEvent =
       error?: string;
       error_code?: WebToolErrorCode;
     }
-  /** Pages the answer cites, as reported by the model provider. */
+  /**
+   * Pages the answer cites, as reported by the model provider. No longer
+   * produced; answers saved before then still carry it.
+   */
   | { type: "web_sources"; sources: WebSource[] };
 
 export type DelegationEffort = "quick" | "standard" | "deep";
@@ -349,7 +356,7 @@ export type ResponseDetailsEvent = {
   type: "response_details";
   model: string;
   reasoning?: string;
-  usage?: { input_tokens: number; output_tokens: number };
+  usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number };
 };
 
 export type DocumentSearchErrorCode =
@@ -404,6 +411,11 @@ export type AssistantEvent =
       author_user_id?: string;
       /** Immutable evidence time used by memory wipe/enable cutoffs. */
       recorded_at?: string;
+      /**
+       * The documents picked in answer, kept so later turns in the chat can
+       * still read them. Each is checked for access when a turn loads it.
+       */
+      document_ids?: string[];
     }
   | {
       type: "doc_read";
@@ -493,6 +505,9 @@ export type AssistantEvent =
       /**
        * Machine-readable cause, when the client can offer a specific remedy.
        * "invalid_api_key": the provider rejected the caller's key.
+       * "provider_account_refused": the provider refused the account behind
+       * a key the user or their organization owns (out of credits, a model
+       * or plan it lacks); only that owner can fix it.
        */
       code?: AssistantErrorCode;
       /**
@@ -505,7 +520,7 @@ export type AssistantEvent =
       reporting_owner?: ReportingOwner;
     };
 
-export type AssistantErrorCode = "invalid_api_key";
+export type AssistantErrorCode = "invalid_api_key" | "provider_account_refused";
 
 export type WordEditApplyMode = "direct" | "approval";
 

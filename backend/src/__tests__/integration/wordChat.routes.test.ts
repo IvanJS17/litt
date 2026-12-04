@@ -679,7 +679,7 @@ describe("POST /word-chat — local storage", () => {
 
     expect(res.status).toBe(200);
     // What the previous answer replays is judged for the person whose turn it is.
-    expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)?.at(-1)).toEqual({
+    expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)?.at(-2)).toEqual({
       userId: "u1",
       userEmail: "u1@test.local",
     });

@@ -61,6 +61,7 @@ import {
   resolveEffectiveReasoningLevel,
 } from "../../lib/modelSelection";
 import { replaysReasoning } from "../../lib/llm/registry";
+import { disownsReplayedToolRecord } from "../../lib/llm/models";
 import {
   assertPlaybookReady,
   getPlaybook,
@@ -1050,6 +1051,7 @@ export async function prepareWordChatStream(
         )
       : messages;
     const timeZone = resolveRequestTimeZone(args.requestedTimeZone);
+    const recordForUser = disownsReplayedToolRecord(selectedModel);
     const enrichedMessages = await enrichWithPriorEvents(
       historyMessages,
       persistChat ? chatId : null,
@@ -1059,6 +1061,7 @@ export async function prepareWordChatStream(
       "word_chat_messages",
       timeZone,
       { userId, userEmail },
+      recordForUser,
     );
     const { personalisation } = modelSettings;
     // Only the pinned credential leaves this function.
@@ -1089,6 +1092,8 @@ export async function prepareWordChatStream(
       nonce,
       "replace",
       { timeZone, now: new Date(), userSentAt },
+      undefined,
+      recordForUser,
     );
     const workflowStore = await buildWorkflowStore(userId, userEmail, db);
 

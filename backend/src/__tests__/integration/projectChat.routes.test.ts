@@ -782,7 +782,7 @@ describe("POST /projects/:projectId/chat", () => {
         expect(runLLMStream).toHaveBeenCalledTimes(1);
         // What the previous answer replays is judged for the person whose turn it is.
         const engine = await import("../../modules/chat/engine/index.js");
-        expect(vi.mocked(engine.enrichWithPriorEvents).mock.calls.at(-1)?.at(-1)).toEqual({ userId: "u1", userEmail: "u1@test.local" });
+        expect(vi.mocked(engine.enrichWithPriorEvents).mock.calls.at(-1)?.at(-2)).toEqual({ userId: "u1", userEmail: "u1@test.local" });
         expect(buildProjectDocContext).toHaveBeenCalledWith(
             "p1", "u1", expect.anything(), VALID_BODY.messages, "u1@test.local",
         );
@@ -965,7 +965,7 @@ describe("POST /projects/:projectId/chat", () => {
                         files: [
                             {
                                 filename: " message-file.pdf ",
-                                document_id: " message-document ",
+                                document_id: " 4b1f6c2e-9a3d-4e57-8c21-0d5a7e9b3f14 ",
                             },
                         ],
                         workflow: {
@@ -1003,7 +1003,7 @@ describe("POST /projects/:projectId/chat", () => {
             files: [
                 {
                     filename: "message-file.pdf",
-                    document_id: "message-document",
+                    document_id: "4b1f6c2e-9a3d-4e57-8c21-0d5a7e9b3f14",
                 },
             ],
             workflow: { id: "workflow-1", title: "Review workflow" },
