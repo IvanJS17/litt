@@ -86,6 +86,14 @@ export function MatterRequests({ projectId, matterId }: { projectId: string; mat
     );
   }, []);
 
+  // A person joined the matter: read who can be assigned again, keeping the open request.
+  const refreshAssignees = useCallback(() => {
+    listMatterRequests(projectId, matterId).then(
+      (next) => setData((current) => (current ? { ...current, assignees: next.assignees, can_add_member: next.can_add_member } : current)),
+      () => undefined,
+    );
+  }, [projectId, matterId]);
+
   async function open(request: MatterRequest) {
     try {
       setSelected(await getMatterRequest(projectId, matterId, request.id));
@@ -315,6 +323,8 @@ export function MatterRequests({ projectId, matterId }: { projectId: string; mat
                   assignees={data.assignees}
                   canWrite={data.can_write}
                   canAssign={data.can_assign}
+                  canAddMember={data.can_add_member}
+                  onMemberAdded={refreshAssignees}
                   onChanged={refreshRow}
                   onStale={() => {
                     void getMatterRequest(projectId, matterId, selected.id).then(refreshRow, () => undefined);

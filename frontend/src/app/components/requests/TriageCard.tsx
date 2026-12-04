@@ -17,6 +17,7 @@ import { FormTextInput } from "@/app/components/ui/form-field";
 import { decideTriageItem, getMatterRequest, getTriageCard, runTriage } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
 import { SELECT_CLASS, useRequestWords } from "./requestFields";
+import { AddAndAssign } from "./AddAndAssign";
 import { AssignTo } from "./AssignTo";
 import { SuggestedOwnerSection } from "./SuggestedOwner";
 import { REQUEST_COMPLEXITIES } from "./requestOptions";
@@ -32,6 +33,10 @@ type Props = {
   request: MatterRequestDetail;
   types: MatterRequestType[];
   assignees: MatterRequestAssignee[];
+  /** The reader may add a person to the matter to assign work (its owner or a firm admin). */
+  canAddMember?: boolean;
+  /** A person was added to the matter: read the list of assignees again. */
+  onMemberAdded?: () => void;
   /** The server's answer after any change to the request, so the list and the detail agree. */
   onChanged: (next: MatterRequestDetail) => void;
   /** Another change came first: read the request again. */
@@ -51,7 +56,7 @@ type Edit = { itemId: string; value: string; text: string; purpose: string };
  * nothing goes to the client (docs/request-triage.md). People in training read
  * the card and cannot decide on it.
  */
-export function TriageCard({ projectId, matterId, request, types, assignees, onChanged, onStale }: Props) {
+export function TriageCard({ projectId, matterId, request, types, assignees, canAddMember = false, onMemberAdded, onChanged, onStale }: Props) {
   const t = useTranslations();
   const words = useRequestWords();
   const id = useId();
@@ -493,6 +498,9 @@ export function TriageCard({ projectId, matterId, request, types, assignees, onC
 
       {card.can_decide ? (
         <AssignTo projectId={projectId} matterId={matterId} request={request} assignees={assignees} onChanged={onChanged} onStale={onStale} />
+      ) : null}
+      {card.can_decide && canAddMember && onMemberAdded ? (
+        <AddAndAssign projectId={projectId} matterId={matterId} request={request} onMemberAdded={onMemberAdded} onChanged={onChanged} onStale={onStale} />
       ) : null}
 
       {card.can_decide && card.enabled ? (

@@ -488,4 +488,11 @@ describe("a code whose server sentence is Spanish", () => {
         expect(described.message).toMatch(/training/i);
         expect(described.message).toMatch(/assign/i);
     });
+
+    it("gives the codes of adding a person to a matter their own kind, from the code alone", () => {
+        const kind = (status: number, code: string) => describeError(new FakeApiError({ message: `API error: ${status}`, status, code })).kind;
+        expect(kind(403, "add_member_forbidden")).toBe("forbidden");
+        expect(kind(400, "cannot_add_self")).toBe("validation");
+        expect(kind(409, "already_member")).toBe("conflict");
+    });
 });

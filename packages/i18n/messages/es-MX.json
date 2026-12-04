@@ -1397,6 +1397,22 @@
       "changed": "Alguien cambió esta solicitud mientras tanto. Se muestra su última versión; elige de nuevo.",
       "couldNotSave": "No se pudo asignar la solicitud.",
       "note": "Solo se puede asignar a quien es responsable o editor del asunto. Nada se elige por ti."
+    },
+    "addMember": {
+      "button": "Agregar al asunto y asignar",
+      "note": "Elige a alguien del despacho que no está en este asunto. Se agrega como editor y se le asigna esta solicitud. Nada se elige por ti.",
+      "person": "Persona",
+      "choosePerson": "Elegir una persona",
+      "none": "Todas las personas del despacho ya están en este asunto.",
+      "loadFailed": "No se pudo cargar a las personas del despacho.",
+      "continue": "Continuar",
+      "cancel": "Cancelar",
+      "confirmTitle": "¿Agregar a {name} a este asunto?",
+      "reminder": "{name} podrá abrir todo este asunto y trabajar en él como editor. Antes de agregar, revisa que no haya conflicto de intereses y que el contrato con el cliente lo permita. El alta queda registrada.",
+      "confirm": "Agregar y asignar",
+      "done": "{name} se agregó al asunto y se le asignó la solicitud.",
+      "addedNotAssigned": "{name} se agregó al asunto, pero la solicitud cambió mientras tanto. Asígnala de nuevo.",
+      "couldNotAdd": "No se pudo agregar a la persona al asunto."
     }
   },
   "errors": {
@@ -1549,7 +1565,10 @@
       "triage_item_decided": "Esa propuesta ya se decidió.",
       "triage_item_obsolete": "Esa propuesta es de un análisis anterior. Recarga la solicitud para ver la más reciente.",
       "triage_trainee": "Las personas en formación pueden ver las propuestas de Donna, pero no analizar ni decidir: eso le toca a un abogado responsable.",
-      "assign_trainee": "Las personas en formación pueden editar una solicitud, pero no asignarla: eso le toca a un abogado responsable."
+      "assign_trainee": "Las personas en formación pueden editar una solicitud, pero no asignarla: eso le toca a un abogado responsable.",
+      "add_member_forbidden": "Solo quien es responsable del asunto o un administrador del despacho puede agregar a una persona al asunto.",
+      "cannot_add_self": "Nadie se agrega a sí mismo a un asunto.",
+      "already_member": "Esa persona ya está en este asunto."
     },
     "couldnt": "No fue posible {action}",
     "couldntTryAgain": "No fue posible {action}. Inténtalo de nuevo.",
@@ -5157,7 +5176,8 @@
       "triage_proposed": "Donna propuso una clasificación",
       "triage_accepted": "Propuesta de Donna aceptada",
       "triage_edited": "Propuesta de Donna editada",
-      "triage_discarded": "Propuesta de Donna descartada"
+      "triage_discarded": "Propuesta de Donna descartada",
+      "member_added": "Persona agregada al asunto"
     },
     "types": {
       "title": "Tipos de solicitud",

@@ -70,6 +70,7 @@ const list = (over: Partial<MatterRequestList> = {}): MatterRequestList => ({
   can_manage_retainer: true,
   can_write: true,
   can_assign: true,
+  can_add_member: false,
   requests: [row()],
   types: [
     { id: TYPE_A, seed_key: "contracts_clients", name: null, sort_order: 10, archived: false },

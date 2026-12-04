@@ -176,9 +176,27 @@ event is `assigned` with the ids and the level, never a text. A reader cannot as
 `matter_write_required`), and only an owner or editor of the matter can be assigned
 (400 `assignee_not_eligible`): a person outside the matter is not in the list.
 
+**Adding a person to the matter.** Next to it, **Add to the matter and assign** (shown only
+when the list says `can_add_member`: the matter owner or a firm owner or admin who can open
+the matter, and not a person in training) lists the firm's people who are not active on the
+matter (`GET .../requests/:id/members/candidates`). A confirmation says the person will open
+everything in the matter and reminds the checks for conflict of interest and the client's
+contract. Only then does `POST .../requests/:id/members` with `{ user_id, confirm: true }`
+write one `matter_memberships` row, **always as `editor`** (a role in the body is refused,
+`400 invalid_request`; no `confirm: true`, `400 confirmation_required`; oneself,
+`400 cannot_add_self`; somebody already active, `409 already_member`; somebody outside the
+firm or a stranger to the matter, `404`; an editor who is neither owner nor admin,
+`403 add_member_forbidden`; a person in training, `403 assign_trainee`). The route asks for the
+second factor when the account has one. The row goes through the database's own triggers:
+a private matter's project opens to the new editor and the organization's authorization
+epoch advances, as for any change of a matter's team; removing the member (status other than
+`active`) closes both on their next request. The record is an insert-only `member_added`
+event (who, whom, role, `from: suggestion`; never text) plus an audit row. The screen then
+assigns through the same `PATCH` as above.
+
 ## Never
 
-No message to the client; no assignment; no request written without a click; no time,
+No message to the client; no assignment without a click; nobody added to a matter alone or in a batch; no request written without a click; no time,
 hours or estimate; no use of the learning history or the person's memory; no Jev outside
 classification; no firm key for Jev; no platform key for the drafts.
 

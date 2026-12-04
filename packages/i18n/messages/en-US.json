@@ -1397,6 +1397,22 @@
       "changed": "Someone changed this request meanwhile. Its latest version is shown; choose again.",
       "couldNotSave": "Could not assign the request.",
       "note": "Only the matter's owners and editors can be assigned. Nothing is chosen for you."
+    },
+    "addMember": {
+      "button": "Add to the matter and assign",
+      "note": "Choose somebody of the firm who is not on this matter. They are added as an editor and given this request. Nothing is chosen for you.",
+      "person": "Person",
+      "choosePerson": "Choose a person",
+      "none": "Everybody in the firm is already on this matter.",
+      "loadFailed": "The firm's people could not be loaded.",
+      "continue": "Continue",
+      "cancel": "Cancel",
+      "confirmTitle": "Add {name} to this matter?",
+      "reminder": "{name} will be able to open everything in this matter and work on it as an editor. Before adding, check that there is no conflict of interest and that the client's contract allows it. The addition is recorded.",
+      "confirm": "Add and assign",
+      "done": "{name} was added to the matter and assigned.",
+      "addedNotAssigned": "{name} was added to the matter, but the request changed meanwhile. Assign it again.",
+      "couldNotAdd": "The person could not be added to the matter."
     }
   },
   "errors": {
@@ -1549,7 +1565,10 @@
       "triage_item_decided": "That suggestion was already decided.",
       "triage_item_obsolete": "That suggestion belongs to an earlier analysis. Reload the request to see the latest.",
       "triage_trainee": "People in training can see Donna's suggestions but cannot run or decide on them: that is for a responsible lawyer.",
-      "assign_trainee": "People in training can edit a request but cannot assign it: that is for a responsible lawyer."
+      "assign_trainee": "People in training can edit a request but cannot assign it: that is for a responsible lawyer.",
+      "add_member_forbidden": "Only the matter owner or a firm admin can add a person to a matter.",
+      "cannot_add_self": "Nobody adds themself to a matter.",
+      "already_member": "That person is already on this matter."
     },
     "couldnt": "Couldn't {action}",
     "couldntTryAgain": "LiTT couldn't {action}. Try again.",
@@ -5157,7 +5176,8 @@
       "triage_proposed": "Donna suggested a classification",
       "triage_accepted": "Donna suggestion accepted",
       "triage_edited": "Donna suggestion edited",
-      "triage_discarded": "Donna suggestion discarded"
+      "triage_discarded": "Donna suggestion discarded",
+      "member_added": "Person added to the matter"
     },
     "types": {
       "title": "Request types",
