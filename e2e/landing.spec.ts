@@ -93,7 +93,7 @@ test("every way into the beta opens the Tally questionnaire with its origin and 
     const origins = await soon
         .getByRole("link", { name: /^Me interesa/ })
         .evaluateAll((links) => links.map((a) => new URL((a as HTMLAnchorElement).href).searchParams.get("origen")));
-    expect(origins).toEqual(["soon-contextlex", "soon-conectores"]);
+    expect(origins).toEqual(["soon-conectores"]);
     // The support address is still a plain contact link in the footer.
     await expect(page.getByRole("contentinfo").locator('a[href="mailto:soporte@asteroitt.com"]')).toHaveCount(1);
     // Honest copy: the footnotes are there and Donna is never sold by the hour.

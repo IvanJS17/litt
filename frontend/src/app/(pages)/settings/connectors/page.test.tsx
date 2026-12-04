@@ -9,6 +9,7 @@ import {
     deleteMcpConnector,
     disconnectGoogleDrive,
     getGoogleDriveStatus,
+    getLegalSourceSettings,
     getGoogleWorkspaceStatus,
     getMcpConnector,
     listMcpConnectors,
@@ -23,6 +24,7 @@ import {
     updateMcpConnector,
 } from "@/app/lib/mikeApi";
 import type { GoogleWorkspaceStatus } from "@mike/contracts";
+import { hintStorageKey } from "@/app/components/guides/useDismissedHint";
 import { needsMfaVerification } from "@/app/components/popups/MfaVerificationPopup";
 
 // Replace only the network functions the OAuth popup flow drives; keep the real
@@ -60,6 +62,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => {
         getMcpConnector: vi.fn(),
         updateMcpConnector: vi.fn(),
         setMcpToolEnabled: vi.fn(),
+        getLegalSourceSettings: vi.fn(async () => ({ sources: [], enabled: false, can_manage: false })),
         // Google answers "not connected" unless a test says otherwise: the
         // page shows placeholders until every connector source has answered.
         getGoogleDriveStatus: vi.fn(async () => ({
@@ -103,6 +106,10 @@ beforeEach(() => {
     workspaceState.activeOrganization = null;
     workspaceState.organizations = [];
 });
+
+vi.mock("@/app/contexts/AuthContext", () => ({
+    useAuth: () => ({ user: { id: "user-1", email: "abogado@example.test" } }),
+}));
 
 // MFA gate off, and render nothing for the popup itself.
 vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
@@ -1762,5 +1769,56 @@ describe("ConnectorsPage workspaces", () => {
         expect(getGoogleDriveStatus).toHaveBeenLastCalledWith("org-2");
         expect(installed().queryByRole("button", { name: "Manage Slack" })).toBeNull();
         expect(screen.getByText("No connectors yet.")).toBeTruthy();
+    });
+});
+
+describe("ConnectorsPage first-time hint for legal sources", () => {
+    const HINT = /Your firm turned on ContextLex MX/;
+    const contextlex = { id: "contextlex-mx", name: "ContextLex MX", url: "https://contextlex.test/mcp" };
+    const offer = (enabled: boolean) =>
+        vi.mocked(getLegalSourceSettings).mockResolvedValue({ sources: [contextlex], enabled, can_manage: false });
+    const open = async () => {
+        render(<ConnectorsPage />);
+        await act(async () => {
+            await flushMicrotasks();
+        });
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        window.localStorage.clear();
+        vi.mocked(needsMfaVerification).mockResolvedValue(false);
+        vi.mocked(listMcpConnectors).mockResolvedValue([]);
+    });
+    afterEach(() => cleanup());
+
+    it("shows when the workspace turned the source on and the person has not connected it", async () => {
+        offer(true);
+        await open();
+        expect(screen.getByText(HINT)).toBeTruthy();
+    });
+
+    it("stays away when the source is off or already connected", async () => {
+        offer(false);
+        await open();
+        expect(screen.queryByText(HINT)).toBeNull();
+        cleanup();
+        offer(true);
+        vi.mocked(listMcpConnectors).mockResolvedValue([
+            makeSummary({ name: "ContextLex MX", serverUrl: "https://contextlex.test/mcp" }),
+        ]);
+        await open();
+        expect(screen.queryByText(HINT)).toBeNull();
+    });
+
+    it("closes for good: the dismissal is remembered for this person", async () => {
+        offer(true);
+        await open();
+        fireEvent.click(screen.getByRole("button", { name: /dismiss|close/i }));
+        expect(screen.queryByText(HINT)).toBeNull();
+        expect(window.localStorage.getItem(hintStorageKey("user-1", "legal_sources:connect"))).toBe("1");
+        cleanup();
+        await open();
+        expect(screen.queryByText(HINT)).toBeNull();
     });
 });

@@ -25,6 +25,7 @@ import {
   type ConnectorPreset,
   normalizedServerUrl,
 } from "@/app/components/settings/connectorPresets";
+import { GuideHint } from "@/app/components/guides/GuideHint";
 import { LegalSourcesSwitch } from "@/app/components/settings/LegalSourcesSwitch";
 import { useLegalSources } from "@/app/hooks/useLegalSources";
 import {
@@ -1356,6 +1357,18 @@ function WorkspaceConnectors({
     knownLegalPresets.find(
       (preset) => normalizedServerUrl(preset.serverUrl) === normalizedServerUrl(serverUrl),
     );
+  // First-time notice: the workspace turned ContextLex MX on and this person
+  // has not connected it yet (it is still on offer under Discover).
+  const showLegalSourcesHint =
+    connectorsLoaded &&
+    legalPresets.some(
+      (preset) =>
+        !connectors.some(
+          (connector) =>
+            normalizedServerUrl(connector.serverUrl) ===
+            normalizedServerUrl(preset.serverUrl),
+        ),
+    );
   const isPersonalWorkspace = !workspace || workspace === PERSONAL_WORKSPACE;
   const discoverPresets = [...CONNECTOR_PRESETS, ...legalPresets].filter(
     (preset) =>
@@ -1477,6 +1490,14 @@ function WorkspaceConnectors({
         </div>
       ) : legalSources && legalSources.sources.length > 0 && !legalSources.can_manage ? (
         <SettingsDescription>{t("legalSources.settings.managedByFirm")}</SettingsDescription>
+      ) : null}
+      {showLegalSourcesHint ? (
+        <GuideHint
+          className="mt-6"
+          hint="legal_sources:connect"
+          guide="legal_sources"
+          message={t("guides.ui.hintLegalSources")}
+        />
       ) : null}
       <section className="mt-6" aria-labelledby="discover-connectors-heading">
         <div className="mb-4">

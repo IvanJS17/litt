@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { GlassCardUI, ToggleSwitchUI } from "@mike/ui";
+import { GuideTrigger } from "@/app/components/guides/GuideTrigger";
 import { MfaVerificationPopup } from "@/app/components/popups/MfaVerificationPopup";
 import { SettingsHeading } from "@/app/components/settings/SettingsHeading";
 import { SettingsRow } from "@/app/components/settings/SettingsRow";
@@ -45,9 +46,12 @@ export function LegalSourcesSwitch({
 
     return (
         <section aria-labelledby="legal-sources-switch" className="space-y-3">
-            <SettingsHeading id="legal-sources-switch">
-                {t("legalSources.settings.title")}
-            </SettingsHeading>
+            <div className="flex flex-wrap items-center gap-x-3">
+                <SettingsHeading id="legal-sources-switch">
+                    {t("legalSources.settings.title")}
+                </SettingsHeading>
+                <GuideTrigger id="legal_sources" />
+            </div>
             <GlassCardUI>
                 <SettingsRow>
                     <div className="min-w-0 space-y-2">

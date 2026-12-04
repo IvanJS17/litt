@@ -97,14 +97,6 @@ html:has(.landing-root) {
     text-wrap: pretty;
 }
 
-.landing-contextlex {
-    font-weight: 600;
-    font-size: clamp(2.75rem, 1.2rem + 7.2vw, 8.5rem);
-    line-height: 0.95;
-    letter-spacing: -0.03em;
-    white-space: nowrap;
-}
-
 .landing-pretty {
     text-wrap: pretty;
 }

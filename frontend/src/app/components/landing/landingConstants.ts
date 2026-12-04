@@ -12,7 +12,6 @@ export type AccessOrigin =
     | "acceso"
     | "inhouse"
     | "formacion"
-    | "soon-contextlex"
     | "soon-conectores";
 
 export function accessFormHref(origen: AccessOrigin, lang: string): string {
