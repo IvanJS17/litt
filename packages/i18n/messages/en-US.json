@@ -710,8 +710,10 @@
     "resetPassword": {
       "checkLinkAction": "check your reset link",
       "chooseANewPassword": "Choose a new password",
+      "codeRequired": "Enter the code from your authenticator app to set your new password.",
       "confirmNewPassword": "Confirm new password",
       "contactSupport": "Contact support",
+      "enterCodeToSetPassword": "Your account uses two-step verification. Enter a code from your authenticator app to set your new password.",
       "linkExpired": "This password-reset link has expired. Request a new one.",
       "linkInvalidRequestNew": "This password-reset link is invalid or has expired. Request a new one.",
       "logIn": "Log in",
