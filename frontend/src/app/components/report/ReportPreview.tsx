@@ -60,6 +60,7 @@ export function ReportPreview({ report }: { report: RetainerReport }) {
   const previous = comparison?.compared ? comparison.previous : null;
   const noData = report.period.has_data === false;
   const none = t("retainerReport.quarter.noDataValue");
+  const stateWord = (key: MatterRequestStatus | "open_at_end") => (key === "open_at_end" ? t("retainerReport.quarter.openAtEndRow") : words.status(key));
   const counts = (label: string, entries: [string, number][]) => (
     <Table label={label} head={[label, t("retainerReport.requests.count")]} rows={entries.map(([name, count]) => [name, count])} />
   );
@@ -100,12 +101,10 @@ export function ReportPreview({ report }: { report: RetainerReport }) {
                 requests.by_type.map((entry) => [words.type({ name: entry.name, seed_key: entry.seed_key }), entry.count]),
               )
             )}
-            {quarter
-              ? null
-              : counts(
-                  t("retainerReport.requests.byStatus"),
-                  (Object.keys(requests.by_status) as MatterRequestStatus[]).map((key) => [words.status(key), requests.by_status[key]]),
-                )}
+            {counts(
+              t("retainerReport.requests.byStatus"),
+              (Object.keys(requests.by_status) as (MatterRequestStatus | "open_at_end")[]).map((key) => [stateWord(key), requests.by_status[key] ?? 0]),
+            )}
           </div>
         )}
       </Section>
@@ -162,7 +161,7 @@ export function ReportPreview({ report }: { report: RetainerReport }) {
             rows={requests.open.map((request) => [
               request.title,
               words.type({ name: request.type_name, seed_key: request.seed_key }),
-              words.status(request.status),
+              stateWord(request.status),
               day(request.received_on),
               request.calendar_days,
             ])}

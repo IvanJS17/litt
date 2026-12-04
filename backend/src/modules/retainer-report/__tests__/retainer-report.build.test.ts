@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MatterRequest, MatterRequestType, ProfileFact, RadarItem } from "@mike/contracts";
 import { buildReport, type ReportInput } from "../retainer-report.build";
+import { reportMarkdown } from "../retainer-report.docx";
 
 const TODAY = "2026-11-17"; // period 2026-08-20 .. 2026-11-17, horizon .. 2027-02-15
 const types: MatterRequestType[] = [
@@ -192,6 +193,46 @@ describe("what the report never says", () => {
     expect(en.scope_note).toBe(
       "It only includes the facts the firm confirmed in the documents it reviewed; some deadlines may not appear.",
     );
+  });
+});
+
+describe("a past quarter says what was true on its last day", () => {
+  // Received 2026-09-20, closed 2026-10-05: open on 30 September, closed afterwards.
+  const late = request("late", { received_on: "2026-09-20", status: "closed", closed_on: "2026-10-05" });
+  const done = request("done", { received_on: "2026-07-01", status: "closed", closed_on: "2026-07-03" });
+  const cancelled = request("gone", { received_on: "2026-08-01", status: "cancelled", closed_on: "2026-08-02" });
+  const requests = [late, done, cancelled];
+
+  it("lists the request open at the end as open, with the days to the last day, not today's state", () => {
+    const report = build({ quarter: "last", requests });
+    expect(report.requests.open.map((r) => [r.id, r.status, r.calendar_days, r.closed_on])).toEqual([["late", "open_at_end", 10, "2026-10-05"]]);
+    expect(report.requests.closed.map((r) => [r.id, r.status])).toEqual([["done", "closed"]]);
+  });
+
+  it("counts by state as of the last day, matching the figures", () => {
+    const report = build({ quarter: "last", requests });
+    expect(report.requests.by_status).toEqual({ received: 0, in_review: 0, with_client: 0, with_counterparty: 0, closed: 1, cancelled: 1, open_at_end: 1 });
+    expect(report.requests.by_status.closed).toBe(report.figures.closed);
+    expect(report.requests.by_status.open_at_end).toBe(report.figures.open_at_end);
+  });
+
+  it("keeps the current state in a period that ends today", () => {
+    for (const fields of [{ days: 90 as const }, { quarter: "current" as const }]) {
+      const report = build({ ...fields, requests: [request("o", { received_on: "2026-11-10", status: "with_client" })] });
+      expect(report.requests.open.map((r) => [r.status, r.calendar_days])).toEqual([["with_client", 7]]);
+      expect(report.requests.by_status).toMatchObject({ with_client: 1 });
+      expect("open_at_end" in report.requests.by_status).toBe(false);
+    }
+  });
+
+  it("writes the fixed words in the Word, in both languages, and never the later state or days", () => {
+    const es = reportMarkdown(build({ quarter: "last", requests }));
+    const en = reportMarkdown(build({ quarter: "last", requests, locale: "en-US" }));
+    expect(es).toContain("| Solicitud late | Contratos con clientes | Abiertas al cierre del periodo | 2026-09-20 | 10 |");
+    expect(es).toContain("| Abiertas al cierre del periodo | 1 |");
+    expect(en).toContain("| Solicitud late | Contracts with clients | Open at the end of the period | 2026-09-20 | 10 |");
+    expect(en).toContain("| Open at the end of the period | 1 |");
+    expect(`${es}${en}`).not.toMatch(/Firmada o cerrada \| 2026-09-20|Signed or closed \| 2026-09-20/);
   });
 });
 

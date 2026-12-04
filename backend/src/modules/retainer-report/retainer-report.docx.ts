@@ -23,6 +23,12 @@ function table(head: readonly string[], rows: readonly (readonly string[])[]): s
   return [row(head), row(head.map(() => "---")), ...rows.map(row)].join("\n");
 }
 
+/** The state word of a row or count; `open_at_end` only exists in a past period. */
+const statusWord = (report: RetainerReport, key: keyof RetainerReport["requests"]["by_status"]) => {
+  const labels = labelsFor(report.locale);
+  return key === "open_at_end" ? labels.quarter.openAtEnd : labels.status[key];
+};
+
 function requestRows(report: RetainerReport, labels: ReportLabels, kind: "closed" | "open") {
   const items = report.requests[kind];
   const head =
@@ -36,7 +42,7 @@ function requestRows(report: RetainerReport, labels: ReportLabels, kind: "closed
     ];
     return kind === "closed"
       ? [...common, request.received_on, request.closed_on ?? "", String(request.calendar_days)]
-      : [...common, labels.status[request.status], request.received_on, String(request.calendar_days)];
+      : [...common, statusWord(report, request.status), request.received_on, String(request.calendar_days)];
   });
   return table(head, rows);
 }
@@ -92,6 +98,16 @@ function quarterMarkdown(report: RetainerReport, options: ReportDocOptions): str
             [labels.type, labels.count],
             requests.by_type.map((entry) => [escapeMarkdown(labels.typeName(entry.seed_key, entry.name)), String(entry.count)]),
           ),
+    );
+    out.push(`### ${labels.byStatus}`);
+    out.push(
+      table(
+        [labels.colStatus, labels.count],
+        (Object.keys(requests.by_status) as (keyof typeof requests.by_status)[]).map((key) => [
+          statusWord(report, key),
+          String(requests.by_status[key] ?? 0),
+        ]),
+      ),
     );
   }
   if (report.period.has_data) {
@@ -183,8 +199,8 @@ export function reportMarkdown(report: RetainerReport, options: ReportDocOptions
       table(
         [labels.colStatus, labels.count],
         (Object.keys(requests.by_status) as (keyof typeof requests.by_status)[]).map((key) => [
-          labels.status[key],
-          String(requests.by_status[key]),
+          statusWord(report, key),
+          String(requests.by_status[key] ?? 0),
         ]),
       ),
     );

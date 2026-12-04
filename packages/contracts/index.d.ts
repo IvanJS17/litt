@@ -3337,7 +3337,7 @@ export type RetainerReportComparison = {
   previous_period: RetainerReportQuarterRef;
   /** False when either quarter has fewer requests than the minimum: nothing is compared. */
   compared: boolean;
-  /** False when the quarter before began before the retainer's first recorded request: "no data", never zero. */
+  /** False when the quarter before ended before the retainer's first recorded request: "no data", never zero. */
   previous_has_data: boolean;
   /** The previous quarter's figures; null when not compared. */
   previous: RetainerReportFigures | null;
@@ -3358,10 +3358,11 @@ export type RetainerReportRequest = {
   type_id: string;
   seed_key: MatterRequestTypeSeed | null;
   type_name: string | null;
-  status: MatterRequestStatus;
+  /** As of the period's last day: a request still open then is `open_at_end` in a past period, never its state today. */
+  status: MatterRequestStatus | "open_at_end";
   received_on: string;
   closed_on: string | null;
-  /** Calendar days from received to closed (closed requests); days open so far otherwise. */
+  /** Calendar days from received to closed; to the period's last day when it was still open then. */
   calendar_days: number;
 };
 
@@ -3403,7 +3404,8 @@ export type RetainerReport = {
     /** Requests received in the period, closed in it, or still open at its end. */
     total: number;
     by_type: RetainerReportTypeCount[];
-    by_status: Record<MatterRequestStatus, number>;
+    /** As of the period's last day; a past period adds `open_at_end` for what was still open then (closed + open_at_end match the figures). */
+    by_status: Record<MatterRequestStatus, number> & { open_at_end?: number };
     closed: RetainerReportRequest[];
     open: RetainerReportRequest[];
     /** Mean calendar days from received to closed, one decimal; null when nothing closed. */
