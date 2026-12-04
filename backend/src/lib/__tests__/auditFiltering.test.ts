@@ -230,7 +230,7 @@ describe("personal activity", () => {
         // Besides the caller's events, only the caller's own profile is read
         // (the actor's live address).
         expect(calls.filter((call) => call[0] === "read").every((call) =>
-            call[1] === "audit_events" || call[1] === "user_profiles")).toBe(true);
+            call[1] === "audit_events" || call[1] === "user_profiles" || call[1] === "organizations")).toBe(true);
         expect(calls.filter((call) => call[0] === "user_profiles" && call[1] === "in")
             .every((call) => JSON.stringify(call[3]) === '["actor"]')).toBe(true);
     });

@@ -124,6 +124,31 @@ describe("MyActivitySettingsPage", () => {
     expect(cell).not.toHaveTextContent("jamie@example.com");
     expect(within(cell).getByRole("img", { name: "Jamie Morgan" })).toHaveTextContent("JM");
   });
+  it("names the workspace of each row in My Activity and filters by it", async () => {
+    const user = userEvent.setup();
+    mockedGetAuditHistory.mockResolvedValue({
+      events: [
+        { ...EVENT, id: "own", title: "Own note", org_id: null },
+        { ...EVENT, id: "firm", title: "Firm memo", org_id: "org-a", org_name: "Acme LLP" },
+      ],
+      total: 2, page: 1, pageSize: 50,
+    });
+    render(<MyActivitySettingsPage />);
+    await screen.findByText("Firm memo");
+    expect(screen.getByText("Workspace")).toBeInTheDocument();
+    expect(screen.getByTitle("Acme LLP")).toBeInTheDocument();
+    expect(screen.getByTitle("Personal")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Filter by workspace" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Personal" }));
+    await waitFor(() =>
+      expect(mockedGetAuditHistory).toHaveBeenLastCalledWith(
+        expect.objectContaining({ workspace: "personal" }),
+        expect.anything(),
+      ),
+    );
+  });
+
   it("scopes the reused organization history page to its organization", async () => {
     render(<AuditHistory orgId="org-a" orgName="Socium" onBack={() => {}} />);
     await waitFor(() =>
