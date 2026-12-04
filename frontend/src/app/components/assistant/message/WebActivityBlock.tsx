@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import type { WebSource } from "@mike/contracts";
-import { WebSkeuoIcon } from "@/app/components/shared/WebSkeuoIcon";
 import type { AssistantEvent } from "../../shared/types";
 import { EventBlock } from "./EventBlocks";
 import { EventDisclosureButton, EventLabel } from "./EventDisclosure";
@@ -103,14 +102,10 @@ function WebPageList({ sources }: { sources: WebSource[] }) {
     );
 }
 
-/** The globe and label at the start of a web search or page read. */
+/** The label at the start of a web search or page read. */
 function WebEventLabel({ children }: { children: ReactNode }) {
     return (
         <span className="inline-flex min-w-0 items-center gap-1.5">
-            <WebSkeuoIcon
-                data-testid="web-event-icon"
-                className="h-3.5 w-3.5 shrink-0"
-            />
             <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
         </span>
     );
