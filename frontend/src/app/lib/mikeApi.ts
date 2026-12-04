@@ -2536,6 +2536,34 @@ export async function setLegalSourcesEnabled(
     );
 }
 
+/** Whether «Revisar fundamentos» is offered on this document: the source is on in its workspace. */
+export async function getReviewFoundationsAvailability(documentId: string): Promise<boolean> {
+    const { available } = await apiRequest<import("@mike/contracts").ReviewFoundationsAvailability>(
+        "documents.review_foundations",
+        `/documents/${encodeURIComponent(documentId)}/review-foundations`,
+    );
+    return available === true;
+}
+
+/**
+ * Sends the whole text of the document to ContextLex MX to check its legal
+ * citations. Only after the person confirmed the notice that says so: the
+ * request carries that confirmation and the server refuses without it.
+ */
+export async function reviewDocumentFoundations(
+    documentId: string,
+): Promise<import("@mike/contracts").ReviewFoundationsResult> {
+    return apiRequest(
+        "documents.review_foundations",
+        `/documents/${encodeURIComponent(documentId)}/review-foundations`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ confirmed: true }),
+        },
+    );
+}
+
 /** The firm's profile; any member reads it, owners and admins save it (null clears it). */
 export async function getOrgFirmProfile(orgId: string): Promise<import("@mike/contracts").FirmProfileSettings> {
     return apiRequest("organizations.manage", `/orgs/${encodeURIComponent(orgId)}/profile`);

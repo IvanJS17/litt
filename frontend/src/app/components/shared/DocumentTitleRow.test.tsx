@@ -1,5 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+vi.mock("./ReviewFoundationsButton", () => ({
+    ReviewFoundationsButton: ({ documentId, compact }: { documentId: string; compact: boolean }) => (
+        <span data-testid="review-foundations">{`${documentId}:${compact}`}</span>
+    ),
+}));
 import { DocumentTitleRow } from "./DocumentTitleRow";
 import type { PanelDocument } from "./types";
 import type { DocxSaveState } from "./views/DocxRenderer.types";
@@ -97,4 +102,17 @@ it("offers Save only to an editor: disabled until there are changes, one click s
     expect(screen.queryByRole("button", { name: /Sav/ })).toBeNull();
     rerender(view(state({ save, dirty: true })));
     expect(screen.queryByRole("button", { name: /Sav/ })).toBeNull();
+});
+
+it("offers «Revisar fundamentos» on a document of the person's own, not on a legal source", () => {
+    const { rerender } = render(view(state({})));
+    expect(screen.getByTestId("review-foundations")).toHaveTextContent("doc-1:true");
+    rerender(
+        <DocumentTitleRow
+            document={{ ...document, type: "legislation" } as unknown as PanelDocument}
+            isReloading={false}
+            compactActions
+        />,
+    );
+    expect(screen.queryByTestId("review-foundations")).toBeNull();
 });

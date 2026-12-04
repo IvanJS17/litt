@@ -100,6 +100,7 @@ const ACTION_KEYS = {
   "document.uploaded": "documentUploaded",
   "document.generated": "documentGenerated",
   "document.edited": "documentEdited",
+  "document.foundations_review_sent": "foundationsReviewSent",
   "workflow.applied": "workflowApplied",
   "tabular.created": "reviewCreated",
   "tabular.generated": "reviewRunCompleted",

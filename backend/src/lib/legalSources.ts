@@ -23,6 +23,11 @@ export type LegalSourceEntry = {
     readonly displayName: string;
     /** The only tools of the server the assistant is offered or may run. */
     readonly allowedTools: readonly string[];
+    /**
+     * Tools LiTT runs only when the person asks for them by pressing a button
+     * (never offered to the assistant), with the person's own connection.
+     */
+    readonly userTools: readonly string[];
     /** The longest string each tool takes, per argument; others are unchecked. */
     readonly argumentLimits: Readonly<Record<string, Readonly<Record<string, number>>>>;
     /**
@@ -49,7 +54,9 @@ export const CONTEXTLEX_ENTRY: LegalSourceEntry = {
         "search_jurisprudence",
         "get_jurisprudence",
     ],
+    userTools: ["review_foundations"],
     argumentLimits: {
+        review_foundations: { text: 250_000 },
         resolve_instrument: { query: 500 },
         search_legislation: { query: 500 },
         get_provision: { instrument: 300, provision: 500 },
@@ -126,6 +133,18 @@ export function legalSourceForServerUrl(
     );
 }
 
+/** On the closed list, or a button's tool when the person pressed the button. */
+export function legalSourceToolAllowed(
+    source: LegalSourceEntry,
+    toolName: string,
+    userInitiated: boolean,
+): boolean {
+    return (
+        source.allowedTools.includes(toolName) ||
+        (userInitiated && source.userTools.includes(toolName))
+    );
+}
+
 /**
  * Why a call to a source's tool cannot go out, in words for the model, or
  * null when it can: the tool is not on the closed list, or an argument is
@@ -135,8 +154,9 @@ export function legalSourceCallProblem(
     source: LegalSourceEntry,
     toolName: string,
     args: Record<string, unknown>,
+    userInitiated = false,
 ): string | null {
-    if (!source.allowedTools.includes(toolName)) {
+    if (!legalSourceToolAllowed(source, toolName, userInitiated)) {
         return `${source.displayName} does not offer the tool ${toolName} in LiTT.`;
     }
     for (const [name, max] of Object.entries(source.argumentLimits[toolName] ?? {})) {

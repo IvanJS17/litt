@@ -45,6 +45,7 @@ export * from "./TextCardUI";
 export * from "./TextSlabUI";
 export * from "./NoticeCardUI";
 export * from "./ModalUI";
+export * from "./ReviewFoundationsModalUI";
 export * from "./ToastUI";
 
 // Assistant message blocks

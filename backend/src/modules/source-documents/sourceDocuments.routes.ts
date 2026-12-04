@@ -19,11 +19,79 @@ import {
   resolveWorkspaceFilter,
   sendWorkspaceFailure,
 } from "../../lib/workspace";
-import { CONTEXTLEX_CONNECT_CODE, getSourceDocument } from "./sourceDocuments.service";
+import { setOperation } from "../../lib/observability/report";
+import { sendServiceFailure } from "../../lib/serviceResult";
+import {
+  CONTEXTLEX_CONNECT_CODE,
+  documentReviewOffered,
+  getSourceDocument,
+  reviewDocumentFoundations,
+  reviewFoundationsOffered,
+  reviewWordText,
+} from "./sourceDocuments.service";
 
 export const sourceDocumentsRouter = Router();
 
 sourceDocumentsRouter.use(requireAuth);
+
+// «Revisar fundamentos» (docs/connectors.md). Declared before "/:documentId" so
+// "review-foundations" is never read as a document id.
+//
+// GET  /documents/review-foundations      is the button offered in the Word add-in?
+// POST /documents/review-foundations      { text, confirmed: true } the add-in's open document
+// GET  /documents/:id/review-foundations  is the button offered on this document?
+// POST /documents/:id/review-foundations  { confirmed: true } the stored document
+//
+// `confirmed` is the person's answer to the notice that the whole text goes to
+// ContextLex MX; without it nothing is read or sent.
+sourceDocumentsRouter.get("/review-foundations", asyncRoute(async (_req, res) => {
+  setOperation("source_documents.review_available");
+  const available = await reviewFoundationsOffered(
+    createServerSupabase(),
+    String(res.locals.userId ?? ""),
+    null,
+  );
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ available });
+}));
+
+sourceDocumentsRouter.post("/review-foundations", asyncRoute(async (req, res) => {
+  setOperation("source_documents.review_word");
+  const result = await reviewWordText(createServerSupabase(), {
+    userId: String(res.locals.userId ?? ""),
+    userEmail: res.locals.userEmail as string | undefined,
+    text: req.body?.text,
+    confirmed: req.body?.confirmed,
+  });
+  res.setHeader("Cache-Control", "private, no-store");
+  if (!result.ok) return void sendServiceFailure(res, result);
+  res.json(result.data);
+}));
+
+sourceDocumentsRouter.get("/:documentId/review-foundations", asyncRoute(async (req, res) => {
+  setOperation("source_documents.review_document_available");
+  const result = await documentReviewOffered(createServerSupabase(), {
+    userId: String(res.locals.userId ?? ""),
+    userEmail: res.locals.userEmail as string | undefined,
+    documentId: String(req.params.documentId ?? ""),
+  });
+  res.setHeader("Cache-Control", "private, no-store");
+  if (!result.ok) return void sendServiceFailure(res, result);
+  res.json(result.data);
+}));
+
+sourceDocumentsRouter.post("/:documentId/review-foundations", asyncRoute(async (req, res) => {
+  setOperation("source_documents.review_document");
+  const result = await reviewDocumentFoundations(createServerSupabase(), {
+    userId: String(res.locals.userId ?? ""),
+    userEmail: res.locals.userEmail as string | undefined,
+    documentId: String(req.params.documentId ?? ""),
+    confirmed: req.body?.confirmed,
+  });
+  res.setHeader("Cache-Control", "private, no-store");
+  if (!result.ok) return void sendServiceFailure(res, result);
+  res.json(result.data);
+}));
 
 sourceDocumentsRouter.get("/:documentId", asyncRoute(async (req, res) => {
   try {

@@ -29,7 +29,7 @@ vi.mock("../observability/report", async (importOriginal) => ({
   reportError: () => null,
 }));
 
-import { buildUserMcpTools, classifyToolFailure, executeMcpToolCall } from "./servers";
+import { buildUserMcpTools, classifyToolFailure, executeMcpToolCall, executeMcpToolOnServer } from "./servers";
 import { MAX_MCP_RESULT_CHARS, type ConnectorRow, type Db, type ToolCacheRow } from "./types";
 
 function connector(url: string): ConnectorRow {
@@ -128,6 +128,23 @@ describe("a legal source's tools", () => {
     const outside = await executeMcpToolCall(owner, "mcp_review_foundations", { text: "x" }, makeDb(CONTEXTLEX_URL, ["review_foundations"], true));
     expect(outside.event.status).toBe("error");
     expect(sdk.calls).toEqual([]);
+  });
+
+  it("runs a button's tool only for a person who pressed the button, never for the assistant", async () => {
+    sdk.answer = () => mcpResult({ citations: [] });
+    const db = makeDb(CONTEXTLEX_URL, ["review_foundations"], true);
+    const request = { serverUrl: CONTEXTLEX_URL, toolName: "review_foundations", arguments: { text: "Art. 47" } };
+    expect(await executeMcpToolOnServer(owner, request, db)).toBeNull();
+    expect(sdk.calls).toEqual([]);
+    const pressed = await executeMcpToolOnServer(owner, { ...request, userInitiated: true }, db);
+    expect(pressed?.event.status).toBe("ok");
+    expect(sdk.calls).toEqual([{ name: "review_foundations", arguments: { text: "Art. 47" } }]);
+    // Off in the workspace: not even the button's tool runs.
+    expect(await executeMcpToolOnServer(owner, { ...request, userInitiated: true }, makeDb(CONTEXTLEX_URL, ["review_foundations"], false))).toBeNull();
+    // The button's tool takes the longest text ContextLex MX reviews and no more.
+    const tooLong = await executeMcpToolOnServer(owner, { ...request, arguments: { text: "a".repeat(250_001) }, userInitiated: true }, db);
+    expect(tooLong?.event.status).toBe("error");
+    expect(sdk.calls).toHaveLength(1);
   });
 
   it("send an argument no longer than the server takes, and read a provision without its context", async () => {

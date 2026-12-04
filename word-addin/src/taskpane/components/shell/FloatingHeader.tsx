@@ -32,6 +32,7 @@ import chatHistoryIcon from "@icons/features/chat-history.svg";
 import settingsIcon from "@icons/settings.svg";
 import signOutIcon from "@icons/sign-out.svg";
 import { ChatHistoryDropdown } from "../history/ChatHistoryDropdown";
+import { ReviewFoundationsButton } from "./ReviewFoundationsButton";
 import type { WordChatStorageMode } from "../../lib/wordChatSettings";
 import { useTranslations } from "use-intl";
 
@@ -215,6 +216,7 @@ export function FloatingHeader({
 
       {section === "chat" ? (
         <HeaderButtonsUI className="pointer-events-auto relative z-10 backdrop-blur-2xl">
+          <ReviewFoundationsButton />
           {hasActiveChat && (
             <HeaderButtonUI
               iconOnly

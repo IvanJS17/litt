@@ -12,6 +12,7 @@ const status = vi.hoisted(() => ({ current: null as unknown as TrainingVersionSt
 const useTrainingVersionStatus = vi.hoisted(() => vi.fn(() => status.current));
 vi.mock("@/app/hooks/useTrainingVersionStatus", () => ({ useTrainingVersionStatus }));
 
+vi.mock("./ReviewFoundationsButton", () => ({ ReviewFoundationsButton: () => null }));
 import { DocumentTitleRow } from "./DocumentTitleRow";
 import type { PanelDocument } from "./types";
 

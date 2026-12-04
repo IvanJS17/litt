@@ -79,6 +79,11 @@ export type McpServerToolRequest = {
     arguments: Record<string, unknown>;
     /** The connector a citation was read through, when the person still has it. */
     preferConnectorId?: string;
+    /**
+     * The person pressed a button that sends this call (a document review):
+     * the source's button tools may run, which the assistant's never can.
+     */
+    userInitiated?: boolean;
 };
 
 /**
