@@ -36,7 +36,7 @@
     "@tiptap/react": "3.35.0",
     "@tiptap/starter-kit": "3.35.0",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.79.0",
+    "lucide-react": "^1.80.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
@@ -48,10 +48,10 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.10",
     "@types/office-js": "^1.0.618",
     "@types/office-runtime": "^1.0.40",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "css-loader": "^7.1.5",
     "html-webpack-plugin": "^5.6.8",
@@ -80,6 +80,10 @@
     "source-map-js": "1.2.2",
     "@modelcontextprotocol/sdk": "^1.32.0",
     "minimatch@>=7.0.0 <11.0.1": "^11.0.5",
-    "@azure/msal-node": "^7.1.0"
+    "@azure/msal-node": "^7.1.0",
+    "@microsoft/teamsfx-core": {
+      "glob": "14.0.6",
+      "path-scurry": "3.0.0"
+    }
   }
 }
