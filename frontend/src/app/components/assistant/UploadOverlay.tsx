@@ -32,7 +32,6 @@ export function UploadOverlay({
             <WarningPopup
                 open={!!warning}
                 onClose={onWarningClose ?? (() => {})}
-                title="Files not added"
                 message={warning}
             />
         </>
