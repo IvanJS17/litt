@@ -51,11 +51,31 @@ with draft-07 semantics; any other with 2020-12.
 Roll out by leaving `log` on for a while, checking the `[tool-input]` warnings
 for schemas that are stricter than their tools, and then setting `enforce`.
 
+## Counts
+
+Every check outcome is counted per tool and logged together as one line in
+the server's own log (nothing is sent to a third party):
+
+```
+[tool-activity] {"counts":[{"kind":"tool_input","tool":"read_document","outcome":"refused","count":2}]}
+```
+
+An entry is a kind, a tool, an outcome and a number: `passed`,
+`mismatch_allowed` (`log`), `refused` (`enforce`), `check_failed` (the checker
+threw and the call ran unchecked), `schema_unchecked` (the tool was offered
+with a schema that cannot be checked) and `checker_unavailable` (pi-schema did
+not load). Every connector tool is counted under the label `connector`, since
+its name carries the connector's own name. Nothing about a user, a matter, the
+arguments or a document is logged. Passed checks are written every 30
+seconds, anything else on the next tick, and what is left is written when the
+process stops.
+
 ## Settings
 
 ```bash
 # backend/.env
 TOOL_INPUT_VALIDATION=log   # log | enforce | off
+TOOL_ACTIVITY_COUNTS=on     # on | off
 ```
 
 ## Tests
