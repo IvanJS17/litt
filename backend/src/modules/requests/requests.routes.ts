@@ -26,6 +26,8 @@
 //     GET /counts?period=month|quarter&date=YYYY-MM-DD   counts only, owner or admin
 //   /orgs/:orgId/capacity   (personCapacityRouter)
 //     GET /                    the reader's own capacity and practice areas, who changed them, and the people they may change
+//     GET /load                the reader's own open requests against their capacity
+//     GET /team-load           everybody's open requests (1 and 2 hidden), owner or admin, recorded before it is handed over
 //     PUT /members/:userId     set a person's capacity and practice areas: owner or admin, or the pupil's current mentor
 //
 // Thin handlers: parse, call the facade, map the ServiceResult. Nothing here
@@ -42,7 +44,9 @@ import {
   decideTriageItem,
   getDonnaUsage,
   getFirmRequestCounts,
+  getOwnLoad,
   getPersonCapacity,
+  getTeamLoad,
   getMatterRequest,
   getTriageCard,
   linkRound,
@@ -208,6 +212,14 @@ export const personCapacityRouter = Router({ mergeParams: true });
 
 personCapacityRouter.get("/", requireAuth, asyncRoute(async (req, res) => {
   send(res, await getPersonCapacity(createServerSupabase(), orgActor(req, res)));
+}));
+
+personCapacityRouter.get("/load", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await getOwnLoad(createServerSupabase(), orgActor(req, res)));
+}));
+
+personCapacityRouter.get("/team-load", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await getTeamLoad(createServerSupabase(), orgActor(req, res)));
 }));
 
 // A person's capacity is a firm setting about who carries what: it asks for the second factor.

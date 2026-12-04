@@ -6903,6 +6903,29 @@ export async function setPersonCapacity(
     );
 }
 
+export async function getOwnLoad(
+    orgId: string,
+): Promise<import("@mike/contracts").PersonOwnLoad> {
+    const load = await apiRequest<import("@mike/contracts").PersonOwnLoad>(
+        "organizations.manage",
+        `/orgs/${encodeURIComponent(orgId)}/capacity/load`,
+    );
+    if (typeof load?.open_count !== "number") throw new Error("Malformed own load response");
+    return load;
+}
+
+/** Everybody's open requests, for an owner or admin. Each read is recorded by the server. */
+export async function getTeamLoad(
+    orgId: string,
+): Promise<import("@mike/contracts").PersonTeamLoad> {
+    const load = await apiRequest<import("@mike/contracts").PersonTeamLoad>(
+        "organizations.manage",
+        `/orgs/${encodeURIComponent(orgId)}/capacity/team-load`,
+    );
+    if (!Array.isArray(load?.people)) throw new Error("Malformed team load response");
+    return load;
+}
+
 // ---------------------------------------------------------------------------
 // Client profile of a retainer matter (docs/client-profile.md)
 // ---------------------------------------------------------------------------

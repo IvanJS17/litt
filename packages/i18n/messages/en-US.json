@@ -5221,6 +5221,27 @@
       "unnamed": "Unnamed person",
       "couldNotLoad": "Could not load the capacity.",
       "couldNotSave": "Could not save the capacity."
+    },
+    "load": {
+      "title": "Team load",
+      "help": "Open requests assigned to each person, against the capacity they have set. Request counts, not hours. They are for sharing out work, not for assessing anyone. They do not show which matter or client. Every view is logged.",
+      "colPerson": "Person",
+      "colOpen": "Open",
+      "colCapacity": "Capacity",
+      "colStatus": "Standing",
+      "fewerThanThree": "fewer than 3",
+      "noCapacity": "Not set",
+      "status": {
+        "within": "Within capacity",
+        "near": "Near capacity"
+      },
+      "statusNone": "No capacity set",
+      "ownOpen": "{count, plural, one {# open request assigned to you} other {# open requests assigned to you}}",
+      "optionWithStatus": "{name} ({status})",
+      "couldNotLoad": "Could not load the team load.",
+      "ownCouldNotLoad": "Could not load your open requests.",
+      "empty": "There is nobody in the firm yet.",
+      "ownLabel": "Open requests"
     }
   },
   "settings": {

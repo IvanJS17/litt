@@ -193,7 +193,12 @@ export function AssigneeFields({
           ) : null}
           {assignees.map((person) => (
             <option key={person.user_id} value={person.user_id}>
-              {words.person(person)}
+              {person.load_status
+                ? t("requests.load.optionWithStatus", {
+                    name: words.person(person),
+                    status: t(`requests.load.status.${person.load_status}`),
+                  })
+                : words.person(person)}
             </option>
           ))}
         </select>
