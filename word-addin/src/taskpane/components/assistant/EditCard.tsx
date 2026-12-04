@@ -228,7 +228,7 @@ export function EditCard({
       status={status}
       statusMessage={message}
       statusMessageClassName={messageClass}
-      surfaceClassName={`${EDIT_CARD_SURFACE} p-3`}
+      className={`${EDIT_CARD_SURFACE} p-3`}
       ariaBusy={
         disabled ||
         status === "receiving" ||

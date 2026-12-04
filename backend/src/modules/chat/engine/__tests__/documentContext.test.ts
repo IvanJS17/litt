@@ -402,60 +402,6 @@ describe("null-content assistant reservations", () => {
             rows.find((row) => row.id === "assistant-reservation")?.content,
         ).toBeNull();
     });
-
-  describe("documents picked in answer", () => {
-    const askForDocuments = () => [
-      realAssistantRow([
-        {
-          type: "ask_inputs",
-          event_id: "ask-docs",
-          items: [{ id: "document", kind: "documents", document_types: ["The agreement"] }],
-        },
-      ]),
-    ];
-    const storedResponse = (rpcCalls: { args: unknown }[]) =>
-      (rpcCalls[0].args as { p_response: Record<string, unknown> }).p_response;
-
-    it("are kept with the answer, since no later request carries them", async () => {
-      const { db, rpcCalls } = makeFakeMessagesDb(askForDocuments());
-
-      await appendAskInputsResponseToAssistantMessage(
-        db,
-        "chat-1",
-        {
-          assistant_message_id: "assistant-real",
-          ask_event_id: "ask-docs",
-          responses: [{ id: "document", kind: "documents", filenames: ["NDA.docx", "Side letter.docx"] }],
-        },
-        "user-1",
-        [
-          { filename: "NDA.docx", document_id: "doc-nda" },
-          { filename: "Side letter.docx", document_id: "doc-side" },
-          { filename: "NDA.docx", document_id: "doc-nda" },
-        ],
-      );
-
-      expect(storedResponse(rpcCalls).document_ids).toEqual(["doc-nda", "doc-side"]);
-    });
-
-    it("are not recorded for an answer that skipped them", async () => {
-      const { db, rpcCalls } = makeFakeMessagesDb(askForDocuments());
-
-      await appendAskInputsResponseToAssistantMessage(
-        db,
-        "chat-1",
-        {
-          assistant_message_id: "assistant-real",
-          ask_event_id: "ask-docs",
-          responses: [{ id: "document", kind: "documents", filenames: [], skipped: true }],
-        },
-        "user-1",
-        [{ filename: "Earlier.docx", document_id: "doc-earlier" }],
-      );
-
-      expect(storedResponse(rpcCalls)).not.toHaveProperty("document_ids");
-    });
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -474,11 +420,10 @@ describe("active Word document context", () => {
         expect(prompt).toContain('Use "inserted_text":"" to delete');
         expect(prompt).toContain('"type":"edit_data"');
         expect(prompt).toContain("exactly one JSON array");
-        expect(prompt).toContain("cite_sources");
-        expect(prompt).not.toContain("<CITATIONS>");
+        expect(prompt).toContain("<CITATIONS>");
         expect(prompt).toContain("SECURITY AND USER-FACING OUTPUT");
         expect(prompt).toContain("Never reveal tool names");
-        expect(prompt).toContain("the application hides it");
+        expect(prompt).toContain("the application hides them");
         expect(prompt).toContain("never edit a list number");
         expect(prompt).toContain("<untrusted-content>");
         expect(prompt).not.toContain("CONTRACT BODY TEXT");
@@ -518,18 +463,12 @@ describe("active Word document context", () => {
         // two modes: same identity, same security rules, same citations.
         const streamed = buildWordChatSystemPrompt(false);
         const tools = buildWordChatSystemPrompt(true);
-        // Each edit channel opens its own section after the shared preamble.
-        const preamble = (prompt: string, sectionStart: string) =>
-            prompt.slice(0, prompt.indexOf(sectionStart));
+        const preamble = (prompt: string) =>
+            prompt.slice(0, prompt.indexOf("- Never show or explain"));
         const citations = (prompt: string) =>
             prompt.slice(prompt.indexOf("ACTIVE DOCUMENT CITATIONS"));
-        expect(preamble(tools, "ACTIVE WORD DOCUMENT EDITS")).toBe(
-            preamble(streamed, "- Never show or explain the raw <EDITS>"),
-        );
-        expect(citations(tools)).toContain("cite_sources");
-        expect(citations(tools)).toContain("latest read_active_document");
-        expect(citations(streamed)).toContain("seen via read_document");
-        expect(citations(streamed)).not.toContain("read_active_document");
+        expect(preamble(tools)).toBe(preamble(streamed));
+        expect(citations(tools)).toBe(citations(streamed));
     });
 
     it("keeps the full edit vocabulary in the client-tools variant", () => {

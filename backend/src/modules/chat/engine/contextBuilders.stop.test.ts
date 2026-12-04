@@ -8,8 +8,9 @@ describe("stored stop outcomes", () => {
     (stopReason) => {
       const result = buildStoppedAssistantMessage({
         stopReason,
+        fullText: "Partial answer",
         events: [{ type: "content", text: "Partial answer" }],
-        citations: [{ ref: 1 }],
+        buildCitations: () => [],
       });
       expect(result.events).toEqual([
         { type: "content", text: "Partial answer" },
@@ -19,15 +20,16 @@ describe("stored stop outcomes", () => {
           safe_to_display: true,
         },
       ]);
-      expect(result.citations).toEqual([{ ref: 1 }]);
+      expect(result.citations).toEqual([]);
     },
   );
 
   it("keeps explicit user cancellation distinct", () => {
     const result = buildStoppedAssistantMessage({
       stopReason: "user",
+      fullText: "",
       events: [],
-      citations: [],
+      buildCitations: () => [],
     });
     expect(result.events).toEqual([
       { type: "stopped" },

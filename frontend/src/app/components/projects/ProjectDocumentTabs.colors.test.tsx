@@ -119,6 +119,7 @@ function Harness({
                             document_id: tab.id,
                             title: tab.title,
                             type: "docx",
+                            quotes: [],
                             metadata: [],
                         },
                     }))}

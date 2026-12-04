@@ -86,6 +86,7 @@ function Harness({
                     document_id: file.id,
                     title: file.filename,
                     type: "docx",
+                    quotes: [],
                     metadata: [],
                 },
             }))}

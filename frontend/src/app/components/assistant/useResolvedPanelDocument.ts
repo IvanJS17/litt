@@ -18,7 +18,7 @@ function mergePanelDocuments(
                 : loaded.title,
         metadata: summary.metadata.length ? summary.metadata : loaded.metadata,
         actions: summary.actions?.length ? summary.actions : loaded.actions,
-        quote: summary.quote ?? loaded.quote,
+        quotes: summary.quotes.length ? summary.quotes : loaded.quotes,
     };
 }
 

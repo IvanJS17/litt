@@ -1,13 +1,13 @@
 /**
  * Document citations in assistant prose.
  *
- * The model records its citations with the cite_sources tool before it
- * writes inline [n] markers, as in web chat. The backend verifies them and
- * streams the citation rows; this module resolves those rows into Markdown
- * links so clicks can be routed to Word. Legacy <cite> markers remain readable in old histories.
+ * The model emits inline [n] markers plus the same hidden final CITATIONS JSON
+ * block used by web chat. The backend parses and verifies the block; this
+ * module resolves the returned citation rows into Markdown links so clicks can
+ * be routed to Word. Legacy <cite> markers remain readable in old histories.
  */
 
-const CITATION_HREF_PREFIX = "#mike-cite:";
+export const CITATION_HREF_PREFIX = "#mike-cite:";
 
 const CITE_OPEN = "<cite>";
 const CITE_CLOSE = "</cite>";
@@ -48,6 +48,12 @@ export interface CitationQuoteSource {
   marker?: string | null;
   quote?: string | null;
   text?: string | null;
+  quotes?:
+    | readonly {
+        quote?: string | null;
+        text?: string | null;
+      }[]
+    | null;
 }
 
 /** Map "[n]" -> verbatim quote for every citation that carries one. */
@@ -56,7 +62,16 @@ function quotesByMarker(
 ): Map<string, string> {
   const map = new Map<string, string>();
   for (const [index, citation] of (citations ?? []).entries()) {
-    const quote = (citation.quote ?? citation.text ?? "").trim();
+    const nestedQuote = citation.quotes?.find(
+      (candidate) => candidate.quote || candidate.text,
+    );
+    const quote = (
+      citation.quote ??
+      citation.text ??
+      nestedQuote?.quote ??
+      nestedQuote?.text ??
+      ""
+    ).trim();
     if (!quote) continue;
     const marker =
       typeof citation.marker === "string" && /^\[\d+\]$/.test(citation.marker)
@@ -75,8 +90,8 @@ function quotesByMarker(
  * Replace citation markers with clickable links.
  *
  * Two sources feed this: the backend chat pipeline's native `[n]` markers
- * (or grouped `[n, m]`, resolved against the message's citations array, which
- * carries each marker's verbatim quote) and literal <cite>...</cite> tags. Incomplete
+ * (resolved against the message's citations array, which carries each
+ * marker's verbatim quote) and literal <cite>...</cite> tags. Incomplete
  * trailing tags are hidden; an opened-but-unclosed cite renders its inner
  * text as plain prose so streaming never flashes raw markup.
  */
@@ -88,17 +103,10 @@ export function projectCitationMarkdown(
   const withMarkers =
     markers.size === 0
       ? prose
-      : prose.replace(/\[(\d+(?:,\s*\d+)*)\]/g, (full, refs: string) => {
-          // A group, [1, 2], becomes one link per cited ref.
-          const group = refs.split(",").map((ref) => `[${Number(ref)}]`);
-          if (!group.some((marker) => markers.has(marker))) return full;
-          return group
-            .map((marker) => {
-              const quote = markers.get(marker);
-              if (!quote) return marker;
-              return `[${escapeLinkLabel(marker)}](${CITATION_HREF_PREFIX}${encodeCitationTarget(quote)})`;
-            })
-            .join("");
+      : prose.replace(/\[(\d+)\]/g, (match) => {
+          const quote = markers.get(match);
+          if (!quote) return match;
+          return `[${escapeLinkLabel(match)}](${CITATION_HREF_PREFIX}${encodeCitationTarget(quote)})`;
         });
   return projectCiteTags(withMarkers);
 }
