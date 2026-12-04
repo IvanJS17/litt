@@ -91,7 +91,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 ## Upstream and governance
 
 - [Upstream policy](UPSTREAM_POLICY.md) — how LiTT takes MikeOSS changes; current pin and next intake
-- [Upstream compatibility ledger](UPSTREAM_COMPATIBILITY_LEDGER.md) — per-cycle dispositions of upstream changes (cycle 14 part 1, 2026-12-03, is the latest)
+- [Upstream compatibility ledger](UPSTREAM_COMPATIBILITY_LEDGER.md) — per-cycle dispositions of upstream changes (cycle 14, 2026-12-03, is the latest)
 - [Upstream overlap on 2026-11-30](upstream-overlap-20261130.md) — what LiTT changed in the files the next upstream merge conflicts on, and the test that protects each change
 - [Upstream sync plan](UPSTREAM_SYNC_PLAN.md) — the 2026-10-23 sync plan (completed)
 - [Technical debt](TECHNICAL_DEBT.md) and [open follow-ups](followups.md)
