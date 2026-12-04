@@ -350,6 +350,16 @@ describe("getUserModelSettings inside a firm's workspace", () => {
         expect(settings.title_model).toBe("claude-haiku-4-5");
     });
 
+    it("gives a member whose own tabular model the firm does not offer the firm's default", async () => {
+        getEffectiveApiKeys.mockResolvedValue({ claude: "firm-claude", gemini: null, openai: "firm-openai" });
+        const settings = await getUserModelSettings(
+            "user-1",
+            profileDb({ ...FIRM_ROW, tabular_model: "gemini-3.8-flash" }),
+            { orgId: "org-1" },
+        );
+        expect(settings.tabular_model).toBe("gpt-6.1-sol");
+    });
+
     it("turns web search off for the member when the firm turned it off", async () => {
         const settings = await getUserModelSettings("user-1", profileDb(FIRM_ROW), { orgId: "org-1" });
         expect(settings.web_search.enabled).toBe(false);

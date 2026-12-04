@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ChevronDown, Loader2, MoreHorizontal, Plus, X } from "lucide-react";
 import type { ColumnConfig, ColumnFormat } from "../shared/types";
 import { generateTabularColumnPrompt } from "@/app/lib/mikeApi";
+import { useWorkspaceParam } from "@/app/contexts/WorkspaceContext";
 import { formatOptions, formatLabel, formatIcon } from "./columnFormat";
 import { TAG_COLORS } from "./pillUtils";
 import {
@@ -40,6 +41,7 @@ export function TREditColumnMenu({
     onSave,
     onDelete,
 }: TREditColumnMenuProps) {
+    const workspace = useWorkspaceParam();
     const t = useTranslations();
     const [open, setOpen] = useState(false);
     const menuId = useId();
@@ -209,6 +211,7 @@ export function TREditColumnMenu({
         setGenerating(true);
         try {
             const { prompt } = await generateTabularColumnPrompt(name.trim(), {
+                workspace,
                 format,
                 tags: format === "tag" ? tags : undefined,
             });

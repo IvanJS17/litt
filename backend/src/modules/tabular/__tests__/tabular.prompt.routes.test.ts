@@ -12,6 +12,13 @@ vi.mock("../../../middleware/auth", () => ({
   },
 }));
 vi.mock("../../../lib/supabase", () => ({ createServerSupabase: vi.fn(() => ({})) }));
+const ORG = "11111111-1111-4111-8111-111111111111";
+vi.mock("../../../lib/workspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/workspace")>()),
+  resolveWorkspaceFilter: vi.fn(async (_db: unknown, _user: string, raw: unknown) =>
+    raw === "nobody" ? { ok: false, kind: "not_found" } : { ok: true, workspace: raw ?? null },
+  ),
+}));
 vi.mock("../tabular.prompt", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../tabular.prompt")>()),
   draftColumnPrompt,
@@ -66,5 +73,15 @@ describe("POST /tabular-review/prompt", () => {
       format: "tag",
       tags: ["x", "y"],
     });
+  });
+
+  it("drafts in the workspace the person is in: a firm's id reaches the service, personal does not", async () => {
+    await request(app).post("/tabular-review/prompt").send({ title: "T", workspace: ORG });
+    expect(draftColumnPrompt.mock.calls[0][1].orgId).toBe(ORG);
+    await request(app).post("/tabular-review/prompt").send({ title: "T", workspace: "personal" });
+    expect(draftColumnPrompt.mock.calls[1][1].orgId).toBeNull();
+    const refused = await request(app).post("/tabular-review/prompt").send({ title: "T", workspace: "nobody" });
+    expect(refused.status).toBe(404);
+    expect(draftColumnPrompt).toHaveBeenCalledTimes(2);
   });
 });
