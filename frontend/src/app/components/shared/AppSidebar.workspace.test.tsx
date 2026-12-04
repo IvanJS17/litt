@@ -101,8 +101,17 @@ const project = (id: string, name: string) => ({
 const heading = () =>
   document.querySelector('[data-slot="sidebar-heading"]') as HTMLElement;
 
+// The words of an option, without its mark (an initial is text to textContent).
+const optionWords = (option: HTMLElement) =>
+  option.querySelector(".min-w-0")?.textContent;
+
 const openAccountMenu = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole("button", { name: "Account menu" }));
+
+// The line under the mark that names the workspace is the switcher: its
+// visible words come first in its accessible name.
+const openWorkspaceSwitcher = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("button", { name: /, switch workspace$/ }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -215,16 +224,16 @@ describe("AppSidebar workspace switcher", () => {
     expect(heading()).toHaveClass("text-xl");
     expect(
       screen.getByRole("button", { name: "Close sidebar" }).parentElement,
-    ).toHaveClass("h-11");
+    ).toHaveClass("h-10");
     unmount();
 
     // Switching workspace must not change the header row: personal work is
-    // headed by the wordmark at X = 22, whose 37px box fits the 44px row.
+    // headed by the wordmark at X = 22, whose 37px box fits the 40px row.
     state.workspaceId = "personal";
     render(<AppSidebar isOpen onToggle={vi.fn()} />);
     expect(
       screen.getByRole("button", { name: "Close sidebar" }).parentElement,
-    ).toHaveClass("h-11");
+    ).toHaveClass("h-10");
     const mark = within(heading()).getByRole("img", { name: "LiTT" });
     expect(mark).toHaveAttribute("data-x", "22");
     expect(mark).toHaveAttribute("height", "37");
@@ -239,7 +248,7 @@ describe("AppSidebar workspace switcher", () => {
     state.workspaceId = ACME.id;
     const { rerender } = render(<AppSidebar isOpen onToggle={vi.fn()} />);
     // The firm's name is the sidebar's heading: the label does not repeat it.
-    expect(document.querySelector('[data-slot="workspace-badge"]')).toHaveTextContent(/^Firm$/);
+    expect(document.querySelector('[data-slot="workspace-switcher"]')).toHaveTextContent(/^Firm, switch workspace$/);
 
     state.workspaceId = "personal";
     rerender(<AppSidebar isOpen onToggle={vi.fn()} />);
@@ -257,15 +266,15 @@ describe("AppSidebar workspace switcher", () => {
     ).not.toHaveTextContent("Acme LLP");
   });
 
-  it("lists the workspaces in the account menu and marks the active one", async () => {
+  it("lists the workspaces in the switcher under the mark and marks the active one", async () => {
     state.organizations = [ACME, BETA];
     state.workspaceId = ACME.id;
     const user = userEvent.setup();
     render(<AppSidebar isOpen onToggle={vi.fn()} />);
 
-    await openAccountMenu(user);
+    await openWorkspaceSwitcher(user);
     const options = screen.getAllByRole("menuitemradio");
-    expect(options.map((option) => option.textContent)).toEqual([
+    expect(options.map(optionWords)).toEqual([
       "My personal workspace",
       "Firm: Acme LLP",
       "Firm: Beta Chambers",
@@ -277,8 +286,50 @@ describe("AppSidebar workspace switcher", () => {
     expect(
       screen.getByRole("menuitemradio", { name: "My personal workspace" }),
     ).toHaveAttribute("aria-checked", "false");
-    // The rest of the account menu is still there.
+  });
+
+  it("does not repeat the list in the account menu while the switcher is on screen", async () => {
+    state.organizations = [ACME, BETA];
+    state.workspaceId = ACME.id;
+    const user = userEvent.setup();
+    render(<AppSidebar isOpen onToggle={vi.fn()} />);
+
+    await openAccountMenu(user);
+    expect(screen.queryByRole("menuitemradio")).not.toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+  });
+
+  it("gives each workspace in the switcher its own mark: the monogram, a logo or an initial", async () => {
+    state.organizations = [ACME];
+    const user = userEvent.setup();
+    render(<AppSidebar isOpen onToggle={vi.fn()} />);
+
+    await openWorkspaceSwitcher(user);
+    const personal = screen.getByRole("menuitemradio", { name: "My personal workspace" });
+    expect(personal.querySelector("svg, img, [data-slot]")).not.toBeNull();
+    const firm = screen.getByRole("menuitemradio", { name: "Firm: Acme LLP" });
+    expect(firm.querySelector('[data-slot="workspace-menu-initial"]')).toHaveTextContent("A");
+  });
+
+  it("keeps the mark a plain link home, with no hover effect, when there is a switcher", () => {
+    state.organizations = [ACME];
+    render(<AppSidebar isOpen onToggle={vi.fn()} />);
+
+    const mark = screen.getByRole("link", { name: "LiTT" });
+    expect(mark).toHaveAttribute("href", "/assistant");
+    expect(mark.className).not.toContain("hover:opacity");
+    expect(screen.getByRole("button", { name: /, switch workspace$/ })).toHaveClass(
+      "h-7",
+      "pointer-coarse:h-11",
+      "focus-visible:ring-focus",
+    );
+  });
+
+  it("keeps the static badge, and no switcher, for somebody in no organization", () => {
+    render(<AppSidebar isOpen onToggle={vi.fn()} />);
+
+    expect(screen.queryByRole("button", { name: /switch workspace/ })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="workspace-badge"]')).toHaveTextContent("My personal workspace");
   });
 
   it("offers a firm-managed account only its firms: there is no Personal to switch to", async () => {
@@ -288,9 +339,9 @@ describe("AppSidebar workspace switcher", () => {
     const user = userEvent.setup();
     render(<AppSidebar isOpen onToggle={vi.fn()} />);
 
-    await openAccountMenu(user);
+    await openWorkspaceSwitcher(user);
     expect(
-      screen.getAllByRole("menuitemradio").map((option) => option.textContent),
+      screen.getAllByRole("menuitemradio").map(optionWords),
     ).toEqual(["Firm: Acme LLP", "Firm: Beta Chambers"]);
   });
 
@@ -299,7 +350,7 @@ describe("AppSidebar workspace switcher", () => {
     const user = userEvent.setup();
     render(<AppSidebar isOpen onToggle={vi.fn()} />);
 
-    await openAccountMenu(user);
+    await openWorkspaceSwitcher(user);
     const label = screen.getByText("Workspace");
     const option = screen.getByRole("menuitemradio", { name: "My personal workspace" });
     const horizontalPadding = (element: HTMLElement) =>
@@ -369,7 +420,7 @@ describe("AppSidebar workspace switcher", () => {
     const user = userEvent.setup();
     render(<AppSidebar isOpen onToggle={vi.fn()} />);
 
-    await openAccountMenu(user);
+    await openWorkspaceSwitcher(user);
     await user.click(
       screen.getByRole("menuitemradio", { name: "Firm: Beta Chambers" }),
     );
@@ -391,7 +442,7 @@ describe("AppSidebar workspace switcher", () => {
     const user = userEvent.setup();
     render(<AppSidebar isOpen onToggle={vi.fn()} />);
 
-    await openAccountMenu(user);
+    await openWorkspaceSwitcher(user);
     await user.click(screen.getByRole("menuitemradio", { name: "My personal workspace" }));
     expect(state.showToast).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ title: "Switched to Personal" }),
@@ -404,7 +455,7 @@ describe("AppSidebar workspace switcher", () => {
     const user = userEvent.setup();
     const view = render(<AppSidebar isOpen onToggle={vi.fn()} />);
 
-    await openAccountMenu(user);
+    await openWorkspaceSwitcher(user);
     await user.click(
       screen.getByRole("menuitemradio", { name: "Firm: Beta Chambers" }),
     );
@@ -434,7 +485,7 @@ describe("AppSidebar workspace switcher", () => {
     const user = userEvent.setup();
     const view = render(<AppSidebar isOpen onToggle={vi.fn()} />);
 
-    await openAccountMenu(user);
+    await openWorkspaceSwitcher(user);
     await user.click(
       screen.getByRole("menuitemradio", { name: "Firm: Beta Chambers" }),
     );
@@ -449,7 +500,7 @@ describe("AppSidebar workspace switcher", () => {
     const user = userEvent.setup();
     render(<AppSidebar isOpen onToggle={vi.fn()} />);
 
-    await openAccountMenu(user);
+    await openWorkspaceSwitcher(user);
     await user.click(
       screen.getByRole("menuitemradio", { name: "Firm: Beta Chambers" }),
     );
@@ -586,7 +637,7 @@ describe("AppSidebar workspace switcher", () => {
     const horizontalPadding = (element: HTMLElement) =>
       [...element.classList].filter((name) => /^px-/.test(name));
     expect(horizontalPadding(placeholder)).toEqual(horizontalPadding(button));
-    expect(horizontalPadding(placeholder)).toEqual(["px-3.5"]);
+    expect(horizontalPadding(placeholder)).toEqual(["px-1.5"]);
   });
 
   it("does not narrow the recent projects outside a workspace provider", async () => {

@@ -1529,7 +1529,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                         onDrop={handleExplorerFileDrop}
                     >
                         {/* Explorer header */}
-                        <div className="flex h-12 shrink-0 items-center justify-between px-3">
+                        <div className="flex h-10 shrink-0 items-center justify-between px-3">
                             <span className="text-xs text-gray-700">
                                 {t("projects.explorer")}
                             </span>
@@ -1710,7 +1710,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                         singleView && "hidden",
                     )}
                 >
-                    <div className="flex h-12 shrink-0 items-center justify-center px-1">
+                    <div className="flex h-10 shrink-0 items-center justify-center px-1">
                         <button
                             onClick={() => setExplorerCollapsed(false)}
                             title={t("projects.expandExplorer")}

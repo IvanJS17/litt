@@ -6396,6 +6396,7 @@
       "signOut": "Cerrar sesión",
       "signOutAction": "cerrar sesión",
       "someHistoryCouldNotBeLoaded": "No se pudo cargar parte del historial. Inténtalo de nuevo",
+      "switchWorkspace": "cambiar de espacio de trabajo",
       "tabularReviewStatus": "Revisión tabular: {title}{status, select, loading { (en curso)} complete { (completada)} other {}}",
       "theme": "Tema",
       "themeAuto": "Auto",

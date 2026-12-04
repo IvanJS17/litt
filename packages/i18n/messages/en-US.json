@@ -6396,6 +6396,7 @@
       "signOut": "Sign out",
       "signOutAction": "sign out",
       "someHistoryCouldNotBeLoaded": "Some history could not be loaded. Try again",
+      "switchWorkspace": "switch workspace",
       "tabularReviewStatus": "Tabular review: {title}{status, select, loading { (Running)} complete { (Complete)} other {}}",
       "theme": "Theme",
       "themeAuto": "Auto",

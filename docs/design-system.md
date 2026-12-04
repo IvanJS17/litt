@@ -1023,6 +1023,22 @@ rest).
   Closed, it is `inert`. On desktop only the panel's width and radius animate
   (200 ms); the column beside it is as wide as the final sidebar from the
   first frame, so the page is laid out once.
+- **The sidebar's size** (`useResponsiveSidebar`): a drawer under 768 px, a
+  42 px rail from 768 to 1023 px (it can still be opened by hand), and at 1024
+  px and up as the person left it (that choice is remembered). Everything in
+  it shares one 6 px inset (`p-1.5` on the `<nav>`): the header is 40 px, the
+  rows are `h-7 px-1.5` (28 px; `pointer-coarse:h-11` for touch), the main
+  buttons are 6 px apart and the account button is `h-7 px-[3px]`. The page
+  title's row (`PAGE_HEADER_ROW_CLASS`) is measured to put the title's centre
+  on the wordmark's. The wordmark and the firm's name stay plain links home,
+  with no hover effect.
+- **The workspace switcher** is the line under the mark that names the open
+  workspace («Mi espacio personal» / «Despacho»): when there is somewhere to
+  switch to it is a button (`WorkspaceSwitcher`: `h-7`, chevron, a menu as wide
+  as the sidebar with each workspace's mark, `WorkspaceMenuIcon`) and the
+  account menu does not repeat the list; collapsed to the rail the list stays
+  in the account menu. With nothing to switch to it is the static
+  `WorkspaceBadge`.
 - **Settings on a phone** opens on a grouped list at `/settings/menu`; a row
   opens its section with a "‹ Settings" button. `/settings` stays the Account
   page, so existing links work. Desktop keeps the tab column.

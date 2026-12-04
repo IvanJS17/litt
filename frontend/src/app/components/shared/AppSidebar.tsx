@@ -77,8 +77,10 @@ import { SidebarPlaybookRunItem } from "@/app/components/shared/SidebarPlaybookR
 import { notifyWorkspaceSwitched } from "@/app/hooks/useItemWorkspace";
 import {
     WorkspaceBadge,
+    workspaceBadgeVisible,
     workspaceChoiceLabel,
 } from "@/app/components/shared/WorkspaceBadge";
+import { WorkspaceSwitcher } from "@/app/components/shared/WorkspaceSwitcher";
 import {
     LIQUID_GLASS_FLAT_CLASS,
     LIQUID_GLASS_SELECTED_CLASS,
@@ -308,6 +310,18 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
         workspaceId && organizations && organizations.length > 0
 ? workspaceChoices(organizations, personalWorkspaceDisabled)
             : null;
+    // Where there is somewhere to switch to, the line under the mark that
+    // names the workspace is the switcher, and the account menu does not
+    // repeat the list; collapsed to the rail there is no such line, so the
+    // list stays in the account menu.
+    const showWorkspaceSwitcher =
+        expanded &&
+        workspaceOptions !== null &&
+        workspaceBadgeVisible(
+            workspaceId,
+            activeOrganization,
+            personalWorkspaceDisabled,
+        );
     // The sidebar is headed by whose work it is showing: the organization's
     // name in its workspace, and plain "LiTT" for personal work. `null` while
     // a remembered organization's name is still loading — saying "LiTT" for
@@ -548,7 +562,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                     "max-md:contents md:relative md:shrink-0",
                     isOpen
                         ? "md:w-[calc(15.5rem+0.75rem)]"
-                        : "md:w-[calc(46px+0.75rem)]",
+                        : "md:w-[calc(42px+0.75rem)]",
                 )}
             >
             <div
@@ -574,7 +588,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                     // Collapsed, the ends are full semicircles. The radii are
                     // lengths, not rounded-full, so the change animates with
                     // the width.
-                    isOpen ? "md:w-62 md:rounded-2xl" : "md:w-[46px] md:rounded-[23px]",
+                    isOpen ? "md:w-62 md:rounded-2xl" : "md:w-[42px] md:rounded-[21px]",
                     "ease-[cubic-bezier(0.32,0.72,0,1)] overflow-visible",
                     // The sidebar is a hoja on the mesa: the flat tier.
                     LIQUID_GLASS_FLAT_CLASS,
@@ -583,11 +597,11 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
             >
               <nav
                 aria-label={t("shared.appSidebar.navLabel")}
-                className="flex min-h-0 flex-1 flex-col"
+                className="flex min-h-0 flex-1 flex-col p-1.5"
               >
                 {/* Toggle + Logo */}
                 <div
-                    className={`h-11 shrink-0 items-center justify-between gap-1 px-1.5 ${
+                    className={`h-10 shrink-0 items-center justify-between gap-1 ${
                         !expanded ? "hidden md:flex" : "flex"
                     }`}
                 >
@@ -647,22 +661,22 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                         onPointerLeave={() => setToggleHoverSuppressed(false)}
                         aria-label={isOpen ? t("shared.appSidebar.closeSidebar") : t("shared.appSidebar.openSidebar")}
                         className={cn(
-                            "group flex h-8 w-8 pointer-coarse:h-10 pointer-coarse:w-10 shrink-0 items-center justify-center transition-[border-radius] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
-                            expanded ? "rounded-md" : "rounded-[16px]",
+                            "group flex h-7 w-7 pointer-coarse:h-10 pointer-coarse:w-10 shrink-0 items-center justify-center transition-[border-radius] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
+                            expanded ? "rounded-md" : "rounded-[14px]",
                             !toggleHoverSuppressed && LIQUID_GLASS_HOVER_CLASS,
                         )}
                         title={isOpen ? t("shared.appSidebar.closeSidebar") : t("shared.appSidebar.openSidebar")}
                     >
                         {expanded ? (
-                            <PanelLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            <PanelLeft aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                         ) : (
-                            <span aria-hidden="true" className="relative flex h-[18px] w-[18px] items-center justify-center">
+                            <span aria-hidden="true" className="relative flex h-4 w-4 items-center justify-center">
                                 <span className="absolute inset-0 flex items-center justify-center group-hover:invisible group-focus-visible:invisible">
                                     <SidebarLogo
                                         organization={activeOrganization}
                                     />
                                 </span>
-                                <PanelLeft className="invisible h-4 w-4 shrink-0 group-hover:visible group-focus-visible:visible" />
+                                <PanelLeft className="invisible h-3.5 w-3.5 shrink-0 group-hover:visible group-focus-visible:visible" />
                             </span>
                         )}
                     </button>
@@ -671,8 +685,20 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                 {/* Whose work is on screen, in words, whatever the heading
                     above says; a firm's name is already the heading. */}
                 {expanded && (
-                    <div className="px-2.5 pb-1">
-                        <WorkspaceBadge showName={headedByWordmark} />
+                    <div className="pb-1">
+                        {workspaceOptions && showWorkspaceSwitcher ? (
+                            <WorkspaceSwitcher
+                                options={workspaceOptions}
+                                workspaceId={workspaceId ?? PERSONAL_WORKSPACE}
+                                organizations={organizations}
+                                showName={headedByWordmark}
+                                onSelect={switchWorkspace}
+                            />
+                        ) : (
+                            <div className="px-1.5">
+                                <WorkspaceBadge showName={headedByWordmark} />
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -690,7 +716,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                     onScroll={columnScroll.onScroll}
                 >
                     {/* Nav items */}
-                    <div className="pt-1.5">
+                    <div className="flex flex-col gap-1.5 pt-1">
                         {NAV_ITEMS.map(({ href, labelKey, icon: Icon }) => {
                             const label = t(labelKey);
                             const isActive =
@@ -701,38 +727,37 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                       : pathname === href ||
                                         pathname.startsWith(href + "/");
                             return (
-                                <div key={href} className="px-1.5 py-0.5">
-                                    <button
-                                        onClick={() => router.push(href)}
-                                        title={!expanded ? label : ""}
-                                        className={cn(
-                                            "w-full h-8 flex items-center gap-2 px-2 py-2 rounded-md transition-colors text-left pointer-coarse:h-11",
+                                <button
+                                    key={href}
+                                    onClick={() => router.push(href)}
+                                    title={!expanded ? label : ""}
+                                    className={cn(
+                                        "w-full h-7 flex items-center gap-2 px-1.5 rounded-md transition-colors text-left pointer-coarse:h-11",
+                                        isActive
+                                            ? `${LIQUID_GLASS_SELECTED_CLASS} text-gray-900`
+                                            : `text-gray-700 ${LIQUID_GLASS_HOVER_CLASS}`,
+                                        !expanded ? "hidden md:flex" : "flex",
+                                    )}
+                                >
+                                    <Icon
+                                        className={`h-4 w-4 flex-shrink-0 ${
                                             isActive
-                                                ? `${LIQUID_GLASS_SELECTED_CLASS} text-gray-900`
-                                                : `text-gray-700 ${LIQUID_GLASS_HOVER_CLASS}`,
-                                            !expanded ? "hidden md:flex" : "flex",
-                                        )}
-                                    >
-                                        <Icon
-                                            className={`h-4 w-4 flex-shrink-0 ${
-                                                isActive
-                                                    ? "text-gray-900"
-                                                    : "text-black"
+                                                ? "text-gray-900"
+                                                : "text-black"
+                                        }`}
+                                    />
+                                    {expanded && (
+                                        <span
+                                            className={`text-sm font-medium ${
+                                                shouldAnimate
+                                                    ? "sidebar-fade-in-2"
+                                                    : ""
                                             }`}
-                                        />
-                                        {expanded && (
-                                            <span
-                                                className={`text-sm font-medium ${
-                                                    shouldAnimate
-                                                        ? "sidebar-fade-in-2"
-                                                        : ""
-                                                }`}
-                                            >
-                                                {label}
-                                            </span>
-                                        )}
-                                    </button>
-                                </div>
+                                        >
+                                            {label}
+                                        </span>
+                                    )}
+                                </button>
                             );
                         })}
                     </div>
@@ -743,7 +768,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                             <div>
                                 <button
                                     onClick={() => setProjectsCollapsed((v) => !v)}
-                                    className={`mb-2 flex w-full items-center justify-between rounded-md px-3.5 pointer-coarse:min-h-11 text-xs font-semibold text-gray-500 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+                                    className={`mb-2 flex w-full items-center justify-between rounded-md px-1.5 pointer-coarse:min-h-11 text-xs font-semibold text-gray-500 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
                                         shouldAnimate ? "sidebar-fade-in" : ""
                                     }`}
                                 >
@@ -765,11 +790,11 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                         onScroll={handleRecentProjectsScroll}
                                     >
                                         {!displayedRecentProjects ? (
-                                            <div className="space-y-1 px-1.5">
+                                            <div className="space-y-1">
                                                 {[50, 65, 45].map((w, i) => (
                                                     <div
                                                         key={i}
-                                                        className="flex h-8 items-center gap-2 rounded-md px-2"
+                                                        className="flex h-7 items-center gap-2 rounded-md px-1.5"
                                                     >
                                                         <div className="flex h-4 w-4 shrink-0 items-center justify-center">
                                                             <div className="h-3.5 w-3.5 rounded bg-gray-200 animate-pulse" />
@@ -785,7 +810,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                             </div>
                                         ) : displayedRecentProjects.length === 0 ? (
                                             <div
-                                                className={`px-3.5 py-2 text-xs text-gray-500 ${
+                                                className={`px-1.5 py-2 text-xs text-gray-500 ${
                                                     shouldAnimate
                                                         ? "sidebar-fade-in-2"
                                                         : ""
@@ -795,7 +820,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                             </div>
                                         ) : (
                                             <div
-                                                className={`space-y-1 px-1.5 pb-1 ${
+                                                className={`space-y-1 pb-1 ${
                                                     shouldAnimate
                                                         ? "sidebar-fade-in-2"
                                                         : ""
@@ -827,7 +852,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                                     ),
                                                 )}
                                                 {loadingMoreRecentProjects && (
-                                                    <div className="flex h-8 items-center justify-center">
+                                                    <div className="flex h-7 items-center justify-center">
                                                         <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400" />
                                                     </div>
                                                 )}
@@ -853,7 +878,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                     aria-expanded={!historyCollapsed}
                                     aria-controls="sidebar-history"
                                     onClick={() => setHistoryCollapsed((v) => !v)}
-                                    className={`mb-2 flex w-full items-center justify-between rounded-md px-3.5 pointer-coarse:min-h-11 text-xs font-semibold text-gray-500 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+                                    className={`mb-2 flex w-full items-center justify-between rounded-md px-1.5 pointer-coarse:min-h-11 text-xs font-semibold text-gray-500 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
                                         shouldAnimate ? "sidebar-fade-in" : ""
                                     }`}
                                 >
@@ -879,11 +904,11 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                     onScroll={handleHistoryScroll}
                                 >
                                     {history.loading ? (
-                                        <div className="space-y-1.5 px-1.5">
+                                        <div className="space-y-1.5">
                                             {[40, 60, 50, 70, 45].map((w, i) => (
                                                 <div
                                                     key={i}
-                                                    className="flex h-8 items-center gap-2 rounded-md px-2"
+                                                    className="flex h-7 items-center gap-2 rounded-md px-1.5"
                                                 >
                                                     <div className="flex h-4 w-4 shrink-0 items-center justify-center">
                                                         <div className="h-3.5 w-3.5 rounded bg-gray-200 animate-pulse" />
@@ -897,7 +922,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                         </div>
                                     ) : history.items.length === 0 ? (
                                         <div
-                                            className={`text-xs text-gray-500 py-2 px-3.5 ${
+                                            className={`text-xs text-gray-500 py-2 px-1.5 ${
                                                 shouldAnimate
                                                     ? "sidebar-fade-in-2"
                                                     : ""
@@ -908,7 +933,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                     ) : (
                                         <>
                                             <div
-                                                className={`space-y-1.5 px-1.5 ${
+                                                className={`space-y-1.5 ${
                                                     shouldAnimate
                                                         ? "sidebar-fade-in-2"
                                                         : ""
@@ -934,7 +959,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                                                 onClick={() => reviewStatuses.clearStatus(review.id)}
                                                                 aria-current={active ? "page" : undefined}
                                                                 className={cn(
-                                                                    "flex h-8 w-full items-center gap-2 rounded-md px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
+                                                                    "flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-xs transition-colors pointer-coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
                                                                     active
                                                                         ? `${LIQUID_GLASS_SELECTED_CLASS} text-gray-900`
                                                                         : `${LIQUID_GLASS_HOVER_CLASS} text-gray-700`,
@@ -1017,7 +1042,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                                 })}
                                             </div>
                                             {history.loadingMore && (
-                                                <div className="flex h-8 items-center justify-center">
+                                                <div className="flex h-7 items-center justify-center">
                                                     <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400" />
                                                 </div>
                                             )}
@@ -1027,7 +1052,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                         <button
                                             type="button"
                                             onClick={() => void history.retry()}
-                                            className="mx-3.5 my-2 rounded text-left text-xs text-gray-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                            className="mx-1.5 my-2 rounded text-left text-xs text-gray-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                                         >
                                             {t("shared.appSidebar.someHistoryCouldNotBeLoaded")}
                                         </button>
@@ -1044,7 +1069,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                 <div
                     data-sidebar-account
                     className={cn(
-                        "shrink-0 border-t p-1 transition-colors",
+                        "shrink-0 border-t pt-1 transition-colors",
                         columnScroll.edges.end
                             ? "border-gray-200"
                             : "border-transparent",
@@ -1060,8 +1085,8 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                 type="button"
                                 aria-label={t("shared.appSidebar.accountMenu")}
                                 className={cn(
-                                    "flex h-9 pointer-coarse:h-11 w-full shrink-0 items-center px-[7px] outline-none [transition:border-radius_300ms_cubic-bezier(0.4,0,0.2,1),background-color_150ms,color_150ms] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2",
-                                    expanded ? "rounded-xl" : "rounded-[18px]",
+                                    "flex h-7 pointer-coarse:h-11 w-full shrink-0 items-center px-[3px] outline-none [transition:border-radius_300ms_cubic-bezier(0.4,0,0.2,1),background-color_150ms,color_150ms] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2",
+                                    expanded ? "rounded-xl" : "rounded-[14px]",
                                     !expanded ? "hidden md:flex" : "",
                                     pathname.startsWith("/settings") ||
                                         isDropdownOpen
@@ -1097,7 +1122,7 @@ export function AppSidebar({ isOpen, onToggle }: AppSidebarProps) {
                                       : "w-56",
                               )}
                           >
-                              {workspaceOptions ? (
+                              {workspaceOptions && !showWorkspaceSwitcher ? (
                                   <>
                                       {/* Same inset as the items below,
                                           so the heading sits over their
