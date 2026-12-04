@@ -81,6 +81,7 @@ import {
     resolveEffectiveReasoningLevel,
 } from "../../lib/modelSelection";
 import { replaysReasoning } from "../../lib/llm/registry";
+import { disownsReplayedToolRecord } from "../../lib/llm/models";
 import {
     beginMemoryConversationTurn,
     releaseMemoryConversationTurn,
@@ -698,6 +699,7 @@ export async function prepareProjectChatStream(
         const shownDocument = trainingContinuation && displayed_doc && !documentsById.has(displayed_doc.document_id) ? undefined : displayed_doc;
         const attachedDocuments = trainingContinuation ? attached_documents?.filter((d) => documentsById.has(d.document_id)) : attached_documents;
         const timeZone = resolveRequestTimeZone(args.requestedTimeZone);
+        const recordForUser = disownsReplayedToolRecord(selectedModel);
         const enrichedMessages = await enrichWithPriorEvents(
             historyMessages,
             chatId,
@@ -707,6 +709,7 @@ export async function prepareProjectChatStream(
             "chat_messages",
             timeZone,
             { userId, userEmail },
+            recordForUser,
         );
         const messagesForLLM: ChatMessage[] = shownDocument
             ? enrichedMessages.map((m, i) => {
@@ -786,6 +789,7 @@ export async function prepareProjectChatStream(
             "append",
             { timeZone, now: new Date(), userSentAt },
             appWritten.marks,
+            recordForUser,
         );
 
         const workflowStore = await buildWorkflowStore(userId, userEmail, db, projectAccess.project.org_id ?? null);

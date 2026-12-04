@@ -4,6 +4,7 @@
 // per document or per folder), rebuilding them when the selection changes, and
 // reconciling the cell grid to the active column set.
 
+import { reviewCellSnapshot } from "./tabular.cellSnapshots";
 import { recordAudit } from "../../lib/audit";
 import { readReviewRefs, reviewRefsOf } from "../../lib/citationSupport";
 import { chunkArray } from "../../lib/arrays";
@@ -834,6 +835,8 @@ export async function createTabularReview(
 export type ReviewDetail = {
     review: Record<string, unknown>;
     cells: Record<string, unknown>[];
+    cell_revision?: string;
+    removed_cell_ids?: string[];
     rows: ReviewRow[];
     documents: Record<string, unknown>[];
 };
@@ -841,7 +844,7 @@ export type ReviewDetail = {
 /** Load an accessible review with rows, cells and metadata limited to readable sources. */
 export async function getTabularReviewDetail(
     db: Db,
-    args: { reviewId: string; userId: string; userEmail: string | undefined },
+    args: { reviewId: string; userId: string; userEmail: string | undefined; cellRevision?: string },
 ): Promise<TabularResult<ReviewDetail>> {
     const { reviewId, userId, userEmail } = args;
 
@@ -854,10 +857,8 @@ export async function getTabularReviewDetail(
     const access = await ensureReviewAccess(review, userId, userEmail, db);
     if (!access.ok) return failure("not_found", "Review not found");
 
-    let cells: Record<string, unknown>[];
     let allRows: ReviewRow[];
     try {
-        cells = await loadReviewCells(db, reviewId);
         allRows = await loadReviewRows(db, reviewId);
     } catch (loadError) {
         return internalFailure(loadError);
@@ -885,6 +886,22 @@ export async function getTabularReviewDetail(
         return internalFailure(lookupError);
     }
     const visibleRowIds = new Set(rows.map((row) => row.id));
+    let snapshot: Awaited<ReturnType<typeof reviewCellSnapshot>>;
+    let reviewRefs: Awaited<ReturnType<typeof readReviewRefs>>;
+    try {
+        snapshot = await reviewCellSnapshot(db, reviewId, userId, visibleRowIds, args.cellRevision);
+        // The low-band citation refs of the cells this reader may see ride
+        // along (the hint «Revisar esta cita»).
+        reviewRefs = await readReviewRefs(db, "tabular_cell", snapshot.visibleCellIds);
+        // Refs ride on whole cells: an answer limited to the cells whose body
+        // changed cannot carry refs that changed on the others, so a review
+        // that has refs is answered in full.
+        if (args.cellRevision && snapshot.removed_cell_ids && reviewRefs.size > 0) {
+            snapshot = await reviewCellSnapshot(db, reviewId, userId, visibleRowIds);
+        }
+    } catch (error) {
+        return internalFailure(error);
+    }
     const docIds = allDocIds.filter((id) => readableDocumentIds.has(id));
     const docs: {
         id: string;
@@ -904,19 +921,6 @@ export async function getTabularReviewDetail(
     delete clientReview.active_generation_id;
     delete clientReview.generation_lease_expires_at;
 
-    // Only the cells this reader may see: the low-band citation refs of the
-    // same cells ride along (the hint «Revisar esta cita»).
-    const visibleCells = cells.filter((cell) =>
-        visibleRowIds.has(cell.row_id as string),
-    );
-    const reviewRefs = await readReviewRefs(
-        db,
-        "tabular_cell",
-        visibleCells.flatMap((cell) =>
-            typeof cell.id === "string" ? [cell.id] : [],
-        ),
-    );
-
     return {
         ok: true,
         data: {
@@ -926,7 +930,9 @@ export async function getTabularReviewDetail(
                 access_role: access.projectRole,
                 is_running: isReviewGenerationRunning(review),
             },
-            cells: visibleCells.map((cell) => ({
+            cell_revision: snapshot.cell_revision,
+            ...(snapshot.removed_cell_ids ? { removed_cell_ids: snapshot.removed_cell_ids } : {}),
+            cells: snapshot.cells.map((cell) => ({
                 ...cell,
                 content: parseCellContent(cell.content),
                 ...(reviewRefs.has(cell.id as string)

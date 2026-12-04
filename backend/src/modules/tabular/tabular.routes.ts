@@ -282,7 +282,11 @@ tabularRouter.get("/:reviewId", requireAuth, asyncRoute(async (req, res) => {
         userId: res.locals.userId as string,
         userEmail: res.locals.userEmail as string | undefined,
     };
-    const result = await getTabularReviewDetail(db, { reviewId, ...reader });
+    const result = await getTabularReviewDetail(db, {
+        reviewId,
+        ...reader,
+        cellRevision: typeof req.query.cell_revision === "string" ? req.query.cell_revision : undefined,
+    });
     if (!result.ok) return void sendTabularFailure(res, result);
     // A generation this process is running, so a client that has just loaded
     // (a refresh, a second tab) knows to attach to it — and that it may stop
