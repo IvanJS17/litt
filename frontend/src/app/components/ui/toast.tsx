@@ -58,7 +58,7 @@ export function useOfflineNotice() {
                 offlineToastId = null;
                 showToast({
                     tone: "success",
-                    message: t("ui.youreBackOnline"),
+                    title: t("ui.youreBackOnline"),
                     dedupeKey: OFFLINE_TOAST_KEY,
                 });
             }

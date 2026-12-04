@@ -74,6 +74,7 @@ import {
     auditActionLabels,
   auditStatusLabel,
   auditSurfaceLabels,
+  auditWorkspace,
   auditAction,
   auditActor,
   auditSubject,
@@ -95,6 +96,7 @@ import {
   DropdownTrigger,
 } from "@mike/ui";
 import { useFormatter, useTranslations } from "next-intl";
+import { PERSONAL_WORKSPACE, PERSONAL_WORKSPACE_LABEL, useWorkspace } from "@/app/contexts/WorkspaceContext";
 import type { DateFormatter } from "@/app/lib/dateText";
 
 const STATUS_DOT_STYLES: Record<string, string> = {
@@ -243,6 +245,12 @@ export function AuditHistory({
   const [action, setAction] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [surface, setSurface] = useState<string | null>(null);
+  // Personal activity covers every workspace the person has worked in; this
+  // narrows it to Personal or one organization. An organization's audit log
+  // is already a single workspace.
+  const [workspace, setWorkspace] = useState<string | null>(null);
+  const workspaceFilter = orgId ? undefined : (workspace ?? undefined);
+  const { organizations } = useWorkspace();
   const [sort, setSort] = useState<{
     key: AuditSortKey;
     direction: TableSortDirection;
@@ -280,6 +288,7 @@ export function AuditHistory({
         const out = await getAuditHistory(
           {
             ...(orgId ? { orgId } : {}),
+            workspace: workspaceFilter,
             actorUserId: actor?.user_id,
             q: debouncedSearch || undefined,
             action: action || undefined,
@@ -317,7 +326,7 @@ export function AuditHistory({
         }
       }
     },
-    [orgId, actor?.user_id, action, debouncedSearch, from, sort, status, surface, to],
+    [orgId, workspaceFilter, actor?.user_id, action, debouncedSearch, from, sort, status, surface, to],
   );
 
   useEffect(() => {
@@ -350,6 +359,7 @@ export function AuditHistory({
         ...(eventIds
           ? { event_ids: eventIds }
           : {
+              workspace: workspaceFilter,
               actor_user_id: actor?.user_id,
               q: search.trim() || undefined,
               action: action || undefined,
@@ -400,6 +410,23 @@ export function AuditHistory({
   );
 
   const initialLoading = loading && events.length === 0;
+  // Like the sidebar's switcher, the column appears only for someone with
+  // more than one workspace: a current organization, or rows from one they
+  // have since left.
+  const showWorkspace =
+    !orgId &&
+    (Boolean(organizations?.length) ||
+      workspace !== null ||
+      events.some((event) => event.org_id));
+  // Organization names are not shortened: two long names can share a prefix.
+  const workspaceOptions = [
+    { value: PERSONAL_WORKSPACE, label: PERSONAL_WORKSPACE_LABEL },
+    ...(organizations ?? []).map((org) => ({
+      value: org.id,
+      label: org.name,
+      className: "whitespace-normal! [overflow-wrap:anywhere]",
+    })),
+  ];
   const selectedEvents = events.filter((event) => selectedIds.has(event.id));
   const allSelected =
     events.length > 0 && selectedEvents.length === events.length;
@@ -603,6 +630,22 @@ export function AuditHistory({
                 )}
               </TableHeaderCell>
             )}
+            {showWorkspace && (
+              <TableHeaderCell className="w-48 pr-4">
+                <span className="mr-1">{t("history.workspace")}</span>
+                {!initialLoading && (
+                  <TableFilters
+                    label={t("history.filterByWorkspace")}
+                    value={workspace}
+                    allLabel={t("history.allWorkspaces")}
+                    options={workspaceOptions}
+                    onChange={setWorkspace}
+                    widthClassName="w-64"
+                    contentClassName="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto"
+                  />
+                )}
+              </TableHeaderCell>
+            )}
             <TableHeaderCell className="w-48 pr-4">
               <span className="mr-1">{t("history.action")}</span>
               {!initialLoading && (
@@ -658,7 +701,7 @@ export function AuditHistory({
         }
       >
         {initialLoading ? (
-          <HistoryLoadingRows organization={Boolean(orgId)} />
+          <HistoryLoadingRows organization={Boolean(orgId)} workspace={showWorkspace} />
         ) : error && events.length === 0 ? (
           <TableBody className="flex">
             <TableEmptyState>
@@ -765,6 +808,14 @@ export function AuditHistory({
                         )}
                         <span className="truncate">{actor}</span>
                       </span>
+                    </TableCell>
+                  )}
+                  {showWorkspace && (
+                    <TableCell
+                      className="w-48 pr-4 text-xs text-gray-700"
+                      title={auditWorkspace(event, t)}
+                    >
+                      {auditWorkspace(event, t)}
                     </TableCell>
                   )}
                   <TableCell
@@ -1087,7 +1138,13 @@ function DateRangeDropdown({
   );
 }
 
-function HistoryLoadingRows({ organization }: { organization: boolean }) {
+function HistoryLoadingRows({
+  organization,
+  workspace,
+}: {
+  organization: boolean;
+  workspace: boolean;
+}) {
   return (
     <TableBody>
       {[1, 2, 3, 4, 5].map((row) => (
@@ -1105,6 +1162,11 @@ function HistoryLoadingRows({ organization }: { organization: boolean }) {
                 <span className="h-4 w-4 shrink-0 animate-pulse rounded-full bg-gray-100" />
                 <SkeletonLine className="w-28" />
               </span>
+            </TableCell>
+          )}
+          {workspace && (
+            <TableCell className="w-48 pr-4">
+              <SkeletonLine className="w-24" />
             </TableCell>
           )}
           <TableCell className="w-48 pr-4">

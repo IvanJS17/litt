@@ -25,6 +25,8 @@ import { failBoot, installUnexpectedErrorHandlers, unexpectedErrorSeen } from ".
 import { assertReaderUserForProduction, extractionLauncherWarnings } from "./lib/runtimeConfig";
 import { removeStaleExportDirectories } from "./application/exports/exportTempFiles";
 import { startAllWorkers, stopAllWorkers } from "./workerRuntime";
+import { drainStdout } from "./lib/log";
+import { flushToolActivity } from "./lib/toolActivity";
 
 // A worker against an unmigrated database cannot run the cleanup kind at all,
 // so it would fail every row it claims. Say so once, loudly, and stop — and
@@ -80,6 +82,8 @@ async function shutdown(signal: string) {
     forceExit.unref();
     try {
         await stopAllWorkers();
+        flushToolActivity();
+        await drainStdout();
         process.exit(unexpectedErrorSeen() ? 1 : 0);
     } catch (err) {
         console.error("Error during worker shutdown", err);

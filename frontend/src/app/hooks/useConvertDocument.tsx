@@ -43,7 +43,7 @@ export function useConvertDocument({
                 setRequest(null);
                 showToast({
                     tone: "success",
-                    message: t("documents.convert.created", { filename: result.filename }),
+                    title: t("documents.convert.created", { filename: result.filename }),
                 });
                 void onConverted(result);
             }}

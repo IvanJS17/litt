@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
     getTabularReview,
     getTabularReviewHistoryStatuses,
@@ -517,6 +517,35 @@ describe("TabularReviewView single-cell regeneration", () => {
         await waitFor(() => expect(getTabularReview).toHaveBeenCalledTimes(2));
     });
 
+    it.each(["delay", "status request"])("stops reconciliation reads when unmounted during the polling %s", async (stage) => {
+        const regenerate = await openCell();
+        vi.mocked(regenerateTabularCell).mockResolvedValue({ summary: "New" } as never);
+        serverRunsFor(1);
+        let finishStatus!: (statuses: Awaited<ReturnType<typeof getTabularReviewHistoryStatuses>>) => void;
+        if (stage === "status request") {
+            vi.mocked(getTabularReviewHistoryStatuses).mockReturnValue(
+                new Promise(resolve => { finishStatus = resolve; }),
+            );
+        }
+        vi.useFakeTimers();
+        try {
+            fireEvent.click(regenerate);
+            await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+            expect(getTabularReview).toHaveBeenCalledTimes(2);
+            if (stage === "status request") {
+                await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+                expect(getTabularReviewHistoryStatuses).toHaveBeenCalledTimes(1);
+            }
+            cleanup();
+            await act(async () => {
+                if (finishStatus) finishStatus([]);
+                await vi.advanceTimersByTimeAsync(5000);
+            });
+            expect(getTabularReviewHistoryStatuses).toHaveBeenCalledTimes(stage === "delay" ? 0 : 1);
+            expect(getTabularReview).toHaveBeenCalledTimes(2);
+        } finally { vi.useRealTimers(); }
+    });
+
     it("review regression: reconciles again after the foreground polling limit", async () => {
         const regenerate = await openCell();
         vi.mocked(regenerateTabularCell).mockResolvedValue({ summary: "New" } as never);
@@ -528,8 +557,12 @@ describe("TabularReviewView single-cell regeneration", () => {
             const foregroundReads = vi.mocked(getTabularReview).mock.calls.length;
             await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
             // At least the two reconciliation reads after the foreground limit;
-            // LiTT's mount adds one extra read, so the count is a floor.
-            expect(vi.mocked(getTabularReview).mock.calls.length).toBeGreaterThanOrEqual(foregroundReads + 2);
+            // LiTT's mount adds one extra read, so the lower bound is +2. Fake
+            // timers make the count deterministic (3 more reads here), so +3
+            // is the ceiling: a polling loop that never stops would pass a floor.
+            const reads = vi.mocked(getTabularReview).mock.calls.length;
+            expect(reads).toBeGreaterThanOrEqual(foregroundReads + 2);
+            expect(reads).toBeLessThanOrEqual(foregroundReads + 3);
             expect(table.store?.get("row-1", 0)?.content).toEqual(CELL.content);
         } finally { vi.useRealTimers(); }
     });

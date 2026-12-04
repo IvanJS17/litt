@@ -1,6 +1,7 @@
 import type * as PiSchema from "@earendil-works/pi-schema" with {
   "resolution-mode": "import",
 };
+import { countToolActivity } from "../toolActivity";
 
 /**
  * Checks a model's tool-call arguments against the tool's JSON Schema before
@@ -23,6 +24,12 @@ import type * as PiSchema from "@earendil-works/pi-schema" with {
  * The check must never cost a turn. Regular expressions from a schema are not
  * run (see withoutPatterns), and a checker that fails to load or throws
  * leaves the call unchecked.
+ *
+ * Every outcome is counted per tool (see ../toolActivity.ts): `passed`,
+ * `mismatch_allowed` (log), `refused` (enforce), `check_failed` (the checker
+ * threw and the call ran unchecked), `schema_unchecked` (a tool offered to
+ * the model with a schema that cannot be checked) and `checker_unavailable`
+ * (pi-schema did not load for one model call).
  */
 export type ToolInputValidationMode = "off" | "log" | "enforce";
 
@@ -289,7 +296,11 @@ export function buildToolInputCheck(
     toolName,
     parameters as Record<string, unknown>,
   );
-  if (!validator) return undefined;
+  if (!validator) {
+    // Counted each time the tool is offered: there is no check to count calls in.
+    countToolActivity("tool_input", toolName, "schema_unchecked", true);
+    return undefined;
+  }
   return (value) => {
     // The value goes on unchanged: the dispatcher normalises it as before.
     const unchanged = value as Record<string, unknown>;
@@ -304,9 +315,13 @@ export function buildToolInputCheck(
         toolName,
         `[tool-input] the check of ${toolName} failed to run; the call was not validated`,
       );
+      countToolActivity("tool_input", toolName, "check_failed");
       return { success: true, value: unchanged };
     }
-    if (result.ok) return { success: true, value: unchanged };
+    if (result.ok) {
+      countToolActivity("tool_input", toolName, "passed", true);
+      return { success: true, value: unchanged };
+    }
     if (mode === "log") {
       const where = result.errors
         .slice(0, MAX_REPORTED_ERRORS)
@@ -315,8 +330,10 @@ export function buildToolInputCheck(
       console.warn(
         `[tool-input] ${toolName} was called with arguments that do not match its schema (${where}); TOOL_INPUT_VALIDATION=enforce would refuse it`,
       );
+      countToolActivity("tool_input", toolName, "mismatch_allowed");
       return { success: true, value: unchanged };
     }
+    countToolActivity("tool_input", toolName, "refused");
     return {
       success: false,
       error: new ToolInputValidationError(
@@ -344,6 +361,7 @@ export async function loadToolInputChecker(
       warnedUnavailable = true;
       console.warn("[tool-input] pi-schema could not be loaded; tool calls are not validated");
     }
+    countToolActivity("tool_input", "all", "checker_unavailable");
     return () => undefined;
   }
   return (toolName, parameters) =>

@@ -35,7 +35,7 @@ describe("AppToasts", () => {
         });
         expect(screen.queryByRole("alert")).toBeNull();
         expect(screen.getByTestId("toast")).toHaveTextContent(
-            "You're back online.",
+            "You're back online",
         );
     });
 
@@ -45,7 +45,7 @@ describe("AppToasts", () => {
 
         act(() => {
             for (let i = 0; i < 4; i += 1) {
-                showToast({ tone: "success", message: `Saved ${i}` });
+                showToast({ tone: "success", title: `Saved ${i}` });
             }
         });
         expect(screen.getByRole("alert")).toHaveTextContent("You're offline");
@@ -58,7 +58,7 @@ describe("AppToasts", () => {
         expect(screen.queryByRole("alert")).toBeNull();
         expect(
             screen.getAllByTestId("toast").map((card) => card.textContent),
-        ).toContain("You're back online.");
+        ).toContain("You're back online");
     });
 
     it("puts the notification column in the bottom-right corner, clear of the page header", () => {
@@ -98,7 +98,7 @@ describe("AppToasts", () => {
                 actions: [{ label: "Retry", onClick: onRetry }],
                 supportHref: "mailto:support@example.com",
             });
-            showToast({ tone: "success", message: "Changes saved" });
+            showToast({ title: "Notice", tone: "success", message: "Changes saved" });
         });
 
         const region = screen.getByRole("region", { name: "Notifications" });
@@ -133,7 +133,7 @@ describe("AppToasts", () => {
         vi.stubGlobal("navigator", { ...navigator, onLine: true });
         render(<AppToasts />);
         act(() => {
-            showToast({ tone: "error", message: "Upload failed." });
+            showToast({ title: "Notice", tone: "error", message: "Upload failed." });
         });
 
         fireEvent.click(screen.getByRole("button", { name: "Dismiss warning" }));

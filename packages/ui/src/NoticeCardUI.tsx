@@ -199,7 +199,8 @@ function useSwipeToDismiss(onDismiss: () => void) {
 export interface NoticeCardUIProps
     extends Omit<HTMLAttributes<HTMLDivElement>, "title" | "children"> {
     tone?: NoticeTone;
-    title?: ReactNode;
+    /** Required: every notice leads with a short headline. */
+    title: ReactNode;
     message?: ReactNode;
     /** Extra content aligned with the message (lists, links, setup steps). */
     children?: ReactNode;

@@ -68,7 +68,7 @@ describe("WarningPopup", () => {
         render(
             <>
                 <ToastViewportUI />
-                <WarningPopup open message="Upload failed." onClose={() => {}} />
+                <WarningPopup open title="Upload failed" message="Please try again." onClose={() => {}} />
             </>,
         );
 

@@ -44,19 +44,6 @@ describe("NoticeCardUI", () => {
         expect(onDismiss).toHaveBeenCalledOnce();
     });
 
-    it("puts the icon beside the message when there is no title", () => {
-        const { container } = render(
-            <NoticeCardUI tone="success" message="Saved" onDismiss={() => {}} />,
-        );
-        const row = screen.getByText("Saved").parentElement?.parentElement;
-        expect(row).toHaveClass("flex");
-        expect(row?.querySelector("svg")).toHaveClass("text-emerald-700");
-        expect(container.firstElementChild).toHaveAttribute(
-            "data-tone",
-            "success",
-        );
-    });
-
     it("keeps the title, message and supplementary content in the same text column", () => {
         render(
             <NoticeCardUI title="T" message="M" onDismiss={() => {}}>
@@ -89,7 +76,7 @@ describe("NoticeCardUI", () => {
                 tabIndex={-1}
                 data-testid="card"
                 className="h-auto"
-                message="Exported"
+                title="Exported"
                 onDismiss={() => {}}
                 actions={
                     <button type="button" className={noticeActionClassName()}>

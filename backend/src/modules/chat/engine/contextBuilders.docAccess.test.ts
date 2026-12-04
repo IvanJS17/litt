@@ -275,3 +275,57 @@ describe("buildDocContext access scoping", () => {
     }
   });
 });
+
+describe("buildDocContext documents picked in answer to ask_inputs", () => {
+  beforeEach(() => {
+    ensureDocAccess.mockReset().mockResolvedValue({ ok: true });
+  });
+
+  // An earlier turn's answer, as appendAskInputsResponseToAssistantMessage stores it.
+  const history = (documentIds: string[], author = "u1") => async () => ({
+    data: [{
+      content: [
+        { type: "ask_inputs", event_id: "ask-1", items: [{ id: "document", kind: "documents" }] },
+        {
+          type: "ask_inputs_response",
+          assistant_message_id: "a1",
+          ask_event_id: "ask-1",
+          author_user_id: author,
+          responses: [{ id: "document", kind: "documents", filenames: ["NDA.docx"] }],
+          document_ids: documentIds,
+        },
+      ],
+    }],
+    error: null,
+  });
+  const read = (docs: Parameters<typeof makeDb>[0], past: ReturnType<typeof history>) =>
+    buildDocContext(message([]), "u1", makeDb(docs), "chat-1", "chat_messages", "u1@test.local", past as never);
+
+  it("keeps the reader's own picks readable in later turns, which send no files", async () => {
+    const { docIndex } = await read(
+      [{ id: "d-picked", user_id: "u1", project_id: null, status: "ready" }],
+      history(["d-picked"]),
+    );
+
+    expect(Object.values(docIndex).map((entry) => entry.document_id)).toEqual(["d-picked"]);
+  });
+
+  it("still checks access to each of them", async () => {
+    ensureDocAccess.mockResolvedValue({ ok: false });
+    const { docIndex } = await read(
+      [{ id: "d-picked", user_id: "u2", project_id: "p-walled", status: "ready" }],
+      history(["d-picked"]),
+    );
+
+    expect(docIndex).toEqual({});
+  });
+
+  it("does not read back what a colleague picked in the same chat", async () => {
+    const { docIndex } = await read(
+      [{ id: "d-theirs", user_id: "u2", project_id: null, status: "ready" }],
+      history(["d-theirs"], "u2"),
+    );
+
+    expect(docIndex).toEqual({});
+  });
+});

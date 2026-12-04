@@ -61,7 +61,7 @@ describe("SplitClassesCard", () => {
         await userEvent.clear(name);
         await userEvent.type(name, "Poder especial");
         await userEvent.click(screen.getByRole("button", { name: "Save types" }));
-        await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ tone: "success", message: "Types saved." }));
+        await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ tone: "success", title: "Types saved" }));
         expect(save).toHaveBeenCalledWith([
             { name: "Poder especial", description: "Un poder notarial." },
             { name: "Constancia", description: "Constancia fiscal.", identifier: "RFC" },

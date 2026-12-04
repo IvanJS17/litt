@@ -142,10 +142,10 @@ export function ApiKeyField({
       return;
     }
     notifyInfo(
+      t("settings.apiKeyField.nothingWasSent"),
       valueRef.current.trim().length > 0
         ? t("settings.apiKeyField.yourLabelHasChanged", { label })
         : t("settings.apiKeyField.theLabelFieldIsEmpty", { label }),
-      t("settings.apiKeyField.nothingWasSent"),
     );
   };
 

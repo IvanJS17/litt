@@ -479,7 +479,8 @@
       "refreshHistory": "Refresh history",
       "theAnswerMayStillBeRunning": "The answer may still be running. Check chat history before sending the question again.",
       "theAnswerStoppedBeforeItFinished": "The answer stopped before it finished.",
-      "thisChatHasChanged": "This chat has changed. Send the message again from the chat it belongs to."
+      "thisChatHasChanged": "Send the message again from the chat it belongs to.",
+      "chatChangedTitle": "This chat has changed"
     },
     "uploadOverlay": {
       "dropFilesHereToAdd": "Drop files here to add to chat"
@@ -488,8 +489,11 @@
       "aNewerMessageHasReplacedThis": "A newer message has replaced this one. Send it again if you still need an answer.",
       "getAResponse": "get a response",
       "loadThisChat": "load this chat",
-      "openThisChatAndWaitFor": "Open this chat and wait for its current answer before retrying.",
-      "waitForThisChatsCurrentAnswer": "Wait for this chat's current answer before retrying."
+      "waitForThisChatsCurrentAnswer": "Wait for this chat's current answer before retrying.",
+      "chatClosedTitle": "Chat closed",
+      "openThisChatAgainToRetry": "Open this chat again to retry.",
+      "answerStillRunning": "Answer still running",
+      "messageReplaced": "Message replaced"
     },
     "useResolvedPanelDocument": {
       "couldNotLoadShortly": "Could not load this document. Please try again shortly.",
@@ -1028,7 +1032,7 @@
       "actionCompare": "compare these documents",
       "compareAndCreate": "Compare and create document",
       "comparing": "Comparing…",
-      "created": "Created “{filename}” with the tracked changes.",
+      "created": "Created “{filename}” with the tracked changes",
       "heading": "Compare “{filename}” (the original) with another Word file (the negotiated version).",
       "noCandidates": "There is no other Word file in this project to compare with.",
       "notice": {
@@ -1053,7 +1057,7 @@
       "checking": "Checking what this conversion would lose…",
       "convertAndCreate": "Convert and create new document",
       "converting": "Converting…",
-      "created": "Created “{filename}”.",
+      "created": "Created “{filename}”",
       "detected": {
         "comments": "{count, plural, one {# comment won’t carry over.} other {# comments won’t carry over.}}",
         "footnotes": "{count, plural, one {# footnote moves to a list at the end.} other {# footnotes move to a list at the end.}}",
@@ -1217,7 +1221,8 @@
       "uploadDocumentsOrDropFilesAnd": "Upload documents or drop files and folders here",
       "uploaderOnly": "Uploader only",
       "uploading": "Uploading",
-      "version": "Version"
+      "version": "Version",
+      "extensionCantBeChanged": "Extension can't be changed"
     },
     "upload": {
       "batchTooLarge": "An upload batch must be {size} GB or smaller.",
@@ -1230,7 +1235,9 @@
       "storageAlmostFullFirm": "The firm's space is almost full. New files are refused once it is full; what is already stored stays. An owner or administrator can see its use in Firm settings.",
       "storageAlmostFullPersonal": "Your space is almost full. New files are refused once it is full; what is already stored stays.",
       "tooManyFiles": "You can upload at most {count} files at a time.",
-      "unsupportedType": "Unsupported file type. Only PDF, Word, Excel, PowerPoint, and Markdown (.md) files can be uploaded."
+      "unsupportedType": "Unsupported file type. Only PDF, Word, Excel, PowerPoint, and Markdown (.md) files can be uploaded.",
+      "storageAlmostFullTitle": "Space almost full",
+      "filesNotAdded": "Files not added"
     },
     "viewers": {
       "discardChanges": "Discard changes",
@@ -1250,7 +1257,7 @@
       "chooseDocument": "Document…",
       "choosePage": "Page…",
       "create": "{count, plural, =0 {Create documents} one {Create # document} other {Create # documents}}",
-      "created": "{count, plural, one {Created # document.} other {Created # documents.}}",
+      "created": "{count, plural, one {Created # document} other {Created # documents}}",
       "creating": "Creating…",
       "facts": "{pages, plural, one {# page} other {# pages}}. Estimated cost: {credits} LandingAI credits, about USD {cost}.",
       "freeToAdjust": "LandingAI charged {credits} credits for this proposal. Adjusting it is free.",
@@ -1804,7 +1811,8 @@
         "other_states": "Other states",
         "practice_areas": "Practice areas",
         "size": "Number of lawyers"
-      }
+      },
+      "unnamedOrganization": "Organization"
     },
     "auditLog": "Audit log",
     "back": "Back",
@@ -1891,7 +1899,10 @@
     "year": "Year",
     "yourActivityCouldNotBeExported": "Your activity could not be exported.",
     "yourActivityCouldNotBeLoaded": "Your activity could not be loaded.",
-    "yyyyMmDd": "YYYY-MM-DD"
+    "yyyyMmDd": "YYYY-MM-DD",
+    "workspace": "Workspace",
+    "filterByWorkspace": "Filter by workspace",
+    "allWorkspaces": "All workspaces"
   },
   "ide": {
     "integratedDraftingEnvironment": "Integrated Drafting Environment",
@@ -2905,7 +2916,8 @@
     "searchDocuments": "Search documents...",
     "searchPresets": "Search presets...",
     "searchTemplates": "Search templates...",
-    "templates": "Templates"
+    "templates": "Templates",
+    "presetNotAddedTitle": "Preset not added"
   },
   "managedAccount": {
     "title": "Account managed by {firm}",
@@ -2913,7 +2925,8 @@
     "termsLink": "See section 5.5 of the Terms",
     "nowManaged": "{firm} now manages your account: you can only use {firm}'s workspace and its keys. What you had in your personal workspace was not deleted. You'll see it again if you leave {firm}, and you can download it in Settings.",
     "dismiss": "Dismiss",
-    "noPersonalWorkspace": "{firm} manages your account; you don't have a personal workspace."
+    "noPersonalWorkspace": "{firm} manages your account; you don't have a personal workspace.",
+    "noPersonalWorkspaceTitle": "No personal workspace"
   },
   "markdownDocument": {
     "cancel": "Cancel",
@@ -2974,7 +2987,8 @@
     "turnOffAndDeleteYourMemory": "Turn off and delete your memory in {organizationName}?",
     "turnOffAndDeleteYourPersonal": "Turn off and delete your Personal memory?",
     "turnedOffWhileEditing": "Memory was turned off while you were editing, so your changes were not saved.",
-    "updatingMemory": "Updating memory…"
+    "updatingMemory": "Updating memory…",
+    "updateFailedTitle": "Memory update failed"
   },
   "modals": {
     "access": "Access",
@@ -3193,7 +3207,7 @@
       },
       "save": "Save profile",
       "saving": "Saving…",
-      "saved": "Firm profile saved.",
+      "saved": "Firm profile saved",
       "couldNotLoad": "Couldn't load the firm profile.",
       "couldNotSave": "Couldn't save the firm profile.",
       "clear": "Clear profile",
@@ -3299,7 +3313,7 @@
     "organizationDepartedMembers": {
       "accountDeleted": "Account deleted",
       "actionsFor": "Actions for {name}",
-      "archivedWorkDeleted": "Archived work deleted.",
+      "archivedWorkDeleted": "Archived work deleted",
       "archivedWorkNotChanged": "Archived work not changed",
       "archivedWorkNotRefreshed": "Archived work not refreshed",
       "breadcrumb": {
@@ -3373,7 +3387,7 @@
       "reassign2": "Reassign",
       "reassignSelected": "Reassign selected…",
       "reassignTo": "Reassign to",
-      "reassignedTo": "Reassigned to {name}.",
+      "reassignedTo": "Reassigned to {name}",
       "reassigning": "Reassigning...",
       "selectAllArchivedWork": "Select all archived work",
       "selectEverythingNameLeft": "Select everything {name} left",
@@ -3984,8 +3998,7 @@
     "removePosition": "Remove position",
     "removeTopicKeepRules": "Remove topic (keep rules)",
     "removed": "Removed:",
-    "removedClauseFromPosition": "Removed clause {clause} from {position}.",
-    "removedPosition": "Removed {position}.",
+    "removedClauseFromPosition": "Clause {clause} was removed from {position}. Undo to put it back.",
     "replaceFromFile": "Replace from file",
     "reportsOnlyUnacceptableMissingAndNeeds": "Reports only unacceptable, missing, and needs-review terms.",
     "represented": "Represented",
@@ -4087,7 +4100,10 @@
     "where": "Where",
     "wholeAgreement": "Whole agreement",
     "youCanEditTheRules": "You can edit the rules by hand once the playbook is created.",
-    "yourRuns": "Your runs"
+    "yourRuns": "Your runs",
+    "positionRemoved": "{position} removed",
+    "undoToPutItBack": "Undo to put it back.",
+    "sampleClauseRemoved": "Sample clause removed"
   },
   "popups": {
     "apiKeyRequired": "API key required",
@@ -5150,7 +5166,7 @@
       "couldntRemove": "LiTT couldn't remove your {label}. The key is still saved.",
       "couldntSave": "LiTT couldn't save your {label}. The key was not changed.",
       "hideKey": "Hide key",
-      "labelRemoved": "{label} removed.",
+      "labelRemoved": "{label} removed",
       "nothingWasSent": "Nothing was sent",
       "remove": "Remove",
       "removeYourLabel": "remove your {label}",
@@ -6002,7 +6018,7 @@
       "removeShort": "Remove",
       "restore": "Restore the included types",
       "save": "Save types",
-      "saved": "Types saved.",
+      "saved": "Types saved",
       "saving": "Saving…",
       "title": "Document types for splitting a file",
       "typeNumber": "Type {number}",
@@ -6213,7 +6229,7 @@
       },
       "permissions": "Permissions",
       "personal": "Personal",
-      "removed": "You removed {client}'s access.",
+      "removed": "You removed {client}'s access",
       "revoke": "Remove access",
       "revokeAction": "remove this app's access",
       "scope": {
@@ -8411,7 +8427,7 @@
     "workflowSlashCommand": {
       "typeCommandInChat": "Type <code>{command}</code> in chat to activate this workflow."
     },
-    "youreBackOnline": "You're back online.",
+    "youreBackOnline": "You're back online",
     "youreOffline": "You're offline"
   },
   "versionCompare": {
@@ -8655,10 +8671,11 @@
       "completeAction": "complete that action",
       "contactSupport": "Contact support",
       "emailAddress": "Email {email}",
-      "emailAddressClipboard": "Email {email} — the details are on your clipboard",
+      "emailAddressClipboard": "Paste them into an email to {email}.",
       "sessionCheckFailed": "Couldn't check your session. Check your connection and try again.",
       "supportDraft": "Email draft opened",
-      "supportDraftClipboard": "Email draft opened — the details are also on your clipboard"
+      "supportDraftClipboard": "The support details are also on your clipboard.",
+      "detailsCopied": "Details copied"
     },
     "numberedList": "Numbered list",
     "oauth": {
@@ -8747,7 +8764,7 @@
     "signInFailed": "LiTT couldn't sign you in. Try again.",
     "signOut": "Sign out",
     "signOutFailed": "LiTT couldn't sign you out. Try again.",
-    "signedBackIn": "You're signed back in.",
+    "signedBackIn": "You're signed back in",
     "skippedChangeNotApplied": "Skipped — this change could not be applied.",
     "skippedPassageTooLong": "Skipped — this passage is too long for Word’s search or spans paragraphs.",
     "skippedSourceTextAmbiguous": "Skipped — source text appears more than once.",
@@ -8771,7 +8788,7 @@
     "theSourceTextCouldNotBe": "The source text could not be found in the document.",
     "theTrackedChangeIsNoLonger": "The tracked change is no longer available.",
     "thinking": "Thinking...",
-    "thisChatHasChangedOpenThe": "This chat has changed. Open the original chat to check its answer.",
+    "thisChatHasChangedOpenThe": "Open the original chat to check its answer.",
     "thisPageIsLittsWordAdd": "This page is LiTT's Word add-in. It works inside Microsoft Word.",
     "thisPassageCannotBeSearchedIn": "This passage cannot be searched in Word.",
     "thisPermanentlyDeletesEveryDeviceOnly": "This permanently deletes every device-only Word chat saved for this account on this device. Cloud chats are not affected.",

@@ -51,6 +51,6 @@ it("converts on confirmation, closes, tells the person and hands the new documen
     await userEvent.click(await screen.findByRole("button", { name: "Convert and create new document" }));
     await waitFor(() => expect(onConverted).toHaveBeenCalledWith(CREATED));
     expect(mocks.convert).toHaveBeenCalledWith("doc-1", "docx");
-    expect(mocks.toast).toHaveBeenCalledWith({ tone: "success", message: "Created “Notas (de Markdown).docx”." });
+    expect(mocks.toast).toHaveBeenCalledWith({ tone: "success", title: "Created “Notas (de Markdown).docx”" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });

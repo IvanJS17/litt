@@ -122,7 +122,7 @@ describe("DocTable Compare with…", () => {
         await user.click(screen.getByRole("button", { name: "Compare and create document" }));
         await waitFor(() => expect(onCompared).toHaveBeenCalledWith(created));
         expect(mocks.compare).toHaveBeenCalledWith("word", "word2");
-        expect(mocks.toast).toHaveBeenCalledWith({ tone: "success", message: "Created “Contrato vs Contrato negociado (changes).docx” with the tracked changes." });
+        expect(mocks.toast).toHaveBeenCalledWith({ tone: "success", title: "Created “Contrato vs Contrato negociado (changes).docx” with the tracked changes" });
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 });

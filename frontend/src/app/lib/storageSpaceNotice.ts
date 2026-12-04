@@ -10,8 +10,10 @@ export function noticeStorageAlmostFull(space: UploadStorageSpace): void {
     const key = `${space.kind}:${space.id}`;
     if (noticedSpaces.has(key)) return;
     noticedSpaces.add(key);
+    const t = clientTranslator();
     notifyInfo(
-        clientTranslator()(
+        t("documents.upload.storageAlmostFullTitle"),
+        t(
             space.kind === "firm"
                 ? "documents.upload.storageAlmostFullFirm"
                 : "documents.upload.storageAlmostFullPersonal",

@@ -56,6 +56,7 @@ import { restoreOptimisticallyDeletedRows } from "@/app/lib/optimisticRows";
 import { notifyError, notifyInfo } from "@/app/lib/userFacingError";
 import {
     chatChangedMessage,
+    chatChangedTitle,
     turnInterruptedMessage,
     turnMayBeRunningMessage,
     checkHistoryLabel,
@@ -1349,7 +1350,7 @@ export function TRChatPanel({
         // attempt created; it refuses once the panel has moved on.
         const retryThisTurn = async () => {
             if (!turnStillCurrent(gen, cursor.chatId)) {
-                notifyInfo(chatChangedMessage());
+                notifyInfo(chatChangedTitle(), chatChangedMessage());
                 return;
             }
             await handleSubmit(message, {
@@ -1951,7 +1952,7 @@ export function TRChatPanel({
                 serverChatId && serverTurnId
                     ? async () => {
                           if (!turnStillCurrent(gen, serverChatId)) {
-                              notifyInfo(chatChangedMessage());
+                              notifyInfo(chatChangedTitle(), chatChangedMessage());
                               return;
                           }
                           await recoverTurn(gen, serverChatId, serverTurnId);

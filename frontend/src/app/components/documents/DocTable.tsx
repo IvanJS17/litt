@@ -4484,6 +4484,7 @@ export function DocTable({
             <WarningPopup
                 open={!!documentRenameWarning}
                 onClose={() => setDocumentRenameWarning(null)}
+                title={t("documents.table.extensionCantBeChanged")}
                 message={documentRenameWarning}
             />
             <ConfirmPopup

@@ -30,6 +30,7 @@ import {
   auditDetailFields,
     auditPrivateAccess,
   auditSubject,
+  auditWorkspace,
     auditStatusLabel,
   auditSubjectEmail,
   auditSubjectIsPerson,
@@ -233,6 +234,7 @@ export function HistoryEventModal({
     subject.context !== (surfaceLabels[event.surface ?? ""] ?? event.surface)
       ? [{ label: t("history.location"), value: subject.context }]
       : []),
+    ...(personal ? [{ label: t("history.workspace"), value: auditWorkspace(event, t) }] : []),
     { label: t("history.when"), value: auditTimestamp(event.created_at, true, t, format) },
     { label: t("history.status"), value: auditStatusLabel(event.status, t) },
     ...(privateAccess

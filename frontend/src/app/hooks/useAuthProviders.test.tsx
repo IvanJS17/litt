@@ -1,5 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+import { AuthProviderHintProvider } from "@/app/contexts/AuthProviderHintContext";
 import { useAuthProviders } from "./useAuthProviders";
 
 type Providers = { sso: boolean; google: boolean | null; inviteOnly?: boolean };
@@ -69,5 +71,20 @@ describe("useAuthProviders", () => {
         await act(async () => settle(pending));
         expect(result.current).toEqual({ showSso: false, showGoogle: false, inviteOnly: null });
         expect(error).not.toHaveBeenCalled();
+    });
+
+    it("draws the routes the server hinted at before the browser's answer, which still wins", async () => {
+        const pending = deferred();
+        getAuthProviders.mockReturnValue(pending.promise);
+        const wrapper = ({ children }: { children: ReactNode }) =>
+            (
+            <AuthProviderHintProvider hint={{ sso: false, google: true }}>{children}</AuthProviderHintProvider>
+        );
+        const { result } = renderHook(() => useAuthProviders(), { wrapper });
+        // First render, nothing answered yet: the Google button is already there.
+        expect(result.current).toEqual({ showSso: false, showGoogle: true, inviteOnly: null });
+
+        await act(async () => pending.resolve({ sso: true, google: false, inviteOnly: true }));
+        expect(result.current).toEqual({ showSso: true, showGoogle: false, inviteOnly: true });
     });
 });

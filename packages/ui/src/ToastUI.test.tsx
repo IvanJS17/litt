@@ -45,6 +45,7 @@ describe("ToastUI", () => {
         render(<ToastViewportUI />);
         act(() => {
             showToast({
+                title: "Notice",
                 tone: "error",
                 message: "Failed",
                 actions: [{ label: "Retry", onClick: onRetry }],
@@ -59,6 +60,7 @@ describe("ToastUI", () => {
         render(<ToastViewportUI />);
         act(() => {
             showToast({
+                title: "Notice",
                 tone: "error",
                 message: "Failed",
                 supportHref: "mailto:soporte@asteroitt.com?subject=x",
@@ -72,11 +74,12 @@ describe("ToastUI", () => {
         render(<ToastViewportUI />);
         act(() => {
             showToast({
+                title: "Notice",
                 tone: "error",
                 message: "Sticky",
                 actions: [{ label: "Retry", onClick: () => {} }],
             });
-            showToast({ tone: "success", message: "Saved" });
+            showToast({ title: "Notice", tone: "success", message: "Saved" });
         });
         const plain = '[data-testid="toast"]:not([role="alert"])';
         expect(document.querySelector(plain)).toHaveTextContent("Saved");
@@ -93,7 +96,7 @@ describe("ToastUI", () => {
     it("auto-dismisses a plain error toast after its duration", () => {
         render(<ToastViewportUI />);
         act(() => {
-            showToast({ tone: "error", message: "Plain" });
+            showToast({ title: "Notice", tone: "error", message: "Plain" });
         });
         expect(screen.getByRole("alert")).toBeVisible();
         act(() => {
@@ -105,7 +108,7 @@ describe("ToastUI", () => {
     it("pauses the timer while hovered", () => {
         render(<ToastViewportUI />);
         act(() => {
-            showToast({ tone: "info", message: "Hover me" });
+            showToast({ title: "Notice", tone: "info", message: "Hover me" });
         });
         const toast = screen.getByTestId("toast");
         fireEvent.mouseEnter(toast);
@@ -122,7 +125,7 @@ describe("ToastUI", () => {
 
     it("keeps a timed toast while keyboard focus remains after the pointer leaves", () => {
         render(<ToastViewportUI />);
-        act(() => { showToast({ message: "Read this", durationMs: 2000 }); });
+        act(() => { showToast({ title: "Notice", message: "Read this", durationMs: 2000 }); });
         const toast = screen.getByTestId("toast");
         const dismiss = screen.getByRole("button", { name: "Dismiss notification" });
         fireEvent.mouseEnter(toast);
@@ -138,8 +141,8 @@ describe("ToastUI", () => {
     it("replaces toasts that share a dedupe key", () => {
         render(<ToastViewportUI />);
         act(() => {
-            showToast({ tone: "error", message: "First", dedupeKey: "poll" });
-            showToast({ tone: "error", message: "Second", dedupeKey: "poll" });
+            showToast({ title: "Notice", tone: "error", message: "First", dedupeKey: "poll" });
+            showToast({ title: "Notice", tone: "error", message: "Second", dedupeKey: "poll" });
         });
         const alerts = screen.getAllByRole("alert");
         expect(alerts).toHaveLength(1);
@@ -150,7 +153,7 @@ describe("ToastUI", () => {
         render(<ToastViewportUI />);
         act(() => {
             for (let i = 0; i < MAX_VISIBLE_TOASTS + 2; i += 1) {
-                showToast({ tone: "info", message: `Toast ${i}` });
+                showToast({ title: "Notice", tone: "info", message: `Toast ${i}` });
             }
         });
         const items = screen.getAllByTestId("toast");
@@ -162,12 +165,13 @@ describe("ToastUI", () => {
         render(<ToastViewportUI />);
         act(() => {
             showToast({
+                title: "Notice",
                 tone: "error",
                 message: "Upload failed",
                 actions: [{ label: "Retry", onClick: () => {} }],
             });
             for (let i = 0; i < MAX_VISIBLE_TOASTS; i += 1) {
-                showToast({ tone: "success", message: `Saved ${i}` });
+                showToast({ title: "Notice", tone: "success", message: `Saved ${i}` });
             }
         });
         const items = screen.getAllByTestId("toast");
@@ -185,6 +189,7 @@ describe("ToastUI", () => {
         act(() => {
             for (let i = 0; i < MAX_VISIBLE_TOASTS + 1; i += 1) {
                 showToast({
+                    title: "Notice",
                     tone: "error",
                     message: `Error ${i}`,
                     actions: [{ label: "Retry", onClick: () => {} }],
@@ -200,7 +205,7 @@ describe("ToastUI", () => {
         render(<ToastViewportUI />);
         let id = "";
         act(() => {
-            id = showToast({ message: "x" });
+            id = showToast({ title: "Notice", message: "x" });
             dismissToast("nope");
         });
         expect(screen.getByTestId("toast")).toBeVisible();
@@ -213,8 +218,8 @@ describe("ToastUI", () => {
     it("dismissToastsWithKey removes only the toast raised with that key", () => {
         render(<ToastViewportUI />);
         act(() => {
-            showToast({ message: "session", dedupeKey: "auth-session" });
-            showToast({ message: "other" });
+            showToast({ title: "Notice", message: "session", dedupeKey: "auth-session" });
+            showToast({ title: "Notice", message: "other" });
         });
         act(() => {
             dismissToastsWithKey("auth-session");
@@ -230,8 +235,8 @@ describe("ToastUI", () => {
         // A live region wrapping live items is announced twice, or not at all.
         expect(region).not.toHaveAttribute("aria-live");
         act(() => {
-            showToast({ tone: "error", message: "Failed" });
-            showToast({ tone: "info", message: "FYI" });
+            showToast({ title: "Notice", tone: "error", message: "Failed" });
+            showToast({ title: "Notice", tone: "info", message: "FYI" });
         });
         expect(screen.getByRole("alert")).toHaveTextContent("Failed");
         expect(
@@ -251,6 +256,7 @@ describe("ToastUI", () => {
         let id = "";
         act(() => {
             id = showToast({
+                title: "Notice",
                 tone: "error",
                 message: "Failed",
                 actions: [{ label: "Retry", onClick: () => {} }],
@@ -286,6 +292,7 @@ describe("ToastUI", () => {
 
         act(() => {
             showToast({
+                title: "Notice",
                 tone: "error",
                 message: "Failed",
                 supportHref: "mailto:support@example.com",
@@ -296,6 +303,7 @@ describe("ToastUI", () => {
 
         act(() => {
             showToast({
+                title: "Notice",
                 tone: "error",
                 message: "Failed",
                 supportHref: "mailto:support@example.com",
@@ -307,6 +315,7 @@ describe("ToastUI", () => {
 
         act(() => {
             showToast({
+                title: "Notice",
                 tone: "error",
                 message: "Failed",
                 supportHref: "mailto:support@example.com",
@@ -338,7 +347,7 @@ describe("ToastUI", () => {
         expect(screen.getByTestId("toast")).not.toHaveAttribute("role");
         // An error keeps its own assertive alert and stays out of the polite region.
         act(() => {
-            showToast({ tone: "error", message: "Failed" });
+            showToast({ title: "Notice", tone: "error", message: "Failed" });
         });
         expect(live).not.toHaveTextContent("Failed");
         expect(screen.getByRole("alert")).toHaveTextContent("Failed");
@@ -347,7 +356,7 @@ describe("ToastUI", () => {
     it("clears the live region when its toast goes", () => {
         render(<ToastViewportUI />);
         act(() => {
-            showToast({ message: "Copied" });
+            showToast({ title: "Notice", message: "Copied" });
         });
         expect(screen.getByRole("status")).toHaveTextContent("Copied");
         act(() => {
@@ -370,7 +379,7 @@ describe("ToastUI", () => {
         render(<ToastViewportUI />);
         let id = "";
         act(() => {
-            id = showToast({ message: "Bye", durationMs: null });
+            id = showToast({ title: "Notice", message: "Bye", durationMs: null });
         });
         act(() => {
             dismissToast(id);
@@ -402,14 +411,14 @@ describe("ToastUI", () => {
         render(<ToastViewportUI />);
         let id = "";
         act(() => {
-            id = showToast({ message: "Failed", dedupeKey: "turn", durationMs: null });
+            id = showToast({ title: "Notice", message: "Failed", dedupeKey: "turn", durationMs: null });
         });
         act(() => {
             dismissToast(id);
         });
         expect(screen.getByTestId("toast")).toHaveAttribute("data-leaving");
         act(() => {
-            showToast({ message: "Failed", dedupeKey: "turn", durationMs: null });
+            showToast({ title: "Notice", message: "Failed", dedupeKey: "turn", durationMs: null });
         });
         const cards = screen.getAllByTestId("toast");
         expect(cards).toHaveLength(1);

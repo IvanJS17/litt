@@ -1,6 +1,7 @@
 import type { DateFormatter } from "@/app/lib/dateText";
 import type { Messages } from "@litt/i18n";
 import type { AuditEvent, OrgPrivateContentKind } from "@/app/lib/mikeApi";
+import { PERSONAL_WORKSPACE_LABEL } from "@/app/contexts/WorkspaceContext";
 
 type Leaves<T, P extends string> = T extends string
   ? P
@@ -168,6 +169,16 @@ export function auditActionLabels(t: AuditTranslate): Record<string, string> {
   return Object.fromEntries(
     Object.entries(ACTION_KEYS).map(([action, key]) => [action, t(`history.audit.action.${key}`)]),
   );
+}
+
+/**
+ * The workspace a personal activity row happened in: Personal, or its
+ * organization by current name. An organization whose name is no longer
+ * available is still named as one rather than passed off as Personal.
+ */
+export function auditWorkspace(event: AuditEvent, t: AuditTranslate): string {
+  if (!event.org_id) return PERSONAL_WORKSPACE_LABEL;
+  return event.org_name?.trim() || t("history.audit.unnamedOrganization");
 }
 
 /** The label of each application (surface) the audit log knows. */
