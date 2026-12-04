@@ -190,8 +190,10 @@ function extractProvision(call: McpCallRecord, payload: RecordValue): ExternalSo
   if (!asked.instrument || !asked.provision || !expression || !eid || !body) return null;
   // ContextLex marks only these two as not citable in force; any other value
   // is kept but flagged below, never silently accepted as verified.
+  // The contract sends `provision_state` as `{ status, reason }`.
   const state = payload.provision_state;
-  if (state === "repealed" || state === "no_source_text") return null;
+  const status = state && typeof state === "object" ? (state as { status?: unknown }).status : undefined;
+  if (status === "repealed" || status === "no_source_text") return null;
   const unknownState = state !== undefined && state !== null;
   if (!sameInstrument(asked.instrument, payload) || !sameProvision(asked.provision, payload)) {
     return null;

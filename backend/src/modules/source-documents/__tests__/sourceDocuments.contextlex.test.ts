@@ -63,7 +63,7 @@ describe("ContextLex MX provision as a citable source", () => {
   });
 
   it("keeps a provision with an unrecognised state but marks it «estado no reconocido» and never in force", () => {
-    for (const state of ["suspended", 7, {}]) {
+    for (const state of ["suspended", 7, {}, "repealed", { status: "suspended", reason: "x" }]) {
       const doc = extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload({ provision_state: state })))?.document;
       expect(doc).toBeDefined();
       expect(doc!.legal_source?.warnings).toContain("estado no reconocido");
@@ -86,7 +86,8 @@ describe("ContextLex MX provision as a citable source", () => {
   it("does not promote a result LiTT did not receive whole, or without its text", () => {
     expect(extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload(), { truncated: true }))).toBeNull();
     expect(extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload({ full_text: " " })))).toBeNull();
-    for (const state of ["repealed", "no_source_text"]) {
+    for (const status of ["repealed", "no_source_text"]) {
+      const state = { status, reason: "La fuente la declara derogada." };
       expect(extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload({ provision_state: state })))).toBeNull();
     }
     const mismatch = mcpCall("get_provision", ASKED, provisionPayload());
