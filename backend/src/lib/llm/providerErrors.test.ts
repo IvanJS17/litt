@@ -543,6 +543,9 @@ describe("classifying a provider's answer takes time in proportion to its size",
     const started = Date.now();
     expect(isDeterministicProviderQuota(apiCallError(429, body))).toBe(false);
     expect(Date.now() - started).toBeLessThan(2_000);
+  });
+});
+
 describe("a failure thrown by the Vercel AI Gateway SDK", () => {
   const gateway = { label: "Vercel AI Gateway", modelId: "vercel/openai/gpt-5", provider: "vercel" };
 

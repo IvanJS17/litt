@@ -5,7 +5,7 @@
  * shown them differently. Every other model must see exactly what it did
  * before: the remedy changes how they answer.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
     buildMessages,
@@ -21,6 +21,20 @@ import {
 import { disownsReplayedToolRecord } from "../../../../lib/llm/models";
 import type { ChatMessage } from "../types";
 import { buildWordChatSystemPrompt } from "../wordPrompt";
+
+// Who may read the previous answer is tested in priorTurnAccess.test.ts; here
+// the answer is readable unless a test says it is not.
+const prior = vi.hoisted(() => ({ readable: true }));
+vi.mock("../priorTurnAccess", async (original) => {
+    const actual = await original<typeof import("../priorTurnAccess")>();
+    return {
+        ...actual,
+        readablePriorRows: (...args: Parameters<typeof actual.readablePriorRows>) =>
+            Promise.resolve(prior.readable ? new Set(args[2]) : new Set<never>()),
+    };
+});
+
+const reader = { userId: "reader", userEmail: "reader@example.com" };
 
 const slugs = new Map([
     ["document-1", "doc-0"],
@@ -155,6 +169,7 @@ describe("enrichWithPriorEvents", () => {
             undefined,
             "chat_messages",
             undefined,
+            reader,
             recordForUser,
         );
 
@@ -212,6 +227,17 @@ describe("enrichWithPriorEvents", () => {
             expect(enriched[2]).toBe(history[2]);
         });
 
+        it("replays no citation quote of an answer the reader can no longer open", async () => {
+            prior.readable = false;
+            try {
+                const enriched = await enrich(history, { content: [read], citations: stored }, true);
+                expect(JSON.stringify(enriched)).not.toContain("Either party may terminate");
+                expect(JSON.stringify(enriched)).not.toContain("<CITATIONS>");
+            } finally {
+                prior.readable = true;
+            }
+        });
+
         it("leaves the history alone when there is nothing to replay", async () => {
             const enriched = await enrich(
                 history,
@@ -231,17 +257,17 @@ describe("the system prompt", () => {
                 [],
                 mode === "replace" ? buildWordChatSystemPrompt() : "EXTRA",
                 undefined,
-                false,
                 undefined,
                 mode,
+                undefined,
                 undefined,
                 recordForUser,
             )[0] as { content: string }
         ).content;
 
     it("is unchanged for every other model", () => {
-        expect(buildSystemPrompt(true)).not.toContain("EARLIER TURNS");
-        expect(buildSystemPrompt(false)).not.toContain("EARLIER TURNS");
+        expect(buildSystemPrompt()).not.toContain("EARLIER TURNS");
+        expect(buildSystemPrompt()).not.toContain("EARLIER TURNS");
         expect(buildWordChatSystemPrompt()).not.toContain("EARLIER TURNS");
         for (const mode of ["append", "replace"] as const) {
             expect(system(mode)).toBe(system(mode, false));

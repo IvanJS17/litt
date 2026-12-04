@@ -701,12 +701,12 @@ describe("POST /chat — streaming endpoint", () => {
       ["claude-opus-5-5", false],
     ] as const) {
       vi.mocked(userSettings.getUserModelSettings).mockResolvedValueOnce({
-        legal_research_us: false,
         web_search: DEFAULT_WEB_SEARCH_SETTINGS,
         title_model: null,
         memory_curator_model: null,
         subagent_model: null,
         subagent_reasoning: null,
+        subagent_routes: { routes: [], default: null },
         last_selected_reasoning_level: null,
         tabular_model: null,
         last_selected_chat_model: null,

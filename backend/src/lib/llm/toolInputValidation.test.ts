@@ -22,7 +22,6 @@ import {
   TOOLS,
   WORKFLOW_TOOLS,
 } from "../../modules/chat/engine/tools/toolSchemas";
-import { COURTLISTENER_TOOLS } from "../../modules/chat/engine/tools/courtlistenerTools";
 import { ASK_PARENT_TOOL, delegateTool } from "../../modules/chat/engine/tools/delegateTools";
 import { WORD_CLIENT_TOOLS } from "../../modules/chat/engine/tools/wordClientTools";
 import { webToolsFor } from "../../modules/chat/engine/tools/webSearchTools";
@@ -358,11 +357,10 @@ describe("loadToolInputChecker", () => {
       ...TABULAR_TOOLS,
       ...WORKFLOW_TOOLS,
       ...PLAYBOOK_TOOLS,
-      ...COURTLISTENER_TOOLS,
       ...WORD_CLIENT_TOOLS,
       ...webToolsFor("brave"),
       ASK_PARENT_TOOL,
-      delegateTool("model-a", ["model-a", "model-b"]),
+      delegateTool(null),
       ...fromZod(WORKSPACE_TOOLS),
       ...fromZod(DRIVE_WRITE_TOOLS),
     ] as OpenAIToolSchema[];
