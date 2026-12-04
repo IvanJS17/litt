@@ -98,12 +98,6 @@ import {
 import { requireLiveConnection, runToolCalls } from "./tools/toolDispatcher";
 import { isConnectionEnded } from "./tools/connectionEnded";
 import {
-  SCRIPT_TOOL_NAME,
-  runScriptCall,
-  scriptInnerTools,
-  scriptToolFor,
-} from "./tools/scriptTool";
-import {
   emptyToolCallBatchResult,
   type ToolCallBatchResult,
 } from "./tools/toolBatchResult";
@@ -454,8 +448,6 @@ export async function runLLMStream(params: {
     onToolBatch: (
       calls: NormalizedToolCall[],
       results: NormalizedToolResult[],
-      /** Sources the batch registered, by tool call id; their text is not to be persisted. */
-      externalSourceHandles: ReadonlyMap<string, string>,
     ) => void;
   };
 }): Promise<{
@@ -588,12 +580,6 @@ export async function runLLMStream(params: {
         (tool) => !SUBAGENT_EXCLUDED_TOOL_NAMES.has(toolName(tool) ?? ""),
       )
     : permittedTools;
-  // run_script (SCRIPT_TOOL=on) scripts the turn's read-only document tools.
-  // A subagent does not get it: its parent can script, or delegate.
-  const scriptTool = isSubagent ? null : await scriptToolFor(activeTools);
-  const scriptTools = scriptTool ? scriptInnerTools(activeTools) : [];
-  const turnTools = scriptTool ? [...activeTools, scriptTool] : activeTools;
-
   // Extract system prompt; pass remaining turns to the adapter as
   // plain user/assistant messages (assistant turns may carry stored
   // reasoning, which only reasoning-replaying models receive).
@@ -910,9 +896,6 @@ export async function runLLMStream(params: {
   // runToolCalls is still awaiting a later call. The catch below records what
   // such a batch finished so far, so a saved edit is in the stored turn.
   const unrecordedBatches = new Set<ToolCallBatchResult>();
-  // Batches a run_script script dispatched: the model was not shown what
-  // they read, and the next turn's replay must not say it read them.
-  const scriptBatches = new WeakSet<ToolCallBatchResult>();
   // Events of the calls that completed, in the order this turn shows
   // tool results. A batch is recorded once: `completed` is what the
   // dispatcher returned for it, which is `batch` itself unless a test
@@ -922,11 +905,9 @@ export async function runLLMStream(params: {
     completed: ToolCallBatchResult = batch,
   ) => {
     if (!unrecordedBatches.delete(batch)) return;
-    const byScript = scriptBatches.has(batch);
     for (const r of completed.docsRead) {
       events.push({
         type: "doc_read",
-        ...(byScript ? { by_script: true as const } : {}),
         filename: r.filename,
         document_id: r.document_id,
         version_id: r.version_id,
@@ -1035,7 +1016,7 @@ export async function runLLMStream(params: {
       model: selectedModel,
       systemPrompt,
       messages: chatMessages,
-      tools: turnTools as OpenAIToolSchema[],
+      tools: activeTools as OpenAIToolSchema[],
       // Keep in step with DEFAULT_MAX_ITERATIONS in llm/aiSdk.ts. Deliberately
       // a literal, not an import: tests mock the "../llm" barrel, and reaching
       // past it into llm/aiSdk loads the real SDK module into suites that only
@@ -1157,7 +1138,6 @@ export async function runLLMStream(params: {
           webToolNames.has(c.name) ||
           (!!firmCriteriaOrgId && c.name === FIRM_CRITERIA_TOOL_NAME) ||
           c.name === DELEGATE_TOOL_NAME ||
-          isScriptCall(c) ||
           !!clientTools?.owns(c.name);
         const serverCalls = permittedCalls.filter((c) => !handledElsewhere(c));
         // Asked once before anything of this round starts; the per-call
@@ -1265,38 +1245,11 @@ export async function runLLMStream(params: {
         // A failure after this point happened with tool results in hand; the
         // breadcrumb tells it apart from one in the first model call.
         markStage("tool-result");
+        recordBatchEvents(batch, completed);
         // Checked only now: a tool that finished before the stop (an edit
         // that saved a new version, a created document) keeps its event in
         // the stopped turn the route stores.
         throwIfAborted(signal);
-
-        // Scripts run after the batch, one at a time. Each inner call goes
-        // through the dispatcher on its own, with a read state of the
-        // script's: a document a script read was not shown to the model, so
-        // the model's own read_document must still return its full text.
-        for (const call of scriptCalls) {
-          const scriptReadState: TurnReadState = new Map();
-          const content = await runScriptCall(call, {
-            innerTools: scriptTools,
-            signal,
-            nonce,
-            userId,
-            dispatch: async (name, args, callId) => {
-              const inner = await runServerBatch(
-                [{ id: callId, function: { name, arguments: JSON.stringify(args) } }],
-                scriptReadState,
-                true,
-              );
-              const row = inner.toolResults.find(
-                (r) => (r as { tool_call_id?: string }).tool_call_id === callId,
-              ) as { content?: unknown } | undefined;
-              if (!row) throw new Error("The tool returned no result.");
-              return String(row.content ?? "");
-            },
-          });
-          clientResultByCallId.set(call.id, content);
-          throwIfAborted(signal);
-        }
 
         const delegated = await delegating;
         // The connection ended inside a subagent: the other subagents were
@@ -1343,11 +1296,7 @@ export async function runLLMStream(params: {
         }));
         // Recorded before a pause too, so a continued subagent knows what
         // already ran beside the actions awaiting approval.
-        subagentRun?.onToolBatch(
-          calls,
-          results,
-          completed.externalSourceHandles ?? new Map(),
-        );
+        subagentRun?.onToolBatch(calls, results);
         if (askInputsEvents.length > 0) {
           throw new AssistantStreamAskInputsPause();
         }

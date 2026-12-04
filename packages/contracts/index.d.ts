@@ -62,14 +62,6 @@ export type SourceDocument = {
   document_id: string;
   title: string;
   type: SourceDocumentType;
-  /**
-   * The source provider that issued the document (`courtlistener`,
-   * `legal_data_hunter`), when it was read from a provider rather than
-   * uploaded. Absent on uploads and on documents saved before this field.
-   */
-  provider?: string;
-  /** How the provider's quotes were verified; drives how the panel highlights them. */
-  quote_verification?: "exact" | "fuzzy";
   metadata: SourceDocumentMetadata[];
   actions?: SourceDocumentAction[];
   quotes: SourceDocumentQuote[];
@@ -423,11 +415,6 @@ export type AssistantEvent =
       document_id?: string;
       version_id?: string | null;
       version_number?: number | null;
-      /**
-       * Read by a run_script script, not by the model: the model saw only
-       * what the script returned, never this document's text.
-       */
-      by_script?: true;
     }
   | {
       type: "doc_find";

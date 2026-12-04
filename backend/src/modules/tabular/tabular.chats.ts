@@ -147,10 +147,10 @@ export function buildTabularMessages(
     appMessages?: { written: readonly boolean[]; nonce: string },
 ): unknown[] {
     const docList = tabularStore.documents
-        .map((d, i) => `- ROW:${i} "${spotlightFilename(d.filename, nonce)}"`)
+        .map((d, i) => `- ROW:${i} "${d.filename}"`)
         .join("\n");
     const colList = tabularStore.columns
-        .map((c, i) => `- COL:${i} "${spotlightFilename(c.name, nonce)}"`)
+        .map((c, i) => `- COL:${i} "${c.name}"`)
         .join("\n");
 
     const systemContent = `You are LiTT, an AI legal assistant. You are helping with the tabular review titled "${reviewTitle}".
@@ -655,7 +655,6 @@ export type PreparedTabularChat = {
     /** The review's organization, whose keys and model lists apply. */
     orgId: string | null;
     apiMessages: unknown[];
-    nonce: string;
     /** The id of the user turn just persisted — the assistant row links back
      *  to it through `memory_input_message_id`. */
     inputMessageId: string;
@@ -1152,7 +1151,6 @@ export async function prepareTabularChat(
             credentialRef: route.credentialRef,
             orgId: review.org_id ?? null,
             apiMessages,
-            nonce,
             inputMessageId,
             sourceDocumentIds,
             readableMemoryProjectId,
