@@ -20,7 +20,8 @@ export function useLegalSources(workspace: string | undefined) {
         let cancelled = false;
         void getLegalSourceSettings(workspace)
             .then((loaded) => {
-                if (!cancelled) setSettings(loaded);
+                // A reply without a list of sources is not a reply of ours.
+                if (!cancelled) setSettings(Array.isArray(loaded?.sources) ? loaded : null);
             })
             .catch(() => {
                 if (!cancelled) setSettings(null);
