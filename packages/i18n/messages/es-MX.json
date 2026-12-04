@@ -706,8 +706,10 @@
     "resetPassword": {
       "checkLinkAction": "revisar tu enlace de restablecimiento",
       "chooseANewPassword": "Elige una nueva contraseña",
+      "codeRequired": "Escribe el código de tu app de autenticación para guardar tu nueva contraseña.",
       "confirmNewPassword": "Confirma tu nueva contraseña",
       "contactSupport": "Contacta a soporte",
+      "enterCodeToSetPassword": "Tu cuenta usa verificación en dos pasos. Escribe un código de tu app de autenticación para guardar tu nueva contraseña.",
       "linkExpired": "Este enlace para restablecer tu contraseña expiró. Pide uno nuevo.",
       "linkInvalidRequestNew": "Este enlace para restablecer tu contraseña no es válido o expiró. Pide uno nuevo.",
       "logIn": "Iniciar sesión",
