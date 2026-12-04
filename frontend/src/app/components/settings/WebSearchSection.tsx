@@ -16,6 +16,9 @@ import {
 } from "@/app/components/settings/SettingsText";
 import { FirmKeysManaged, useKeyScope, usePersonalKeysScope } from "@/app/components/settings/KeyScope";
 import { useUserProfile } from "@/app/contexts/UserProfileContext";
+import { FirmModelsNotice } from "@/app/components/settings/FirmModelsNotice";
+import { useWorkspace } from "@/app/contexts/WorkspaceContext";
+import { useFirmModelDefaults } from "@/app/hooks/useFirmModelDefaults";
 import { useAssignLatest } from "@/app/hooks/useLatestRef";
 import { useModelApiKeys } from "@/app/hooks/useModelApiKeys";
 import { isProviderAvailable } from "@/app/lib/modelAvailability";
@@ -31,7 +34,7 @@ import { useTranslations } from "next-intl";
 import type { Translate } from "@/i18n/Translate";
 import type { OrgApiKeySettings } from "@/app/lib/mikeApi";
 
-function searchServices(
+export function searchServices(
   t: Translate,
 ): Record<
   WebSearchBackend,
@@ -56,7 +59,7 @@ function searchServices(
   };
 }
 
-function searchServiceOptions(t: Translate): SettingsSelectOption[] {
+export function searchServiceOptions(t: Translate): SettingsSelectOption[] {
   const services = searchServices(t);
   return WEB_SEARCH_BACKENDS.map((backend) => {
     const { label, description } = services[backend];
@@ -156,6 +159,8 @@ export function WebSearchSection() {
   // inside a firm, not only their own.
   const effectiveKeys = useModelApiKeys();
   const scope = usePersonalKeysScope();
+  const { activeOrganization } = useWorkspace();
+  const { settings: firm } = useFirmModelDefaults(activeOrganization?.id ?? null);
   const [settings, setSettings] = useState<WebSearchSettings | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [loadVersion, setLoadVersion] = useState(0);
@@ -280,6 +285,7 @@ export function WebSearchSection() {
           <>
             {/* The firm decides these keys: said first, never under the card. */}
             {personalBlocked ? <FirmKeysManaged /> : null}
+            <FirmModelsNotice kind="search" settings={firm} />
             <SettingsRow>
               <div className="min-w-0 space-y-1">
                 <SettingsLabel>{t("settings.webSearchSection.enableWebSearch")}</SettingsLabel>

@@ -2509,6 +2509,51 @@ export async function setOrgManagedAccounts(
     });
 }
 
+export type OrgModelField =
+    | "title_model"
+    | "tabular_model"
+    | "memory_curator_model"
+    | "subagent_model";
+
+/** What the firm sets for its workspace: models for internal tasks and web search. */
+export interface OrgModelDefaults {
+    models: Record<OrgModelField, string | null>;
+    web_search: { enabled: boolean; backend: WebSearchBackend | null };
+    /** The person may change them (owners and admins). */
+    can_manage: boolean;
+}
+
+/** What to change: only what is named; a model sent as null is cleared. */
+export interface OrgModelDefaultsPatch {
+    title_model?: string | null;
+    tabular_model?: string | null;
+    memory_curator_model?: string | null;
+    subagent_model?: string | null;
+    web_search?: { enabled?: boolean; backend?: WebSearchBackend | null };
+}
+
+/** The firm's models and web search, readable by any member. */
+export async function getOrgModelDefaults(
+    orgId: string,
+    signal?: AbortSignal,
+): Promise<OrgModelDefaults> {
+    return apiRequest<OrgModelDefaults>("organizations.manage", `/orgs/${orgId}/model-defaults`, {
+        signal,
+    });
+}
+
+/** Change them (owners and admins; asks for the second factor when enrolled). */
+export async function updateOrgModelDefaults(
+    orgId: string,
+    patch: OrgModelDefaultsPatch,
+): Promise<OrgModelDefaults> {
+    return apiRequest<OrgModelDefaults>("organizations.manage", `/orgs/${orgId}/model-defaults`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+    });
+}
+
 /** The legal sources a deployment offers and whether a workspace uses them. */
 export type LegalSourceSettings = {
     sources: { id: string; name: string; url: string }[];

@@ -1,0 +1,110 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apiKeyStateFromStatus } from "@/app/lib/apiKeyState";
+import type { ApiKeyStatus, OrgModelDefaults } from "@/app/lib/mikeApi";
+import { OrganizationModelsSearch } from "./OrganizationModelsSearch";
+
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  update: vi.fn(),
+  role: "owner" as "owner" | "member",
+  push: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("./OrganizationSettingsShell", () => ({
+  organizationSettingsHref: (orgId: string) => `/organizations/${orgId}/settings`,
+  useOrganizationSettings: () => ({ orgId: "org-1", org: { id: "org-1", role: mocks.role } }),
+}));
+vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
+  getOrgModelDefaults: mocks.get,
+  updateOrgModelDefaults: mocks.update,
+}));
+// The firm holds a Claude key and a Brave key.
+const FIRM_STATUS = {
+  claude: true,
+  brave: true,
+  sources: { claude: "org", brave: "org" },
+} as unknown as ApiKeyStatus;
+vi.mock("@/app/contexts/WorkspaceContext", () => ({
+  useWorkspace: () => ({ orgApiKeys: { keys: FIRM_STATUS, router_models: {} } }),
+}));
+vi.mock("@/app/hooks/useModelApiKeys", () => ({
+  useModelApiKeys: () => apiKeyStateFromStatus(FIRM_STATUS),
+}));
+vi.mock("@/app/hooks/useConfiguredModels", () => ({ useConfiguredModels: () => [] }));
+
+const NOTHING_SET: OrgModelDefaults = {
+  models: { title_model: null, tabular_model: null, memory_curator_model: null, subagent_model: null },
+  web_search: { enabled: true, backend: null },
+  can_manage: true,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.role = "owner";
+  mocks.get.mockResolvedValue(NOTHING_SET);
+});
+
+describe("OrganizationModelsSearch", () => {
+  it("sets a default model for a task, among the models the firm's keys can run", async () => {
+    mocks.update.mockResolvedValue({
+      ...NOTHING_SET,
+      models: { ...NOTHING_SET.models, tabular_model: "claude-sonnet-5-5" },
+    });
+    const user = userEvent.setup();
+    render(<OrganizationModelsSearch />);
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith("org-1", expect.anything()));
+
+    const row = (await screen.findByText("Tabular review model")).closest("div")!.parentElement!;
+    const trigger = await waitFor(() => {
+      const button = within(row).getByRole("button");
+      expect(button).toBeEnabled();
+      return button;
+    });
+    await user.click(trigger);
+    // Only Claude is on offer: no OpenAI model is listed.
+    expect(screen.queryByRole("menuitem", { name: /GPT/ })).toBeNull();
+    await user.click(await screen.findByRole("menuitem", { name: /Sonnet/ }));
+
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith("org-1", { tabular_model: "claude-sonnet-5-5" }));
+  });
+
+  it("turns web search off for the firm's space, and offers only services the firm has a key for", async () => {
+    mocks.update.mockResolvedValue({ ...NOTHING_SET, web_search: { enabled: false, backend: null } });
+    const user = userEvent.setup();
+    render(<OrganizationModelsSearch />);
+
+    await user.click(await screen.findByRole("button", { name: "Search service" }));
+    expect(screen.getByRole("menuitemradio", { name: /Brave Search/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitemradio", { name: /Tavily/ })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    const toggle = screen.getByRole("switch", { name: "Allow web search in the firm's space" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith("org-1", { web_search: { enabled: false } }));
+  });
+
+  it("chooses one search service for the whole firm", async () => {
+    mocks.update.mockResolvedValue({ ...NOTHING_SET, web_search: { enabled: true, backend: "brave" } });
+    const user = userEvent.setup();
+    render(<OrganizationModelsSearch />);
+    await user.click(await screen.findByRole("button", { name: "Search service" }));
+    await user.click(screen.getByRole("menuitemradio", { name: /Brave Search/ }));
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith("org-1", { web_search: { backend: "brave" } }),
+    );
+  });
+
+  it("tells a member why there is nothing to change and leads back to general settings", async () => {
+    mocks.role = "member";
+    const user = userEvent.setup();
+    render(<OrganizationModelsSearch />);
+    expect(mocks.get).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Back to General" }));
+    expect(mocks.push).toHaveBeenCalledWith("/organizations/org-1/settings");
+  });
+});

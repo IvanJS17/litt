@@ -63,6 +63,8 @@ import {
     deleteAllMemories,
     setOrgMemberDataPolicy,
     setOrgManagedAccounts,
+    getOrgModelDefaults,
+    updateOrgModelDefaults,
     dismissManagedNotice,
     deleteAllProjects,
     deleteAllTabularReviews,
@@ -2948,6 +2950,18 @@ describe("thin endpoint wrappers", () => {
             url: "/orgs/org-1/managed-accounts",
             method: "PUT",
             body: { managed_accounts: true },
+        },
+        {
+            name: "getOrgModelDefaults",
+            call: () => getOrgModelDefaults("org-1"),
+            url: "/orgs/org-1/model-defaults",
+        },
+        {
+            name: "updateOrgModelDefaults",
+            call: () => updateOrgModelDefaults("org-1", { tabular_model: null, web_search: { enabled: false } }),
+            url: "/orgs/org-1/model-defaults",
+            method: "PUT",
+            body: { tabular_model: null, web_search: { enabled: false } },
         },
         {
             name: "dismissManagedNotice",
