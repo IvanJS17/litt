@@ -275,6 +275,16 @@ Rules of use:
   (the surface's clear 1 px border plus the cell's `pl-3` make up the rest) and
   one with drawn grid lines (`preserveGridBorder`) is `mx-4 rounded-2xl md:ml-6
   md:mr-5`.
+- **Page sheet.** The tabular review (and only it) is laid out on a hoja
+  (`PageSheet`, from md up): `liquid-glass-flat` (`--surface-sheet` with
+  `--elevation-sheet`), `md:my-3 md:mr-3 md:rounded-2xl`, with its chat beside
+  it as another hoja 8 px away; the one `TRChatPanel` is mounted at every
+  width and replaces the table under the header on a phone. Below md there is
+  no sheet and no material. Inside it the table's cell fill is
+  `--surface-sheet`, the grid has no side or foot border and square corners,
+  its first column has `pl-6` so the checkboxes line up with the title, and the
+  header's buttons drop their pill (`HeaderButtonsUI surface="plain"`, chosen
+  by `PageHeader` from `usePageSurface()`). «Acceso» is one of those buttons.
 - **Rows.** A table row's hover and selected fills have 8 px corners
   (`--radius-md`, in `globals.css`); selected rows that touch join into one
   block, square where they meet (`markJoinedSelectedRows` and

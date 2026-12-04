@@ -230,6 +230,18 @@ describe("TabularReviewView access mutations", () => {
         );
     });
 
+    it("offers Access as a button of the header, beside Chat, and not in the actions menu", async () => {
+        render(<TRView reviewId="r1" />);
+        await screen.findByText("grant editor");
+
+        const access = await screen.findByRole("button", { name: "Access" });
+        const chat = screen.getByRole("button", { name: /chat/i });
+        expect(access.closest("[data-surface]")).toBe(chat.closest("[data-surface]"));
+        // On a hoja the header's buttons have no pill of their own.
+        expect(access.closest("[data-surface]")).toHaveAttribute("data-surface", "plain");
+        expect(access.closest('[data-slot="page-sheet"]')).not.toBeNull();
+    });
+
     it("leaves a personal review shareable with any address", async () => {
         render(<TRView reviewId="r1" />);
         await screen.findByText("grant editor");

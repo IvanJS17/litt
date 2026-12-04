@@ -45,6 +45,40 @@
     border: 1px solid var(--table-grid-border);
 }
 
+/* A page sheet (PageSheet) is the hoja from md up; below md the page is the
+   window's own, with no material. */
+@media (width < 48rem) {
+    [data-slot="page-sheet"].liquid-glass-flat {
+        border-color: transparent;
+        background-color: transparent;
+        box-shadow: none;
+    }
+}
+
+/* On a page sheet the table sits on the sheet's fill, not the page's, so its
+   sticky layers back onto that instead. A table with drawn grid lines runs to
+   the sheet's edges there too, so it needs no lines of its own at its sides
+   or foot, and its first column's own padding lines its checkboxes up with the
+   header's title. */
+@media (width >= 48rem) {
+    [data-slot="page-sheet"] .table-surface {
+        --table-cell-background: var(--surface-sheet);
+    }
+
+    [data-slot="page-sheet"] .table-surface.tabular-review-table-surface {
+        border-right-width: 0;
+        border-bottom-width: 0;
+        border-left-width: 0;
+        border-radius: 0;
+    }
+
+    [data-slot="page-sheet"]
+        .table-surface.tabular-review-table-surface
+        .table-sticky-cell {
+        padding-left: 1.5rem;
+    }
+}
+
 /* A row's hover and selected fills have rounded ends, except where a selected
    row meets another (TableScrollArea marks those joins), so a run of selected
    rows reads as one block. FileDirectory's rows are rounded the same way and

@@ -28,4 +28,11 @@ describe("HeaderButtonsUI", () => {
             "liquid-glass-pressed",
         );
     });
+
+    it("drops its pill on request, for a header that already sits on a hoja", () => {
+        render(<HeaderButtonsUI data-testid="actions" surface="plain" />);
+        const group = screen.getByTestId("actions");
+        expect(group).toHaveClass("bg-transparent", "shadow-none", "px-0");
+        expect(group).not.toHaveClass("bg-surface-sheet", "shadow-elev-sheet");
+    });
 });

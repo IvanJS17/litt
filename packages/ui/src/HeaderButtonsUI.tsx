@@ -15,11 +15,23 @@ import { TOUCH_TARGET_CLASS } from "./touchTargetUI.styles";
  */
 export function HeaderButtonsUI({
     className = "",
+    surface = "pill",
     ...props
-}: ComponentProps<"div">) {
+}: ComponentProps<"div"> & {
+    /**
+     * "pill" (default): the group is a hoja on the mesa. "plain": no pill, for
+     * a header that already sits on a hoja (a pill on a hoja reads as noise).
+     */
+    surface?: "pill" | "plain";
+}) {
     return (
         <div
-            className={`flex shrink-0 items-center gap-2 rounded-full bg-surface-sheet px-1 py-1 shadow-elev-sheet ${className}`}
+            data-surface={surface}
+            className={`flex shrink-0 items-center gap-2 rounded-full py-1 ${
+                surface === "plain"
+                    ? "bg-transparent px-0 shadow-none"
+                    : "bg-surface-sheet px-1 shadow-elev-sheet"
+            } ${className}`}
             {...props}
         />
     );

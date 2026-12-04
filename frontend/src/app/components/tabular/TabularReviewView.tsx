@@ -111,6 +111,8 @@ import {
     PERSONAL_WORKSPACE,
 } from "@/app/contexts/WorkspaceContext";
 import { PageHeader } from "../shared/PageHeader";
+import { PageSheet } from "../shared/PageSheet";
+import { cn } from "@/app/lib/utils";
 import { TableToolbar } from "../shared/TableToolbar";
 import { TabPillButtonUI } from "@mike/ui";
 import { LIQUID_GLASS_SUBTLE_CLASS } from "@/app/components/ui/liquid-surface";
@@ -1726,7 +1728,16 @@ export function TRView({ reviewId, projectId }: Props) {
 
     return (
         <div className="flex h-full overflow-hidden">
-            <div className="flex flex-1 flex-col overflow-hidden">
+            {/* The review is a hoja (from md up) with its chat beside it as
+                another one, 8px apart. The chat is one element at every
+                width: on a phone it replaces the table under the header. */}
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:flex-row">
+            <PageSheet
+                className={cn(
+                    "min-w-0",
+                    chatOpen && "max-md:flex-none md:mr-2",
+                )}
+            >
                 <input
                     ref={reviewFileUploadInputRef}
                     type="file"
@@ -1823,14 +1834,6 @@ export function TRView({ reviewId, projectId }: Props) {
                                 render: (
                                     <HeaderActionsMenu
                                         items={[
-                                            ...(!projectId
-                                                ? [{
-                                                      label: t("tabular.access"),
-                                                      icon: Users,
-                                                      onSelect: () => setAccessModalOpen(true),
-                                                      disabled: loading,
-                                                  }]
-                                                : []),
                                             {
                                                 label: t("tabular.editDetails"),
                                                 icon: Pencil,
@@ -1889,6 +1892,23 @@ export function TRView({ reviewId, projectId }: Props) {
                         ],
                         {
                             actions: [
+                                // A review that belongs to a project is shared
+                                // through the project.
+                                ...(!projectId
+                                    ? [
+                                          {
+                                              onClick: () => setAccessModalOpen(true),
+                                              disabled: loading,
+                                              title: t("tabular.access"),
+                                              icon: <Users className="h-4 w-4" />,
+                                              label: (
+                                                  <span className="hidden sm:inline">
+                                                      {t("tabular.access")}
+                                                  </span>
+                                              ),
+                                          },
+                                      ]
+                                    : []),
                                 {
                                     onClick: () => {
                                         if (!chatOpen) setSidebarOpen(false);
@@ -1918,7 +1938,7 @@ export function TRView({ reviewId, projectId }: Props) {
                     ]}
                 />
 
-                {/* Toolbar + table column, chat panel beside it */}
+                {/* Toolbar + table column */}
                 <div className="flex flex-1 overflow-hidden">
                     {/* On mobile the chat panel replaces the table entirely */}
                     <div
@@ -2141,19 +2161,20 @@ export function TRView({ reviewId, projectId }: Props) {
                             />
                         </div>
                     </div>
-                    {chatOpen && (
-                        <TRChatPanel
-                            reviewId={reviewId}
-                            projectId={projectId}
-                            reviewTitle={review?.title ?? null}
-                            projectName={project?.name ?? null}
-                            onCitationClick={handleTabularCitationClick}
-                            initialChatId={selectedChatId}
-                            onChatIdChange={setSelectedChatId}
-                            canSend={roleKnown ? canEditContent : null}
-                        />
-                    )}
                 </div>
+            </PageSheet>
+            {chatOpen && (
+                <TRChatPanel
+                    reviewId={reviewId}
+                    projectId={projectId}
+                    reviewTitle={review?.title ?? null}
+                    projectName={project?.name ?? null}
+                    onCitationClick={handleTabularCitationClick}
+                    initialChatId={selectedChatId}
+                    onChatIdChange={setSelectedChatId}
+                    canSend={roleKnown ? canEditContent : null}
+                />
+            )}
             </div>
 
             {/* Cell detail side panel */}

@@ -1987,11 +1987,9 @@ export function TRChatPanel({
             className={cn(
                 "flex flex-col relative",
                 // Mobile: replaces the table, filling the row minus margins.
-                // md+: fixed width beside the table, top-aligned with it
-                // (below the toolbar).
-                // The table's 26px right margin minus this 20px overlap
-                // leaves the same 6px gap as the IDE panel dividers.
-                "flex-1 min-w-0 mx-3 mb-3 md:flex-none md:w-[var(--tr-chat-panel-width)] md:mt-12 md:-ml-5 md:mr-6",
+                // md+: a hoja of its own beside the review's, as tall as it
+                // is; the review's sheet leaves the 8px between them.
+                "flex-1 min-h-0 min-w-0 mx-3 mb-3 md:flex-none md:w-[var(--tr-chat-panel-width)] md:my-3 md:ml-0 md:mr-3",
                 "rounded-2xl",
                 LIQUID_GLASS_FLAT_CLASS,
                 "overflow-hidden",

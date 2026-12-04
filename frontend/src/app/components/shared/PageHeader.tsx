@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, Loader2, Plus, Search, X } from "lucide-react";
 import { usePageChrome } from "@/app/contexts/PageChromeContext";
 import { cn } from "@/app/lib/utils";
+import { usePageSurface } from "./PageSheet";
 import {
     Dropdown,
     DropdownContent,
@@ -118,6 +119,8 @@ export function PageHeader({
         (actionItems.length > 0 ? [{ actions: actionItems }] : [])
     );
     const hasActions = groupedActionItems.length > 0;
+    // On a hoja the buttons drop their pill.
+    const onSheet = usePageSurface() === "sheet";
 
     return (
         <div
@@ -135,6 +138,7 @@ export function PageHeader({
                     <PageHeaderActionGroups
                         groupedActionItems={groupedActionItems}
                         actionsDisabled={actionsDisabled}
+                        plain={onSheet}
                     />
                 </div>
             )}
@@ -156,16 +160,22 @@ export function PageHeader({
 function PageHeaderActionGroups({
     groupedActionItems,
     actionsDisabled,
+    plain = false,
 }: {
     groupedActionItems: {
         actions: PageHeaderAction[];
     }[];
     actionsDisabled: boolean;
+    /** Without the pill, on a hoja. */
+    plain?: boolean;
 }) {
     return (
         <>
             {groupedActionItems.map((group, groupIndex) => (
-                <HeaderButtonsUI key={groupIndex}>
+                <HeaderButtonsUI
+                    key={groupIndex}
+                    surface={plain ? "plain" : "pill"}
+                >
                     {group.actions.map((action, index) => (
                         <PageHeaderActionRenderer
                             key={index}

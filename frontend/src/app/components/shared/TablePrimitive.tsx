@@ -16,6 +16,7 @@ import {
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/app/lib/utils";
 import { useScrollEdges } from "@/app/hooks/useScrollEdges";
+import { usePageSurface } from "./PageSheet";
 import {
     Dropdown,
     DropdownAtPoint,
@@ -364,6 +365,10 @@ export function TableScrollArea({
         },
         [horizontalRef, scrollRef],
     );
+    // On a page sheet (md up) a table with drawn grid lines runs to the
+    // sheet's edges (globals.css drops its side and foot lines there); below
+    // md there is no sheet and it lines up with the header's 16px.
+    const onSheet = usePageSurface() === "sheet";
     const surfaceRef = useRef<HTMLDivElement>(null);
     // Before the browser paints, so a join is never seen square.
     useLayoutEffect(() => {
@@ -379,7 +384,9 @@ export function TableScrollArea({
                     ? // A table with drawn grid lines lines its outer border
                       // up with the page header: the title on the left (16px,
                       // 24px from md up) and the buttons on the right.
-                      "mx-4 rounded-2xl md:ml-6 md:mr-5"
+                      onSheet
+                        ? "mx-4 rounded-2xl md:mx-0 md:mb-0 md:rounded-none"
+                        : "mx-4 rounded-2xl md:ml-6 md:mr-5"
                     : // Otherwise the first column's checkbox or text (the
                       // clear 1px border plus 12px of padding in) lines up
                       // with the title.
