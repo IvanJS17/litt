@@ -101,46 +101,10 @@ function InhouseSpotlight() {
 }
 
 /**
- * The illustration of a future citation of the law: «ContextLex MX · Código
- * Civil Federal», article 2398 and its text. The one real citation on the page;
- * the caption says it is an illustration and that the function is not there yet.
- */
-function LawCitationCard() {
-    const t = useTranslations();
-    return (
-        <figure
-            aria-labelledby="landing-law-caption"
-            className="m-0 rounded-2xl bg-surface-sheet px-5 py-[18px] font-sans shadow-elev-float"
-        >
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs/[1.4] font-medium text-muted-foreground">
-                <b lang="es" className="font-semibold text-foreground">
-                    {t("landing.cl.name")}
-                </b>
-                <span aria-hidden="true">·</span>
-                <span>{t("landing.cl.code")}</span>
-            </div>
-            <p className="mt-2.5 font-serif text-lg/[1.3] font-semibold">
-                {t("landing.cl.article")}
-            </p>
-            <blockquote lang="es" className="landing-pretty mt-1.5 font-serif text-base/[1.55]">
-                {t("landing.cl.text")}
-            </blockquote>
-            <figcaption
-                id="landing-law-caption"
-                className="mt-3 border-t border-foreground/14 pt-2.5 text-xs/[1.4] text-muted-foreground"
-            >
-                {t("landing.cl.caption")}
-            </figcaption>
-        </figure>
-    );
-}
-
-/**
- * CUARTO · Próximamente. A plain section now: Donna and LiTT from Claude or
- * ChatGPT are in production and live in Funciones, and the inverted band
- * belongs to Formación. ContextLex MX is the lead: its name on one line, at
- * the largest size of the page. The connectors follow, and the in-house
- * waitlist closes the section as its own card with its own button.
+ * CUARTO · Próximamente. A plain section: Donna, LiTT from Claude or ChatGPT
+ * and ContextLex MX (row 5 of Funciones) are in production, and the inverted
+ * band belongs to Formación. Two news items are left: the connectors, and the
+ * in-house waitlist as its own card with its own button.
  */
 export function SoonBand() {
     const t = useTranslations();
@@ -160,29 +124,6 @@ export function SoonBand() {
                         {t("landing.soon.intro")}
                     </p>
                 </SectionHead>
-
-                <div
-                    className={`grid grid-cols-1 gap-[clamp(32px,5vw,64px)] border-b pb-[clamp(48px,7vw,88px)] min-[960px]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] min-[960px]:items-start ${LANDING_RULE}`}
-                >
-                    <div className="min-[960px]:col-span-full -mb-[clamp(8px,2vw,24px)]">
-                        <SoonTag />
-                        <h3 lang="es" className="landing-contextlex mt-5">
-                            {t("landing.cl.name")}
-                        </h3>
-                    </div>
-                    <div>
-                        <p className="max-w-[26ch] text-[clamp(1.25rem,1.1rem+0.7vw,1.625rem)]/[1.35] text-balance">
-                            {t("landing.cl.line")}
-                        </p>
-                        <p className="landing-pretty mt-4 max-w-[46ch] text-muted-foreground">
-                            {t("landing.cl.body")}
-                        </p>
-                        <div className="mt-1">
-                            <InterestLink origen="soon-contextlex" title={t("landing.cl.name")} />
-                        </div>
-                    </div>
-                    <LawCitationCard />
-                </div>
 
                 <div className="mt-[clamp(8px,2vw,16px)] grid grid-cols-1 min-[960px]:max-w-[44rem]">
                     <SoonItem

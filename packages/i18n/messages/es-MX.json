@@ -2028,7 +2028,8 @@
       "helpFeatures": "Funciones",
       "helpRoles": "Formación",
       "openGuide": "Ver la guía",
-      "navLabel": "Ayuda"
+      "navLabel": "Ayuda",
+      "hintLegalSources": "Tu despacho encendió ContextLex MX. Conecta tu cuenta para que el asistente pueda citar leyes y jurisprudencia."
     },
     "chat": {
       "title": "Asistente",
@@ -2047,7 +2048,8 @@
           "items": {
             "i1": "Abre un nuevo chat o ingresa al chat de un proyecto y adjunta los documentos relevantes.",
             "i2": "Escribe tu instrucción jurídica (si eres pasante, completa tu planteamiento previo y termómetro).",
-            "i3": "Revisa la respuesta generada, verifica las citas en las fuentes y aplica los cambios al documento."
+            "i3": "Revisa la respuesta generada, verifica las citas en las fuentes y aplica los cambios al documento.",
+            "i4": "Si tu despacho usa ContextLex MX, pide el artículo o la tesis y el asistente lo cita; la cita se abre en el panel con el pasaje resaltado. Lo explica la guía «Fuentes legales»."
           }
         }
       }
@@ -2111,8 +2113,8 @@
         "s3": {
           "heading": "Cómo empezar",
           "items": {
-            "i1": "Crea un playbook desde cero, cuestionario o importando un Word/PDF, y márcalo como listo.",
-            "i2": "Inicia una ejecución eligiendo el contrato, el alcance (completo o problemas) y la postura (estricta o permisiva).",
+            "i1": "Crea un playbook desde cero, con un cuestionario o importando un Word o PDF. Agrega las reglas desde la lista, con +, y márcalo como listo.",
+            "i2": "Pulsa «Ejecutar» en el encabezado: «Ejecutar playbook» abre una ejecución nueva, donde eliges el contrato, el alcance (completo o problemas) y la postura (estricta o permisiva); «Usar en el asistente» lo adjunta a un chat nuevo.",
             "i3": "Examina los hallazgos en la vista comparativa y aplica los cambios sugeridos en el archivo Word."
           }
         }
@@ -2120,7 +2122,7 @@
     },
     "donna_requests": {
       "title": "Donna: solicitudes",
-      "summary": "Registra y organiza el flujo de peticiones recurrentes de clientes bajo iguala fija, midiendo complejidad, responsable, estado y rondas de negociación de documentos.",
+      "summary": "Registra las peticiones de los clientes con iguala, cada una con su tipo, complejidad, responsable, estado y rondas. Donna sugiere quién podría llevarla, con sus razones; la asignas tú.",
       "sections": {
         "s1": {
           "heading": "Úsala cuando",
@@ -2128,14 +2130,40 @@
         },
         "s2": {
           "heading": "Qué no hace",
-          "body": "No registra horas trabajadas ni tarifas horarias (las igualas son fijas) y no permite borrar solicitudes (solo cerrarlas o cancelarlas)."
+          "body": "No registra horas ni tarifas (las igualas son fijas), no permite borrar solicitudes (solo cerrarlas o cancelarlas) y no asigna a nadie por su cuenta. Las sugerencias no pasan por ninguna IA y no evalúan el desempeño de nadie."
         },
         "s3": {
           "heading": "Cómo empezar",
           "items": {
             "i1": "Abre la sección Solicitudes en el asunto de iguala y crea una petición con su tipo y complejidad.",
-            "i2": "Asigna la solicitud a un abogado o pasante y vincula las versiones de documentos conforme avanzan las rondas.",
+            "i2": "Revisa «Quién podría llevarla» en la tarjeta de la solicitud y asígnala con «Asignar a…» a alguien del asunto. Vincula las versiones de los documentos conforme avanzan las rondas.",
             "i3": "Actualiza el estado (recibida, en revisión, con cliente, con contraparte) hasta marcarla como cerrada."
+          }
+        },
+        "s4": {
+          "heading": "Quién podría llevarla",
+          "body": "Hasta tres personas del asunto, en orden, cada una con sus razones: si su nivel va con la complejidad, si lleva la materia del asunto, si está dentro o cerca de su capacidad y cuántas solicitudes de ese tipo ha cerrado en este asunto. Si falta un dato, dice «sin dato»; nunca lo inventa.",
+          "items": {
+            "i1": "La capacidad y las materias de cada persona las fija un propietario o administrador, o el mentor si se trata de sus aprendices, en Ajustes del despacho › General › Mi capacidad.",
+            "i2": "En el mismo lugar, «Carga del equipo» muestra a propietarios y administradores cuántas solicitudes abiertas tiene cada persona. Son conteos: no dicen qué asunto ni qué cliente, y 1 o 2 aparecen como «menos de 3». Cada consulta queda registrada.",
+            "i3": "Quien asigna solo ve «dentro» o «cerca» de la capacidad, nunca el número."
+          }
+        },
+        "s5": {
+          "heading": "Asignar y agregar al asunto",
+          "items": {
+            "i1": "«Asignar a…» solo ofrece a responsables y editores del asunto. Nada viene elegido: escoges a la persona y confirmas su nivel.",
+            "i2": "Si quien debe llevarla no está en el asunto, el responsable del asunto o un propietario o administrador puede usar «Agregar al asunto y asignar». Antes, LiTT te recuerda revisar el conflicto de intereses y el contrato con el cliente. La persona entra como editor y ve todo el asunto, aunque sea privado.",
+            "i3": "Quien está en formación (pasante o junior) no asigna solicitudes ni agrega personas."
+          }
+        },
+        "s6": {
+          "heading": "Buena para formación",
+          "body": "Un propietario o administrador marca, en Ajustes del despacho › General › Tipos de solicitud, cuáles sirven para formar. Si una solicitud de ese tipo es rutinaria y no urgente, la tarjeta sugiere a un aprendiz del asunto junto con su mentor.",
+          "items": {
+            "i1": "Solo se sugiere si el aprendiz tiene etapa en la materia del asunto y su mentor puede abrir el asunto. Si el mentor no está, quien puede agregar personas ve un botón para agregarlo; al mentor no se le asigna nada.",
+            "i2": "Se asigna como cualquier otra, con «Asignar a…». El aprendiz trabaja con sus reglas de siempre: su turno primero, borradores sellados y la revisión de su mentor.",
+            "i3": "La sugerencia no se guarda en el historial de formación ni cuenta para la promoción."
           }
         }
       }
@@ -2223,7 +2251,8 @@
           "items": {
             "i1": "Asigna aprendices a sus mentores en Ajustes del despacho › Formación.",
             "i2": "El mentor define la etapa (pasante o junior) por materia en Mis aprendices.",
-            "i3": "El mentor supervisa trabajos, asigna casos del Gimnasio, conduce defensas orales y promueve al aprendiz por evidencia en el Panel del mentor."
+            "i3": "El mentor supervisa trabajos, asigna casos del Gimnasio, conduce defensas orales y promueve al aprendiz por evidencia en el Panel del mentor.",
+            "i4": "Un propietario o administrador marca qué tipos de solicitud de Donna sirven para formar, en Ajustes del despacho › General › Tipos de solicitud."
           }
         }
       }
@@ -2270,6 +2299,15 @@
             "i2": "Elige el modelo adecuado. La guía de modelos junto al selector describe cada uno y avisa de la retención de datos del proveedor.",
             "i3": "Ajusta el nivel de razonamiento antes de enviar la instrucción; los niveles disponibles cambian según el modelo y el proveedor."
           }
+        },
+        "s4": {
+          "heading": "En el espacio de un despacho",
+          "body": "Un propietario o administrador elige, en Ajustes del despacho › Modelos y búsqueda del despacho, el modelo por defecto de tres tareas internas: poner nombre a las conversaciones, proponer el modelo de una tabla nueva y decidir qué recordar.",
+          "items": {
+            "i1": "En Ajustes › Preferencias de modelos puedes elegir otro, pero solo entre los que ofrece el despacho; si no, se usa el del despacho.",
+            "i2": "El despacho decide si el asistente busca en la web en su espacio y con qué servicio. Tu espacio personal no cambia.",
+            "i3": "El modelo de cada conversación lo sigues eligiendo tú, en el selector."
+          }
         }
       }
     },
@@ -2303,7 +2341,8 @@
           "items": {
             "i1": "Pasantes: No pueden recibir respuestas de la IA sin enviar antes su planteamiento previo y nivel de seguridad. Por qué: Para ejercitar tu propio análisis jurídico antes de ver la solución de la máquina y evitar la ilusión pasiva de dominio.",
             "i2": "Pasantes: No pueden descargar en ZIP ni exportar borradores sellados sin aprobación de un abogado o mentor. Por qué: Por gobernanza y control de calidad del despacho, asegurando que ningún documento salga sin supervisión.",
-            "i3": "Aprendices: No pueden redactar Criterios del Despacho mientras tengan etapa de formación. Por qué: Porque los criterios institucionales y votos particulares representan la doctrina oficial del despacho y son fijados por abogados titulados."
+            "i3": "Aprendices: No pueden redactar Criterios del Despacho mientras tengan etapa de formación. Por qué: Porque los criterios institucionales y votos particulares representan la doctrina oficial del despacho y son fijados por abogados titulados.",
+            "i4": "Aprendices: No asignan solicitudes de Donna ni agregan personas a un asunto. Por qué: Repartir el trabajo del despacho le toca a un abogado; tú recibes el trabajo y tu mentor lo revisa."
           }
         },
         "s3": {
@@ -2337,6 +2376,15 @@
             "i1": "Los pasantes envían su planteamiento previo y su nivel de seguridad también desde la app de IA.",
             "i2": "Las revisiones de playbooks y de tablas corren con el motor de LiTT, que aplica tus reglas; el modo externo no está disponible.",
             "i3": "Los borradores de pasante sin aprobar no se pueden descargar ni leer desde fuera."
+          }
+        },
+        "s7": {
+          "heading": "Solicitudes para practicar",
+          "items": {
+            "i1": "Tu despacho puede marcar tipos de solicitud como buenos para formación. Un abogado puede asignarte una solicitud rutinaria y no urgente de ese tipo en un asunto donde está tu mentor.",
+            "i2": "La trabajas como cualquier otra: tu turno primero, tus borradores sellados y la revisión de tu mentor.",
+            "i3": "Que te la sugieran no queda en tu historial de formación ni cuenta para tu promoción.",
+            "i4": "Tu capacidad y tus materias las fija tu mentor o un administrador. Las ves en Ajustes del despacho › General › Mi capacidad. No es una evaluación."
           }
         }
       }
@@ -2419,6 +2467,56 @@
           "items": {
             "i1": "El asistente consulta automáticamente estos criterios en los chats de aprendices y muestra el panel Criterios consultados con autor y fecha."
           }
+        },
+        "s10": {
+          "heading": "Solicitudes y capacidad de tus aprendices",
+          "body": "Donna puede sugerir a tus aprendices solicitudes rutinarias de los tipos que el despacho marcó como buenos para formación. La asignación la hace un abogado; tus aprendices no asignan.",
+          "items": {
+            "i1": "Fijas la capacidad y las materias de tus aprendices en Ajustes del despacho › General › Mi capacidad, en «Capacidad de las personas que gestionas». La capacidad cuenta solicitudes abiertas.",
+            "i2": "La sugerencia solo aparece si puedes abrir el asunto. Si no estás en él, quien puede agregar personas ve un botón para agregarte como editor; no se te asigna nada.",
+            "i3": "Revisas su trabajo como siempre, en Trabajos. La sugerencia no se guarda como evidencia de promoción."
+          }
+        }
+      }
+    },
+    "legal_sources": {
+      "title": "Fuentes legales: ContextLex MX",
+      "summary": "El asistente consulta leyes, artículos y jurisprudencia de México en ContextLex MX y los cita. Cada cita se abre en el panel con el pasaje resaltado, y «Revisar fundamentos» revisa las citas legales de un documento.",
+      "sections": {
+        "s1": {
+          "heading": "Úsala cuando",
+          "body": "Necesitas fundar una respuesta o un escrito en el texto de la ley, ver cómo decía un artículo en otra fecha o revisar las citas legales de un documento antes de que salga del despacho."
+        },
+        "s2": {
+          "heading": "Cómo encenderla",
+          "items": {
+            "i1": "En un despacho, un propietario o administrador la enciende en Ajustes del despacho › General › Fuentes legales. En tu espacio personal la enciendes tú, en Ajustes › Conectores.",
+            "i2": "Luego cada persona conecta su propia cuenta de ContextLex MX en Ajustes › Conectores › Descubrir. Cada despacho paga su cuenta con ContextLex MX.",
+            "i3": "En Word cuenta lo que tengas en tu espacio personal."
+          }
+        },
+        "s3": {
+          "heading": "Cómo leer una cita de ley",
+          "items": {
+            "i1": "«Validada con ContextLex MX»: el artículo existe y LiTT lo volvió a revisar al terminar la respuesta.",
+            "i2": "«Derogada» o «sin su texto»: no te apoyes en esa cita.",
+            "i3": "«Vigencia no acreditada por ContextLex MX»: el servicio no dio la fecha desde la que rige. Compruébala tú.",
+            "i4": "«Buscó: …» muestra las palabras que el asistente mandó a ContextLex MX.",
+            "i5": "LiTT no guarda el texto del artículo: lo vuelve a pedir con tu conexión cada vez que abres la cita."
+          }
+        },
+        "s4": {
+          "heading": "Revisar fundamentos",
+          "items": {
+            "i1": "El botón está en cada documento y en el complemento de Word.",
+            "i2": "Antes de enviar te avisa que el texto completo del documento va a ContextLex MX y cuenta contra la cuota de tu despacho. No se manda nada hasta que confirmas.",
+            "i3": "Cada cita sale con su estado (verificada, mal atribuida, no encontrada, ambigua o fuera de la colección) y con su veredicto: si el artículo respalda la cláusula, si no la respalda o si es dudoso.",
+            "i4": "«Revisión humana» marca las citas que una persona tiene que leer. El resultado no se guarda en LiTT."
+          }
+        },
+        "s5": {
+          "heading": "Qué no hace",
+          "body": "No es asesoría legal: es soporte para revisión. No consulta ContextLex MX si tu despacho no lo encendió o si no conectaste tu cuenta. Si ContextLex MX falla, la respuesta lleva el aviso «no verificado: falla de ContextLex MX», y el modelo no lo puede quitar."
         }
       }
     }
@@ -2432,12 +2530,35 @@
     },
     "cl": {
       "article": "Artículo 2398",
-      "body": "Cuando una respuesta se apoye en la ley, LiTT citará el artículo vigente con su nombre y su fuente, igual que hoy cita los documentos del asunto. Hecho para la jurisdicción mexicana, no para la de otro país.",
-      "caption": "Ilustración de cómo se verá una cita de ley. La función aún no está disponible.",
+      "caption": "Ilustración. El artículo es real; la carta revisada y su resultado son ficticios.",
       "code": "Código Civil Federal",
-      "line": "La legislación mexicana vigente, conectada al asistente.",
       "name": "ContextLex MX",
-      "text": "«Hay arrendamiento cuando las dos partes contratantes se obligan recíprocamente, una, a conceder el uso o goce temporal de una cosa, y la otra, a pagar por ese uso o goce un precio cierto.»"
+      "text": "«Hay arrendamiento cuando las dos partes contratantes se obligan recíprocamente, una, <mark>a conceder el uso o goce temporal de una cosa</mark>, y la otra, <mark>a pagar por ese uso o goce un precio cierto</mark>.»",
+      "valid": "Validada con ContextLex MX",
+      "searched": "Buscó: definición de arrendamiento",
+      "aria": "Ejemplo: el artículo 2398 del Código Civil Federal, validado con ContextLex MX, y la revisión de fundamentos de una carta con tres citas, dos de ellas para revisión humana.",
+      "review": {
+        "title": "Revisar fundamentos",
+        "doc": "Carta de requerimiento.docx",
+        "summary": "3 citas · 2 para revisión humana",
+        "human": "Revisión humana",
+        "r1": {
+          "where": "Código Civil Federal · Artículo 2425",
+          "status": "Verificada",
+          "verdict": "El artículo respalda la cláusula · Confianza 93 %"
+        },
+        "r2": {
+          "where": "Código Civil Federal · Artículo 2398",
+          "status": "Verificada",
+          "verdict": "Es dudoso que el artículo respalde la cláusula"
+        },
+        "r3": {
+          "where": "Código de Comercio · Artículo 2398",
+          "status": "Mal atribuida",
+          "verdict": "El artículo está en otra ley o no dice esto"
+        },
+        "disclaimer": "Soporte para revisión, no asesoría legal."
+      }
     },
     "connectors": {
       "body": "Trae al asunto documentos, correos y fechas: Google Drive, Gmail y Calendar, además de Microsoft 365 (OneDrive, Outlook) y Dropbox.* Solo lo que autorices, y puedes desconectarlo cuando quieras.",
@@ -2459,7 +2580,7 @@
         "body": "Guarda como flujo lo que el despacho hace una y otra vez y córrelo con un clic, en el chat o en una tabla. Los playbooks convierten los criterios del despacho en reglas que revisan cada contrato igual.",
         "title": "Flujos y playbooks"
       },
-      "intro": "Seis funciones que trabajan juntas y ya están en la beta. Cada respuesta y cada celda remiten al documento y a la página de donde salen.",
+      "intro": "Funciones que trabajan juntas y ya están en la beta. Cada respuesta y cada celda remiten al documento, la página o el artículo de donde salen.",
       "marker": "Segundo",
       "projects": {
         "body": "Un proyecto por asunto. Sube contratos, escrituras y expedientes, y el asistente conserva el contexto en cada conversación y en cada documento. Los proyectos privados solo los ven sus miembros.",
@@ -2469,7 +2590,14 @@
         "body": "Haz las mismas preguntas a cientos de documentos y recibe una sola tabla. Cada celda lleva su cita a la página y al texto de donde sale.",
         "title": "Revisión tabular"
       },
-      "title": "Un asistente, y todo lo que el asunto necesita alrededor."
+      "title": "Un asistente, y todo lo que el asunto necesita alrededor.",
+      "law": {
+        "tag": "Nuevo",
+        "title": "Fuentes legales",
+        "body": "Con ContextLex MX, el asistente consulta leyes, artículos y jurisprudencia de México, y compara un artículo entre dos fechas. La cita se abre en el panel con el pasaje resaltado, y LiTT revisa que el artículo exista, que no esté derogado y que tenga texto.",
+        "also": "<b>Revisar fundamentos.</b> En cada documento y en Word, un botón revisa las citas legales del escrito: si existen, si son de esa ley y si respaldan la cláusula. Antes de enviar, te avisa que el documento completo va a ContextLex MX.",
+        "note": "El despacho la enciende en sus ajustes, y cada persona conecta su cuenta de ContextLex MX, que se contrata aparte. Si ContextLex MX falla, la respuesta lo dice: «no verificado»."
+      }
     },
     "flows": {
       "aria": "Ejemplo: cinco flujos y playbooks del despacho, de asistente, de tabla y de revisión.",
@@ -2544,7 +2672,7 @@
         "title": "Complemento de Word"
       },
       "o3": {
-        "body": "Cada cita se revisa sola contra el texto citado. Si no aparece en el documento, LiTT te lo dice.",
+        "body": "Cada cita se revisa sola contra el texto citado. Si no aparece en el documento, LiTT te lo dice. Con ContextLex MX, también te dice si el artículo está derogado.",
         "title": "Verificación automática de citas"
       },
       "o4": {
@@ -2583,7 +2711,7 @@
     },
     "soon": {
       "interest": "Me interesa",
-      "intro": "Tres novedades en camino. Llegarán primero a quienes estén en la beta o en la lista de espera.",
+      "intro": "Dos novedades en camino. Llegarán primero a quienes estén en la beta o en la lista de espera.",
       "marker": "Cuarto",
       "tag": "Próximamente",
       "title": "Lo que estamos preparando."
@@ -2705,7 +2833,7 @@
       },
       "marker": "Tercero",
       "model": {
-        "body": "Claude, GPT, Gemini o Mistral; GLM-Legal, el modelo jurídico de Z.ai, a través de OpenRouter; o un modelo abierto como GLM, Qwen o DeepSeek que tu despacho instala por su cuenta. Lo eliges en cada conversación y en cada tabla.",
+        "body": "Claude, GPT, Gemini o Mistral; GLM-Legal, el modelo jurídico de Z.ai, a través de OpenRouter; o un modelo abierto como GLM, Qwen o DeepSeek que tu despacho instala por su cuenta. Lo eliges en cada conversación y en cada tabla. El despacho puede fijar el modelo de sus tareas internas, como los títulos y las tablas, y decidir si el asistente busca en la web.",
         "title": "Elige tu modelo"
       },
       "names": {
@@ -2753,16 +2881,18 @@
       "title": "Además, para el cliente y desde tu IA.",
       "donna": {
         "title": "Donna, para los clientes con iguala",
-        "body": "Cada solicitud del cliente queda en su asunto: qué pidió, quién la lleva y cuántas rondas lleva. La ficha guarda cada dato con el documento de donde salió, y el Radar te avisa qué vence. Cada trimestre, el reporte para el cliente sale en Word.",
+        "body": "Cada solicitud del cliente queda en su asunto: qué pidió, quién la lleva y cuántas rondas lleva. Donna sugiere quién podría tomarla, con sus razones, y la asignas tú. La ficha guarda cada dato con el documento de donde salió, y el Radar te avisa qué vence. Cada trimestre, el reporte para el cliente sale en Word.",
         "caps": {
           "i1": "Solicitudes por iguala",
           "i2": "Ficha con datos citados",
           "i3": "Radar y «Hoy»",
           "i4": "Reglas de obligaciones",
           "i5": "Extracción asistida",
-          "i6": "Reporte de 30, 60 o 90 días"
+          "i6": "Reporte de 30, 60 o 90 días",
+          "i7": "Quién podría llevarla, y por qué",
+          "i8": "Solicitudes buenas para formación"
         },
-        "note": "Ninguna fecha la calcula la IA: salen de datos que confirmó un abogado. El Radar ayuda a planear y no calcula términos procesales."
+        "note": "Ninguna fecha la calcula la IA: salen de datos que confirmó un abogado. El Radar ayuda a planear y no calcula términos procesales. Las sugerencias de reparto salen de reglas fijas, sin IA; cuentan solicitudes y no califican a nadie."
       },
       "claude": {
         "title": "LiTT desde Claude o ChatGPT",
@@ -2858,6 +2988,10 @@
         "pass": {
           "title": "Pase de urgencia",
           "body": "Con un plazo encima, quita «Tu turno primero» en un asunto por unas horas."
+        },
+        "route": {
+          "title": "Solicitudes para practicar",
+          "body": "El despacho marca qué tipos de solicitud sirven para formar. Donna sugiere las rutinarias a un aprendiz cuyo mentor está en el asunto; asigna un abogado."
         }
       },
       "privacy": "Lo que hace un aprendiz solo lo ven él y su mentor. Nadie más del despacho lo ve por su cargo, y no hay rankings entre aprendices.",
@@ -6238,7 +6372,7 @@
         },
         "myActivity": {
           "title": "Mi actividad",
-          "help": "Consulta lo que hiciste en LiTT, con fecha y hora."
+          "help": "Consulta lo que hiciste en LiTT, con fecha, hora y espacio."
         },
         "personalisation": {
           "title": "Personalización",
@@ -6274,7 +6408,7 @@
         },
         "connectors": {
           "title": "Conectores",
-          "help": "Conecta cuentas externas, como Google Drive, para traer tus archivos."
+          "help": "Conecta cuentas externas, como Notion, Airtable o ContextLex MX, para que el asistente las consulte."
         },
         "training": {
           "title": "Mi formación",
@@ -6300,7 +6434,7 @@
       "firmTab": {
         "general": {
           "title": "General",
-          "help": "Cambia el nombre y el perfil del despacho."
+          "help": "Nombre y perfil del despacho, fuentes legales, tipos de solicitud y capacidad del equipo."
         },
         "members": {
           "title": "Miembros",

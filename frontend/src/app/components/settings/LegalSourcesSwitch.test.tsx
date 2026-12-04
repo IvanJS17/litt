@@ -39,6 +39,13 @@ describe("LegalSourcesSwitch", () => {
     await waitFor(() => expect(toggle).toBeChecked());
   });
 
+  it("has a «What is this?» button that opens the legal sources guide", async () => {
+    mocks.getLegalSourceSettings.mockResolvedValue(offered());
+    render(<LegalSourcesSwitch workspace="org-1" firmName="Despacho Aurora" />);
+    await userEvent.click(await screen.findByRole("button", { name: /What is this/ }));
+    expect(await screen.findByRole("dialog", { name: "Legal sources: ContextLex MX" })).toBeInTheDocument();
+  });
+
   it("is the person's own in their personal space", async () => {
     mocks.getLegalSourceSettings.mockResolvedValue(offered({ enabled: true }));
     render(<LegalSourcesSwitch />);
