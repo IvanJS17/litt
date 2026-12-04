@@ -69,6 +69,11 @@ export type LegalSourceCitationInfo = {
   kind: "provision" | "jurisprudence";
   /** What was sent to look it up. */
   searched?: string;
+  /** The law and the provision, as the source names them, for the end-of-turn check. */
+  work?: string;
+  eid?: string;
+  /** The date asked for, when the lookup named one. */
+  as_of?: string;
   /** When LiTT asked the source. */
   consulted_at: string;
   effective_from?: string | null;

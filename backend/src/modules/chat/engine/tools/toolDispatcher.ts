@@ -27,7 +27,14 @@ import {
   STORAGE_QUOTA_EXCEEDED_CODE,
   StorageQuotaExceededError,
 } from "../../../../lib/storageQuota";
-import { executeMcpToolCall } from "../../../../lib/mcpConnectors";
+import { executeMcpToolCall, type McpToolCallResult } from "../../../../lib/mcpConnectors";
+import { externalSourceFromMcpCall } from "../../../source-documents/sourceDocuments.service";
+import {
+  EXTERNAL_SOURCE_FAILED_HINT,
+  EXTERNAL_SOURCE_PARTIAL_HINT,
+  externalSourceCitationHint,
+  registerExternalSource,
+} from "./externalSources";
 import {
   APPROVAL_UNAVAILABLE_MESSAGE,
   addApprovalItems,
@@ -563,7 +570,7 @@ export async function runToolCalls(
           name: tc.function.name,
         })}\n\n`,
       );
-      const { content, event } =
+      const outcome: { content: string; event: McpToolCallResult["event"]; call?: McpToolCallResult["call"] } =
         plan.type === "result"
           ? plan
           : plan.type === "approval"
@@ -602,6 +609,24 @@ export async function runToolCalls(
                     args,
                     db,
                   );
+      const { event } = outcome;
+      let content = outcome.content;
+      if (event.legal_source) {
+        // A legal source's reply is data: fenced, with a hint of ours after
+        // it that the source cannot write.
+        if (nonce) content = await spotlightAsync(content, nonce);
+        const source =
+          event.status === "ok" && outcome.call && docIndex
+            ? externalSourceFromMcpCall(outcome.call)
+            : null;
+        if (source && docIndex) {
+          const handle = registerExternalSource(source, docIndex, docStore);
+          content += externalSourceCitationHint(handle);
+        } else if (event.status === "ok" && outcome.call?.truncated) {
+          content += EXTERNAL_SOURCE_PARTIAL_HINT;
+        }
+        if (event.failure) content += EXTERNAL_SOURCE_FAILED_HINT;
+      }
       toolResults.push({
         role: "tool",
         tool_call_id: tc.id,
@@ -617,6 +642,9 @@ export async function runToolCalls(
           tool_title: event.tool_title,
           status: event.status,
           error: event.error,
+          ...(event.legal_source
+            ? { legal_source: event.legal_source, searched: event.searched, failure: event.failure }
+            : {}),
         })}\n\n`,
       );
       continue;

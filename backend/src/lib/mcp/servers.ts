@@ -497,6 +497,13 @@ export async function setUserMcpToolEnabled(
 export async function buildUserMcpTools(
     owner: ConnectorOwner,
     db: Db = createServerSupabase(),
+    options: {
+        /**
+         * Offer a legal source's tools (default). A subagent's tool record is
+         * stored for 30 days, and a legal source's text is never stored.
+         */
+        legalSources?: boolean;
+    } = {},
 ): Promise<OpenAIToolSchema[]> {
     const { data, error } = await db
         .from("user_mcp_connector_tools")
@@ -539,6 +546,7 @@ export async function buildUserMcpTools(
             ? legalSourceForServerUrl(connector.server_url)
             : null;
         if (source) {
+            if (options.legalSources === false) continue;
             if (!source.allowedTools.includes(String(row.tool_name))) continue;
             legalSourcesOn ??= await legalSourcesEnabledFor(db, owner.userId, owner.orgId);
             if (!legalSourcesOn) continue;
