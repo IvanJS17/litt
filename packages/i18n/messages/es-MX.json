@@ -1575,6 +1575,7 @@
       "triage_item_obsolete": "Esa propuesta es de un análisis anterior. Recarga la solicitud para ver la más reciente.",
       "triage_trainee": "Las personas en formación pueden ver las propuestas de Donna, pero no analizar ni decidir: eso le toca a un abogado responsable.",
       "assign_trainee": "Las personas en formación pueden editar una solicitud, pero no asignarla: eso le toca a un abogado responsable.",
+      "report_trainee": "Las personas en formación no generan el reporte de la iguala ni lo marcan como enviado: eso le toca a un abogado responsable.",
       "add_member_forbidden": "Solo quien es responsable del asunto o un administrador del despacho puede agregar a una persona al asunto.",
       "cannot_add_self": "Nadie se agrega a sí mismo a un asunto.",
       "already_member": "Esa persona ya está en este asunto."
@@ -4938,7 +4939,9 @@
     "sendsNothing": "LiTT no envía nada. Descarga el documento, envíalo por tus propios medios y después márcalo como enviado.",
     "period": {
       "label": "Periodo del reporte",
-      "option": "{days, plural, one {Último día} other {Últimos # días}}"
+      "option": "{days, plural, one {Último día} other {Últimos # días}}",
+      "quarter": "Último trimestre completo",
+      "currentQuarter": "Trimestre en curso (hasta hoy)"
     },
     "range": "Del {start} al {end} ({days, plural, one {# día natural} other {# días naturales}})",
     "disclaimer": "Ayuda de planeación. La fecha no es un término legal y LiTT no calcula términos procesales.",
@@ -4949,15 +4952,12 @@
       "total": "{count, plural, one {# solicitud} other {# solicitudes}} en el periodo (recibidas, cerradas o abiertas al cierre).",
       "count": "Solicitudes",
       "byType": "Por tipo",
-      "byComplexity": "Por complejidad",
-      "byLevel": "Por nivel de quien atendió",
-      "byStatus": "Por estado",
-      "unassigned": "Sin asignar"
+      "byStatus": "Por estado"
     },
     "closed": {
       "title": "Solicitudes cerradas en el periodo",
       "none": "Ninguna solicitud se cerró en este periodo.",
-      "summary": "Cerradas: {count}. Rondas de negociación: {rounds}.",
+      "summary": "Cerradas: {count}.",
       "average": "Promedio de días naturales hasta el cierre: {days}."
     },
     "open": {
@@ -4978,13 +4978,11 @@
     "col": {
       "request": "Solicitud",
       "type": "Tipo",
-      "complexity": "Complejidad",
       "status": "Estado",
       "received": "Recibida",
       "closed": "Cerrada",
       "days": "Días naturales",
       "daysOpen": "Días abierta",
-      "rounds": "Rondas",
       "fact": "Dato",
       "kind": "Clase",
       "confirmed": "Confirmado el",
@@ -5013,6 +5011,32 @@
       "note": "Nota: {note}",
       "unknownPerson": "Una persona que ya no está",
       "couldNotLoad": "No se pudo cargar el historial de envíos."
+    },
+    "sentence": {
+      "label": "Una frase tuya para el reporte (opcional)",
+      "help": "Se agrega solo al archivo de Word. LiTT no la guarda, no la registra y no la envía a ningún modelo."
+    },
+    "inTraining": "Las personas en formación no generan el reporte: eso le toca a un abogado responsable. Aquí puedes ver cuándo se marcó como enviado.",
+    "quarter": {
+      "range": "Trimestre {name}: del {start} al {end}{inProgress, select, true { (en curso, hasta hoy)} other {}}",
+      "name": "T{number} {year}",
+      "noData": "Sin dato: en este trimestre la iguala aún no tenía solicitudes registradas en LiTT.",
+      "previousNoData": "Sin dato del trimestre anterior: la iguala aún no tenía solicitudes registradas en LiTT; se muestran solo las cifras de este trimestre.",
+      "notCompared": "No hubo suficientes solicitudes en alguno de los dos trimestres para compararlos; se muestran solo las cifras de este trimestre.",
+      "thisQuarter": "Este trimestre",
+      "previousQuarter": "Trimestre anterior",
+      "openAtEnd": "Solicitudes abiertas al cierre del periodo",
+      "responded": {
+        "title": "Cómo respondimos",
+        "intro": "Días naturales entre que se recibió una solicitud y se cerró."
+      },
+      "metric": "Cifra",
+      "received": "Solicitudes recibidas",
+      "closed": "Solicitudes cerradas",
+      "openAtEndRow": "Abiertas al cierre del periodo",
+      "median": "Mediana de días naturales hasta el cierre",
+      "average": "Promedio de días naturales hasta el cierre",
+      "noDataValue": "Sin dato"
     }
   },
   "recovery": {

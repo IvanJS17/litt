@@ -423,7 +423,7 @@ export const getRetainerReportTool = defineMcpTool({
         const days = args.days ?? 90;
         const report = await getRetainerReport(call.db, {
             ...(await actorOf(call, scope)),
-            days,
+            period: { kind: "days" as const, days },
             locale: args.locale ?? "es-MX",
         });
         if (!report.ok) throw refusal(report, "The matter");

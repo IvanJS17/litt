@@ -8,14 +8,13 @@
 
 import type {
   MatterRequest,
-  MatterRequestComplexity,
-  MatterRequestLevel,
   MatterRequestStatus,
   MatterRequestType,
   ProfileFact,
   ProfileFactKind,
   RadarItem,
   RetainerReport,
+  RetainerReportComparison,
   RetainerReportDays,
   RetainerReportFact,
   RetainerReportLocale,
@@ -23,20 +22,25 @@ import type {
   RetainerReportRequest,
   RetainerReportTypeCount,
 } from "@mike/contracts";
+import { openAt, periodFigures, closedIn, inPeriod, toReportFigures } from "./retainer-report.figures";
 import { labelsFor } from "./retainer-report.labels";
 import {
   daysBetween,
   inRange,
   MAX_LISTED,
-  periodFor,
+  MIN_REQUESTS_FOR_COMPARISON,
   REPORT_TIME_ZONE,
+  reportPeriodFor,
   todayInMexicoCity,
 } from "./retainer-report.shared";
 
 export type ReportInput = {
   /** Today in America/Mexico_City (YYYY-MM-DD). */
   today: string;
+  /** The length of a rolling period; ignored when `quarter` is set. */
   days: RetainerReportDays;
+  /** The last full calendar quarter, or the one in progress, instead of the last `days` days. */
+  quarter?: "last" | "current";
   locale: RetainerReportLocale;
   matterName: string | null;
   requests: readonly MatterRequest[];
@@ -45,8 +49,6 @@ export type ReportInput = {
   radarItems: readonly RadarItem[];
 };
 
-const COMPLEXITIES: readonly MatterRequestComplexity[] = ["routine", "standard", "complex"];
-const LEVELS: readonly MatterRequestLevel[] = ["apprentice", "junior", "senior", "partner"];
 const STATUSES: readonly MatterRequestStatus[] = [
   "received",
   "in_review",
@@ -55,6 +57,12 @@ const STATUSES: readonly MatterRequestStatus[] = [
   "closed",
   "cancelled",
 ];
+/** The first day the retainer has anything recorded: its earliest request, received or created. */
+export function firstRecordedDay(requests: readonly MatterRequest[]): string | null {
+  const days = requests.flatMap((request) => [request.received_on, todayInMexicoCity(new Date(request.created_at))]);
+  return days.length ? days.reduce((a, b) => (a < b ? a : b)) : null;
+}
+
 const KINDS: readonly ProfileFactKind[] = ["contract", "date", "power_of_attorney", "obligation", "other"];
 
 function zero<K extends string>(keys: readonly K[]): Record<K, number> {
@@ -66,16 +74,13 @@ const isConfirmed = (fact: Pick<ProfileFact, "status" | "stale_reason">) =>
   fact.status === "confirmed" && fact.stale_reason === null;
 
 export function buildReport(input: ReportInput): RetainerReport {
-  const period = periodFor(input.today, input.days);
+  const period = reportPeriodFor(input.today, input.quarter ? { kind: "quarter", which: input.quarter } : { kind: "days", days: input.days });
   const labels = labelsFor(input.locale);
   const typeById = new Map(input.types.map((type) => [type.id, type]));
 
   // A request belongs to the period when it was received by its last day and
   // had not been closed or cancelled before its first.
-  const inPeriod = input.requests.filter(
-    (request) =>
-      request.received_on <= period.end && (request.closed_on === null || request.closed_on >= period.start),
-  );
+  const within = input.requests.filter((request) => inPeriod(request, period.start, period.end));
 
   const view = (request: MatterRequest): RetainerReportRequest => {
     const type = typeById.get(request.type_id);
@@ -85,23 +90,16 @@ export function buildReport(input: ReportInput): RetainerReport {
       type_id: request.type_id,
       seed_key: type?.seed_key ?? null,
       type_name: type?.name ?? null,
-      complexity: request.complexity,
-      level: request.assignee_level,
       status: request.status,
       received_on: request.received_on,
       closed_on: request.closed_on,
       calendar_days: daysBetween(request.received_on, request.closed_on ?? period.end),
-      rounds: request.round_count,
     };
   };
 
-  const byComplexity = zero(COMPLEXITIES);
-  const byLevel = zero<MatterRequestLevel | "unassigned">([...LEVELS, "unassigned"]);
   const byStatus = zero(STATUSES);
   const typeCounts = new Map<string, number>();
-  for (const request of inPeriod) {
-    byComplexity[request.complexity] += 1;
-    byLevel[request.assignee_level ?? "unassigned"] += 1;
+  for (const request of within) {
     byStatus[request.status] += 1;
     typeCounts.set(request.type_id, (typeCounts.get(request.type_id) ?? 0) + 1);
   }
@@ -116,12 +114,12 @@ export function buildReport(input: ReportInput): RetainerReport {
         a.type_id.localeCompare(b.type_id),
     );
 
-  const closed = inPeriod
-    .filter((request) => request.status === "closed" && request.closed_on !== null && inRange(request.closed_on, period.start, period.end))
+  const closed = within
+    .filter((request) => closedIn(request, period.start, period.end))
     .map(view)
     .sort((a, b) => (b.closed_on ?? "").localeCompare(a.closed_on ?? "") || a.id.localeCompare(b.id));
-  const open = inPeriod
-    .filter((request) => request.closed_on === null)
+  const open = within
+    .filter((request) => openAt(request, period.end))
     .map(view)
     .sort((a, b) => a.received_on.localeCompare(b.received_on) || a.id.localeCompare(b.id));
   const closedDays = closed.reduce((sum, request) => sum + request.calendar_days, 0);
@@ -151,25 +149,92 @@ export function buildReport(input: ReportInput): RetainerReport {
     .sort((a, b) => a.due_on.localeCompare(b.due_on) || a.key.localeCompare(b.key))
     .slice(0, MAX_LISTED);
 
+  const figures = toReportFigures(periodFigures(input.requests, period.start, period.end));
+  const firstDay = firstRecordedDay(input.requests);
+  const hasData = period.kind === "days" || (firstDay !== null && period.end >= firstDay);
+  const comparison = period.previous
+    ? compareWithPrevious(input, { start: period.start, end: period.end }, period.previous, figures, typeById, hasData, firstDay)
+    : null;
+
   return {
     locale: input.locale,
     matter_name: input.matterName,
-    period: { days: input.days, start: period.start, end: period.end, time_zone: REPORT_TIME_ZONE },
+    period: {
+      kind: period.kind,
+      days: period.days,
+      start: period.start,
+      end: period.end,
+      time_zone: REPORT_TIME_ZONE,
+      has_data: hasData,
+      quarter: period.quarter,
+    },
     horizon: { start: period.horizonStart, end: period.horizonEnd },
     requests: {
-      total: inPeriod.length,
+      total: within.length,
       by_type: byType,
-      by_complexity: byComplexity,
-      by_level: byLevel,
       by_status: byStatus,
       closed,
       open,
-      closed_rounds_total: closed.reduce((sum, request) => sum + request.rounds, 0),
       closed_average_calendar_days: closed.length ? Math.round((closedDays / closed.length) * 10) / 10 : null,
     },
     profile: { confirmed_total: confirmed.length, by_kind: byKind, confirmed_in_period: changed },
     radar: { upcoming },
+    figures,
+    comparison,
     disclaimer: labels.disclaimer,
     scope_note: labels.scopeNote,
+  };
+}
+
+/**
+ * The quarter against the one before it, with plain numbers. Nothing is
+ * compared when either quarter has fewer requests than the minimum or ended
+ * before the retainer's first recorded request (no data is not zero). Only
+ * results are compared, never effort.
+ */
+function compareWithPrevious(
+  input: ReportInput,
+  span: { start: string; end: string },
+  previousQuarter: { year: number; number: 1 | 2 | 3 | 4; start: string; end: string },
+  current: RetainerReport["figures"],
+  typeById: Map<string, MatterRequestType>,
+  hasData: boolean,
+  firstDay: string | null,
+): RetainerReportComparison {
+  const previous = toReportFigures(periodFigures(input.requests, previousQuarter.start, previousQuarter.end));
+  const previousHasData = firstDay !== null && previousQuarter.end >= firstDay;
+  const compared =
+    hasData && previousHasData && current.total >= MIN_REQUESTS_FOR_COMPARISON && previous.total >= MIN_REQUESTS_FOR_COMPARISON;
+  const counts = (start: string, end: string) => {
+    const map = new Map<string, number>();
+    for (const request of input.requests)
+      if (inPeriod(request, start, end)) map.set(request.type_id, (map.get(request.type_id) ?? 0) + 1);
+    return map;
+  };
+  const now = counts(span.start, span.end);
+  const before = counts(previousQuarter.start, previousQuarter.end);
+  return {
+    previous_period: previousQuarter,
+    compared,
+    previous_has_data: previousHasData,
+    previous: compared ? previous : null,
+    by_type: compared
+      ? [...new Set([...now.keys(), ...before.keys()])]
+          .map((type_id) => {
+            const type = typeById.get(type_id);
+            return {
+              type_id,
+              seed_key: type?.seed_key ?? null,
+              name: type?.name ?? null,
+              current: now.get(type_id) ?? 0,
+              previous: before.get(type_id) ?? 0,
+            };
+          })
+          .sort(
+            (a, b) =>
+              (typeById.get(a.type_id)?.sort_order ?? 0) - (typeById.get(b.type_id)?.sort_order ?? 0) ||
+              a.type_id.localeCompare(b.type_id),
+          )
+      : [],
   };
 }

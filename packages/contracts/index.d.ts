@@ -3307,8 +3307,42 @@ export type RadarActionInput = {
 
 export type RetainerReportLocale = "es-MX" | "en-US";
 
-/** Length of the report's period, in calendar days. */
+/** Length of a rolling report's period, in calendar days. */
 export type RetainerReportDays = 30 | 60 | 90;
+
+/** `days`: the last N days ending today. `quarter`: a calendar quarter. */
+export type RetainerReportPeriodKind = "days" | "quarter";
+
+/**
+ * The figures of one period of a retainer's requests as the client's report
+ * shows them: results and service level. Never effort (level, complexity,
+ * rounds, hours). Judged by dates, so a past quarter says what was open on its
+ * last day.
+ */
+export type RetainerReportFigures = {
+  /** Received in the period, closed in it, or still open at its end. */
+  total: number;
+  received: number;
+  closed: number;
+  open_at_end: number;
+  /** Calendar days from received to closed, one decimal; null when nothing closed. */
+  average_calendar_days: number | null;
+  median_calendar_days: number | null;
+};
+
+export type RetainerReportQuarterRef = { year: number; number: 1 | 2 | 3 | 4; start: string; end: string };
+
+/** A quarterly report's comparison with the quarter before it: numbers only. */
+export type RetainerReportComparison = {
+  previous_period: RetainerReportQuarterRef;
+  /** False when either quarter has fewer requests than the minimum: nothing is compared. */
+  compared: boolean;
+  /** False when the quarter before began before the retainer's first recorded request: "no data", never zero. */
+  previous_has_data: boolean;
+  /** The previous quarter's figures; null when not compared. */
+  previous: RetainerReportFigures | null;
+  by_type: { type_id: string; seed_key: MatterRequestTypeSeed | null; name: string | null; current: number; previous: number }[];
+};
 
 export type RetainerReportTypeCount = {
   type_id: string;
@@ -3317,21 +3351,18 @@ export type RetainerReportTypeCount = {
   count: number;
 };
 
-/** A request the report lists: no hours and no estimate, only dates and rounds. */
+/** A request the report lists: its result and dates only. No hours, level, complexity or rounds. */
 export type RetainerReportRequest = {
   id: string;
   title: string;
   type_id: string;
   seed_key: MatterRequestTypeSeed | null;
   type_name: string | null;
-  complexity: MatterRequestComplexity;
-  level: MatterRequestLevel | null;
   status: MatterRequestStatus;
   received_on: string;
   closed_on: string | null;
   /** Calendar days from received to closed (closed requests); days open so far otherwise. */
   calendar_days: number;
-  rounds: number;
 };
 
 export type RetainerReportFact = {
@@ -3354,20 +3385,27 @@ export type RetainerReport = {
   locale: RetainerReportLocale;
   matter_name: string | null;
   /** The period ends today (America/Mexico_City) and has `days` calendar days, both ends included. */
-  period: { days: RetainerReportDays; start: string; end: string; time_zone: string };
+  period: {
+    kind: RetainerReportPeriodKind;
+    /** Length of the period in calendar days (a quarter in progress runs up to today). */
+    days: number;
+    start: string;
+    end: string;
+    time_zone: string;
+    /** False for a quarter that ended before the retainer's first recorded request: "no data", never zero. */
+    has_data: boolean;
+    /** Set for a quarterly report. */
+    quarter: { year: number; number: 1 | 2 | 3 | 4; in_progress: boolean } | null;
+  };
   /** From today to `days` calendar days after it. */
   horizon: { start: string; end: string };
   requests: {
     /** Requests received in the period, closed in it, or still open at its end. */
     total: number;
     by_type: RetainerReportTypeCount[];
-    by_complexity: Record<MatterRequestComplexity, number>;
-    /** `unassigned` counts requests nobody was assigned to. */
-    by_level: Record<MatterRequestLevel | "unassigned", number>;
     by_status: Record<MatterRequestStatus, number>;
     closed: RetainerReportRequest[];
     open: RetainerReportRequest[];
-    closed_rounds_total: number;
     /** Mean calendar days from received to closed, one decimal; null when nothing closed. */
     closed_average_calendar_days: number | null;
   };
@@ -3378,6 +3416,10 @@ export type RetainerReport = {
     confirmed_in_period: RetainerReportFact[];
   };
   radar: { upcoming: RetainerReportRadarItem[] };
+  /** The period's figures (the same computation for every kind of period). */
+  figures: RetainerReportFigures;
+  /** Only for a quarterly report. */
+  comparison: RetainerReportComparison | null;
   /** The fixed planning-aid text, in the report's language. */
   disclaimer: string;
   /** Said right after the disclaimer: only confirmed data is included, so some deadlines may be missing. */
@@ -3388,7 +3430,8 @@ export type RetainerReportSent = {
   id: string;
   period_start: string;
   period_end: string;
-  period_days: RetainerReportDays;
+  period_days: number;
+  period_kind: RetainerReportPeriodKind;
   note: string | null;
   sent_by: string | null;
   sent_by_name: string | null;
@@ -3397,7 +3440,10 @@ export type RetainerReportSent = {
 
 export type RetainerReportSentList = {
   retainer: boolean;
+  /** Owner or editor who is not in training: may generate the report and mark it as sent. */
   can_write: boolean;
+  /** An owner or editor who is in training: reads the history, does not generate the report. */
+  in_training: boolean;
   sent: RetainerReportSent[];
 };
 
@@ -3405,6 +3451,9 @@ export type RetainerReportSentInput = {
   /** At most 500 characters. */
   note?: string;
 };
+
+/** The period a report route takes: `30d`, `60d`, `90d`, `quarter` (the last full one) or `current-quarter`. */
+export type RetainerReportPeriod = `${RetainerReportDays}d` | "quarter" | "current-quarter";
 
 /** What a storage space uses and its limit, in bytes (GET /user/storage, GET /orgs/:orgId/storage). */
 export type StorageUsage = {
