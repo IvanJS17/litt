@@ -10,6 +10,14 @@ vi.mock("../../../../lib/workflowWorkspace", async (original) => ({
     canUseWorkflowInWorkspace: async () => true,
 }));
 
+// Who may read the rows is tested in tableCells.test.ts; here the person may
+// read every row, and the load of the cells is what fails.
+vi.mock("../tools/tableCells", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../tools/tableCells")>()),
+    readableTableRowIds: async (store: { documents: { id: string }[] }) =>
+        new Set(store.documents.map((document) => document.id)),
+}));
+
 vi.mock("../tools/documentOps", async (importOriginal) => {
     const actual = await importOriginal<
         typeof import("../tools/documentOps")

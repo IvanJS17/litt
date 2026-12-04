@@ -515,6 +515,7 @@ vi.mock("../../lib/llm", async (importOriginal) => {
 // organization credential paths are covered in user.chatRoute.test.ts.
 process.env.GEMINI_API_KEY ??= "test-key";
 process.env.OPENAI_API_KEY ??= "test-key";
+process.env.ANTHROPIC_API_KEY ??= "test-key";
 import { app } from "../../app";
 import { resetAssistantTurnRunsForTests } from "../../lib/assistantTurnRuns";
 import { chatTurnAuditEvents, type ChatTurnAuditBase } from "../../lib/audit";
@@ -603,7 +604,7 @@ describe("POST /chat — streaming endpoint", () => {
         expect(res.text).toContain('"type":"chat_title"');
         expect(runLLMStream).toHaveBeenCalledTimes(1);
         // What the previous answer replays is judged for the person whose turn it is.
-        expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)?.at(-1)).toEqual({ userId: "u1", userEmail: "u1@test.local" });
+        expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)?.at(-2)).toEqual({ userId: "u1", userEmail: "u1@test.local" });
         expect(runLLMStream).toHaveBeenCalledWith(
             expect.objectContaining({
                 emitDone: false,
@@ -694,11 +695,11 @@ describe("POST /chat — streaming endpoint", () => {
       events: [{ type: "content", text: "hi" }],
       citations: [],
     });
-    for (const [model, expected] of [
-      ["claude-sonnet-5-5", true],
-      ["gemini-3.8-flash", false],
-      ["gpt-6.1-sol", false],
-      ["claude-opus-5-5", false],
+    for (const [model, expected, provider] of [
+      ["claude-sonnet-5-5", true, "claude"],
+      ["gemini-3.8-flash", false, "gemini"],
+      ["gpt-6.1-sol", false, "openai"],
+      ["claude-opus-5-5", false, "claude"],
     ] as const) {
       vi.mocked(userSettings.getUserModelSettings).mockResolvedValueOnce({
         web_search: DEFAULT_WEB_SEARCH_SETTINGS,
@@ -710,7 +711,7 @@ describe("POST /chat — streaming endpoint", () => {
         last_selected_reasoning_level: null,
         tabular_model: null,
         last_selected_chat_model: null,
-        api_keys: { claude: "test-key", gemini: "test-key", openai: "test-key" },
+        api_keys: { [provider]: "test-key" },
       });
       const res = await request(app)
         .post("/chat")
@@ -719,7 +720,7 @@ describe("POST /chat — streaming endpoint", () => {
       expect(res.status, model).toBe(200);
       // The same answer goes to both: the record's place and its explanation
       // in the system prompt must not disagree.
-      expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)![7], model).toBe(expected);
+      expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)![8], model).toBe(expected);
       expect(vi.mocked(chatLib.buildMessages).mock.calls.at(-1)![8], model).toBe(expected);
     }
   });

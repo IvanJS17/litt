@@ -660,6 +660,7 @@ describe("prepareTabularChat", () => {
         loadReviewRows.mockResolvedValue(row("A"));
         filterAccessibleDocumentIds.mockResolvedValue(["A", "B", "C"]);
         const fake = makeFakeDb({ tables: {
+            tabular_review_chat_messages: { data: [], error: null },
             tabular_reviews: { data: REVIEW, error: null },
             tabular_cells: { data: [{ column_index: 0, row_id: "row-1", content: "B secret" }], error: null },
             tabular_review_chats: { data: { id: "chat-new", title: null }, error: null },
@@ -679,6 +680,7 @@ describe("prepareTabularChat", () => {
         loadReviewRows.mockResolvedValueOnce(row("A")).mockResolvedValueOnce(row("A")).mockResolvedValue(row("B"));
         filterAccessibleDocumentIds.mockResolvedValue(["A"]);
         const fake = makeFakeDb({ tables: {
+            tabular_review_chat_messages: { data: [], error: null },
             tabular_reviews: { data: REVIEW, error: null },
             tabular_cells: { data: [{ column_index: 0, row_id: "row-1", content: "B secret" }], error: null },
             tabular_review_chats: { data: { id: "chat-new", title: null }, error: null },
