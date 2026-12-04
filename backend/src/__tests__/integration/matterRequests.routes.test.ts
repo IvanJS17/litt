@@ -353,6 +353,46 @@ describe("creating and changing a request", () => {
         expect(tables().matter_requests.find((row) => row.id === ok.body.id)?.assignee_user_id).toBe(EDITOR);
     });
 
+    it("assigns an existing request with its version and level, once, and records ids and the level, never a text", async () => {
+        as(OWNER);
+        const made = await create({ title: "Título que no debe viajar al evento" });
+        const url = `${base}/${made.body.id}`;
+        const assigned = await request(app).patch(url).send({ version: 1, assignee_user_id: EDITOR, assignee_level: "junior" });
+        expect(assigned.status).toBe(200);
+        expect(assigned.body).toMatchObject({ assignee_user_id: EDITOR, assignee_level: "junior", version: 2 });
+        const event = tables().matter_request_events.find((row) => row.action === "assigned");
+        expect(event?.detail).toEqual({ assignee_user_id: EDITOR, assignee_level: "junior" });
+        expect(actions(made.body.id)).toEqual(["created", "assigned"]);
+        expect(JSON.stringify(tables().matter_request_events)).not.toContain("Título que no debe viajar");
+
+        // The same click read before the first one answers 409 and writes nothing.
+        const stale = await request(app).patch(url).send({ version: 1, assignee_user_id: OWNER, assignee_level: "partner" });
+        expect(stale.status).toBe(409);
+        expect(stale.body.code).toBe("request_version_conflict");
+        expect(tables().matter_requests[0]).toMatchObject({ assignee_user_id: EDITOR, assignee_level: "junior", version: 2 });
+        expect(actions(made.body.id)).toEqual(["created", "assigned"]);
+    });
+
+    it("does not let a reader assign, nor assign somebody who is not an owner or editor of the matter", async () => {
+        as(OWNER);
+        const made = await create();
+        const url = `${base}/${made.body.id}`;
+        for (const user of [VIEWER, TECH]) {
+            as(user);
+            const refused = await request(app).patch(url).send({ version: 1, assignee_user_id: EDITOR, assignee_level: "junior" });
+            expect(refused.status, user).toBe(403);
+            expect(refused.body.code).toBe("matter_write_required");
+        }
+        as(OWNER);
+        for (const user of [STRANGER, ORG_ADMIN, OUTSIDER, REMOVED]) {
+            const refused = await request(app).patch(url).send({ version: 1, assignee_user_id: user, assignee_level: "senior" });
+            expect(refused.status, user).toBe(400);
+            expect(refused.body.code).toBe("assignee_not_eligible");
+        }
+        expect(tables().matter_requests[0]).toMatchObject({ assignee_user_id: null, version: 1 });
+        expect(actions(made.body.id)).toEqual(["created"]);
+    });
+
     it("suggests the cost level from the training stage and the firm roles", async () => {
         as(OWNER);
         const listed = await request(app).get(base);

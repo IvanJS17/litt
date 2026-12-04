@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { MatterRequestDetail, TriageCard as TriageCardData, TriageItem } from "@mike/contracts";
 import esMX from "../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
+import { MikeApiError } from "@/app/lib/mikeApi";
 import { TriageCard } from "./TriageCard";
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   runTriage: vi.fn(),
   decideTriageItem: vi.fn(),
   getMatterRequest: vi.fn(),
+  updateMatterRequest: vi.fn(),
   notifyError: vi.fn(),
   onChanged: vi.fn(),
   onStale: vi.fn(),
@@ -21,6 +23,15 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   runTriage: mocks.runTriage,
   decideTriageItem: mocks.decideTriageItem,
   getMatterRequest: mocks.getMatterRequest,
+  updateMatterRequest: mocks.updateMatterRequest,
+}));
+vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
+  MfaVerificationPopup: ({ open, onVerified }: { open: boolean; onVerified: () => void }) =>
+    open ? (
+      <button type="button" onClick={onVerified}>
+        Verify MFA
+      </button>
+    ) : null,
 }));
 vi.mock("@/app/lib/userFacingError", () => ({
   notifyError: mocks.notifyError,
@@ -34,7 +45,11 @@ const types = [
   { id: TYPE_A, seed_key: "contracts_clients" as const, name: null, sort_order: 10, archived: false },
   { id: TYPE_B, seed_key: null, name: "Poderes notariales", sort_order: 20, archived: false },
 ];
-const assignees = [{ user_id: ANA, display_name: "Ana Pérez", email: "ana@example.test", role: "matter_owner" as const, suggested_level: "partner" as const }];
+const LUIS = "user-luis";
+const assignees = [
+  { user_id: ANA, display_name: "Ana Pérez", email: "ana@example.test", role: "matter_owner" as const, suggested_level: "partner" as const, load_status: "near" as const },
+  { user_id: LUIS, display_name: "Luis Soto", email: "luis@example.test", role: "editor" as const, suggested_level: "junior" as const, load_status: "within" as const },
+];
 const request = {
   id: "req-1", matter_id: "m-1", type_id: TYPE_A, title: "Contrato de arrendamiento", complexity: "standard", status: "received",
   assignee_user_id: null, assignee_level: null, received_on: "2026-11-02", closed_on: null, round_count: 0, version: 3,
@@ -267,6 +282,91 @@ describe("TriageCard", () => {
       renderCard();
       await screen.findByText(/Poderes notariales/);
       expect(screen.queryByRole("heading", { name: "Who could take it" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Assign to…", () => {
+    const open = async (user: ReturnType<typeof userEvent.setup>) => {
+      await screen.findByText(/Poderes notariales/);
+      await user.click(screen.getByRole("button", { name: "Assign to…" }));
+      return screen.getByRole("group", { name: "Assign to…" });
+    };
+
+    it("opens with nothing chosen, lists only the matter's candidates with where they stand, and cannot be confirmed yet", async () => {
+      const user = userEvent.setup({ delay: null });
+      renderCard();
+      const panel = await open(user);
+      const person = within(panel).getByLabelText("Person") as HTMLSelectElement;
+      expect(person.value).toBe("");
+      expect(within(person).getAllByRole("option").map((one) => one.textContent)).toEqual(["Choose a person", "Ana Pérez (Near capacity)", "Luis Soto (Within capacity)"]);
+      expect(within(panel).getByRole("button", { name: "Assign" })).toBeDisabled();
+      expect(mocks.updateMatterRequest).not.toHaveBeenCalled();
+    });
+
+    it("assigns with the request's version and the level, offering the person's suggested level but never choosing the person", async () => {
+      const user = userEvent.setup({ delay: null });
+      const next = { ...request, assignee_user_id: LUIS, assignee_level: "junior", version: 4 } as MatterRequestDetail;
+      mocks.updateMatterRequest.mockResolvedValue(next);
+      renderCard();
+      const panel = await open(user);
+      await user.selectOptions(within(panel).getByLabelText("Person"), LUIS);
+      expect(within(panel).getByLabelText("Cost level")).toHaveValue("junior");
+      await user.click(within(panel).getByRole("button", { name: "Assign" }));
+      await waitFor(() => expect(mocks.updateMatterRequest).toHaveBeenCalledWith("p-1", "m-1", "req-1", { version: 3, assignee_user_id: LUIS, assignee_level: "junior" }));
+      expect(mocks.onChanged).toHaveBeenCalledWith(next);
+      expect(await screen.findByText("Assigned to Luis Soto.")).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Assign to…" })).not.toBeInTheDocument();
+    });
+
+    it("sends the level the lawyer chose when it differs from the suggestion", async () => {
+      const user = userEvent.setup({ delay: null });
+      mocks.updateMatterRequest.mockResolvedValue(request);
+      renderCard();
+      const panel = await open(user);
+      await user.selectOptions(within(panel).getByLabelText("Person"), LUIS);
+      await user.selectOptions(within(panel).getByLabelText("Cost level"), "senior");
+      await user.click(within(panel).getByRole("button", { name: "Assign" }));
+      await waitFor(() => expect(mocks.updateMatterRequest).toHaveBeenCalledWith("p-1", "m-1", "req-1", { version: 3, assignee_user_id: LUIS, assignee_level: "senior" }));
+    });
+
+    it("asks for the second factor when the server requires it, then assigns", async () => {
+      const user = userEvent.setup({ delay: null });
+      mocks.updateMatterRequest
+        .mockRejectedValueOnce(new MikeApiError({ message: "MFA verification required", status: 403, code: "mfa_verification_required" }))
+        .mockResolvedValueOnce({ ...request, assignee_user_id: LUIS, assignee_level: "junior", version: 4 });
+      renderCard();
+      const panel = await open(user);
+      await user.selectOptions(within(panel).getByLabelText("Person"), LUIS);
+      await user.click(within(panel).getByRole("button", { name: "Assign" }));
+      await user.click(await screen.findByRole("button", { name: "Verify MFA" }));
+      await waitFor(() => expect(mocks.updateMatterRequest).toHaveBeenCalledTimes(2));
+      expect(await screen.findByText("Assigned to Luis Soto.")).toBeInTheDocument();
+      expect(mocks.notifyError).not.toHaveBeenCalled();
+    });
+
+    it("reads the request again and says it changed when another change came first", async () => {
+      const user = userEvent.setup({ delay: null });
+      mocks.updateMatterRequest.mockRejectedValue({ code: "request_version_conflict" });
+      renderCard();
+      const panel = await open(user);
+      await user.selectOptions(within(panel).getByLabelText("Person"), ANA);
+      await user.click(within(panel).getByRole("button", { name: "Assign" }));
+      await waitFor(() => expect(mocks.onStale).toHaveBeenCalled());
+      expect(mocks.onChanged).not.toHaveBeenCalled();
+      expect(mocks.notifyError).not.toHaveBeenCalled();
+      expect(await screen.findByRole("alert")).toHaveTextContent("changed");
+    });
+
+    it("offers no button to somebody who cannot decide on the card, nor when nobody on the matter can take it", async () => {
+      mocks.getTriageCard.mockResolvedValue(card({ can_decide: false }));
+      const first = renderCard();
+      await screen.findByText(/Poderes notariales/);
+      expect(screen.queryByRole("button", { name: "Assign to…" })).not.toBeInTheDocument();
+      first.unmount();
+      mocks.getTriageCard.mockResolvedValue(card());
+      render(<TriageCard projectId="p-1" matterId="m-1" request={request} types={types} assignees={[]} onChanged={mocks.onChanged} onStale={mocks.onStale} />);
+      await screen.findByText(/Poderes notariales/);
+      expect(screen.queryByRole("button", { name: "Assign to…" })).not.toBeInTheDocument();
     });
   });
 });

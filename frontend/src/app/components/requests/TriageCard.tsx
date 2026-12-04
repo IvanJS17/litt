@@ -17,6 +17,7 @@ import { FormTextInput } from "@/app/components/ui/form-field";
 import { decideTriageItem, getMatterRequest, getTriageCard, runTriage } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
 import { SELECT_CLASS, useRequestWords } from "./requestFields";
+import { AssignTo } from "./AssignTo";
 import { SuggestedOwnerSection } from "./SuggestedOwner";
 import { REQUEST_COMPLEXITIES } from "./requestOptions";
 
@@ -489,6 +490,10 @@ export function TriageCard({ projectId, matterId, request, types, assignees, onC
         </p>
       ) : null}
       {!card.can_decide && run ? <p className="text-xs text-gray-500">{t("donna.card.readOnly")}</p> : null}
+
+      {card.can_decide ? (
+        <AssignTo projectId={projectId} matterId={matterId} request={request} assignees={assignees} onChanged={onChanged} onStale={onStale} />
+      ) : null}
 
       {card.can_decide && card.enabled ? (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">

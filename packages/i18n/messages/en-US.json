@@ -1385,6 +1385,18 @@
         "history": "Has closed {count, plural, one {# request} other {# requests}} of this type in this matter",
         "mentorInMatter": "Urgent: their mentor is on this matter"
       }
+    },
+    "assign": {
+      "button": "Assign to…",
+      "person": "Person",
+      "choosePerson": "Choose a person",
+      "confirm": "Assign",
+      "assigning": "Assigning…",
+      "cancel": "Cancel",
+      "done": "Assigned to {name}.",
+      "changed": "Someone changed this request meanwhile. Its latest version is shown; choose again.",
+      "couldNotSave": "Could not assign the request.",
+      "note": "Only the matter's owners and editors can be assigned. Nothing is chosen for you."
     }
   },
   "errors": {

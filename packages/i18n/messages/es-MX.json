@@ -1385,6 +1385,18 @@
         "history": "Ha cerrado {count, plural, one {# solicitud} other {# solicitudes}} de este tipo en este asunto",
         "mentorInMatter": "Urgente: su mentor está en este asunto"
       }
+    },
+    "assign": {
+      "button": "Asignar a…",
+      "person": "Persona",
+      "choosePerson": "Elegir una persona",
+      "confirm": "Asignar",
+      "assigning": "Asignando…",
+      "cancel": "Cancelar",
+      "done": "Asignada a {name}.",
+      "changed": "Alguien cambió esta solicitud mientras tanto. Se muestra su última versión; elige de nuevo.",
+      "couldNotSave": "No se pudo asignar la solicitud.",
+      "note": "Solo se puede asignar a quien es responsable o editor del asunto. Nada se elige por ti."
     }
   },
   "errors": {

@@ -167,6 +167,15 @@ marked beside the list, never merged into it. There is no score, no hours and no
 nobody is assigned by it. To see whether requests concentrate on a level, a firm admin reads
 the by-level table of the firm's request counts.
 
+**Assigning.** Under the card, **Assign to…** (shown to whoever decides on the card, when the
+matter has someone to assign) opens a person and a cost level with nothing chosen. Choosing
+a person offers the level the firm's roles suggest; the lawyer confirms. It calls the
+request's own `PATCH` with `assignee_user_id`, `assignee_level` and the `version` read, so a
+change made meanwhile answers `409 request_version_conflict` and nothing is written. The
+event is `assigned` with the ids and the level, never a text. A reader cannot assign (403
+`matter_write_required`), and only an owner or editor of the matter can be assigned
+(400 `assignee_not_eligible`): a person outside the matter is not in the list.
+
 ## Never
 
 No message to the client; no assignment; no request written without a click; no time,
