@@ -765,7 +765,7 @@ describe("the training route", () => {
         h.texts[VERSION] = "Emplazamiento a juicio. Contestar en nueve días.";
         expect(await routes(await createRequest())).toEqual([]);
         h.texts[VERSION] = "Contrato.";
-        h.jev.error = new JevError("unavailable", "down");
+        h.jev.error = new JevError("unavailable", 503);
         expect(await routes(await createRequest())).toEqual([]);
     });
 
