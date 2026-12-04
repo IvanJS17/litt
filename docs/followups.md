@@ -115,6 +115,10 @@ not re-checked.
   document asks without the margin (`margin` is null unless the purpose is `document_version_create`), as an
   upload does. Exit: the copy helper asks through `requireStorageRoom`, and the decision whether a copy into a
   new document gets the margin is written in `docs/deployment.md`, with a test at the limit.
+- The two copies of #428 that ask the store for a source's size first (`replicate_document` and the import of a
+  workflow add-on) take the size from the store's answer; a store that omits `Content-Length` there answers
+  size 0, and the copy would then read the whole source. With S3 this is theoretical. Exit: a size the store
+  does not state is refused, with a test.
 - The stored-bytes guard test reads text. A scan of text cannot see: SQL written in another
   case or without the schema prefix, a typed `.rpc<T>(` call, an aliased or namespace import of the version
   functions, a new writer added inside a file that is already exempt, and a database function that grows a
@@ -209,6 +213,7 @@ not re-checked.
   two with the tightest budgets are named in TD-050 (`backend/src/lib/legalReferences.redos.test.ts`,
   `frontend/src/app/components/assistant/message/markdownBlocks.test.tsx`). Exit: each compares a ratio with a
   measured baseline (`backend/src/__tests__/helpers/linearCost.ts`) or uses a ceiling that is not the proof.
+  `backend/src/modules/chat/engine/__tests__/boundedReference.test.ts` also fixes a bound of 50 ms (line 117).
 - After #428 the repair tests assert the deadline each repair is given and its refusal, not how late the
   refusal comes, and the growth test's limit per entry point is thirty times the budget of one reading; a
   repair that honours its deadline seconds late is not caught. Exit: a comparison with the budget observed.
@@ -449,10 +454,10 @@ Checked against `origin/main` at `8f25fc8e0` (production deploy `20261117i`, tag
 - **Open: real Claude/ChatGPT test pending.** MCP is on in production (`20261117c`) and
   the live checks pass, but no owner account has yet logged in from Claude or ChatGPT and
   run a tool call. Close it when that works and is recorded here.
-- **Open: model guide (#240).** The owner does not accept the Fable 5.2 entry as written
-  (2026-11-17); the correction is open and the verified contents of `20261117h` and `20261117i`
-  do not change it. The Anthropic ping liveness, the previous-model notice, the GLM reasoning
-  fix and the legal GLM guide text are closed (#242, #244).
+- **Closed: model guide (#240).** The owner questioned the first draft of the Fable 5.2 entry on
+  2026-11-17; the guide shipped the same day (#240, `20261117g`) with the text checked line by line
+  against Anthropic's model page, which is the text in the catalog today. The Anthropic ping liveness,
+  the previous-model notice, the GLM reasoning fix and the legal GLM guide text are closed (#242, #244).
 - **Open, in the debt ledger:** TD-047 (legal wording of the citation checks), TD-048
   (PostgREST memory, re-measure by 2026-11-22), TD-049 (MCP mode B run record), TD-050
   (flaky tests; the root fixes are in #245, the row stays open until CI confirms them).
