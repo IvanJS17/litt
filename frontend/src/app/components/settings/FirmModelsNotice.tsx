@@ -8,7 +8,7 @@ import { useWorkspace } from "@/app/contexts/WorkspaceContext";
 import type { OrgModelDefaults } from "@/app/lib/mikeApi";
 import { isOrgAdmin } from "@/app/lib/permissions";
 import { firmSettingsHref } from "@/app/lib/settingsMap";
-import { searchServices } from "@/app/components/settings/WebSearchSection";
+import { searchServices } from "@/app/components/settings/webSearchServices";
 
 /**
  * What the active firm limits in the person's own Settings, said as the first

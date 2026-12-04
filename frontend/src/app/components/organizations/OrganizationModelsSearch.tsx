@@ -22,7 +22,7 @@ import {
   SettingsLabel,
   SettingsNoticeLine,
 } from "@/app/components/settings/SettingsText";
-import { searchServiceOptions } from "@/app/components/settings/WebSearchSection";
+import { searchServiceOptions } from "@/app/components/settings/webSearchServices";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { useConfiguredModels } from "@/app/hooks/useConfiguredModels";
 import { useFirmModelDefaults } from "@/app/hooks/useFirmModelDefaults";
