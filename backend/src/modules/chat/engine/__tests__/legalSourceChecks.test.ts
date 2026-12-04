@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONTEXTLEX_URL, EXPRESSION, WORK } from "../../../../__tests__/helpers/contextlexFixtures";
 
 const mocks = vi.hoisted(() => ({ onServer: vi.fn() }));
+vi.mock("../../../../lib/personalOrgs", () => ({ teamOrgIdOf: async (_db: unknown, orgId: string | null) => orgId }));
 vi.mock("../../../../lib/mcpConnectors", async (original) => ({
   ...(await original<typeof import("../../../../lib/mcpConnectors")>()),
   executeMcpToolOnServer: mocks.onServer,

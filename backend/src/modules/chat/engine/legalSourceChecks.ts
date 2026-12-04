@@ -10,8 +10,9 @@
 import type { McpToolEvent, SourceDocument } from "@mike/contracts";
 import { CONTEXTLEX_SOURCE_ID, configuredLegalSources } from "../../../lib/legalSources";
 import { executeMcpToolOnServer } from "../../../lib/mcpConnectors";
+import { teamOrgIdOf } from "../../../lib/personalOrgs";
 import type { Db } from "../../../lib/supabase";
-import { parseContextLexDocumentId } from "../../source-documents/sourceDocuments.contextlex";
+import { parseContextLexDocumentId } from "../../source-documents/sourceDocuments.service";
 
 /** Provisions checked in one turn; a reply with more keeps the rest unchecked. */
 export const MAX_CHECKS_PER_TURN = 20;
@@ -80,7 +81,7 @@ function withCheck(citation: unknown, check: Check, instrument?: string): unknow
 export async function checkLegalSourceCitations(args: {
   citations: unknown[];
   userId: string;
-  /** A team organization's id, or null for Personal. */
+  /** The conversation's organization, if any. */
   orgId: string | null;
   db: Db;
   signal?: AbortSignal;
@@ -89,6 +90,8 @@ export async function checkLegalSourceCitations(args: {
   const failures: McpToolEvent[] = [];
   if (!source) return { citations: args.citations, failures };
 
+  // Only a turn that cited a legal source asks which workspace it is in.
+  let owner: { userId: string; orgId: string | null } | null = null;
   const outcomes = new Map<string, { check: Check; instrument?: string }>();
   const checked: unknown[] = [];
   for (const citation of args.citations) {
@@ -115,8 +118,9 @@ export async function checkLegalSourceCitations(args: {
       outcome = { check: "unchecked" };
       try {
         const connectorId = parseContextLexDocumentId(String(document.document_id))?.connectorId;
+        owner ??= { userId: args.userId, orgId: await teamOrgIdOf(args.db, args.orgId) };
         const result = await executeMcpToolOnServer(
-          { userId: args.userId, orgId: args.orgId },
+          owner,
           {
             serverUrl: source.url,
             toolName: "validate_citation",

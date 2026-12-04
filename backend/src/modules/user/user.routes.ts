@@ -37,7 +37,7 @@ import { dbJobsEnabled } from "../../lib/dbq/runner";
 import { buildContentDisposition } from "../../lib/storage";
 import { normalizeApiKeyProvider } from "../../lib/providerCredentials/index";
 import { completeUserMcpConnectorOAuth } from "../../lib/mcpConnectors";
-import { legalSourceSettings } from "./user.legalSources";
+import { legalSourceSettings, setPersonalLegalSources } from "./user.legalSources";
 import { conciseMcpErrorMessage } from "../../lib/mcp/errors";
 import {
     acceptInvitation,
@@ -725,11 +725,8 @@ userRouter.put("/legal-sources", requireAuth, asyncRoute(async (req, res) => {
             .json({ detail: "legal_sources_enabled must be true or false" });
     }
     const db = createServerSupabase();
-    const { error } = await db
-        .from("user_profiles")
-        .update({ legal_sources_enabled: req.body.legal_sources_enabled })
-        .eq("user_id", owner.userId);
-    if (error) return void sendInternalError(res, error);
+    const saved = await setPersonalLegalSources(db, owner.userId, req.body.legal_sources_enabled);
+    if (!saved.ok) return void sendInternalError(res, saved.error);
     res.json(await legalSourceSettings(db, owner));
 }));
 

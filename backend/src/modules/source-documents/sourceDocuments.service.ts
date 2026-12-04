@@ -21,4 +21,5 @@ export {
 export {
   CONTEXTLEX_CONNECT_CODE,
   CONTEXTLEX_CONNECT_DETAIL,
+  parseContextLexDocumentId,
 } from "./sourceDocuments.contextlex";

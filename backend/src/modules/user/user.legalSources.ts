@@ -34,3 +34,16 @@ export async function legalSourceSettings(
         can_manage: owner.orgId ? !!role && isOrgAdmin(role) : true,
     };
 }
+
+/** A person turns legal sources on or off for their own space. */
+export async function setPersonalLegalSources(
+    db: Db,
+    userId: string,
+    enabled: boolean,
+): Promise<{ ok: true } | { ok: false; error: unknown }> {
+    const { error } = await db
+        .from("user_profiles")
+        .update({ legal_sources_enabled: enabled })
+        .eq("user_id", userId);
+    return error ? { ok: false, error } : { ok: true };
+}

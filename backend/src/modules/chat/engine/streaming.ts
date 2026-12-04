@@ -1423,7 +1423,7 @@ export async function runLLMStream(params: {
     const checkedByLegalSource = await checkLegalSourceCitations({
       citations,
       userId,
-      orgId: await teamOrgIdOf(db, orgId),
+      orgId: orgId ?? null,
       db,
       signal,
     });
