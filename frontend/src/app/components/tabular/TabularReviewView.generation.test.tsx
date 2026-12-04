@@ -528,8 +528,12 @@ describe("TabularReviewView single-cell regeneration", () => {
             const foregroundReads = vi.mocked(getTabularReview).mock.calls.length;
             await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
             // At least the two reconciliation reads after the foreground limit;
-            // LiTT's mount adds one extra read, so the count is a floor.
-            expect(vi.mocked(getTabularReview).mock.calls.length).toBeGreaterThanOrEqual(foregroundReads + 2);
+            // LiTT's mount adds one extra read, so the lower bound is +2. Fake
+            // timers make the count deterministic (3 more reads here), so +3
+            // is the ceiling: a polling loop that never stops would pass a floor.
+            const reads = vi.mocked(getTabularReview).mock.calls.length;
+            expect(reads).toBeGreaterThanOrEqual(foregroundReads + 2);
+            expect(reads).toBeLessThanOrEqual(foregroundReads + 3);
             expect(table.store?.get("row-1", 0)?.content).toEqual(CELL.content);
         } finally { vi.useRealTimers(); }
     });
