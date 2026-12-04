@@ -544,8 +544,8 @@ orgsRouter.put(
 );
 
 // GET /orgs/:orgId/model-defaults — the firm's models for titles, tabular
-// reviews, memory and subagents, and its web search (any member, who is told
-// whether they may change them).
+// reviews and memory, and its web search (any member, who is told whether they
+// may change them), plus the tabular model that applies to the caller here.
 orgsRouter.get(
     "/:orgId/model-defaults",
     requireOrgAuth,
@@ -578,7 +578,7 @@ orgsRouter.get(
 );
 
 // PUT /orgs/:orgId/model-defaults — { title_model?, tabular_model?,
-// memory_curator_model?, subagent_model? (a model or null), web_search?:
+// memory_curator_model? (a model or null), web_search?:
 // { enabled?, backend? } } (owner or admin; only what is sent changes).
 orgsRouter.put(
     "/:orgId/model-defaults",

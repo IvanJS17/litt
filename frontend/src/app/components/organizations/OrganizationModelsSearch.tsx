@@ -47,7 +47,7 @@ const MEMBER_CHOICE = "member";
 
 /**
  * «Modelos y búsqueda del despacho»: the default model for each internal task
- * (titles, tabular reviews, memory, subagents) and whether the web is searched
+ * (titles, tabular reviews, memory) and whether the web is searched
  * in the firm's workspace, and with which service. Members keep choosing, but
  * only among the models the firm offers; the personal pages say what the firm
  * limits. Owners and admins only; a member who follows a link is told why.
@@ -68,6 +68,7 @@ export function OrganizationModelsSearch() {
   // The one list the server checks a default against; the pickers show it as it is.
   const [offered, setOffered] = useState<string[] | null>(null);
   const canManage = !!org && isOrgAdmin(org.role);
+  const [offeredReload, setOfferedReload] = useState(0);
   useEffect(() => {
     if (!canManage) return;
     const controller = new AbortController();
@@ -75,9 +76,16 @@ export function OrganizationModelsSearch() {
       .then((models) => {
         if (!controller.signal.aborted) setOffered(models);
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        notifyError(error, {
+          action: t("firmModels.loadOfferedAction"),
+          dedupeKey: "firm-offered-models",
+          onRetry: () => setOfferedReload((key) => key + 1),
+        });
+      });
     return () => controller.abort();
-  }, [canManage, orgId]);
+  }, [canManage, orgId, offeredReload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (org && !isOrgAdmin(org.role))
     return (
@@ -136,17 +144,12 @@ export function OrganizationModelsSearch() {
       description: t("firmModels.tasks.memory"),
       options: mergeConfiguredModelOptions(configuredModels, [...SETTINGS_MODELS, ...routerOptions]),
     },
-    {
-      field: "subagent_model",
-      label: t("firmModels.tasks.subagentLabel"),
-      description: t("firmModels.tasks.subagent"),
-      options: mergeConfiguredModelOptions(configuredModels, [...MODELS, ...routerOptions]),
-    },
   ];
 
   // Only a service the firm has saved a key for can be the firm's choice.
   const firmServices = WEB_SEARCH_BACKENDS.filter(
-    (backend) => orgApiKeys?.keys?.sources?.[backend] === "org",
+    (backend) =>
+      orgApiKeys?.keys?.sources?.[backend] === "org" && orgApiKeys?.keys?.enabled?.[backend] !== false,
   );
   const serviceOptions = [
     {

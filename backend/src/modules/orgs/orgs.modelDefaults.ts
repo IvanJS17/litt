@@ -1,5 +1,5 @@
 // The firm's models and web search for its workspace: the default model for
-// each internal task (titles, tabular reviews, memory curation, subagents)
+// each internal task (titles, tabular reviews, memory curation)
 // and whether web search is on in the firm's workspace, with which search
 // service. Read by any member; changed by owners and administrators, with
 // an insert-only event per change. How the settings reach each member is in
@@ -20,21 +20,38 @@ import type { OrgResult } from "../../lib/orgs";
 import { getFirmApiKeys } from "../../lib/providerCredentials/index";
 import { getAllOrgRouterModels } from "../../lib/routerModels";
 import type { Db } from "../../lib/supabase";
+import { getUserModelSettings } from "../user/user.service";
 import { isWebSearchBackend, type WebSearchBackend } from "../../lib/webSearch";
 
 export type OrgModelDefaultsView = {
     models: Record<FirmModelField, string | null>;
     web_search: { enabled: boolean; backend: WebSearchBackend | null };
     can_manage: boolean;
+    /**
+     * The tabular model this person gets in the firm's workspace (their own
+     * choice where the firm offers it, else the firm's default): what a new
+     * review is preselected with. Null when there is none.
+     */
+    effective_tabular_model: string | null;
 };
 
-function toView(defaults: FirmModelSearchDefaults, canManage: boolean): OrgModelDefaultsView {
+/** The one path to what applies to this person here: the settings the workspace uses. */
+async function effectiveTabularModel(db: Db, userId: string, orgId: string): Promise<string | null> {
+    return (await getUserModelSettings(userId, db, { orgId })).tabular_model;
+}
+
+function toView(
+    defaults: FirmModelSearchDefaults,
+    canManage: boolean,
+    effectiveTabular: string | null,
+): OrgModelDefaultsView {
     return {
         models: Object.fromEntries(
             FIRM_MODEL_FIELDS.map((field) => [field, defaults.models[field] ?? null]),
         ) as OrgModelDefaultsView["models"],
         web_search: defaults.web_search,
         can_manage: canManage,
+        effective_tabular_model: effectiveTabular,
     };
 }
 
@@ -74,7 +91,11 @@ export async function getOrgModelDefaults(
     const role = await getOrgRole(params.actorId, params.orgId, db);
     if (!role) return { ok: false, kind: "not_found" };
     try {
-        return { ok: true, settings: toView(await loadFirmDefaults(db, params.orgId), isOrgAdmin(role)) };
+        const [defaults, effective] = await Promise.all([
+            loadFirmDefaults(db, params.orgId),
+            effectiveTabularModel(db, params.actorId, params.orgId),
+        ]);
+        return { ok: true, settings: toView(defaults, isOrgAdmin(role), effective) };
     } catch (error) {
         return { ok: false, kind: "db_error", detail: "Could not read the firm's settings", error };
     }
@@ -179,5 +200,7 @@ export async function setOrgModelDefaults(
             new: toStoredFirmDefaults(next),
         },
     });
-    return { ok: true, settings: toView(next, true) };
+    // The change is saved; a failure to read what applies to this person must not undo it.
+    const effective = await effectiveTabularModel(db, params.actorId, params.orgId).catch(() => null);
+    return { ok: true, settings: toView(next, true, effective) };
 }
