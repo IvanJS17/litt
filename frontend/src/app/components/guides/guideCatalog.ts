@@ -7,6 +7,7 @@ import type { TrainingMembership, TrainingStage } from "@mike/contracts";
  */
 export const FEATURE_GUIDE_IDS = [
     "chat",
+    "legal_sources",
     "projects_documents",
     "tabular_review",
     "playbooks_workflows",

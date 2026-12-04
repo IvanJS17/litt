@@ -2028,7 +2028,8 @@
       "helpFeatures": "Features",
       "helpRoles": "Training",
       "openGuide": "Open the guide",
-      "navLabel": "Help"
+      "navLabel": "Help",
+      "hintLegalSources": "Your firm turned on ContextLex MX. Connect your account so the assistant can cite laws and case law."
     },
     "chat": {
       "title": "Assistant",
@@ -2047,7 +2048,8 @@
           "items": {
             "i1": "Start a new chat or open a project chat and attach relevant matter documents.",
             "i2": "Enter your legal instruction (pasantes must complete their initial approach and confidence rating).",
-            "i3": "Review the generated response, verify citations in the text, and apply changes to your document."
+            "i3": "Review the generated response, verify citations in the text, and apply changes to your document.",
+            "i4": "If your firm uses ContextLex MX, ask for the article or the case law and the assistant cites it; the citation opens in the panel with the passage highlighted. The “Legal sources” guide explains it."
           }
         }
       }
@@ -2111,8 +2113,8 @@
         "s3": {
           "heading": "How to start",
           "items": {
-            "i1": "Create a playbook from scratch, questionnaire, or file import, and mark it as ready.",
-            "i2": "Start a run selecting the contract, review scope (full or issues only), and posture (strict or permissive).",
+            "i1": "Create a playbook from scratch, from a questionnaire or by importing a Word or PDF file. Add rules from the list with +, and mark it as ready.",
+            "i2": "Press “Run” in the header: “Run playbook” opens a new run, where you pick the contract, the scope (full or issues only) and the posture (strict or permissive); “Run in assistant” attaches it to a new chat.",
             "i3": "Inspect findings in the side-by-side viewer and accept or reject suggested Word tracked changes."
           }
         }
@@ -2120,7 +2122,7 @@
     },
     "donna_requests": {
       "title": "Donna: requests",
-      "summary": "Logs and tracks recurring client requests under fixed-fee retainers, measuring complexity, assigned staff, status, and negotiation rounds.",
+      "summary": "Logs the requests of retainer clients, each with its type, complexity, assignee, status and rounds. Donna suggests who could take it, with its reasons; you assign it.",
       "sections": {
         "s1": {
           "heading": "Use it when",
@@ -2128,14 +2130,40 @@
         },
         "s2": {
           "heading": "What it does not do",
-          "body": "It never tracks billable hours or hourly rates (retainers are fixed) and does not permit deleting requests (only closing or cancelling)."
+          "body": "It never tracks hours or rates (retainers are fixed), does not let you delete requests (only close or cancel them) and never assigns anyone on its own. Suggestions go through no AI and do not evaluate anyone’s performance."
         },
         "s3": {
           "heading": "How to start",
           "items": {
             "i1": "Open the Requests section in a retainer matter and create a request with its type and complexity.",
-            "i2": "Assign the request to a lawyer or pasante and link document versions as negotiation rounds occur.",
+            "i2": "Check “Who could take it” on the request’s card and assign it with “Assign to…” to someone on the matter. Link document versions as the rounds go by.",
             "i3": "Update request status (received, in review, with client, with counterparty) until marked closed."
+          }
+        },
+        "s4": {
+          "heading": "Who could take it",
+          "body": "Up to three people on the matter, in order, each with their reasons: whether their level fits the complexity, whether they handle the matter’s practice area, whether they are within or near their capacity, and how many requests of that type they have closed in this matter. Missing data says “no data”; it is never filled in.",
+          "items": {
+            "i1": "Each person’s capacity and practice areas are set by an owner or administrator, or by the mentor for their pupils, under Firm settings › General › My capacity.",
+            "i2": "In the same place, “Team load” shows owners and administrators how many open requests each person has. They are counts: they do not say which matter or which client, and 1 or 2 show as “fewer than 3”. Every look is recorded.",
+            "i3": "Whoever assigns only sees “within” or “near” capacity, never the number."
+          }
+        },
+        "s5": {
+          "heading": "Assigning and adding to the matter",
+          "items": {
+            "i1": "“Assign to…” only offers the matter’s owners and editors. Nothing comes preselected: you pick the person and confirm their level.",
+            "i2": "If the right person is not on the matter, the matter owner or a firm owner or administrator can use “Add to the matter and assign”. First, LiTT reminds you to check for conflicts of interest and the client’s contract. The person joins as an editor and sees the whole matter, even if it is private.",
+            "i3": "A person in training (pasante or junior) does not assign requests or add people."
+          }
+        },
+        "s6": {
+          "heading": "Good for training",
+          "body": "An owner or administrator marks, under Firm settings › General › Request types, which types are good for training. When a request of that type is routine and not urgent, the card suggests a pupil on the matter together with their mentor.",
+          "items": {
+            "i1": "It is suggested only if the pupil holds a stage in the matter’s practice area and their mentor can open the matter. If the mentor is not on it, whoever can add people sees a button to add them; nothing is assigned to the mentor.",
+            "i2": "It is assigned like any other, with “Assign to…”. The pupil works under their usual rules: their own attempt first, sealed drafts and their mentor’s review.",
+            "i3": "The suggestion is not stored in the learning history and does not count toward promotion."
           }
         }
       }
@@ -2223,7 +2251,8 @@
           "items": {
             "i1": "Assign pupils to designated mentors under Firm settings › Training.",
             "i2": "The mentor sets the pupil's stage (pasante or junior) by practice area in My pupils.",
-            "i3": "The mentor reviews works, assigns Gym cases, conducts oral defenses, and promotes pupils based on accumulated evidence in the Mentor panel."
+            "i3": "The mentor reviews works, assigns Gym cases, conducts oral defenses, and promotes pupils based on accumulated evidence in the Mentor panel.",
+            "i4": "An owner or administrator marks which Donna request types are good for training, under Firm settings › General › Request types."
           }
         }
       }
@@ -2270,6 +2299,15 @@
             "i2": "Pick the right model. The model guide next to the selector describes each one and flags the provider’s data retention.",
             "i3": "Set the reasoning level before you send the instruction; the levels available change by model and provider."
           }
+        },
+        "s4": {
+          "heading": "In a firm’s space",
+          "body": "An owner or administrator chooses, under Firm settings › Firm models and search, the default model for three internal tasks: naming conversations, proposing the model of a new table, and deciding what to remember.",
+          "items": {
+            "i1": "Under Settings › Model preferences you can choose another one, but only among the ones the firm offers; otherwise the firm’s is used.",
+            "i2": "The firm decides whether the assistant searches the web in its space, and with which service. Your personal space does not change.",
+            "i3": "You still choose the model of each conversation yourself, in the selector."
+          }
         }
       }
     },
@@ -2303,7 +2341,8 @@
           "items": {
             "i1": "Pasantes: Cannot receive AI answers without entering an initial approach and confidence rating. Why: To exercise independent legal reasoning before seeing machine suggestions, avoiding passive illusions of competence.",
             "i2": "Pasantes: Cannot download zip archives or export sealed drafts without lawyer sign-off. Why: For firm governance and quality control, ensuring client deliverables are reviewed by qualified practitioners.",
-            "i3": "Trainees: Cannot author Firm Criteria while in training. Why: Firm criteria and dissenting opinions represent formal institutional doctrine and are set by stage-free lawyers."
+            "i3": "Trainees: Cannot author Firm Criteria while in training. Why: Firm criteria and dissenting opinions represent formal institutional doctrine and are set by stage-free lawyers.",
+            "i4": "Trainees: Cannot assign Donna requests or add people to a matter. Why: Sharing out the firm’s work is a lawyer’s call; you receive the work and your mentor reviews it."
           }
         },
         "s3": {
@@ -2337,6 +2376,15 @@
             "i1": "Pasantes send their own approach and confidence from the AI app too.",
             "i2": "Playbook and table reviews run on LiTT’s own engine, which applies your rules; the external mode is not available.",
             "i3": "Pasante drafts that are not approved cannot be downloaded or read from outside."
+          }
+        },
+        "s7": {
+          "heading": "Requests for practice",
+          "items": {
+            "i1": "Your firm can mark request types as good for training. A lawyer may assign you a routine, not urgent request of that type in a matter where your mentor is.",
+            "i2": "You work on it like any other: your own attempt first, your drafts sealed and your mentor’s review.",
+            "i3": "Being suggested for it is not stored in your learning history and does not count toward your promotion.",
+            "i4": "Your mentor or an administrator sets your capacity and practice areas. You see them under Firm settings › General › My capacity. It is not a performance review."
           }
         }
       }
@@ -2419,6 +2467,56 @@
           "items": {
             "i1": "The assistant automatically queries these criteria in trainee chats and renders a Consulted criteria disclosure showing author and timestamp."
           }
+        },
+        "s10": {
+          "heading": "Your pupils’ requests and capacity",
+          "body": "Donna can suggest routine requests to your pupils, of the types the firm marked as good for training. A lawyer does the assigning; your pupils do not assign.",
+          "items": {
+            "i1": "You set your pupils’ capacity and practice areas under Firm settings › General › My capacity, in “Capacity of the people you manage”. Capacity counts open requests.",
+            "i2": "The suggestion only appears if you can open the matter. If you are not on it, whoever can add people sees a button to add you as an editor; nothing is assigned to you.",
+            "i3": "You review their work as always, in Works. The suggestion is not stored as evidence for promotion."
+          }
+        }
+      }
+    },
+    "legal_sources": {
+      "title": "Legal sources: ContextLex MX",
+      "summary": "The assistant looks up Mexican laws, articles and case law in ContextLex MX and cites them. Each citation opens in the panel with the passage highlighted, and “Review foundations” checks the legal citations in a document.",
+      "sections": {
+        "s1": {
+          "heading": "Use it when",
+          "body": "You need to ground an answer or a draft in the text of the law, see how an article read on another date, or check the legal citations in a document before it leaves the firm."
+        },
+        "s2": {
+          "heading": "How to turn it on",
+          "items": {
+            "i1": "In a firm, an owner or administrator turns it on under Firm settings › General › Legal sources. In your personal space you turn it on yourself, under Settings › Connectors.",
+            "i2": "Then each person connects their own ContextLex MX account under Settings › Connectors › Discover. Each firm pays for its own ContextLex MX account.",
+            "i3": "In Word, what counts is your personal space."
+          }
+        },
+        "s3": {
+          "heading": "How to read a citation to the law",
+          "items": {
+            "i1": "“Checked with ContextLex MX”: the article exists and LiTT checked it again when the answer finished.",
+            "i2": "“Repealed” or “without its text”: do not rely on that citation.",
+            "i3": "“Validity not accredited by ContextLex MX”: the service did not give the date it applies from. Check it yourself.",
+            "i4": "“Searched: …” shows the words the assistant sent to ContextLex MX.",
+            "i5": "LiTT does not store the text of the article: it asks for it again with your connection every time you open the citation."
+          }
+        },
+        "s4": {
+          "heading": "Review foundations",
+          "items": {
+            "i1": "The button is on every document and in the Word add-in.",
+            "i2": "Before sending, it tells you the whole text of the document goes to ContextLex MX and counts against your firm’s quota. Nothing is sent until you confirm.",
+            "i3": "Each citation comes with its status (verified, misattributed, not found, ambiguous or not in the collection) and its verdict: whether the article supports the clause, does not support it, or is doubtful.",
+            "i4": "“Human review” marks the citations a person has to read. The result is not stored in LiTT."
+          }
+        },
+        "s5": {
+          "heading": "What it does not do",
+          "body": "It is not legal advice: it is support for review. It does not query ContextLex MX if your firm has not turned it on or you have not connected your account. If ContextLex MX fails, the answer carries the label “not verified: ContextLex MX failed”, and the model cannot remove it."
         }
       }
     }
@@ -2432,12 +2530,35 @@
     },
     "cl": {
       "article": "Article 2398",
-      "body": "When an answer relies on the law, LiTT will cite the article in force by name and source, the same way it cites the documents in a matter today. Built for Mexican jurisdiction, not another country’s.",
-      "caption": "Illustration of how a citation to the law will look. Not available yet. The quoted text stays in Spanish.",
+      "caption": "Illustration. The article is real; the reviewed letter and its result are fictitious. The quoted text stays in Spanish.",
       "code": "Federal Civil Code",
-      "line": "Current Mexican law, connected to the assistant.",
       "name": "ContextLex MX",
-      "text": "«Hay arrendamiento cuando las dos partes contratantes se obligan recíprocamente, una, a conceder el uso o goce temporal de una cosa, y la otra, a pagar por ese uso o goce un precio cierto.»"
+      "text": "«Hay arrendamiento cuando las dos partes contratantes se obligan recíprocamente, una, <mark>a conceder el uso o goce temporal de una cosa</mark>, y la otra, <mark>a pagar por ese uso o goce un precio cierto</mark>.»",
+      "valid": "Checked with ContextLex MX",
+      "searched": "Searched: definición de arrendamiento",
+      "aria": "Example: article 2398 of the Federal Civil Code, checked with ContextLex MX, and the foundations review of a letter with three citations, two of them for human review.",
+      "review": {
+        "title": "Review foundations",
+        "doc": "Carta de requerimiento.docx",
+        "summary": "3 citations · 2 for human review",
+        "human": "Human review",
+        "r1": {
+          "where": "Federal Civil Code · Article 2425",
+          "status": "Verified",
+          "verdict": "The article supports the clause · Confidence 93%"
+        },
+        "r2": {
+          "where": "Federal Civil Code · Article 2398",
+          "status": "Verified",
+          "verdict": "Doubtful that the article supports the clause"
+        },
+        "r3": {
+          "where": "Commercial Code · Article 2398",
+          "status": "Misattributed",
+          "verdict": "The article is in another law or does not say this"
+        },
+        "disclaimer": "Support for review, not legal advice."
+      }
     },
     "connectors": {
       "body": "Bring documents, email and dates into the matter: Google Drive, Gmail and Calendar, plus Microsoft 365 (OneDrive, Outlook) and Dropbox.* Only what you authorize, and you can disconnect whenever you like.",
@@ -2459,7 +2580,7 @@
         "body": "Save what your firm does over and over as a workflow and run it in one click, in the chat or in a table. Playbooks turn your firm’s positions into rules that review every contract the same way.",
         "title": "Workflows and playbooks"
       },
-      "intro": "Six features that work together and are already in the beta. Every answer and every cell points to the document and page it comes from.",
+      "intro": "Features that work together and are already in the beta. Every answer and every cell points to the document, the page or the article it comes from.",
       "marker": "Second",
       "projects": {
         "body": "One project per matter. Upload contracts, deeds and case files, and the assistant keeps the context across every conversation and every document. Private projects are visible to their members only.",
@@ -2469,7 +2590,14 @@
         "body": "Ask hundreds of documents the same questions and get one table back. Every cell cites the page and the text it comes from.",
         "title": "Tabular review"
       },
-      "title": "One assistant, and everything the matter needs around it."
+      "title": "One assistant, and everything the matter needs around it.",
+      "law": {
+        "tag": "New",
+        "title": "Legal sources",
+        "body": "With ContextLex MX, the assistant looks up Mexican laws, articles and case law, and compares an article between two dates. The citation opens in the panel with the passage highlighted, and LiTT checks that the article exists, is not repealed and has text.",
+        "also": "<b>Review foundations.</b> In every document and in Word, one button checks the legal citations in the draft: whether they exist, whether they belong to that law and whether they support the clause. Before sending, it tells you the whole document goes to ContextLex MX.",
+        "note": "The firm turns it on in its settings, and each person connects their own ContextLex MX account, which is contracted separately. If ContextLex MX fails, the answer says so: “not verified”."
+      }
     },
     "flows": {
       "aria": "Example: five of the firm’s workflows and playbooks, for the assistant, for tables and for review.",
@@ -2544,7 +2672,7 @@
         "title": "Word add-in"
       },
       "o3": {
-        "body": "Every citation is checked against the cited text automatically. If it isn’t in the document, LiTT tells you.",
+        "body": "Every citation is checked against the cited text automatically. If it isn’t in the document, LiTT tells you. With ContextLex MX, it also tells you if the article is repealed.",
         "title": "Automatic citation check"
       },
       "o4": {
@@ -2583,7 +2711,7 @@
     },
     "soon": {
       "interest": "I’m interested",
-      "intro": "Three things on the way. They’ll reach beta participants and the waitlist first.",
+      "intro": "Two things on the way. They’ll reach beta participants and the waitlist first.",
       "marker": "Fourth",
       "tag": "Coming soon",
       "title": "What we’re working on."
@@ -2705,7 +2833,7 @@
       },
       "marker": "Third",
       "model": {
-        "body": "Claude, GPT, Gemini or Mistral; GLM-Legal, Z.ai’s legal model, through OpenRouter; or an open model such as GLM, Qwen or DeepSeek that your firm installs itself. You choose it for each conversation and each table.",
+        "body": "Claude, GPT, Gemini or Mistral; GLM-Legal, Z.ai’s legal model, through OpenRouter; or an open model such as GLM, Qwen or DeepSeek that your firm installs itself. You choose it for each conversation and each table. The firm can set the model for its internal tasks, such as titles and tables, and decide whether the assistant searches the web.",
         "title": "Choose your model"
       },
       "names": {
@@ -2753,16 +2881,18 @@
       "title": "Also, for the client and from your AI.",
       "donna": {
         "title": "Donna, for retainer clients",
-        "body": "Every client request stays in its matter: what they asked, who has it and how many rounds it has taken. The profile keeps every fact with the document it came from, and the Radar tells you what is coming due. Each quarter, the client report comes out in Word.",
+        "body": "Every client request stays in its matter: what they asked, who has it and how many rounds it has taken. Donna suggests who could take it, with its reasons, and you assign it. The profile keeps every fact with the document it came from, and the Radar tells you what is coming due. Each quarter, the client report comes out in Word.",
         "caps": {
           "i1": "Requests per retainer",
           "i2": "Profile with cited facts",
           "i3": "Radar and “Today”",
           "i4": "Obligation rules",
           "i5": "Assisted extraction",
-          "i6": "30, 60 or 90-day report"
+          "i6": "30, 60 or 90-day report",
+          "i7": "Who could take it, and why",
+          "i8": "Requests good for training"
         },
-        "note": "No date is calculated by the AI: they come from facts a lawyer confirmed. The Radar helps you plan and does not calculate procedural deadlines."
+        "note": "No date is calculated by the AI: they come from facts a lawyer confirmed. The Radar helps you plan and does not calculate procedural deadlines. Routing suggestions come from fixed rules with no AI; they count requests and rate nobody."
       },
       "claude": {
         "title": "LiTT from Claude or ChatGPT",
@@ -2858,6 +2988,10 @@
         "pass": {
           "title": "Urgency pass",
           "body": "With a deadline looming, lifts “Your turn first” on a matter for a few hours."
+        },
+        "route": {
+          "title": "Real requests for practice",
+          "body": "The firm marks which request types are good for training. Donna suggests routine ones to a trainee whose mentor is on the matter; a lawyer assigns them."
         }
       },
       "privacy": "What a trainee does is seen only by them and their mentor. No one else in the firm sees it by title, and there are no rankings among trainees.",
@@ -6302,7 +6436,7 @@
         },
         "myActivity": {
           "title": "My activity",
-          "help": "See what you did in LiTT, with date and time."
+          "help": "See what you did in LiTT, with date, time and workspace."
         },
         "personalisation": {
           "title": "Personalization",
@@ -6338,7 +6472,7 @@
         },
         "connectors": {
           "title": "Connectors",
-          "help": "Connect outside accounts, like Google Drive, to bring in your files."
+          "help": "Connect outside accounts, like Notion, Airtable or ContextLex MX, so the assistant can use them."
         },
         "training": {
           "title": "My training",
@@ -6364,7 +6498,7 @@
       "firmTab": {
         "general": {
           "title": "General",
-          "help": "Change the firm’s name and profile."
+          "help": "The firm’s name and profile, legal sources, request types and team capacity."
         },
         "members": {
           "title": "Members",
