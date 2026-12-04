@@ -69,6 +69,7 @@ const list = (over: Partial<MatterRequestList> = {}): MatterRequestList => ({
   retainer: true,
   can_manage_retainer: true,
   can_write: true,
+  can_assign: true,
   requests: [row()],
   types: [
     { id: TYPE_A, seed_key: "contracts_clients", name: null, sort_order: 10, archived: false },
@@ -255,6 +256,24 @@ describe("MatterRequests", () => {
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Link as a round" })).not.toBeInTheDocument();
     expect(screen.getByText(/Only the matter owner and editors change it/)).toBeInTheDocument();
+  });
+
+  it("shows a person in training the assignee read only, with the reason, and still lets them edit the rest", async () => {
+    mocks.listMatterRequests.mockResolvedValue(list({ can_assign: false }));
+    mocks.updateMatterRequest.mockResolvedValue(detail({ title: "Otro", version: 2 }));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Contrato de arrendamiento/ }));
+    expect(await screen.findByLabelText("Assigned to")).toBeDisabled();
+    expect(screen.getByLabelText("Cost level")).toBeDisabled();
+    expect(screen.getByText(/People in training do not assign requests/)).toBeInTheDocument();
+    expect(screen.getByLabelText("State")).toBeEnabled();
+  });
+
+  it("offers a person in training no assignee when creating a request", async () => {
+    mocks.listMatterRequests.mockResolvedValue(list({ can_assign: false }));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "New request" }));
+    expect(await screen.findByLabelText("Assigned to")).toBeDisabled();
   });
 
   it("links a document version as a round, and unlinks one", async () => {

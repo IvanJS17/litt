@@ -40,6 +40,8 @@ type Props = {
   types: MatterRequestType[];
   assignees: MatterRequestAssignee[];
   canWrite: boolean;
+  /** The reader may give the request an assignee: `canWrite` and not in training. */
+  canAssign: boolean;
   /** The server's answer after any change, so the list and the detail agree. */
   onChanged: (next: MatterRequestDetail) => void;
   /** Another change came first: read the request again. */
@@ -53,7 +55,7 @@ function useDateOnly() {
     format.dateTime(new Date(`${value}T12:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
 }
 
-export function RequestDetail({ projectId, matterId, request, types, assignees, canWrite, onChanged, onStale }: Props) {
+export function RequestDetail({ projectId, matterId, request, types, assignees, canWrite, canAssign, onChanged, onStale }: Props) {
   const t = useTranslations();
   const format = useFormatter();
   const dateOnly = useDateOnly();
@@ -149,11 +151,12 @@ export function RequestDetail({ projectId, matterId, request, types, assignees, 
             userId={draft.assigneeUserId}
             level={draft.assigneeLevel}
             keepUser={request.assignee_user_id}
-            disabled={!canWrite || saving}
+            disabled={!canWrite || !canAssign || saving}
             onChange={({ userId, level }) => setDraft({ ...draft, assigneeUserId: userId, assigneeLevel: level })}
           />
         </div>
         {!canWrite ? <p className="text-xs text-gray-500">{t("requests.detail.readOnly")}</p> : null}
+        {canWrite && !canAssign ? <p className="text-xs text-gray-500">{t("requests.detail.assignTrainee")}</p> : null}
         {conflict ? (
           <p role="alert" className="text-sm text-red-700">
             {t("requests.detail.changedMeanwhile")}

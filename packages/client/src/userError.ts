@@ -287,6 +287,8 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     firm_key_monthly_limit: "conflict",
     donna_disabled: "conflict",
     triage_trainee: "forbidden",
+    // A person in training does not assign requests (403).
+    assign_trainee: "forbidden",
     triage_in_progress: "conflict",
     triage_item_decided: "conflict",
     triage_item_obsolete: "conflict",

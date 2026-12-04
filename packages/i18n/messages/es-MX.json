@@ -1385,6 +1385,18 @@
         "history": "Ha cerrado {count, plural, one {# solicitud} other {# solicitudes}} de este tipo en este asunto",
         "mentorInMatter": "Urgente: su mentor está en este asunto"
       }
+    },
+    "assign": {
+      "button": "Asignar a…",
+      "person": "Persona",
+      "choosePerson": "Elegir una persona",
+      "confirm": "Asignar",
+      "assigning": "Asignando…",
+      "cancel": "Cancelar",
+      "done": "Asignada a {name}.",
+      "changed": "Alguien cambió esta solicitud mientras tanto. Se muestra su última versión; elige de nuevo.",
+      "couldNotSave": "No se pudo asignar la solicitud.",
+      "note": "Solo se puede asignar a quien es responsable o editor del asunto. Nada se elige por ti."
     }
   },
   "errors": {
@@ -1536,7 +1548,8 @@
       "triage_in_progress": "Donna ya está analizando esta solicitud. Espera a que termine.",
       "triage_item_decided": "Esa propuesta ya se decidió.",
       "triage_item_obsolete": "Esa propuesta es de un análisis anterior. Recarga la solicitud para ver la más reciente.",
-      "triage_trainee": "Las personas en formación pueden ver las propuestas de Donna, pero no analizar ni decidir: eso le toca a un abogado responsable."
+      "triage_trainee": "Las personas en formación pueden ver las propuestas de Donna, pero no analizar ni decidir: eso le toca a un abogado responsable.",
+      "assign_trainee": "Las personas en formación pueden editar una solicitud, pero no asignarla: eso le toca a un abogado responsable."
     },
     "couldnt": "No fue posible {action}",
     "couldntTryAgain": "No fue posible {action}. Inténtalo de nuevo.",
@@ -5106,7 +5119,8 @@
       "saving": "Guardando…",
       "save": "Guardar cambios",
       "datesOpen": "Recibida el {received}.",
-      "datesClosed": "Recibida el {received} y cerrada el {closed}."
+      "datesClosed": "Recibida el {received} y cerrada el {closed}.",
+      "assignTrainee": "Las personas en formación no asignan solicitudes. Lo hace un abogado responsable."
     },
     "rounds": {
       "title": "Rondas de negociación",
