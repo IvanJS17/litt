@@ -112,3 +112,47 @@ export function logError(
   if (ctx) console.error(tag, err, ctx);
   else console.error(tag, err);
 }
+
+/**
+ * The backend's logger for lines that are not errors: `log.warn("dbq", "poll
+ * failed", error)` prints exactly what `console.warn("[dbq] poll failed",
+ * error)` does, and nothing leaves the process. `detail` goes through the same
+ * error redaction as every other console call. An error that needs attention
+ * goes to reportError (lib/observability/report.ts) instead.
+ */
+function write(
+  print: (...args: unknown[]) => void,
+  scope: string,
+  message: string,
+  detail: unknown[],
+): void {
+  print(`[${scope}] ${message}`, ...detail);
+}
+
+export const log = {
+  info: (scope: string, message: string, ...detail: unknown[]) =>
+    write(console.log, scope, message, detail),
+  warn: (scope: string, message: string, ...detail: unknown[]) =>
+    write(console.warn, scope, message, detail),
+};
+
+/**
+ * Resolves once what has been printed so far is written, or after
+ * `timeoutMs`. For shutdown only: on a pipe stdout is asynchronous and
+ * process.exit() discards what is still queued.
+ */
+export function drainStdout(timeoutMs = 1_000): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    timer.unref?.();
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    try {
+      process.stdout.write("", done);
+    } catch {
+      done();
+    }
+  });
+}
