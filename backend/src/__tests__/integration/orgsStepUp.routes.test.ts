@@ -103,6 +103,7 @@ const send = (method: "post" | "patch" | "delete" | "put", path: string, body?: 
 const MUTATIONS: [string, () => request.Test][] = [
     ["role change", () => send("patch", "/orgs/firm/members/member", { role: "admin" })],
     ["member's monthly limit on the firm's key", () => send("put", "/orgs/firm/members/member/firm-key-limit", { monthly_limit: 25 })],
+    ["firm models and web search", () => send("put", "/orgs/firm/model-defaults", { web_search: { enabled: false } })],
     ["member removal", () => send("delete", "/orgs/firm/members/member")],
     ["invitation create", () => send("post", "/orgs/firm/invitations", { email: "new@firm.example", role: "member" })],
     ["invitation revoke", () => send("delete", `/orgs/firm/invitations/${INVITATION}`)],

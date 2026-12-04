@@ -659,6 +659,19 @@ export async function getEffectiveApiKeys(
     return apiKeys;
 }
 
+/**
+ * The keys the firm itself offers its members: its own and the deployment's,
+ * never a member's. What "the firm offers this model" is judged against.
+ */
+export async function getFirmApiKeys(
+    orgId: string,
+    db: Db = createServerSupabase(),
+): Promise<UserApiKeys> {
+    const apiKeys = envApiKeys();
+    overlayKeyRows(apiKeys, await loadKeyRows(orgKeyOwner(orgId), db), "org");
+    return apiKeys;
+}
+
 export function saveUserApiKey(
     userId: string,
     provider: ApiKeyProvider,

@@ -2,6 +2,7 @@ import { createServerSupabase, type Db } from "../../lib/supabase";
 import { type UserApiKeys } from "../../lib/llm";
 import { type ReasoningLevel } from "../../lib/llm";
 import { getEffectiveApiKeys } from "../../lib/providerCredentials/index";
+import { applyFirmDefaults, loadFirmDefaults } from "../../lib/firmModelDefaults";
 import { loadCustomInstructions } from "./user.customInstructions";
 import {
     DEFAULT_RESPONSE_STYLE,
@@ -92,6 +93,7 @@ export async function getUserModelSettings(
         responseStyle,
         webSearch,
         subagentRoutes,
+        firmDefaults,
     ] = await Promise.all([
         client
             .from("user_profiles")
@@ -125,6 +127,8 @@ export async function getUserModelSettings(
                 return null;
             },
         ),
+        // What the firm sets for its workspace (lib/firmModelDefaults.ts).
+        options.orgId ? loadFirmDefaults(client, options.orgId) : null,
     ]);
     let data = profileResult.data;
     let profileError = profileResult.error;
@@ -219,7 +223,7 @@ export async function getUserModelSettings(
         }
     }
 
-    return {
+    const settings = {
         title_model: normalizeOptionalModelPreference(
             data?.title_model,
             routerModels,
@@ -277,6 +281,11 @@ export async function getUserModelSettings(
         },
         api_keys,
     };
+    // Inside a firm's workspace the member's own choice stands only where the
+    // firm offers it; the firm's defaults and its web search setting apply.
+    return firmDefaults
+        ? applyFirmDefaults(settings, firmDefaults, api_keys, routerModels)
+        : settings;
 }
 
 /** Save a reasoning level when the user explicitly selects it in a picker. */

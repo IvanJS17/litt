@@ -13,6 +13,7 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import { setOrgLegalSources } from "./orgs.legalSources";
+import { getOrgModelDefaults, getOrgOfferedModels, setOrgModelDefaults } from "./orgs.modelDefaults";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import {
@@ -536,6 +537,59 @@ orgsRouter.put(
             actorEmail: res.locals.userEmail as string | undefined,
             orgId: req.params.orgId,
             enabled: req.body?.legal_sources_enabled,
+        });
+        if (!result.ok) return sendOrgFailure(res, result);
+        res.json(result.settings);
+    }),
+);
+
+// GET /orgs/:orgId/model-defaults — the firm's models for titles, tabular
+// reviews, memory and subagents, and its web search (any member, who is told
+// whether they may change them).
+orgsRouter.get(
+    "/:orgId/model-defaults",
+    requireOrgAuth,
+    asyncRoute(async (req, res) => {
+        const db = createServerSupabase();
+        const result = await getOrgModelDefaults(db, {
+            actorId: res.locals.userId as string,
+            orgId: req.params.orgId,
+        });
+        if (!result.ok) return sendOrgFailure(res, result);
+        res.json(result.settings);
+    }),
+);
+
+// GET /orgs/:orgId/model-defaults/offered — { models: [...] } the models the
+// firm offers: the list its picker shows and a default is checked against
+// (owner or admin).
+orgsRouter.get(
+    "/:orgId/model-defaults/offered",
+    requireOrgAuth,
+    asyncRoute(async (req, res) => {
+        const db = createServerSupabase();
+        const result = await getOrgOfferedModels(db, {
+            actorId: res.locals.userId as string,
+            orgId: req.params.orgId,
+        });
+        if (!result.ok) return sendOrgFailure(res, result);
+        res.json({ models: result.models });
+    }),
+);
+
+// PUT /orgs/:orgId/model-defaults — { title_model?, tabular_model?,
+// memory_curator_model?, subagent_model? (a model or null), web_search?:
+// { enabled?, backend? } } (owner or admin; only what is sent changes).
+orgsRouter.put(
+    "/:orgId/model-defaults",
+    requireOrgMutation,
+    asyncRoute(async (req, res) => {
+        const db = createServerSupabase();
+        const result = await setOrgModelDefaults(db, {
+            actorId: res.locals.userId as string,
+            actorEmail: res.locals.userEmail as string | undefined,
+            orgId: req.params.orgId,
+            body: req.body,
         });
         if (!result.ok) return sendOrgFailure(res, result);
         res.json(result.settings);

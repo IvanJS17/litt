@@ -102,6 +102,7 @@ import { PROMPT_LINE_MAX } from "../../lib/promptLine";
 import { parsePaginationQuery } from "../../lib/pagination";
 import { normalizeSearchTerm } from "../../lib/search";
 import {
+    PERSONAL_WORKSPACE,
     resolveWorkspaceFilter,
     sendWorkspaceFailure,
 } from "../../lib/workspace";
@@ -256,8 +257,14 @@ tabularRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
 
 // POST /tabular-review/prompt (must come before /:reviewId routes)
 tabularRouter.post("/prompt", requireAuth, asyncRoute(async (req, res) => {
-    const result = await draftColumnPrompt(createServerSupabase(), {
+    const db = createServerSupabase();
+    // The workspace the person is drafting in decides which model settings
+    // apply (a firm's defaults inside the firm); membership is checked here.
+    const workspace = await resolveWorkspaceFilter(db, res.locals.userId as string, req.body?.workspace);
+    if (!workspace.ok) return void sendWorkspaceFailure(res, workspace);
+    const result = await draftColumnPrompt(db, {
         userId: res.locals.userId as string,
+        orgId: workspace.workspace && workspace.workspace !== PERSONAL_WORKSPACE ? workspace.workspace : null,
         title: typeof req.body.title === "string" ? req.body.title.slice(0, 2 * PROMPT_LINE_MAX).trim() : "",
         format: typeof req.body.format === "string" ? req.body.format : "text",
         documentName:

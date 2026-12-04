@@ -78,6 +78,7 @@ type OrganizationSettingsSection =
   | "audit"
   | "providers"
   | "scan-reading"
+  | "models-search"
   | "privacy-data"
   | "training";
 

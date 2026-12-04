@@ -63,6 +63,9 @@ import {
     deleteAllMemories,
     setOrgMemberDataPolicy,
     setOrgManagedAccounts,
+    getOrgModelDefaults,
+    updateOrgModelDefaults,
+    getOrgOfferedModels,
     dismissManagedNotice,
     deleteAllProjects,
     deleteAllTabularReviews,
@@ -2492,6 +2495,7 @@ describe("tabular review CRUD", () => {
             format: "date",
             documentName: "lease.pdf",
             tags: ["real-estate"],
+            workspace: "org-1",
         });
 
         expect(result.source).toBe("preset");
@@ -2502,6 +2506,7 @@ describe("tabular review CRUD", () => {
             format: "date",
             documentName: "lease.pdf",
             tags: ["real-estate"],
+            workspace: "org-1",
         });
     });
 });
@@ -2948,6 +2953,23 @@ describe("thin endpoint wrappers", () => {
             url: "/orgs/org-1/managed-accounts",
             method: "PUT",
             body: { managed_accounts: true },
+        },
+        {
+            name: "getOrgModelDefaults",
+            call: () => getOrgModelDefaults("org-1"),
+            url: "/orgs/org-1/model-defaults",
+        },
+        {
+            name: "getOrgOfferedModels",
+            call: () => getOrgOfferedModels("org-1"),
+            url: "/orgs/org-1/model-defaults/offered",
+        },
+        {
+            name: "updateOrgModelDefaults",
+            call: () => updateOrgModelDefaults("org-1", { tabular_model: null, web_search: { enabled: false } }),
+            url: "/orgs/org-1/model-defaults",
+            method: "PUT",
+            body: { tabular_model: null, web_search: { enabled: false } },
         },
         {
             name: "dismissManagedNotice",

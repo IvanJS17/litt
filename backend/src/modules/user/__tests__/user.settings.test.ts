@@ -327,3 +327,48 @@ describe("getUserModelSettings subagent routes", () => {
         expect(notMigrated.subagent_routes).toEqual({ routes: [], default: null });
     });
 });
+
+describe("getUserModelSettings inside a firm's workspace", () => {
+    const FIRM_ROW = {
+        title_model: "gemini-3.5-flash-lite",
+        tabular_model: "claude-sonnet-5-5",
+        web_search: { enabled: true, other: "brave" },
+        model_search_defaults: {
+            title_model: "claude-haiku-4-5",
+            tabular_model: "gpt-6.1-sol",
+            web_search: { enabled: false },
+        },
+    };
+    beforeEach(() => {
+        getEffectiveApiKeys.mockResolvedValue({ claude: "firm-claude", gemini: null, openai: null });
+    });
+
+    it("keeps the member's own model when the firm offers it, and the firm's default when it does not", async () => {
+        const settings = await getUserModelSettings("user-1", profileDb(FIRM_ROW), { orgId: "org-1" });
+        expect(settings.tabular_model).toBe("claude-sonnet-5-5");
+        // Gemini is not one of the firm's keys; the firm's own default replaces it.
+        expect(settings.title_model).toBe("claude-haiku-4-5");
+    });
+
+    it("gives a member whose own tabular model the firm does not offer the firm's default", async () => {
+        getEffectiveApiKeys.mockResolvedValue({ claude: "firm-claude", gemini: null, openai: "firm-openai" });
+        const settings = await getUserModelSettings(
+            "user-1",
+            profileDb({ ...FIRM_ROW, tabular_model: "gemini-3.8-flash" }),
+            { orgId: "org-1" },
+        );
+        expect(settings.tabular_model).toBe("gpt-6.1-sol");
+    });
+
+    it("turns web search off for the member when the firm turned it off", async () => {
+        const settings = await getUserModelSettings("user-1", profileDb(FIRM_ROW), { orgId: "org-1" });
+        expect(settings.web_search.enabled).toBe(false);
+    });
+
+    it("leaves personal work as the person set it", async () => {
+        getEffectiveApiKeys.mockResolvedValue({ claude: null, gemini: "own-gemini", openai: null });
+        const settings = await getUserModelSettings("user-1", profileDb(FIRM_ROW));
+        expect(settings.title_model).toBe("gemini-3.5-flash-lite");
+        expect(settings.web_search.enabled).toBe(true);
+    });
+});
