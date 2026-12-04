@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
-const { redisEnabled, reportError, redisConnect, redisSubscribe, redisMessages, streamChatWithTools } = vi.hoisted(() => ({
+const { enqueueExtraction, redisEnabled, reportError, redisConnect, redisSubscribe, redisMessages, streamChatWithTools } = vi.hoisted(() => ({
+    enqueueExtraction: vi.fn(),
     redisEnabled: vi.fn(() => false),
     redisSubscribe: vi.fn(async (_channel: string): Promise<undefined> => undefined),
     redisMessages: { handler: null as null | ((channel: string, message: string) => void) },
@@ -15,6 +16,7 @@ vi.mock("../../../lib/access", async (importOriginal) => ({
     filterAccessibleDocumentIds: async (ids: string[]) => ids,
 }));
 
+vi.mock("../../../lib/queue/extractionQueue", () => ({ enqueueExtraction }));
 vi.mock("../../../lib/llm", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../lib/llm")>()),
     streamChatWithTools,
@@ -55,6 +57,7 @@ import { toProviderStreamError } from "../../../lib/llm/providerErrors";
 import { tableDb } from "../../../__tests__/helpers/tableDb";
 import {
     awaitCellTerminal,
+    streamTabularGenerateAsync,
     streamTabularGenerateSync,
     streamTabularRunView,
     targetPendingCells,
@@ -261,6 +264,60 @@ describe("awaitCellTerminal", () => {
     });
 });
 
+describe("async generation enqueue failures", () => {
+    it.each(["some", "all"])("releases the generation and allows retry when %s rows fail to enqueue", async (failure) => {
+        vi.useFakeTimers();
+        try {
+            const done = JSON.stringify({ summary: "Already extracted" });
+            const cells = [
+                { id: "cell-1", review_id: "rev", row_id: "row-1", column_index: 0, status: "pending", content: null, generation_id: null },
+                { id: "cell-2", review_id: "rev", row_id: "row-1", column_index: 1, status: "done", content: done, generation_id: null },
+                { id: "cell-3", review_id: "rev", row_id: "row-2", column_index: 0, status: "pending", content: null, generation_id: null },
+                { id: "cell-4", review_id: "rev", row_id: "row-2", column_index: 1, status: "done", content: done, generation_id: null },
+            ];
+            const fake = tableDb({ tabular_cells: cells, tabular_reviews: [{ id: "rev", org_id: null }] });
+            const rpc = vi.fn().mockResolvedValue({ error: null });
+            enqueueExtraction.mockImplementation(async ({ rowId }: { rowId: string }) => {
+                if (rowId === "row-2" || failure === "all") throw new Error("queue unavailable");
+                // The accepted row finishes before submission of the failed row
+                // settles. Its worker cannot release the lease yet.
+                expect(cells[2].generation_id).toBe("generation");
+                Object.assign(cells[0], { status: "done", content: done, generation_id: null });
+            });
+            const writes: string[] = [];
+            const res = Object.assign(new EventEmitter(), {
+                setHeader: vi.fn(), flushHeaders: vi.fn(), writableEnded: false,
+                write: (chunk: string) => (writes.push(chunk), true),
+                end() { this.writableEnded = true; },
+            });
+            const cellMap = new Map(cells.map((cell) => [`${cell.row_id}:${cell.column_index}`, { ...cell }]));
+            await streamTabularGenerateAsync({
+                res: res as never, db: Object.assign(fake.db, { rpc }), reviewId: "rev",
+                generationId: "generation", userId: "owner", userEmail: undefined, columns: COLUMNS,
+                rows: ROWS as never, cellMap, log: { error: vi.fn() } as never,
+            });
+            await vi.advanceTimersByTimeAsync(3_000);
+            // A dead queue is not asked again for the rows behind the failure.
+            expect(enqueueExtraction).toHaveBeenCalledTimes(failure === "all" ? 1 : 2);
+            expect(cells[2]).toMatchObject({ status: "error", generation_id: null });
+            expect(cells[0]).toMatchObject({ status: failure === "all" ? "error" : "done", generation_id: null });
+            expect(cells[1]).toMatchObject({ status: "done", content: done, generation_id: null });
+            expect(cells[3]).toMatchObject({ status: "done", content: done, generation_id: null });
+            expect(rpc).toHaveBeenCalledWith("finish_tabular_review_generation", {
+                target_review_id: "rev", target_generation_id: "generation",
+            });
+            expect(writes.join("")).toContain('"row_id":"row-2","column_index":0,"content":null,"status":"error"');
+            expect(writes.at(-1)).toBe("data: [DONE]\n\n");
+            const retryMap = new Map(cells.map((cell) => [`${cell.row_id}:${cell.column_index}`, cell]));
+            expect(targetPendingCells(COLUMNS, ROWS, retryMap).rowIds)
+                .toEqual(failure === "all" ? ["row-1", "row-2"] : ["row-2"]);
+        } finally {
+            enqueueExtraction.mockReset();
+            vi.useRealTimers();
+        }
+    });
+});
+
 describe("run-view reconcile poll", () => {
     it("re-reads only the pending rows' finished cells, not the whole review", async () => {
         vi.useFakeTimers();
@@ -273,7 +330,7 @@ describe("run-view reconcile poll", () => {
             // The view started while row-39 column 1 was still pending.
             const cellMap = new Map(cells.map((cell) => [`${cell.row_id}:${cell.column_index}`, { ...cell }]));
             cellMap.get("row-39:1")!.status = "generating";
-            const fake = tableDb({ tabular_cells: cells });
+            const fake = tableDb({ tabular_cells: cells, tabular_reviews: [{ id: "rev", org_id: null }] });
             const writes: string[] = [];
             const res = Object.assign(new EventEmitter(), {
                 setHeader: () => {}, flushHeaders: () => {}, writableEnded: false,

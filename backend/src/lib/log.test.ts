@@ -11,7 +11,7 @@ import type { APICallError as ApiCallErrorClass } from "ai" with {
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppError } from "./appError";
 import { jobErrorMessage } from "./dbq/jobError";
-import { logError, redactedProviderError } from "./log";
+import { drainStdout, installErrorLogRedaction, log, logError, redactedProviderError } from "./log";
 import { diagnosticErrorTags } from "./observability/diagnostics";
 import { toProviderStreamError } from "./llm/providerErrors";
 
@@ -178,4 +178,35 @@ describe("process entry points", () => {
       expect(imports.slice(0, 2)).toEqual(['import "dotenv/config";', 'import "./logRedaction";']);
     },
   );
+});
+
+describe("the backend logger", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("prints [scope] message and the detail, exactly as console.log did", () => {
+    const out = vi.spyOn(console, "log").mockImplementation(() => {});
+    log.info("queue", "worker started", { workers: 2 });
+    expect(out).toHaveBeenCalledWith("[queue] worker started", { workers: 2 });
+  });
+
+  it("warns through console.warn, and sends nothing anywhere else", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const out = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    log.warn("dbq", "poll failed", new Error("down"));
+    expect(warn).toHaveBeenCalledWith("[dbq] poll failed", expect.any(Error));
+    expect(out).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("redacts a provider error passed as detail, like logError", () => {
+    installErrorLogRedaction();
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    log.warn("chat", "model check failed", providerError());
+    expect(captured(spy)).not.toContain(SENTINEL);
+  });
+
+  it("drains stdout without throwing", async () => {
+    await expect(drainStdout(50)).resolves.toBeUndefined();
+  });
 });

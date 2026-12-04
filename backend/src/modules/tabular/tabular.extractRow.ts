@@ -27,6 +27,7 @@ import type { RowReadCheck } from "../../lib/tabularReadAccess";
 // lease itself.
 
 import { ExtractionParseError } from "../../lib/extraction/failure";
+import { AppError } from "../../lib/appError";
 import { reportError } from "../../lib/observability/report";
 import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/limits";
 import { type UserApiKeys } from "../../lib/llm";
@@ -277,7 +278,6 @@ export async function extractRowColumns(args: {
                     unreadable = true;
                     return;
                 }
-                received.add(columnIndex);
                 const query = db
                     .from("tabular_cells")
                     .update({
@@ -291,20 +291,26 @@ export async function extractRowColumns(args: {
                 const guarded = generationId
                     ? query.eq("generation_id", generationId)
                     : query;
-                if (args.citationCheck) {
-                    // The cell this run still owns (a superseded run matches none).
-                    const saved = await guarded.select("id");
-                    const cellId = (saved.data as { id?: string }[] | null)?.[0]?.id;
-                    if (cellId)
-                        args.citationCheck({
-                            cellId,
-                            result,
-                            markdown,
-                            sourceDocumentIds: row.source_document_ids ?? [],
-                        });
-                } else {
-                    await guarded;
+                const saved = await guarded.select("id");
+                if (saved.error) {
+                    // Returned, not thrown: the parser discards a throw from
+                    // this callback. The column stays missing for the caller.
+                    error = new AppError("tabular.generation_failed", "Could not save the extracted cell", { cause: saved.error });
+                    return;
                 }
+                received.add(columnIndex);
+                const savedRows = (saved.data as { id?: string }[] | null) ?? [];
+                // A late worker whose claim was revoked must not publish
+                // a result that was never written, even if its model finished.
+                if (generationId && !savedRows.length) return;
+                const cellId = savedRows[0]?.id;
+                if (args.citationCheck && cellId)
+                    args.citationCheck({
+                        cellId,
+                        result,
+                        markdown,
+                        sourceDocumentIds: row.source_document_ids ?? [],
+                    });
                 await sink.done(row.id, columnIndex, result);
             },
             apiKeys,
