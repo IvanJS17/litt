@@ -7,7 +7,6 @@ import { useMarkdownCheckpoint } from "./message/markdownCheckpoint";
 import { createCitationPreprocessor } from "./message/citationPreprocessor";
 import { TOUCH_TARGET_CLASS, TextCardUI } from "@mike/ui";
 import { memo, useMemo, useRef, useState, type ReactNode } from "react";
-import type { WebSource } from "@mike/contracts";
 import { Check, Copy, Download } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type {
@@ -26,11 +25,7 @@ import { EditCard } from "./EditCard";
 import { PreResponseWrapper } from "./PreResponseWrapper";
 import { ResponseStatus, type StatusState } from "./message/ResponseStatus";
 import { DocSearchBlock } from "./message/DocSearchBlock";
-import {
-    WebReadBlock,
-    WebSearchBlock,
-    WebSourcesBlock,
-} from "./message/WebActivityBlock";
+import { WebReadBlock, WebSearchBlock } from "./message/WebActivityBlock";
 import {
     SubagentGroup,
     subagentTints,
@@ -292,19 +287,6 @@ function AssistantMessageImpl({
         !!onOpenCitationSource ||
         (citation.kind !== "case" && !!onOpenDocument);
     const eventsWithDelegated = withDelegationEvents(events ?? []);
-    // The pages an answer cites follow the answer, not the steps before it.
-    // Several provider steps can cite the same page, so list each URL once.
-    const webSourcesByUrl = new Map<string, WebSource>();
-    for (const event of events ?? []) {
-        if (event.type !== "web_sources") continue;
-        for (const source of event.sources) {
-            const existing = webSourcesByUrl.get(source.url);
-            if (!existing || (!existing.title && source.title)) {
-                webSourcesByUrl.set(source.url, source);
-            }
-        }
-    }
-    const webSources = [...webSourcesByUrl.values()];
     const showCitationBlock =
         !!citationStatus || (!isStreaming && citations.length > 0);
     const exportedMarkdown = responseMarkdown(
@@ -1065,12 +1047,6 @@ function AssistantMessageImpl({
 
                 {stopped && (
                     <p className="mb-3 text-sm text-gray-500">{t("assistant.assistantMessage.stopped")}</p>
-                )}
-
-                {webSources.length > 0 && (
-                    <div className="mt-2 mb-3">
-                        <WebSourcesBlock sources={webSources} />
-                    </div>
                 )}
 
                 {showCitationBlock && (

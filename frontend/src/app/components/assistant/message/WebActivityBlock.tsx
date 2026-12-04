@@ -215,19 +215,3 @@ export function WebReadBlock({
         </EventBlock>
     );
 }
-
-export function WebSourcesBlock({ sources }: { sources: WebSource[] }) {
-    const t = useTranslations();
-    const [open, setOpen] = useState(false);
-    return (
-        <EventBlock>
-            <EventDisclosureButton
-                open={open}
-                onToggle={() => setOpen((value) => !value)}
-                label={t("assistant.webActivityBlock.sources")}
-                detail={`${sources.length} ${sources.length === 1 ? "web page" : "web pages"}`}
-            />
-            {open && <WebPageList sources={sources} />}
-        </EventBlock>
-    );
-}

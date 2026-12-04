@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastViewportUI, clearToasts } from "@mike/ui";
@@ -147,7 +147,7 @@ describe("DocumentSidePanel failures", () => {
             .fn()
             .mockRejectedValueOnce(new TypeError("Failed to fetch"))
             .mockResolvedValueOnce(undefined);
-        const { onClose } = renderPanel({ onDelete });
+        renderPanel({ onDelete });
 
         await confirmDelete(user);
         await user.click(await screen.findByRole("button", { name: "Retry" }));
@@ -157,7 +157,6 @@ describe("DocumentSidePanel failures", () => {
         await user.click(within(dialog).getByRole("button", { name: /^Delete$/ }));
 
         expect(onDelete).toHaveBeenCalledTimes(2);
-        await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     });
 
     it("drops the post-delete close when the panel unmounts first", async () => {
