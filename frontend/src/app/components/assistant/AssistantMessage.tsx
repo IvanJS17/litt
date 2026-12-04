@@ -7,7 +7,7 @@ import { useMarkdownCheckpoint } from "./message/markdownCheckpoint";
 import { createCitationPreprocessor } from "./message/citationPreprocessor";
 import { TOUCH_TARGET_CLASS, TextCardUI } from "@mike/ui";
 import { memo, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, Download } from "lucide-react";
+import { AlertTriangle, Check, Copy, Download } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type {
     AssistantEvent,
@@ -289,6 +289,10 @@ function AssistantMessageImpl({
     const eventsWithDelegated = withDelegationEvents(events ?? []);
     const showCitationBlock =
         !!citationStatus || (!isStreaming && citations.length > 0);
+    // What was searched in each call to a legal source that failed.
+    const failedLegalSources = eventsWithDelegated.flatMap((event) =>
+        event.type === "mcp_tool_call" && event.failure ? [event.searched ?? ""] : [],
+    );
     const exportedMarkdown = responseMarkdown(
         events,
         stopped ? t("assistantExport.stoppedNote") : undefined,
@@ -491,7 +495,23 @@ function AssistantMessageImpl({
                             {event.isStreaming ? t("assistant.assistantMessage.usingConnector") : label}
                         </span>
                     </span>
-                    {isError && event.error && (
+                    {event.legal_source && event.searched && !event.isStreaming && (
+                        <p className="mt-0.5 break-words text-xs text-gray-600">
+                            {event.failure
+                                ? t("legalSources.searchedFailed", { query: event.searched })
+                                : t("legalSources.searched", { query: event.searched })}
+                        </p>
+                    )}
+                    {event.failure && !event.isStreaming && (
+                        <p className="mt-0.5 text-xs text-red-600">
+                            {event.failure === "not_connected"
+                                ? t("legalSources.failure.notConnected")
+                                : event.failure === "quota"
+                                  ? t("legalSources.failure.quota")
+                                  : null}
+                        </p>
+                    )}
+                    {isError && event.error && !event.failure && (
                         <p className="mt-0.5 text-xs text-red-600">
                             {event.error}
                         </p>
@@ -1047,6 +1067,28 @@ function AssistantMessageImpl({
 
                 {stopped && (
                     <p className="mb-3 text-sm text-gray-500">{t("assistant.assistantMessage.stopped")}</p>
+                )}
+
+                {!isStreaming && failedLegalSources.length > 0 && (
+                    // Set from the server's own record of the failed calls,
+                    // never from the answer's text, so the model cannot take
+                    // it off.
+                    <div
+                        role="note"
+                        className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 font-sans text-sm text-amber-900"
+                    >
+                        <p className="inline-flex items-center gap-1.5 font-medium">
+                            <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                            {t("legalSources.failure.unverified")}
+                        </p>
+                        <ul className="mt-0.5 list-none space-y-0.5 text-xs">
+                            {failedLegalSources.map((query, index) => (
+                                <li key={index} className="break-words">
+                                    {t("legalSources.searchedFailed", { query })}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
                 )}
 
                 {showCitationBlock && (

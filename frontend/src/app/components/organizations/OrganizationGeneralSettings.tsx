@@ -44,6 +44,7 @@ import {
 import { userFacingApiError } from "@/app/lib/userFacingError";
 import { GlassCardUI, LittMonogramPixel, PillButtonUI } from "@mike/ui";
 import { ManagedAccountsSetting } from "./ManagedAccountsSetting";
+import { LegalSourcesSwitch } from "@/app/components/settings/LegalSourcesSwitch";
 import { DonnaUsageSettings } from "@/app/components/requests/DonnaUsageSettings";
 import { RequestCountsSettings } from "@/app/components/requests/RequestCountsSettings";
 import { RequestTypesSettings } from "@/app/components/requests/RequestTypesSettings";
@@ -365,6 +366,7 @@ export function OrganizationGeneralSettings() {
       {org && canRename ? (
         <ManagedAccountsSetting org={org} setOrg={setOrg} />
       ) : null}
+      {org && canRename ? <LegalSourcesSwitch workspace={org.id} firmName={org.name} /> : null}
       {org ? <OrganizationFirmProfile orgId={org.id} /> : null}
       {org ? <RequestTypesSettings orgId={org.id} /> : null}
       {org && canRename ? <RequestCountsSettings orgId={org.id} /> : null}

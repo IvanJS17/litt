@@ -1431,6 +1431,9 @@ export async function runLLMStream(params: {
     for (const failure of checkedByLegalSource.failures) {
       events.push(failure);
       write(
+        `data: ${JSON.stringify({ type: "mcp_tool_start", name: failure.openai_tool_name })}\n\n`,
+      );
+      write(
         `data: ${JSON.stringify({
           type: "mcp_tool_result",
           name: failure.openai_tool_name,

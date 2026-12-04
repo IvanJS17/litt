@@ -1,5 +1,6 @@
 "use client";
 
+import { documentCapabilities } from "./documentCapabilities";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PdfView } from "./views/PdfView";
 import { DocxView } from "./views/DocxView";
@@ -153,7 +154,7 @@ export function DocumentContent({
 
     const documentId = resolvedDocument.document_id;
     const versionId = resolvedDocument.version_id ?? null;
-    const isCase = resolvedDocument.type === "case";
+    const isCase = documentCapabilities(resolvedDocument).external;
     const viewType = resolveDocumentViewType({
         filename: resolvedDocument.title,
         fileType: resolvedDocument.type,

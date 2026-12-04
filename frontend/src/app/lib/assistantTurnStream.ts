@@ -682,6 +682,21 @@ export async function consumeAssistantTurnStream(
                 typeof data.approval_id === "string"
                   ? (data.approval_id as string)
                   : undefined,
+              // Set by the server for a call to a legal source: what was
+              // searched and whether the source failed.
+              ...(typeof data.legal_source === "string"
+                ? {
+                    legal_source: data.legal_source as string,
+                    ...(typeof data.searched === "string"
+                      ? { searched: data.searched as string }
+                      : {}),
+                    ...(data.failure === "failed" ||
+                    data.failure === "quota" ||
+                    data.failure === "not_connected"
+                      ? { failure: data.failure as "failed" | "quota" | "not_connected" }
+                      : {}),
+                  }
+                : {}),
               isStreaming: false,
             }),
           );

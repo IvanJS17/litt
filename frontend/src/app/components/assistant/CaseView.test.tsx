@@ -127,3 +127,48 @@ describe("CaseView", () => {
         );
     });
 });
+
+describe("CaseView of a legal source", () => {
+    const source = (text: string | undefined) => ({
+        document_id: "mcp:c1:5:/akn/:6:art_47",
+        title: "Artículo 47",
+        type: "legislation" as const,
+        provider: "contextlex_mx",
+        quote_verification: "exact" as const,
+        metadata: [],
+        quotes: [],
+        subdocuments: [{ document_id: "t", title: "Artículo 47", type: "html" as const, ...(text ? { text } : {}) }],
+    });
+
+    beforeEach(() => {
+        Element.prototype.scrollIntoView = vi.fn();
+    });
+
+    it("shows a spinner, not an empty message, while the text is read again", () => {
+        render(<CaseView document={source(undefined)} isLoading />);
+        expect(screen.getByRole("status", { name: "Loading document" })).toBeInTheDocument();
+        expect(screen.queryByText("No document text returned.")).not.toBeInTheDocument();
+    });
+
+    it("highlights the cited passage exactly, accents and punctuation included", () => {
+        const body = "Artículo 47. Son causas de rescisión: engañarlo con certificados falsos.";
+        const { container } = render(
+            <CaseView
+                document={source(body)}
+                activeQuote={{ quote: "Son causas de rescisión: engañarlo", target: {} }}
+                quoteFocusKey={1}
+            />,
+        );
+        const marked = container.querySelector(".case-quote-highlight");
+        expect(marked?.textContent).toBe("Son causas de rescisión: engañarlo");
+        // A near miss that differs only by an accent is not highlighted.
+        const near = render(
+            <CaseView
+                document={source(body)}
+                activeQuote={{ quote: "Son causas de rescision: engañarlo", target: {} }}
+                quoteFocusKey={1}
+            />,
+        );
+        expect(near.container.querySelector(".case-quote-highlight")).toBeNull();
+    });
+});

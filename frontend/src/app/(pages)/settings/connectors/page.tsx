@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import Image from "next/image";
-import { FolderPlus, Plus } from "lucide-react";
+import { FolderPlus, Plus, Scale } from "lucide-react";
 import { ConnectorSetupGuideLink } from "@/app/components/settings/ConnectorSetupGuideLink";
 import { NewCustomMcpModal } from "@/app/components/settings/NewCustomMcpModal";
 import {
@@ -22,8 +22,11 @@ import {
 import {
   CONNECTOR_PRESETS,
   findConnectorPreset,
+  type ConnectorPreset,
   normalizedServerUrl,
 } from "@/app/components/settings/connectorPresets";
+import { LegalSourcesSwitch } from "@/app/components/settings/LegalSourcesSwitch";
+import { useLegalSources } from "@/app/hooks/useLegalSources";
 import {
   ConnectorDetailsModal,
   type ConnectorDetailsView,
@@ -239,6 +242,9 @@ function connectorPlaceholderClassName(connector: McpConnectorSummary) {
 }
 
 function ConnectorBrandIcon({ name }: { name: string }) {
+  if (name === "ContextLex MX") {
+    return <Scale className="h-5 w-5" aria-hidden="true" />;
+  }
   if (name === "Slack") {
     return (
       <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
@@ -412,6 +418,7 @@ function WorkspaceConnectors({
       (workspace && workspace !== PERSONAL_WORKSPACE
         ? null
         : PERSONAL_WORKSPACE_LABEL));
+  const legalSourceState = useLegalSources(workspace);
   const [connectors, setConnectors] = useState<McpConnectorSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -1334,7 +1341,23 @@ function WorkspaceConnectors({
     (connector) =>
       !connector.status?.connected && connector.status?.available !== false,
   );
-  const discoverPresets = CONNECTOR_PRESETS.filter(
+  // A legal source (ContextLex MX) is offered only where the deployment names it
+  // and this workspace turned legal sources on.
+  const legalSources = legalSourceState.settings;
+  const legalPresets: ConnectorPreset[] =
+    legalSources?.enabled
+      ? legalSources.sources.map((source) => ({ name: source.name, serverUrl: source.url }))
+      : [];
+  const knownLegalPresets: ConnectorPreset[] = (legalSources?.sources ?? []).map(
+    (source) => ({ name: source.name, serverUrl: source.url }),
+  );
+  const presetFor = (serverUrl: string) =>
+    findConnectorPreset(serverUrl) ??
+    knownLegalPresets.find(
+      (preset) => normalizedServerUrl(preset.serverUrl) === normalizedServerUrl(serverUrl),
+    );
+  const isPersonalWorkspace = !workspace || workspace === PERSONAL_WORKSPACE;
+  const discoverPresets = [...CONNECTOR_PRESETS, ...legalPresets].filter(
     (preset) =>
       !connectors.some(
         (connector) =>
@@ -1418,7 +1441,7 @@ function WorkspaceConnectors({
           {!initialLoading &&
             !loading &&
             connectors.map((connector) => {
-              const preset = findConnectorPreset(connector.serverUrl);
+              const preset = presetFor(connector.serverUrl);
               return (
                 <ConnectorRow
                   key={connector.id}
@@ -1448,6 +1471,13 @@ function WorkspaceConnectors({
             )}
         </div>
       </section>
+      {isPersonalWorkspace ? (
+        <div className="mt-6">
+          <LegalSourcesSwitch />
+        </div>
+      ) : legalSources && legalSources.sources.length > 0 && !legalSources.can_manage ? (
+        <SettingsDescription>{t("legalSources.settings.managedByFirm")}</SettingsDescription>
+      ) : null}
       <section className="mt-6" aria-labelledby="discover-connectors-heading">
         <div className="mb-4">
           <SettingsHeading id="discover-connectors-heading">
