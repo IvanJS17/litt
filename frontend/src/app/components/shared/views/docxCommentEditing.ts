@@ -4,8 +4,7 @@ import type {
     ReviewItemPlacement,
 } from "@docx-editor.dev/core/contracts/editor";
 
-/** The main document story: where the body's text and its revisions live. */
-export const BODY_PART = "/word/document.xml";
+const BODY_PART = "/word/document.xml";
 
 function commentsOf(items: readonly ReviewItemPlacement[]) {
     return items.filter(
