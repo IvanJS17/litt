@@ -33,6 +33,7 @@ describe("readAuthProviderHint", () => {
         ["the API answers with an error", () => fetchMock.mockResolvedValue(new Response(null, { status: 503 }))],
         ["the API is unreachable", () => fetchMock.mockRejectedValue(new TypeError("fetch failed"))],
         ["the answer is not the expected shape", () => fetchMock.mockResolvedValue(Response.json({ sso: "yes" }))],
+        ["the google flag is neither a boolean nor null", () => fetchMock.mockResolvedValue(Response.json({ sso: true, google: "yes" }))],
     ])("has no hint when %s", async (_name, arrange) => {
         arrange();
         await expect(readAuthProviderHint()).resolves.toBeNull();

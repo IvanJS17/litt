@@ -77,7 +77,7 @@ describe("useAuthProviders", () => {
         const pending = deferred();
         getAuthProviders.mockReturnValue(pending.promise);
         const wrapper = ({ children }: { children: ReactNode }) =>
-            createElement(AuthProviderHintProvider, { hint: { sso: false, google: true }, children });
+            createElement(AuthProviderHintProvider, { hint: { sso: false, google: true } }, children);
         const { result } = renderHook(() => useAuthProviders(), { wrapper });
         // First render, nothing answered yet: the Google button is already there.
         expect(result.current).toEqual({ showSso: false, showGoogle: true, inviteOnly: null });

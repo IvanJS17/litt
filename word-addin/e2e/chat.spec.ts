@@ -737,8 +737,12 @@ test("the failed-answer Retry re-sends in its own chat, never in one opened sinc
   await retry.click();
   // The notice's text is on the card and, for screen readers, in the
   // notifications' hidden polite region: check each in its own place.
-  const changed = "This chat has changed. Open the original chat to check its answer.";
-  await expect(page.getByTestId("toast").getByText(changed)).toBeVisible();
+  const title = "This chat has changed";
+  const message = "Open the original chat to check its answer.";
+  const changed = `${title}. ${message}`;
+  const toast = page.getByTestId("toast");
+  await expect(toast.getByText(title, { exact: true })).toBeVisible();
+  await expect(toast.getByText(message, { exact: true })).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Notifications" }).getByRole("status"),
   ).toHaveText(changed);
