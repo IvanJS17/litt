@@ -18,12 +18,15 @@ import { TITLE_MAX } from "./requestOptions";
 export function RequestForm({
   types,
   assignees,
+  canAssign,
   saving,
   onSubmit,
   onCancel,
 }: {
   types: MatterRequestType[];
   assignees: MatterRequestAssignee[];
+  /** The reader may name an assignee (not in training). */
+  canAssign: boolean;
   saving: boolean;
   onSubmit: (input: MatterRequestInput) => void;
   onCancel: () => void;
@@ -79,7 +82,7 @@ export function RequestForm({
           assignees={assignees}
           userId={assignee.userId}
           level={assignee.level}
-          disabled={saving}
+          disabled={saving || !canAssign}
           onChange={setAssignee}
         />
       </div>

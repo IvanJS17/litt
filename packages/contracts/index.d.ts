@@ -2592,6 +2592,8 @@ export type MatterRequestList = {
   assignees: MatterRequestAssignee[];
   /** The caller may create and change requests (matter owner or editor). */
   can_write: boolean;
+  /** The caller may also give a request an assignee: `can_write` and not in training. */
+  can_assign: boolean;
 };
 
 export type MatterRequestInput = {

@@ -393,6 +393,17 @@ describe("creating and changing a request", () => {
         expect(actions(made.body.id)).toEqual(["created"]);
     });
 
+    it("tells the list whether the reader may assign: owners and editors yes, a person in training and a reader no", async () => {
+        const can = async (user: string) => {
+            as(user);
+            return (await request(app).get(base)).body.can_assign;
+        };
+        expect(await can(OWNER)).toBe(true);
+        expect(await can(EDITOR)).toBe(true);
+        expect(await can(PASANTE)).toBe(false);
+        expect(await can(VIEWER)).toBe(false);
+    });
+
     it("refuses a person in training the assignment, before any write, and lets them edit the rest", async () => {
         as(OWNER);
         const made = await create();

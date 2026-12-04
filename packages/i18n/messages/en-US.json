@@ -1548,7 +1548,8 @@
       "triage_in_progress": "Donna is already analysing this request. Wait for it to finish.",
       "triage_item_decided": "That suggestion was already decided.",
       "triage_item_obsolete": "That suggestion belongs to an earlier analysis. Reload the request to see the latest.",
-      "triage_trainee": "People in training can see Donna's suggestions but cannot run or decide on them: that is for a responsible lawyer."
+      "triage_trainee": "People in training can see Donna's suggestions but cannot run or decide on them: that is for a responsible lawyer.",
+      "assign_trainee": "People in training can edit a request but cannot assign it: that is for a responsible lawyer."
     },
     "couldnt": "Couldn't {action}",
     "couldntTryAgain": "LiTT couldn't {action}. Try again.",
@@ -5118,7 +5119,8 @@
       "saving": "Saving…",
       "save": "Save changes",
       "datesOpen": "Received on {received}.",
-      "datesClosed": "Received on {received} and closed on {closed}."
+      "datesClosed": "Received on {received} and closed on {closed}.",
+      "assignTrainee": "People in training do not assign requests. A responsible lawyer does."
     },
     "rounds": {
       "title": "Negotiation rounds",

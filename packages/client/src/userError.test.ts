@@ -480,4 +480,12 @@ describe("a code whose server sentence is Spanish", () => {
         const described = describeError(new FakeApiError({ message: "A valid email address is required", status: 400, code: "invitation_email_invalid" }));
         expect(described.message).toBe("A valid email address is required");
     });
+
+    it("says in words that a person in training does not assign, from the code alone", () => {
+        const refused = new FakeApiError({ message: "API error: 403", status: 403, code: "assign_trainee" });
+        const described = describeError(refused, { action: "assign the request" });
+        expect(described.kind).toBe("forbidden");
+        expect(described.message).toMatch(/training/i);
+        expect(described.message).toMatch(/assign/i);
+    });
 });

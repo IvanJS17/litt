@@ -77,7 +77,7 @@ export async function listMatterRequests(
     const { matterId, organizationId, canWrite, isRetainer, role } = access.data;
     const base = { retainer: isRetainer, can_manage_retainer: role === "matter_owner" };
     if (!isRetainer)
-      return ok({ ...base, requests: [], types: [], assignees: [], can_write: false });
+      return ok({ ...base, requests: [], types: [], assignees: [], can_write: false, can_assign: false });
     const types = await loadTypes(db, organizationId);
     if (!types.ok) return types;
     const { data, error } = await db
@@ -102,6 +102,8 @@ export async function listMatterRequests(
     const loads = canWrite
       ? await getAssigneeStatuses(db, organizationId, actor.userId, assignees.data.map((person) => person.user_id))
       : null;
+    const canAssign =
+      canWrite && (await resolveTrainingStage(db, actor.userId, { orgId: organizationId, projectId: access.data.projectId })) === null;
     return ok({
       ...base,
       requests: rows.map((row) => toRequest(row, counts.data.get(row.id) ?? 0)),
@@ -110,6 +112,7 @@ export async function listMatterRequests(
         ? assignees.data.map((person) => ({ ...person, load_status: loads.data.get(person.user_id) ?? null }))
         : assignees.data,
       can_write: canWrite,
+      can_assign: canAssign,
     });
   } catch (error) {
     return internalFailure(error);

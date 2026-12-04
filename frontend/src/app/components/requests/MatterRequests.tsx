@@ -300,6 +300,7 @@ export function MatterRequests({ projectId, matterId }: { projectId: string; mat
                 <RequestForm
                   types={data.types}
                   assignees={data.assignees}
+                  canAssign={data.can_assign}
                   saving={saving}
                   onSubmit={(input) => void create(input)}
                   onCancel={() => setCreating(false)}
@@ -313,6 +314,7 @@ export function MatterRequests({ projectId, matterId }: { projectId: string; mat
                   types={data.types}
                   assignees={data.assignees}
                   canWrite={data.can_write}
+                  canAssign={data.can_assign}
                   onChanged={refreshRow}
                   onStale={() => {
                     void getMatterRequest(projectId, matterId, selected.id).then(refreshRow, () => undefined);
