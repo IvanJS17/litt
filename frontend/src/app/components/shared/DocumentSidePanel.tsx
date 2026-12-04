@@ -1215,7 +1215,7 @@ export function DocumentSidePanel({
                     setSplitOpen(false);
                     showToast({
                         tone: "success",
-                        message: t("documents.split.created", { count: result.documents.length }),
+                        title: t("documents.split.created", { count: result.documents.length }),
                     });
                     onSplitCreated?.(result);
                 }}

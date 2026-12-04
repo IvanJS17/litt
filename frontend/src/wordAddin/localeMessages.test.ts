@@ -10,7 +10,7 @@ import {
     sessionExpiredMessage,
 } from "../../../word-addin/src/taskpane/lib/sessionRefresh";
 import {
-    supportDraftMessage,
+    supportDraftTitle,
     supportHandoffResult,
 } from "../../../word-addin/src/taskpane/lib/supportHandoff";
 import {
@@ -29,13 +29,13 @@ describe("add-in text outside React", () => {
             "No se pudo comprobar tu sesión. Revisa tu conexión e inténtalo de nuevo.",
         );
         expect(sessionExpiredMessage()).toContain("sesión");
-        expect(supportDraftMessage()).toBe("Se abrió el borrador del correo");
+        expect(supportDraftTitle()).toBe("Se abrió el borrador del correo");
         expect(clientTranslator()("word.notify.contactSupport")).toBe("Contactar a soporte");
+        const copied = supportHandoffResult({ copied: true, opened: false, details: "x" });
+        expect(copied.title).toBe("Detalles copiados");
+        expect(copied.message).toMatch(/^Pégalos en un correo a .+\.$/);
         expect(
-            supportHandoffResult({ copied: true, opened: false, details: "x" }).message,
-        ).toMatch(/^Escribe a .+ los detalles están en tu portapapeles$/);
-        expect(
-            supportHandoffResult({ copied: false, opened: false, details: "x" }).message,
+            supportHandoffResult({ copied: false, opened: false, details: "x" }).title,
         ).toMatch(/^Escribe a /);
     });
 

@@ -478,7 +478,8 @@
       "refreshHistory": "Actualizar el historial",
       "theAnswerMayStillBeRunning": "La respuesta podría seguir en curso. Revisa el historial del chat antes de volver a enviar la pregunta.",
       "theAnswerStoppedBeforeItFinished": "La respuesta se detuvo antes de terminar.",
-      "thisChatHasChanged": "Este chat cambió. Vuelve a enviar el mensaje desde el chat al que pertenece."
+      "thisChatHasChanged": "Vuelve a enviar el mensaje desde el chat al que pertenece.",
+      "chatChangedTitle": "Este chat cambió"
     },
     "uploadOverlay": {
       "dropFilesHereToAdd": "Suelta los archivos aquí para agregarlos al chat"
@@ -487,8 +488,11 @@
       "aNewerMessageHasReplacedThis": "Un mensaje más reciente reemplazó a este. Envíalo de nuevo si todavía necesitas una respuesta.",
       "getAResponse": "obtener una respuesta",
       "loadThisChat": "cargar este chat",
-      "openThisChatAndWaitFor": "Abre este chat y espera su respuesta actual antes de volver a intentarlo.",
-      "waitForThisChatsCurrentAnswer": "Espera la respuesta actual de este chat antes de volver a intentarlo."
+      "waitForThisChatsCurrentAnswer": "Espera la respuesta actual de este chat antes de volver a intentarlo.",
+      "chatClosedTitle": "Chat cerrado",
+      "openThisChatAgainToRetry": "Abre este chat de nuevo para reintentar.",
+      "answerStillRunning": "Respuesta en curso",
+      "messageReplaced": "Mensaje reemplazado"
     },
     "useResolvedPanelDocument": {
       "couldNotLoadShortly": "No se pudo cargar este documento. Inténtalo de nuevo en unos minutos.",
@@ -1025,7 +1029,7 @@
       "actionCompare": "comparar estos documentos",
       "compareAndCreate": "Comparar y crear documento",
       "comparing": "Comparando…",
-      "created": "Se creó «{filename}» con el control de cambios.",
+      "created": "Se creó «{filename}» con el control de cambios",
       "heading": "Compara «{filename}» (el original) con otro archivo de Word (la versión negociada).",
       "noCandidates": "No hay otro archivo de Word en este proyecto para comparar.",
       "notice": {
@@ -1050,7 +1054,7 @@
       "checking": "Revisando qué se perdería en esta conversión…",
       "convertAndCreate": "Convertir y crear documento nuevo",
       "converting": "Convirtiendo…",
-      "created": "Se creó «{filename}».",
+      "created": "Se creó «{filename}»",
       "detected": {
         "comments": "{count, plural, one {# comentario no pasará.} other {# comentarios no pasarán.}}",
         "footnotes": "{count, plural, one {# nota al pie pasa a una lista al final.} other {# notas al pie pasan a una lista al final.}}",
@@ -1214,7 +1218,8 @@
       "uploadDocumentsOrDropFilesAnd": "Sube documentos o arrastra archivos y carpetas aquí",
       "uploaderOnly": "Solo quien lo subió",
       "uploading": "Subiendo",
-      "version": "Versión"
+      "version": "Versión",
+      "extensionCantBeChanged": "No se puede cambiar la extensión"
     },
     "upload": {
       "batchTooLarge": "Un lote de subida debe pesar {size} GB o menos.",
@@ -1227,7 +1232,9 @@
       "storageAlmostFullFirm": "El espacio del despacho está casi lleno. Los archivos nuevos se rechazan cuando está lleno; lo que ya está guardado se conserva. Un propietario o administrador puede ver su uso en Ajustes del despacho.",
       "storageAlmostFullPersonal": "Tu espacio está casi lleno. Los archivos nuevos se rechazan cuando está lleno; lo que ya está guardado se conserva.",
       "tooManyFiles": "Puedes subir como máximo {count} archivos a la vez.",
-      "unsupportedType": "Tipo de archivo no compatible. Solo puedes subir archivos PDF, Word, Excel, PowerPoint y Markdown (.md)."
+      "unsupportedType": "Tipo de archivo no compatible. Solo puedes subir archivos PDF, Word, Excel, PowerPoint y Markdown (.md).",
+      "storageAlmostFullTitle": "Espacio casi lleno",
+      "filesNotAdded": "Archivos no agregados"
     },
     "viewers": {
       "discardChanges": "Descartar cambios",
@@ -1247,7 +1254,7 @@
       "chooseDocument": "Documento…",
       "choosePage": "Página…",
       "create": "{count, plural, =0 {Crear documentos} one {Crear # documento} other {Crear # documentos}}",
-      "created": "{count, plural, one {Se creó # documento.} other {Se crearon # documentos.}}",
+      "created": "{count, plural, one {Se creó # documento} other {Se crearon # documentos}}",
       "creating": "Creando…",
       "facts": "{pages, plural, one {# página} other {# páginas}}. Costo estimado: {credits} créditos de LandingAI, alrededor de {cost} USD.",
       "freeToAdjust": "LandingAI cobró {credits} créditos por esta propuesta. Ajustarla no tiene costo.",
@@ -1800,7 +1807,8 @@
         "other_states": "Otros estados",
         "practice_areas": "Áreas de práctica",
         "size": "Número de abogados"
-      }
+      },
+      "unnamedOrganization": "Despacho"
     },
     "auditLog": "Registro de auditoría",
     "back": "Atrás",
@@ -1887,7 +1895,10 @@
     "year": "Año",
     "yourActivityCouldNotBeExported": "Tu actividad no se pudo exportar.",
     "yourActivityCouldNotBeLoaded": "Tu actividad no se pudo cargar.",
-    "yyyyMmDd": "AAAA-MM-DD"
+    "yyyyMmDd": "AAAA-MM-DD",
+    "workspace": "Espacio de trabajo",
+    "filterByWorkspace": "Filtrar por espacio de trabajo",
+    "allWorkspaces": "Todos los espacios de trabajo"
   },
   "ide": {
     "integratedDraftingEnvironment": "Entorno integrado de redacción",
@@ -2832,7 +2843,8 @@
     "searchDocuments": "Buscar documentos…",
     "searchPresets": "Buscar plantillas predeterminadas…",
     "searchTemplates": "Buscar plantillas…",
-    "templates": "Plantillas"
+    "templates": "Plantillas",
+    "presetNotAddedTitle": "Plantilla no agregada"
   },
   "managedAccount": {
     "title": "Cuenta administrada por {firm}",
@@ -2840,7 +2852,8 @@
     "termsLink": "Consulta la cláusula 5.5 de los Términos",
     "nowManaged": "{firm} ahora administra tu cuenta: solo puedes usar el espacio de {firm} y sus llaves. Lo que tenías en tu espacio personal no se borró. Volverás a verlo si sales de {firm}, y puedes descargarlo en Ajustes.",
     "dismiss": "Cerrar",
-    "noPersonalWorkspace": "Tu cuenta la administra {firm}; no tienes espacio personal."
+    "noPersonalWorkspace": "Tu cuenta la administra {firm}; no tienes espacio personal.",
+    "noPersonalWorkspaceTitle": "Sin espacio personal"
   },
   "markdownDocument": {
     "cancel": "Cancelar",
@@ -2901,7 +2914,8 @@
     "turnOffAndDeleteYourMemory": "¿Desactivar y borrar tu memoria en {organizationName}?",
     "turnOffAndDeleteYourPersonal": "¿Desactivar y borrar tu memoria personal?",
     "turnedOffWhileEditing": "La memoria se desactivó mientras editabas, así que tus cambios no se guardaron.",
-    "updatingMemory": "Actualizando la memoria…"
+    "updatingMemory": "Actualizando la memoria…",
+    "updateFailedTitle": "Falló la actualización de la memoria"
   },
   "modals": {
     "access": "Acceso",
@@ -3120,7 +3134,7 @@
       },
       "save": "Guardar perfil",
       "saving": "Guardando…",
-      "saved": "Perfil del despacho guardado.",
+      "saved": "Perfil del despacho guardado",
       "couldNotLoad": "No se pudo cargar el perfil del despacho.",
       "couldNotSave": "No se pudo guardar el perfil del despacho.",
       "clear": "Borrar perfil",
@@ -3226,7 +3240,7 @@
     "organizationDepartedMembers": {
       "accountDeleted": "Cuenta eliminada",
       "actionsFor": "Acciones para {name}",
-      "archivedWorkDeleted": "Trabajo archivado borrado.",
+      "archivedWorkDeleted": "Trabajo archivado borrado",
       "archivedWorkNotChanged": "El trabajo archivado no cambió",
       "archivedWorkNotRefreshed": "No se actualizó el trabajo archivado",
       "breadcrumb": {
@@ -3300,7 +3314,7 @@
       "reassign2": "Reasignar",
       "reassignSelected": "Reasignar seleccionados…",
       "reassignTo": "Reasignar a",
-      "reassignedTo": "Reasignado a {name}.",
+      "reassignedTo": "Reasignado a {name}",
       "reassigning": "Reasignando…",
       "selectAllArchivedWork": "Seleccionar todo el trabajo archivado",
       "selectEverythingNameLeft": "Seleccionar todo lo que dejó {name}",
@@ -3911,8 +3925,7 @@
     "removePosition": "Quitar posición",
     "removeTopicKeepRules": "Quitar tema (conservar reglas)",
     "removed": "Quitado:",
-    "removedClauseFromPosition": "Se quitó la cláusula {clause} de {position}.",
-    "removedPosition": "Se quitó {position}.",
+    "removedClauseFromPosition": "La cláusula {clause} se quitó de {position}. Deshaz el cambio para recuperarla.",
     "replaceFromFile": "Reemplazar desde archivo",
     "reportsOnlyUnacceptableMissingAndNeeds": "Informa solo los términos inaceptables, faltantes y los que requieren revisión.",
     "represented": "Representado",
@@ -4014,7 +4027,10 @@
     "where": "Dónde",
     "wholeAgreement": "Acuerdo completo",
     "youCanEditTheRules": "Puedes editar las reglas a mano cuando se cree el playbook.",
-    "yourRuns": "Tus ejecuciones"
+    "yourRuns": "Tus ejecuciones",
+    "positionRemoved": "Se quitó {position}",
+    "undoToPutItBack": "Deshaz el cambio para recuperarlo.",
+    "sampleClauseRemoved": "Cláusula de muestra quitada"
   },
   "popups": {
     "apiKeyRequired": "Se requiere llave de API",
@@ -5077,7 +5093,7 @@
       "couldntRemove": "LiTT no pudo quitar tu {label}. La llave sigue guardada.",
       "couldntSave": "LiTT no pudo guardar tu {label}. La llave no cambió.",
       "hideKey": "Ocultar llave",
-      "labelRemoved": "Se quitó {label}.",
+      "labelRemoved": "Se quitó {label}",
       "nothingWasSent": "No se envió nada",
       "remove": "Quitar",
       "removeYourLabel": "quitar tu {label}",
@@ -5929,7 +5945,7 @@
       "removeShort": "Quitar",
       "restore": "Restaurar los tipos incluidos",
       "save": "Guardar tipos",
-      "saved": "Se guardaron los tipos.",
+      "saved": "Se guardaron los tipos",
       "saving": "Guardando…",
       "title": "Tipos de documento para separar un expediente",
       "typeNumber": "Tipo {number}",
@@ -6140,7 +6156,7 @@
       },
       "permissions": "Permisos",
       "personal": "Personal",
-      "removed": "Quitaste el acceso a {client}.",
+      "removed": "Quitaste el acceso de {client}",
       "revoke": "Quitar acceso",
       "revokeAction": "quitar el acceso a esta app",
       "scope": {
@@ -8337,7 +8353,7 @@
     "workflowSlashCommand": {
       "typeCommandInChat": "Escribe <code>{command}</code> en el chat para activar este flujo de trabajo."
     },
-    "youreBackOnline": "Volviste a estar en línea.",
+    "youreBackOnline": "Volviste a estar en línea",
     "youreOffline": "Estás sin conexión"
   },
   "versionCompare": {
@@ -8581,10 +8597,11 @@
       "completeAction": "completar esa acción",
       "contactSupport": "Contactar a soporte",
       "emailAddress": "Escribe a {email}",
-      "emailAddressClipboard": "Escribe a {email}: los detalles están en tu portapapeles",
+      "emailAddressClipboard": "Pégalos en un correo a {email}.",
       "sessionCheckFailed": "No se pudo comprobar tu sesión. Revisa tu conexión e inténtalo de nuevo.",
       "supportDraft": "Se abrió el borrador del correo",
-      "supportDraftClipboard": "Se abrió el borrador del correo; los detalles también están en tu portapapeles"
+      "supportDraftClipboard": "Los detalles para soporte también están en tu portapapeles.",
+      "detailsCopied": "Detalles copiados"
     },
     "numberedList": "Lista numerada",
     "oauth": {
@@ -8673,7 +8690,7 @@
     "signInFailed": "LiTT no pudo iniciar tu sesión. Inténtalo de nuevo.",
     "signOut": "Cerrar sesión",
     "signOutFailed": "LiTT no pudo cerrar tu sesión. Inténtalo de nuevo.",
-    "signedBackIn": "Volviste a iniciar sesión.",
+    "signedBackIn": "Volviste a iniciar sesión",
     "skippedChangeNotApplied": "Omitido: este cambio no se pudo aplicar.",
     "skippedPassageTooLong": "Omitido: este pasaje es demasiado largo para la búsqueda de Word o abarca varios párrafos.",
     "skippedSourceTextAmbiguous": "Omitido: el texto de origen aparece más de una vez.",
@@ -8697,7 +8714,7 @@
     "theSourceTextCouldNotBe": "No se encontró el texto de origen en el documento.",
     "theTrackedChangeIsNoLonger": "El cambio marcado ya no está disponible.",
     "thinking": "Pensando…",
-    "thisChatHasChangedOpenThe": "Este chat cambió. Abre el chat original para revisar su respuesta.",
+    "thisChatHasChangedOpenThe": "Abre el chat original para revisar su respuesta.",
     "thisPageIsLittsWordAdd": "Esta página es el complemento de LiTT para Word. Funciona dentro de Microsoft Word.",
     "thisPassageCannotBeSearchedIn": "Este pasaje no se puede buscar en Word.",
     "thisPermanentlyDeletesEveryDeviceOnly": "Esto borra para siempre todos los chats de Word solo del dispositivo que se guardaron en esta cuenta en este dispositivo. Los chats en la nube no se afectan.",

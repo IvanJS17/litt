@@ -20,7 +20,7 @@ export function PersonalWorkspaceNotice() {
     if (!firm || shown.current) return;
     if (new URLSearchParams(window.location.search).get("workspace") !== "personal") return;
     shown.current = true;
-    notifyInfo(t("managedAccount.noPersonalWorkspace", { firm }));
+    notifyInfo(t("managedAccount.noPersonalWorkspaceTitle"), t("managedAccount.noPersonalWorkspace", { firm }));
   }, [firm, t]);
 
   return null;

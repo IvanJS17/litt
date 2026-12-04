@@ -932,6 +932,12 @@ and the form is the whole page, so a failure there is shown inside the card
 with `AuthFormError` (`components/auth/`), with the same title, message,
 Retry and Contact support a `WarningPopup` would carry.
 
+Every notice has a title: `showToast`, `notifySuccess(title, message?)`,
+`notifyInfo(title, message?)`, `NoticeCardUI` and `WarningPopup` require one (a
+short headline such as "Couldn't save the document" or "You're back online"),
+and a toast with buttons also has a message. A one-line confirmation is a title
+alone.
+
 | | Toast (`notifySuccess`, `notifyInfo`, `showToast`) | `WarningPopup` |
 | --- | --- | --- |
 | Used for | Success and information | Every warning and error |

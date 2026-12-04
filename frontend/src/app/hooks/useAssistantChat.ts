@@ -44,6 +44,7 @@ import {
 } from "@/app/lib/userFacingError";
 import {
   chatChangedMessage,
+  chatChangedTitle,
   turnFailedMessage,
   checkHistoryLabel,
   errorFrameFailure,
@@ -319,7 +320,12 @@ export function useAssistantChat({
    */
   const retryTurn = async (turn: TurnSnapshot): Promise<string | null> => {
     if (!mountedRef.current) {
-      notifyInfo(t("assistant.useAssistantChat.openThisChatAndWaitFor"));
+      // The chat was left; nothing says an answer is still running (that
+      // case is the `hasAssistantTurn` check below).
+      notifyInfo(
+        t("assistant.useAssistantChat.chatClosedTitle"),
+        t("assistant.useAssistantChat.openThisChatAgainToRetry"),
+      );
       return null;
     }
     const transcript = messagesRef.current;
@@ -327,13 +333,14 @@ export function useAssistantChat({
     // The host swaps threads by writing straight through the setters, so the
     // hook can be showing another chat entirely by the time this fires.
     if (turn.threadKey !== threadKeyFor(chatIdRef.current)) {
-      notifyInfo(chatChangedMessage());
+      notifyInfo(chatChangedTitle(), chatChangedMessage());
       return null;
     }
     if (turn.turnId !== requestGenerationRef.current) {
       // A newer turn owns the thread. Re-sending would abort a healthy
       // stream and answer a question the user has already moved past.
       notifyInfo(
+        t("assistant.useAssistantChat.messageReplaced"),
         t("assistant.useAssistantChat.aNewerMessageHasReplacedThis"),
       );
       return null;
@@ -345,11 +352,14 @@ export function useAssistantChat({
     ) {
       // Same chat id, different transcript: the thread was reloaded or
       // rewritten under the toast.
-      notifyInfo(chatChangedMessage());
+      notifyInfo(chatChangedTitle(), chatChangedMessage());
       return null;
     }
     if (hasAssistantTurn(chatIdRef.current)) {
-      notifyInfo(t("assistant.useAssistantChat.waitForThisChatsCurrentAnswer"));
+      notifyInfo(
+        t("assistant.useAssistantChat.answerStillRunning"),
+        t("assistant.useAssistantChat.waitForThisChatsCurrentAnswer"),
+      );
       return null;
     }
     if (turn.recoveryChatId) return recoverServerTurn(turn, turn.recoveryChatId);

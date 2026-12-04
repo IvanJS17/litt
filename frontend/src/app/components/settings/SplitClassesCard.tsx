@@ -88,7 +88,7 @@ export function SplitClassesCard({
     setSaving(true);
     try {
       apply(await save(builtIn ? null : draftToClasses(draft)));
-      showToast({ tone: "success", message: t("settings.splitClasses.saved") });
+      showToast({ tone: "success", title: t("settings.splitClasses.saved") });
     } catch (error) {
       notifyError(error, { action: t("settings.splitClasses.couldNotSave"), onRetry: () => void persist(builtIn) });
     } finally {

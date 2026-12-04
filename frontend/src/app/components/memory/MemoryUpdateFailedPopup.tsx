@@ -77,6 +77,7 @@ export function MemoryUpdateFailedPopup({
         currentFailureId !== sessionDismissedFailureId
       }
       onClose={dismiss}
+      title={t("memory.updateFailedTitle")}
       message={t("memory.theLatestAutomaticUpdateFailedExisting")}
     />
   );

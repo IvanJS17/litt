@@ -131,7 +131,7 @@ export function OrganizationFirmProfile({ orgId }: { orgId: string }) {
       const next = await saveOrgFirmProfile(orgId, profile);
       setSettings(next);
       setDraft(draftFrom(next.profile));
-      showToast({ tone: "success", message: t("orgSettings.profile.saved") });
+      showToast({ tone: "success", title: t("orgSettings.profile.saved") });
     } catch (error) {
       if (isMfaRequiredError(error)) setPendingMfa(profile);
       else notifyError(error, { action: t("orgSettings.profile.couldNotSave"), onRetry: () => void save(profile) });

@@ -1087,11 +1087,17 @@ export function useWordAssistantChat({
                     const sameChat =
                       mountedRef.current &&
                       generation === sessionGenerationRef.current;
-                    notifyInfo(
-                      sameChat
-                        ? clientTranslator()("word.aNewerMessageWasSentAfter")
-                        : clientTranslator()("word.thisChatHasChangedOpenThe"),
-                    );
+                    const t = clientTranslator();
+                    if (sameChat)
+                      notifyInfo(
+                        t("assistant.useAssistantChat.messageReplaced"),
+                        t("word.aNewerMessageWasSentAfter"),
+                      );
+                    else
+                      notifyInfo(
+                        t("assistant.turnFailure.chatChangedTitle"),
+                        t("word.thisChatHasChangedOpenThe"),
+                      );
                     return;
                   }
                   if (sendingRef.current || isResponseLoadingRef.current) {
