@@ -312,6 +312,17 @@ export const test = base.extend<{ addin: Addin }>({
       });
     });
 
+    // The «Revisar fundamentos» button asks on mount whether legal sources are
+    // on; hermetic default: not offered (a spec may override this route).
+    await page.route("**/documents/review-foundations", (route, request) => {
+      if (request.method() !== "GET") return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ available: false }),
+      });
+    });
+
     // The composer model toggle probes local Ollama models on mount. Keep the
     // default hermetic and let specs override this route when testing locals.
     await page.route("**/models/ollama", (route, request) => {
