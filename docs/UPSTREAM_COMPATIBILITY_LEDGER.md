@@ -2118,7 +2118,7 @@ AGPL-3.0-only (legal opinion received).
 | T16 review and chat caches (#921) | adapt | Cell revisions and lazy cell loading behind LiTT's read-time checks (§30); migration `20261116_01_tabular_cache_revisions.sql`. |
 | T01 maintenance (#928, tests, `bun.lock`) | partly | Test and lockfile commits taken where LiTT has the file; `25d51254a` (Next.js build cache) not taken because its action is not pinned by digest; the 00609258e image workflow stays deleted. |
 | T02 dependency advisories | not here | Done in LiTT's own PR #432; upstream's lockfiles and allowlist are not copied. |
-| T07 password reset second factor | not here | Hand-ported in `fix/password-reset-asks-second-factor`; LiTT's files kept. |
+| T07 password reset second factor | not here | Hand-ported in PR #433 (§35); LiTT's files kept. |
 | T14 smaller images (#949) | no net change | LiTT's Dockerfiles already have a build and a runtime stage on a digest-pinned base; none of the files changes. |
 | R1 to R9 | no net change | LiTT's versions kept (`#340`, `#342`, `#385`, `#410`, C2, `mayWatchRun`). Only `20261118_01_connector_write_approval_default.sql` (a no-op while the default is true) and its replay test are added. |
 | T08 sign-in buttons at first paint (#926) | **held back** | It reads the hosted setup's sign-in options (rejected, X1). LiTT's login and sign-up pages are kept. |
@@ -2159,3 +2159,9 @@ touched took LiTT's side; the rest were merged by hand as listed in §30.
   `20261118_01_connector_write_approval_default.sql` are added in filename
   order; `get_tabular_review_history_status` still filters through
   `review_access_role`.
+
+## 35. Ports made between cycles
+
+| Upstream | LiTT version | What to keep when a cycle brings the same files | Test |
+|---|---|---|---|
+| Password reset for an account with a second factor (intake 2026-12-03, T07; upstream `7bdd9d0f6` and `1b27fafc0`, PR #890) | Ported by hand, frontend only. A recovery link opens a first-level session; the auth server already refuses a password change from it for an account with a verified authenticator (`insufficient_aal`). `frontend/src/app/reset-password/page.tsx` now answers that code, or `mfa_verification_required`, by opening the existing `MfaVerificationPopup` and then saving the same password; dismissing the prompt keeps the form and says the code is needed. An account without a second factor sees no change. Upstream also put `requireMfaIfEnrolled` on `PATCH /auth/password` (a 403 `mfa_verification_required` before the call to the auth server) and added the same prompt to Settings > Set password: neither is taken here (see `followups.md`). Strings: `auth.resetPassword.enterCodeToSetPassword` and `auth.resetPassword.codeRequired`. | The page keeps its own `savePassword` retry and its popup; take LiTT's `page.tsx` and `page.test.tsx` on conflict. Do not replace the `t(...)` strings with upstream's literals. | `frontend/src/app/reset-password/page.test.tsx` (“asks for the verification code … and then sets the same password”, “keeps the form and says the code is needed when the prompt is dismissed”, “does not ask for a code when the account has no second factor”) |
