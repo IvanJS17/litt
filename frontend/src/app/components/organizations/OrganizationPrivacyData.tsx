@@ -328,7 +328,7 @@ export function OrganizationPrivacyData() {
           <PillButtonUI
             tone="white"
             size="sm"
-            onClick={() => router.push(organizationSettingsHref(orgId, "general"))}
+            onClick={() => router.push(organizationSettingsHref(orgId))}
           >
             {t("organizations.organizationPrivacyData.backToGeneral")}
           </PillButtonUI>

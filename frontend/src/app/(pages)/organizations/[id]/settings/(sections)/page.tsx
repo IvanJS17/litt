@@ -1,8 +1,7 @@
 "use client";
 
-import { SettingsOverview } from "@/app/components/settings/SettingsOverview";
+import { OrganizationGeneralSettings } from "@/app/components/organizations/OrganizationGeneralSettings";
 
-/** An organization's settings' starting page: every section offered, as cards. */
-export default function OrganizationSettingsOverviewPage() {
-  return <SettingsOverview />;
+export default function OrganizationGeneralSettingsPage() {
+  return <OrganizationGeneralSettings />;
 }

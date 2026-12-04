@@ -1,6 +1,5 @@
 "use client";
 
-import { OpenPage } from "@/app/components/shared/PageSheet";
 import {
     createContext,
     type ReactNode,
@@ -601,7 +600,7 @@ export function ProjectWorkspaceProvider({
     return (
         <ProjectWorkspaceContext.Provider value={value}>
             <DocumentWorkspaceScope orgId={projectOrgId}>
-                <OpenPage className="relative">
+                <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
                     <ProjectPageHeader
                         project={project}
                         search={search}
@@ -776,7 +775,7 @@ export function ProjectWorkspaceProvider({
                             }}
                         />
                     )}
-                </OpenPage>
+                </div>
             </DocumentWorkspaceScope>
         </ProjectWorkspaceContext.Provider>
     );

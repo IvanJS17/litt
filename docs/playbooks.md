@@ -153,13 +153,12 @@ or topic, or a topic to remove the group while keeping its rules. The same
 menus open with Shift+F10 or the keyboard's context-menu key. Changes autosave.
 Select a rule to edit its concept, scope, positions, and sample clauses. Drag
 the divider to adjust the panel widths, or focus it and use the arrow keys.
-Side by side, the panels are one card parted by a line; they stack on narrow
-screens. The **+** in the rule list's header adds and selects an ungrouped
-rule. A toolbar above the panels contains **Rules**, **References**, and
-**Runs**, with a button on the right on References and Runs: **Upload** adds a
-reference document, and **New run** opens the new-run form.
-**Run** is in the page header: **Run playbook** opens the new-run form on
-**Runs**, and **Run in assistant** saves pending edits and opens a new
+The panels stack on narrow screens. A toolbar above them contains **Rules**,
+**References**, and **Runs**, with a button on the right for the current view:
+**New rule** adds and selects an ungrouped rule, **Upload** adds a reference
+document, and **New run** opens the new-run form.
+**Use** is in the page header: **Run playbook** opens the new-run form on
+**Runs**, and **Use in assistant** saves pending edits and opens a new
 assistant chat with the playbook attached, ready for documents. **Edit details** (**View details** for a
 reader), in the header's actions menu or a table row's menu, opens a dialog for
 the playbook name, represented party, document types, jurisdictions,
@@ -493,7 +492,7 @@ The server applies chat's model rule as well: a router model runs only if it is 
 
 ## In the assistant
 
-**Run in assistant**, or **Playbooks** in the composer's **+** menu, attaches
+**Use in assistant**, or **Playbooks** in the composer's **+** menu, attaches
 a playbook to the next message. The message carries it as `playbook: { id,
 title }`, and the chat engine tells the model to review the attached document
 with `run_playbook`, which checks access to the playbook again before it
