@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+    addRequestMember,
     createMatterRequest,
     createRequestType,
     decideTriageItem,
@@ -16,6 +17,7 @@ import {
     linkRequestTypePlaybook,
     listRequestTypePlaybooks,
     listMatterRequests,
+    listRequestMemberCandidates,
     listRequestTypes,
     setMatterRetainer,
     setPersonCapacity,
@@ -147,6 +149,20 @@ describe("matter requests API", () => {
     ] as const)("%s", async (_name, call, path, method, body) => {
         reply({ items: [] });
         expect(await call()).toEqual({ items: [] });
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe(path);
+        expect(init.method ?? "GET").toBe(method);
+        if (body) expect(JSON.parse(init.body as string)).toEqual(body);
+        else expect(init.body).toBeUndefined();
+    });
+
+    const MEMBERS = `${M}/requests/r%201/members`;
+    it.each([
+        ["list candidates", () => listRequestMemberCandidates("p 1", "m 1", "r 1"), `${MEMBERS}/candidates`, "GET", undefined],
+        ["add a member", () => addRequestMember("p 1", "m 1", "r 1", { user_id: "u1", confirm: true }), MEMBERS, "POST", { user_id: "u1", confirm: true }],
+    ] as const)("%s", async (_name, call, path, method, body) => {
+        reply({ candidates: [] });
+        expect(await call()).toEqual({ candidates: [] });
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
         expect(url).toBe(path);
         expect(init.method ?? "GET").toBe(method);

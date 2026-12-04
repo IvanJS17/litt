@@ -2411,7 +2411,8 @@ export type MatterRequestEvent = {
     | "triage_proposed"
     | "triage_accepted"
     | "triage_edited"
-    | "triage_discarded";
+    | "triage_discarded"
+    | "member_added";
   detail: Record<string, unknown>;
   created_at: string;
 };
@@ -2594,7 +2595,24 @@ export type MatterRequestList = {
   can_write: boolean;
   /** The caller may also give a request an assignee: `can_write` and not in training. */
   can_assign: boolean;
+  /** The caller may add a person to the matter to assign work: the matter owner
+   *  or a firm admin who can open it, and not in training. */
+  can_add_member: boolean;
 };
+
+/** A person of the firm who is not on the matter and could be added to it. */
+export type MatterRequestMemberCandidate = {
+  user_id: string;
+  display_name: string | null;
+  email: string | null;
+  /** The level the firm's roles suggest; null when they do not say. */
+  suggested_level: MatterRequestLevel | null;
+};
+
+export type MatterRequestMemberCandidates = { candidates: MatterRequestMemberCandidate[] };
+
+/** What adding a person to the matter wrote: always an editor. */
+export type MatterRequestMemberAdded = { user_id: string; role: "editor" };
 
 export type MatterRequestInput = {
   title: string;

@@ -42,6 +42,10 @@ type Props = {
   canWrite: boolean;
   /** The reader may give the request an assignee: `canWrite` and not in training. */
   canAssign: boolean;
+  /** The reader may add a person to the matter to assign work. */
+  canAddMember: boolean;
+  /** A person was added to the matter: the list of assignees changed. */
+  onMemberAdded: () => void;
   /** The server's answer after any change, so the list and the detail agree. */
   onChanged: (next: MatterRequestDetail) => void;
   /** Another change came first: read the request again. */
@@ -55,7 +59,7 @@ function useDateOnly() {
     format.dateTime(new Date(`${value}T12:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
 }
 
-export function RequestDetail({ projectId, matterId, request, types, assignees, canWrite, canAssign, onChanged, onStale }: Props) {
+export function RequestDetail({ projectId, matterId, request, types, assignees, canWrite, canAssign, canAddMember, onMemberAdded, onChanged, onStale }: Props) {
   const t = useTranslations();
   const format = useFormatter();
   const dateOnly = useDateOnly();
@@ -185,6 +189,8 @@ export function RequestDetail({ projectId, matterId, request, types, assignees, 
         request={request}
         types={types}
         assignees={assignees}
+        canAddMember={canAddMember}
+        onMemberAdded={onMemberAdded}
         onChanged={onChanged}
         onStale={onStale}
       />

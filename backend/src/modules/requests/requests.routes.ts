@@ -8,6 +8,9 @@
 //     POST   /:requestId/rounds                 link a document version as a negotiation round
 //     DELETE /:requestId/rounds/:roundId        unlink a round (the document stays)
 //
+//     GET    /:requestId/members/candidates     the firm's people who could be added to the matter (owner or firm admin)
+//     POST   /:requestId/members                add one as editor ({ user_id, confirm: true }); never oneself
+//
 //     GET    /:requestId/triage                 Donna's card: what the last run proposed and what was decided
 //     POST   /:requestId/triage                 a new run at the lawyer's click (counts against the month's cap)
 //     POST   /:requestId/triage/items/:itemId/decision   accept, edit or discard one proposal
@@ -39,6 +42,7 @@ import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import {
+  addMatterMember,
   createMatterRequest,
   createRequestType,
   decideTriageItem,
@@ -52,6 +56,7 @@ import {
   linkRound,
   linkTypePlaybook,
   listMatterRequests,
+  listMemberCandidates,
   listRequestTypes,
   listTypePlaybooks,
   runTriageNow,
@@ -117,6 +122,18 @@ requestsRouter.delete("/:requestId/rounds/:roundId", requireAuth, requireMfaIfEn
     requestId: req.params.requestId,
     roundId: req.params.roundId,
   }));
+}));
+
+requestsRouter.get("/:requestId/members/candidates", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await listMemberCandidates(createServerSupabase(), { ...matterActor(req, res), requestId: req.params.requestId }));
+}));
+
+requestsRouter.post("/:requestId/members", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await addMatterMember(createServerSupabase(), {
+    ...matterActor(req, res),
+    requestId: req.params.requestId,
+    body: req.body,
+  }), 201);
 }));
 
 requestsRouter.get("/:requestId/triage", requireAuth, asyncRoute(async (req, res) => {

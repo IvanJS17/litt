@@ -69,7 +69,7 @@ Migration `20261116_30_litt_matter_requests.sql`.
 | `matter_request_types` | the firm's catalog. A default has `seed_key` and no `name` (the app words it in the reader's language); renaming stores a name. Archived, never deleted |
 | `matter_requests` | `title`, `type_id`, `complexity` (`routine`, `standard`, `complex`), `status`, `assignee_user_id` + `assignee_level`, `received_on`, `closed_on`, `version` |
 | `matter_request_rounds` | an existing `document_versions` row linked to a request with `round_number` and `round_date` |
-| `matter_request_events` | insert-only: `created`, `edited`, `status_changed`, `assigned`, `unassigned`, `round_linked`, `round_unlinked`, and Donna's `triage_proposed`, `triage_accepted`, `triage_edited`, `triage_discarded` (docs/request-triage.md), with field names, states and ids only (never the title) |
+| `matter_request_events` | insert-only: `created`, `edited`, `status_changed`, `assigned`, `unassigned`, `round_linked`, `round_unlinked`, `member_added` (a person added to the matter from the request), and Donna's `triage_proposed`, `triage_accepted`, `triage_edited`, `triage_discarded` (docs/request-triage.md), with field names, states and ids only (never the title) |
 
 The states are `received`, `in_review`, `with_client`, `with_counterparty`,
 `closed` (signed or closed) and `cancelled`. `closed_on` is set exactly when the

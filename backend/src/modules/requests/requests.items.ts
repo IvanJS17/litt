@@ -16,6 +16,7 @@ import {
 } from "../matters/matters.service";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
+import { mayAddMembers } from "./requests.members";
 import { resolveTrainingStage } from "../../lib/training";
 import { isUuid } from "../../lib/uuid";
 import { listAssignees } from "./requests.assignees";
@@ -77,7 +78,7 @@ export async function listMatterRequests(
     const { matterId, organizationId, canWrite, isRetainer, role } = access.data;
     const base = { retainer: isRetainer, can_manage_retainer: role === "matter_owner" };
     if (!isRetainer)
-      return ok({ ...base, requests: [], types: [], assignees: [], can_write: false, can_assign: false });
+      return ok({ ...base, requests: [], types: [], assignees: [], can_write: false, can_assign: false, can_add_member: false });
     const types = await loadTypes(db, organizationId);
     if (!types.ok) return types;
     const { data, error } = await db
@@ -113,6 +114,7 @@ export async function listMatterRequests(
         : assignees.data,
       can_write: canWrite,
       can_assign: canAssign,
+      can_add_member: canAssign && (await mayAddMembers(db, actor.userId, access.data)),
     });
   } catch (error) {
     return internalFailure(error);

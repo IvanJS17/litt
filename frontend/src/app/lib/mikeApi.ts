@@ -6689,6 +6689,31 @@ export async function updateMatterRequest(
     );
 }
 
+export async function listRequestMemberCandidates(
+    projectId: string,
+    matterId: string,
+    requestId: string,
+): Promise<import("@mike/contracts").MatterRequestMemberCandidates> {
+    return apiRequest(
+        "matter.requests",
+        `${matterRequestsPath(projectId, matterId)}/requests/${encodeURIComponent(requestId)}/members/candidates`,
+    );
+}
+
+/** Adds a person to the matter as an editor; the server writes nothing without `confirm: true`. */
+export async function addRequestMember(
+    projectId: string,
+    matterId: string,
+    requestId: string,
+    input: { user_id: string; confirm: true },
+): Promise<import("@mike/contracts").MatterRequestMemberAdded> {
+    return apiRequest(
+        "matter.requests",
+        `${matterRequestsPath(projectId, matterId)}/requests/${encodeURIComponent(requestId)}/members`,
+        jsonInit("POST", input),
+    );
+}
+
 export async function linkMatterRequestRound(
     projectId: string,
     matterId: string,

@@ -370,3 +370,28 @@ describe("TriageCard", () => {
     });
   });
 });
+
+describe("TriageCard: adding a person to the matter", () => {
+  const withProp = (canAddMember?: boolean) =>
+    render(
+      <TriageCard projectId="p-1" matterId="m-1" request={request} types={types} assignees={assignees} canAddMember={canAddMember} onMemberAdded={vi.fn()} onChanged={mocks.onChanged} onStale={mocks.onStale} />,
+    );
+
+  it("offers «Add to the matter and assign» only to who may add people", async () => {
+    withProp(true);
+    expect(await screen.findByRole("button", { name: "Add to the matter and assign" })).toBeInTheDocument();
+  });
+
+  it("hides it from everybody else", async () => {
+    withProp(false);
+    await screen.findByRole("button", { name: "Assign to…" });
+    expect(screen.queryByRole("button", { name: "Add to the matter and assign" })).not.toBeInTheDocument();
+  });
+
+  it("hides it from somebody who cannot decide on the card", async () => {
+    mocks.getTriageCard.mockResolvedValue(card({ can_decide: false }));
+    withProp(true);
+    await screen.findByText(/Poderes notariales/);
+    expect(screen.queryByRole("button", { name: "Add to the matter and assign" })).not.toBeInTheDocument();
+  });
+});
