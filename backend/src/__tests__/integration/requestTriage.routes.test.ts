@@ -655,7 +655,7 @@ describe("who should take it", () => {
     it("lets history count only inside this matter", async () => {
         withAnswers({ complejidad: choice("complex") });
         const closed = (matter: string, user: string, n: number) =>
-            tables().matter_requests.push({ id: id(900 + n), matter_id: matter, type_id: TYPE_LABORAL, status: "closed", assignee_user_id: user, version: 2 });
+            tables().matter_requests.push({ id: id(900 + n), matter_id: matter, type_id: TYPE, status: "closed", assignee_user_id: user, version: 2 });
         // Two closed in another matter for the partner; one here for the senior.
         closed(ELSEWHERE, OWNER, 1);
         closed(ELSEWHERE, OWNER, 2);
@@ -664,6 +664,35 @@ describe("who should take it", () => {
         const list = (await owners(requestId))!.options;
         expect(list[0].user_id).toBe(SENIOR);
         expect(list[0].reasons).toContainEqual({ code: "history", count: 1 });
+        expect(codes(list.find((option) => option.user_id === OWNER)!)).not.toContain("history");
+    });
+
+    it("ranks with the request's current complexity, never a proposal the lawyer discarded", async () => {
+        withAnswers({ complejidad: choice("complex") });
+        h.loadRows = [near(OWNER), within(JUNIOR)];
+        const requestId = await createRequest();
+        const item = (await card(requestId)).body.items.find((one: { kind: string }) => one.kind === "complexity");
+        as(EDITOR);
+        const discarded = await request(app).post(`${base}/${requestId}/triage/items/${item.id}/decision`).send({ action: "discarded" });
+        expect(discarded.status).toBe(200);
+        tables().matter_requests.find((row) => row.id === requestId)!.complexity = "routine";
+        const list = (await owners(requestId))!.options;
+        expect(list.map((option) => option.user_id)).not.toContain(OWNER);
+    });
+
+    it("counts history of the request's current type, not the type Jev proposed", async () => {
+        const closed = (n: number, user: string, type: string) =>
+            tables().matter_requests.push({ id: id(950 + n), matter_id: MATTER, type_id: type, status: "closed", assignee_user_id: user, version: 2 });
+        closed(1, SENIOR, TYPE);
+        closed(2, OWNER, TYPE_LABORAL);
+        closed(3, OWNER, TYPE_LABORAL);
+        // Jev proposes the laboral type; the lawyer discards it, so the request stays on its own type.
+        const requestId = await createRequest();
+        const item = (await card(requestId)).body.items.find((one: { kind: string }) => one.kind === "type");
+        as(EDITOR);
+        expect((await request(app).post(`${base}/${requestId}/triage/items/${item.id}/decision`).send({ action: "discarded" })).status).toBe(200);
+        const list = (await owners(requestId))!.options;
+        expect(list.find((option) => option.user_id === SENIOR)!.reasons).toContainEqual({ code: "history", count: 1 });
         expect(codes(list.find((option) => option.user_id === OWNER)!)).not.toContain("history");
     });
 

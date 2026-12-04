@@ -186,7 +186,9 @@ export async function buildCard(
   if (canDecide) {
     const effective = (item: TriageItem | undefined): string | null =>
       item?.decision?.action === "edited" ? (item.decision.edited_enum ?? null) : (item?.enum_value ?? null);
-    const complexity = effective(items.find((item) => item.kind === "complexity")) ?? input.request.complexity;
+    // A proposal the lawyer discarded no longer counts: the request keeps its own complexity.
+    const complexityItem = items.find((item) => item.kind === "complexity");
+    const complexity = complexityItem?.decision?.action === "discarded" ? input.request.complexity : (effective(complexityItem) ?? input.request.complexity);
     const urgency = effective(items.find((item) => item.kind === "urgency"));
     const suggested = await suggestOwner(db, {
       userId: input.userId,
@@ -194,7 +196,7 @@ export async function buildCard(
       projectId: input.projectId,
       matterId: input.matterId,
       requestId: input.request.id,
-      typeId: suggestedType,
+      typeId: input.request.type_id,
       complexity: (complexity ?? "standard") as MatterRequestComplexity,
       urgency: (urgency ?? "normal") as TriageUrgency,
       jevUserId: items.find((item) => item.kind === "candidate")?.user_id ?? null,
