@@ -56,6 +56,23 @@ describe("ContextLex MX provision as a citable source", () => {
     expect(parseContextLexDocumentId(doc.document_id)).toMatchObject({ first: EXPRESSION, second: "art_47" });
   });
 
+  it("titles the provision with the article label and the law's short title, not a path segment", () => {
+    const doc = extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload()))!.document;
+    expect(doc.title).toBe("Artículo 47 — LEJ");
+    expect(doc.subdocuments?.[0].title).toBe("Artículo 47 — LEJ");
+  });
+
+  it("keeps a provision with an unrecognised state but marks it «estado no reconocido» and never in force", () => {
+    for (const state of ["suspended", 7, {}]) {
+      const doc = extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload({ provision_state: state })))?.document;
+      expect(doc).toBeDefined();
+      expect(doc!.legal_source?.warnings).toContain("estado no reconocido");
+      expect(doc!.legal_source?.validity_unaccredited).toBe(true);
+    }
+    const plain = extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload()))!.document;
+    expect(plain.legal_source?.warnings).toBeUndefined();
+  });
+
   it("refuses an answer that is not the article asked for", () => {
     const wrongProvision = mcpCall("get_provision", { ...ASKED, provision: "48" }, provisionPayload());
     const wrongInstrument = mcpCall("get_provision", { ...ASKED, instrument: "/akn/mx/act/otra" }, provisionPayload());
@@ -69,7 +86,9 @@ describe("ContextLex MX provision as a citable source", () => {
   it("does not promote a result LiTT did not receive whole, or without its text", () => {
     expect(extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload(), { truncated: true }))).toBeNull();
     expect(extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload({ full_text: " " })))).toBeNull();
-    expect(extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload({ provision_state: "repealed" })))).toBeNull();
+    for (const state of ["repealed", "no_source_text"]) {
+      expect(extractContextLexSource(mcpCall("get_provision", ASKED, provisionPayload({ provision_state: state })))).toBeNull();
+    }
     const mismatch = mcpCall("get_provision", ASKED, provisionPayload());
     (mismatch.result as { structuredContent: unknown }).structuredContent = provisionPayload({ full_text: "otro" });
     expect(extractContextLexSource(mismatch)).toBeNull();
