@@ -786,3 +786,12 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
   closed (TD-046); later flaky tests are TD-050.
 - PostgREST memory growth is contained by the 256 MiB limit with no swap; the root cause
   is upstream (TD-048).
+
+## Password change and the second factor (2026-12-03)
+
+- The reset screen now asks for the verification code (ledger §34). Two neighbours are still
+  as before: Settings > Set password (a Google account adding its first password) shows the
+  auth server's message instead of the code prompt when the session is first-level, and
+  `PATCH /auth/password` has no `requireMfaIfEnrolled` of its own; it relies on the auth
+  server refusing a first-level session for an account with a verified authenticator. Both
+  are small and can go in one change if the owner wants them.

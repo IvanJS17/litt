@@ -2090,3 +2090,9 @@ the upstream lockfile resolution at the pin (reviewer `t_d6dc82cd` on PR #234). 
 direct dependency. Only `@napi-rs/canvas` (1.1.1 to 1.1.0, optional, used by pdf.js) is a
 production dependency, and it is not in the image. No advisory and no test covers the delta.
 Watch for a native render failure; no code change.
+
+## 34. Ports made between cycles
+
+| Upstream | LiTT version | What to keep when a cycle brings the same files | Test |
+|---|---|---|---|
+| Password reset for an account with a second factor (intake 2026-12-03, T07; upstream `7bdd9d0f6` and `1b27fafc0`, PR #890) | Ported by hand, frontend only. A recovery link opens a first-level session; the auth server already refuses a password change from it for an account with a verified authenticator (`insufficient_aal`). `frontend/src/app/reset-password/page.tsx` now answers that code, or `mfa_verification_required`, by opening the existing `MfaVerificationPopup` and then saving the same password; dismissing the prompt keeps the form and says the code is needed. An account without a second factor sees no change. Upstream also put `requireMfaIfEnrolled` on `PATCH /auth/password` (a 403 `mfa_verification_required` before the call to the auth server) and added the same prompt to Settings > Set password: neither is taken here (see `followups.md`). Strings: `auth.resetPassword.enterCodeToSetPassword` and `auth.resetPassword.codeRequired`. | The page keeps its own `savePassword` retry and its popup; take LiTT's `page.tsx` and `page.test.tsx` on conflict. Do not replace the `t(...)` strings with upstream's literals. | `frontend/src/app/reset-password/page.test.tsx` (“asks for the verification code … and then sets the same password”, “keeps the form and says the code is needed when the prompt is dismissed”, “does not ask for a code when the account has no second factor”) |
