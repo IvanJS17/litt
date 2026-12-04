@@ -275,11 +275,7 @@ type SubagentSpawn = {
     signal: AbortSignal;
     onToolStart: (name: string) => void;
     onUsage: (usage: TokenUsage, finishReason: string) => void;
-    onToolBatch: (
-        calls: NormalizedToolCall[],
-        results: NormalizedToolResult[],
-        externalSourceHandles: ReadonlyMap<string, string>,
-    ) => void;
+    onToolBatch: (calls: NormalizedToolCall[], results: NormalizedToolResult[]) => void;
     askParent: (question: unknown) => void;
 };
 
@@ -852,11 +848,9 @@ async function runDelegateCallInner(
                     stopper.stop("budget");
                 }
             },
-            onToolBatch: (calls, results, externalSourceHandles) => {
+            onToolBatch: (calls, results) => {
                 calls.forEach((c, i) =>
-                    records.push(
-                        toolRecord(c, results[i].content, docStore, docIndex, externalSourceHandles.get(c.id)),
-                    ),
+                    records.push(toolRecord(c, results[i].content, docStore, docIndex)),
                 );
             },
             askParent: (asked) => {

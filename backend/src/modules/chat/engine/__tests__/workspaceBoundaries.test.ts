@@ -123,9 +123,7 @@ describe("assistant workspace boundaries", () => {
     await runToolCalls([{ id: "call", function: { name, arguments: "{}" } }], new Map(), "u", fake.db, vi.fn(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, { orgId: "firm" });
     const owner = { userId: "u", orgId: "firm" };
     expect(connectors[family].plan).toHaveBeenCalledWith(owner, name, {}, fake.db);
-    // MCP calls also carry the source providers' result-cap policy.
-    const callOptions = family === "mcp" ? [{ maxResultChars: expect.any(Function) }] : [];
-    expect(connectors[family].execute).toHaveBeenCalledWith(owner, name, {}, fake.db, ...callOptions);
+    expect(connectors[family].execute).toHaveBeenCalledWith(owner, name, {}, fake.db);
     fake.done();
   });
 
