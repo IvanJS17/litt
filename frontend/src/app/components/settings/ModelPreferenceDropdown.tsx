@@ -23,6 +23,7 @@ export function ModelPreferenceDropdown({
   value,
   onChange,
   apiKeys,
+  offeredIds,
   options,
   isSaving,
   isSaved,
@@ -31,6 +32,8 @@ export function ModelPreferenceDropdown({
   value: string;
   onChange: (id: string) => void;
   apiKeys?: ApiKeyState;
+  /** When given, exactly these models are listed (the firm's list, as the server decides it). */
+  offeredIds?: readonly string[];
   options: ModelOption[];
   isSaving?: boolean;
   isSaved?: boolean;
@@ -39,6 +42,7 @@ export function ModelPreferenceDropdown({
   const t = useTranslations();
   const [isOpen, setIsOpen] = useState(false);
   const availableOptions = options.filter((model) => {
+    if (offeredIds) return offeredIds.includes(model.id);
     if (model.source === "Configured") return true;
     if (model.group === "Local") return true;
     return apiKeys ? isModelAvailable(model.id, apiKeys) : false;

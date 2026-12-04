@@ -10,7 +10,8 @@
 // service. Personal work never passes through here. A conversation's own
 // model is not touched: it is chosen per request and never falls back.
 
-import { resolveModel, type UserApiKeys } from "./llm";
+import { builtInModelIds, resolveModel, type UserApiKeys } from "./llm";
+import { configuredModelSummaries } from "./llm/registry";
 import { hasApiKeyForModel } from "./modelSelection";
 import { isRouterModelSelected, type RouterModelSelections } from "./routerModels";
 import type { Db } from "./supabase";
@@ -125,6 +126,25 @@ export function modelOffered(
     } catch {
         return false;
     }
+}
+
+/**
+ * Every model these keys and router lists offer: the one list the firm's
+ * picker shows and the server checks a default against.
+ */
+export function offeredModelIds(
+    apiKeys: UserApiKeys,
+    routerModels: RouterModelSelections,
+): string[] {
+    const routed = Object.entries(routerModels).flatMap(([router, ids]) =>
+        ids.map((id) => `${router}/${id}`),
+    );
+    const candidates = new Set([
+        ...builtInModelIds(),
+        ...configuredModelSummaries().map((model) => model.id),
+        ...routed,
+    ]);
+    return [...candidates].filter((model) => modelOffered(model, apiKeys, routerModels));
 }
 
 type Governed = {

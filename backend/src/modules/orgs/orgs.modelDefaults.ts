@@ -10,7 +10,7 @@ import { recordAudit } from "../../lib/audit";
 import {
     FIRM_MODEL_FIELDS,
     loadFirmDefaults,
-    modelOffered,
+    offeredModelIds,
     toStoredFirmDefaults,
     type FirmModelField,
     type FirmModelSearchDefaults,
@@ -39,6 +39,33 @@ function toView(defaults: FirmModelSearchDefaults, canManage: boolean): OrgModel
 }
 
 const fail = (detail: string) => ({ ok: false as const, kind: "validation" as const, detail });
+
+/** The models the firm offers: its own keys and the deployment's, and its router lists. */
+async function loadOfferedModels(db: Db, orgId: string): Promise<string[]> {
+    const [apiKeys, routerModels] = await Promise.all([
+        getFirmApiKeys(orgId, db),
+        getAllOrgRouterModels(orgId, db),
+    ]);
+    return offeredModelIds(apiKeys, routerModels);
+}
+
+/**
+ * The list the firm's picker offers, and the one a default is checked
+ * against when it is saved. Owners and administrators.
+ */
+export async function getOrgOfferedModels(
+    db: Db,
+    params: { actorId: string; orgId: string },
+): Promise<OrgResult<{ models: string[] }>> {
+    const role = await getOrgRole(params.actorId, params.orgId, db);
+    if (!role) return { ok: false, kind: "not_found" };
+    if (!isOrgAdmin(role)) return { ok: false, kind: "forbidden" };
+    try {
+        return { ok: true, models: await loadOfferedModels(db, params.orgId) };
+    } catch (error) {
+        return { ok: false, kind: "db_error", detail: "Could not read the firm's models", error };
+    }
+}
 
 export async function getOrgModelDefaults(
     db: Db,
@@ -89,15 +116,12 @@ export async function setOrgModelDefaults(
 
     const named = FIRM_MODEL_FIELDS.filter((field) => raw[field] !== undefined && raw[field] !== null);
     if (named.length > 0) {
-        const [apiKeys, routerModels] = await Promise.all([
-            getFirmApiKeys(params.orgId, db),
-            getAllOrgRouterModels(params.orgId, db),
-        ]);
+        const offered = await loadOfferedModels(db, params.orgId);
         for (const field of named) {
             const value = raw[field];
             const model = typeof value === "string" ? resolveModel(value.trim(), "") : "";
             if (!model) return fail(`${field} must be a model or null`);
-            if (!modelOffered(model, apiKeys, routerModels))
+            if (!offered.includes(model))
                 return fail(`${field}: the firm does not offer ${model}. Add its key or model first.`);
             next.models[field] = model;
         }

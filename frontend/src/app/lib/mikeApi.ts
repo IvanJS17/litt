@@ -2542,6 +2542,22 @@ export async function getOrgModelDefaults(
     });
 }
 
+/**
+ * The models the firm offers: the list its picker shows and the one a default
+ * is checked against when saved (owners and admins).
+ */
+export async function getOrgOfferedModels(
+    orgId: string,
+    signal?: AbortSignal,
+): Promise<string[]> {
+    const { models } = await apiRequest<{ models: string[] }>(
+        "organizations.manage",
+        `/orgs/${orgId}/model-defaults/offered`,
+        { signal },
+    );
+    return models;
+}
+
 /** Change them (owners and admins; asks for the second factor when enrolled). */
 export async function updateOrgModelDefaults(
     orgId: string,

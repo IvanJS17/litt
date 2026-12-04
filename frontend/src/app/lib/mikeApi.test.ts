@@ -65,6 +65,7 @@ import {
     setOrgManagedAccounts,
     getOrgModelDefaults,
     updateOrgModelDefaults,
+    getOrgOfferedModels,
     dismissManagedNotice,
     deleteAllProjects,
     deleteAllTabularReviews,
@@ -2957,6 +2958,11 @@ describe("thin endpoint wrappers", () => {
             name: "getOrgModelDefaults",
             call: () => getOrgModelDefaults("org-1"),
             url: "/orgs/org-1/model-defaults",
+        },
+        {
+            name: "getOrgOfferedModels",
+            call: () => getOrgOfferedModels("org-1"),
+            url: "/orgs/org-1/model-defaults/offered",
         },
         {
             name: "updateOrgModelDefaults",

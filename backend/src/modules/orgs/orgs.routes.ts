@@ -13,7 +13,7 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import { setOrgLegalSources } from "./orgs.legalSources";
-import { getOrgModelDefaults, setOrgModelDefaults } from "./orgs.modelDefaults";
+import { getOrgModelDefaults, getOrgOfferedModels, setOrgModelDefaults } from "./orgs.modelDefaults";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import {
@@ -557,6 +557,23 @@ orgsRouter.get(
         });
         if (!result.ok) return sendOrgFailure(res, result);
         res.json(result.settings);
+    }),
+);
+
+// GET /orgs/:orgId/model-defaults/offered — { models: [...] } the models the
+// firm offers: the list its picker shows and a default is checked against
+// (owner or admin).
+orgsRouter.get(
+    "/:orgId/model-defaults/offered",
+    requireOrgAuth,
+    asyncRoute(async (req, res) => {
+        const db = createServerSupabase();
+        const result = await getOrgOfferedModels(db, {
+            actorId: res.locals.userId as string,
+            orgId: req.params.orgId,
+        });
+        if (!result.ok) return sendOrgFailure(res, result);
+        res.json({ models: result.models });
     }),
 );
 

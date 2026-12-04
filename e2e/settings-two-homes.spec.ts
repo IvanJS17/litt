@@ -99,6 +99,7 @@ async function signedIn(page: Page, s: Scenario) {
         if (p === `/orgs/${FIRM}/profile`) {
             return ok({ profile: { hq_state: "Querétaro", hq_city: "Querétaro", other_states: [], size: "11_50", practice_areas: ["Civil", "Mercantil"], client_type: "corporate" }, can_manage: manages });
         }
+        if (p === `/orgs/${FIRM}/model-defaults/offered`) return ok({ models: ["claude-sonnet-5-5"] });
         if (p === `/orgs/${FIRM}/model-defaults`) {
             return ok({
                 models: { title_model: null, tabular_model: null, memory_curator_model: null, subagent_model: null },

@@ -1,13 +1,13 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiKeyStateFromStatus } from "@/app/lib/apiKeyState";
 import type { ApiKeyStatus, OrgModelDefaults } from "@/app/lib/mikeApi";
 import { OrganizationModelsSearch } from "./OrganizationModelsSearch";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   update: vi.fn(),
+  offered: vi.fn(),
   role: "owner" as "owner" | "member",
   push: vi.fn(),
 }));
@@ -21,18 +21,18 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
   getOrgModelDefaults: mocks.get,
   updateOrgModelDefaults: mocks.update,
+  getOrgOfferedModels: mocks.offered,
 }));
 // The firm holds a Claude key and a Brave key.
 const FIRM_STATUS = {
   claude: true,
+  // The keys alone would make OpenAI models look available; the server's list decides.
+  openai: true,
   brave: true,
   sources: { claude: "org", brave: "org" },
 } as unknown as ApiKeyStatus;
 vi.mock("@/app/contexts/WorkspaceContext", () => ({
   useWorkspace: () => ({ orgApiKeys: { keys: FIRM_STATUS, router_models: {} } }),
-}));
-vi.mock("@/app/hooks/useModelApiKeys", () => ({
-  useModelApiKeys: () => apiKeyStateFromStatus(FIRM_STATUS),
 }));
 vi.mock("@/app/hooks/useConfiguredModels", () => ({ useConfiguredModels: () => [] }));
 
@@ -46,6 +46,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.role = "owner";
   mocks.get.mockResolvedValue(NOTHING_SET);
+  mocks.offered.mockResolvedValue(["claude-sonnet-5-5"]);
 });
 
 describe("OrganizationModelsSearch", () => {
@@ -65,7 +66,8 @@ describe("OrganizationModelsSearch", () => {
       return button;
     });
     await user.click(trigger);
-    // Only Claude is on offer: no OpenAI model is listed.
+    // The picker lists what the server says the firm offers, nothing else.
+    expect(mocks.offered).toHaveBeenCalledWith("org-1", expect.anything());
     expect(screen.queryByRole("menuitem", { name: /GPT/ })).toBeNull();
     await user.click(await screen.findByRole("menuitem", { name: /Sonnet/ }));
 

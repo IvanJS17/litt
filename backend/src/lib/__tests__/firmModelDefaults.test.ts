@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     applyFirmDefaults,
+    offeredModelIds,
     parseFirmDefaults,
     type FirmModelSearchDefaults,
 } from "../firmModelDefaults";
@@ -102,5 +103,18 @@ describe("what the firm sets for its workspace", () => {
             }),
         ).toEqual({ models: { title_model: "claude-haiku-4-5" }, web_search: { enabled: false, backend: null } });
         expect(parseFirmDefaults(null)).toEqual(firm());
+    });
+
+    it("lists the models the firm offers: those its keys run, and its router lists where it holds the key", () => {
+        const none = offeredModelIds({ claude: "k" }, NO_ROUTER_MODELS);
+        expect(none).toContain("claude-sonnet-5-5");
+        expect(none).not.toContain("gpt-6.1-sol");
+        const withRouter = offeredModelIds(
+            { openrouter: "k" },
+            { ...NO_ROUTER_MODELS, openrouter: ["vendor/model-a"] },
+        );
+        expect(withRouter).toEqual(["openrouter/vendor/model-a"]);
+        // A router model outside the firm's list is not offered, key or not.
+        expect(offeredModelIds({ openrouter: "k" }, NO_ROUTER_MODELS)).toEqual([]);
     });
 });

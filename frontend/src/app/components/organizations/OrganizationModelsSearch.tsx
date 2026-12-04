@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { GlassCardUI, ToggleSwitchUI } from "@mike/ui";
@@ -26,9 +26,9 @@ import { searchServiceOptions } from "@/app/components/settings/webSearchService
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { useConfiguredModels } from "@/app/hooks/useConfiguredModels";
 import { useFirmModelDefaults } from "@/app/hooks/useFirmModelDefaults";
-import { useModelApiKeys } from "@/app/hooks/useModelApiKeys";
 import { useWorkspace } from "@/app/contexts/WorkspaceContext";
 import {
+  getOrgOfferedModels,
   updateOrgModelDefaults,
   WEB_SEARCH_BACKENDS,
   type OrgModelDefaultsPatch,
@@ -59,13 +59,25 @@ export function OrganizationModelsSearch() {
   const router = useRouter();
   const { orgId, org } = useOrganizationSettings();
   const { orgApiKeys } = useWorkspace();
-  const apiKeys = useModelApiKeys();
   const configuredModels = useConfiguredModels();
   const mfa = useMfaStepUp();
   const { settings, setSettings } = useFirmModelDefaults(
     org && isOrgAdmin(org.role) ? orgId : null,
   );
   const [saving, setSaving] = useState<string | null>(null);
+  // The one list the server checks a default against; the pickers show it as it is.
+  const [offered, setOffered] = useState<string[] | null>(null);
+  const canManage = !!org && isOrgAdmin(org.role);
+  useEffect(() => {
+    if (!canManage) return;
+    const controller = new AbortController();
+    getOrgOfferedModels(orgId, controller.signal)
+      .then((models) => {
+        if (!controller.signal.aborted) setOffered(models);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [canManage, orgId]);
 
   if (org && !isOrgAdmin(org.role))
     return (
@@ -168,8 +180,8 @@ export function OrganizationModelsSearch() {
                     : ""
                 }
                 options={options}
-                apiKeys={apiKeys}
-                isSaving={saving === field || settings === null}
+                offeredIds={offered ?? []}
+                isSaving={saving === field || settings === null || offered === null}
                 emptyOptionLabel={t("firmModels.models.none")}
                 onChange={(id) => void save(field, { [field]: id || null })}
               />

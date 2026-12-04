@@ -18,7 +18,7 @@ vi.mock("../../../lib/routerModels", async (importOriginal) => ({
     getAllOrgRouterModels: vi.fn(async () => ({})),
 }));
 
-import { getOrgModelDefaults, setOrgModelDefaults } from "../orgs.modelDefaults";
+import { getOrgModelDefaults, getOrgOfferedModels, setOrgModelDefaults } from "../orgs.modelDefaults";
 
 type Row = Record<string, unknown>;
 
@@ -146,5 +146,28 @@ describe("the firm's models and web search settings", () => {
         });
         mocks.role = null;
         expect(await getOrgModelDefaults(db, actor)).toMatchObject({ ok: false, kind: "not_found" });
+    });
+
+    it("are checked against the very list the picker is given: what it lists is accepted, what it leaves out is refused", async () => {
+        const { db } = fakeDb({ model_search_defaults: {} });
+        const listed = await getOrgOfferedModels(db, actor);
+        expect(listed).toMatchObject({ ok: true });
+        const models = (listed as { models: string[] }).models;
+        expect(models).toContain("claude-sonnet-5-5");
+        expect(models).not.toContain("gpt-6.1-sol");
+        for (const model of models.slice(0, 3))
+            expect(await setOrgModelDefaults(db, { ...actor, body: { subagent_model: model } })).toMatchObject({ ok: true });
+        expect(await setOrgModelDefaults(db, { ...actor, body: { subagent_model: "gpt-6.1-sol" } })).toMatchObject({
+            ok: false,
+            kind: "validation",
+        });
+    });
+
+    it("are listed for owners and administrators only", async () => {
+        const { db } = fakeDb({ model_search_defaults: {} });
+        mocks.role = "member";
+        expect(await getOrgOfferedModels(db, actor)).toMatchObject({ ok: false, kind: "forbidden" });
+        mocks.role = null;
+        expect(await getOrgOfferedModels(db, actor)).toMatchObject({ ok: false, kind: "not_found" });
     });
 });
