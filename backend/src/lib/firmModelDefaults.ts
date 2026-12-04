@@ -1,0 +1,163 @@
+// What a firm sets for its workspace beyond the keys: the model behind each
+// internal task (titles, tabular reviews, memory curation, subagents) and
+// web search. Stored in organizations.model_search_defaults (20261204_01),
+// written by modules/orgs/orgs.modelDefaults.ts.
+//
+// Inside the firm's workspace a member's own choice stands when the firm
+// offers that model (its keys and its router lists, the same test the chat
+// uses), and otherwise the firm's default takes its place. Web search is off
+// for everyone when the firm turns it off, and can be tied to one search
+// service. Personal work never passes through here. A conversation's own
+// model is not touched: it is chosen per request and never falls back.
+
+import { resolveModel, type UserApiKeys } from "./llm";
+import { hasApiKeyForModel } from "./modelSelection";
+import { isRouterModelSelected, type RouterModelSelections } from "./routerModels";
+import type { Db } from "./supabase";
+import {
+    isWebSearchBackend,
+    type WebSearchBackend,
+    type WebSearchSettings,
+} from "./webSearch";
+
+export const FIRM_MODEL_FIELDS = [
+    "title_model",
+    "tabular_model",
+    "memory_curator_model",
+    "subagent_model",
+] as const;
+export type FirmModelField = (typeof FIRM_MODEL_FIELDS)[number];
+
+export type FirmModelSearchDefaults = {
+    models: Partial<Record<FirmModelField, string>>;
+    web_search: {
+        /** false: no one in the firm's workspace searches the web. */
+        enabled: boolean;
+        /** The one search service the firm's workspace uses; null: each person's choice. */
+        backend: WebSearchBackend | null;
+    };
+};
+
+export const NO_FIRM_DEFAULTS: FirmModelSearchDefaults = {
+    models: {},
+    web_search: { enabled: true, backend: null },
+};
+
+/** Reads the stored object; anything it does not recognise is ignored. */
+export function parseFirmDefaults(stored: unknown): FirmModelSearchDefaults {
+    const record =
+        stored && typeof stored === "object" && !Array.isArray(stored)
+            ? (stored as Record<string, unknown>)
+            : {};
+    const models: FirmModelSearchDefaults["models"] = {};
+    for (const field of FIRM_MODEL_FIELDS) {
+        const value = record[field];
+        if (typeof value === "string" && value.trim()) models[field] = value.trim();
+    }
+    const search =
+        record.web_search &&
+        typeof record.web_search === "object" &&
+        !Array.isArray(record.web_search)
+            ? (record.web_search as Record<string, unknown>)
+            : {};
+    return {
+        models,
+        web_search: {
+            enabled: typeof search.enabled === "boolean" ? search.enabled : true,
+            backend:
+                typeof search.backend === "string" && isWebSearchBackend(search.backend)
+                    ? search.backend
+                    : null,
+        },
+    };
+}
+
+/** The object to store: only what differs from "the firm sets nothing". */
+export function toStoredFirmDefaults(defaults: FirmModelSearchDefaults): Record<string, unknown> {
+    const stored: Record<string, unknown> = { ...defaults.models };
+    const { enabled, backend } = defaults.web_search;
+    if (!enabled || backend) {
+        stored.web_search = {
+            ...(enabled ? {} : { enabled }),
+            ...(backend ? { backend } : {}),
+        };
+    }
+    return stored;
+}
+
+/** The column or the whole feature is not there yet: deployed before migrating. */
+function isNotMigrated(error: unknown): boolean {
+    const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+    return (
+        (code === "42703" || code === "PGRST204") &&
+        typeof message === "string" &&
+        message.includes("model_search_defaults")
+    );
+}
+
+export async function loadFirmDefaults(db: Db, orgId: string): Promise<FirmModelSearchDefaults> {
+    const { data, error } = await db
+        .from("organizations")
+        .select("model_search_defaults")
+        .eq("id", orgId)
+        .maybeSingle();
+    if (error) {
+        if (isNotMigrated(error)) return NO_FIRM_DEFAULTS;
+        throw error;
+    }
+    return parseFirmDefaults(
+        (data as { model_search_defaults?: unknown } | null)?.model_search_defaults,
+    );
+}
+
+/** Whether `model` can run on these keys and router lists, as the chat decides it. */
+export function modelOffered(
+    model: string,
+    apiKeys: UserApiKeys,
+    routerModels: RouterModelSelections,
+): boolean {
+    try {
+        return (
+            !!resolveModel(model, "") &&
+            isRouterModelSelected(model, routerModels) &&
+            hasApiKeyForModel(model, apiKeys)
+        );
+    } catch {
+        return false;
+    }
+}
+
+type Governed = {
+    title_model: string | null;
+    tabular_model: string | null;
+    memory_curator_model: string | null;
+    subagent_model: string | null;
+    web_search: WebSearchSettings;
+};
+
+/**
+ * `settings` as they are inside the firm's workspace. `apiKeys` and
+ * `routerModels` are the ones that govern this member there.
+ */
+export function applyFirmDefaults<T extends Governed>(
+    settings: T,
+    firm: FirmModelSearchDefaults,
+    apiKeys: UserApiKeys,
+    routerModels: RouterModelSelections,
+): T {
+    const result: T = { ...settings };
+    for (const field of FIRM_MODEL_FIELDS) {
+        const own = settings[field];
+        if (own && modelOffered(own, apiKeys, routerModels)) continue;
+        const fallback = firm.models[field];
+        result[field] =
+            fallback && modelOffered(fallback, apiKeys, routerModels) ? fallback : null;
+    }
+    const { enabled, backend } = firm.web_search;
+    result.web_search = !enabled
+        ? { ...settings.web_search, enabled: false }
+        : backend
+          ? { ...settings.web_search, claude: backend, openai: backend, other: backend }
+          : settings.web_search;
+    return result;
+}

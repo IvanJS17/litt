@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import {
+    applyFirmDefaults,
+    parseFirmDefaults,
+    type FirmModelSearchDefaults,
+} from "../firmModelDefaults";
+import { ROUTER_SLUGS, type RouterModelSelections } from "../routerModels";
+import { DEFAULT_WEB_SEARCH_SETTINGS } from "../webSearch";
+
+const NO_ROUTER_MODELS = Object.fromEntries(
+    ROUTER_SLUGS.map((slug) => [slug, [] as string[]]),
+) as RouterModelSelections;
+
+// The firm holds a Claude key and an OpenAI key; a member's own Gemini key
+// does not count here unless it is in the keys the caller passes.
+const FIRM_KEYS = { claude: "sk-firm", openai: "sk-firm", brave: "b-firm" };
+
+const member = (over: Record<string, unknown> = {}) => ({
+    title_model: null,
+    tabular_model: null,
+    memory_curator_model: null,
+    subagent_model: null,
+    web_search: { ...DEFAULT_WEB_SEARCH_SETTINGS, enabled: true },
+    ...over,
+});
+const firm = (over: Partial<FirmModelSearchDefaults> = {}): FirmModelSearchDefaults => ({
+    models: {},
+    web_search: { enabled: true, backend: null },
+    ...over,
+});
+
+describe("what the firm sets for its workspace", () => {
+    it("keeps a member's own model when the firm offers it", () => {
+        const result = applyFirmDefaults(
+            member({ tabular_model: "gpt-6.1-sol" }),
+            firm({ models: { tabular_model: "claude-sonnet-5-5" } }),
+            FIRM_KEYS,
+            NO_ROUTER_MODELS,
+        );
+        expect(result.tabular_model).toBe("gpt-6.1-sol");
+    });
+
+    it("gives the firm's default where the member's model is not offered or not chosen", () => {
+        const result = applyFirmDefaults(
+            member({ tabular_model: "gemini-3.8-flash", memory_curator_model: null }),
+            firm({
+                models: {
+                    tabular_model: "claude-sonnet-5-5",
+                    memory_curator_model: "claude-haiku-4-5",
+                },
+            }),
+            FIRM_KEYS,
+            NO_ROUTER_MODELS,
+        );
+        expect(result.tabular_model).toBe("claude-sonnet-5-5");
+        expect(result.memory_curator_model).toBe("claude-haiku-4-5");
+    });
+
+    it("never hands out a default the firm no longer offers, nor keeps a choice that would stop the work", () => {
+        const result = applyFirmDefaults(
+            member({ title_model: "gemini-3.5-flash-lite" }),
+            firm({ models: { title_model: "mistral-small-2603", subagent_model: "gemini-3.8-flash" } }),
+            FIRM_KEYS,
+            NO_ROUTER_MODELS,
+        );
+        expect(result.title_model).toBeNull();
+        expect(result.subagent_model).toBeNull();
+    });
+
+    it("turns web search off for everyone when the firm turns it off, and leaves it to the member otherwise", () => {
+        const off = applyFirmDefaults(member(), firm({ web_search: { enabled: false, backend: null } }), FIRM_KEYS, NO_ROUTER_MODELS);
+        expect(off.web_search.enabled).toBe(false);
+        const on = applyFirmDefaults(member(), firm(), FIRM_KEYS, NO_ROUTER_MODELS);
+        expect(on.web_search).toEqual(member().web_search);
+        const notAllowedToTurnOn = applyFirmDefaults(
+            member({ web_search: DEFAULT_WEB_SEARCH_SETTINGS }),
+            firm(),
+            FIRM_KEYS,
+            NO_ROUTER_MODELS,
+        );
+        expect(notAllowedToTurnOn.web_search.enabled).toBe(false);
+    });
+
+    it("runs every search through the service the firm chose", () => {
+        const result = applyFirmDefaults(
+            member(),
+            firm({ web_search: { enabled: true, backend: "brave" } }),
+            FIRM_KEYS,
+            NO_ROUTER_MODELS,
+        );
+        expect(result.web_search).toEqual({ enabled: true, claude: "brave", openai: "brave", other: "brave" });
+    });
+
+    it("reads what is stored, and nothing else", () => {
+        expect(parseFirmDefaults({})).toEqual(firm());
+        expect(
+            parseFirmDefaults({
+                title_model: "claude-haiku-4-5",
+                tabular_model: 7,
+                web_search: { enabled: false, backend: "nope" },
+                extra: true,
+            }),
+        ).toEqual({ models: { title_model: "claude-haiku-4-5" }, web_search: { enabled: false, backend: null } });
+        expect(parseFirmDefaults(null)).toEqual(firm());
+    });
+});
