@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { settingsTabButtonClassName } from "@/app/(pages)/settings/settingsStyles";
 import { SkeletonLine } from "@/app/components/shared/TablePrimitive";
@@ -21,6 +21,8 @@ export interface SettingsShellTab {
     /** Who the section applies to, as labels under the help text. */
     audience?: { icon: SettingsSignalIconName; label: string }[];
     badge?: ReactNode;
+    /** Drawn before the name; decoration, the name carries the meaning. */
+    icon?: LucideIcon;
 }
 
 /** Tabs by id, in groups. A tab named in no group is listed last, ungrouped. */
@@ -196,9 +198,23 @@ export function SettingsShell({
                                                     href={tab.href}
                                                     className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
                                                 >
-                                                    <span className="min-w-0">
+                                                    {tab.icon ? (
+                                                        <tab.icon
+                                                            aria-hidden="true"
+                                                            className="mt-0.5 size-4 shrink-0 self-start text-gray-500"
+                                                        />
+                                                    ) : null}
+                                                    <span className="min-w-0 flex-1">
                                                         {tab.label}
                                                         {tab.badge ? <> {tab.badge}</> : null}
+                                                        {tab.help ? (
+                                                            <span
+                                                                data-slot="settings-phone-help"
+                                                                className="block text-xs font-normal text-gray-500 line-clamp-2"
+                                                            >
+                                                                {tab.help}
+                                                            </span>
+                                                        ) : null}
                                                     </span>
                                                     <ChevronRight
                                                         aria-hidden="true"
@@ -266,6 +282,12 @@ export function SettingsShell({
                                                                 onClick={() => router.push(tab.href)}
                                                                 className={settingsTabButtonClassName(active)}
                                                             >
+                                                                {tab.icon ? (
+                                                                    <tab.icon
+                                                                        aria-hidden="true"
+                                                                        className="size-4 shrink-0"
+                                                                    />
+                                                                ) : null}
                                                                 {tab.label}
                                                                 {tab.badge ? <> {tab.badge}</> : null}
                                                             </button>
@@ -356,6 +378,7 @@ export function SettingsShellSkeleton({
                                             index > 0 && "border-t border-gray-200/70",
                                         )}
                                     >
+                                        <SkeletonLine className="mr-3 size-4 shrink-0" />
                                         <SkeletonLine className={SKELETON_TAB_WIDTHS[(group * 4 + index) % SKELETON_TAB_WIDTHS.length]} />
                                     </li>
                                 ))}
@@ -364,7 +387,8 @@ export function SettingsShellSkeleton({
                     </div>
                     <ul className="flex gap-3 overflow-hidden max-md:hidden @min-[820px]/settings:flex-col @min-[820px]/settings:gap-0">
                         {SKELETON_TAB_WIDTHS.map((width, index) => (
-                            <li key={index} className="flex h-9 shrink-0 items-center px-3">
+                            <li key={index} className="flex h-9 shrink-0 items-center gap-2.5 px-3">
+                                <SkeletonLine className="size-4 shrink-0" />
                                 <SkeletonLine className={width} />
                             </li>
                         ))}

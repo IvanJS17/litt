@@ -13,7 +13,7 @@ export const settingsGlassIconButtonClassName =
  */
 export function settingsTabButtonClassName(active: boolean) {
     return cn(
-        "keyboard-focus-ring flex h-9 w-full items-center rounded-lg px-3 text-left text-sm font-medium whitespace-nowrap transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
+        "keyboard-focus-ring flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium whitespace-nowrap transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
         active
             ? "bg-gray-100 text-gray-900"
             : "text-gray-500 hover:bg-interactive-soft hover:text-gray-900",

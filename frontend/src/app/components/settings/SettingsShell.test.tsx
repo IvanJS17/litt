@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { Brain } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 import { settingsTabButtonClassName } from "@/app/(pages)/settings/settingsStyles";
 import { SettingsShell } from "./SettingsShell";
@@ -73,6 +74,40 @@ describe("SettingsShell", () => {
         expect(help).toHaveTextContent("Check your profile.");
         expect(help.textContent).not.toContain("Only for you");
         expect(screen.getByText("Only for you")).toBeVisible();
+    });
+
+    it("draws a decorative icon before the name of a tab, leaving its accessible name alone", () => {
+        mockPathname = "/settings";
+        render(
+            <SettingsShell title="Settings" navLabel="Settings sections" rootHref="/settings" tabs={[{ id: "memory", label: "Memory", href: "/settings/memory", icon: Brain }]}>
+                <p>page</p>
+            </SettingsShell>,
+        );
+        const button = screen.getByRole("button", { name: "Memory" });
+        const icon = button.querySelector("svg")!;
+        expect(icon).toHaveAttribute("aria-hidden", "true");
+        expect(icon).toHaveClass("size-4", "shrink-0");
+        expect(button).toHaveClass("gap-2.5");
+    });
+
+    it("shows the icon and the help line of each section in the phone list", () => {
+        mockPathname = "/settings/menu";
+        render(
+            <SettingsShell
+                title="Settings"
+                navLabel="Settings sections"
+                rootHref="/settings"
+                tabs={[{ id: "memory", label: "Memory", href: "/settings/memory", help: "What the assistant remembers.", icon: Brain }]}
+                mobileHome={{ href: "/settings/menu", backLabel: "Settings" }}
+            >
+                <p>page</p>
+            </SettingsShell>,
+        );
+        const link = document.querySelector('[data-slot="settings-phone-list"] a[href="/settings/memory"]')!;
+        expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+        expect(link.querySelector("svg")).toHaveClass("text-gray-500", "self-start");
+        expect(link.querySelector('[data-slot="settings-phone-help"]')).toHaveClass("line-clamp-2", "text-gray-500");
+        expect(link.className).toContain("min-h-11");
     });
 
     describe("mobileHome", () => {

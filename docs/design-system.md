@@ -772,6 +772,15 @@ page-title serif (`font-serif`, `text-[1.0625rem]` on the desktop bar and
 with air above; the options under them stay `text-sm text-gray-500`. The phone
 rows are 44 px or more.
 
+**Tab icons.** Every tab carries a Lucide icon from the map
+(`SETTINGS_TAB_ICONS`; the table is in [settings-map.md](settings-map.md#icons)):
+`size-4 shrink-0 aria-hidden`, `gap-2.5` before the name, in the colour of the
+label (no new colour). On the phone list the icon is `text-gray-500 self-start
+mt-0.5` and the tab's help text sits under the name (`text-xs font-normal
+text-gray-500 line-clamp-2`); the row keeps `min-h-11`. Group titles, the
+account menu and search results have no icon. The loading state draws a 16 px
+grey square before each line.
+
 **Signals.** Six small components in `components/settings/SettingsText.tsx` say
 what a text is: `SettingsTag` (optional, recommended, who it applies to),
 `SettingsNotice` and `SettingsNoticeLine` (a notice, or the one red notice of

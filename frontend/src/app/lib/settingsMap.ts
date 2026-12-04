@@ -47,6 +47,30 @@ export type SettingsSignalIconName =
     | "send"
     | "clock";
 
+/** The Lucide icon of a tab (`settingsTabIcons.ts` maps each name to its component). */
+export type SettingsTabIconName =
+    | "Blocks"
+    | "Brain"
+    | "Building2"
+    | "ChartColumn"
+    | "Cpu"
+    | "FolderLock"
+    | "Globe"
+    | "GraduationCap"
+    | "HardDrive"
+    | "History"
+    | "KeyRound"
+    | "MailPlus"
+    | "MessageSquareText"
+    | "Plug"
+    | "ScanText"
+    | "ScrollText"
+    | "ShieldCheck"
+    | "SunMoon"
+    | "UserPen"
+    | "UserRound"
+    | "Users";
+
 /** A label of who a tab applies to, drawn under the tab's help text. */
 export interface SettingsAudienceKey {
     icon: SettingsSignalIconName;
@@ -79,6 +103,8 @@ export interface SettingsTabDef {
     /** Pages that belong to the tab and are not tabs themselves (detail pages). */
     subpaths?: readonly string[];
     audience: SettingsAudience;
+    /** The icon drawn before the tab's name. */
+    icon: SettingsTabIconName;
     /** The name of the tab, sentence case. */
     titleKey: SettingsKey;
     /** One or two short lines: what it is for, what it changes, who it applies to. */
@@ -112,6 +138,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "account",
         home: "personal",
         group: "account",
+        icon: "UserRound",
         path: "/settings",
         audience: "everyone",
         titleKey: "settings.map.tab.account.title",
@@ -124,6 +151,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "security",
         home: "personal",
         group: "account",
+        icon: "ShieldCheck",
         path: "/settings/security",
         audience: "everyone",
         titleKey: "settings.map.tab.security.title",
@@ -136,6 +164,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "privacy-data",
         home: "personal",
         group: "account",
+        icon: "FolderLock",
         path: "/settings/privacy-data",
         audience: "memberDataActions",
         titleKey: "settings.map.tab.privacyData.title",
@@ -148,6 +177,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "storage",
         home: "personal",
         group: "account",
+        icon: "HardDrive",
         path: "/settings/storage",
         audience: "everyone",
         titleKey: "settings.map.tab.storage.title",
@@ -160,6 +190,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "my-activity",
         home: "personal",
         group: "account",
+        icon: "History",
         path: "/settings/my-activity",
         audience: "everyone",
         titleKey: "settings.map.tab.myActivity.title",
@@ -173,6 +204,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "personalisation",
         home: "personal",
         group: "work",
+        icon: "UserPen",
         path: "/settings/personalisation",
         audience: "everyone",
         titleKey: "settings.map.tab.personalisation.title",
@@ -185,6 +217,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "memory",
         home: "personal",
         group: "work",
+        icon: "Brain",
         path: "/settings/memory",
         audience: "everyone",
         titleKey: "settings.map.tab.memory.title",
@@ -197,6 +230,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "appearance",
         home: "personal",
         group: "work",
+        icon: "SunMoon",
         path: "/settings/appearance",
         audience: "everyone",
         titleKey: "settings.map.tab.appearance.title",
@@ -209,6 +243,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "assistant",
         home: "personal",
         group: "work",
+        icon: "MessageSquareText",
         path: "/settings/assistant",
         audience: "everyone",
         titleKey: "settings.map.tab.assistant.title",
@@ -221,6 +256,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "models",
         home: "personal",
         group: "work",
+        icon: "Cpu",
         path: "/settings/models",
         audience: "everyone",
         titleKey: "settings.map.tab.models.title",
@@ -234,6 +270,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "byok",
         home: "personal",
         group: "keys",
+        icon: "KeyRound",
         path: "/settings/byok",
         audience: "everyone",
         titleKey: "settings.map.tab.byok.title",
@@ -243,6 +280,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "web-search",
         home: "personal",
         group: "keys",
+        icon: "Globe",
         path: "/settings/web-search",
         audience: "everyone",
         titleKey: "settings.map.tab.webSearch.title",
@@ -255,6 +293,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "scan-reading",
         home: "personal",
         group: "keys",
+        icon: "ScanText",
         path: "/settings/scan-reading",
         audience: "everyone",
         titleKey: "settings.map.tab.scanReading.title",
@@ -267,6 +306,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "connectors",
         home: "personal",
         group: "keys",
+        icon: "Plug",
         path: "/settings/connectors",
         audience: "everyone",
         titleKey: "settings.map.tab.connectors.title",
@@ -279,6 +319,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "connected-apps",
         home: "personal",
         group: "keys",
+        icon: "Blocks",
         path: "/settings/connected-apps",
         audience: "everyone",
         titleKey: "settings.map.tab.connectedApps.title",
@@ -292,6 +333,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "training",
         home: "personal",
         group: "training",
+        icon: "GraduationCap",
         path: "/settings/training",
         subpaths: [
             "/settings/training/mentor",
@@ -307,6 +349,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "organizations",
         home: "personal",
         group: "firms",
+        icon: "Building2",
         path: "/settings/organizations",
         audience: "everyone",
         titleKey: "settings.map.tab.organizations.title",
@@ -317,6 +360,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "beta-invitations",
         home: "personal",
         group: "platform",
+        icon: "MailPlus",
         path: "/settings/beta-invitations",
         audience: "platformAdmin",
         titleKey: "settings.map.tab.betaInvitations.title",
@@ -329,6 +373,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "beta-stats",
         home: "personal",
         group: "platform",
+        icon: "ChartColumn",
         path: "/settings/beta-stats",
         audience: "platformAdmin",
         titleKey: "settings.map.tab.betaStats.title",
@@ -342,6 +387,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "general",
         home: "firm",
         group: "firmGeneral",
+        icon: "Building2",
         path: FIRM_ROOT,
         audience: "firmMember",
         titleKey: "settings.map.firmTab.general.title",
@@ -355,6 +401,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "members",
         home: "firm",
         group: "firmGeneral",
+        icon: "Users",
         path: `${FIRM_ROOT}/members`,
         audience: "firmMember",
         titleKey: "settings.map.firmTab.members.title",
@@ -368,6 +415,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "providers",
         home: "firm",
         group: "firmKeys",
+        icon: "KeyRound",
         path: `${FIRM_ROOT}/providers`,
         audience: "firmAdmin",
         titleKey: "settings.map.firmTab.providers.title",
@@ -380,6 +428,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "scan-reading",
         home: "firm",
         group: "firmKeys",
+        icon: "ScanText",
         path: `${FIRM_ROOT}/scan-reading`,
         audience: "firmAdmin",
         titleKey: "settings.map.firmTab.scanReading.title",
@@ -393,6 +442,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "training",
         home: "firm",
         group: "firmControl",
+        icon: "GraduationCap",
         path: `${FIRM_ROOT}/training`,
         audience: "firmMember",
         titleKey: "settings.map.firmTab.training.title",
@@ -406,6 +456,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "audit",
         home: "firm",
         group: "firmControl",
+        icon: "ScrollText",
         path: `${FIRM_ROOT}/audit`,
         audience: "firmAdmin",
         titleKey: "settings.map.firmTab.audit.title",
@@ -418,6 +469,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "privacy-data",
         home: "firm",
         group: "firmControl",
+        icon: "FolderLock",
         path: `${FIRM_ROOT}/privacy-data`,
         audience: "firmOwner",
         titleKey: "settings.map.firmTab.privacyData.title",
@@ -431,6 +483,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "storage",
         home: "firm",
         group: "firmControl",
+        icon: "HardDrive",
         path: `${FIRM_ROOT}/storage`,
         audience: "firmAdmin",
         titleKey: "settings.map.firmTab.storage.title",
