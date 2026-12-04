@@ -345,8 +345,6 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     obligation_anchor_required: "validation",
     obligation_anchor_unavailable: "conflict",
     access_inherited: "conflict",
-    setup_complete: "conflict",
-    signup_email_not_configured: "forbidden",
     ask_inputs_stale: "conflict",
     // LiTT governed BYOK: a conversation keeps the route it was started on.
     // Retrying cannot help (the fix is a new conversation), so these read as
