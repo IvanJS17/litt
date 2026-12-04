@@ -7,7 +7,6 @@ import { DbJobDeferredError } from "../../lib/dbq/types";
 import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { markStage, reportError, setOperation } from "../../lib/observability/report";
 import { createServerSupabase, type Db } from "../../lib/supabase";
-import { log } from "../../lib/log";
 
 /**
  * Convert one uploaded DOCX/DOC to PDF and finalize the document.
@@ -122,7 +121,7 @@ export async function runConversionJob(
             );
     }
     if (pdfBuf)
-        log.info("conversion-worker", "converted", { documentId, versionId });
+        console.log("[conversion-worker] converted", { documentId, versionId });
 }
 
 /**

@@ -6,7 +6,6 @@ import {
     createPollFailureGate,
     pollFailureClass,
 } from "../observability/pollFailureGate";
-import { log, tpl } from "../log";
 
 /**
  * Error listeners for BullMQ: the shared consumer connection, each Worker,
@@ -222,7 +221,7 @@ function attachErrorListener(
                     ),
                     { level: "error", tags: { ...tags("connection"), outage_minutes: minutes } },
                 );
-                log.warn(tpl`[queue] redis still unreachable after ${minutes} minutes`, pollFailureClass(error));
+                console.warn(`[queue] redis still unreachable after ${minutes} minutes`, pollFailureClass(error));
             }
             if (!outageGate.failure(error).report) return;
             reportError(
@@ -231,7 +230,8 @@ function attachErrorListener(
                 }),
                 { level: "warning", tags: tags("connection") },
             );
-            log.warn(tpl`[queue] redis ${source === "producer" ? "producer" : "consumer"} error${where}`,
+            console.warn(
+                `[queue] redis ${source === "producer" ? "producer" : "consumer"} error${where}`,
                 pollFailureClass(error),
             );
             return;
@@ -242,7 +242,7 @@ function attachErrorListener(
             level: "error",
             tags: tags(source),
         });
-        log.warn(tpl`[queue] ${source} error${where}`, queueErrorClass(error));
+        console.warn(`[queue] ${source} error${where}`, queueErrorClass(error));
     };
     if (prepend && emitter.prependListener) emitter.prependListener("error", onError);
     else emitter.on("error", onError);

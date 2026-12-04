@@ -6,7 +6,6 @@ import { CONVERSION_QUEUE, type ConversionJobData } from "../lib/queue/conversio
 import { createServerSupabase } from "../lib/supabase";
 import { reportError } from "../lib/observability/report";
 import { runConversionJob, setDocumentTerminalStatus } from "../modules/documents/documents.service";
-import { log } from "../lib/log";
 
 /** True once a job has exhausted its retries (BullMQ 'failed', no attempts left). */
 export function isPermanentFailure(job: Job<ConversionJobData>): boolean {
@@ -37,7 +36,8 @@ export function createConversionWorker(): Worker<ConversionJobData> {
     );
     watchQueueErrors(worker, "worker");
     worker.on("stalled", (jobId) => {
-        log.warn("conversion-worker", "job stalled; will be re-queued",
+        console.warn(
+            "[conversion-worker] job stalled; will be re-queued",
             { jobId },
         );
     });
