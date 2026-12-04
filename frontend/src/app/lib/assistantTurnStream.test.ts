@@ -807,6 +807,29 @@ describe("MCP tool frames", () => {
     ]);
   });
 
+  it("keeps what the server says about a call to a legal source, and nothing it does not", async () => {
+    const result = (extra: Record<string, unknown>) => eventsOf([
+      { type: "mcp_tool_start", name: "mcp_search_legislation" },
+      { type: "mcp_tool_result", name: "mcp_search_legislation", connector_name: "ContextLex MX", tool_name: "search_legislation", status: "error", ...extra },
+    ]);
+    expect((await result({ legal_source: "contextlex-mx", searched: "despido", failure: "quota" }))?.[0]).toMatchObject({
+      legal_source: "contextlex-mx",
+      searched: "despido",
+      failure: "quota",
+    });
+    for (const failure of ["failed", "not_connected"]) {
+      expect((await result({ legal_source: "contextlex-mx", failure }))?.[0]).toMatchObject({ failure });
+    }
+    const bare = (await result({ legal_source: "contextlex-mx", failure: "made-up" }))?.[0] as Record<string, unknown>;
+    expect(bare.legal_source).toBe("contextlex-mx");
+    expect(bare).not.toHaveProperty("searched");
+    expect(bare).not.toHaveProperty("failure");
+    // A result that names no legal source carries none of it, whatever else it says.
+    const plain = (await result({ searched: "x", failure: "failed" }))?.[0] as Record<string, unknown>;
+    expect(plain).not.toHaveProperty("legal_source");
+    expect(plain).not.toHaveProperty("failure");
+  });
+
   it("keeps a tool's title only when the result names one", async () => {
     const titled = await eventsOf([
       { type: "mcp_tool_start", name: "drive__search" },
