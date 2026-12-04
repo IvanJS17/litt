@@ -719,6 +719,126 @@ describe("who should take it", () => {
     });
 });
 
+describe("the training route", () => {
+    const MENTOR_ELSEWHERE = id(11);
+    type Route = { user_id: string; user_label: string | null; stage: string; mentor_user_id: string; mentor_label: string | null; mentor_on_matter: boolean };
+    const routes = async (requestId: string, user = OWNER) => {
+        as(user);
+        const read = await card(requestId);
+        return read.body.suggested_owner === null ? null : (read.body.suggested_owner.training as Route[]);
+    };
+    const mark = (typeId = TYPE, formative = true) => {
+        tables().matter_request_types.find((row) => row.id === typeId)!.formative = formative;
+    };
+    const routine = (over: Record<string, unknown> = {}) => {
+        h.jev.answer = () => jevAnswer({ complejidad: choice("routine"), ...over });
+    };
+
+    beforeEach(() => {
+        tables().training_pupils = [{ org_id: ORG, trainee_user_id: PASANTE, mentor_user_id: OWNER }];
+        tables().user_profiles.push({ user_id: OWNER, display_name: "Marta Mentora", email: "marta@example.test" });
+        routine();
+    });
+
+    it("suggests a pupil with their stage and mentor for a routine, not urgent request of a type the firm marked", async () => {
+        mark();
+        const requestId = await createRequest();
+        expect(await routes(requestId)).toEqual([
+            { user_id: PASANTE, user_label: null, stage: "pasante", mentor_user_id: OWNER, mentor_label: "Marta Mentora", mentor_on_matter: true },
+        ]);
+    });
+
+    it("suggests nothing for a type the firm did not mark, and nothing for a request that is not routine", async () => {
+        const requestId = await createRequest();
+        expect(await routes(requestId)).toEqual([]);
+        mark();
+        h.jev.answer = () => jevAnswer({ complejidad: choice("standard") });
+        const standard = await createRequest();
+        expect(await routes(standard)).toEqual([]);
+    });
+
+    it("suggests nothing for an urgent request, an alarm word or an urgency Jev did not give", async () => {
+        mark();
+        routine({ urgencia: { type: "score", score: 2, confidence: 0.9 } });
+        expect(await routes(await createRequest())).toEqual([]);
+        routine();
+        h.texts[VERSION] = "Emplazamiento a juicio. Contestar en nueve días.";
+        expect(await routes(await createRequest())).toEqual([]);
+        h.texts[VERSION] = "Contrato.";
+        h.jev.error = new JevError("unavailable", "down");
+        expect(await routes(await createRequest())).toEqual([]);
+    });
+
+    it("counts the stage the pupil holds for the matter's practice area, and none other", async () => {
+        mark();
+        tables().projects[0].practice = "Mercantil";
+        const stages = tables().training_stages;
+        stages.find((row) => row.trainee_user_id === PASANTE)!.practice = "laboral";
+        const requestId = await createRequest();
+        expect(await routes(requestId)).toEqual([]);
+        stages.find((row) => row.trainee_user_id === PASANTE)!.practice = "mercantil";
+        expect((await routes(requestId))!.map((one) => one.user_id)).toEqual([PASANTE]);
+    });
+
+    it("does not suggest a pupil who has no mentor", async () => {
+        mark();
+        tables().training_pupils = [];
+        expect(await routes(await createRequest())).toEqual([]);
+    });
+
+    it("offers a mentor who cannot open the matter only to somebody who may add them, and marks it", async () => {
+        mark();
+        tables().org_members.push({ org_id: ORG, user_id: MENTOR_ELSEWHERE, role: "member" });
+        tables().training_pupils = [{ org_id: ORG, trainee_user_id: PASANTE, mentor_user_id: MENTOR_ELSEWHERE }];
+        const requestId = await createRequest();
+        expect((await routes(requestId, OWNER))!.map((one) => [one.user_id, one.mentor_on_matter])).toEqual([[PASANTE, false]]);
+        expect(await routes(requestId, EDITOR)).toEqual([]);
+        expect(await routes(requestId, VIEWER)).toBeNull();
+    });
+
+    it("is not shown to a person in training", async () => {
+        mark();
+        expect(await routes(await createRequest(), PASANTE)).toBeNull();
+    });
+
+    it("reads and writes nothing of the learning history, and changes no request", async () => {
+        mark();
+        const requestId = await createRequest();
+        const before = JSON.stringify({
+            stages: tables().training_stages,
+            pupils: tables().training_pupils,
+            matter_requests: tables().matter_requests,
+            events: tables().matter_request_events,
+            memberships: tables().matter_memberships,
+        });
+        expect((await routes(requestId))!.length).toBe(1);
+        expect(JSON.stringify({
+            stages: tables().training_stages,
+            pupils: tables().training_pupils,
+            matter_requests: tables().matter_requests,
+            events: tables().matter_request_events,
+            memberships: tables().matter_memberships,
+        })).toBe(before);
+        for (const table of Object.keys(tables())) expect(table).not.toMatch(/training_(attempts|notes|evidence|history|turns)/);
+    });
+
+    it("sends Jev and the firm's AI the same thing once a type is marked and the card carries a training route", async () => {
+        const requestId = await createRequest();
+        const fixed = (text: string) => text.replace(/<<<(END )?[0-9a-f]{24} /g, "<<<$1DELIM ");
+        const before = { jev: JSON.stringify(h.jev.calls[0].request), llm: fixed(JSON.stringify(h.llm.calls[0].messages ?? h.llm.calls[0])) };
+        mark();
+        expect((await routes(requestId))!.length).toBe(1);
+        expect((await request(app).post(`${base}/${requestId}/triage`)).status).toBe(200);
+        await settleTriageRuns();
+        expect(h.jev.calls).toHaveLength(2);
+        const after = { jev: JSON.stringify(h.jev.calls[1].request), llm: fixed(JSON.stringify(h.llm.calls[1].messages ?? h.llm.calls[1])) };
+        expect(after).toEqual(before);
+        for (const text of [after.jev, after.llm, JSON.stringify(h.egress), JSON.stringify(h.audit)])
+            for (const secret of ["Marta Mentora", "marta@example.test", "formative", "mentor", "training", "pasante"]) expect(text, secret).not.toContain(secret);
+        for (const text of [after.jev, after.llm]) expect(text).not.toContain(PASANTE);
+    });
+});
+
 describe("without an AI key and when Jev fails", () => {
     it("classifies but drafts nothing when the firm has no key, and says so", async () => {
         h.route.ok = false;

@@ -1386,6 +1386,15 @@
         "mentorInMatter": "Urgente: su mentor está en este asunto"
       }
     },
+    "training": {
+      "title": "Buena para formación",
+      "note": "Tu despacho marcó este tipo de solicitud como buena para formación, y esta es rutinaria y no urgente. Es solo una sugerencia: la persona ve todo el asunto, intenta primero por su cuenta y nada sale del despacho sin la revisión de su mentor. No se asigna nada hasta que lo hagas tú.",
+      "option": "{name} ({stage}), con {mentor} como mentor",
+      "mentorAway": "Su mentor, {mentor}, todavía no puede abrir este asunto.",
+      "addMentor": "Agregar a {mentor} al asunto",
+      "confirm": "Agregar",
+      "mentorAdded": "{mentor} se agregó al asunto como editor. No se asignó nada."
+    },
     "assign": {
       "button": "Asignar a…",
       "person": "Persona",
@@ -5188,6 +5197,9 @@
       "restore": "Restaurar",
       "archive": "Archivar",
       "archivedNote": "Archivado. Las solicitudes que ya lo usan lo conservan; las nuevas no pueden usarlo.",
+      "formative": "Buena para formación",
+      "formativeOf": "Buena para formación: {name}",
+      "formativeHelp": "Marca los tipos de solicitud que sirven para formar personas. Donna podrá sugerir una solicitud rutinaria y no urgente de ese tipo a un pasante cuyo mentor pueda abrir el asunto. Solo sugiere; tú decides.",
       "nameTaken": "Otro tipo ya tiene ese nombre.",
       "newLabel": "Tipo nuevo",
       "add": "Agregar tipo",

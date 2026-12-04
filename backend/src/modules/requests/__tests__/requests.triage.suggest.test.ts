@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rankOwners, type OwnerCandidate, type RankInput } from "../requests.triage.suggest";
+import { rankOwners, trainingRoute, type OwnerCandidate, type RankInput, type TrainingCandidate, type TrainingRouteInput } from "../requests.triage.suggest";
 
 const person = (user_id: string, over: Partial<OwnerCandidate> = {}): OwnerCandidate => ({
   user_id,
@@ -68,5 +68,62 @@ describe("rankOwners", () => {
 
   it("returns an empty list when nobody is eligible", () => {
     expect(rankOwners(input([person("a", { level: "apprentice" })], { urgency: "urgent" })).options).toEqual([]);
+  });
+});
+
+describe("trainingRoute", () => {
+  const pupil = (user_id: string, over: Partial<TrainingCandidate> = {}): TrainingCandidate => ({
+    user_id,
+    label: user_id,
+    stage: "pasante",
+    mentor: { user_id: "m", label: "mentor", onMatter: true },
+    ...over,
+  });
+  const route = (candidates: TrainingCandidate[], over: Partial<TrainingRouteInput> = {}): TrainingRouteInput => ({
+    requestId: "r1",
+    formative: true,
+    complexity: "routine",
+    urgency: "normal",
+    canAddMember: false,
+    candidates,
+    ...over,
+  });
+  const who = (input: TrainingRouteInput) => trainingRoute(input).map((option) => option.user_id);
+
+  it("offers a pupil with their stage and mentor when the type is marked, the request is routine and not urgent", () => {
+    expect(trainingRoute(route([pupil("a")]))).toEqual([
+      { user_id: "a", user_label: "a", stage: "pasante", mentor_user_id: "m", mentor_label: "mentor", mentor_on_matter: true },
+    ]);
+    expect(who(route([pupil("a", { stage: "junior" })], { urgency: "low" }))).toEqual(["a"]);
+  });
+
+  it("offers nothing when the firm did not mark the type", () => {
+    expect(who(route([pupil("a")], { formative: false }))).toEqual([]);
+  });
+
+  it.each(["standard", "complex"] as const)("offers nothing for a %s request", (complexity) => {
+    expect(who(route([pupil("a")], { complexity }))).toEqual([]);
+  });
+
+  it("offers nothing for an urgent request or when the urgency is not known", () => {
+    expect(who(route([pupil("a")], { urgency: "urgent" }))).toEqual([]);
+    expect(who(route([pupil("a")], { urgency: null }))).toEqual([]);
+  });
+
+  it("skips a person with no stage for this practice area and a pupil with no mentor", () => {
+    expect(who(route([pupil("a", { stage: null }), pupil("b", { mentor: null }), pupil("c")]))).toEqual(["c"]);
+  });
+
+  it("skips a pupil whose mentor is not on the matter unless the reader may add the mentor", () => {
+    const away = pupil("a", { mentor: { user_id: "m", label: "mentor", onMatter: false } });
+    expect(who(route([away]))).toEqual([]);
+    expect(trainingRoute(route([away], { canAddMember: true }))[0]).toMatchObject({ user_id: "a", mentor_user_id: "m", mentor_on_matter: false });
+  });
+
+  it("lists at most three, in the same order every time and whatever order they arrive in", () => {
+    const people = ["a", "b", "c", "d", "e"].map((id) => pupil(id));
+    const first = who(route(people));
+    expect(first).toHaveLength(3);
+    expect(who(route([...people].reverse()))).toEqual(first);
   });
 });

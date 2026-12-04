@@ -68,6 +68,7 @@ describe("matter requests API", () => {
         ["link type playbook", async () => { reply({ type_id: "t", playbook_id: "p" }); return linkRequestTypePlaybook("o 1", "t 1", "p 1"); }, "/api/orgs/o%201/request-types/t%201/playbooks", "POST", { playbook_id: "p 1" }],
         ["unlink type playbook", async () => { reply({ unlinked: true }); return unlinkRequestTypePlaybook("o 1", "t 1", "p 1"); }, "/api/orgs/o%201/request-types/t%201/playbooks/p%201", "DELETE", undefined],
         ["update type", () => updateRequestType("o 1", "t 1", { archived: true }), "/api/orgs/o%201/request-types/t%201", "PATCH", { archived: true }],
+        ["mark a type as good for training", () => updateRequestType("o 1", "t 1", { formative: true }), "/api/orgs/o%201/request-types/t%201", "PATCH", { formative: true }],
     ] as const)("%s", async (_name, call, path, method, body) => {
         await call();
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];

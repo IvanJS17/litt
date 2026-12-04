@@ -41,6 +41,7 @@ import { sendServiceFailure, type ServiceResult } from "../../lib/serviceResult"
 import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
+import { requireMfaIfBodyCarries } from "../../middleware/mfaIfBodyCarries";
 import {
   addMatterMember,
   createMatterRequest,
@@ -171,7 +172,8 @@ requestTypesRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
   send(res, await createRequestType(createServerSupabase(), { ...orgActor(req, res), body: req.body }), 201);
 }));
 
-requestTypesRouter.patch("/:typeId", requireAuth, asyncRoute(async (req, res) => {
+// Marking a type as one that forms people is a firm setting about who learns what: it asks for the second factor.
+requestTypesRouter.patch("/:typeId", requireAuth, requireMfaIfBodyCarries("formative", { whenNull: true }), asyncRoute(async (req, res) => {
   send(res, await updateRequestType(createServerSupabase(), {
     ...orgActor(req, res),
     typeId: req.params.typeId,

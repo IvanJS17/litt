@@ -684,6 +684,28 @@ describe("/orgs/:orgId/request-types", () => {
         expect((await request(app).patch(`${url}/${TYPE}`).send({ name: "Otro" })).status).toBe(403);
     });
 
+    it("lets an owner or admin mark a type as one that forms people; others cannot, and it is recorded", async () => {
+        as(EDITOR);
+        expect((await request(app).get(url)).body.types.every((t: { formative: unknown }) => t.formative === false)).toBe(true);
+        expect((await request(app).patch(`${url}/${TYPE}`).send({ formative: true })).status).toBe(403);
+        as(ORG_ADMIN);
+        const marked = await request(app).patch(`${url}/${TYPE}`).send({ formative: true });
+        expect(marked.status).toBe(200);
+        expect(marked.body).toMatchObject({ id: TYPE, formative: true, seed_key: "contracts_clients" });
+        expect(tables().matter_request_types.find((row) => row.id === TYPE)!.formative).toBe(true);
+        expect(vi.mocked(recordAudit).mock.calls.at(-1)![1]).toMatchObject({ action: "request_types.updated", detail: { request_type_id: TYPE, formative: true } });
+        as(EDITOR);
+        expect((await request(app).get(url)).body.types.find((t: { id: string }) => t.id === TYPE).formative).toBe(true);
+        as(OWNER);
+        expect((await request(app).patch(`${url}/${TYPE}`).send({ formative: false })).body.formative).toBe(false);
+    });
+
+    it("refuses a mark that is not true or false, and another firm's type", async () => {
+        as(OWNER);
+        for (const formative of ["yes", 1, null]) expect((await request(app).patch(`${url}/${TYPE}`).send({ formative })).status).toBe(400);
+        expect((await request(app).patch(`${url}/${OTHER_ORG_TYPE}`).send({ formative: true })).status).toBe(404);
+    });
+
     it("refuses bad names, empty changes and another firm's catalog", async () => {
         as(OWNER);
         expect((await request(app).post(url).send({ name: " " })).status).toBe(400);

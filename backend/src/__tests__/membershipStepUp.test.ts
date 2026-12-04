@@ -48,6 +48,7 @@ const CONDITIONAL: { method: string; path: string; file: string; field: string }
     { method: "patch", path: "/:projectId", file: "projects/projects.routes.ts", field: "visibility" },
     { method: "patch", path: "/:workflowId", file: "workflows/workflows.routes.ts", field: "visibility" },
     { method: "patch", path: "/:reviewId", file: "tabular/tabular.routes.ts", field: "project_id" },
+    { method: "patch", path: "/:typeId", file: "requests/requests.routes.ts", field: "formative" },
 ];
 
 /** Judges every non-read route whose path matches: which lack the guard, how many matched, and how often each allowlist entry matched. */
