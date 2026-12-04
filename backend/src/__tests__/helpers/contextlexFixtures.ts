@@ -3,7 +3,7 @@
 // to the real service is ever made.
 
 export const CONTEXTLEX_URL = "https://contextlex.test/mcp";
-export const WORK = "/akn/mx/act/ley-ejemplo/2020-01-01";
+export const WORK = "/akn/mx/act/ley/2020-01-01/lej";
 export const EXPRESSION = `${WORK}/spa@2024-01-01`;
 export const OFFICIAL_URL = "https://www.diputados.gob.mx/LeyesBiblio/pdf/EJEMPLO.pdf";
 export const ARTICLE_TEXT =

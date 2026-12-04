@@ -161,8 +161,9 @@ function provisionTitle(payload: RecordValue, eid: string): string {
   const label = text(payload.label, 200) ?? eid;
   const article = /^art/i.test(label) || payload.kind !== "article" ? label : `Artículo ${label}`;
   const work = identifier(payload.work);
-  const slug = work?.split("/").filter(Boolean).slice(-3, -2)[0];
-  return slug && !/^\d+$/.test(slug) ? `${article} — ${slug.split("-").join(" ")}` : article;
+  // work is /akn/mx/act/<kind>/<date>/<short title>: the short title is last.
+  const short = work?.split("/").filter(Boolean).at(-1);
+  return short && !/^[\d-]+$/.test(short) ? `${article} — ${short.split("-").join(" ").toUpperCase()}` : article;
 }
 
 function stringList(value: unknown): string[] | undefined {
@@ -187,7 +188,13 @@ function extractProvision(call: McpCallRecord, payload: RecordValue): ExternalSo
   // A repealed article, or one the source holds only by its label, can be
   // read but not cited as text.
   if (!asked.instrument || !asked.provision || !expression || !eid || !body) return null;
-  if (payload.provision_state !== undefined && payload.provision_state !== null) return null;
+  // ContextLex marks only these two as not citable in force; any other value
+  // is kept but flagged below, never silently accepted as verified.
+  // The contract sends `provision_state` as `{ status, reason }`.
+  const state = payload.provision_state;
+  const status = state && typeof state === "object" ? (state as { status?: unknown }).status : undefined;
+  if (status === "repealed" || status === "no_source_text") return null;
+  const unknownState = state !== undefined && state !== null;
   if (!sameInstrument(asked.instrument, payload) || !sameProvision(asked.provision, payload)) {
     return null;
   }
@@ -195,7 +202,8 @@ function extractProvision(call: McpCallRecord, payload: RecordValue): ExternalSo
   const official = httpsUrl(payload.official_publication_url);
   const link = official ?? httpsUrl(payload.source_url);
   const effectiveFrom = text(payload.effective_from, 40);
-  const warnings = stringList(payload.warnings);
+  const sourceWarnings = stringList(payload.warnings);
+  const warnings = unknownState ? [...(sourceWarnings ?? []), "estado no reconocido"] : sourceWarnings;
   const documentId = contextLexDocumentId(call.connectorId, expression, eid);
   const title = provisionTitle(payload, eid);
   const document: SourceDocument = {
@@ -215,7 +223,7 @@ function extractProvision(call: McpCallRecord, payload: RecordValue): ExternalSo
       published_at: text(payload.published_at, 40),
       // Never "in force" without an accredited date.
       validity_unaccredited:
-        !effectiveFrom || warnings?.includes("observed_without_effective_from") === true,
+        unknownState || !effectiveFrom || warnings?.includes("observed_without_effective_from") === true,
       official_link: official !== null,
       ...(warnings ? { warnings } : {}),
     },
