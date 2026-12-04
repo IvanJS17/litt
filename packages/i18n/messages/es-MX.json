@@ -1367,6 +1367,24 @@
       "none": "Donna no ha analizado solicitudes este mes.",
       "couldNotLoad": "No se pudo cargar el uso de Donna.",
       "retry": "Reintentar"
+    },
+    "suggest": {
+      "title": "Quién podría llevarla",
+      "note": "Se arma con reglas, a partir del nivel, las materias y la carga de cada persona; nunca con un modelo. Es un punto de partida, no una evaluación de nadie. No se asigna nada hasta que lo hagas tú.",
+      "none": "Nadie del equipo de este asunto cumple las reglas para esta solicitud.",
+      "jev": "Elección de Jev",
+      "level": "Nivel: {level}",
+      "reason": {
+        "levelFits": "Su nivel va con una solicitud de complejidad {complexity}",
+        "practiceMatch": "Lleva la materia {practice}",
+        "practiceOther": "No declaró la materia de este asunto",
+        "practiceNoData": "Materia: sin dato",
+        "loadWithin": "Dentro de su capacidad",
+        "loadNear": "Cerca de su capacidad",
+        "loadNoData": "Capacidad: sin dato",
+        "history": "Ha cerrado {count, plural, one {# solicitud} other {# solicitudes}} de este tipo en este asunto",
+        "mentorInMatter": "Urgente: su mentor está en este asunto"
+      }
     }
   },
   "errors": {
@@ -5193,7 +5211,8 @@
         "cancelled": "Canceladas",
         "rounds": "Rondas",
         "median": "Mediana en días"
-      }
+      },
+      "levelNote": "Usa la tabla por nivel para comprobar que las sugerencias y las asignaciones no se concentren en un nivel. Cuenta solicitudes, no el desempeño de las personas."
     },
     "capacity": {
       "title": "Mi capacidad",

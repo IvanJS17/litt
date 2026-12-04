@@ -144,6 +144,29 @@ foreign key to `auth.users`:
 An egress record (`llm.egress`, surfaces `donna_triage_jev` and `donna_triage`) is written
 **before** each engine receives text; if it cannot be written, nothing is sent.
 
+## Who should take it
+
+The card carries `suggested_owner`: up to three of the matter's own owners and editors, in
+order, each with reasons (`requests.triage.suggest.ts`). It is made in code from data LiTT
+already holds, with no model call, and **none of it is sent to Jev or to the firm's AI**
+(`requestTriage.routes.test.ts` compares both payloads). Only somebody who decides on the
+card receives it: a viewer or a person in training gets `null`.
+
+It compares the candidates with one another, in this order of weight: the person's cost
+level against the request's complexity; the matter's practice area against the areas the
+person declared; whether they are *within* or *near* their capacity (never a number); and the
+requests of the same type the person closed **in this matter** (never in another one). An
+urgent request (alarm words included) is not suggested to an apprentice unless their mentor is
+on the matter; a routine one is not suggested to a partner who is near their capacity. Equal
+candidates are told apart by a hash of the request and the person, so the list does not depend
+on who comes first in the alphabet and is the same every time for the same request. Missing
+data is said as `*_no_data`, never filled in. A reason is a code (`level_fits`,
+`practice_match`, `practice_other`, `practice_no_data`, `load_within`, `load_near`,
+`load_no_data`, `history`, `mentor_in_matter`) and the screen words it. Jev's candidate is
+marked beside the list, never merged into it. There is no score, no hours and no rating, and
+nobody is assigned by it. To see whether requests concentrate on a level, a firm admin reads
+the by-level table of the firm's request counts.
+
 ## Never
 
 No message to the client; no assignment; no request written without a click; no time,
@@ -154,6 +177,6 @@ classification; no firm key for Jev; no platform key for the drafts.
 
 `lib/__tests__/jev.test.ts` (client contract), `requests.triage.shared.test.ts`,
 `requestTriage.routes.test.ts` (auto-run, switch, permissions, cap, BYOK absent, no text
-stored, decisions, usage), `projects.donna.test.ts`, `requestTriage.postgres.test.ts`
+stored, decisions, usage, who should take it), `requests.triage.suggest.test.ts` (the ordering), `projects.donna.test.ts`, `requestTriage.postgres.test.ts`
 (opt in with `MIKE_TEST_POSTGRES_CONTAINER`), `dbDonnaReservation.supabase.test.ts` (the function and its lock, in CI), and the frontend `TriageCard`,
 `DonnaUsageSettings`, `NewProjectModal` and `ProjectDetailsModal` suites.

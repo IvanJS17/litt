@@ -444,6 +444,28 @@ describe("what leaves LiTT", () => {
         expect(JSON.stringify(h.audit)).not.toContain(SECRET_AREA);
     });
 
+    it("sends the same to Jev and the firm's AI for the same request once the card carries a suggested owner", async () => {
+        const requestId = await createRequest();
+        // Each prompt fences the document with a fresh random delimiter; that is the only difference allowed.
+        const fixed = (text: string) => text.replace(/<<<(END )?[0-9a-f]{24} /g, "<<<$1DELIM ");
+        const before = { jev: JSON.stringify(h.jev.calls[0].request), llm: fixed(JSON.stringify(h.llm.calls[0].messages ?? h.llm.calls[0])) };
+        expect((await card(requestId)).body.suggested_owner.options.length).toBeGreaterThan(0);
+
+        tables().projects[0].practice = "AREA-SECRETA-QW42";
+        (tables().person_capacity ??= []).push({ org_id: ORG, user_id: EDITOR, open_cap: 4242, practice_areas: ["AREA-SECRETA-QW42"], updated_at: "2026-12-01T10:00:00Z" });
+        h.loadRows = [{ user_id: EDITOR, open_count: 4141, count_hidden: false, open_cap: 4242, status: "within" }];
+        const suggested = (await card(requestId)).body.suggested_owner;
+        expect(JSON.stringify(suggested)).toContain("practice_match");
+
+        expect((await request(app).post(`${base}/${requestId}/triage`)).status).toBe(200);
+        await settleTriageRuns();
+        expect(h.jev.calls).toHaveLength(2);
+        const after = { jev: JSON.stringify(h.jev.calls[1].request), llm: fixed(JSON.stringify(h.llm.calls[1].messages ?? h.llm.calls[1])) };
+        expect(after).toEqual(before);
+        for (const text of [after.jev, after.llm, JSON.stringify(h.egress), JSON.stringify(h.audit)])
+            for (const secret of ["AREA-SECRETA-QW42", "practice_match", "load_within", "suggested_owner", "Elena Editora", "elena@example.test"]) expect(text, secret).not.toContain(secret);
+    });
+
     it("records the egress of both engines before the text leaves, and never uses the firm's key for Jev", async () => {
         await createRequest();
         expect(h.audit).toHaveLength(1);
@@ -522,6 +544,149 @@ describe("the card", () => {
         const read = await card(created.body.id);
         // Newest round first: the 5,000-character annex fits, the 79,000 one does not.
         expect(read.body.run).toMatchObject({ docs_total: 2, docs_read: 1, docs_partial: 0, unread: [{ version_id: VERSION, filename: "contrato.docx" }] });
+    });
+});
+
+describe("who should take it", () => {
+    const JUNIOR = id(9);
+    const SENIOR = id(10);
+    const ELSEWHERE = id(131);
+    type Option = { user_id: string; level: string | null; reasons: { code: string; [key: string]: unknown }[]; jev: boolean };
+    const owners = async (requestId: string, user = OWNER) => {
+        as(user);
+        const read = await card(requestId);
+        return read.body.suggested_owner as { options: Option[] } | null;
+    };
+    const codes = (option: Option) => option.reasons.map((reason) => reason.code);
+    const near = (user: string) => ({ user_id: user, open_count: 9, count_hidden: false, open_cap: 10, status: "near" });
+    const within = (user: string) => ({ user_id: user, open_count: 1, count_hidden: true, open_cap: 10, status: "within" });
+    const capacity = (user: string, areas: string[]) => (tables().person_capacity ??= []).push({ org_id: ORG, user_id: user, open_cap: 10, practice_areas: areas, updated_at: "2026-12-01T10:00:00Z" });
+    const withAnswers = (over: Record<string, unknown>) => {
+        h.jev.answer = () => jevAnswer(over);
+    };
+
+    beforeEach(() => {
+        tables().org_members.push({ org_id: ORG, user_id: JUNIOR, role: "member" }, { org_id: ORG, user_id: SENIOR, role: "admin" });
+        tables().matter_memberships.push(
+            { matter_id: MATTER, user_id: JUNIOR, status: "active", role: "editor" },
+            { matter_id: MATTER, user_id: SENIOR, status: "active", role: "editor" },
+        );
+        tables().training_stages.push({ org_id: ORG, trainee_user_id: JUNIOR, practice: null, stage: "junior" });
+        tables().training_pupils = [{ org_id: ORG, trainee_user_id: PASANTE, mentor_user_id: OWNER }];
+    });
+
+    it("is only for somebody who decides on the card: a trainee, a viewer and a request without a run see none", async () => {
+        const requestId = await createRequest();
+        expect(await owners(requestId, OWNER)).not.toBeNull();
+        expect(await owners(requestId, EDITOR)).not.toBeNull();
+        expect(await owners(requestId, PASANTE)).toBeNull();
+        expect(await owners(requestId, VIEWER)).toBeNull();
+        tables().projects[0].donna_enabled = false;
+        const quiet = await createRequest(false);
+        expect(await owners(quiet, OWNER)).toBeNull();
+    });
+
+    it("orders a complex request by level fit, lists at most three, and gives the same list every time", async () => {
+        withAnswers({ complejidad: choice("complex") });
+        const requestId = await createRequest();
+        const first = await owners(requestId);
+        const second = await owners(requestId);
+        expect(second).toEqual(first);
+        const list = first!.options;
+        expect(list.length).toBeLessThanOrEqual(3);
+        expect(list.map((option) => option.level).slice(0, 2).sort()).toEqual(["partner", "senior"]);
+        expect(list.find((option) => option.level === "junior") ?? { level: "x" }).not.toBe(list[0]);
+        expect(codes(list[0])).toContain("level_fits");
+        expect(list[0].reasons.find((reason) => reason.code === "level_fits")).toMatchObject({ complexity: "complex" });
+    });
+
+    it("suggests an apprentice or a junior for a routine request, and not a partner who is near their capacity", async () => {
+        withAnswers({ complejidad: choice("routine") });
+        h.loadRows = [near(OWNER), within(JUNIOR)];
+        const requestId = await createRequest();
+        const list = (await owners(requestId))!.options;
+        expect(list.map((option) => option.user_id)).not.toContain(OWNER);
+        expect(["junior", "apprentice"]).toContain(list[0].level);
+    });
+
+    it("does not suggest an apprentice for an urgent request, unless their mentor is on the matter", async () => {
+        withAnswers({ complejidad: choice("routine"), urgencia: { type: "score", score: 2, confidence: 0.9 } });
+        const requestId = await createRequest();
+        const mentored = (await owners(requestId))!.options.find((option) => option.level === "apprentice");
+        expect(mentored).toBeDefined();
+        expect(codes(mentored!)).toContain("mentor_in_matter");
+        tables().training_pupils = [{ org_id: ORG, trainee_user_id: PASANTE, mentor_user_id: STRANGER }];
+        expect((await owners(requestId))!.options.map((option) => option.user_id)).not.toContain(PASANTE);
+    });
+
+    it("an alarm word makes the request urgent for the list too", async () => {
+        withAnswers({ complejidad: choice("routine") });
+        tables().training_pupils = [];
+        h.texts[VERSION] = "Emplazamiento a juicio. Contestar en nueve días.";
+        const requestId = await createRequest();
+        expect((await owners(requestId))!.options.map((option) => option.user_id)).not.toContain(PASANTE);
+    });
+
+    it("says «sin dato» for a practice area or a capacity nobody recorded, and invents nothing", async () => {
+        const requestId = await createRequest();
+        for (const option of (await owners(requestId))!.options) {
+            expect(codes(option)).toContain("practice_no_data");
+            expect(codes(option)).toContain("load_no_data");
+        }
+    });
+
+    it("counts a practice area match and where each person stands, and shows no number of open requests", async () => {
+        tables().projects[0].practice = "Mercantil";
+        capacity(SENIOR, ["Mercantil"]);
+        capacity(OWNER, ["Laboral"]);
+        h.loadRows = [{ user_id: SENIOR, open_count: 7777, count_hidden: false, open_cap: 8888, status: "within" }, near(OWNER)];
+        withAnswers({ complejidad: choice("complex") });
+        const requestId = await createRequest();
+        const read = await owners(requestId);
+        const list = read!.options;
+        expect(list[0].user_id).toBe(SENIOR);
+        expect(list[0].reasons).toEqual(expect.arrayContaining([{ code: "practice_match", practice: "mercantil" }, { code: "load_within" }]));
+        const partner = list.find((option) => option.user_id === OWNER)!;
+        expect(codes(partner)).toEqual(expect.arrayContaining(["practice_other", "load_near"]));
+        const text = JSON.stringify(read);
+        for (const secret of ["7777", "8888", "open_count", "open_cap", "hours", "horas"]) expect(text).not.toContain(secret);
+    });
+
+    it("lets history count only inside this matter", async () => {
+        withAnswers({ complejidad: choice("complex") });
+        const closed = (matter: string, user: string, n: number) =>
+            tables().matter_requests.push({ id: id(900 + n), matter_id: matter, type_id: TYPE_LABORAL, status: "closed", assignee_user_id: user, version: 2 });
+        // Two closed in another matter for the partner; one here for the senior.
+        closed(ELSEWHERE, OWNER, 1);
+        closed(ELSEWHERE, OWNER, 2);
+        closed(MATTER, SENIOR, 3);
+        const requestId = await createRequest();
+        const list = (await owners(requestId))!.options;
+        expect(list[0].user_id).toBe(SENIOR);
+        expect(list[0].reasons).toContainEqual({ code: "history", count: 1 });
+        expect(codes(list.find((option) => option.user_id === OWNER)!)).not.toContain("history");
+    });
+
+    it("offers at least two people when two are eligible, and marks Jev's candidate without merging it", async () => {
+        const requestId = await createRequest();
+        const list = (await owners(requestId))!.options;
+        expect(list.length).toBeGreaterThanOrEqual(2);
+        expect(list.filter((option) => option.jev).map((option) => option.user_id)).toEqual([OWNER]);
+    });
+
+    it("tells equal candidates apart by the request, not by who comes first in the alphabet", async () => {
+        const firsts = new Set<string>();
+        for (let n = 0; n < 8; n += 1) {
+            const requestId = await createRequest(false);
+            firsts.add((await owners(requestId))!.options[0].user_id);
+        }
+        expect(firsts.size).toBeGreaterThan(1);
+    });
+
+    it("never changes the request or assigns anybody", async () => {
+        const requestId = await createRequest();
+        await owners(requestId);
+        expect(tables().matter_requests[0]).toMatchObject({ id: requestId, assignee_user_id: null, version: 1 });
     });
 });
 

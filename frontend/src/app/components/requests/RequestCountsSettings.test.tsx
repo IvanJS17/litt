@@ -83,6 +83,13 @@ describe("RequestCountsSettings", () => {
     expect(within(matters).getByText("—")).toBeInTheDocument();
   });
 
+  it("tells the admin to read the level table for concentration, next to that table", async () => {
+    mocks.getRequestCounts.mockResolvedValue(counts());
+    render(<RequestCountsSettings orgId="org-1" />);
+    await screen.findByText("Retainer 1");
+    expect(screen.getByText(/check that suggestions and assignments are not piling up on one level/i)).toBeInTheDocument();
+  });
+
   it("says when no request closed in the period", async () => {
     mocks.getRequestCounts.mockResolvedValue(counts({ totals: { ...counts().totals, median_days: null } }));
     render(<RequestCountsSettings orgId="org-1" />);

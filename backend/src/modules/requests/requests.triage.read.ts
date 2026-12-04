@@ -4,7 +4,7 @@
  * reads the card; only an owner or editor who is not in training decides.
  */
 
-import type { TriageCard, TriageDecision, TriageItem, TriageRun } from "@mike/contracts";
+import type { MatterRequestComplexity, SuggestedOwner, TriageCard, TriageDecision, TriageItem, TriageRun, TriageUrgency } from "@mike/contracts";
 import { resolveTrainingStage } from "../../lib/training";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
@@ -13,6 +13,7 @@ import { isUuid } from "../../lib/uuid";
 import { authorizeMatterMember } from "../matters/matters.service";
 import { ACCESS_COLUMNS, type AccessRow, openableBy } from "./requests.playbookAccess";
 import { donnaEnabled, isTriagePending, playbooksForType } from "./requests.triage.run";
+import { suggestOwner } from "./requests.triage.suggest";
 import { countMonthRuns } from "./requests.triage.usage";
 import { DONNA_MONTHLY_RUN_CAP } from "./requests.triage.shared";
 
@@ -89,7 +90,7 @@ export async function buildCard(
     orgId: string;
     projectId: string;
     matterId: string;
-    request: { id: string; type_id: string; created_at: string };
+    request: { id: string; type_id: string; created_at: string; complexity?: MatterRequestComplexity };
     canWrite: boolean;
   },
 ): Promise<ServiceResult<TriageCard>> {
@@ -111,7 +112,7 @@ export async function buildCard(
   if (!run) {
     const playbooks = await playbooksForType(db, input.orgId, input.request.type_id, input.userId);
     if (!playbooks.ok) return playbooks;
-    return ok({ enabled: enabled.data, can_decide: canDecide, pending, usage, run: null, items: [], playbooks: playbooks.data });
+    return ok({ enabled: enabled.data, can_decide: canDecide, pending, usage, run: null, items: [], playbooks: playbooks.data, suggested_owner: null });
   }
 
   const [itemsRead, unread] = await Promise.all([
@@ -179,6 +180,27 @@ export async function buildCard(
   const suggestedType = items.find((item) => item.kind === "type")?.type_id ?? input.request.type_id;
   const playbooks = await playbooksForType(db, input.orgId, suggestedType, input.userId);
   if (!playbooks.ok) return playbooks;
+  // Who could take it: only for somebody who decides on the card, made in code from
+  // the matter's own team. When it cannot be made the card is the same without it.
+  let suggestedOwner: SuggestedOwner | null = null;
+  if (canDecide) {
+    const effective = (item: TriageItem | undefined): string | null =>
+      item?.decision?.action === "edited" ? (item.decision.edited_enum ?? null) : (item?.enum_value ?? null);
+    const complexity = effective(items.find((item) => item.kind === "complexity")) ?? input.request.complexity;
+    const urgency = effective(items.find((item) => item.kind === "urgency"));
+    const suggested = await suggestOwner(db, {
+      userId: input.userId,
+      orgId: input.orgId,
+      projectId: input.projectId,
+      matterId: input.matterId,
+      requestId: input.request.id,
+      typeId: suggestedType,
+      complexity: (complexity ?? "standard") as MatterRequestComplexity,
+      urgency: (urgency ?? "normal") as TriageUrgency,
+      jevUserId: items.find((item) => item.kind === "candidate")?.user_id ?? null,
+    });
+    if (suggested.ok) suggestedOwner = suggested.data;
+  }
   const names = new Map(((unread.data ?? []) as unknown as { id: string; filename: string | null }[]).map((row) => [row.id, row.filename]));
   return ok({
     enabled: enabled.data,
@@ -199,6 +221,7 @@ export async function buildCard(
     },
     items,
     playbooks: playbooks.data,
+    suggested_owner: suggestedOwner,
   });
 }
 
@@ -211,7 +234,7 @@ export async function getTriageCard(db: Db, actor: Actor): Promise<ServiceResult
     if (typeof actor.requestId !== "string" || !isUuid(actor.requestId)) return failure("not_found", NOT_FOUND);
     const { data, error } = await db
       .from("matter_requests")
-      .select("id, type_id, created_at")
+      .select("id, type_id, created_at, complexity")
       .eq("id", actor.requestId)
       .eq("matter_id", access.data.matterId)
       .maybeSingle();
@@ -222,7 +245,7 @@ export async function getTriageCard(db: Db, actor: Actor): Promise<ServiceResult
       orgId: access.data.organizationId,
       projectId: access.data.projectId,
       matterId: access.data.matterId,
-      request: data as unknown as { id: string; type_id: string; created_at: string },
+      request: data as unknown as { id: string; type_id: string; created_at: string; complexity: MatterRequestComplexity },
       canWrite: access.data.canWrite,
     });
   } catch (error) {

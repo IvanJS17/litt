@@ -212,6 +212,7 @@ export function RequestCountsSettings({ orgId }: { orgId: string }) {
                   name: row.key === "unassigned" ? t("requests.counts.unassigned") : t(`requests.level.${row.key}`),
                 }))}
               />
+              <p className="text-xs text-gray-600">{t("requests.counts.levelNote")}</p>
               <StatusTable
                 caption={t("requests.counts.byStatus")}
                 nameHeader={t("requests.counts.col.name")}

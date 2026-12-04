@@ -65,6 +65,7 @@ const card = (over: Partial<TriageCardData> = {}): TriageCardData => ({
     item({ id: "i-d1", kind: "document", text: "Respuesta al cliente", purpose: "Contestar la consulta", playbook: { id: "p1", name: "Playbook laboral" } }),
   ],
   playbooks: [{ id: "p1", name: "Playbook laboral" }],
+  suggested_owner: null,
   ...over,
 });
 
@@ -229,5 +230,43 @@ describe("TriageCard", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("could not be loaded");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/Poderes notariales/)).toBeInTheDocument();
+  });
+
+  describe("who could take it", () => {
+    const suggested = {
+      options: [
+        { user_id: ANA, user_label: "Ana Pérez", level: "partner" as const, jev: true, reasons: [{ code: "level_fits" as const, complexity: "complex" as const }, { code: "practice_match" as const, practice: "mercantil" }, { code: "load_within" as const }, { code: "history" as const, count: 2 }] },
+        { user_id: "user-luis", user_label: "Luis Soto", level: null, jev: false, reasons: [{ code: "practice_no_data" as const }, { code: "load_near" as const }, { code: "load_no_data" as const }, { code: "mentor_in_matter" as const }, { code: "practice_other" as const }] },
+      ],
+    };
+
+    it("lists each person with the reasons in words, Jev's pick marked, and no assign or accept button of its own", async () => {
+      mocks.getTriageCard.mockResolvedValue(card({ suggested_owner: suggested }));
+      renderCard();
+      const section = (await screen.findByRole("heading", { name: "Who could take it" })).closest("section")!;
+      const ana = within(section).getByText("Ana Pérez").closest("li")!;
+      expect(ana).toHaveTextContent("Partner");
+      expect(ana).toHaveTextContent("Jev's pick");
+      for (const text of ["Their level suits a request of Complex complexity", "Covers the mercantil practice area", "Within their capacity", "Has closed 2 requests of this type in this matter"])
+        expect(ana).toHaveTextContent(text);
+      const luis = within(section).getByText("Luis Soto").closest("li")!;
+      expect(luis).not.toHaveTextContent("Jev's pick");
+      for (const text of ["Practice area: no data", "Near their capacity", "Capacity: no data", "Urgent: their mentor is on this matter", "Did not list this matter's practice area"])
+        expect(luis).toHaveTextContent(text);
+      expect(section).toHaveTextContent("not an evaluation of anyone");
+      expect(section).not.toHaveTextContent(/hours|score|rating/i);
+      expect(within(ana).queryByRole("button")).not.toBeInTheDocument();
+    });
+
+    it("says so when nobody fits, and shows nothing when the card carries no suggestion", async () => {
+      mocks.getTriageCard.mockResolvedValue(card({ suggested_owner: { options: [] } }));
+      const first = renderCard();
+      expect(await screen.findByText("Nobody on this matter's team fits the rules for this request.")).toBeInTheDocument();
+      first.unmount();
+      mocks.getTriageCard.mockResolvedValue(card({ suggested_owner: null }));
+      renderCard();
+      await screen.findByText(/Poderes notariales/);
+      expect(screen.queryByRole("heading", { name: "Who could take it" })).not.toBeInTheDocument();
+    });
   });
 });
