@@ -30,6 +30,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 - [Playbooks](playbooks.md) — negotiation guides turned into reviewable rules. Shipped.
 - [Client profile](client-profile.md) — facts of a retainer matter with a verified citation and lawyer confirmation; assisted extraction with the person's or firm's own key. Shipped.
 - [Matter requests](matter-requests.md) — a retainer client's requests: type, state, rounds. Shipped.
+- [Capacity of a person](person-capacity.md) — open-request capacity and practice areas per person, who sets them. Donna layer 3, slice 1.
 - [Request triage](request-triage.md) — Donna proposes type, urgency, candidate lawyer and a starting strategy for each new request. Shipped.
 - [Deadline radar](deadline-radar.md) — dates computed in code from confirmed profile facts. Shipped.
 - [Obligation rules](obligation-rules.md) — catalog of 20 verified legal obligations counted in code from a confirmed date; the lawyer turns each on per matter. Shipped.

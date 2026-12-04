@@ -6878,6 +6878,31 @@ export async function getRequestCounts(
     return counts;
 }
 
+export async function getPersonCapacity(
+    orgId: string,
+): Promise<import("@mike/contracts").PersonCapacityView> {
+    const view = await apiRequest<import("@mike/contracts").PersonCapacityView>(
+        "organizations.manage",
+        `/orgs/${encodeURIComponent(orgId)}/capacity`,
+    );
+    // A reply without its lists is a failed load, not an empty capacity.
+    if (!view?.mine || !Array.isArray(view.people) || !Array.isArray(view.history) || !Array.isArray(view.practice_area_options))
+        throw new Error("Malformed person capacity response");
+    return view;
+}
+
+export async function setPersonCapacity(
+    orgId: string,
+    userId: string,
+    input: import("@mike/contracts").PersonCapacityInput,
+): Promise<import("@mike/contracts").PersonCapacityPerson> {
+    return apiRequest(
+        "organizations.manage",
+        `/orgs/${encodeURIComponent(orgId)}/capacity/members/${encodeURIComponent(userId)}`,
+        jsonInit("PUT", input),
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Client profile of a retainer matter (docs/client-profile.md)
 // ---------------------------------------------------------------------------

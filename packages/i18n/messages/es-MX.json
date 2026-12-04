@@ -5194,6 +5194,33 @@
         "rounds": "Rondas",
         "median": "Mediana en días"
       }
+    },
+    "capacity": {
+      "title": "Mi capacidad",
+      "intro": "Tu capacidad y tus materias son datos de trabajo que el despacho registra para repartir sus solicitudes con reglas fijas, sin IA. No usan horas, tarifas ni calificaciones, y no se envían a ninguna IA.",
+      "fixedBy": "Las fija un propietario o administrador del despacho o, si estás en formación, tu mentor. Aquí las ves, con quién las cambió y cuándo.",
+      "notReview": "No es una evaluación de desempeño: cada asignación la decide una persona del despacho.",
+      "capacityLabel": "Capacidad",
+      "capacityValue": "{count, plural, one {# solicitud abierta a la vez} other {# solicitudes abiertas a la vez}}",
+      "capacityNone": "Sin capacidad registrada",
+      "areasLabel": "Materias",
+      "areasNone": "Sin materias registradas",
+      "historyHeading": "Cambios",
+      "historyNone": "Nadie ha cambiado tus valores.",
+      "historyEntry": "{when}: {name} fijó la capacidad en {capacity} y las materias en {areas}",
+      "historyCapacityNone": "ninguna",
+      "historyAreasNone": "ninguna",
+      "historyUnknown": "Una cuenta eliminada",
+      "manageHeading": "Capacidad de las personas que gestionas",
+      "manageHelp": "La capacidad cuenta solicitudes abiertas, nunca horas. Elige hasta {max} de las áreas de práctica del perfil del despacho.",
+      "noAreasInProfile": "El perfil del despacho aún no tiene áreas de práctica. Agrégalas en el perfil del despacho para asignarlas aquí.",
+      "capacityInput": "Capacidad de {name} (de 1 a {max}; vacía si no hay)",
+      "areasLegend": "Materias de {name}",
+      "save": "Guardar",
+      "saved": "Se guardó la capacidad de {name}.",
+      "unnamed": "Persona sin nombre",
+      "couldNotLoad": "No se pudo cargar la capacidad.",
+      "couldNotSave": "No se pudo guardar la capacidad."
     }
   },
   "settings": {

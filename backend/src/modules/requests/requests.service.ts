@@ -10,6 +10,7 @@ export {
   updateMatterRequest,
 } from "./requests.items";
 export { getFirmRequestCounts } from "./requests.counts";
+export { getPersonCapacity, setPersonCapacity } from "./requests.capacity";
 export { linkRound, unlinkRound } from "./requests.rounds";
 export { linkTypePlaybook, listTypePlaybooks, unlinkTypePlaybook } from "./requests.playbooks";
 export {

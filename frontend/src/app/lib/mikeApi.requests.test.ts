@@ -8,6 +8,7 @@ import {
     getTriageCard,
     runTriage,
     getMatterRequest,
+    getPersonCapacity,
     getRequestCounts,
     linkMatterRequestRound,
     linkRequestTypePlaybook,
@@ -15,6 +16,7 @@ import {
     listMatterRequests,
     listRequestTypes,
     setMatterRetainer,
+    setPersonCapacity,
     unlinkMatterRequestRound,
     unlinkRequestTypePlaybook,
     updateMatterRequest,
@@ -46,6 +48,14 @@ describe("matter requests API", () => {
         ["retainer", () => setMatterRetainer("p 1", "m 1", true), `${M}/retainer`, "PUT", { is_retainer: true }],
         ["list types", () => listRequestTypes("o 1"), "/api/orgs/o%201/request-types", "GET", undefined],
         ["create type", () => createRequestType("o 1", "Poderes"), "/api/orgs/o%201/request-types", "POST", { name: "Poderes" }],
+        ["person capacity", async () => { reply({ mine: { open_cap: null, practice_areas: [], updated_at: null }, history: [], practice_area_options: [], people: [] }); return getPersonCapacity("o 1"); }, "/api/orgs/o%201/capacity", "GET", undefined],
+        [
+            "set person capacity",
+            () => setPersonCapacity("o 1", "u 1", { open_cap: 5, practice_areas: ["Civil"] }),
+            "/api/orgs/o%201/capacity/members/u%201",
+            "PUT",
+            { open_cap: 5, practice_areas: ["Civil"] },
+        ],
         ["counts", () => getRequestCounts("o 1", "month"), "/api/orgs/o%201/requests/counts?period=month", "GET", undefined],
         ["counts of a date", () => getRequestCounts("o 1", "quarter", "2026-11-16"), "/api/orgs/o%201/requests/counts?period=quarter&date=2026-11-16", "GET", undefined],
         ["list type playbooks", async () => { reply({ links: [], available: [] }); return listRequestTypePlaybooks("o 1"); }, "/api/orgs/o%201/request-types/playbooks", "GET", undefined],
@@ -65,6 +75,14 @@ describe("matter requests API", () => {
         reply(body);
         await expect(getRequestCounts("o 1", "month")).rejects.toThrow("Malformed");
     });
+
+    it.each([[{}], [[]], [null], [{ mine: {}, people: [], history: [] }], [{ mine: {}, people: [], practice_area_options: [] }]])(
+        "treats %j as a failed capacity load",
+        async (body) => {
+            reply(body);
+            await expect(getPersonCapacity("o 1")).rejects.toThrow("Malformed");
+        },
+    );
 
     it("returns the replies of the type playbook calls as they come", async () => {
         const links = { links: [], available: [], can_manage: true };

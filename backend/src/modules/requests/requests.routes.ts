@@ -24,6 +24,9 @@
 //
 //   /orgs/:orgId/requests   (requestCountsRouter)
 //     GET /counts?period=month|quarter&date=YYYY-MM-DD   counts only, owner or admin
+//   /orgs/:orgId/capacity   (personCapacityRouter)
+//     GET /                    the reader's own capacity and practice areas, who changed them, and the people they may change
+//     PUT /members/:userId     set a person's capacity and practice areas: owner or admin, or the pupil's current mentor
 //
 // Thin handlers: parse, call the facade, map the ServiceResult. Nothing here
 // touches the database.
@@ -39,6 +42,7 @@ import {
   decideTriageItem,
   getDonnaUsage,
   getFirmRequestCounts,
+  getPersonCapacity,
   getMatterRequest,
   getTriageCard,
   linkRound,
@@ -47,6 +51,7 @@ import {
   listRequestTypes,
   listTypePlaybooks,
   runTriageNow,
+  setPersonCapacity,
   unlinkRound,
   unlinkTypePlaybook,
   updateMatterRequest,
@@ -198,3 +203,20 @@ donnaUsageRouter.get("/usage", requireAuth, asyncRoute(async (req, res) => {
 }));
 
 donnaUsageRouter.use(routerErrorHandler("[donna-usage]"));
+
+export const personCapacityRouter = Router({ mergeParams: true });
+
+personCapacityRouter.get("/", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await getPersonCapacity(createServerSupabase(), orgActor(req, res)));
+}));
+
+// A person's capacity is a firm setting about who carries what: it asks for the second factor.
+personCapacityRouter.put("/members/:userId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await setPersonCapacity(createServerSupabase(), {
+    ...orgActor(req, res),
+    targetUserId: req.params.userId,
+    body: req.body,
+  }));
+}));
+
+personCapacityRouter.use(routerErrorHandler("[person-capacity]"));

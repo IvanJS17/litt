@@ -3340,3 +3340,43 @@ export type StorageUsage = {
   usedBytes: number;
   limitBytes: number;
 };
+
+/** A person's capacity and practice areas (docs/person-capacity.md): how many
+ *  open requests they can carry at once and up to five of the firm's practice
+ *  areas. Requests, never hours. */
+export type PersonCapacityValues = {
+  /** 1 to 50, or null when nobody has set it. */
+  open_cap: number | null;
+  practice_areas: string[];
+};
+
+export type PersonCapacityPerson = PersonCapacityValues & {
+  user_id: string;
+  display_name: string | null;
+  email: string | null;
+  updated_at: string | null;
+};
+
+export type PersonCapacityChange = PersonCapacityValues & {
+  changed_at: string;
+  /** Null when the account was erased. */
+  changed_by_name: string | null;
+  changed_by_self: boolean;
+};
+
+export type PersonCapacityView = {
+  /** The reader's own values: read-only for them unless they are also in `people`. */
+  mine: PersonCapacityValues & { updated_at: string | null };
+  /** Who changed the reader's values and when, newest first (at most 20). */
+  history: PersonCapacityChange[];
+  /** The firm's practice areas (its profile); a person's areas come from here. */
+  practice_area_options: string[];
+  /** The people the reader may change: everyone for an owner or admin, their
+   *  pupils for a mentor, nobody otherwise. */
+  people: PersonCapacityPerson[];
+};
+
+export type PersonCapacityInput = {
+  open_cap: number | null;
+  practice_areas: string[];
+};
