@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastViewportUI, clearToasts } from "@mike/ui";
 import type { Document } from "../shared/types";
+import { MikeApiError } from "@/app/lib/mikeApi";
 import { WorkflowAssets, type WorkflowAssetsHandle } from "./WorkflowAssets";
 
 const {
@@ -169,6 +170,30 @@ describe("WorkflowAssets", () => {
             expect(screen.getByText("Three.docx")).toBeVisible();
             expect(onHasSelectionChange).toHaveBeenLastCalledWith(false);
             slot.remove();
+        });
+
+        it("keeps an asset the server refuses to delete, as a single delete would, and removes the rest", async () => {
+            const user = userEvent.setup();
+            // The same per-asset request as a single delete: the server decides.
+            deleteWorkflowAsset.mockImplementation(async (_workflowId: string, assetId: string) => {
+                if (assetId === "a2") {
+                    throw new MikeApiError({ message: "Forbidden", status: 403 });
+                }
+            });
+            render(<WorkflowAssets workflowId="workflow-1" readOnly={false} />);
+            await screen.findByText("One.docx");
+            await user.click(screen.getByRole("checkbox", { name: "Select all assets" }));
+            fireEvent.contextMenu(screen.getByText("One.docx"));
+            await user.click(await screen.findByRole("menuitem", { name: "Delete 3 assets" }));
+            await user.click(
+                within(await screen.findByRole("dialog", { name: "Delete 3 assets" })).getByRole("button", { name: "Delete" }),
+            );
+            expect(await screen.findByRole("alert")).toHaveTextContent("1 of 3 assets could not be deleted.");
+            expect(deleteWorkflowAsset).toHaveBeenCalledTimes(3);
+            expect(deleteWorkflowAsset).toHaveBeenCalledWith("workflow-1", "a2");
+            await waitFor(() => expect(screen.queryByText("One.docx")).toBeNull());
+            expect(screen.queryByText("Three.docx")).toBeNull();
+            expect(screen.getByText("Two.docx")).toBeVisible();
         });
 
         it("reports how many of the selection could not be deleted", async () => {

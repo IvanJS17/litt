@@ -132,6 +132,22 @@ describe("OrganizationModelsSearch", () => {
     );
   });
 
+  it("keeps a saved service whose firm key was switched off visible as unavailable, and lets it be changed or cleared", async () => {
+    mocks.keys = { ...FIRM_STATUS, enabled: { brave: false } };
+    mocks.get.mockResolvedValue({ ...NOTHING_SET, web_search: { enabled: true, backend: "brave" } });
+    mocks.update.mockResolvedValue(NOTHING_SET);
+    const user = userEvent.setup();
+    render(<OrganizationModelsSearch />);
+    const trigger = await screen.findByRole("button", { name: "Search service" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    expect(trigger).toHaveTextContent("Brave Search (unavailable)");
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitemradio", { name: "Each person chooses" }));
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith("org-1", { web_search: { backend: null } }),
+    );
+  });
+
   it("tells a member why there is nothing to change and leads back to general settings", async () => {
     mocks.role = "member";
     const user = userEvent.setup();
