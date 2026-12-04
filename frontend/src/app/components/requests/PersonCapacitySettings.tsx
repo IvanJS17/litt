@@ -11,6 +11,7 @@ import { SettingsRow } from "@/app/components/settings/SettingsRow";
 import { SettingsDescription } from "@/app/components/settings/SettingsText";
 import { getPersonCapacity, setPersonCapacity } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 
 const CAPACITY_MAX = 50;
 const AREAS_MAX = 5;
@@ -47,6 +48,7 @@ export function PersonCapacitySettings({ orgId }: { orgId: string }) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const mfa = useMfaStepUp();
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
@@ -80,7 +82,9 @@ export function PersonCapacitySettings({ orgId }: { orgId: string }) {
     if (busy || cap === "invalid") return;
     setBusy(person.user_id);
     try {
-      const saved = await setPersonCapacity(orgId, person.user_id, { open_cap: cap, practice_areas: draft.areas });
+      const saved = await mfa.run(() =>
+        setPersonCapacity(orgId, person.user_id, { open_cap: cap, practice_areas: draft.areas }),
+      );
       setView((current) =>
         current
           ? {
@@ -101,6 +105,7 @@ export function PersonCapacitySettings({ orgId }: { orgId: string }) {
   const mine = view?.mine;
   return (
     <section aria-labelledby={headingId} className="space-y-3">
+      {mfa.popup}
       <SettingsHeading id={headingId}>{t("requests.capacity.title")}</SettingsHeading>
       <GlassCardUI>
         <SettingsRow layout="stacked">

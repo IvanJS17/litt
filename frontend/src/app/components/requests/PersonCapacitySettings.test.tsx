@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PersonCapacityView } from "@mike/contracts";
+import { MikeApiError } from "@/app/lib/mikeApi";
 import { PersonCapacitySettings } from "./PersonCapacitySettings";
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +14,14 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
   getPersonCapacity: mocks.getPersonCapacity,
   setPersonCapacity: mocks.setPersonCapacity,
+}));
+vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
+  MfaVerificationPopup: ({ open, onVerified }: { open: boolean; onVerified: () => void }) =>
+    open ? (
+      <button type="button" onClick={onVerified}>
+        Verify MFA
+      </button>
+    ) : null,
 }));
 vi.mock("@/app/lib/userFacingError", () => ({
   notifyError: mocks.notifyError,
@@ -98,6 +107,25 @@ describe("PersonCapacitySettings", () => {
     );
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved the capacity of Paco Pasante."));
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("asks for the second factor when the server requires it, then saves", async () => {
+    mocks.getPersonCapacity.mockResolvedValue(view({ people: [person()] }));
+    mocks.setPersonCapacity
+      .mockRejectedValueOnce(
+        new MikeApiError({ message: "MFA verification required", status: 403, code: "mfa_verification_required" }),
+      )
+      .mockResolvedValueOnce(person({ open_cap: 8 }));
+    const user = userEvent.setup();
+    render(<PersonCapacitySettings orgId="org-1" />);
+    const input = await screen.findByRole("textbox", { name: /Capacity of Paco Pasante/ });
+    await user.clear(input);
+    await user.type(input, "8");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(await screen.findByRole("button", { name: "Verify MFA" }));
+    await waitFor(() => expect(mocks.setPersonCapacity).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved the capacity of Paco Pasante."));
+    expect(mocks.notifyError).not.toHaveBeenCalled();
   });
 
   it("refuses a capacity outside 1 to 50 before sending it, and sends an empty one as none", async () => {
