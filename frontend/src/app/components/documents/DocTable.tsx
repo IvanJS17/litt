@@ -2825,6 +2825,8 @@ export function DocTable({
                         >
                             <div
                                 data-document-row
+                                data-slot="table-row"
+                                data-selected={isSelected ? "true" : undefined}
                                 data-document-id={doc.id}
                                 data-collection-row-key={`document:${doc.id}`}
                                 draggable={!catalog && renamingDocumentId !== doc.id}
@@ -3086,6 +3088,10 @@ export function DocTable({
                         >
                             <div
                                 data-folder-row
+                                data-slot="table-row"
+                                data-selected={
+                                    folderExplicitlySelected ? "true" : undefined
+                                }
                                 data-folder-id={folder.id}
                                 data-collection-row-key={`folder:${folder.id}`}
                                 draggable={!catalog && !isRenaming}
@@ -4838,6 +4844,12 @@ export function DocTable({
                                                     <div key={doc.id}>
                                                         <div
                                                             data-document-row
+                                                            data-slot="table-row"
+                                                            data-selected={
+                                                                isSelected
+                                                                    ? "true"
+                                                                    : undefined
+                                                            }
                                                             data-document-id={doc.id}
                                                             data-collection-row-key={`document:${doc.id}`}
                                                             draggable={!catalog && renamingDocumentId !== doc.id}

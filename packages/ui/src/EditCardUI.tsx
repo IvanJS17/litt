@@ -1,8 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { CloseButton } from "./CloseButton";
 import { PillButtonUI } from "./PillButtonUI";
-import { TextButtonUI } from "./TextButtonUI";
 import { TextSlabUI } from "./TextSlabUI";
 import { useTranslations } from "use-intl";
 
@@ -81,7 +81,6 @@ export function EditCardUI({
     const showAcceptAndApply =
         !!onAcceptAndApply || busyAction === "accept-and-apply";
     const hasActions =
-        !!onClose ||
         !!onView ||
         showApply ||
         showAcceptAndApply ||
@@ -94,7 +93,7 @@ export function EditCardUI({
             data-edit-status={status}
             aria-busy={ariaBusy || busyAction !== undefined || undefined}
         >
-            {(changeNumber !== undefined || reason) && (
+            {(changeNumber !== undefined || reason || onClose) && (
                 <div className="mb-2 flex items-start gap-2">
                     {changeNumber !== undefined && (
                         <span
@@ -110,6 +109,14 @@ export function EditCardUI({
                             {reason}
                         </p>
                     )}
+                    {/* Top right, level with the change number. */}
+                    {onClose && (
+                        <CloseButton
+                            onClick={onClose}
+                            label={t("ui.editCard.closeTrackedChange")}
+                            className="ml-auto mt-0.5"
+                        />
+                    )}
                 </div>
             )}
 
@@ -118,7 +125,7 @@ export function EditCardUI({
                 // view; focusable so the scroll is reachable by keyboard.
                 <TextSlabUI
                     tabIndex={0}
-                    className="max-h-40 overflow-y-auto overscroll-contain font-sans text-xs leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className="max-h-40 overflow-y-auto overscroll-contain rounded-md font-sans text-xs leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                     {previewContent !== undefined ? (
                         previewContent
@@ -221,11 +228,6 @@ export function EditCardUI({
                             )}
                         </PillButtonUI>
                     )}
-                    {onClose && (
-                        <TextButtonUI size="xs" title={t("ui.editCard.closeTrackedChange")} onClick={onClose} className="ml-auto">
-                            {t("ui.editCard.close")}
-                        </TextButtonUI>
-                    )}
                     {onView && (
                         <PillButtonUI
                             tone="black"
@@ -238,7 +240,7 @@ export function EditCardUI({
                                     ? t("ui.editCard.thisChangeHasBeenResolvedAnd")
                                     : undefined
                             }
-                            className={onClose ? undefined : "ml-auto"}
+                            className="ml-auto"
                         >
                             {t("ui.editCard.view")}
                         </PillButtonUI>

@@ -23,6 +23,7 @@ import {
 import { PLAYBOOK_LABEL_CLASS } from "./PlaybookField";
 import { PlaybookPanels } from "./PlaybookPanels";
 import {
+  PLAYBOOK_PANE_SURFACE_CLASS,
   PLAYBOOK_PANE_BODY_CLASS,
   PLAYBOOK_PANE_EMPTY_CLASS,
   PLAYBOOK_PANE_HEADER_CLASS,
@@ -39,7 +40,6 @@ import {
 } from "./PlaybookRuleForm";
 import type { PlaybookProvenance } from "./usePlaybookProvenance";
 import { EmptyState } from "@/app/components/ui/empty-state";
-import { EDITOR_SURFACE_CLASS } from "@/app/components/ui/liquid-surface";
 import { dismissToast, showToast } from "@/app/components/ui/toast";
 import {
   HeaderActionsMenu,
@@ -226,7 +226,10 @@ export function PlaybookEditor({
    * out of its topic; dragging reorders it and puts it into a topic. Clicking
    * the row already opens the rule.
    */
-  function menuActions(target: ContextTarget): HeaderActionsMenuItem[] {
+  function menuActions(
+    target: ContextTarget,
+    { addRule: withAddRule = true }: { addRule?: boolean } = {},
+  ): HeaderActionsMenuItem[] {
     if (target.ruleId) {
       const ruleId = target.ruleId;
       const [duplicate, remove] = openRuleActions(ruleId);
@@ -263,7 +266,16 @@ export function PlaybookEditor({
       ];
     }
     return [
-      { label: t("playbooks.addRule"), icon: Plus, disabled, onSelect: () => addRule() },
+      ...(withAddRule
+        ? [
+            {
+              label: t("playbooks.addRule"),
+              icon: Plus,
+              disabled,
+              onSelect: () => addRule(),
+            },
+          ]
+        : []),
       { label: t("playbooks.addTopic"), icon: FolderPlus, disabled, onSelect: addTopic },
     ];
   }
@@ -494,7 +506,7 @@ export function PlaybookEditor({
             )
               setDropTarget(null);
           }}
-          className={`flex min-h-0 min-w-0 flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${EDITOR_SURFACE_CLASS} ${dropTarget?.topicId === null && !dropTarget.ruleId ? "ring-2 ring-inset ring-interactive/40" : ""}`}
+          className={`flex min-h-0 min-w-0 flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${PLAYBOOK_PANE_SURFACE_CLASS} ${dropTarget?.topicId === null && !dropTarget.ruleId ? "ring-2 ring-inset ring-interactive/40" : ""}`}
         >
           <div
             className={`flex items-center justify-between gap-2 ${PLAYBOOK_SIDE_HEADER_CLASS}`}
@@ -507,7 +519,8 @@ export function PlaybookEditor({
                 onCloseAutoFocus={(event) => {
                   if (newTopicId) event.preventDefault();
                 }}
-                items={menuActions({ topicId: null })}
+                // The + beside it adds a rule.
+                items={menuActions({ topicId: null }, { addRule: false })}
               />
               <TextButtonUI
                 size="icon-xs"
@@ -647,7 +660,7 @@ export function PlaybookEditor({
     >
       <section
         aria-label={t("playbooks.ruleEditor")}
-        className={`@container flex min-h-0 min-w-0 flex-col overflow-hidden ${EDITOR_SURFACE_CLASS}`}
+        className={`@container flex min-h-0 min-w-0 flex-col overflow-hidden ${PLAYBOOK_PANE_SURFACE_CLASS}`}
       >
         {selectedRule && (
           <fieldset
@@ -701,7 +714,7 @@ export function PlaybookEditor({
             {ruleFormTabs(t).map((tab) => (
               <TabPillButtonUI
                 key={tab.id}
-                surface="flat"
+                surface="plain"
                 active={ruleTab === tab.id}
                 onClick={() => {
                   setRuleTab(tab.id);

@@ -690,8 +690,8 @@ test.describe("títulos de grupo: claro, oscuro y teléfono", () => {
             expect(links.length).toBeGreaterThan(10);
             for (const link of links) {
                 expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-                // The chevron of each row is still there.
-                await expect(link.locator("svg")).toHaveCount(1);
+                // The tab's icon before the name and the chevron after it.
+                await expect(link.locator("svg")).toHaveCount(2);
             }
             await expectNoHorizontalOverflow(page);
             await shot(page, "01-ajustes-menu-completo-oscuro-propietario-telefono-390");

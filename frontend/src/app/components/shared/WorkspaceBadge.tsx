@@ -22,44 +22,30 @@ export function workspaceChoiceLabel(
 }
 
 /**
- * Always says which workspace is open, so nobody mistakes the firm's work for
- * their own or the other way round. Plain text with an icon, not a pill: the
- * words carry the meaning. A firm's name is drawn in ink after a quiet
- * "Firm:", wraps when it is long instead of being cut, and is left out
- * (`showName={false}`) where the screen already shows it, like under the
- * sidebar's heading. Shows nothing outside a workspace, or while the name of
- * a remembered firm is still loading (naming the wrong one is worse).
+ * Whether there is a workspace to name: not outside one, not for a
+ * firm-managed account's absent personal space, and not while the name of a
+ * remembered firm is still loading (naming the wrong one is worse).
  */
-export function WorkspaceBadge({
-    className,
-    showName = true,
-}: {
-    className?: string;
-    showName?: boolean;
-}) {
-    const t = useTranslations();
-    const { workspaceId, activeOrganization, personalWorkspaceDisabled } =
-        useWorkspace();
-    const fading = useWorkspaceFade(workspaceId);
-    if (workspaceId === null) return null;
-    // A firm-managed account has no personal workspace to name, not even
-    // for the moment before its firm has loaded.
+export function workspaceBadgeVisible(
+    workspaceId: string | null,
+    activeOrganization: unknown,
+    personalWorkspaceDisabled: boolean,
+): boolean {
+    if (workspaceId === null) return false;
     if (personalWorkspaceDisabled && workspaceId === PERSONAL_WORKSPACE) {
-        return null;
+        return false;
     }
+    return workspaceId === PERSONAL_WORKSPACE || !!activeOrganization;
+}
+
+/** The icon and words that name the open workspace, as the badge and the switcher draw them. */
+export function WorkspaceBadgeContent({ showName = true }: { showName?: boolean }) {
+    const t = useTranslations();
+    const { workspaceId, activeOrganization } = useWorkspace();
     const firm = workspaceId !== PERSONAL_WORKSPACE;
-    if (firm && !activeOrganization) return null;
     const Icon = firm ? Building2 : User;
     return (
-        <p
-            data-slot="workspace-badge"
-            data-workspace={firm ? "firm" : "personal"}
-            className={cn(
-                "flex max-w-full items-start gap-1.5 text-xs text-gray-500",
-                fading && "workspace-fade",
-                className,
-            )}
-        >
+        <>
             <Icon aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
             <span className="min-w-0 break-words">
                 {!firm ? (
@@ -75,6 +61,50 @@ export function WorkspaceBadge({
                     t("shared.workspaceBadge.firm")
                 )}
             </span>
+        </>
+    );
+}
+
+/**
+ * Always says which workspace is open, so nobody mistakes the firm's work for
+ * their own or the other way round. Plain text with an icon, not a pill: the
+ * words carry the meaning. A firm's name is drawn in ink after a quiet
+ * "Firm:", wraps when it is long instead of being cut, and is left out
+ * (`showName={false}`) where the screen already shows it, like under the
+ * sidebar's heading. Shows nothing outside a workspace, or while the name of
+ * a remembered firm is still loading (naming the wrong one is worse).
+ */
+export function WorkspaceBadge({
+    className,
+    showName = true,
+}: {
+    className?: string;
+    showName?: boolean;
+}) {
+    const { workspaceId, activeOrganization, personalWorkspaceDisabled } =
+        useWorkspace();
+    const fading = useWorkspaceFade(workspaceId);
+    if (
+        !workspaceBadgeVisible(
+            workspaceId,
+            activeOrganization,
+            personalWorkspaceDisabled,
+        )
+    ) {
+        return null;
+    }
+    const firm = workspaceId !== PERSONAL_WORKSPACE;
+    return (
+        <p
+            data-slot="workspace-badge"
+            data-workspace={firm ? "firm" : "personal"}
+            className={cn(
+                "flex max-w-full items-start gap-1.5 text-xs text-gray-500",
+                fading && "workspace-fade",
+                className,
+            )}
+        >
+            <WorkspaceBadgeContent showName={showName} />
         </p>
     );
 }

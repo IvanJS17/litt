@@ -180,6 +180,10 @@ export function WorkflowDetailPage({ id, workflowType }: Props) {
   const [draggingAssets, setDraggingAssets] = useState(false);
   const [addSavedAssetsOpen, setAddSavedAssetsOpen] = useState(false);
   const assetsRef = useRef<WorkflowAssetsHandle>(null);
+  const [assetActionsSlot, setAssetActionsSlot] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [assetsHasSelection, setAssetsHasSelection] = useState(false);
   const pendingAssetsRef = useRef<File[] | null>(null);
   const searchParams = useSearchParams();
   const [assistantTab, setAssistantTab] = useQueryParamTab(
@@ -873,6 +877,13 @@ export function WorkflowDetailPage({ id, workflowType }: Props) {
               ]}
               active={assistantTab}
               onChange={setAssistantTab}
+              // The assets table draws its selection's "Actions" menu here,
+              // so the toolbar (and focus on its tabs) stays this page's.
+              actions={
+                assistantTab === "assets" && assetsHasSelection ? (
+                  <div ref={setAssetActionsSlot} className="flex items-center" />
+                ) : undefined
+              }
             />
             {assistantTab === "prompt" ? (
               <div className="mx-4 mb-2 min-h-0 min-w-0 flex-1 md:mx-8 md:mb-3">
@@ -889,6 +900,8 @@ export function WorkflowDetailPage({ id, workflowType }: Props) {
                 workflowId={id}
                 readOnly={readOnly}
                 onUploadingChange={setAssetsUploading}
+                toolbarActionsContainer={assetActionsSlot}
+                onHasSelectionChange={setAssetsHasSelection}
               />
             )}
           </>

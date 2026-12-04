@@ -15,7 +15,6 @@ export function PlaybookToolbar({
   canEdit,
   view,
   onViewChange,
-  onAddRule,
   onUpload,
   onNewRun,
   runDisabled = false,
@@ -25,7 +24,6 @@ export function PlaybookToolbar({
   canEdit: boolean;
   view: PlaybookView;
   onViewChange: (view: PlaybookView) => void;
-  onAddRule: () => void;
   /** Adds a reference document; shown on References. */
   onUpload: () => void;
   /** Opens the new-run form; shown on Runs. */
@@ -72,15 +70,7 @@ export function PlaybookToolbar({
                 </TabPillButtonUI>
               )}
             </div>
-            {view === "rules" && (
-              <TabPillButtonUI
-                disabled={disabled || !canEdit}
-                onClick={onAddRule}
-              >
-                <Plus aria-hidden="true" className="h-3.5 w-3.5" />
-                {t("playbooks.newRule")}
-              </TabPillButtonUI>
-            )}
+            {/* Rules are added from the rule list's own + button. */}
             {view === "runs" && (
               <TabPillButtonUI disabled={disabled || runDisabled} onClick={onNewRun}>
                 <Plus aria-hidden="true" className="h-3.5 w-3.5" />

@@ -596,8 +596,17 @@ describe("AccessModal — per-recipient roles", () => {
         expect(
             screen.queryByLabelText("Role for counsel@outside.example"),
         ).not.toBeInTheDocument();
+        // The field to add people is there but shut, saying why.
         expect(
             screen.queryByPlaceholderText("Add by email..."),
+        ).not.toBeInTheDocument();
+        const field = screen.getByPlaceholderText(
+            "You don't have permission to share this project",
+        );
+        expect(field).toBeDisabled();
+        // Nothing to choose a role for.
+        expect(
+            screen.queryByRole("button", { name: /Role for the new recipient/ }),
         ).not.toBeInTheDocument();
     });
 

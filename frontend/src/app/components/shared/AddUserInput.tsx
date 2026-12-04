@@ -22,6 +22,8 @@ interface AddUserInputProps {
     onAdd: (user: UserLookupResult) => Promise<void | boolean> | void | boolean;
     validateEmail?: (email: string) => Promise<string | null> | string | null;
     busy?: boolean;
+    /** Shut: the field cannot be typed in or submitted (say why in the placeholder). */
+    disabled?: boolean;
     placeholder?: string;
     autoFocus?: boolean;
     submitLabel?: string;
@@ -44,6 +46,7 @@ export function AddUserInput({
     onAdd,
     validateEmail,
     busy = false,
+    disabled = false,
     placeholder,
     autoFocus = false,
     submitLabel,
@@ -63,7 +66,7 @@ export function AddUserInput({
 
     async function commitUser() {
         const email = trimmedEmail;
-        if (!email || busy || checking) return;
+        if (!email || busy || checking || disabled) return;
         if (!EMAIL_RE.test(email)) {
             setError(t("shared.addUserInput.enterAValidEmail"));
             return;
@@ -142,7 +145,8 @@ export function AddUserInput({
                         "min-w-0 flex-1 bg-transparent text-sm text-gray-700 outline-none placeholder:text-gray-400",
                         attachedSubmit && "h-10 py-2",
                     )}
-                    autoFocus={autoFocus}
+                    autoFocus={autoFocus && !disabled}
+                    disabled={disabled}
                 />
                 {attachedSubmit ? inputEndControl : null}
                 {attachedSubmit ? (
@@ -150,7 +154,7 @@ export function AddUserInput({
                         type="button"
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => void commitUser()}
-                        disabled={!showAddButton || busy || checking}
+                        disabled={!showAddButton || busy || checking || disabled}
                         title={submitLabel ?? t("shared.addUserInput.addUser")}
                         className="flex h-10 shrink-0 items-center justify-center gap-1.5 self-stretch pl-3 pr-4 text-xs font-medium text-interactive transition-colors hover:bg-interactive-soft hover:text-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:cursor-not-allowed disabled:bg-transparent disabled:text-gray-300"
                     >
@@ -166,7 +170,7 @@ export function AddUserInput({
                         type="button"
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => void commitUser()}
-                        disabled={busy || checking}
+                        disabled={busy || checking || disabled}
                         loading={busy || checking}
                         title={submitLabel ?? t("shared.addUserInput.addUser")}
                         className="shrink-0"

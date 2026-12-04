@@ -35,25 +35,23 @@ export function AppShellSkeleton() {
                 <div
                     data-slot="app-shell-skeleton-sidebar"
                     className={cn(
-                        "hidden w-62 h-[calc(100dvh-1.5rem)] my-3 ml-3 shrink-0 flex-col rounded-2xl md:flex",
+                        "hidden w-62 h-[calc(100dvh-1.5rem)] my-3 ml-3 shrink-0 flex-col rounded-2xl p-1.5 md:flex",
                         LIQUID_GLASS_FLAT_CLASS,
                     )}
                 >
-                    <div className="flex h-11 shrink-0 items-center px-3">
+                    <div className="flex h-10 shrink-0 items-center px-1.5">
                         <SkeletonLine className={cn("h-5 w-16", ON_GLASS)} />
                     </div>
-                    <div className="flex-1 pt-1.5">
+                    <div className="flex flex-1 flex-col gap-1.5 pt-1">
                         {NAV_ROW_WIDTHS.map((width, index) => (
-                            <div key={index} className="px-1.5 py-0.5">
-                                <div className="flex h-8 items-center gap-2 px-2">
-                                    <SkeletonLine className={cn("h-4 w-4", ON_GLASS)} />
-                                    <SkeletonLine className={cn(width, ON_GLASS)} />
-                                </div>
+                            <div key={index} className="flex h-7 items-center gap-2 px-1.5">
+                                <SkeletonLine className={cn("h-4 w-4", ON_GLASS)} />
+                                <SkeletonLine className={cn(width, ON_GLASS)} />
                             </div>
                         ))}
                     </div>
-                    <div className="shrink-0 p-1">
-                        <div className="flex h-9 items-center gap-2 px-[7px]">
+                    <div className="shrink-0 pt-1">
+                        <div className="flex h-7 items-center gap-2 px-[3px]">
                             <SkeletonLine className={cn("h-5.5 w-5.5 rounded-full", ON_GLASS)} />
                             <SkeletonLine className={cn("w-28", ON_GLASS)} />
                         </div>
@@ -70,13 +68,13 @@ export function AppShellSkeleton() {
                         <>
                             <div
                                 className={cn(
-                                    "flex items-center mx-3 md:mx-6.5",
+                                    "mx-4 flex items-center md:ml-6 md:mr-5",
                                     PAGE_HEADER_ROW_CLASS,
                                 )}
                             >
                                 <SkeletonLine className="h-5 w-40" />
                             </div>
-                            <div className="mx-3 space-y-4 md:mx-6.5">
+                            <div className="mx-4 space-y-4 md:ml-6 md:mr-5">
                                 {CONTENT_ROW_WIDTHS.map((width, index) => (
                                     <SkeletonLine key={index} className={width} />
                                 ))}

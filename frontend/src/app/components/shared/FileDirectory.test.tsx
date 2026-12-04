@@ -131,6 +131,32 @@ describe("FileDirectory", () => {
         );
     });
 
+    it("draws its tabs plain and its rows with the table's hover and selected fills", () => {
+        const doc = {
+            id: "document-1",
+            filename: "Agreement.pdf",
+            file_type: "pdf",
+            folder_id: null,
+        } as Document;
+        render(
+            <FileDirectory
+                documents={[doc]}
+                folders={[]}
+                selectedDocuments={[doc]}
+                onChange={vi.fn()}
+                showTabs
+            />,
+        );
+        const tabs = window.document.querySelectorAll('[data-slot="tab-pill-button"]');
+        expect(tabs.length).toBeGreaterThan(0);
+        for (const tab of tabs) expect(tab).toHaveAttribute("data-surface", "plain");
+        const row = screen.getByText("Agreement.pdf").closest("label")!;
+        expect(row).toHaveAttribute("data-slot", "directory-row");
+        expect(row).toHaveAttribute("data-selected", "true");
+        expect(row).toHaveClass("liquid-glass-selected");
+        expect(row).not.toHaveClass("liquid-glass-modal-row-selected");
+    });
+
     it("renders folder selection and expansion as sibling controls", () => {
         const onChange = vi.fn();
         const folder = {

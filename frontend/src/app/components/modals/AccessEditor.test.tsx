@@ -769,3 +769,18 @@ describe("OrganizationAccessEditor — public items members only view", () => {
         ).toBeInTheDocument();
     });
 });
+
+describe("AccessEditor — somebody who cannot change access", () => {
+    it("sees the field to add people shut, with the reason, and no role to choose", () => {
+        renderEditor({ canManage: false, resourceNoun: "workflow" });
+
+        const field = screen.getByPlaceholderText(
+            "You don't have permission to share this workflow",
+        );
+        expect(field).toBeDisabled();
+        expect(screen.queryByPlaceholderText("Add by email...")).toBeNull();
+        expect(
+            screen.queryByRole("button", { name: /Role for the new recipient/ }),
+        ).toBeNull();
+    });
+});

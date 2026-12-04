@@ -47,7 +47,7 @@ export function SidebarPlaybookRunItem({
             aria-current={isActive ? "page" : undefined}
             {...slideHandlers}
             className={cn(
-                "flex h-8 w-full items-center gap-2 rounded-md px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
+                "flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-xs transition-colors pointer-coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
                 isActive
                     ? `${LIQUID_GLASS_SELECTED_CLASS} text-gray-900`
                     : `${LIQUID_GLASS_HOVER_CLASS} text-gray-700`,

@@ -13,9 +13,10 @@ export const PAGE_HEADER_TITLE_CLASS = "font-serif text-xl font-medium";
 /**
  * The height and padding of the row a page's title sits in, which is what
  * puts the title on the same line as the sidebar's logo text. Beside the
- * sidebar (md and up) that row is 44px tall and starts 12px down plus the
- * sidebar's 1px border, so the 44px of content here starts 13px down, not
- * 12.
+ * sidebar (md and up) that row is 40px tall and starts 19px down (the
+ * sidebar's 12px offset, its 1px border and its 6px inset), so its middle is
+ * 39px down. The 44px of content here starts 17px down to put its middle
+ * there too. (Measured in a browser; the classes are what hold it there.)
  */
 export const PAGE_HEADER_ROW_CLASS =
-    "min-h-[76px] pb-5 pt-3 md:pb-[19px] md:pt-[13px]";
+    "min-h-[76px] pb-5 pt-3 md:pb-[15px] md:pt-[17px]";

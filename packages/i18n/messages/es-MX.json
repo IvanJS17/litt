@@ -3062,6 +3062,7 @@
     "noMatchingOrganizationMembers": "No hay miembros del despacho que coincidan.",
     "noMembersDenied": "No hay miembros denegados.",
     "noOneHasAccessYet": "Todavía nadie tiene acceso.",
+    "noPermissionToShare": "No tienes permiso para compartir {resource}",
     "noProjectsYet": "Todavía no hay proyectos",
     "nobodyHasBeenGivenMoreThan": "A nadie se le dio más que acceso de solo lectura.",
     "notSharedWithAnyoneYet": "Todavía no se comparte con nadie.",
@@ -6433,6 +6434,7 @@
       "signOut": "Cerrar sesión",
       "signOutAction": "cerrar sesión",
       "someHistoryCouldNotBeLoaded": "No se pudo cargar parte del historial. Inténtalo de nuevo",
+      "switchWorkspace": "cambiar de espacio de trabajo",
       "tabularReviewStatus": "Revisión tabular: {title}{status, select, loading { (en curso)} complete { (completada)} other {}}",
       "theme": "Tema",
       "themeAuto": "Auto",
@@ -6674,7 +6676,10 @@
       "changesNotSaved": "Cambios sin guardar"
     },
     "docxView": {
+      "couldNotOpenMessage": "Este documento no se puede mostrar aquí. Descárgalo para abrirlo en Word.",
+      "couldNotOpenTitle": "No se pudo abrir este documento",
       "dismissWarning": "Descartar advertencia",
+      "download": "Descargar",
       "downloadFailed": "Error al descargar",
       "loadingDocument": "Cargando documento",
       "thisDocumentCouldNotBeDisplayed": "No se pudo mostrar este documento. Descárgalo para verlo.",
@@ -8878,6 +8883,9 @@
     "responseStopped": "Detuviste la respuesta."
   },
   "workflows": {
+    "assetsCouldNotBeDeleted": "No se pudieron borrar {failed} de {total} recursos.",
+    "assetsWillBePermanentlyDeleted": "{count, plural, one {# recurso se borrará de forma permanente.} other {# recursos se borrarán de forma permanente.}}",
+    "deleteAssetsCount": "Borrar {count, plural, one {# recurso} other {# recursos}}",
     "emptyTitle": "Aún no tienes flujos de trabajo",
     "access": "Acceso",
     "acmeLlp": "Acme LLP",
@@ -9022,7 +9030,9 @@
     "searchWorkflows": "Buscar flujos de trabajo…",
     "searchWorkflows2": "Buscar flujos de trabajo…",
     "selectAllAddOns": "Seleccionar todas las extensiones",
+    "selectAllAssets": "Seleccionar todos los recursos",
     "selectAllDeletableWorkflows": "Seleccionar todos los flujos de trabajo que se pueden borrar",
+    "selectAsset": "Seleccionar {filename}",
     "selectJurisdiction": "Selecciona una jurisdicción",
     "selectPracticeArea": "Selecciona un área de práctica",
     "selectProject": "Selecciona un proyecto…",

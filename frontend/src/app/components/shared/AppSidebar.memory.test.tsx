@@ -89,7 +89,7 @@ describe("AppSidebar account dropdown", () => {
     const assistant = screen.getByRole("button", { name: "Assistant" });
     const ide = screen.getByRole("button", { name: "IDE" });
 
-    expect(assistant.parentElement?.nextElementSibling).toContainElement(ide);
+    expect(assistant.nextElementSibling).toBe(ide);
   });
 
   it("shows a recovery toast when sign out fails", async () => {
@@ -217,7 +217,7 @@ describe("AppSidebar account dropdown", () => {
 
       expect(
         screen.getByRole("button", { name: toggleName }).parentElement,
-      ).toHaveClass("h-11", "shrink-0");
+      ).toHaveClass("h-10", "shrink-0");
     },
   );
 
@@ -227,7 +227,7 @@ describe("AppSidebar account dropdown", () => {
       render(<AppSidebar isOpen={isOpen} onToggle={vi.fn()} />);
 
       expect(screen.getByRole("button", { name: "Account menu" })).toHaveClass(
-        "h-9",
+        "h-7",
         "shrink-0",
       );
     },

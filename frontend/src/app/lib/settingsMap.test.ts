@@ -17,6 +17,7 @@ import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import enUS from "../../../../packages/i18n/messages/en-US.json";
 import esMX from "../../../../packages/i18n/messages/es-MX.json";
+import { SETTINGS_TAB_ICONS } from "@/app/components/settings/settingsTabIcons";
 import { SETTINGS_SEARCH_ENTRIES } from "./settingsSearch";
 import {
     SETTINGS_GROUPS,
@@ -118,6 +119,17 @@ describe("every tab has a home, a group, a name and a help text", () => {
             }
         },
     );
+
+    it("gives every tab a Lucide icon, and the same concept the same icon in both homes", () => {
+        for (const tab of SETTINGS_TABS) {
+            expect(SETTINGS_TAB_ICONS[tab.icon], `${tab.home}/${tab.id}`).toBeDefined();
+        }
+        for (const id of ["scan-reading", "training", "privacy-data", "storage"]) {
+            expect(firmTab(id).icon).toBe(personalTab(id).icon);
+        }
+        expect(SETTINGS_TABS.filter((tab) => tab.home === "personal")).toHaveLength(19);
+        expect(SETTINGS_TABS.filter((tab) => tab.home === "firm")).toHaveLength(9);
+    });
 
     it("has each id once per home", () => {
         const ids = SETTINGS_TABS.map((tab) => `${tab.home}/${tab.id}`);

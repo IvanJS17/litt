@@ -42,3 +42,27 @@ export const States = () => (
         </TabPillButtonUI>
     </div>
 );
+
+
+/**
+ * The plain surface of a table toolbar: text only, tinta on hover, the stronger
+ * tinta on the active pill.
+ */
+export const Plain = () => {
+    const [selected, setSelected] = useState("All");
+
+    return (
+        <div className="flex flex-wrap items-center gap-1.5">
+            {FILTERS.map((filter) => (
+                <TabPillButtonUI
+                    key={filter}
+                    surface="plain"
+                    active={filter === selected}
+                    onClick={() => setSelected(filter)}
+                >
+                    {filter}
+                </TabPillButtonUI>
+            ))}
+        </div>
+    );
+};

@@ -91,11 +91,11 @@ test.describe("on a phone (iPhone 14, touch)", () => {
         }
         await expect(page.locator("nav ul.flex").first()).toBeHidden();
         // Rows are 44 px tall.
-        const row = (await list.getByRole("link", { name: "Memory" }).boundingBox())!;
+        const row = (await list.getByRole("link", { name: /^Memory\b/ }).boundingBox())!;
         expect(row.height).toBeGreaterThanOrEqual(44);
         await page.screenshot({ path: testInfo.outputPath("settings-list-phone.png"), fullPage: true });
 
-        await list.getByRole("link", { name: "Memory" }).click();
+        await list.getByRole("link", { name: /^Memory\b/ }).click();
         await expect(page).toHaveURL(/\/settings\/memory$/);
         const back = page.getByRole("link", { name: "Settings" }).first();
         await expect(back).toBeVisible();

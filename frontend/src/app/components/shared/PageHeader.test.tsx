@@ -46,9 +46,10 @@ describe("PageHeader title size", () => {
     });
 
     it("sits its title on the same line as the sidebar's logo text", () => {
-        // The sidebar's logo row is 44px tall and starts 12px down plus the
-        // sidebar's 1px border. The header's 44px of content has to start
-        // 13px down too, or the title rides a pixel above the logo.
+        // The sidebar's logo row is 40px tall and starts 19px down (12px,
+        // its 1px border and its 6px inset), so its middle is 39px down. The
+        // header's 44px of content has to start 17px down to share it, or
+        // the title rides above or below the logo.
         // (Measured in a browser; the classes are what hold it there.)
         const { container } = render(
             <PageHeader>
@@ -58,16 +59,26 @@ describe("PageHeader title size", () => {
         const header = container.firstElementChild;
         expect(header).toHaveClass(
             "min-h-[76px]",
-            "md:pt-[13px]",
-            "md:pb-[19px]",
+            "md:pt-[17px]",
+            "md:pb-[15px]",
         );
         expect(PAGE_HEADER_ROW_CLASS.split(" ")).toEqual(
             expect.arrayContaining([
                 "min-h-[76px]",
-                "md:pt-[13px]",
-                "md:pb-[19px]",
+                "md:pt-[17px]",
+                "md:pb-[15px]",
             ]),
         );
+    });
+
+    it("lines its title up with the table below: 16px in, 24px from md up", () => {
+        const { container } = render(
+            <PageHeader>
+                <h1>Projects</h1>
+            </PageHeader>,
+        );
+        expect(container.firstElementChild).toHaveClass("mx-4", "md:ml-6", "md:mr-5");
+        expect(container.firstElementChild).not.toHaveClass("md:mx-6.5");
     });
 
     it("lets a page pass its own title at the same size", () => {

@@ -9,6 +9,8 @@ import { DocxView } from "./DocxView";
 // write (the caller's `canEdit`); every save is a new version.
 
 const saveVersion = vi.hoisted(() => vi.fn());
+const downloadBlob = vi.hoisted(() => vi.fn());
+vi.mock("@/app/lib/downloadDocument", () => ({ downloadBlob }));
 
 vi.mock("@/app/lib/authEvents", () => ({ authenticatedFetch: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", () => ({
@@ -21,7 +23,7 @@ vi.mock("./EigenpalDocxRenderer", () => ({
     default: (props: DocxRendererProps) => <MockRenderer {...props} />,
 }));
 
-function MockRenderer({ mode, toolbarVisible = true, onChange, onReady }: DocxRendererProps) {
+function MockRenderer({ mode, toolbarVisible = true, onChange, onReady, onRefused }: DocxRendererProps) {
     const scroll = useRef<HTMLDivElement>(null);
     const content = useRef<HTMLDivElement>(null);
     useEffect(() => {
@@ -31,6 +33,7 @@ function MockRenderer({ mode, toolbarVisible = true, onChange, onReady }: DocxRe
         <div ref={scroll} data-testid="renderer" data-mode={mode} data-toolbar={String(toolbarVisible)}>
             <div ref={content}>Agreement</div>
             <button type="button" onClick={onChange}>type</button>
+            <button type="button" onClick={onRefused}>refuse</button>
         </div>
     );
 }
@@ -89,4 +92,27 @@ it("opens in view mode unless the caller asks for edit mode", async () => {
     const renderer = await screen.findByTestId("renderer");
     expect(renderer.dataset.mode).toBe("view");
     expect(saveVersion).not.toHaveBeenCalled();
+});
+
+it("shows its own warning for a refused file, with a Download of the original bytes that stays out after dismissal", async () => {
+    downloadBlob.mockClear();
+    render(<DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" filename="Deal" />);
+    fireEvent.click(await screen.findByRole("button", { name: "refuse" }));
+    const popup = await screen.findByRole("alert");
+    expect(popup).toHaveTextContent("Couldn't open this document");
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(downloadBlob).toHaveBeenCalledTimes(1);
+    expect(downloadBlob.mock.calls[0][1]).toBe("Deal.docx");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss warning" }));
+    expect(screen.queryByText("Couldn't open this document")).toBeNull();
+    // The message in the panel stays.
+    expect(screen.getByText("This document could not be displayed. Please download it to view it.")).toBeVisible();
+});
+
+it("offers no Download for a refusal that follows an edit, whose bytes would lack it", async () => {
+    render(<DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" />);
+    fireEvent.click(await screen.findByRole("button", { name: "type" }));
+    fireEvent.click(await screen.findByRole("button", { name: "refuse" }));
+    expect(screen.queryByText("Couldn't open this document")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be displayed");
 });

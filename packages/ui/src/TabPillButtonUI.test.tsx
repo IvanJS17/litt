@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { TabPillButtonUI } from "./TabPillButtonUI";
+import { TabPillButtonUI, TabPillSurfaceContext } from "./TabPillButtonUI";
 
 describe("TabPillButtonUI", () => {
     it("defaults to type=button", () => {
@@ -68,5 +68,42 @@ describe("TabPillButtonUI", () => {
             "bg-interactive-soft-strong",
             "focus-visible:ring-2",
         );
+    });
+
+    it("draws the plain surface as text: no outline, tinta on hover, stronger tinta when active", () => {
+        render(
+            <>
+                <TabPillButtonUI surface="plain">Rest</TabPillButtonUI>
+                <TabPillButtonUI surface="plain" active>
+                    On
+                </TabPillButtonUI>
+            </>,
+        );
+        const rest = screen.getByRole("button", { name: "Rest" });
+        expect(rest).toHaveClass(
+            "bg-transparent",
+            "text-gray-500",
+            "hover:bg-interactive-soft",
+            "hover:text-gray-900",
+        );
+        expect(rest).not.toHaveClass("ring-1", "liquid-glass-hover");
+        const on = screen.getByRole("button", { name: "On" });
+        expect(on).toHaveClass("bg-interactive-soft-strong", "text-gray-900");
+        expect(on).toHaveAttribute("aria-pressed", "true");
+        expect(on).toHaveClass("focus-visible:ring-2", "focus-visible:ring-focus");
+    });
+
+    it("takes its surface from the context unless it names its own", () => {
+        render(
+            <TabPillSurfaceContext.Provider value="plain">
+                <TabPillButtonUI>Inherits</TabPillButtonUI>
+                <TabPillButtonUI surface="subtle">Own</TabPillButtonUI>
+            </TabPillSurfaceContext.Provider>,
+        );
+        expect(screen.getByRole("button", { name: "Inherits" })).toHaveAttribute(
+            "data-surface",
+            "plain",
+        );
+        expect(screen.getByRole("button", { name: "Own" })).toHaveClass("ring-1");
     });
 });

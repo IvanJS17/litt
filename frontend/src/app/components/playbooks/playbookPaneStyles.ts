@@ -1,3 +1,11 @@
+import { EDITOR_SURFACE_CLASS } from "@/app/components/ui/liquid-surface";
+
+/**
+ * A playbook pane's surface: a flat glass card. `playbook-pane` marks it for
+ * globals.css, which joins two side by side (PlaybookPanels) into one card.
+ */
+export const PLAYBOOK_PANE_SURFACE_CLASS = `playbook-pane ${EDITOR_SURFACE_CLASS}`;
+
 /** Overview defines the shared pane spacing for every playbook tab. */
 export const PLAYBOOK_PANE_INSET_CLASS = "px-4 md:px-5";
 

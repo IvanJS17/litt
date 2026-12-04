@@ -49,6 +49,21 @@ beforeEach(() => {
     leaveChat.mockResolvedValue(undefined);
 });
 
+describe("SidebarChatItem row", () => {
+    it("is a 28px row (touch: 44px) that tests find by its slot, not its size classes", () => {
+        render(
+            <SidebarChatItem
+                chat={chat({ is_owner: true })}
+                isActive={false}
+                onSelect={vi.fn()}
+            />,
+        );
+        const row = document.querySelector('[data-slot="sidebar-chat-row"]')!;
+        expect(row).toHaveClass("h-7", "pointer-coarse:h-11");
+        expect(row).toContainElement(screen.getByText("Quarterly filing"));
+    });
+});
+
 describe("SidebarChatItem focus", () => {
     it("rings the row when its title button has keyboard focus", () => {
         render(

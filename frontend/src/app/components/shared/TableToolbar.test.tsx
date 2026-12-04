@@ -46,4 +46,44 @@ describe("TableToolbar", () => {
             screen.getByRole("button", { name: "All" }).parentElement,
         ).not.toHaveClass("overflow-x-auto");
     });
+
+    it("draws its pills, and those its actions render, plain", () => {
+        render(
+            <TableToolbar
+                items={[{ id: "all", label: "All" }]}
+                active="all"
+                actions={<TabPillButtonUI>Filter</TabPillButtonUI>}
+            />,
+        );
+        expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
+            "data-surface",
+            "plain",
+        );
+        expect(screen.getByRole("button", { name: "Filter" })).toHaveAttribute(
+            "data-surface",
+            "plain",
+        );
+    });
+
+    it("lines its first pill up with the page title: 16px in, 24px from md up", () => {
+        const { container } = render(
+            <TableToolbar items={[{ id: "all", label: "All" }]} active="all" />,
+        );
+        expect(container.firstElementChild).toHaveClass("mx-4", "md:ml-6", "md:mr-5");
+    });
+
+    it("gives the phone's actions button no glass surface", () => {
+        vi.stubGlobal(
+            "matchMedia",
+            vi.fn().mockReturnValue({
+                matches: false,
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+            }),
+        );
+        render(<TableToolbar actions={<button type="button">Add</button>} />);
+        const button = screen.getByRole("button", { name: /actions/i });
+        expect(button).not.toHaveClass("liquid-glass-subtle");
+        expect(button).toHaveClass("liquid-glass-hover");
+    });
 });

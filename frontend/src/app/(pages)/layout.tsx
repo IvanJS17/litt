@@ -13,6 +13,8 @@ import { WorkspaceBadge } from "@/app/components/shared/WorkspaceBadge";
 import { SidebarContext } from "@/app/contexts/SidebarContext";
 import { PageChromeContext } from "@/app/contexts/PageChromeContext";
 import { AppSidebar } from "@/app/components/shared/AppSidebar";
+import { useResponsiveSidebar } from "@/app/hooks/useResponsiveSidebar";
+import { useContentAreaInsets } from "@/app/hooks/useContentAreaInsets";
 import { preloadSidebarIcons } from "@/app/components/shared/AppSidebarSkeuoIcons";
 import { FullScreenLoader } from "@/app/components/shared/FullScreenLoader";
 import { HeaderButtonUI, HeaderButtonsUI } from "@mike/ui";
@@ -71,23 +73,19 @@ export default function MikeLayout({
     const [mobileActionsContainer, setMobileActionsContainer] =
         useState<HTMLDivElement | null>(null);
 
-    const [isSidebarOpenDesktop, setIsSidebarOpenDesktop] = useState(() => {
-        if (typeof window !== "undefined") {
-            const saved = localStorage.getItem("sidebarOpen");
-            return saved !== null ? saved === "true" : true;
-        }
-        return true;
-    });
+    // Where the page beside the sidebar sits, for confirmations to centre on.
+    const contentAreaRef = useContentAreaInsets();
 
-    const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
-        if (typeof window !== "undefined" && window.innerWidth < 768) {
-            return false;
-        }
-        // The project workspace collapses the sidebar to make room. Start
-        // collapsed there: opening it and collapsing it once the page mounts
-        // slides the whole workspace sideways as it loads.
-        return !isProjectWorkspace;
-    });
+    // Open on a wide window, collapsed to its icons on a middle one and a
+    // drawer on a phone; the project workspace starts collapsed to make room
+    // (opening the sidebar and collapsing it once the page mounts slides the
+    // whole workspace sideways as it loads).
+    const {
+        isOpen: isSidebarOpen,
+        toggle: handleSidebarToggle,
+        setOpen: setSidebarOpen,
+        close: closeSidebar,
+    } = useResponsiveSidebar({ startCollapsed: isProjectWorkspace });
 
     // Client navigation keeps this layout mounted, so the initializer above
     // does not run again. Collapse in the same render that enters the
@@ -97,7 +95,7 @@ export default function MikeLayout({
         useState(isProjectWorkspace);
     if (wasProjectWorkspace !== isProjectWorkspace) {
         setWasProjectWorkspace(isProjectWorkspace);
-        if (isProjectWorkspace) setIsSidebarOpen(false);
+        if (isProjectWorkspace) closeSidebar();
     }
 
     // On a phone the sidebar is an overlay: picking a section, project or
@@ -106,45 +104,9 @@ export default function MikeLayout({
     if (lastPathname !== pathname) {
         setLastPathname(pathname);
         if (typeof window !== "undefined" && window.innerWidth < 768) {
-            setIsSidebarOpen(false);
+            closeSidebar();
         }
     }
-
-    // Persist what is actually on screen. The mount initializer above reads
-    // this key back, but `isSidebarOpen` ignores it: it starts open on
-    // desktop everywhere except the project workspace, which starts (and on
-    // client navigation, becomes) collapsed and then collapses the
-    // preference too through `setSidebarOpen`. Storing anything but the
-    // rendered state leaves the restored preference disagreeing with the
-    // sidebar on screen and the first toggle click is spent re-syncing them.
-    // Remembering a collapsed sidebar across reloads needs the mount path to
-    // apply the stored value too — a separate change.
-    useEffect(() => {
-        if (typeof window !== "undefined" && window.innerWidth >= 768) {
-            localStorage.setItem("sidebarOpen", isSidebarOpen.toString());
-        }
-    }, [isSidebarOpenDesktop]);
-
-    useEffect(() => {
-        if (typeof window === "undefined") return;
-        const handleResize = () => {
-            const isSmall = window.innerWidth < 768;
-            if (isSmall && isSidebarOpen) setIsSidebarOpen(false);
-            else if (!isSmall && !isSidebarOpen)
-                setIsSidebarOpen(isSidebarOpenDesktop);
-        };
-        window.addEventListener("resize", handleResize);
-        return () => window.removeEventListener("resize", handleResize);
-    }, [isSidebarOpen, isSidebarOpenDesktop]);
-
-    const handleSidebarToggle = () => {
-        if (window.innerWidth >= 768) {
-            setIsSidebarOpenDesktop(!isSidebarOpenDesktop);
-            setIsSidebarOpen(!isSidebarOpenDesktop);
-        } else {
-            setIsSidebarOpen(!isSidebarOpen);
-        }
-    };
 
     const handleMobileActionsContainerRef = useCallback(
         (node: HTMLDivElement | null) => {
@@ -152,17 +114,6 @@ export default function MikeLayout({
         },
         [],
     );
-
-    const setSidebarOpen = useCallback((open: boolean) => {
-        const isSmall =
-            typeof window !== "undefined" && window.innerWidth < 768;
-        if (isSmall) {
-            if (!open) setIsSidebarOpen(false);
-            return;
-        }
-        setIsSidebarOpen(open);
-        setIsSidebarOpenDesktop(open);
-    }, []);
 
     const pageChromeValue = useMemo(
         () => ({ mobileActionsContainer }),
@@ -215,6 +166,8 @@ export default function MikeLayout({
                                     over the page: nothing behind it takes focus
                                     or is read out. */}
                                 <div
+                                    ref={contentAreaRef}
+                                    data-slot="content-area"
                                     inert={isPhone && isSidebarOpen}
                                     className="flex-1 flex flex-col h-[calc(100dvh-env(safe-area-inset-bottom))] md:overflow-hidden relative w-full"
                                 >

@@ -3,6 +3,7 @@ import type {
     SettingsShellGroup,
     SettingsShellTab,
 } from "@/app/components/settings/SettingsShell";
+import { SETTINGS_TAB_ICONS } from "@/app/components/settings/settingsTabIcons";
 import {
     settingsGroupsFor,
     settingsTabHref,
@@ -30,6 +31,7 @@ export function settingsShellModel(
             help: t(def.helpKey),
             audience: def.audienceKeys?.map((tag) => ({ icon: tag.icon, label: t(tag.key) })),
             href: settingsTabHref(def, orgId),
+            icon: SETTINGS_TAB_ICONS[def.icon],
         })),
         groups: settingsGroupsFor(home)
             .map((group) => ({

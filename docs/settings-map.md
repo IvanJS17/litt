@@ -73,6 +73,17 @@ Ajustes del despacho · <nombre>
 
 «Límite mensual por miembro» is part of the firm's «Llaves del despacho» tab (owners and administrators, once the firm has a key): each member's jobs this month on the firm's key and a limit in jobs that the owner or an administrator can set, change or remove (the owner's own limit only the owner). Zero stops the member's four kinds of job on the firm's key; other work on that key is neither counted nor refused. No new tab.
 
+## Icons
+
+Each tab has a Lucide `icon` in the map (`SettingsTabIconName`, drawn through
+`components/settings/settingsTabIcons.ts`): 16 px, in the colour of the label,
+`aria-hidden`. The same concept has the same icon in both homes.
+
+| Home | Tab → icon |
+| --- | --- |
+| personal | Cuenta `UserRound` · Seguridad `ShieldCheck` · Privacidad y datos `FolderLock` · Almacenamiento `HardDrive` · Mi actividad `History` · Personalización `UserPen` · Memoria `Brain` · Apariencia `SunMoon` · Asistente `MessageSquareText` · Preferencias de modelos `Cpu` · Mis llaves de IA `KeyRound` · Búsqueda web `Globe` · Lectura de escaneados `ScanText` · Conectores `Plug` · Aplicaciones conectadas `Blocks` · Mi formación `GraduationCap` · Mis despachos `Building2` · Invitaciones a la beta `MailPlus` · Estadísticas de la beta `ChartColumn` |
+| firm | General `Building2` · Miembros `Users` · Llaves del despacho `KeyRound` · Lectura de escaneados `ScanText` · Formación `GraduationCap` · Auditoría `ScrollText` · Privacidad y datos `FolderLock` · Almacenamiento `HardDrive` |
+
 ## Where each thing lives (no duplicates)
 
 | Thing | Lives in | The other home |

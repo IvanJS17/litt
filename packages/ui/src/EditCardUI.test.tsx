@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { EditCardUI } from "./EditCardUI";
@@ -114,37 +114,73 @@ describe("EditCardUI", () => {
         ).toBeDisabled();
         expect(container.firstChild).toHaveAttribute("aria-busy", "true");
     });
-    it("dismisses the card through the close control", async () => {
+    it("dismisses the card through the ✕ at its top right", async () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
 
-        render(<EditCardUI reason="Use the defined term." onClose={onClose} onView={vi.fn()} />);
-        const close = screen.getByRole("button", { name: "Close" });
-        expect(close.nextElementSibling).toBe(screen.getByRole("button", { name: "View" }));
-        expect(close).toHaveClass("bg-transparent", "shadow-none");
-        expect(close.querySelector("svg")).toBeNull();
-
-        await user.click(
-            screen.getByRole("button", { name: "Close" }),
+        render(
+            <EditCardUI
+                reason="Use the defined term."
+                changeNumber={2}
+                originalText="old"
+                onClose={onClose}
+                onView={vi.fn()}
+            />,
         );
+        const close = screen.getByRole("button", {
+            name: "Close tracked change",
+        });
+        // The shared ✕, on the header line after the reason, not among the
+        // actions.
+        expect(close.querySelector("svg")).toHaveClass("lucide-x");
+        expect(close).toHaveClass("ml-auto", "h-4", "w-4");
+        expect(close.previousElementSibling).toBe(
+            screen.getByText("Use the defined term."),
+        );
+        expect(
+            within(screen.getByRole("group", { name: "Edit actions" })).queryByRole(
+                "button",
+                { name: "Close tracked change" },
+            ),
+        ).toBeNull();
+        expect(screen.getByRole("button", { name: "View" })).toHaveClass("ml-auto");
+
+        await user.click(close);
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it("renders the close control even without a number or reason", () => {
+    it("renders the close control even without a number or reason, and no action row", () => {
         const onClose = vi.fn();
 
         render(<EditCardUI originalText="old" onClose={onClose} />);
 
         expect(
-            screen.getByRole("button", { name: "Close" }),
-        ).toBeInTheDocument();
+            screen.getByRole("button", { name: "Close tracked change" }),
+        ).toHaveClass("ml-auto");
+        expect(screen.queryByRole("group", { name: "Edit actions" })).toBeNull();
     });
 
     it("omits the close control when the card cannot be dismissed", () => {
         render(<EditCardUI reason="Use the defined term." changeNumber={2} />);
 
         expect(
-            screen.queryByRole("button", { name: "Close" }),
+            screen.queryByRole("button", { name: "Close tracked change" }),
         ).not.toBeInTheDocument();
+    });
+
+    it("rounds the change slab to rounded-md inside the card", () => {
+        const { container } = render(
+            <EditCardUI
+                originalText="old text"
+                replacementText="new text"
+                changeNumber={1}
+                status="pending"
+                onView={vi.fn()}
+                onAccept={vi.fn()}
+                onReject={vi.fn()}
+            />,
+        );
+        const slab = container.querySelector("[tabindex='0']");
+        expect(slab).toHaveClass("rounded-md");
     });
 });

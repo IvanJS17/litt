@@ -2,8 +2,8 @@
 
 import { SkeletonLine } from "@/app/components/shared/TablePrimitive";
 import { TableToolbar } from "@/app/components/shared/TableToolbar";
-import { EDITOR_SURFACE_CLASS } from "@/app/components/ui/liquid-surface";
 import {
+  PLAYBOOK_PANE_SURFACE_CLASS,
   PLAYBOOK_PANE_BODY_CLASS,
   PLAYBOOK_PANE_HEADER_CLASS,
   PLAYBOOK_PANE_INSET_CLASS,
@@ -49,10 +49,15 @@ export function PlaybookPageSkeleton() {
           }
         />
       </div>
-      <div className="@container flex min-h-0 flex-1 flex-col">
-        <div className="mx-3 mb-3 grid min-h-0 flex-1 grid-cols-1 gap-1.5 p-0.5 md:mx-6.5 @[48rem]:grid-cols-[360px_minmax(0,1fr)]">
+      {/* PlaybookPanels' layout: side by side, one card parted by a line. */}
+      <div className="@container/playbook-panels flex min-h-0 flex-1 flex-col">
+        <div
+          data-slot="playbook-panels"
+          data-variant="sidebar"
+          className="mx-3.5 mb-3 grid min-h-0 flex-1 grid-cols-1 gap-1.5 p-0.5 md:mx-[22px] @[48rem]:grid-cols-[360px_1px_minmax(0,1fr)] @[48rem]:gap-0"
+        >
           <section
-            className={`flex min-h-0 min-w-0 flex-col ${EDITOR_SURFACE_CLASS}`}
+            className={`flex min-h-0 min-w-0 flex-col ${PLAYBOOK_PANE_SURFACE_CLASS}`}
           >
             <div className={`flex items-center ${PLAYBOOK_SIDE_HEADER_CLASS}`}>
               <div className="flex h-5 items-center">
@@ -67,8 +72,13 @@ export function PlaybookPageSkeleton() {
               ))}
             </div>
           </section>
+          <div
+            aria-hidden="true"
+            data-slot="playbook-panels-divider"
+            className="hidden w-px bg-gray-200 @[48rem]:block"
+          />
           <section
-            className={`flex min-h-[24rem] min-w-0 flex-col overflow-hidden @[48rem]:min-h-0 ${EDITOR_SURFACE_CLASS}`}
+            className={`flex min-h-[24rem] min-w-0 flex-col overflow-hidden @[48rem]:min-h-0 ${PLAYBOOK_PANE_SURFACE_CLASS}`}
           >
             <div className={PLAYBOOK_PANE_HEADER_CLASS}>
               <div className="flex h-5 items-center">

@@ -18,7 +18,6 @@ import { PdfView } from "@/app/components/shared/views/PdfView";
 import { SkeletonLine } from "@/app/components/shared/TablePrimitive";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import {
-  EDITOR_SURFACE_CLASS,
   LIQUID_GLASS_FLAT_CLASS,
 } from "@/app/components/ui/liquid-surface";
 import {
@@ -37,6 +36,7 @@ import { PillButtonUI, TextButtonUI, TextSlabUI } from "@mike/ui";
 import { ModalSegmentedToggle } from "@/app/components/modals/ModalSegmentedToggle";
 import { PlaybookPanels } from "./PlaybookPanels";
 import {
+  PLAYBOOK_PANE_SURFACE_CLASS,
   PLAYBOOK_PANE_BODY_CLASS,
   PLAYBOOK_PANE_EMPTY_CLASS,
   PLAYBOOK_PANE_HEADER_CLASS,
@@ -307,7 +307,7 @@ export function PlaybookRuns({
       <section
         ref={documentPane}
         aria-label={t("playbooks.reviewedDocument")}
-        className={`flex min-h-[24rem] min-w-0 flex-col overflow-hidden @[41rem]/run-layout:min-h-0 ${EDITOR_SURFACE_CLASS}`}
+        className={`flex min-h-[24rem] min-w-0 flex-col overflow-hidden @[41rem]/run-layout:min-h-0 ${PLAYBOOK_PANE_SURFACE_CLASS}`}
       >
         <div
           className={`flex items-center gap-2 ${PLAYBOOK_PANE_HEADER_CLASS}`}
@@ -358,7 +358,7 @@ export function PlaybookRuns({
   const resultsPanel = (
     <section
       aria-label={t("playbooks.runResults")}
-      className={`@container flex min-h-[24rem] min-w-0 flex-1 flex-col overflow-hidden @[48rem]:min-h-0 @[41rem]/run-layout:min-h-0 ${EDITOR_SURFACE_CLASS}`}
+      className={`@container flex min-h-[24rem] min-w-0 flex-1 flex-col overflow-hidden @[48rem]:min-h-0 @[41rem]/run-layout:min-h-0 ${PLAYBOOK_PANE_SURFACE_CLASS}`}
     >
       {selected ? (
         <>
@@ -450,7 +450,7 @@ export function PlaybookRuns({
       sidebar={
         <section
           aria-label={t("playbooks.yourRuns")}
-          className={`flex min-h-0 min-w-0 flex-col ${EDITOR_SURFACE_CLASS}`}
+          className={`flex min-h-0 min-w-0 flex-col ${PLAYBOOK_PANE_SURFACE_CLASS}`}
         >
           <div
             className={`flex items-center justify-between gap-2 ${PLAYBOOK_SIDE_HEADER_CLASS}`}

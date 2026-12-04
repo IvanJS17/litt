@@ -261,8 +261,37 @@ Rules of use:
   `hover:bg-interactive-soft`, selected or open is `bg-interactive-soft-strong`;
   a scrim over the mesa is `bg-surface-desk/NN`.
 - Filter pills (`TabPillButtonUI`) rest as `bg-transparent ring-1
-  ring-gray-900/15` and are `bg-interactive-soft-strong` when active. Header
-  actions on the mesa are `bg-surface-sheet shadow-elev-sheet`.
+  ring-gray-900/15` and are `bg-interactive-soft-strong` when active, except
+  the pills of a table toolbar and of `FileDirectory`'s tabs, which are
+  **plain** (`surface="plain"`, or inherited from `TabPillSurfaceContext`,
+  which `TableToolbar` sets for its pills and its actions): `bg-transparent
+  text-gray-500` with no ring, `hover:bg-interactive-soft
+  hover:text-gray-900` (tinta, so it darkens alike on the mesa and a hoja) and
+  `bg-interactive-soft-strong text-gray-900` when active. Header actions on
+  the mesa are `bg-surface-sheet shadow-elev-sheet`.
+- **One alignment line.** From md up a page title, a toolbar's first pill and
+  the first column's checkbox sit at 24 px (16 px below md): `PageHeader` and
+  `TableToolbar` are `mx-4 md:ml-6 md:mr-5`, a table is `mx-[3px] md:mx-[11px]`
+  (the surface's clear 1 px border plus the cell's `pl-3` make up the rest) and
+  one with drawn grid lines (`preserveGridBorder`) is `mx-4 rounded-2xl md:ml-6
+  md:mr-5`.
+- **Page sheet.** The tabular review (and only it) is laid out on a hoja
+  (`PageSheet`, from md up): `liquid-glass-flat` (`--surface-sheet` with
+  `--elevation-sheet`), `md:my-3 md:mr-3 md:rounded-2xl`, with its chat beside
+  it as another hoja 8 px away; the one `TRChatPanel` is mounted at every
+  width and replaces the table under the header on a phone. Below md there is
+  no sheet and no material. Inside it the table's cell fill is
+  `--surface-sheet`, the grid has no side or foot border and square corners,
+  its first column has `pl-6` so the checkboxes line up with the title, and the
+  header's buttons drop their pill (`HeaderButtonsUI surface="plain"`, chosen
+  by `PageHeader` from `usePageSurface()`). «Acceso» is one of those buttons.
+- **Rows.** A table row's hover and selected fills have 8 px corners
+  (`--radius-md`, in `globals.css`); selected rows that touch join into one
+  block, square where they meet (`markJoinedSelectedRows` and
+  `watchJoinedSelectedRows` in `TablePrimitive.tsx` set `data-joined-above` /
+  `data-joined-below` from `data-slot="table-row"` + `data-selected`, in the
+  order the rows are drawn). The tabular review grid keeps square rows, 40 px
+  tall (`h-10`) with cells that fill them.
 - `--color-gray-50` and `-100` stay in the gray scale as colors; they are no
   longer used as backgrounds for a surface (use the token).
 - Contrast of text, labels, rules and focus on the hoja and the mesa, in both
@@ -654,10 +683,10 @@ state treatment:
 
 | State | Class constant | Rendered class | Use for |
 | --- | --- | --- | --- |
-| General hover | `LIQUID_GLASS_HOVER_CLASS` | `liquid-glass-hover` | Liquid-glass controls and rows outside a modal. |
-| General selected | `LIQUID_GLASS_SELECTED_CLASS` | `liquid-glass-selected` | Selected liquid-glass controls and rows outside a modal. |
+| General hover | `LIQUID_GLASS_HOVER_CLASS` | `liquid-glass-hover` | Liquid-glass controls and rows outside a modal, plus table rows and FileDirectory's rows wherever they appear. |
+| General selected | `LIQUID_GLASS_SELECTED_CLASS` | `liquid-glass-selected` | Selected liquid-glass controls and rows outside a modal, plus selected table and FileDirectory rows (`text-gray-500` on `#e2e2e2` is about 4.7:1, and `#9b9d9f` on `#2a2f3a` in dark 4.93:1). Selected rows that meet join into one block with rounded outer corners. |
 | General pressed | `LIQUID_GLASS_PRESSED_CLASS` | `liquid-glass-pressed` | Momentary press feedback where needed. |
-| Modal row hover | `LIQUID_GLASS_MODAL_ROW_HOVER_CLASS` | `liquid-glass-modal-row-hover` | FileDirectory, Quick Actions, workflow picker, and other rows on a modal frame. |
+| Modal row hover | `LIQUID_GLASS_MODAL_ROW_HOVER_CLASS` | `liquid-glass-modal-row-hover` | Quick Actions, workflow picker, and other rows on a modal frame. |
 | Modal row selected | `LIQUID_GLASS_MODAL_ROW_SELECTED_CLASS` | `liquid-glass-modal-row-selected` | Selected rows on a modal frame. |
 
 The modal row pair is intentionally distinct because `liquid-glass-modal` has
@@ -734,7 +763,7 @@ keep their own spacing and should not receive this attribute.
 | --- | --- | --- |
 | `PillButtonUI` | `shared/ui` | Primary action button (`tone`: black/white/blue/danger; the `blue` tone keeps its name for API stability and renders the interactive tokens, not a blue). |
 | `TextButtonUI` | `shared/ui` | Background-free actions, with optional icons and loading state. Use `textButtonUIClassName` from `TextButtonUI.styles` for links. No background, border, or shadow; hover changes text color. |
-| `TabPillButtonUI` | `shared/ui` | Segmented filter/tab pills. Pass `active` to get `aria-pressed`. Resting text matches PageHeader actions (`text-gray-500`), with `text-gray-900` on hover or selection. |
+| `TabPillButtonUI` | `shared/ui` | Segmented filter/tab pills (`surface`: `subtle` default, `flat`, `plain`; see Superficies de LiTT). Pass `active` to get `aria-pressed`. Resting text matches PageHeader actions (`text-gray-500`), with `text-gray-900` on hover or selection. |
 | `GlassIconButtonUI` | `shared/ui` | Circular glass icon button — modal close, panel dismiss. Requires `aria-label`. |
 | `CloseButton` | `shared/ui` | The small white ✕ that dismisses a modal, side panel, confirmation, toast, or `WarningPopup`. `size`: `sm` for side panels, confirmations, and notices; `md` for modals. |
 | `GlassCardUI` | `shared/ui` | Canonical liquid-glass card surface. |
@@ -771,6 +800,15 @@ page-title serif (`font-serif`, `text-[1.0625rem]` on the desktop bar and
 `text-[1.1875rem]` on the phone list, in `rem` so they follow the text size),
 with air above; the options under them stay `text-sm text-gray-500`. The phone
 rows are 44 px or more.
+
+**Tab icons.** Every tab carries a Lucide icon from the map
+(`SETTINGS_TAB_ICONS`; the table is in [settings-map.md](settings-map.md#icons)):
+`size-4 shrink-0 aria-hidden`, `gap-2.5` before the name, in the colour of the
+label (no new colour). On the phone list the icon is `text-gray-500 self-start
+mt-0.5` and the tab's help text sits under the name (`text-xs font-normal
+text-gray-500 line-clamp-2`); the row keeps `min-h-11`. Group titles, the
+account menu and search results have no icon. The loading state draws a 16 px
+grey square before each line.
 
 **Signals.** Six small components in `components/settings/SettingsText.tsx` say
 what a text is: `SettingsTag` (optional, recommended, who it applies to),
@@ -1005,6 +1043,22 @@ rest).
   Closed, it is `inert`. On desktop only the panel's width and radius animate
   (200 ms); the column beside it is as wide as the final sidebar from the
   first frame, so the page is laid out once.
+- **The sidebar's size** (`useResponsiveSidebar`): a drawer under 768 px, a
+  42 px rail from 768 to 1023 px (it can still be opened by hand), and at 1024
+  px and up as the person left it (that choice is remembered). Everything in
+  it shares one 6 px inset (`p-1.5` on the `<nav>`): the header is 40 px, the
+  rows are `h-7 px-1.5` (28 px; `pointer-coarse:h-11` for touch), the main
+  buttons are 6 px apart and the account button is `h-7 px-[3px]`. The page
+  title's row (`PAGE_HEADER_ROW_CLASS`) is measured to put the title's centre
+  on the wordmark's. The wordmark and the firm's name stay plain links home,
+  with no hover effect.
+- **The workspace switcher** is the line under the mark that names the open
+  workspace («Mi espacio personal» / «Despacho»): when there is somewhere to
+  switch to it is a button (`WorkspaceSwitcher`: `h-7`, chevron, a menu as wide
+  as the sidebar with each workspace's mark, `WorkspaceMenuIcon`) and the
+  account menu does not repeat the list; collapsed to the rail the list stays
+  in the account menu. With nothing to switch to it is the static
+  `WorkspaceBadge`.
 - **Settings on a phone** opens on a grouped list at `/settings/menu`; a row
   opens its section with a "‹ Settings" button. `/settings` stays the Account
   page, so existing links work. Desktop keeps the tab column.
