@@ -6,6 +6,7 @@ import {
   MIN_REQUESTS_FOR_COMPARISON,
   parseLocale,
   parseNote,
+  parsePanelQuarter,
   parsePeriod,
   parseReportPeriod,
   parseSentence,
@@ -138,5 +139,20 @@ describe("the partner's free sentence", () => {
     expect(parseSentence("a".repeat(500))).toMatchObject({ ok: true });
     expect(parseSentence("a".repeat(501))).toEqual({ ok: false });
     expect(parseSentence(5)).toEqual({ ok: false });
+  });
+});
+
+describe("the quarter of a panel", () => {
+  it("is the last full one when absent, the one in progress, or a named quarter that has begun", () => {
+    expect(parsePanelQuarter(undefined, "2026-11-17")).toEqual({ kind: "last" });
+    expect(parsePanelQuarter("current", "2026-11-17")).toEqual({ kind: "current" });
+    expect(parsePanelQuarter("2026-Q3", "2026-11-17")).toEqual({ kind: "quarter", year: 2026, number: 3 });
+    expect(parsePanelQuarter("2026-Q4", "2026-11-17")).toEqual({ kind: "quarter", year: 2026, number: 4 });
+    expect(parsePanelQuarter("2026-Q4", "2026-10-01")).toEqual({ kind: "quarter", year: 2026, number: 4 });
+  });
+  it("refuses a quarter that has not begun and anything else", () => {
+    for (const bad of ["2027-Q1", "2026-Q5", "2026-q3", "2026Q3", "last", "1999-Q4", "", ["2026-Q3"], 3, null])
+      expect(parsePanelQuarter(bad, "2026-11-17"), JSON.stringify(bad)).toBeNull();
+    expect(parsePanelQuarter("2026-Q4", "2026-09-30")).toBeNull();
   });
 });

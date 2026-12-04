@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
-/** Moves between the pages of a retainer matter: its requests, its client profile, its deadline radar and its report. */
+/** Moves between the pages of a retainer matter: its requests, its client profile, its deadline radar, its report and its partner's panel. */
 export function MatterSectionNav({
   projectId,
   matterId,
@@ -11,11 +11,11 @@ export function MatterSectionNav({
 }: {
   projectId: string;
   matterId: string;
-  current: "requests" | "profile" | "radar" | "report";
+  current: "requests" | "profile" | "radar" | "report" | "panel";
 }) {
   const t = useTranslations();
   const base = `/projects/${encodeURIComponent(projectId)}/matters/${encodeURIComponent(matterId)}`;
-  const link = (section: "requests" | "profile" | "radar" | "report", label: string) => (
+  const link = (section: "requests" | "profile" | "radar" | "report" | "panel", label: string) => (
     <Link
       href={`${base}/${section}`}
       aria-current={current === section ? "page" : undefined}
@@ -32,6 +32,7 @@ export function MatterSectionNav({
       {link("profile", t("clientProfile.title"))}
       {link("radar", t("radar.nav"))}
       {link("report", t("retainerReport.nav"))}
+      {link("panel", t("retainerPanel.nav"))}
     </nav>
   );
 }

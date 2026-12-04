@@ -5039,6 +5039,70 @@
       "noDataValue": "No data"
     }
   },
+  "retainerPanel": {
+    "nav": "Panel",
+    "title": "Retainer panel",
+    "subtitle": "The firm's own reading of this retainer: how many requests it brings, what kind and how fast they close. It is for deciding what the retainer is worth. It is not part of the report the client receives and it cannot be downloaded.",
+    "legend": "These are the retainer's figures, not a performance review of anyone.",
+    "couldNotLoad": "The panel could not be loaded.",
+    "loading": "Loading the panel",
+    "offDescription": "The panel lives in retainer matters.",
+    "readOnly": "Only matter owners and editors see the panel.",
+    "inTraining": "People in training do not see the panel: that is for a responsible lawyer.",
+    "quarterLabel": "Quarter",
+    "quarterName": "Q{number} {year}",
+    "lastQuarter": "Last full quarter ({name})",
+    "currentQuarter": "Current quarter (so far)",
+    "inProgress": "{name} (in progress)",
+    "noData": "No data",
+    "noDataQuarter": "No data: in this quarter the retainer had no requests recorded in LiTT yet.",
+    "unassigned": "Unassigned",
+    "col": {
+      "quarter": "Quarter",
+      "received": "Received",
+      "closed": "Closed",
+      "openAtEnd": "Open at the end",
+      "median": "Median days to close",
+      "average": "Average days to close",
+      "requests": "Requests",
+      "rounds": "Rounds"
+    },
+    "series": {
+      "title": "The last four quarters",
+      "intro": "Requests received and closed, those still open on the last day, and calendar days from received to closed. Only this retainer's own numbers."
+    },
+    "observations": {
+      "title": "What changed",
+      "none": "No change of 40 % or more compared with the previous quarter.",
+      "notCompared": "With fewer than {count} requests in a quarter, or in a quarter still in progress, nothing is compared.",
+      "noData": "No data for this quarter."
+    },
+    "observation": {
+      "received": "Requests received {direction, select, up {rose} other {fell}} from {from} to {to} compared with the previous quarter.",
+      "medianDays": "The median calendar days to close {direction, select, up {rose} other {fell}} from {from} to {to} compared with the previous quarter.",
+      "type": "Requests of type {type} {direction, select, up {rose} other {fell}} from {from} to {to} compared with the previous quarter.",
+      "complexity": "Requests of complexity {complexity} {direction, select, up {rose} other {fell}} from {from} to {to} compared with the previous quarter."
+    },
+    "detail": {
+      "title": "Quarter {name}",
+      "total": "{count, plural, one {# request} other {# requests}} in the quarter (received, closed or still open at its end).",
+      "byType": "By type",
+      "byComplexity": "By complexity",
+      "rounds": "Negotiation rounds of the requests closed in the quarter: {count}.",
+      "roundsByType": "Rounds by type",
+      "byLevel": "By level",
+      "levelNote": "Counts of this quarter only. They are not compared with other quarters or with any figure of days or rounds.",
+      "levelHidden": "With fewer than {count} requests the level is not shown.",
+      "repeated": "Routine types that repeat",
+      "repeatedNone": "No routine type has {count} or more requests in this quarter.",
+      "repeatedEntry": "{type}: {count, plural, one {# request} other {# requests}}"
+    },
+    "watch": {
+      "title": "What is watched",
+      "facts": "Confirmed facts in the client profile: {count}.",
+      "upcoming": "Deadlines with a confirmed date in the next 90 days: {count}."
+    }
+  },
   "recovery": {
     "approvedReviewUnavailable": "The approved review is not available.",
     "aprobada": "Approved",

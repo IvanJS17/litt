@@ -899,3 +899,181 @@ describe("a person in training", () => {
         expect((await request(app).get(`${base}/quarter`)).body.code).toBe("matter_write_required");
     });
 });
+
+describe("the partner's panel", () => {
+    const panelPath = `${base}/panel`;
+    const reqRow = (n: number, fields: Record<string, unknown>) =>
+        tables().matter_requests.push({
+            id: id(3000 + n), matter_id: MATTER, type_id: TYPE_A, title: `Titulo reservado ${n}`, complexity: "routine",
+            status: "received", assignee_user_id: null, assignee_level: null, received_on: "2026-07-05", closed_on: null,
+            version: 1, created_at: `${fields.received_on ?? "2026-07-05"}T12:00:00.000Z`, updated_at: stamp(), ...fields,
+        });
+    /** Eight requests in the second quarter and five in the third; two of the third are still open on 30 September. */
+    const seed = () => {
+        for (let n = 0; n < 8; n++)
+            reqRow(n, { received_on: "2026-05-05", status: "closed", closed_on: "2026-05-08", type_id: TYPE_B, complexity: "complex", assignee_level: "senior", assignee_user_id: EDITOR });
+        for (let n = 10; n < 13; n++) reqRow(n, { status: "closed", received_on: "2026-07-05", closed_on: `2026-07-${String(9 + (n - 10) * 2).padStart(2, "0")}` });
+        reqRow(13, { received_on: "2026-09-10", status: "closed", closed_on: "2026-10-02" });
+        reqRow(14, { received_on: "2026-09-12", status: "in_review" });
+        tables().matter_request_rounds.push({ id: id(9600), request_id: id(3010), matter_id: MATTER, round_number: 1 });
+    };
+
+    it("is the last full quarter by default, with the series of four quarters and this retainer's own figures", async () => {
+        as(OWNER);
+        seed();
+        const res = await request(app).get(panelPath);
+        expect(res.status).toBe(200);
+        expect(res.headers["cache-control"]).toContain("no-store");
+        expect(res.body.matter_name).toBe("Patito · Iguala 2026");
+        expect(res.body.series.map((entry: { quarter: { year: number; number: number } }) => [entry.quarter.year, entry.quarter.number])).toEqual([[2025, 4], [2026, 1], [2026, 2], [2026, 3]]);
+        expect(res.body.selected.quarter).toMatchObject({ year: 2026, number: 3, in_progress: false, has_data: true });
+        expect(res.body.selected.figures).toMatchObject({ total: 5, received: 5, closed: 3, open_at_end: 2, median_calendar_days: 6, average_calendar_days: 6 });
+        expect(res.body.selected.by_type.map((e: { type_id: string; count: number }) => [e.type_id, e.count])).toEqual([[TYPE_A, 5]]);
+        expect(res.body.selected.by_complexity).toEqual({ routine: 5, standard: 0, complex: 0 });
+        expect(res.body.selected.by_level).toEqual({ apprentice: 0, junior: 0, senior: 0, partner: 0, unassigned: 5 });
+        expect(res.body.watch).toEqual({ confirmed_facts: 5, upcoming_90_days: 2 });
+        expect(res.body.min_requests).toBe(5);
+    });
+
+    it("gives the same figures for the quarter as the quarterly report, and the same answer twice", async () => {
+        as(OWNER);
+        seed();
+        const panel = await request(app).get(panelPath);
+        const report = await request(app).get(`${base}/quarter`);
+        expect(panel.body.selected.figures).toEqual(report.body.figures);
+        expect(panel.body.series[2].figures).toEqual(report.body.comparison.previous);
+        expect((await request(app).get(panelPath)).body).toEqual(panel.body);
+    });
+
+    it("states a change of at least 40 % in the totals and by type, with the two numbers, and never about a level or a person", async () => {
+        as(EDITOR);
+        seed();
+        const res = await request(app).get(panelPath);
+        const kinds = res.body.observations.map((entry: { kind: string; direction: string; from: number; to: number }) => [entry.kind, entry.direction, entry.from, entry.to]);
+        // Second quarter 8 + the one the seed closed on 2026-06-01 = 9; third 5.
+        expect(kinds).toEqual(expect.arrayContaining([["received", "down", 9, 5]]));
+        expect(JSON.stringify(res.body.observations)).not.toMatch(/level|senior|junior|apprentice|assignee|user/i);
+    });
+
+    it("can show the quarter in progress or a past quarter, and refuses a future or malformed one", async () => {
+        as(OWNER);
+        seed();
+        const current = await request(app).get(`${panelPath}?quarter=current`);
+        expect(current.body.selected.quarter).toMatchObject({ year: 2026, number: 4, in_progress: true });
+        expect(current.body.selected.figures.total).toBe(4);
+        expect(current.body.observations).toEqual([]);
+        const past = await request(app).get(`${panelPath}?quarter=2026-Q2`);
+        expect(past.body.selected.quarter).toMatchObject({ year: 2026, number: 2 });
+        expect(past.body.selected.by_level).toEqual({ apprentice: 0, junior: 0, senior: 8, partner: 0, unassigned: 1 });
+        for (const bad of ["2027-Q1", "2026-Q5", "next", "2026Q2", "1999-Q1"]) {
+            const res = await request(app).get(`${panelPath}?quarter=${bad}`);
+            expect(res.status, bad).toBe(400);
+            expect(res.body.code).toBe("invalid_report");
+        }
+    });
+
+    it("with fewer than five requests shows the numbers, no levels and no comparison", async () => {
+        as(OWNER);
+        for (let n = 0; n < 4; n++) reqRow(n, { received_on: "2026-07-05", assignee_level: "senior", assignee_user_id: EDITOR });
+        const res = await request(app).get(panelPath);
+        expect(res.body.selected.figures).toMatchObject({ total: 4 });
+        expect(res.body.selected.by_level).toBeNull();
+        expect(res.body.observations).toEqual([]);
+    });
+
+    it("says no data, never zero, for a quarter before the first request", async () => {
+        as(OWNER);
+        tables().matter_requests.length = 0;
+        reqRow(1, { received_on: "2026-08-05" });
+        const res = await request(app).get(panelPath);
+        expect(res.body.series[0]).toMatchObject({ quarter: { has_data: false }, figures: null });
+        expect(res.body.series[3].figures).not.toBeNull();
+        tables().matter_requests.length = 0;
+        const none = await request(app).get(panelPath);
+        expect(none.body.selected).toMatchObject({ figures: null, by_complexity: null, rounds_total: null, by_level: null });
+    });
+
+    it("carries no title, name, person, day or round next to a level, and no hours or estimate", async () => {
+        as(OWNER);
+        seed();
+        const res = await request(app).get(`${panelPath}?quarter=2026-Q2`);
+        const text = JSON.stringify(res.body);
+        expect(text).not.toMatch(/Titulo reservado|Elena|elena@|assignee|user_id|sent_by/);
+        expect(text).not.toContain(EDITOR);
+        expect(text).not.toContain(OWNER);
+        for (const key of keysOf(res.body)) expect(key).not.toMatch(HOURS);
+        expect(text).not.toMatch(HOURS);
+        expect(Object.keys(res.body.selected.by_level)).toEqual(["apprentice", "junior", "senior", "partner", "unassigned"]);
+        expect(res.body.selected.rounds_by_type.every((row: Record<string, unknown>) => !("by_level" in row) && !("level" in row))).toBe(true);
+    });
+
+    it("keeps the requests of another matter and another firm out", async () => {
+        as(OWNER);
+        seed();
+        for (let n = 0; n < 9; n++)
+            tables().matter_requests.push({ id: id(3800 + n), matter_id: SECOND_MATTER, type_id: TYPE_A, title: `Mapache ${n}`, complexity: "complex", status: "closed", assignee_user_id: null, assignee_level: "partner", received_on: "2026-07-05", closed_on: "2026-07-09", version: 1, created_at: "2026-07-05T12:00:00.000Z", updated_at: stamp() });
+        const res = await request(app).get(panelPath);
+        expect(res.body.selected.figures.total).toBe(5);
+        expect(JSON.stringify(res.body)).not.toContain("Mapache");
+        expect(res.body.selected.by_level.partner).toBe(0);
+    });
+
+    it("writes nothing, sends nothing and offers no download or export", async () => {
+        as(OWNER);
+        seed();
+        const snapshot = () => JSON.stringify(Object.entries(tables()).filter(([, rows]) => rows.length > 0));
+        const before = snapshot();
+        const outgoing = vi.spyOn(globalThis, "fetch");
+        await request(app).get(panelPath);
+        expect(snapshot()).toBe(before);
+        expect(outgoing).not.toHaveBeenCalled();
+        outgoing.mockRestore();
+        for (const path of [`${panelPath}/docx`, `${panelPath}.csv`, `${panelPath}/export`, `${base}/panel/sent`])
+            expect((await request(app).get(path)).status, path).toBe(404);
+        for (const method of ["post", "put", "patch", "delete"] as const) expect((await request(app)[method](panelPath).send({})).status, method).toBeGreaterThanOrEqual(404);
+    });
+
+    describe("who reads it", () => {
+        it.each([
+            ["owner", OWNER, 200, undefined],
+            ["editor", EDITOR, 200, undefined],
+            ["viewer", VIEWER, 403, "matter_write_required"],
+            ["technical operator", TECH, 403, "matter_write_required"],
+            ["person in training", PASANTE, 403, "report_trainee"],
+            ["org member outside the matter", STRANGER, 404, undefined],
+            ["org admin without membership", ORG_ADMIN, 404, undefined],
+            ["person of another firm", OUTSIDER, 404, undefined],
+            ["removed member", REMOVED, 404, undefined],
+        ])("%s", async (_name, user, status, code) => {
+            as(user);
+            seed();
+            const res = await request(app).get(panelPath);
+            expect(res.status).toBe(status);
+            if (code) expect(res.body.code).toBe(code);
+            if (status === 404) expect(JSON.stringify(res.body)).not.toMatch(/Patito|series|selected/);
+            // A malformed quarter says nothing to a person who may not read the panel.
+            if (status !== 200) expect((await request(app).get(`${panelPath}?quarter=zzz`)).status).toBe(status);
+        });
+
+        it("answers 404 for a matter that is not a private retainer, a malformed id and another matter's project", async () => {
+            as(OWNER);
+            for (const [project, matter] of [[PLAIN_PROJECT, PLAIN_MATTER], [PUBLIC_PROJECT, PUBLIC_MATTER]])
+                expect((await request(app).get(`/projects/${project}/matters/${matter}/report/panel`)).status).toBe(404);
+            expect((await request(app).get(`/projects/nope/matters/${MATTER}/report/panel`)).status).toBe(404);
+            expect((await request(app).get(`/projects/${PROJECT}/matters/${SECOND_MATTER}/report/panel`)).status).toBe(404);
+        });
+
+        it("stops showing it to a person who leaves the matter on their next request", async () => {
+            as(EDITOR);
+            expect((await request(app).get(panelPath)).status).toBe(200);
+            tables().matter_memberships.find((row) => row.user_id === EDITOR && row.matter_id === MATTER)!.status = "revoked";
+            expect((await request(app).get(panelPath)).status).toBe(404);
+        });
+
+        it("is refused before anything is read for a person in training", async () => {
+            as(PASANTE);
+            h.state!.failNext("matter_requests", "select", { code: "XX000", message: "boom" });
+            expect((await request(app).get(panelPath)).body.code).toBe("report_trainee");
+        });
+    });
+});
