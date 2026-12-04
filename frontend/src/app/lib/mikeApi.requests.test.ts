@@ -8,7 +8,9 @@ import {
     getTriageCard,
     runTriage,
     getMatterRequest,
+    getOwnLoad,
     getPersonCapacity,
+    getTeamLoad,
     getRequestCounts,
     linkMatterRequestRound,
     linkRequestTypePlaybook,
@@ -49,6 +51,8 @@ describe("matter requests API", () => {
         ["list types", () => listRequestTypes("o 1"), "/api/orgs/o%201/request-types", "GET", undefined],
         ["create type", () => createRequestType("o 1", "Poderes"), "/api/orgs/o%201/request-types", "POST", { name: "Poderes" }],
         ["person capacity", async () => { reply({ mine: { open_cap: null, practice_areas: [], updated_at: null }, history: [], practice_area_options: [], people: [] }); return getPersonCapacity("o 1"); }, "/api/orgs/o%201/capacity", "GET", undefined],
+        ["own load", async () => { reply({ open_count: 2, open_cap: null, status: null }); return getOwnLoad("o 1"); }, "/api/orgs/o%201/capacity/load", "GET", undefined],
+        ["team load", async () => { reply({ people: [] }); return getTeamLoad("o 1"); }, "/api/orgs/o%201/capacity/team-load", "GET", undefined],
         [
             "set person capacity",
             () => setPersonCapacity("o 1", "u 1", { open_cap: 5, practice_areas: ["Civil"] }),
@@ -74,6 +78,16 @@ describe("matter requests API", () => {
     it.each([[{}], [[]], [null], [{ totals: {} }], [{ by_matter: [] }]])("treats %j as failed counts", async (body) => {
         reply(body);
         await expect(getRequestCounts("o 1", "month")).rejects.toThrow("Malformed");
+    });
+
+    it.each([[{}], [null], [{ open_count: "2" }]])("treats %j as a failed own load", async (body) => {
+        reply(body);
+        await expect(getOwnLoad("o 1")).rejects.toThrow("Malformed");
+    });
+
+    it.each([[{}], [null], [{ people: "none" }]])("treats %j as a failed team load", async (body) => {
+        reply(body);
+        await expect(getTeamLoad("o 1")).rejects.toThrow("Malformed");
     });
 
     it.each([[{}], [[]], [null], [{ mine: {}, people: [], history: [] }], [{ mine: {}, people: [], practice_area_options: [] }]])(

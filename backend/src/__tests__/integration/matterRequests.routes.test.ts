@@ -8,6 +8,7 @@ import type { Row } from "../helpers/memoryDb";
 // of request types. Constraints, privileges and RLS are covered against
 // PostgreSQL in matterRequests.postgres.test.ts.
 const h = vi.hoisted(() => ({
+    loadCalls: [] as Array<Record<string, unknown>>,
     caller: { id: "" },
     state: null as null | { db: unknown; tables: Record<string, Row[]>; failNext: (table: string, op: string, error: unknown) => void },
 }));
@@ -92,6 +93,7 @@ const actions = (requestId: string) =>
         .map((row) => row.action);
 
 beforeEach(() => {
+    h.loadCalls = [];
     vi.mocked(recordAudit).mockClear();
     h.state = memoryDb({
         organizations: [
@@ -147,6 +149,17 @@ beforeEach(() => {
         matter_requests: [],
         matter_request_rounds: [],
         matter_request_events: [],
+    }, {
+        person_open_load: (args) => {
+            h.loadCalls.push(args);
+            return ((args.p_user_ids ?? []) as string[]).map((user_id) => ({
+                user_id,
+                open_count: null,
+                count_hidden: false,
+                open_cap: null,
+                status: user_id === EDITOR ? "near" : user_id === OWNER ? "within" : null,
+            }));
+        },
     });
 });
 
@@ -354,6 +367,35 @@ describe("creating and changing a request", () => {
         // An apprentice can be assigned work at the apprentice level.
         const assigned = await create({ assignee_user_id: PASANTE, assignee_level: "apprentice" });
         expect(assigned.status).toBe(201);
+    });
+
+    it("tells somebody who assigns whether each candidate is within or near their capacity, and never a number", async () => {
+        as(OWNER);
+        const listed = await request(app).get(base);
+        const statuses = Object.fromEntries(
+            listed.body.assignees.map((a: { user_id: string; load_status: string | null }) => [a.user_id, a.load_status]),
+        );
+        expect(statuses).toEqual({ [OWNER]: "within", [EDITOR]: "near", [PASANTE]: null });
+        expect(h.loadCalls).toHaveLength(1);
+        expect(h.loadCalls[0]).toMatchObject({ p_org_id: ORG, p_user_id: OWNER, p_scope: "status" });
+        expect((h.loadCalls[0].p_user_ids as string[]).sort()).toEqual([OWNER, EDITOR, PASANTE].sort());
+        expect(JSON.stringify(listed.body.assignees)).not.toMatch(/open_count|open_cap|count_hidden/);
+    });
+
+    it("shows no status to somebody who cannot assign, and asks for none", async () => {
+        as(VIEWER);
+        const listed = await request(app).get(base);
+        expect(listed.body.assignees).toEqual([]);
+        expect(h.loadCalls).toEqual([]);
+    });
+
+    it("still lists the candidates, without a status, when the status cannot be read", async () => {
+        as(OWNER);
+        h.state!.failNext("person_open_load", "rpc", { message: "boom" });
+        const listed = await request(app).get(base);
+        expect(listed.status).toBe(200);
+        expect(listed.body.assignees).toHaveLength(3);
+        expect(listed.body.assignees.every((a: object) => !("load_status" in a))).toBe(true);
     });
 
     it("moves through the states, dating the close and clearing it on reopening", async () => {

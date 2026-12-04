@@ -3,13 +3,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { GlassCardUI, PillButtonUI } from "@mike/ui";
-import type { PersonCapacityPerson, PersonCapacityValues, PersonCapacityView } from "@mike/contracts";
+import type { PersonCapacityPerson, PersonCapacityValues, PersonCapacityView, PersonOwnLoad } from "@mike/contracts";
 import { TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
 import { FormTextInput } from "@/app/components/ui/form-field";
 import { SettingsHeading } from "@/app/components/settings/SettingsHeading";
 import { SettingsRow } from "@/app/components/settings/SettingsRow";
 import { SettingsDescription } from "@/app/components/settings/SettingsText";
-import { getPersonCapacity, setPersonCapacity } from "@/app/lib/mikeApi";
+import { getOwnLoad, getPersonCapacity, setPersonCapacity } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 
@@ -45,6 +45,8 @@ export function PersonCapacitySettings({ orgId }: { orgId: string }) {
   const manageId = useId();
   const [view, setView] = useState<PersonCapacityView | null>(null);
   const [failed, setFailed] = useState(false);
+  const [load, setLoad] = useState<PersonOwnLoad | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -66,6 +68,16 @@ export function PersonCapacitySettings({ orgId }: { orgId: string }) {
           if (!current) return;
           setFailed(true);
           notifyError(error, { action: tRef.current("requests.capacity.couldNotLoad") });
+        },
+      );
+    Promise.resolve()
+      .then(() => getOwnLoad(orgId))
+      .then(
+        (next) => {
+          if (current) setLoad(next);
+        },
+        () => {
+          if (current) setLoadFailed(true);
         },
       );
     return () => {
@@ -135,6 +147,21 @@ export function PersonCapacitySettings({ orgId }: { orgId: string }) {
                     {mine.open_cap === null
                       ? t("requests.capacity.capacityNone")
                       : t("requests.capacity.capacityValue", { count: mine.open_cap })}
+                  </dd>
+                </div>
+                <div className="flex flex-wrap gap-x-2">
+                  <dt className="font-medium">{t("requests.load.ownLabel")}</dt>
+                  <dd className="min-w-0 break-words">
+                    {load
+                      ? [
+                          t("requests.load.ownOpen", { count: load.open_count }),
+                          load.status ? t(`requests.load.status.${load.status}`) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : loadFailed
+                        ? t("requests.load.ownCouldNotLoad")
+                        : "…"}
                   </dd>
                 </div>
                 <div className="flex flex-wrap gap-x-2">

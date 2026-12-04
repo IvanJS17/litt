@@ -18,6 +18,7 @@ import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serv
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 import { listAssignees } from "./requests.assignees";
+import { getAssigneeStatuses } from "./requests.load";
 import { loadRequestEvents, recordRequestEvent } from "./requests.events";
 import { loadRounds } from "./requests.rounds";
 import {
@@ -93,11 +94,19 @@ export async function listMatterRequests(
       ? await listAssignees(db, { matterId, organizationId })
       : ok([]);
     if (!assignees.ok) return assignees;
+    // Somebody who assigns sees whether each candidate is within or near their
+    // capacity, never a number. A failed read leaves the status out: the list is
+    // still what they need to assign.
+    const loads = canWrite
+      ? await getAssigneeStatuses(db, organizationId, actor.userId, assignees.data.map((person) => person.user_id))
+      : null;
     return ok({
       ...base,
       requests: rows.map((row) => toRequest(row, counts.data.get(row.id) ?? 0)),
       types: types.data.map(toType),
-      assignees: assignees.data,
+      assignees: loads?.ok
+        ? assignees.data.map((person) => ({ ...person, load_status: loads.data.get(person.user_id) ?? null }))
+        : assignees.data,
       can_write: canWrite,
     });
   } catch (error) {

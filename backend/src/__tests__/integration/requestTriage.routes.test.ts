@@ -8,6 +8,8 @@ import type { Row } from "../helpers/memoryDb";
 // without a key, validation in code, the decisions, the monthly cap and the
 // permissions. Constraints, insert-only and the migration: requestTriage.postgres.test.ts.
 const h = vi.hoisted(() => ({
+    /** What the stand-in for the open-load function answers (nothing until a test says). */
+    loadRows: [] as Record<string, unknown>[],
     caller: { id: "" },
     state: null as null | { db: unknown; tables: Record<string, Row[]>; failNext: (table: string, op: string, error: unknown) => void },
     jev: { calls: [] as { key: string; request: { state: unknown; questions: Record<string, unknown> } }[], answer: null as null | (() => unknown), error: null as unknown },
@@ -205,6 +207,7 @@ beforeEach(() => {
     h.rounds = [];
     h.egress = [];
     h.audit = [];
+    h.loadRows = [];
     h.texts = { [VERSION]: `Contrato. La rescisión anticipada procede por incumplimiento. ${MARKER}`, [VERSION2]: "Anexo sin cláusulas relevantes." };
     h.state = memoryDb({
         organizations: [{ id: ORG, kind: "team" }],
@@ -251,7 +254,7 @@ beforeEach(() => {
         matter_request_triage_items: [],
         matter_request_triage_decisions: [],
         matter_request_triage_reservations: [],
-    }, { reserve_donna_run: reserveDonnaRun });
+    }, { reserve_donna_run: reserveDonnaRun, person_open_load: () => h.loadRows });
 });
 
 /** Creates a request (with one linked document) and waits for the automatic run. */
@@ -413,6 +416,32 @@ describe("what leaves LiTT", () => {
         expect(Object.keys(h.jev.calls[0].request.questions)).toEqual(
             expect.arrayContaining(["tipo", "tipo_aplica", "complejidad", "urgencia", "abogado", "abogado_aplica"]),
         );
+    });
+
+    it("sends Jev and the firm's AI the same thing whatever capacity, practice areas and load the firm recorded", async () => {
+        await createRequest();
+        const before = { jev: JSON.stringify(h.jev.calls[0].request), llm: JSON.stringify(h.llm.calls[0].messages ?? h.llm.calls[0]) };
+
+        const SECRET_AREA = "AREA-SECRETA-QW42";
+        (tables().person_capacity ??= []).push(
+            { org_id: ORG, user_id: EDITOR, open_cap: 4242, practice_areas: [SECRET_AREA], updated_at: "2026-12-01T10:00:00Z" },
+            { org_id: ORG, user_id: OWNER, open_cap: 4243, practice_areas: [SECRET_AREA], updated_at: "2026-12-01T10:00:00Z" },
+        );
+        h.loadRows = [
+            { user_id: EDITOR, open_count: 4141, count_hidden: false, open_cap: 4242, status: "near" },
+            { user_id: OWNER, open_count: 4140, count_hidden: false, open_cap: 4243, status: "near" },
+        ];
+        await createRequest();
+        expect(h.jev.calls).toHaveLength(2);
+        const after = { jev: JSON.stringify(h.jev.calls[1].request), llm: JSON.stringify(h.llm.calls[1].messages ?? h.llm.calls[1]) };
+
+        // The very same question and state go to Jev; nothing of the load or the capacity is in either engine's input.
+        expect(after.jev).toBe(before.jev);
+        for (const text of [after.jev, after.llm])
+            for (const secret of [SECRET_AREA, "4242", "4243", "4141", "open_cap", "open_count", "load_status", "practice_areas", "count_hidden"])
+                expect(text, secret).not.toContain(secret);
+        expect(JSON.stringify(h.llm.calls)).not.toContain(SECRET_AREA);
+        expect(JSON.stringify(h.audit)).not.toContain(SECRET_AREA);
     });
 
     it("records the egress of both engines before the text leaves, and never uses the firm's key for Jev", async () => {

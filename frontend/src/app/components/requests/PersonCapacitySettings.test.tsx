@@ -7,12 +7,14 @@ import { PersonCapacitySettings } from "./PersonCapacitySettings";
 
 const mocks = vi.hoisted(() => ({
   getPersonCapacity: vi.fn(),
+  getOwnLoad: vi.fn(),
   setPersonCapacity: vi.fn(),
   notifyError: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
   getPersonCapacity: mocks.getPersonCapacity,
+  getOwnLoad: mocks.getOwnLoad,
   setPersonCapacity: mocks.setPersonCapacity,
 }));
 vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
@@ -56,6 +58,7 @@ const person = (over: object = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.getOwnLoad.mockResolvedValue({ open_count: 4, open_cap: 6, status: "within" });
 });
 
 describe("PersonCapacitySettings", () => {
@@ -70,6 +73,22 @@ describe("PersonCapacitySettings", () => {
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("shows the person their own open requests and where they stand, with no other person's", async () => {
+    mocks.getPersonCapacity.mockResolvedValue(view());
+    mocks.getOwnLoad.mockResolvedValue({ open_count: 5, open_cap: 6, status: "near" });
+    render(<PersonCapacitySettings orgId="org-1" />);
+    expect(await screen.findByText("5 open requests assigned to you · Near capacity")).toBeInTheDocument();
+    expect(mocks.getOwnLoad).toHaveBeenCalledWith("org-1");
+  });
+
+  it("keeps the capacity visible when the load cannot be read", async () => {
+    mocks.getPersonCapacity.mockResolvedValue(view());
+    mocks.getOwnLoad.mockRejectedValue(new Error("boom"));
+    render(<PersonCapacitySettings orgId="org-1" />);
+    expect(await screen.findByText("6 open requests at a time")).toBeInTheDocument();
+    expect(await screen.findByText("Could not load your open requests.")).toBeInTheDocument();
   });
 
   it("says so when nothing is set and nobody has changed anything", async () => {

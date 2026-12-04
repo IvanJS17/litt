@@ -2546,6 +2546,10 @@ export type MatterRequestAssignee = {
   role: "matter_owner" | "editor";
   /** The level the firm's roles suggest; null when they do not say. */
   suggested_level: MatterRequestLevel | null;
+  /** Only for somebody who assigns work in the matter: whether this person is
+   *  within or near their capacity (never a number); null when they set none.
+   *  Absent when the reader cannot assign. */
+  load_status?: PersonLoadStatus | null;
 };
 
 export type MatterRequestList = {
@@ -3380,3 +3384,28 @@ export type PersonCapacityInput = {
   open_cap: number | null;
   practice_areas: string[];
 };
+
+/** Where a person stands against their capacity: `near` from 80% of it up. */
+export type PersonLoadStatus = "within" | "near";
+
+/** The reader's own open requests (docs/person-capacity.md, "Load"). */
+export type PersonOwnLoad = {
+  open_count: number;
+  open_cap: number | null;
+  status: PersonLoadStatus | null;
+};
+
+/** One person's open requests as an owner or admin sees them: a number, or
+ *  hidden (`count_hidden`, "fewer than 3") when it is 1 or 2. Never which
+ *  matter or request holds them. */
+export type PersonTeamLoadRow = {
+  user_id: string;
+  display_name: string | null;
+  email: string | null;
+  open_count: number | null;
+  count_hidden: boolean;
+  open_cap: number | null;
+  status: PersonLoadStatus | null;
+};
+
+export type PersonTeamLoad = { people: PersonTeamLoadRow[] };

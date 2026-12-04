@@ -5221,6 +5221,27 @@
       "unnamed": "Persona sin nombre",
       "couldNotLoad": "No se pudo cargar la capacidad.",
       "couldNotSave": "No se pudo guardar la capacidad."
+    },
+    "load": {
+      "title": "Carga del equipo",
+      "help": "Solicitudes abiertas asignadas a cada persona, frente a la capacidad que fijó. Conteos de solicitudes, no horas. Sirven para repartir el trabajo, no para evaluar a nadie. No muestran qué asunto ni qué cliente. Cada consulta queda registrada.",
+      "colPerson": "Persona",
+      "colOpen": "Abiertas",
+      "colCapacity": "Capacidad",
+      "colStatus": "Situación",
+      "fewerThanThree": "menos de 3",
+      "noCapacity": "Sin fijar",
+      "status": {
+        "within": "Dentro de su capacidad",
+        "near": "Cerca de su capacidad"
+      },
+      "statusNone": "Sin capacidad fijada",
+      "ownOpen": "{count, plural, one {# solicitud abierta asignada a ti} other {# solicitudes abiertas asignadas a ti}}",
+      "optionWithStatus": "{name} ({status})",
+      "couldNotLoad": "No se pudo cargar la carga del equipo.",
+      "ownCouldNotLoad": "No se pudieron cargar tus solicitudes abiertas.",
+      "empty": "Todavía no hay nadie en el despacho.",
+      "ownLabel": "Solicitudes abiertas"
     }
   },
   "settings": {
