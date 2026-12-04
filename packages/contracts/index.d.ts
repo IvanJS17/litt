@@ -19,7 +19,8 @@ export type SourceDocumentType =
   | "spreadsheet"
   | "markdown"
   | "case"
-  | "legislation";
+  | "legislation"
+  | "legal_research";
 
 export type SourceDocumentMetadata = {
   label: string;
@@ -27,11 +28,10 @@ export type SourceDocumentMetadata = {
   format?: "date";
 };
 
+/** Rendered as icon-only controls whose names are fixed per `type`. */
 export type SourceDocumentAction = {
   type: "download" | "link";
   url: string;
-  label: string;
-  title?: string;
 };
 
 export type SourceDocumentQuote = {
@@ -58,10 +58,44 @@ export type SourceSubdocument = {
   text?: string | null;
 };
 
+/**
+ * What a citation of a legal source (docs/connectors.md) records besides its
+ * reference: how it was looked up and what the source said about its validity.
+ * Never the text of the source, which is read again when the citation opens.
+ */
+export type LegalSourceCitationInfo = {
+  /** Registry id of the source, for example `contextlex-mx`. */
+  source: string;
+  kind: "provision" | "jurisprudence";
+  /** What was sent to look it up. */
+  searched?: string;
+  /** When LiTT asked the source. */
+  consulted_at: string;
+  effective_from?: string | null;
+  effective_to?: string | null;
+  published_at?: string | null;
+  /** The source did not accredit when the text took effect. */
+  validity_unaccredited?: boolean;
+  /** The link in `actions` is the source's official publication. */
+  official_link?: boolean;
+  /** The source's own warnings about this text, as it sent them. */
+  warnings?: string[];
+  /** What the check made at the end of the turn found. */
+  check?: "valid" | "repealed" | "without_text" | "not_found" | "unchecked";
+};
+
 export type SourceDocument = {
   document_id: string;
   title: string;
   type: SourceDocumentType;
+  legal_source?: LegalSourceCitationInfo;
+  /**
+   * The source provider that issued the document (`contextlex_mx`), when it
+   * was read from a provider rather than uploaded. Absent on uploads.
+   */
+  provider?: string;
+  /** How the provider's quotes were verified; drives how the panel highlights them. */
+  quote_verification?: "exact" | "fuzzy";
   metadata: SourceDocumentMetadata[];
   actions?: SourceDocumentAction[];
   quotes: SourceDocumentQuote[];
@@ -244,7 +278,18 @@ export type McpToolEvent = {
   approval_id?: string;
   /** Bounded tool output replayed to the model after an approved call. */
   result?: string;
+  /** The legal source (docs/connectors.md) this call went to, set by the server. */
+  legal_source?: string;
+  /** What was searched, as sent to the legal source, shown beside the answer. */
+  searched?: string;
+  /**
+   * Why a legal source could not answer, set by the server so the answer
+   * carries the unverified label whatever the model writes.
+   */
+  failure?: LegalSourceFailure;
 };
+
+export type LegalSourceFailure = "not_connected" | "quota" | "failed";
 
 export type WebSource = { url: string; title?: string };
 

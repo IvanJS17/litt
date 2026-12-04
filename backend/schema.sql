@@ -12,6 +12,9 @@ create extension if not exists "pg_trgm";
 
 create table if not exists public.user_profiles (
   account_deletion_requested_at timestamptz,
+  -- Legal sources (docs/connectors.md): off until the person turns their own
+  -- space on (20261203_01).
+  legal_sources_enabled boolean not null default false,
   -- LiTT: when the person last ended all their sessions; connections to the
   -- MCP server made at or before it are over (20261121_10).
   sessions_ended_at timestamptz,
@@ -521,6 +524,9 @@ create table if not exists public.organizations (
   -- an owner allows it.
   allow_member_exports boolean not null default false,
   allow_member_deletes boolean not null default false,
+  -- Legal sources (docs/connectors.md): off until an owner or administrator
+  -- turns the firm's workspace on (20261203_01).
+  legal_sources_enabled boolean not null default false,
   -- When the organization's logo (org_logos) was last set, or null for none.
   -- Kept in step by a trigger on org_logos; clients read it to know whether
   -- there is a logo and when to fetch it again.
@@ -24709,5 +24715,6 @@ insert into public.schema_migrations (filename) values
   ('20261128_02_litt_message_origin.sql'),
   ('20261130_01_litt_activation_checks_base.sql'),
   ('20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql'),
-  ('20261201_01_litt_firm_key_member_limit.sql')
+  ('20261201_01_litt_firm_key_member_limit.sql'),
+  ('20261203_01_litt_legal_sources_flag.sql')
 on conflict (filename) do nothing;

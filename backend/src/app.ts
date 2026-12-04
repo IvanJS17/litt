@@ -37,6 +37,7 @@ import {
 } from "./modules/training-supervision/trainingSupervision.routes";
 import { projectChatRouter } from "./modules/project-chat/projectChat.routes";
 import { documentsRouter } from "./modules/documents/documents.routes";
+import { sourceDocumentsRouter } from "./modules/source-documents/sourceDocuments.routes";
 import { libraryRouter } from "./modules/library/library.routes";
 import { tabularRouter } from "./modules/tabular/tabular.routes";
 import { workflowsRouter } from "./modules/workflows/workflows.routes";
@@ -622,6 +623,7 @@ app.use("/training", trainingCriterionRouter);
 app.use("/training-notes", trainingNotesRouter);
 app.use("/projects/:projectId/chat", projectChatRouter);
 app.use("/single-documents", documentsRouter);
+app.use("/documents", sourceDocumentsRouter);
 app.use("/library", libraryRouter);
 // Mounted before the review router, so the audit hangs under a review
 // without that router knowing about it.
