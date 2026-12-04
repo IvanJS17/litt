@@ -12,6 +12,7 @@
 
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
+import { setOrgLegalSources } from "./orgs.legalSources";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import {
@@ -520,6 +521,24 @@ orgsRouter.put(
         });
         if (!result.ok) return sendOrgFailure(res, result);
         res.json(result.policy);
+    }),
+);
+
+// PUT /orgs/:orgId/legal-sources — whether the firm's workspace uses legal
+// sources such as ContextLex MX (owner or admin; off until turned on).
+orgsRouter.put(
+    "/:orgId/legal-sources",
+    requireOrgMutation,
+    asyncRoute(async (req, res) => {
+        const db = createServerSupabase();
+        const result = await setOrgLegalSources(db, {
+            actorId: res.locals.userId as string,
+            actorEmail: res.locals.userEmail as string | undefined,
+            orgId: req.params.orgId,
+            enabled: req.body?.legal_sources_enabled,
+        });
+        if (!result.ok) return sendOrgFailure(res, result);
+        res.json(result.settings);
     }),
 );
 

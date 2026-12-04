@@ -37,6 +37,7 @@ import { dbJobsEnabled } from "../../lib/dbq/runner";
 import { buildContentDisposition } from "../../lib/storage";
 import { normalizeApiKeyProvider } from "../../lib/providerCredentials/index";
 import { completeUserMcpConnectorOAuth } from "../../lib/mcpConnectors";
+import { legalSourceSettings } from "./user.legalSources";
 import { conciseMcpErrorMessage } from "../../lib/mcp/errors";
 import {
     acceptInvitation,
@@ -694,6 +695,43 @@ userRouter.patch(
         res.json(result.data);
     }),
 );
+
+// GET /user/legal-sources — the legal sources this deployment offers and whether
+// the workspace named by ?workspace= uses them. Nothing secret: the address of a
+// source is the one the connector card is made with.
+userRouter.get("/legal-sources", requireAuth, asyncRoute(async (req, res) => {
+    setOperation("settings.connectors");
+    const owner = await connectorOwner(req, res);
+    if (!owner) return;
+    const settings = await legalSourceSettings(createServerSupabase(), owner);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(settings);
+}));
+
+// PUT /user/legal-sources — a person turns legal sources on or off for their own
+// space. A firm's switch is PUT /orgs/:orgId/legal-sources.
+userRouter.put("/legal-sources", requireAuth, asyncRoute(async (req, res) => {
+    setOperation("settings.connectors");
+    const owner = await connectorOwner(req, res);
+    if (!owner) return;
+    if (owner.orgId) {
+        return void res.status(400).json({
+            detail: "A firm's legal sources are set by its owners and administrators.",
+        });
+    }
+    if (typeof req.body?.legal_sources_enabled !== "boolean") {
+        return void res
+            .status(400)
+            .json({ detail: "legal_sources_enabled must be true or false" });
+    }
+    const db = createServerSupabase();
+    const { error } = await db
+        .from("user_profiles")
+        .update({ legal_sources_enabled: req.body.legal_sources_enabled })
+        .eq("user_id", owner.userId);
+    if (error) return void sendInternalError(res, error);
+    res.json(await legalSourceSettings(db, owner));
+}));
 
 // GET /user/mcp-connectors
 userRouter.get("/mcp-connectors", requireAuth, asyncRoute(async (req, res) => {
