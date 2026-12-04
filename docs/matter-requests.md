@@ -26,7 +26,11 @@ negotiation rounds is the effort measure.
   organization owner or admin without a membership gets the same `404` as a
   stranger. Writing needs the `matter_owner` or `editor` role; `viewer` and
   `technical_operator` read and get `403 matter_write_required`. The marking of
-  the retainer is the `matter_owner`'s alone.
+  the retainer is the `matter_owner`'s alone. **A person in training** (a stage
+  for them in the organization and project, `resolveTrainingStage`) reads and
+  edits a request but does not assign: giving it an assignee, changing or taking
+  it off answers `403 assign_trainee` before anything is written, the same rule
+  as deciding on Donna's card.
 - **No cached decision.** Every request reads the current membership rows, so
   removing a matter member or an organization member ends their access on their
   next request. The tables hold no permission state and do not touch the
@@ -40,7 +44,7 @@ negotiation rounds is the effort measure.
   it alone, so the API only *suggests* it: a training stage (`pasante` is an
   apprentice, `junior` a junior) first, then the organization role (owner:
   partner, admin: senior), otherwise the lawyer chooses. A pasante can be
-  assigned work, at the apprentice level.
+  assigned work, at the apprentice level; they cannot assign it themselves.
 - **Export.** The firm-workspace account export (`account`, organization scope)
   carries `matter_requests` that **name the holder** (creator or assignee) and
   `matter_request_events` the holder recorded, only for matters whose project the

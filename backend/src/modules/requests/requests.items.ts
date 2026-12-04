@@ -16,12 +16,14 @@ import {
 } from "../matters/matters.service";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
+import { resolveTrainingStage } from "../../lib/training";
 import { isUuid } from "../../lib/uuid";
 import { listAssignees } from "./requests.assignees";
 import { getAssigneeStatuses } from "./requests.load";
 import { loadRequestEvents, recordRequestEvent } from "./requests.events";
 import { loadRounds } from "./requests.rounds";
 import {
+  ASSIGN_TRAINEE_CODE,
   ASSIGNEE_NOT_ELIGIBLE_CODE,
   INVALID_REQUEST_CODE,
   MAX_REQUESTS_LISTED,
@@ -187,6 +189,18 @@ async function checkAssignee(
   return ok(null);
 }
 
+/**
+ * Assigning work (or taking an assignment off) is for owners and editors who are
+ * not in training, the same people who decide on Donna's card. "In training" is
+ * the training module's one definition, read before anything is written.
+ */
+async function notInTraining(db: Db, userId: string, access: MatterAccess): Promise<ServiceResult<null>> {
+  const stage = await resolveTrainingStage(db, userId, { orgId: access.organizationId, projectId: access.projectId });
+  if (stage !== null)
+    return failure("forbidden", "People in training cannot assign requests.", ASSIGN_TRAINEE_CODE);
+  return ok(null);
+}
+
 async function writableRetainer(db: Db, actor: Actor): Promise<ServiceResult<MatterAccess>> {
   const access = await authorizeMatterMember(db, { ...actor, write: true });
   if (!access.ok) return access;
@@ -205,6 +219,10 @@ export async function createMatterRequest(
     const parsed = parseCreate(actor.body);
     if (!parsed.ok) return failure("validation", parsed.detail, INVALID_REQUEST_CODE);
     const input = parsed.value;
+    if (input.assigneeUserId) {
+      const allowed = await notInTraining(db, actor.userId, access.data);
+      if (!allowed.ok) return allowed;
+    }
     const type = await checkType(db, access.data.organizationId, input.typeId);
     if (!type.ok) return type;
     if (input.assigneeUserId) {
@@ -272,6 +290,10 @@ export async function updateMatterRequest(
     const parsed = parsePatch(actor.body);
     if (!parsed.ok) return failure("validation", parsed.detail, INVALID_REQUEST_CODE);
     const patch = parsed.value;
+    if (patch.assignee !== undefined) {
+      const allowed = await notInTraining(db, actor.userId, access.data);
+      if (!allowed.ok) return allowed;
+    }
     const current = await loadOne(db, access.data.matterId, actor.requestId);
     if (!current.ok) return current;
     const row = current.data;

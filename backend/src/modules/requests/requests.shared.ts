@@ -55,6 +55,7 @@ export const MAX_REQUESTS_LISTED = 1000;
 export const VERSION_CONFLICT_CODE = "request_version_conflict";
 export const NOT_A_RETAINER_CODE = "matter_not_retainer";
 export const ASSIGNEE_NOT_ELIGIBLE_CODE = "assignee_not_eligible";
+export const ASSIGN_TRAINEE_CODE = "assign_trainee";
 export const ASSIGNEE_LEVEL_REQUIRED_CODE = "assignee_level_required";
 export const INVALID_REQUEST_CODE = "invalid_request";
 export const TYPE_NOT_AVAILABLE_CODE = "request_type_not_available";
