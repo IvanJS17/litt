@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MatterRequestType } from "@mike/contracts";
+import { MikeApiError } from "@/app/lib/mikeApi";
 import { RequestTypesSettings } from "./RequestTypesSettings";
 
 const mocks = vi.hoisted(() => ({
@@ -22,6 +23,14 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   linkRequestTypePlaybook: mocks.linkRequestTypePlaybook,
   unlinkRequestTypePlaybook: mocks.unlinkRequestTypePlaybook,
 }));
+vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
+  MfaVerificationPopup: ({ open, onVerified }: { open: boolean; onVerified: () => void }) =>
+    open ? (
+      <button type="button" onClick={onVerified}>
+        Verify MFA
+      </button>
+    ) : null,
+}));
 vi.mock("@/app/lib/userFacingError", () => ({
   notifyError: mocks.notifyError,
   errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null,
@@ -33,6 +42,7 @@ const type = (over: Partial<MatterRequestType>): MatterRequestType => ({
   name: null,
   sort_order: 10,
   archived: false,
+  formative: false,
   ...over,
 });
 const catalog = [
@@ -149,7 +159,7 @@ describe("RequestTypesSettings", () => {
     mocks.listRequestTypePlaybooks.mockResolvedValue(noLinks({ available: [] }));
     render(<RequestTypesSettings orgId="org-1" />);
     expect(await screen.findByText("No ready playbooks shared with the firm yet.")).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /^(?!Good for training)/ })).not.toBeInTheDocument();
   });
 
   it("shows a member the linked playbooks read only, or that there are none", async () => {
@@ -160,7 +170,7 @@ describe("RequestTypesSettings", () => {
     render(<RequestTypesSettings orgId="org-1" />);
     expect(await screen.findByText("Arrendamiento")).toBeInTheDocument();
     expect(screen.getByText("No playbook linked.")).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /^(?!Good for training)/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Only ready playbooks shared/)).not.toBeInTheDocument();
   });
 
@@ -170,7 +180,7 @@ describe("RequestTypesSettings", () => {
     render(<RequestTypesSettings orgId="org-1" />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the suggested playbooks.");
     expect(screen.getByLabelText("Name of the type Contracts with clients")).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /^(?!Good for training)/ })).not.toBeInTheDocument();
     expect(mocks.notifyError).toHaveBeenCalled();
   });
 
@@ -187,5 +197,34 @@ describe("RequestTypesSettings", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Arrendamiento" }));
     await waitFor(() => expect(mocks.notifyError).toHaveBeenCalled());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("lets an admin mark a type as good for training and unmark it, asking for the second factor when the server does", async () => {
+    mocks.listRequestTypes.mockResolvedValue({ types: catalog, can_manage: true });
+    mocks.updateRequestType
+      .mockRejectedValueOnce(new MikeApiError({ message: "mfa", status: 403, code: "mfa_verification_required" }))
+      .mockResolvedValueOnce({ ...catalog[0], formative: true })
+      .mockResolvedValueOnce({ ...catalog[0], formative: false });
+    render(<RequestTypesSettings orgId="org-1" />);
+    const box = await screen.findByRole("checkbox", { name: "Good for training: Contracts with clients" });
+    expect(box).not.toBeChecked();
+    // The archived type has no mark to change.
+    expect(screen.queryByRole("checkbox", { name: "Good for training: Poderes" })).not.toBeInTheDocument();
+    await userEvent.click(box);
+    await userEvent.click(await screen.findByRole("button", { name: "Verify MFA" }));
+    await waitFor(() => expect(box).toBeChecked());
+    expect(mocks.updateRequestType).toHaveBeenCalledWith("org-1", "t-1", { formative: true });
+    expect(mocks.notifyError).not.toHaveBeenCalled();
+    await userEvent.click(box);
+    await waitFor(() => expect(box).not.toBeChecked());
+    expect(mocks.updateRequestType).toHaveBeenLastCalledWith("org-1", "t-1", { formative: false });
+  });
+
+  it("shows a member which types the firm marked as good for training, without a way to change it", async () => {
+    mocks.listRequestTypes.mockResolvedValue({ types: [type({ formative: true }), type({ id: "t-2", seed_key: "other", sort_order: 20 })], can_manage: false });
+    render(<RequestTypesSettings orgId="org-1" />);
+    await screen.findByText("Contracts with clients");
+    expect(screen.queryByRole("checkbox", { name: /Good for training/ })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Good for training")).toHaveLength(1);
   });
 });

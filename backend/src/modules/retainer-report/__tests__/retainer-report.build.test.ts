@@ -4,8 +4,8 @@ import { buildReport, type ReportInput } from "../retainer-report.build";
 
 const TODAY = "2026-11-17"; // period 2026-08-20 .. 2026-11-17, horizon .. 2027-02-15
 const types: MatterRequestType[] = [
-  { id: "t1", seed_key: "contracts_clients", name: null, sort_order: 10, archived: false },
-  { id: "t2", seed_key: null, name: "Poderes", sort_order: 20, archived: false },
+  { id: "t1", seed_key: "contracts_clients", name: null, sort_order: 10, archived: false, formative: false },
+  { id: "t2", seed_key: null, name: "Poderes", sort_order: 20, archived: false, formative: false },
 ];
 const request = (id: string, fields: Partial<MatterRequest> = {}): MatterRequest => ({
   id,

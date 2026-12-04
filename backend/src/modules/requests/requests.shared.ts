@@ -105,9 +105,10 @@ export type TypeRow = {
   name: string | null;
   sort_order: number;
   archived_at: string | null;
+  formative?: boolean | null;
 };
 
-export const TYPE_COLUMNS = "id, seed_key, name, sort_order, archived_at";
+export const TYPE_COLUMNS = "id, seed_key, name, sort_order, archived_at, formative";
 
 export function toType(row: TypeRow): MatterRequestType {
   return {
@@ -116,6 +117,7 @@ export function toType(row: TypeRow): MatterRequestType {
     name: row.name,
     sort_order: row.sort_order,
     archived: row.archived_at !== null,
+    formative: row.formative === true,
   };
 }
 

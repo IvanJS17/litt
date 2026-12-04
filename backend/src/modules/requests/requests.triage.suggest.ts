@@ -29,9 +29,11 @@ import type {
   SuggestedOwner,
   SuggestedOwnerOption,
   SuggestedOwnerReason,
+  TrainingRouteOption,
   TriageUrgency,
 } from "@mike/contracts";
-import { normalizePractice, projectPractice } from "../../lib/training";
+import { loadCreatorProfiles } from "../../lib/userLookup";
+import { normalizePractice, pickEffectiveStage, projectPractice, type TrainingStage } from "../../lib/training";
 import { internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { listAssignees } from "./requests.assignees";
@@ -107,7 +109,7 @@ function reasonsOf(candidate: OwnerCandidate, input: RankInput): SuggestedOwnerR
 }
 
 /** The ordered list, at most three, from people already known to be eligible. Pure and deterministic. */
-export function rankOwners(input: RankInput): SuggestedOwner {
+export function rankOwners(input: RankInput): Pick<SuggestedOwner, "options"> {
   const options = input.candidates
     .filter((candidate) => !excluded(candidate, input))
     .map((candidate) => ({ candidate, hash: tiebreak(input.requestId, candidate.user_id) }))
@@ -130,6 +132,61 @@ export function rankOwners(input: RankInput): SuggestedOwner {
   return { options };
 }
 
+export const TRAINING_ROUTE_MAX = 3;
+
+export type TrainingCandidate = {
+  user_id: string;
+  label: string | null;
+  /** The stage the person holds for the matter's practice area; null when none applies. */
+  stage: TrainingStage | null;
+  mentor: { user_id: string; label: string | null; onMatter: boolean } | null;
+};
+
+export type TrainingRouteInput = {
+  requestId: string;
+  /** The firm marked the request's type as good for training people. */
+  formative: boolean;
+  complexity: MatterRequestComplexity;
+  /** Null when Jev gave none: an urgency nobody knows is not «not urgent». */
+  urgency: TriageUrgency | null;
+  /** The reader may add a person to the matter (its owner or a firm admin). */
+  canAddMember: boolean;
+  candidates: readonly TrainingCandidate[];
+};
+
+/**
+ * Who of the matter's own people the request is good training for, with their
+ * mentor. All of these, and only these: the firm marked the type, the request
+ * is routine and its urgency is known and not urgent, the person holds a stage
+ * for the matter's practice area, and they have a mentor who can open the
+ * matter (or the reader may add the mentor, and is told so). Pure and
+ * deterministic; a suggestion that assigns nobody and writes nothing.
+ */
+export function trainingRoute(input: TrainingRouteInput): TrainingRouteOption[] {
+  if (!input.formative || input.complexity !== "routine") return [];
+  if (input.urgency !== "low" && input.urgency !== "normal") return [];
+  const options: { option: TrainingRouteOption; hash: string }[] = [];
+  for (const candidate of input.candidates) {
+    if (candidate.stage === null || candidate.mentor === null) continue;
+    if (!candidate.mentor.onMatter && !input.canAddMember) continue;
+    options.push({
+      hash: tiebreak(input.requestId, candidate.user_id),
+      option: {
+        user_id: candidate.user_id,
+        user_label: candidate.label,
+        stage: candidate.stage,
+        mentor_user_id: candidate.mentor.user_id,
+        mentor_label: candidate.mentor.label,
+        mentor_on_matter: candidate.mentor.onMatter,
+      },
+    });
+  }
+  return options
+    .sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0))
+    .slice(0, TRAINING_ROUTE_MAX)
+    .map(({ option }) => option);
+}
+
 type Scope = {
   userId: string;
   orgId: string;
@@ -138,8 +195,11 @@ type Scope = {
   requestId: string;
   typeId: string;
   complexity: MatterRequestComplexity;
-  urgency: TriageUrgency;
+  /** Null when Jev gave none. */
+  urgency: TriageUrgency | null;
   jevUserId: string | null;
+  /** The reader may add a person to the matter. */
+  canAddMember: boolean;
 };
 
 /**
@@ -152,7 +212,7 @@ export async function suggestOwner(db: Db, scope: Scope): Promise<ServiceResult<
     const assignees = await listAssignees(db, { matterId: scope.matterId, organizationId: scope.orgId });
     if (!assignees.ok) return assignees;
     const people = assignees.data;
-    if (people.length === 0) return ok({ options: [] });
+    if (people.length === 0) return ok({ options: [], training: [] });
     const ids = people.map((person) => person.user_id);
     const apprentices = people.filter((person) => person.suggested_level === "apprentice").map((person) => person.user_id);
 
@@ -194,26 +254,84 @@ export async function suggestOwner(db: Db, scope: Scope): Promise<ServiceResult<
       ((pupils.data ?? []) as unknown as { trainee_user_id: string; mentor_user_id: string }[]).map((row) => [row.trainee_user_id, row.mentor_user_id]),
     );
 
-    return ok(
-      rankOwners({
-        requestId: scope.requestId,
-        complexity: scope.complexity,
-        urgency: scope.urgency,
-        practice,
-        practiceLabel: practice,
-        jevUserId: scope.jevUserId,
-        candidates: people.map((person) => ({
-          user_id: person.user_id,
-          label: person.display_name ?? person.email,
-          level: person.suggested_level,
-          areas: areasOf.get(person.user_id) ?? [],
-          load: statuses.data.get(person.user_id) ?? null,
-          history: history.get(person.user_id) ?? 0,
-          mentorInMatter: mentorOf.has(person.user_id) && onMatter.has(mentorOf.get(person.user_id) as string),
-        })),
-      }),
-    );
+    const ranked = rankOwners({
+      requestId: scope.requestId,
+      complexity: scope.complexity,
+      urgency: scope.urgency ?? "normal",
+      practice,
+      practiceLabel: practice,
+      jevUserId: scope.jevUserId,
+      candidates: people.map((person) => ({
+        user_id: person.user_id,
+        label: person.display_name ?? person.email,
+        level: person.suggested_level,
+        areas: areasOf.get(person.user_id) ?? [],
+        load: statuses.data.get(person.user_id) ?? null,
+        history: history.get(person.user_id) ?? 0,
+        mentorInMatter: mentorOf.has(person.user_id) && onMatter.has(mentorOf.get(person.user_id) as string),
+      })),
+    });
+    const training = await trainingRouteFor(db, scope, { people, practice, onMatter });
+    if (!training.ok) return training;
+    return ok({ ...ranked, training: training.data });
   } catch (error) {
     return internalFailure(error);
   }
+}
+
+/**
+ * The training route of the request, read only when it can apply: the type is
+ * marked, the request is routine and its urgency is known and not urgent. The
+ * stage is the one the person holds for the matter's practice area; the mentor
+ * is the pupil's own, and is on the matter when they are one of its active
+ * members. Nothing of the learning history is read or written.
+ */
+async function trainingRouteFor(
+  db: Db,
+  scope: Scope,
+  known: { people: { user_id: string; display_name: string | null; email: string | null }[]; practice: string | null; onMatter: ReadonlySet<string> },
+): Promise<ServiceResult<TrainingRouteOption[]>> {
+  if (scope.complexity !== "routine" || (scope.urgency !== "low" && scope.urgency !== "normal")) return ok([]);
+  const type = await db.from("matter_request_types").select("formative").eq("id", scope.typeId).eq("organization_id", scope.orgId).maybeSingle();
+  if (type.error) return internalFailure(type.error);
+  const formative = (type.data as { formative?: boolean | null } | null)?.formative === true;
+  if (!formative) return ok([]);
+
+  const ids = known.people.map((person) => person.user_id);
+  const stages = await db.from("training_stages").select("trainee_user_id, practice, stage").eq("org_id", scope.orgId).in("trainee_user_id", ids);
+  if (stages.error) return internalFailure(stages.error);
+  const rowsOf = new Map<string, { practice: string | null; stage: string }[]>();
+  for (const row of (stages.data ?? []) as unknown as { trainee_user_id: string; practice: string | null; stage: string }[])
+    rowsOf.set(row.trainee_user_id, [...(rowsOf.get(row.trainee_user_id) ?? []), row]);
+  const pupilIds = [...rowsOf.keys()];
+  if (pupilIds.length === 0) return ok([]);
+  const pupils = await db.from("training_pupils").select("trainee_user_id, mentor_user_id").eq("org_id", scope.orgId).in("trainee_user_id", pupilIds);
+  if (pupils.error) return internalFailure(pupils.error);
+  const mentorOf = new Map(
+    ((pupils.data ?? []) as unknown as { trainee_user_id: string; mentor_user_id: string }[]).map((row) => [row.trainee_user_id, row.mentor_user_id]),
+  );
+  const mentorIds = [...new Set(mentorOf.values())];
+  const profiles = mentorIds.length > 0 ? await loadCreatorProfiles(db, mentorIds.map((user_id) => ({ user_id }))) : new Map();
+
+  return ok(
+    trainingRoute({
+      requestId: scope.requestId,
+      formative,
+      complexity: scope.complexity,
+      urgency: scope.urgency,
+      canAddMember: scope.canAddMember,
+      candidates: known.people.map((person) => {
+        const mentorId = mentorOf.get(person.user_id);
+        const mentor = mentorId ? profiles.get(mentorId) : undefined;
+        return {
+          user_id: person.user_id,
+          label: person.display_name ?? person.email,
+          stage: pickEffectiveStage((rowsOf.get(person.user_id) ?? []) as Parameters<typeof pickEffectiveStage>[0], known.practice),
+          mentor: mentorId
+            ? { user_id: mentorId, label: mentor?.display_name ?? mentor?.email ?? null, onMatter: known.onMatter.has(mentorId) }
+            : null,
+        };
+      }),
+    }),
+  );
 }

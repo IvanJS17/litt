@@ -2334,6 +2334,9 @@ export type MatterRequestType = {
   name: string | null;
   sort_order: number;
   archived: boolean;
+  /** The firm marked the type as good for training people: only then can a
+   *  routine, not urgent request of it be offered as a training route. */
+  formative: boolean;
 };
 
 export type MatterRequestTypeList = {
@@ -2520,8 +2523,22 @@ export type SuggestedOwnerOption = {
   jev: boolean;
 };
 
-/** Up to three people, in order, made in code from the matter's own owners and editors. */
-export type SuggestedOwner = { options: SuggestedOwnerOption[] };
+/** A request that is good for training: a pupil of the matter, the stage they hold
+ *  for its practice area, and their mentor. A suggestion, never an assignment. */
+export type TrainingRouteOption = {
+  user_id: string;
+  user_label: string | null;
+  stage: "pasante" | "junior";
+  mentor_user_id: string;
+  mentor_label: string | null;
+  /** The mentor can open the matter. When not, the card offers to add them, to
+   *  somebody who may (the matter owner or a firm admin) and to nobody else. */
+  mentor_on_matter: boolean;
+};
+
+/** Up to three people, in order, made in code from the matter's own owners and
+ *  editors, and up to three training routes (empty unless the firm marked the type). */
+export type SuggestedOwner = { options: SuggestedOwnerOption[]; training: TrainingRouteOption[] };
 
 export type TriageDecisionInput = {
   action: TriageDecisionAction;

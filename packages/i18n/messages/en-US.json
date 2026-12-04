@@ -1386,6 +1386,15 @@
         "mentorInMatter": "Urgent: their mentor is on this matter"
       }
     },
+    "training": {
+      "title": "Good for training",
+      "note": "Your firm marked this type of request as good for training, and this one is routine and not urgent. It is only a suggestion: the person sees the whole matter, tries first on their own, and nothing leaves the firm without their mentor's review. Nothing is assigned until you do it.",
+      "option": "{name} ({stage}), with {mentor} as mentor",
+      "mentorAway": "Their mentor, {mentor}, cannot open this matter yet.",
+      "addMentor": "Add {mentor} to the matter",
+      "confirm": "Add",
+      "mentorAdded": "{mentor} was added to the matter as an editor. Nothing was assigned."
+    },
     "assign": {
       "button": "Assign to…",
       "person": "Person",
@@ -5188,6 +5197,9 @@
       "restore": "Restore",
       "archive": "Archive",
       "archivedNote": "Archived. Requests that already use it keep it; new requests cannot.",
+      "formative": "Good for training",
+      "formativeOf": "Good for training: {name}",
+      "formativeHelp": "Mark the types of request that are good for training people. Donna may then suggest a routine, not urgent request of that type to a pupil whose mentor can open the matter. It only suggests; you decide.",
       "nameTaken": "Another type already has that name.",
       "newLabel": "New type",
       "add": "Add type",

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   decideTriageItem: vi.fn(),
   getMatterRequest: vi.fn(),
   updateMatterRequest: vi.fn(),
+  addRequestMember: vi.fn(),
   notifyError: vi.fn(),
   onChanged: vi.fn(),
   onStale: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   decideTriageItem: mocks.decideTriageItem,
   getMatterRequest: mocks.getMatterRequest,
   updateMatterRequest: mocks.updateMatterRequest,
+  addRequestMember: mocks.addRequestMember,
 }));
 vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
   MfaVerificationPopup: ({ open, onVerified }: { open: boolean; onVerified: () => void }) =>
@@ -42,8 +44,8 @@ const TYPE_A = "type-a";
 const TYPE_B = "type-b";
 const ANA = "user-ana";
 const types = [
-  { id: TYPE_A, seed_key: "contracts_clients" as const, name: null, sort_order: 10, archived: false },
-  { id: TYPE_B, seed_key: null, name: "Poderes notariales", sort_order: 20, archived: false },
+  { id: TYPE_A, seed_key: "contracts_clients" as const, name: null, sort_order: 10, archived: false, formative: false },
+  { id: TYPE_B, seed_key: null, name: "Poderes notariales", sort_order: 20, archived: false, formative: false },
 ];
 const LUIS = "user-luis";
 const assignees = [
@@ -249,6 +251,7 @@ describe("TriageCard", () => {
 
   describe("who could take it", () => {
     const suggested = {
+      training: [],
       options: [
         { user_id: ANA, user_label: "Ana Pérez", level: "partner" as const, jev: true, reasons: [{ code: "level_fits" as const, complexity: "complex" as const }, { code: "practice_match" as const, practice: "mercantil" }, { code: "load_within" as const }, { code: "history" as const, count: 2 }] },
         { user_id: "user-luis", user_label: "Luis Soto", level: null, jev: false, reasons: [{ code: "practice_no_data" as const }, { code: "load_near" as const }, { code: "load_no_data" as const }, { code: "mentor_in_matter" as const }, { code: "practice_other" as const }] },
@@ -274,7 +277,7 @@ describe("TriageCard", () => {
     });
 
     it("says so when nobody fits, and shows nothing when the card carries no suggestion", async () => {
-      mocks.getTriageCard.mockResolvedValue(card({ suggested_owner: { options: [] } }));
+      mocks.getTriageCard.mockResolvedValue(card({ suggested_owner: { options: [], training: [] } }));
       const first = renderCard();
       expect(await screen.findByText("Nobody on this matter's team fits the rules for this request.")).toBeInTheDocument();
       first.unmount();
@@ -282,6 +285,64 @@ describe("TriageCard", () => {
       renderCard();
       await screen.findByText(/Poderes notariales/);
       expect(screen.queryByRole("heading", { name: "Who could take it" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("good for training", () => {
+    const MARTA = "user-marta";
+    const route = (over: object = {}) => ({
+      user_id: "user-pablo", user_label: "Pablo Ríos", stage: "pasante" as const, mentor_user_id: MARTA, mentor_label: "Marta Mentora", mentor_on_matter: true, ...over,
+    });
+    const withRoute = (...training: ReturnType<typeof route>[]) =>
+      mocks.getTriageCard.mockResolvedValue(card({ suggested_owner: { options: [], training } }));
+
+    it("names the pupil, their stage and their mentor, says it is only a suggestion, and has no assign button of its own", async () => {
+      withRoute(route());
+      renderCard();
+      const section = (await screen.findByRole("heading", { name: "Good for training" })).closest("section")!;
+      expect(section).toHaveTextContent("Pablo Ríos (Intern), with Marta Mentora as mentor");
+      expect(section).toHaveTextContent("Nothing is assigned until you do it");
+      expect(within(section).queryByRole("button")).not.toBeInTheDocument();
+      expect(mocks.addRequestMember).not.toHaveBeenCalled();
+    });
+
+    it("shows nothing when the card carries no training route", async () => {
+      withRoute();
+      renderCard();
+      await screen.findByText(/Poderes notariales/);
+      expect(screen.queryByRole("heading", { name: "Good for training" })).not.toBeInTheDocument();
+    });
+
+    it("says the mentor cannot open the matter yet and adds only the mentor, after a confirmation, as an editor, never assigning", async () => {
+      const user = userEvent.setup({ delay: null });
+      withRoute(route({ mentor_on_matter: false }));
+      mocks.addRequestMember.mockResolvedValue({ user_id: MARTA, role: "editor" });
+      const onMemberAdded = vi.fn();
+      render(<TriageCard projectId="p-1" matterId="m-1" request={request} types={types} assignees={assignees} canAddMember onMemberAdded={onMemberAdded} onChanged={mocks.onChanged} onStale={mocks.onStale} />);
+      const section = (await screen.findByRole("heading", { name: "Good for training" })).closest("section")!;
+      expect(section).toHaveTextContent("Their mentor, Marta Mentora, cannot open this matter yet");
+      await user.click(within(section).getByRole("button", { name: "Add Marta Mentora to the matter" }));
+      expect(mocks.addRequestMember).not.toHaveBeenCalled();
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog).toHaveTextContent("Add Marta Mentora to this matter?");
+      expect(dialog).toHaveTextContent("conflict of interest");
+      await user.click(within(dialog).getByRole("button", { name: "Add" }));
+      await waitFor(() => expect(mocks.addRequestMember).toHaveBeenCalledWith("p-1", "m-1", "req-1", { user_id: MARTA, confirm: true }));
+      expect(mocks.updateMatterRequest).not.toHaveBeenCalled();
+      await waitFor(() => expect(onMemberAdded).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.getTriageCard).toHaveBeenCalledTimes(2));
+    });
+
+    it("asks for the second factor when the server does, then adds the mentor", async () => {
+      const user = userEvent.setup({ delay: null });
+      withRoute(route({ mentor_on_matter: false }));
+      mocks.addRequestMember.mockRejectedValueOnce(new MikeApiError({ message: "mfa", status: 403, code: "mfa_verification_required" })).mockResolvedValueOnce({ user_id: MARTA, role: "editor" });
+      render(<TriageCard projectId="p-1" matterId="m-1" request={request} types={types} assignees={assignees} canAddMember onMemberAdded={vi.fn()} onChanged={mocks.onChanged} onStale={mocks.onStale} />);
+      await user.click(await screen.findByRole("button", { name: "Add Marta Mentora to the matter" }));
+      await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Add" }));
+      await user.click(await screen.findByRole("button", { name: "Verify MFA" }));
+      await waitFor(() => expect(mocks.addRequestMember).toHaveBeenCalledTimes(2));
+      expect(mocks.notifyError).not.toHaveBeenCalled();
     });
   });
 

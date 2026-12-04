@@ -20,6 +20,7 @@ import { SELECT_CLASS, useRequestWords } from "./requestFields";
 import { AddAndAssign } from "./AddAndAssign";
 import { AssignTo } from "./AssignTo";
 import { SuggestedOwnerSection } from "./SuggestedOwner";
+import { TrainingRouteSection } from "./TrainingRoute";
 import { REQUEST_COMPLEXITIES } from "./requestOptions";
 
 const URGENCIES: readonly TriageUrgency[] = ["low", "normal", "urgent"];
@@ -429,6 +430,18 @@ export function TriageCard({ projectId, matterId, request, types, assignees, can
           ) : null}
 
           {card.suggested_owner ? <SuggestedOwnerSection suggested={card.suggested_owner} /> : null}
+          {card.suggested_owner && card.suggested_owner.training.length > 0 ? (
+            <TrainingRouteSection
+              options={card.suggested_owner.training}
+              projectId={projectId}
+              matterId={matterId}
+              requestId={request.id}
+              onMentorAdded={() => {
+                setAttempt((n) => n + 1);
+                onMemberAdded?.();
+              }}
+            />
+          ) : null}
 
           <p className="text-sm text-gray-600">
             {card.playbooks.length > 0

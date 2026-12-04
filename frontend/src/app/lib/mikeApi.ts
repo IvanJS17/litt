@@ -6836,7 +6836,7 @@ export async function createRequestType(
 export async function updateRequestType(
     orgId: string,
     typeId: string,
-    patch: { name?: string; archived?: boolean; sort_order?: number },
+    patch: { name?: string; archived?: boolean; sort_order?: number; formative?: boolean },
 ): Promise<import("@mike/contracts").MatterRequestType> {
     return apiRequest(
         "organizations.manage",

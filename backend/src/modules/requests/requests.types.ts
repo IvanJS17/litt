@@ -101,14 +101,14 @@ export async function manager(db: Db, actor: Actor): Promise<ServiceResult<Membe
   return who;
 }
 
-function audit(db: Db, actor: Actor, orgId: string, action: string, typeId: string) {
+function audit(db: Db, actor: Actor, orgId: string, action: string, typeId: string, extra: Record<string, unknown> = {}) {
   return recordAudit(db, {
     userId: actor.userId,
     userEmail: actor.userEmail ?? null,
     orgId,
     action,
     surface: "organization",
-    detail: { org_id: orgId, request_type_id: typeId },
+    detail: { org_id: orgId, request_type_id: typeId, ...extra },
   });
 }
 
@@ -175,6 +175,11 @@ export async function updateRequestType(
       return failure("validation", "sort_order must be a whole number.", INVALID_REQUEST_CODE);
     changes.sort_order = body.sort_order;
   }
+  if ("formative" in body) {
+    if (typeof body.formative !== "boolean")
+      return failure("validation", "formative must be true or false.", INVALID_REQUEST_CODE);
+    changes.formative = body.formative;
+  }
   if (Object.keys(changes).length === 0)
     return failure("validation", "Nothing to change.", INVALID_REQUEST_CODE);
   const { data, error } = await db
@@ -189,6 +194,6 @@ export async function updateRequestType(
   if (error) return internalFailure(error);
   if (!data) return failure("not_found", NOT_FOUND);
   const row = data as unknown as TypeRow;
-  await audit(db, actor, who.data.orgId, "request_types.updated", row.id);
+  await audit(db, actor, who.data.orgId, "request_types.updated", row.id, "formative" in changes ? { formative: changes.formative } : {});
   return ok(toType(row));
 }

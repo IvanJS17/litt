@@ -22,6 +22,8 @@ import {
   updateRequestType,
 } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
+import { TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
 import { RequestTypePlaybooks } from "./RequestTypePlaybooks";
 import { TYPE_NAME_MAX, typeName } from "./requestOptions";
 
@@ -33,6 +35,7 @@ import { TYPE_NAME_MAX, typeName } from "./requestOptions";
  */
 export function RequestTypesSettings({ orgId }: { orgId: string }) {
   const t = useTranslations();
+  const mfa = useMfaStepUp();
   const headingId = useId();
   const inputId = useId();
   const [list, setList] = useState<MatterRequestTypeList | null>(null);
@@ -150,6 +153,9 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
       replace(await updateRequestType(orgId, type.id, { name }));
       setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== type.id)));
     });
+  // Marking a type as good for training is a firm setting: the server may ask for the second factor.
+  const mark = (type: MatterRequestType, formative: boolean) =>
+    run(async () => replace(await mfa.run(() => updateRequestType(orgId, type.id, { formative }))));
   const archive = (type: MatterRequestType) =>
     run(async () => replace(await updateRequestType(orgId, type.id, { archived: !type.archived })));
   const add = () =>
@@ -161,6 +167,7 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
+      {mfa.popup}
       <SettingsHeading id={headingId}>{t("requests.types.title")}</SettingsHeading>
       <GlassCardUI>
         <SettingsRow layout="stacked">
@@ -224,7 +231,22 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
                     )}
                     {type.archived ? (
                       <p className="text-xs text-gray-500">{t("requests.types.archivedNote")}</p>
-                    ) : links && !type.archived ? (
+                    ) : canManage ? (
+                      <label className="flex min-w-0 items-start gap-2 text-sm text-gray-900 pointer-coarse:min-h-11 pointer-coarse:items-center">
+                        <input
+                          type="checkbox"
+                          className={TABLE_CHECKBOX_CLASS}
+                          aria-label={t("requests.types.formativeOf", { name: label })}
+                          checked={type.formative}
+                          disabled={busy}
+                          onChange={() => void mark(type, !type.formative)}
+                        />
+                        <span className="min-w-0 break-words">{t("requests.types.formative")}</span>
+                      </label>
+                    ) : type.formative ? (
+                      <p className="text-xs text-gray-600">{t("requests.types.formative")}</p>
+                    ) : null}
+                    {!type.archived && links ? (
                       <RequestTypePlaybooks
                         typeName={label}
                         links={links.links.filter((link) => link.type_id === type.id)}
@@ -254,6 +276,7 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
             {links && canManage ? (
               <SettingsDescription>{t("requests.types.playbooksHelp")}</SettingsDescription>
             ) : null}
+            {canManage ? <SettingsDescription>{t("requests.types.formativeHelp")}</SettingsDescription> : null}
             {nameTaken ? (
               <p role="alert" className="text-sm text-red-700">
                 {t("requests.types.nameTaken")}

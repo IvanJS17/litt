@@ -73,8 +73,8 @@ const list = (over: Partial<MatterRequestList> = {}): MatterRequestList => ({
   can_add_member: false,
   requests: [row()],
   types: [
-    { id: TYPE_A, seed_key: "contracts_clients", name: null, sort_order: 10, archived: false },
-    { id: TYPE_B, seed_key: null, name: "Poderes notariales", sort_order: 20, archived: false },
+    { id: TYPE_A, seed_key: "contracts_clients", name: null, sort_order: 10, archived: false, formative: false },
+    { id: TYPE_B, seed_key: null, name: "Poderes notariales", sort_order: 20, archived: false, formative: false },
   ],
   assignees: [
     { user_id: ANA, display_name: "Ana Pérez", email: "ana@example.test", role: "matter_owner", suggested_level: "partner" },

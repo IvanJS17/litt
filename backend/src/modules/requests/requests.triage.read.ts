@@ -11,6 +11,7 @@ import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serv
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 import { authorizeMatterMember } from "../matters/matters.service";
+import { mayAddMembers } from "./requests.members";
 import { ACCESS_COLUMNS, type AccessRow, openableBy } from "./requests.playbookAccess";
 import { donnaEnabled, isTriagePending, playbooksForType } from "./requests.triage.run";
 import { suggestOwner } from "./requests.triage.suggest";
@@ -92,6 +93,8 @@ export async function buildCard(
     matterId: string;
     request: { id: string; type_id: string; created_at: string; complexity?: MatterRequestComplexity };
     canWrite: boolean;
+    /** The reader may add a person to the matter (its owner or a firm admin who can open it). */
+    mayAddMember: boolean;
   },
 ): Promise<ServiceResult<TriageCard>> {
   const [enabled, used, runResult, trainee] = await Promise.all([
@@ -198,8 +201,9 @@ export async function buildCard(
       requestId: input.request.id,
       typeId: input.request.type_id,
       complexity: (complexity ?? "standard") as MatterRequestComplexity,
-      urgency: (urgency ?? "normal") as TriageUrgency,
+      urgency: urgency as TriageUrgency | null,
       jevUserId: items.find((item) => item.kind === "candidate")?.user_id ?? null,
+      canAddMember: input.mayAddMember,
     });
     if (suggested.ok) suggestedOwner = suggested.data;
   }
@@ -249,6 +253,7 @@ export async function getTriageCard(db: Db, actor: Actor): Promise<ServiceResult
       matterId: access.data.matterId,
       request: data as unknown as { id: string; type_id: string; created_at: string; complexity: MatterRequestComplexity },
       canWrite: access.data.canWrite,
+      mayAddMember: access.data.canWrite && (await mayAddMembers(db, actor.userId, access.data)),
     });
   } catch (error) {
     return internalFailure(error);

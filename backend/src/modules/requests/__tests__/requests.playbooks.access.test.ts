@@ -96,6 +96,7 @@ describe("playbooks shown on the triage card and used by the triage run", () => 
       matterId: "matter-1",
       request: { id: "request-1", type_id: TYPE, created_at: "2026-11-02" },
       canWrite: true,
+      mayAddMember: false,
     });
     expect(card.ok && card.data.playbooks.map((row) => row.name)).toEqual(["Open guide"]);
     expect(card.ok && card.data.items.map((item) => item.playbook?.name ?? null)).toEqual(["Open guide", null]);
