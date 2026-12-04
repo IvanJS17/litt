@@ -155,15 +155,16 @@ Select a rule to edit its concept, scope, positions, and sample clauses. Drag
 the divider to adjust the panel widths, or focus it and use the arrow keys.
 Side by side, the rule list and the editor are one card parted by a 1 px line
 (the line is the divider); the panels stack, each its own card, on narrow
-screens. Rules are added only from the rule list: its **+** button, its
-background menu, or a topic's **…** menu (the toolbar has no *New rule* and the
-list's header **…** menu no *Add rule*). A toolbar above them contains **Rules**,
+screens. Rules are added from the rule list (its **+** button, its background
+menu, or a topic's **…** menu) or, while the playbook has no rules, from the
+editor's empty-state **+ Add** button; the toolbar has no *New rule* and the
+list's header **…** menu no *Add rule*. A toolbar above them contains **Rules**,
 **References**, and **Runs** as plain (outline-less) pills, with a button on the
 right for the current view: **Upload** adds a reference
 document, and **New run** opens the new-run form.
 **Run** is in the page header (a 28 px circle with only its icon below md):
 **Run playbook** opens the new-run form on
-**Runs**, and **Use in assistant** (*Run in assistant* in English) saves pending edits and opens a new
+**Runs**, and **Run in assistant** saves pending edits and opens a new
 assistant chat with the playbook attached, ready for documents. **Edit details** (**View details** for a
 reader), in the header's actions menu or a table row's menu, opens a dialog for
 the playbook name, represented party, document types, jurisdictions,
@@ -497,7 +498,7 @@ The server applies chat's model rule as well: a router model runs only if it is 
 
 ## In the assistant
 
-**Use in assistant**, or **Playbooks** in the composer's **+** menu, attaches
+**Run in assistant**, or **Playbooks** in the composer's **+** menu, attaches
 a playbook to the next message. The message carries it as `playbook: { id,
 title }`, and the chat engine tells the model to review the attached document
 with `run_playbook`, which checks access to the playbook again before it
