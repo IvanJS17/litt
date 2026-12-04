@@ -70,6 +70,16 @@ describe("PageHeader title size", () => {
         );
     });
 
+    it("lines its title up with the table below: 16px in, 24px from md up", () => {
+        const { container } = render(
+            <PageHeader>
+                <h1>Projects</h1>
+            </PageHeader>,
+        );
+        expect(container.firstElementChild).toHaveClass("mx-4", "md:ml-6", "md:mr-5");
+        expect(container.firstElementChild).not.toHaveClass("md:mx-6.5");
+    });
+
     it("lets a page pass its own title at the same size", () => {
         render(
             <PageHeader>

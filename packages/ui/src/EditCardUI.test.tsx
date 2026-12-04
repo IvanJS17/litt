@@ -147,4 +147,20 @@ describe("EditCardUI", () => {
             screen.queryByRole("button", { name: "Close" }),
         ).not.toBeInTheDocument();
     });
+
+    it("rounds the change slab to rounded-md inside the card", () => {
+        const { container } = render(
+            <EditCardUI
+                originalText="old text"
+                replacementText="new text"
+                changeNumber={1}
+                status="pending"
+                onView={vi.fn()}
+                onAccept={vi.fn()}
+                onReject={vi.fn()}
+            />,
+        );
+        const slab = container.querySelector("[tabindex='0']");
+        expect(slab).toHaveClass("rounded-md");
+    });
 });

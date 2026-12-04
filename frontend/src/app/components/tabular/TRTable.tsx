@@ -222,7 +222,7 @@ export const TRTable = forwardRef<TRTableHandle, Props>(function TRTable(
                     {Array.from({ length: SKELETON_ROWS }).map((_, row) => (
                         <div
                             key={row}
-                            className="flex h-8"
+                            className="flex h-10"
                             style={{ minWidth: skeletonContentWidth }}
                         >
                             <div className={`${TR_STICKY_CELL_CLASS} sticky left-0 z-[60] ${DOC_COL_W} flex items-center border-b border-r border-gray-200 py-2 pl-3 pr-2`}>
@@ -361,7 +361,7 @@ export const TRTable = forwardRef<TRTableHandle, Props>(function TRTable(
                     {uploadingFilenames.map((filename) => (
                     <div
                         key={`uploading-${filename}`}
-                        className="flex h-8"
+                        className="flex h-10"
                         style={{ minWidth: totalContentWidth }}
                     >
                         <div
@@ -381,12 +381,12 @@ export const TRTable = forwardRef<TRTableHandle, Props>(function TRTable(
                         {sortedColumns.map((col) => (
                             <div
                                 key={col.index}
-                                className={`${COL_W} border-b border-r border-gray-200 p-2`}
+                                className={`${COL_W} flex items-center border-b border-r border-gray-200 p-2`}
                             >
                                 <SkeletonLine className="h-4 w-20" />
                             </div>
                         ))}
-                        <div className="flex-1 border-b border-gray-200 min-h-8 min-w-8" />
+                        <div className="flex-1 border-b border-gray-200 min-w-8" />
                     </div>
                     ))}
                     {rows.map((row, rowIdx) => {
@@ -408,7 +408,7 @@ export const TRTable = forwardRef<TRTableHandle, Props>(function TRTable(
                             interactive={false}
                             selected={isSelected}
                             rightClickDropdown={rightClickDropdown ? (close) => rightClickDropdown(row, close) : undefined}
-                            className={`h-auto items-stretch pr-0 ${rowBg}`}
+                            className={`items-stretch pr-0 ${rowBg}`}
                             style={{ minWidth: totalContentWidth }}
                         >
                             <TRFirstColumnCell
@@ -446,7 +446,7 @@ export const TRTable = forwardRef<TRTableHandle, Props>(function TRTable(
                                     </div>
                                 );
                             })}
-                            <div className="flex-1 border-b border-gray-200 min-h-8 min-w-8" />
+                            <div className="flex-1 border-b border-gray-200 min-w-8" />
                         </TableRow>
                     );
                     })}

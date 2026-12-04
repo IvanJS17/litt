@@ -9,6 +9,7 @@ import {
     TableScrollArea,
     TablePrimaryCell,
     TableRow,
+    markJoinedSelectedRows,
     rowActionSelectionIds,
     selectionAnchorAfterRowSelection,
     selectionRangeIds,
@@ -358,5 +359,88 @@ describe("clickable table rows", () => {
         // The click target itself is untouched.
         await userEvent.click(row);
         expect(onClick).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("joined selected rows", () => {
+    function row(top: number, selected: boolean, height = 40) {
+        const element = document.createElement("div");
+        element.dataset.slot = "table-row";
+        if (selected) element.dataset.selected = "true";
+        element.getBoundingClientRect = () =>
+            ({ top, bottom: top + height, height }) as DOMRect;
+        return element;
+    }
+
+    it("joins selected rows that touch, and leaves the outer corners alone", () => {
+        const root = document.createElement("div");
+        const [a, b, c, d] = [row(0, true), row(40, true), row(80, true), row(120, false)];
+        root.append(a, b, c, d);
+        markJoinedSelectedRows(root);
+        expect(a).not.toHaveAttribute("data-joined-above");
+        expect(a).toHaveAttribute("data-joined-below");
+        expect(b).toHaveAttribute("data-joined-above");
+        expect(b).toHaveAttribute("data-joined-below");
+        expect(c).toHaveAttribute("data-joined-above");
+        expect(c).not.toHaveAttribute("data-joined-below");
+        expect(d).not.toHaveAttribute("data-joined-above");
+    });
+
+    it("keeps the corners of selected rows with something between them", () => {
+        const root = document.createElement("div");
+        const [a, b] = [row(0, true), row(100, true)];
+        root.append(a, b);
+        markJoinedSelectedRows(root);
+        expect(a).not.toHaveAttribute("data-joined-below");
+        expect(b).not.toHaveAttribute("data-joined-above");
+    });
+
+    it("joins rows in the order they are shown, not the document's", () => {
+        const root = document.createElement("div");
+        // Document order A, Z, M; drawn A (0), M (40), Z (80).
+        const [a, z, m] = [row(0, true), row(80, true), row(40, true)];
+        root.append(a, z, m);
+        markJoinedSelectedRows(root);
+        expect(m).toHaveAttribute("data-joined-above");
+        expect(m).toHaveAttribute("data-joined-below");
+        expect(z).toHaveAttribute("data-joined-above");
+        expect(a).toHaveAttribute("data-joined-below");
+    });
+
+    it("clears a join when the selection changes, and marks the rows of a table", () => {
+        const root = document.createElement("div");
+        const [a, b] = [row(0, true), row(40, true)];
+        root.append(a, b);
+        markJoinedSelectedRows(root);
+        b.removeAttribute("data-selected");
+        markJoinedSelectedRows(root);
+        expect(a).not.toHaveAttribute("data-joined-below");
+        expect(b).not.toHaveAttribute("data-joined-above");
+    });
+
+    it("gives a TableRow its slot and selected state, and a table the one 24px alignment", () => {
+        const { container } = render(
+            <TableScrollArea>
+                <TableRow selected>cells</TableRow>
+            </TableScrollArea>,
+        );
+        const tableRow = container.querySelector('[data-slot="table-row"]')!;
+        expect(tableRow).toHaveAttribute("data-selected", "true");
+        expect(tableRow).toHaveClass("h-10");
+        expect(container.firstElementChild).toHaveClass("mx-[3px]", "md:mx-[11px]");
+    });
+
+    it("aligns a table with drawn grid lines with the header", () => {
+        const { container } = render(
+            <TableScrollArea preserveGridBorder>
+                <div>Rows</div>
+            </TableScrollArea>,
+        );
+        expect(container.firstElementChild).toHaveClass(
+            "mx-4",
+            "rounded-2xl",
+            "md:ml-6",
+            "md:mr-5",
+        );
     });
 });

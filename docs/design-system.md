@@ -261,8 +261,27 @@ Rules of use:
   `hover:bg-interactive-soft`, selected or open is `bg-interactive-soft-strong`;
   a scrim over the mesa is `bg-surface-desk/NN`.
 - Filter pills (`TabPillButtonUI`) rest as `bg-transparent ring-1
-  ring-gray-900/15` and are `bg-interactive-soft-strong` when active. Header
-  actions on the mesa are `bg-surface-sheet shadow-elev-sheet`.
+  ring-gray-900/15` and are `bg-interactive-soft-strong` when active, except
+  the pills of a table toolbar and of `FileDirectory`'s tabs, which are
+  **plain** (`surface="plain"`, or inherited from `TabPillSurfaceContext`,
+  which `TableToolbar` sets for its pills and its actions): `bg-transparent
+  text-gray-500` with no ring, `hover:bg-interactive-soft
+  hover:text-gray-900` (tinta, so it darkens alike on the mesa and a hoja) and
+  `bg-interactive-soft-strong text-gray-900` when active. Header actions on
+  the mesa are `bg-surface-sheet shadow-elev-sheet`.
+- **One alignment line.** From md up a page title, a toolbar's first pill and
+  the first column's checkbox sit at 24 px (16 px below md): `PageHeader` and
+  `TableToolbar` are `mx-4 md:ml-6 md:mr-5`, a table is `mx-[3px] md:mx-[11px]`
+  (the surface's clear 1 px border plus the cell's `pl-3` make up the rest) and
+  one with drawn grid lines (`preserveGridBorder`) is `mx-4 rounded-2xl md:ml-6
+  md:mr-5`.
+- **Rows.** A table row's hover and selected fills have 8 px corners
+  (`--radius-md`, in `globals.css`); selected rows that touch join into one
+  block, square where they meet (`markJoinedSelectedRows` and
+  `watchJoinedSelectedRows` in `TablePrimitive.tsx` set `data-joined-above` /
+  `data-joined-below` from `data-slot="table-row"` + `data-selected`, in the
+  order the rows are drawn). The tabular review grid keeps square rows, 40 px
+  tall (`h-10`) with cells that fill them.
 - `--color-gray-50` and `-100` stay in the gray scale as colors; they are no
   longer used as backgrounds for a surface (use the token).
 - Contrast of text, labels, rules and focus on the hoja and the mesa, in both
@@ -654,10 +673,10 @@ state treatment:
 
 | State | Class constant | Rendered class | Use for |
 | --- | --- | --- | --- |
-| General hover | `LIQUID_GLASS_HOVER_CLASS` | `liquid-glass-hover` | Liquid-glass controls and rows outside a modal. |
-| General selected | `LIQUID_GLASS_SELECTED_CLASS` | `liquid-glass-selected` | Selected liquid-glass controls and rows outside a modal. |
+| General hover | `LIQUID_GLASS_HOVER_CLASS` | `liquid-glass-hover` | Liquid-glass controls and rows outside a modal, plus table rows and FileDirectory's rows wherever they appear. |
+| General selected | `LIQUID_GLASS_SELECTED_CLASS` | `liquid-glass-selected` | Selected liquid-glass controls and rows outside a modal, plus selected table and FileDirectory rows (`text-gray-500` on `#e2e2e2` is about 4.7:1, and `#9b9d9f` on `#2a2f3a` in dark 4.93:1). Selected rows that meet join into one block with rounded outer corners. |
 | General pressed | `LIQUID_GLASS_PRESSED_CLASS` | `liquid-glass-pressed` | Momentary press feedback where needed. |
-| Modal row hover | `LIQUID_GLASS_MODAL_ROW_HOVER_CLASS` | `liquid-glass-modal-row-hover` | FileDirectory, Quick Actions, workflow picker, and other rows on a modal frame. |
+| Modal row hover | `LIQUID_GLASS_MODAL_ROW_HOVER_CLASS` | `liquid-glass-modal-row-hover` | Quick Actions, workflow picker, and other rows on a modal frame. |
 | Modal row selected | `LIQUID_GLASS_MODAL_ROW_SELECTED_CLASS` | `liquid-glass-modal-row-selected` | Selected rows on a modal frame. |
 
 The modal row pair is intentionally distinct because `liquid-glass-modal` has
@@ -734,7 +753,7 @@ keep their own spacing and should not receive this attribute.
 | --- | --- | --- |
 | `PillButtonUI` | `shared/ui` | Primary action button (`tone`: black/white/blue/danger; the `blue` tone keeps its name for API stability and renders the interactive tokens, not a blue). |
 | `TextButtonUI` | `shared/ui` | Background-free actions, with optional icons and loading state. Use `textButtonUIClassName` from `TextButtonUI.styles` for links. No background, border, or shadow; hover changes text color. |
-| `TabPillButtonUI` | `shared/ui` | Segmented filter/tab pills. Pass `active` to get `aria-pressed`. Resting text matches PageHeader actions (`text-gray-500`), with `text-gray-900` on hover or selection. |
+| `TabPillButtonUI` | `shared/ui` | Segmented filter/tab pills (`surface`: `subtle` default, `flat`, `plain`; see Superficies de LiTT). Pass `active` to get `aria-pressed`. Resting text matches PageHeader actions (`text-gray-500`), with `text-gray-900` on hover or selection. |
 | `GlassIconButtonUI` | `shared/ui` | Circular glass icon button — modal close, panel dismiss. Requires `aria-label`. |
 | `CloseButton` | `shared/ui` | The small white ✕ that dismisses a modal, side panel, confirmation, toast, or `WarningPopup`. `size`: `sm` for side panels, confirmations, and notices; `md` for modals. |
 | `GlassCardUI` | `shared/ui` | Canonical liquid-glass card surface. |

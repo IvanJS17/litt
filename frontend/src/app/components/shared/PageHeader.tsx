@@ -123,7 +123,8 @@ export function PageHeader({
         <div
             className={cn(
                 "flex items-center justify-between",
-                "mx-3 md:mx-6.5",
+                // Title 16px in (24px from md up), buttons 16px (20px) from the right.
+                "mx-4 md:ml-6 md:mr-5",
                 PAGE_HEADER_ROW_CLASS,
                 shrink && "shrink-0",
             )}
