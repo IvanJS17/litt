@@ -1,5 +1,6 @@
 "use client";
 
+import { useDefaultTabularModel } from "@/app/hooks/useDefaultTabularModel";
 import { useWorkspaceIdentity } from "@/app/hooks/useWorkspaceIdentity";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -119,6 +120,8 @@ function NewTRModalForWorkspace({
     const [noModelsWarning, setNoModelsWarning] =
         useState<NoModelsReason | null>(null);
     const { profile, loading: profileLoading } = useUserProfile();
+    // The firm's default reaches here through the server's effective value.
+    const defaultTabularModel = useDefaultTabularModel(profile?.tabularModel);
     const { user } = useAuth();
     const apiKeys = useModelApiKeys();
     const modelRouterSelections = useModelRouterSelections();
@@ -219,8 +222,8 @@ function NewTRModalForWorkspace({
     }, [open, workflowReloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
-        if (!open || !profile?.tabularModel) return;
-        const defaultModel = profile.tabularModel;
+        if (!open || !defaultTabularModel) return;
+        const defaultModel = defaultTabularModel;
         // Unknown lists (an organization's, still loading) preselect nothing.
         const routerSelectionValid =
             !!modelRouterSelections &&
@@ -231,7 +234,7 @@ function NewTRModalForWorkspace({
         if (routerSelectionValid && providerAvailable) {
             setSelectedModel((current) => current || defaultModel);
         }
-    }, [apiKeys, configuredModelIds, modelRouterSelections, open, profile]);
+    }, [apiKeys, configuredModelIds, defaultTabularModel, modelRouterSelections, open]);
 
     // Preselect every project document once, as soon as they're available —
     // which may be after the modal opened, since the parent's list is empty

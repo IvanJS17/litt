@@ -18,6 +18,10 @@ vi.mock("../../../lib/routerModels", async (importOriginal) => ({
     getAllOrgRouterModels: vi.fn(async () => ({})),
 }));
 
+vi.mock("../../user/user.service", () => ({
+    getUserModelSettings: vi.fn(async () => ({ tabular_model: "claude-haiku-4-5" })),
+}));
+
 import { getOrgModelDefaults, getOrgOfferedModels, setOrgModelDefaults } from "../orgs.modelDefaults";
 
 type Row = Record<string, unknown>;
@@ -117,7 +121,7 @@ describe("the firm's models and web search settings", () => {
         expect(result).toMatchObject({
             ok: true,
             settings: {
-                models: { title_model: null, tabular_model: "claude-sonnet-5-5", memory_curator_model: null, subagent_model: null },
+                models: { title_model: null, tabular_model: "claude-sonnet-5-5", memory_curator_model: null },
                 web_search: { enabled: true, backend: null },
                 can_manage: true,
             },
@@ -138,11 +142,16 @@ describe("the firm's models and web search settings", () => {
     });
 
     it("can be read by any member, who is told whether they may change them", async () => {
-        const { db } = fakeDb({ model_search_defaults: { subagent_model: "claude-sonnet-5-5" } });
+        const { db } = fakeDb({ model_search_defaults: { tabular_model: "claude-sonnet-5-5" } });
         mocks.role = "member";
         expect(await getOrgModelDefaults(db, actor)).toMatchObject({
             ok: true,
-            settings: { models: { subagent_model: "claude-sonnet-5-5" }, can_manage: false },
+            settings: {
+                models: { tabular_model: "claude-sonnet-5-5" },
+                can_manage: false,
+                // What applies to this person in the workspace, not the firm's raw value.
+                effective_tabular_model: "claude-haiku-4-5",
+            },
         });
         mocks.role = null;
         expect(await getOrgModelDefaults(db, actor)).toMatchObject({ ok: false, kind: "not_found" });
@@ -156,11 +165,19 @@ describe("the firm's models and web search settings", () => {
         expect(models).toContain("claude-sonnet-5-5");
         expect(models).not.toContain("gpt-6.1-sol");
         for (const model of models.slice(0, 3))
-            expect(await setOrgModelDefaults(db, { ...actor, body: { subagent_model: model } })).toMatchObject({ ok: true });
-        expect(await setOrgModelDefaults(db, { ...actor, body: { subagent_model: "gpt-6.1-sol" } })).toMatchObject({
+            expect(await setOrgModelDefaults(db, { ...actor, body: { title_model: model } })).toMatchObject({ ok: true });
+        expect(await setOrgModelDefaults(db, { ...actor, body: { title_model: "gpt-6.1-sol" } })).toMatchObject({
             ok: false,
             kind: "validation",
         });
+    });
+
+    it("no longer take a subagent model: the chat runs subagents on the user's routes", async () => {
+        const { db, updates } = fakeDb({ model_search_defaults: {} });
+        expect(
+            await setOrgModelDefaults(db, { ...actor, body: { subagent_model: "claude-sonnet-5-5" } }),
+        ).toMatchObject({ ok: false, kind: "validation" });
+        expect(updates).toEqual([]);
     });
 
     it("are listed for owners and administrators only", async () => {

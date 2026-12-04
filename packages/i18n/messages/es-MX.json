@@ -1619,6 +1619,8 @@
     }
   },
   "firmModels": {
+    "loadAction": "cargar los modelos y la búsqueda del despacho",
+    "loadOfferedAction": "cargar los modelos que ofrece el despacho",
     "saveAction": "guardar los modelos y la búsqueda del despacho",
     "models": {
       "heading": "Modelos por defecto",
@@ -1628,9 +1630,7 @@
     "tasks": {
       "title": "Pone nombre a las conversaciones nuevas.",
       "tabular": "Se propone al crear una revisión en tabla.",
-      "memory": "Elige qué conviene recordar al terminar una conversación.",
-      "subagentLabel": "Subagentes",
-      "subagent": "Se sugiere al asistente cuando reparte el trabajo en partes."
+      "memory": "Elige qué conviene recordar al terminar una conversación."
     },
     "search": {
       "heading": "Búsqueda web",

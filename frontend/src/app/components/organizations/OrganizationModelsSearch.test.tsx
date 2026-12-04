@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   offered: vi.fn(),
   role: "owner" as "owner" | "member",
+  notifyError: vi.fn(),
+  keys: null as unknown,
   push: vi.fn(),
 }));
 
@@ -32,19 +34,22 @@ const FIRM_STATUS = {
   sources: { claude: "org", brave: "org" },
 } as unknown as ApiKeyStatus;
 vi.mock("@/app/contexts/WorkspaceContext", () => ({
-  useWorkspace: () => ({ orgApiKeys: { keys: FIRM_STATUS, router_models: {} } }),
+  useWorkspace: () => ({ orgApiKeys: { keys: mocks.keys ?? FIRM_STATUS, router_models: {} } }),
 }));
+vi.mock("@/app/lib/userFacingError", () => ({ notifyError: mocks.notifyError }));
 vi.mock("@/app/hooks/useConfiguredModels", () => ({ useConfiguredModels: () => [] }));
 
 const NOTHING_SET: OrgModelDefaults = {
-  models: { title_model: null, tabular_model: null, memory_curator_model: null, subagent_model: null },
+  models: { title_model: null, tabular_model: null, memory_curator_model: null },
   web_search: { enabled: true, backend: null },
   can_manage: true,
+  effective_tabular_model: null,
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.role = "owner";
+  mocks.keys = null;
   mocks.get.mockResolvedValue(NOTHING_SET);
   mocks.offered.mockResolvedValue(["claude-sonnet-5-5"]);
 });
@@ -88,6 +93,32 @@ describe("OrganizationModelsSearch", () => {
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith("org-1", { web_search: { enabled: false } }));
+  });
+
+  it("does not offer a search service whose firm key is switched off", async () => {
+    mocks.keys = { ...FIRM_STATUS, enabled: { brave: false } };
+    const user = userEvent.setup();
+    render(<OrganizationModelsSearch />);
+    await user.click(await screen.findByRole("button", { name: "Search service" }));
+    expect(screen.queryByRole("menuitemradio", { name: /Brave Search/ })).toBeNull();
+  });
+
+  it("offers no subagent model: chat subagents run on the user's own routes", async () => {
+    render(<OrganizationModelsSearch />);
+    await screen.findByText("Tabular review model");
+    expect(screen.queryByText("Subagents")).toBeNull();
+  });
+
+  it("says when the firm's settings or its model list could not be read, and reads them again on «Retry»", async () => {
+    mocks.get.mockRejectedValueOnce(new Error("boom"));
+    mocks.offered.mockRejectedValueOnce(new Error("boom"));
+    render(<OrganizationModelsSearch />);
+    await waitFor(() => expect(mocks.notifyError).toHaveBeenCalledTimes(2));
+    const calls = mocks.notifyError.mock.calls.map(([, options]) => options);
+    expect(calls.map((options) => options.dedupeKey).sort()).toEqual(["firm-model-defaults", "firm-offered-models"]);
+    for (const options of calls) options.onRetry();
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(2));
+    expect(mocks.offered).toHaveBeenCalledTimes(2);
   });
 
   it("chooses one search service for the whole firm", async () => {

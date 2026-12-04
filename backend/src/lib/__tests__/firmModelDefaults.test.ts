@@ -20,7 +20,6 @@ const member = (over: Record<string, unknown> = {}) => ({
     title_model: null,
     tabular_model: null,
     memory_curator_model: null,
-    subagent_model: null,
     web_search: { ...DEFAULT_WEB_SEARCH_SETTINGS, enabled: true },
     ...over,
 });
@@ -60,12 +59,11 @@ describe("what the firm sets for its workspace", () => {
     it("never hands out a default the firm no longer offers, nor keeps a choice that would stop the work", () => {
         const result = applyFirmDefaults(
             member({ title_model: "gemini-3.5-flash-lite" }),
-            firm({ models: { title_model: "mistral-small-2603", subagent_model: "gemini-3.8-flash" } }),
+            firm({ models: { title_model: "mistral-small-2603" } }),
             FIRM_KEYS,
             NO_ROUTER_MODELS,
         );
         expect(result.title_model).toBeNull();
-        expect(result.subagent_model).toBeNull();
     });
 
     it("turns web search off for everyone when the firm turns it off, and leaves it to the member otherwise", () => {
@@ -84,12 +82,34 @@ describe("what the firm sets for its workspace", () => {
 
     it("runs every search through the service the firm chose", () => {
         const result = applyFirmDefaults(
-            member(),
+            member({ web_search: { ...DEFAULT_WEB_SEARCH_SETTINGS, enabled: true, other: "tavily" } }),
             firm({ web_search: { enabled: true, backend: "brave" } }),
             FIRM_KEYS,
             NO_ROUTER_MODELS,
         );
         expect(result.web_search).toEqual({ enabled: true, claude: "brave", openai: "brave", other: "brave" });
+    });
+
+    it("does not turn on a family the member turned off, and the firm's master off still wins", () => {
+        const own = { ...DEFAULT_WEB_SEARCH_SETTINGS, enabled: true, claude: "provider", openai: "off", other: "off" } as const;
+        const routed = applyFirmDefaults(
+            member({ web_search: own }),
+            firm({ web_search: { enabled: true, backend: "brave" } }),
+            FIRM_KEYS,
+            NO_ROUTER_MODELS,
+        );
+        expect(routed.web_search).toEqual({ enabled: true, claude: "brave", openai: "off", other: "off" });
+        const off = applyFirmDefaults(
+            member({ web_search: own }),
+            firm({ web_search: { enabled: false, backend: "brave" } }),
+            FIRM_KEYS,
+            NO_ROUTER_MODELS,
+        );
+        expect(off.web_search.enabled).toBe(false);
+    });
+
+    it("ignores a stored subagent model: the firm sets none", () => {
+        expect(parseFirmDefaults({ subagent_model: "claude-sonnet-5-5" }).models).toEqual({});
     });
 
     it("reads what is stored, and nothing else", () => {

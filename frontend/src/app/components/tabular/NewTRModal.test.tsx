@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     getProjectPeople,
+    getOrgModelDefaults,
     listOrgMembers,
     getProject,
     listWorkflows,
@@ -29,6 +30,13 @@ vi.mock("@/app/lib/mikeApi", async () => {
         MikeApiError,
         UploadBatchError: uploads.UploadBatchError,
         failedUploadMessage: uploads.failedUploadMessage,
+        // The firm's default for the tabular model reaches the preselection here.
+        getOrgModelDefaults: vi.fn(async () => ({
+            models: { title_model: null, tabular_model: null, memory_curator_model: null },
+            web_search: { enabled: true, backend: null },
+            can_manage: false,
+            effective_tabular_model: "gemini-3.1-pro-preview",
+        })),
         getProject: vi.fn(),
         getProjectPeople: vi.fn(async () => ({ owner: null, members: [] })),
         listOrgMembers: vi.fn(async () => []),
@@ -132,6 +140,12 @@ describe("NewTRModal", () => {
         fireEvent.change(screen.getByLabelText("Review name"), {
             target: { value: "Closing review" },
         });
+        // The firm's default model arrives before a review can go on.
+        await waitFor(() =>
+            expect(
+                screen.getByRole("button", { name: "Choose model" }),
+            ).toHaveTextContent("Gemini 3.1 Pro (Preview)"),
+        );
         fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
         // The organization's members are picked from; there is nowhere to
@@ -164,7 +178,7 @@ describe("NewTRModal", () => {
             undefined,
             undefined,
             "document",
-            "gemini-3.8-flash",
+            "gemini-3.1-pro-preview",
             [
                 {
                     email: "daniel@firm.test",
@@ -173,6 +187,23 @@ describe("NewTRModal", () => {
                 },
             ],
         );
+    });
+
+    it("preselects the model that applies in the firm's space, not the personal one", async () => {
+        render(<NewTRModal open onClose={vi.fn()} onAdd={vi.fn()} />);
+        expect(
+            await screen.findByRole("button", { name: "Choose model" }),
+        ).toHaveTextContent("Gemini 3.8 Flash");
+
+        cleanup();
+        workspace.current = { id: "org-1", name: "Hughes LLP" };
+        render(<NewTRModal open onClose={vi.fn()} onAdd={vi.fn()} />);
+        await waitFor(() =>
+            expect(
+                screen.getByRole("button", { name: "Choose model" }),
+            ).toHaveTextContent("Gemini 3.1 Pro (Preview)"),
+        );
+        expect(getOrgModelDefaults).toHaveBeenCalledWith("org-1", expect.anything());
     });
 
     it("shows folder grouping on the first screen and excludes Templates", () => {

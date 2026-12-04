@@ -1,5 +1,5 @@
 // What a firm sets for its workspace beyond the keys: the model behind each
-// internal task (titles, tabular reviews, memory curation, subagents) and
+// internal task (titles, tabular reviews, memory curation) and
 // web search. Stored in organizations.model_search_defaults (20261204_01),
 // written by modules/orgs/orgs.modelDefaults.ts.
 //
@@ -25,7 +25,6 @@ export const FIRM_MODEL_FIELDS = [
     "title_model",
     "tabular_model",
     "memory_curator_model",
-    "subagent_model",
 ] as const;
 export type FirmModelField = (typeof FIRM_MODEL_FIELDS)[number];
 
@@ -151,7 +150,6 @@ type Governed = {
     title_model: string | null;
     tabular_model: string | null;
     memory_curator_model: string | null;
-    subagent_model: string | null;
     web_search: WebSearchSettings;
 };
 
@@ -174,10 +172,13 @@ export function applyFirmDefaults<T extends Governed>(
             fallback && modelOffered(fallback, apiKeys, routerModels) ? fallback : null;
     }
     const { enabled, backend } = firm.web_search;
+    // The firm picks the service for the families the member has on; a family
+    // the member turned off stays off, and the firm's master switch wins.
+    const own = settings.web_search;
+    const pick = <Own extends string>(current: Own): Own | WebSearchBackend =>
+        current === "off" || !backend ? current : backend;
     result.web_search = !enabled
-        ? { ...settings.web_search, enabled: false }
-        : backend
-          ? { ...settings.web_search, claude: backend, openai: backend, other: backend }
-          : settings.web_search;
+        ? { ...own, enabled: false }
+        : { ...own, claude: pick(own.claude), openai: pick(own.openai), other: pick(own.other) };
     return result;
 }

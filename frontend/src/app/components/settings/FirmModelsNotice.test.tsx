@@ -11,9 +11,15 @@ vi.mock("@/app/contexts/WorkspaceContext", () => ({
 }));
 
 const NOTHING: OrgModelDefaults = {
-  models: { title_model: null, tabular_model: null, memory_curator_model: null, subagent_model: null },
+  models: { title_model: null, tabular_model: null, memory_curator_model: null },
   web_search: { enabled: true, backend: null },
   can_manage: false,
+  effective_tabular_model: null,
+};
+
+const FIRM_SET_A_MODEL: OrgModelDefaults = {
+  ...NOTHING,
+  models: { ...NOTHING.models, title_model: "claude-haiku-4-5" },
 };
 
 beforeEach(() => {
@@ -30,8 +36,13 @@ describe("what the firm limits, in the person's own Settings", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("says nothing about models when the firm set no model default", () => {
+    const { container } = render(<FirmModelsNotice kind="models" settings={NOTHING} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("tells a member that the firm decides the models, and whom to ask", () => {
-    render(<FirmModelsNotice kind="models" settings={NOTHING} />);
+    render(<FirmModelsNotice kind="models" settings={FIRM_SET_A_MODEL} />);
     expect(screen.getByText(/decides the models of these tasks/)).toBeInTheDocument();
     expect(screen.getByText(/Ask an owner or administrator of Socium/)).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
@@ -39,7 +50,7 @@ describe("what the firm limits, in the person's own Settings", () => {
 
   it("leads an administrator to the firm's tab", () => {
     workspace.firm = { id: "org-1", name: "Socium", role: "admin" };
-    render(<FirmModelsNotice kind="models" settings={NOTHING} />);
+    render(<FirmModelsNotice kind="models" settings={FIRM_SET_A_MODEL} />);
     expect(screen.getByRole("link", { name: "Firm models and search" })).toHaveAttribute(
       "href",
       "/organizations/org-1/settings/models-search",

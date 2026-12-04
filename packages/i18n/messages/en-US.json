@@ -1619,6 +1619,8 @@
     }
   },
   "firmModels": {
+    "loadAction": "load the firm's models and search settings",
+    "loadOfferedAction": "load the models the firm offers",
     "saveAction": "save the firm's models and search settings",
     "models": {
       "heading": "Default models",
@@ -1628,9 +1630,7 @@
     "tasks": {
       "title": "Names new conversations.",
       "tabular": "Suggested when someone creates a tabular review.",
-      "memory": "Picks what is worth remembering after a conversation.",
-      "subagentLabel": "Subagents",
-      "subagent": "Suggested to the assistant when it splits work into parts."
+      "memory": "Picks what is worth remembering after a conversation."
     },
     "search": {
       "heading": "Web search",

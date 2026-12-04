@@ -102,9 +102,10 @@ async function signedIn(page: Page, s: Scenario) {
         if (p === `/orgs/${FIRM}/model-defaults/offered`) return ok({ models: ["claude-sonnet-5-5"] });
         if (p === `/orgs/${FIRM}/model-defaults`) {
             return ok({
-                models: { title_model: null, tabular_model: null, memory_curator_model: null, subagent_model: null },
+                models: { title_model: null, tabular_model: null, memory_curator_model: null },
                 web_search: { enabled: true, backend: null },
                 can_manage: manages,
+                effective_tabular_model: null,
             });
         }
         if (p === `/orgs/${FIRM}/managed-accounts`) return ok({ managed_accounts: false, managed_members: 0 });

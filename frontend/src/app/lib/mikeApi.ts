@@ -2512,8 +2512,7 @@ export async function setOrgManagedAccounts(
 export type OrgModelField =
     | "title_model"
     | "tabular_model"
-    | "memory_curator_model"
-    | "subagent_model";
+    | "memory_curator_model";
 
 /** What the firm sets for its workspace: models for internal tasks and web search. */
 export interface OrgModelDefaults {
@@ -2521,6 +2520,8 @@ export interface OrgModelDefaults {
     web_search: { enabled: boolean; backend: WebSearchBackend | null };
     /** The person may change them (owners and admins). */
     can_manage: boolean;
+    /** The tabular model that applies to this person in the workspace (the preselection of a new review). */
+    effective_tabular_model: string | null;
 }
 
 /** What to change: only what is named; a model sent as null is cleared. */
@@ -2528,7 +2529,6 @@ export interface OrgModelDefaultsPatch {
     title_model?: string | null;
     tabular_model?: string | null;
     memory_curator_model?: string | null;
-    subagent_model?: string | null;
     web_search?: { enabled?: boolean; backend?: WebSearchBackend | null };
 }
 

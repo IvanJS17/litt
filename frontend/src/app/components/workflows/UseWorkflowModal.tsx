@@ -1,6 +1,7 @@
 "use client";
 
 import { useDocumentWorkspace } from "@/app/contexts/WorkspaceContext";
+import { useDefaultTabularModel } from "@/app/hooks/useDefaultTabularModel";
 import { useWorkspaceIdentity } from "@/app/hooks/useWorkspaceIdentity";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -110,6 +111,8 @@ function UseWorkflowModalForWorkspace({ workflow, onClose, skipSelect = false }:
     const [noModelsWarning, setNoModelsWarning] =
         useState<NoModelsReason | null>(null);
     const { profile, loading: profileLoading } = useUserProfile();
+    // The firm's default reaches here through the server's effective value.
+    const defaultTabularModel = useDefaultTabularModel(profile?.tabularModel);
     const apiKeys = useModelApiKeys();
     const modelRouterSelections = useModelRouterSelections();
     const configuredModels = useConfiguredModels();
@@ -154,11 +157,11 @@ function UseWorkflowModalForWorkspace({ workflow, onClose, skipSelect = false }:
         if (
             screen !== "details" ||
             activeWorkflow?.metadata.type !== "tabular" ||
-            !profile?.tabularModel
+            !defaultTabularModel
         ) {
             return;
         }
-        const defaultModel = profile.tabularModel;
+        const defaultModel = defaultTabularModel;
         // Unknown lists (an organization's, still loading) preselect nothing.
         const routerSelectionValid =
             !!modelRouterSelections &&
@@ -173,8 +176,8 @@ function UseWorkflowModalForWorkspace({ workflow, onClose, skipSelect = false }:
     }, [
         apiKeys,
         configuredModelIds,
+        defaultTabularModel,
         modelRouterSelections,
-        profile,
         screen,
         selected,
         workflow,

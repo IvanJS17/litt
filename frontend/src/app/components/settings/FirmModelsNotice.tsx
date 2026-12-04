@@ -13,7 +13,7 @@ import { searchServices } from "@/app/components/settings/webSearchServices";
 /**
  * What the active firm limits in the person's own Settings, said as the first
  * row of the card it affects («Lo administra tu despacho»): the models of the
- * internal tasks (`kind="models"`) or web search (`kind="search"`). Nothing
+ * internal tasks (`kind="models"`, only when the firm set one) or web search (`kind="search"`). Nothing
  * outside a firm's workspace and nothing until the firm's settings are known.
  * Owners and administrators get a link to «Modelos y búsqueda del despacho»;
  * everyone else is told whom to ask. Never a copy of the firm's form.
@@ -31,7 +31,9 @@ export function FirmModelsNotice({
     const admin = isOrgAdmin(activeOrganization.role);
     const values = { name: activeOrganization.name };
     const href = admin ? firmSettingsHref(activeOrganization.id, "models-search") : undefined;
-    if (kind === "models")
+    if (kind === "models") {
+        // Nothing to say about models when the firm set none.
+        if (Object.values(settings.models).every((model) => !model)) return null;
         return (
             <SettingsManagedByFirm
                 messageKey={admin ? "firmModels.managed.modelsAdmin" : "firmModels.managed.modelsMember"}
@@ -39,6 +41,7 @@ export function FirmModelsNotice({
                 values={values}
             />
         );
+    }
     if (!settings.web_search.enabled)
         return (
             <SettingsManagedByFirm
