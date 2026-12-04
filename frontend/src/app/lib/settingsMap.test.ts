@@ -128,7 +128,7 @@ describe("every tab has a home, a group, a name and a help text", () => {
             expect(firmTab(id).icon).toBe(personalTab(id).icon);
         }
         expect(SETTINGS_TABS.filter((tab) => tab.home === "personal")).toHaveLength(19);
-        expect(SETTINGS_TABS.filter((tab) => tab.home === "firm")).toHaveLength(8);
+        expect(SETTINGS_TABS.filter((tab) => tab.home === "firm")).toHaveLength(9);
     });
 
     it("has each id once per home", () => {

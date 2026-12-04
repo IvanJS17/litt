@@ -442,6 +442,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         id: "models-search",
         home: "firm",
         group: "firmKeys",
+        icon: "Cpu",
         path: `${FIRM_ROOT}/models-search`,
         audience: "firmAdmin",
         titleKey: "settings.map.firmTab.modelsSearch.title",
