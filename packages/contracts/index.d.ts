@@ -2490,7 +2490,37 @@ export type TriageCard = {
   items: TriageItem[];
   /** Playbooks linked to the suggested type (or the request's type when none was suggested). */
   playbooks: { id: string; name: string }[];
+  /** Who could take the request, with reasons. Only for somebody who decides on
+   *  the card; null for everybody else and when it could not be made. */
+  suggested_owner: SuggestedOwner | null;
 };
+
+/** A reason is a code with a small value; the screen words it. Never a number
+ *  of requests open, hours or a rating. */
+export type SuggestedOwnerReason =
+  | { code: "level_fits"; complexity: MatterRequestComplexity }
+  | { code: "practice_match"; practice: string }
+  | { code: "practice_other" }
+  | { code: "practice_no_data" }
+  | { code: "load_within" }
+  | { code: "load_near" }
+  | { code: "load_no_data" }
+  /** Requests of the same type the person closed in this matter. */
+  | { code: "history"; count: number }
+  | { code: "mentor_in_matter" };
+
+export type SuggestedOwnerOption = {
+  user_id: string;
+  user_label: string | null;
+  /** The cost level the firm's roles suggest for the person; null when they do not say. */
+  level: MatterRequestLevel | null;
+  reasons: SuggestedOwnerReason[];
+  /** Jev's candidate too (shown beside the list, never merged into it). */
+  jev: boolean;
+};
+
+/** Up to three people, in order, made in code from the matter's own owners and editors. */
+export type SuggestedOwner = { options: SuggestedOwnerOption[] };
 
 export type TriageDecisionInput = {
   action: TriageDecisionAction;

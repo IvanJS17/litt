@@ -17,6 +17,7 @@ import { FormTextInput } from "@/app/components/ui/form-field";
 import { decideTriageItem, getMatterRequest, getTriageCard, runTriage } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
 import { SELECT_CLASS, useRequestWords } from "./requestFields";
+import { SuggestedOwnerSection } from "./SuggestedOwner";
 import { REQUEST_COMPLEXITIES } from "./requestOptions";
 
 const URGENCIES: readonly TriageUrgency[] = ["low", "normal", "urgent"];
@@ -420,6 +421,8 @@ export function TriageCard({ projectId, matterId, request, types, assignees, onC
               })}
             </ul>
           ) : null}
+
+          {card.suggested_owner ? <SuggestedOwnerSection suggested={card.suggested_owner} /> : null}
 
           <p className="text-sm text-gray-600">
             {card.playbooks.length > 0

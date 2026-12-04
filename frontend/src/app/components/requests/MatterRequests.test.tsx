@@ -95,6 +95,7 @@ beforeEach(() => {
     run: null,
     items: [],
     playbooks: [],
+    suggested_owner: null,
   });
   mocks.getProject.mockResolvedValue({ documents: [{ id: "doc-1", filename: "Arrendamiento.docx", status: "ready" }] });
   mocks.listDocumentVersions.mockResolvedValue({

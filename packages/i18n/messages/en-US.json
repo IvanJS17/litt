@@ -1367,6 +1367,24 @@
       "none": "Donna has not analysed requests this month.",
       "couldNotLoad": "Donna's usage could not be loaded.",
       "retry": "Try again"
+    },
+    "suggest": {
+      "title": "Who could take it",
+      "note": "Made by rules from each person's level, practice areas and how full they are, never by a model. It is a starting point, not an evaluation of anyone. Nothing is assigned until you do it.",
+      "none": "Nobody on this matter's team fits the rules for this request.",
+      "jev": "Jev's pick",
+      "level": "Level: {level}",
+      "reason": {
+        "levelFits": "Their level suits a request of {complexity} complexity",
+        "practiceMatch": "Covers the {practice} practice area",
+        "practiceOther": "Did not list this matter's practice area",
+        "practiceNoData": "Practice area: no data",
+        "loadWithin": "Within their capacity",
+        "loadNear": "Near their capacity",
+        "loadNoData": "Capacity: no data",
+        "history": "Has closed {count, plural, one {# request} other {# requests}} of this type in this matter",
+        "mentorInMatter": "Urgent: their mentor is on this matter"
+      }
     }
   },
   "errors": {
@@ -5193,7 +5211,8 @@
         "cancelled": "Cancelled",
         "rounds": "Rounds",
         "median": "Median days"
-      }
+      },
+      "levelNote": "Use the level table to check that suggestions and assignments are not piling up on one level. It counts requests, not people's performance."
     },
     "capacity": {
       "title": "My capacity",
