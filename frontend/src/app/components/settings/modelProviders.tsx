@@ -5,7 +5,7 @@ import type { Translate } from "@/i18n/Translate";
 import type { ByokProvider } from "./ByokProviderModal";
 
 // The model providers a key can be saved for, in the order they are listed.
-// Shared by a person's Bring Your Own Keys page and an organization's Model
+// Shared by a person's API Keys page and an organization's Model
 // Providers tab, so the two always offer the same providers under the same
 // names.
 

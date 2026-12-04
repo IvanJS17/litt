@@ -129,7 +129,7 @@ const citation: Citation = {
         title: "agreement.docx",
         type: "docx",
         metadata: [],
-        quotes: [{ quote: "the quoted clause", target: { page: 1 } }],
+        quote: { quote: "the quoted clause", target: { page: 1 } },
         version_id: null,
         version_number: null,
     },
@@ -141,7 +141,7 @@ const messages: Message[] = [
 
 function renderView(overrides: Partial<Chat> = {}, shown: Message[] = messages) {
     render(
-        <PageChromeContext.Provider value={{ mobileActionsContainer: null }}>
+        <PageChromeContext.Provider value={{ mobileActionsContainer: null, mobileBackContainer: null }}>
             <ChatView
                 chatId="chat-1"
                 chat={{ ...chat, ...overrides }}

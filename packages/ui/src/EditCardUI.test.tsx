@@ -17,7 +17,7 @@ describe("EditCardUI", () => {
                 reason="Use the defined term."
                 changeNumber={2}
                 status="pending"
-                className="test-surface"
+                surfaceClassName="test-surface"
                 onView={onView}
                 onAccept={onAccept}
                 onReject={onReject}
@@ -27,6 +27,10 @@ describe("EditCardUI", () => {
         expect(screen.getByLabelText("Tracked change 2")).toHaveTextContent(
             "2",
         );
+        // The change's slab is less rounded than a standalone text slab.
+        const slab = screen.getByText("new text").parentElement;
+        expect(slab).toHaveClass("rounded-md");
+        expect(slab).not.toHaveClass("rounded-xl");
         expect(screen.getByLabelText("Tracked change 2")).toHaveClass(
             "self-start",
             "mt-0.5",
@@ -113,38 +117,5 @@ describe("EditCardUI", () => {
             screen.getByRole("button", { name: "Applying..." }),
         ).toBeDisabled();
         expect(container.firstChild).toHaveAttribute("aria-busy", "true");
-    });
-    it("dismisses the card through the close control", async () => {
-        const user = userEvent.setup();
-        const onClose = vi.fn();
-
-        render(<EditCardUI reason="Use the defined term." onClose={onClose} onView={vi.fn()} />);
-        const close = screen.getByRole("button", { name: "Close" });
-        expect(close.nextElementSibling).toBe(screen.getByRole("button", { name: "View" }));
-        expect(close).toHaveClass("bg-transparent", "shadow-none");
-        expect(close.querySelector("svg")).toBeNull();
-
-        await user.click(
-            screen.getByRole("button", { name: "Close" }),
-        );
-        expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
-    it("renders the close control even without a number or reason", () => {
-        const onClose = vi.fn();
-
-        render(<EditCardUI originalText="old" onClose={onClose} />);
-
-        expect(
-            screen.getByRole("button", { name: "Close" }),
-        ).toBeInTheDocument();
-    });
-
-    it("omits the close control when the card cannot be dismissed", () => {
-        render(<EditCardUI reason="Use the defined term." changeNumber={2} />);
-
-        expect(
-            screen.queryByRole("button", { name: "Close" }),
-        ).not.toBeInTheDocument();
     });
 });

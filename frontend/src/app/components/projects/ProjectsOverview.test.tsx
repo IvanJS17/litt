@@ -131,6 +131,29 @@ describe("ProjectsOverview tabs", () => {
         );
     });
 
+    it("is off the sheet: its header's buttons have their own pill, its toolbar's none", () => {
+        const { container } = render(<ProjectsOverview />);
+        expect(
+            container.querySelector('[data-slot="page-sheet"]'),
+        ).not.toBeInTheDocument();
+        expect(container.firstElementChild).toHaveAttribute(
+            "data-slot",
+            "open-page",
+        );
+        expect(container.firstElementChild).toContainElement(
+            screen.getByRole("heading", { name: "Projects" }),
+        );
+        const toolbarPill = screen.getAllByRole("button").find(
+            (button) => button.dataset.slot === "tab-pill-button",
+        );
+        expect(toolbarPill).toHaveAttribute("data-surface", "plain");
+        expect(
+            screen
+                .getByRole("button", { name: "New project" })
+                .closest("[data-surface]"),
+        ).toHaveAttribute("data-surface", "subtle");
+    });
+
     it.each([1, 2])("matches toolbar and right-click actions for %i selected projects", async (count) => {
         const user = userEvent.setup();
         projectRows.current = [1, 2].map((index) => ({

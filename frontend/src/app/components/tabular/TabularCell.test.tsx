@@ -30,12 +30,31 @@ describe("TabularCell", () => {
         expect(onCitationClick).toHaveBeenCalledWith(
             4,
             "Exact language",
-            1,
             undefined,
             undefined,
             "doc-2",
         );
     });
+
+    it.each([
+        ["generating", undefined],
+        ["error", undefined],
+        ["done", { summary: "", flag: "grey", reasoning: "" }],
+        ["done", { summary: "Answer", flag: "grey", reasoning: "" }],
+    ] as const)(
+        "fills the row's height when %s",
+        (status, content) => {
+            const { container } = render(
+                <TabularCell
+                    cell={{ id: "cell-1", status, content } as TabularCellData}
+                    onExpand={vi.fn()}
+                />,
+            );
+            // The row sets the height; nothing in the cell fixes its own.
+            expect(container.firstElementChild).toHaveClass("h-full");
+            expect(container.innerHTML).not.toMatch(/\bh-8\b/);
+        },
+    );
 });
 
 describe("TabularCell citation review hint", () => {

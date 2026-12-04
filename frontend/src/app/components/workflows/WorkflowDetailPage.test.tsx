@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     deleteWorkflowShare,
+    generateTabularColumnPrompt,
     getWorkflow,
     getWorkflowPeople,
     listWorkflowShares,
@@ -23,6 +24,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     deleteWorkflow: vi.fn(),
     deleteWorkflowShare: vi.fn(),
+    generateTabularColumnPrompt: vi.fn(async () => ({ prompt: "Extract the term." })),
     getWorkflow: vi.fn(),
     getWorkflowPeople: vi.fn(),
     listWorkflowShares: vi.fn(),
@@ -41,9 +43,10 @@ vi.mock("@/app/contexts/AuthContext", () => ({
 vi.mock("@/app/contexts/UserProfileContext", () => ({
     useUserProfile: () => ({ profile: { practiceAreas: [] } }),
 }));
-vi.mock("@/app/hooks/useQueryParamTab", () => ({
-    useQueryParamTab: () => ["prompt", vi.fn()],
-}));
+vi.mock("@/app/hooks/useQueryParamTab", async () => {
+    const { useState } = await import("react");
+    return { useQueryParamTab: () => useState("prompt") };
+});
 
 vi.mock("@/app/components/ui/markdown-editor", () => ({
     MarkdownEditor: () => null,
@@ -132,6 +135,42 @@ describe("WorkflowDetailPage access mutations", () => {
             await user.click(screen.getByRole("menuitem", { name: "Delete 2 columns" }));
             expect(updateWorkflow).toHaveBeenCalledWith("workflow-1", { columns_config: [] });
         }
+    });
+
+    it.each(["add", "edit"])("drafts with the workflow's workspace on column %s", async (action) => {
+        const orgId = "ebbdcdba-f239-4bb9-b469-93d0dc61c3ee";
+        const user = userEvent.setup();
+        vi.mocked(getWorkflow).mockResolvedValue({
+            ...workflow,
+            org_id: orgId,
+            metadata: { ...workflow.metadata, type: "tabular" },
+            columns_config: [{ index: 0, name: "Term", prompt: "Extract the term" }],
+        });
+        render(<WorkflowDetailPage id={workflow.id} workflowType="tabular" />);
+        if (action === "add") {
+            await user.click(await screen.findByRole("button", { name: "Add Column" }));
+            await user.type(screen.getByPlaceholderText("Column name"), "Term");
+        } else {
+            await user.click(await screen.findByText("Term"));
+        }
+        await user.click(screen.getByText("Auto-Generate Prompt"));
+        expect(generateTabularColumnPrompt).toHaveBeenCalledWith(
+            "Term", expect.objectContaining({ workspace: orgId }),
+        );
+    });
+
+    it("keeps the pressed tab, and focus on it, when the assistant tab changes", async () => {
+        const user = userEvent.setup();
+        render(<WorkflowDetailPage id="workflow-1" workflowType="assistant" />);
+        // The loading skeleton draws tabs of its own; wait for the page's.
+        await screen.findByRole("button", { name: "Open workflow access" });
+        const assets = screen.getByRole("button", { name: "Assets" });
+        await user.click(assets);
+        // One toolbar serves both tabs, so the button is not replaced.
+        expect(assets).toBeInTheDocument();
+        expect(assets).toHaveFocus();
+        await user.click(screen.getByRole("button", { name: "Prompt" }));
+        expect(screen.getByRole("button", { name: "Prompt" })).toHaveFocus();
     });
 
     async function openAccess(user: ReturnType<typeof userEvent.setup>) {

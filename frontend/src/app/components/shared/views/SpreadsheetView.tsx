@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import LuckyExcel, { type LuckyExcelSheet } from "luckyexcel";
 import type { WorkbookInstance } from "@fortune-sheet/react";
 import type { Cell, Sheet } from "@fortune-sheet/core";
-import "@fortune-sheet/react/dist/index.css";
+import "./fortuneSheet.css";
 import { useFetchDocxBytes } from "@/app/hooks/useFetchDocxBytes";
 import { normalizeSpreadsheetImages } from "@/app/lib/spreadsheetImages";
 import {
@@ -16,6 +16,7 @@ import { viewRoundingClass, type ViewRounding } from "./viewRounding";
 import { useTranslations } from "next-intl";
 
 type HighlightRange = { row: [number, number]; column: [number, number] };
+type PaintedBox = { left: number; top: number; right: number; bottom: number };
 type WorkbookComponent = typeof import("@fortune-sheet/react").Workbook;
 
 const PREVIEW_TIMEOUT_MS = 30_000;
@@ -304,6 +305,14 @@ function SpreadsheetSourceView({
     // Current highlight, read by the render hook. A ref (not state) so updating
     // it never re-mounts the Workbook or changes the settings object.
     const highlightRef = useRef<HighlightRange | null>(null);
+    // Marks where the highlight was last painted, since nothing on a canvas
+    // can be measured. `painting` groups the passes of one repaint (a frozen
+    // sheet takes several).
+    const anchorRef = useRef<HTMLDivElement>(null);
+    const paintedRef = useRef<{ box: PaintedBox | null; painting: boolean }>({
+        box: null,
+        painting: false,
+    });
     const [sheets, setSheets] = useState<Sheet[] | null>(null);
     const [workbookGeneration, setWorkbookGeneration] = useState(0);
     const [WorkbookComponent, setWorkbookComponent] =
@@ -450,11 +459,45 @@ function SpreadsheetSourceView({
             ctx.lineWidth = 2;
             ctx.strokeRect(info.startX + 1, info.startY + 1, w - 2, h - 2);
             ctx.restore();
+
+            const parent = anchorRef.current?.parentElement;
+            if (!parent) return;
+            const canvas = ctx.canvas.getBoundingClientRect();
+            const origin = parent.getBoundingClientRect();
+            const x = canvas.left - origin.left;
+            const y = canvas.top - origin.top;
+            const box = paintedRef.current.box;
+            paintedRef.current.box = {
+                left: Math.min(box?.left ?? Infinity, x + info.startX),
+                top: Math.min(box?.top ?? Infinity, y + info.startY),
+                right: Math.max(box?.right ?? -Infinity, x + info.endX),
+                bottom: Math.max(box?.bottom ?? -Infinity, y + info.endY),
+            };
         },
         [],
     );
+    const beforeRenderCellArea = useCallback(() => {
+        const painted = paintedRef.current;
+        if (painted.painting) return true;
+        painted.painting = true;
+        painted.box = null;
+        queueMicrotask(() => {
+            painted.painting = false;
+            const anchor = anchorRef.current;
+            if (!anchor) return;
+            const box = painted.box;
+            anchor.hidden = !box;
+            if (!box) return;
+            anchor.style.left = `${box.left}px`;
+            anchor.style.top = `${box.top}px`;
+            anchor.style.width = `${box.right - box.left}px`;
+            anchor.style.height = `${box.bottom - box.top}px`;
+        });
+        return true;
+    }, []);
     const hooks = useMemo(
         () => ({
+            beforeRenderCellArea,
             afterRenderCell,
             // Tint the header strips gray while keeping the A/B/C, 1/2/3 labels
             // visible (see tintHeaderCell). Column cells fill from y=0; row cells
@@ -476,7 +519,7 @@ function SpreadsheetSourceView({
                 ctx: CanvasRenderingContext2D,
             ) => tintHeaderCell(0, top, width, height, ctx),
         }),
-        [afterRenderCell],
+        [afterRenderCell, beforeRenderCellArea],
     );
 
     // Fortune-sheet paints its grid on canvas, so CSS variable changes need an
@@ -618,6 +661,13 @@ function SpreadsheetSourceView({
     return (
         <div ref={containerRef} className={frameClass}>
             <div className="relative min-h-0 flex-1 flex flex-col">
+                <div
+                    ref={anchorRef}
+                    hidden
+                    aria-hidden="true"
+                    data-highlight-anchor
+                    className="pointer-events-none absolute"
+                />
                 {active && (
                     <SpreadsheetWorkbook
                         key={workbookGeneration}

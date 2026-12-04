@@ -1590,10 +1590,20 @@ export async function appendAskInputsResponseToAssistantMessage(
   chatId: string,
   response: AskInputsResponseRequest,
   authorUserId: string,
+  /** The documents the continuation sent with the answer. */
+  files?: ChatMessage["files"],
 ): Promise<AppendAskInputsResponseResult> {
   const inspected = await inspectAskInputsResponse(db, chatId, response, authorUserId);
   if (inspected.status !== "ok") return inspected.status;
   const { canonical } = inspected;
+  // The continuation is the only request that carries the picked documents,
+  // so they are kept with the answer for buildDocContext to find later.
+  const answeredDocuments = canonical.some(
+    (item) => item.kind === "documents" && !item.skipped && item.filenames.length,
+  );
+  const documentIds = answeredDocuments
+    ? [...new Set((files ?? []).flatMap((file) => file.document_id ?? []))]
+    : [];
 
   const storedResponse = {
     type: "ask_inputs_response" as const,
@@ -1602,6 +1612,7 @@ export async function appendAskInputsResponseToAssistantMessage(
     responses: canonical,
     author_user_id: authorUserId,
     recorded_at: new Date().toISOString(),
+    ...(documentIds.length ? { document_ids: documentIds } : {}),
   };
   const { data, error } = await db.rpc("append_chat_ask_inputs_response", {
     p_chat_id: chatId,
@@ -1720,6 +1731,16 @@ export async function buildDocContext(
           typeof ev.document_id === "string"
         ) {
           documentIds.add(ev.document_id);
+        } else if (
+          ev?.type === "ask_inputs_response" &&
+          ev.author_user_id === userId &&
+          Array.isArray(ev.document_ids)
+        ) {
+          // Only what the reader themselves picked. Each id still goes
+          // through the per-document access verdict below.
+          for (const id of ev.document_ids) {
+            if (typeof id === "string") documentIds.add(id);
+          }
         } else if (ev?.type === "doc_replicated" && Array.isArray(ev.copies)) {
           for (const copy of ev.copies) {
             if (

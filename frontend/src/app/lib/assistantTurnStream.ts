@@ -6,10 +6,17 @@ import { readSseFrames } from "@/app/lib/sse";
 import { clientTranslator } from "@mike/client";
 import { reportGatewayLimit } from "@/app/lib/errorReporting";
 import { isPanelDocument } from "@/app/components/shared/types";
+import {
+  citationsRecordedEvent,
+  isRecordingCitations,
+  recordingCitationsEvent,
+} from "@/app/lib/citationsRecorded";
 import type { AssistantEvent, Citation } from "@/app/components/shared/types";
 import type { AssistantTurnHandle } from "@/app/lib/assistantTurnTypes";
+import { offerDocEdit } from "@/app/lib/docxLiveEdit";
 import type {
   ConnectorApprovalItem,
+  DocEditReplay,
   WebSource,
 } from "@mike/contracts";
 
@@ -710,6 +717,24 @@ export async function consumeAssistantTurnStream(
           continue;
         }
 
+        if (data.type === "citations_recorded_start") {
+          pushEvent(recordingCitationsEvent());
+          continue;
+        }
+
+        if (data.type === "citations_recorded") {
+          const recorded = citationsRecordedEvent(data);
+          // Completes the step its start frame opened, or adds it.
+          if (
+            !updateMatchingEvent(isRecordingCitations, () => recorded)
+          ) {
+            pushEvent(recorded);
+          }
+          // The model writes the answer next.
+          pushThinkingPlaceholder();
+          continue;
+        }
+
         if (data.type === "text_card") {
           if (
             typeof data.card_id === "string" &&
@@ -955,12 +980,6 @@ export async function consumeAssistantTurnStream(
           continue;
         }
 
-        if (data.type === "web_sources") {
-          const sources = parseWebSources(data.sources);
-          if (sources.length) pushEvent({ type: "web_sources", sources });
-          continue;
-        }
-
         if (data.type === "response_details") {
           const details = parseResponseDetails(data);
           if (details) pushEvent(details);
@@ -1198,23 +1217,42 @@ export async function consumeAssistantTurnStream(
               isStreaming: false,
             }),
           );
+          // An editor that has this document open can make the same change in
+          // its own session, which keeps the reader's undo history. The steps
+          // describe this moment only, so they are never kept with the event.
+          const replay = data.replay as DocEditReplay | undefined;
+          if (
+            replay &&
+            Array.isArray(replay.steps) &&
+            typeof data.document_id === "string" &&
+            typeof data.version_id === "string"
+          ) {
+            void offerDocEdit({
+              documentId: data.document_id,
+              versionId: data.version_id,
+              versionNumber:
+                typeof data.version_number === "number"
+                  ? data.version_number
+                  : null,
+              replay,
+              revisionIds: (Array.isArray(data.annotations)
+                ? (data.annotations as { w_ids?: string[] }[])
+                : []
+              ).flatMap((annotation) => annotation.w_ids ?? []),
+            });
+          }
           pushThinkingPlaceholder();
           continue;
         }
 
         if (data.type === "citations") {
-          const status =
-            data.status === "started" ||
-            data.status === "partial" ||
-            data.status === "final"
-              ? data.status
-              : "final";
           const incoming = (data.citations ?? []) as Citation[];
-          if (status === "started" || status === "partial") {
+          // Recorded with cite_sources before the answer: the markers link
+          // as they stream.
+          if (data.status === "partial") {
             updateLatestAssistantMessage((message) => ({
               ...message,
               citations: incoming,
-              citationStatus: status,
             }));
             continue;
           }
@@ -1225,10 +1263,16 @@ export async function consumeAssistantTurnStream(
           // against a streaming block.
           finalizeStreamingContent();
           clearStreamingPlaceholders();
+          // A citations step opens when the model starts writing the call;
+          // one cut off before the call was complete never gets its result.
+          updateMatchingEvent(isRecordingCitations, (event) => ({
+            ...event,
+            isStreaming: false,
+            interrupted: true,
+          }));
           updateLatestAssistantMessage((message) => ({
             ...message,
             citations: incoming,
-            citationStatus: incoming.length ? "final" : undefined,
           }));
           continue;
         }

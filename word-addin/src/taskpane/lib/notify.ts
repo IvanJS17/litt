@@ -47,19 +47,15 @@ import {
 } from "./supportHandoff";
 
 export {
-  SUPPORT_EMAIL,
   UserVisibleError,
-  buildSupportMailto,
   describeError,
-  isAbortError,
-  isNetworkError,
   type UserErrorKind,
   type UserFacingError,
 } from "@mike/client";
 export { notifyInfo, notifySuccess } from "@mike/client";
 
 /** Which client the support email came from. */
-export const SUPPORT_PRODUCT = "word-addin";
+const SUPPORT_PRODUCT = "word-addin";
 
 export interface NotifyErrorOptions extends SharedNotifyErrorOptions {
   /** Short screen name, e.g. "Workflows". Falls back to the pane URL. */
@@ -146,7 +142,7 @@ export function supportMailtoFor(
  * independently and the user is told what actually happened. If neither
  * worked they still get the address and the block, on screen, to copy by hand.
  */
-export async function handOffToSupport(
+async function handOffToSupport(
   error: SupportErrorFields,
   options: { note?: string; page?: string } = {},
 ): Promise<void> {
@@ -176,7 +172,7 @@ export async function handOffToSupport(
   if (outcome.details) {
     showToast({
       tone: "info",
-      title: outcome.message,
+      title: outcome.title,
       // The toast's plain message; its line breaks would collapse there, so
       // the fields are separated in-line. Sticky: the user is copying this
       // by hand.
@@ -187,10 +183,10 @@ export async function handOffToSupport(
     return;
   }
   if (outcome.tone === "success") {
-    notifySuccess(outcome.message);
+    notifySuccess(outcome.title, outcome.message);
     return;
   }
-  notifyInfo(outcome.message);
+  notifyInfo(outcome.title, outcome.message);
 }
 
 /**
