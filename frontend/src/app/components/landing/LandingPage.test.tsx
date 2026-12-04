@@ -94,7 +94,6 @@ describe("the public start page without a session", () => {
         );
         const interested = within(soon).getAllByRole("link", { name: /^I’m interested/ });
         expect(interested.map((a) => new URL(a.getAttribute("href")!).searchParams.get("origen"))).toEqual([
-            "soon-contextlex",
             "soon-conectores",
         ]);
         interested.forEach((a) => expect(a.textContent).toMatch(/^I’m interested: .+/));
@@ -191,17 +190,37 @@ describe("the public start page without a session", () => {
             "Projects",
             "Tabular review",
             "Workflows and playbooks",
+            "Legal sources",
             "Also, for the client and from your AI.",
         ]);
     });
 
-    it("lists the seven things built for Mexican practice and the three that are coming", () => {
+    it("lists the seven things built for Mexican practice and the two that are coming", () => {
         render(<LandingPage signedIn={false} />);
         const index = screen.getByRole("list", { name: "Built for Mexican practice." });
         expect(within(index).getAllByRole("listitem")).toHaveLength(7);
         const soon = screen.getByRole("region", { name: "What we’re working on." });
-        expect(within(soon).getAllByText("Coming soon", { selector: ".sr-only" })).toHaveLength(3);
-        expect(within(soon).getByText("Article 2398")).toBeInTheDocument();
+        expect(within(soon).getAllByText("Coming soon", { selector: ".sr-only" })).toHaveLength(2);
+        expect(within(soon).queryByText("Article 2398")).toBeNull();
+        expect(within(document.getElementById("funciones")!).getByText("Article 2398")).toBeInTheDocument();
+    });
+
+    it("moves ContextLex MX to row 5 of the features and out of coming soon", () => {
+        render(<LandingPage signedIn={false} />);
+        const soon = document.getElementById("proximamente")!;
+        expect(soon.textContent).not.toMatch(/ContextLex/);
+        const row = within(document.getElementById("funciones")!).getByRole("article", { name: "Legal sources" });
+        expect(row).toHaveTextContent("Review foundations.");
+        expect(row).toHaveTextContent("contracted separately");
+        expect(row).toHaveTextContent("Illustration.");
+        expect(row.querySelector('figure[role="img"]')).toHaveAttribute("aria-label", expect.stringMatching(/article 2398/i));
+    });
+
+    it("says in Donna's card who could take a request, without hours", () => {
+        render(<LandingPage signedIn={false} />);
+        const donna = screen.getByRole("article", { name: "Donna, for retainer clients" });
+        expect(donna).toHaveTextContent("Who could take it, and why");
+        expect(donna.textContent).not.toMatch(/\bhours?\b/i);
     });
 
     it("keeps the quoted contract and law in Spanish, marked as such", () => {
@@ -240,6 +259,17 @@ describe("the public start page with a session", () => {
     });
 });
 
+describe("the public start page in Mexican Spanish: the new rows", () => {
+    it("has row 5 with the review line and the separate account, and Donna without hours", () => {
+        inSpanish(<LandingPage signedIn={false} />);
+        const fila = screen.getByRole("article", { name: "Fuentes legales" });
+        expect(fila).toHaveTextContent("Revisar fundamentos.");
+        expect(fila).toHaveTextContent("se contrata aparte");
+        expect(screen.getByRole("article", { name: "Donna, para los clientes con iguala" }).textContent).not.toMatch(/\bhoras?\b/i);
+        expect(document.getElementById("proximamente")!.textContent).not.toMatch(/ContextLex/);
+    });
+});
+
 describe("the public start page in Mexican Spanish", () => {
     it("says «Iniciar sesión» and links the legal texts with their Spanish names", () => {
         inSpanish(<LandingPage signedIn={false} />);
@@ -268,7 +298,7 @@ describe("the public start page in Mexican Spanish", () => {
         );
         expect(screen.getByRole("heading", { name: "Donna, para los clientes con iguala" })).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: "LiTT desde Claude o ChatGPT" })).toBeInTheDocument();
-        expect(screen.getByText("Tres novedades en camino.", { exact: false })).toBeInTheDocument();
+        expect(screen.getByText("Dos novedades en camino.", { exact: false })).toBeInTheDocument();
     });
 
     it("has the same keys in both catalogs for the page", () => {
@@ -332,7 +362,7 @@ describe("the hero's example: the assistant at work", () => {
         render(<LandingPage signedIn={false} />);
         expect(screen.getByText(/^Review the lease and the account statement/)).toBeInTheDocument();
         expect(screen.getByText("Finished in 4 steps")).toBeInTheDocument();
-        const steps = document.querySelectorAll("figure ol > li");
+        const steps = document.querySelectorAll("#landing-hero-title ~ div figure ol > li, main > section:first-of-type figure ol > li");
         expect([...steps].map((li) => li.textContent)).toEqual([
             "Read Lease — Tlalnepantla Warehouse.pdf",
             "Read Account statement — October 2026.pdf",

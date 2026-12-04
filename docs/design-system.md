@@ -1080,7 +1080,7 @@ rest).
 
 Every feature explains itself the same way, from one catalog (`guides.<id>.*`
 in the interface catalog, ids in `components/guides/guideCatalog.ts`): the
-eleven feature guides and the two role guides (`pupil`, `mentor`). One generic
+twelve feature guides (`legal_sources` among them) and the two role guides (`pupil`, `mentor`). One generic
 `FeatureGuideModal` renders any of them (a dialog on a desktop, a bottom sheet
 on a phone, the shared `Modal`); a new guide is its texts plus its id, never a
 component. A test fails if an id lacks its es-MX or en-US text.
@@ -1096,6 +1096,11 @@ component. A test fails if an id lacks its es-MX or en-US text.
   dismissible with × and remembered per person: `localStorage` key
   `litt:guide-hint:<user id>:<hint>`; no server field, no telemetry. A person in
   training gets the pupil guide's hint (`role:<stage>`), open on their stage.
+  Ajustes › Conectores has one more, `legal_sources:connect`, only when the
+  workspace turned ContextLex MX on and the person has not connected it yet.
+- **Two more «¿Qué es esto?»:** next to «Fuentes legales» (`LegalSourcesSwitch`,
+  opens `legal_sources`) and next to «Mi capacidad» (`PersonCapacitySettings`,
+  opens `donna_requests`).
 - **Ayuda** (`/help`, last item of the sidebar) lists every guide. The pupil
   guide opens on the person's stage (from `GET /training/me`), sits at the top
   of Ajustes › Mi formación, and the mentor guide is behind «¿Cómo funciona?»
@@ -1114,27 +1119,28 @@ and the phone menu); what matters for the next change:
 
 - **Order and anchors.** Portada (the assistant at work) · `#formacion` (the
   inverted band, variant B of 18 Nov 2026: three steps with their example, then
-  «Todo lo que incluye la formación», gym included) · `#funciones` (the four
-  features: Asistente, Proyectos, Revisión tabular, Flujos y playbooks, then
-  the pair «Donna» and «LiTT desde Claude o ChatGPT») · `#por-que` (own keys,
+  «Todo lo que incluye la formación», gym included) · `#funciones` (five
+  rows: Asistente, Proyectos, Revisión tabular, Flujos y playbooks, Fuentes
+  legales, the last with ContextLex MX and a «NUEVO» detail in Departure Mono,
+  then the pair «Donna» and «LiTT desde Claude o ChatGPT») · `#por-que` (own keys,
   model choice, self-hosting, and "Hecho para la práctica mexicana") ·
   `#proximamente` · `#confianza` (three points) · `#acceso`. The old
   `#que-hace` is rewritten to `#funciones` (`LegacyAnchor`).
 - **Access and waitlist.** Every way into the beta goes to one Tally
   questionnaire whose address is the single constant `ACCESS_FORM_URL`
   (`landing/landingConstants.ts`); `accessFormHref(origen, lang)` adds
-  `?origen=<acceso|inhouse|formacion|soon-contextlex|soon-conectores>&lang=<locale>`, which the form reads
+  `?origen=<acceso|inhouse|formacion|soon-conectores>&lang=<locale>`, which the form reads
   as hidden fields. "Solicitar acceso" (header, hero, phone menu, QUINTO) sends
   `acceso`; the in-house card sends `inhouse`; the small "Me interesa" links of
-  the coming-soon cards send `soon-contextlex` and `soon-conectores`; «Me interesa
+  the coming-soon cards send `soon-conectores`; «Me interesa
   para mi despacho» in Formación sends `formacion`. The links open in the same tab with `rel="noopener
   noreferrer"`. `soporte@asteroitt.com` stays as a plain contact link in the
   footer (and in the hero note). A visitor's choice of language and origin is
   the only thing the page sends; it sends nothing else to Tally.
-- **Próximamente.** Three items on a plain section (not a band): ContextLex MX
-  (the lead, largest type), the connectors, then the in-house intake as a card
+- **Próximamente.** Two items on a plain section (not a band): the connectors,
+  then the in-house intake as a card
   of its own (`bg-surface-sheet`, large title, its own button), a track for
-  another audience, not a feature. Donna and LiTT from Claude or ChatGPT are in
+  another audience, not a feature. Donna, LiTT from Claude or ChatGPT and ContextLex MX are in
   production and live in Funciones, so they carry no «Próximamente» tag. A card
   that needs a footnote carries it inside itself (`landing.<item>.note`): the
   connectors say which provider is in preparation and which in design. Copy

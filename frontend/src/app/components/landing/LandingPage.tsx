@@ -8,6 +8,7 @@ import { FeatureRow } from "./FeatureRow";
 import { FlowsSpecimen } from "./FlowsSpecimen";
 import { LandingFooter } from "./LandingFooter";
 import { LandingHeader } from "./LandingHeader";
+import { LawSpecimen } from "./LawSpecimen";
 import { LegacyAnchor } from "./LegacyAnchor";
 import { ProjectSpecimen } from "./ProjectSpecimen";
 import { SectionHead } from "./SectionHead";
@@ -35,7 +36,7 @@ import { LANDING_FOCUS, LANDING_PIXEL, LANDING_SECTION } from "./landingStyles";
  * never flickers. Static text and fictitious examples: it calls no API.
  *
  * The order: Portada (the assistant at work), PRIMERO Formación (the inverted
- * band), SEGUNDO Funciones (four rows and the Donna / Claude-or-ChatGPT pair),
+ * band), SEGUNDO Funciones (five rows and the Donna / Claude-or-ChatGPT pair),
  * TERCERO Por qué LiTT, CUARTO Próximamente, QUINTO Confianza, SEXTO Acceso
  * (SPEC v2 §1, with Formación moved up by the owner on 18 Nov 2026).
  */
@@ -157,6 +158,17 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
                                 body={t("landing.features.flows.body")}
                             >
                                 <FlowsSpecimen />
+                            </FeatureRow>
+                            <FeatureRow
+                                n={5}
+                                id="landing-feature-law"
+                                title={t("landing.features.law.title")}
+                                body={t("landing.features.law.body")}
+                                also={t.rich("landing.features.law.also", { b: bold })}
+                                tag={t("landing.features.law.tag")}
+                                note={t("landing.features.law.note")}
+                            >
+                                <LawSpecimen />
                             </FeatureRow>
                         </div>
                         <FeaturePair />

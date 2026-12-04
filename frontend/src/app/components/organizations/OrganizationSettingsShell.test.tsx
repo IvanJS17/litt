@@ -142,7 +142,7 @@ describe("the sections each role is offered", () => {
   it("says what the open section is for", async () => {
     renderShell();
     await screen.findByText("section for Elite Law LLP");
-    expect(screen.getByText(/Change the firm’s name and profile/)).toBeInTheDocument();
+    expect(screen.getByText(/The firm’s name and profile, legal sources/)).toBeInTheDocument();
   });
 
   it("offers a member General, Members and Training (the firm's criteria), nothing of the owners'", async () => {
