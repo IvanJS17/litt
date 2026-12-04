@@ -21,6 +21,8 @@ vi.mock("@/app/hooks/useTrainingVersionStatus", () => ({
     }),
 }));
 vi.mock("@/app/lib/authEvents", () => ({ authenticatedFetch: vi.fn() }));
+// The review button asks the server on its own; these tests count the file requests.
+vi.mock("@/app/components/shared/ReviewFoundationsButton", () => ({ ReviewFoundationsButton: () => null }));
 vi.mock("./ProjectWorkspaceTips", () => ({
     ProjectWorkspaceTips: () => <p>Open a document</p>,
 }));

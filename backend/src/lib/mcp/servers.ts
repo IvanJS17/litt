@@ -10,6 +10,7 @@ import {
     legalSourceCallArguments,
     legalSourceCallProblem,
     legalSourceForServerUrl,
+    legalSourceToolAllowed,
     legalSourcesEnabledFor,
     takeLegalSourceCall,
     isCanonicalSourceUrl,
@@ -587,6 +588,7 @@ async function resolveCallableTool(
     owner: ConnectorOwner,
     openaiToolName: string,
     db: Db,
+    userInitiated = false,
 ): Promise<{ connector: ConnectorRow; tool: ToolCacheRow } | null> {
     const { data, error } = await db
         .from("user_mcp_connector_tools")
@@ -605,7 +607,7 @@ async function resolveCallableTool(
         ? row.user_mcp_connectors[0]
         : row.user_mcp_connectors;
     if (connector.read_only && mcpToolRequiresWriteAccess(row)) return null;
-    if (await legalSourceBlocked(owner, connector, row.tool_name, db)) return null;
+    if (await legalSourceBlocked(owner, connector, row.tool_name, db, userInitiated)) return null;
     return { connector, tool: row };
 }
 
@@ -619,10 +621,11 @@ async function legalSourceBlocked(
     connector: Pick<ConnectorRow, "server_url">,
     toolName: string,
     db: Db,
+    userInitiated = false,
 ): Promise<boolean> {
     const source = legalSourceForServerUrl(connector.server_url);
     if (!source) return false;
-    if (!source.allowedTools.includes(toolName)) return true;
+    if (!legalSourceToolAllowed(source, toolName, userInitiated)) return true;
     return !(await legalSourcesEnabledFor(db, owner.userId, owner.orgId));
 }
 
@@ -790,6 +793,7 @@ async function callResolvedTool(
     args: Record<string, unknown>,
     db: Db,
     approvedFingerprint?: string,
+    userInitiated = false,
 ): Promise<McpToolCallResult> {
     const started = Date.now();
     const source = legalSourceForServerUrl(connector.server_url);
@@ -804,7 +808,7 @@ async function callResolvedTool(
     if (source) {
         // The closed list and the argument lengths are checked here, so the
         // model's text cannot reach the server outside them.
-        const problem = legalSourceCallProblem(source, tool.tool_name, args);
+        const problem = legalSourceCallProblem(source, tool.tool_name, args, userInitiated);
         if (problem) return refusedSourceCall(connector, tool, problem, sourceTag());
         if (!takeLegalSourceCall(`${owner.userId}:${connector.id}`, source)) {
             return refusedSourceCall(
@@ -831,6 +835,7 @@ async function callResolvedTool(
                     owner,
                     tool.openai_tool_name,
                     db,
+                    userInitiated,
                 );
                 if (
                     !current ||
@@ -1117,8 +1122,17 @@ export async function executeMcpToolOnServer(
                 Number(a.connector.id === request.preferConnectorId),
         );
     for (const chosen of candidates) {
-        if (await legalSourceBlocked(owner, chosen.connector, chosen.tool.tool_name, db)) continue;
-        return callResolvedTool(owner, chosen.connector, chosen.tool, request.arguments, db);
+        const userInitiated = request.userInitiated === true;
+        if (await legalSourceBlocked(owner, chosen.connector, chosen.tool.tool_name, db, userInitiated)) continue;
+        return callResolvedTool(
+            owner,
+            chosen.connector,
+            chosen.tool,
+            request.arguments,
+            db,
+            undefined,
+            userInitiated,
+        );
     }
     return null;
 }

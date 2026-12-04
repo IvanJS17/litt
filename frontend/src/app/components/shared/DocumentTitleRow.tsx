@@ -21,6 +21,7 @@ import {
 } from "@/app/hooks/useTrainingVersionStatus";
 import { TrainingVersionStatus } from "./TrainingVersionStatus";
 import { DocumentAuthorshipPanel } from "./DocumentAuthorshipPanel";
+import { ReviewFoundationsButton } from "./ReviewFoundationsButton";
 import { useFormatter, useTranslations } from "next-intl";
 import type { DateFormatter } from "@/app/lib/dateText";
 
@@ -156,6 +157,12 @@ export function DocumentTitleRow({
                         >
                             <SquarePen aria-hidden="true" className="h-3.5 w-3.5" />
                         </TextButtonUI>
+                    )}
+                    {isFile && (
+                        <ReviewFoundationsButton
+                            documentId={document.document_id}
+                            compact={compactActions}
+                        />
                     )}
                     {isFile && training.release === "released" && (
                         <DownloadButton

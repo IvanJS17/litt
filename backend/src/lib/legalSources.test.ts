@@ -63,6 +63,16 @@ describe("legal source registry", () => {
     expect(legalSourceCallProblem(CONTEXTLEX_ENTRY, "get_provision", { instrument: "x", provision: "b".repeat(501) })).toContain("500");
   });
 
+  it("keeps the review button's tool apart from the assistant's list", () => {
+    expect(CONTEXTLEX_ENTRY.userTools).toEqual(["review_foundations"]);
+    expect(CONTEXTLEX_ENTRY.allowedTools).not.toContain("review_foundations");
+    expect(legalSourceCallProblem(CONTEXTLEX_ENTRY, "review_foundations", { text: "a" }, true)).toBeNull();
+    expect(legalSourceCallProblem(CONTEXTLEX_ENTRY, "review_foundations", { text: "a".repeat(250_000) }, true)).toBeNull();
+    expect(legalSourceCallProblem(CONTEXTLEX_ENTRY, "review_foundations", { text: "a".repeat(250_001) }, true)).toContain("250000");
+    // Pressing the button never opens the rest of the tools outside the list.
+    expect(legalSourceCallProblem(CONTEXTLEX_ENTRY, "list_changes", {}, true)).toContain("does not offer");
+  });
+
   it("reads a provision without its neighbours", () => {
     expect(legalSourceCallArguments("get_provision", { instrument: "x", provision: "1", include_context: true })).toEqual({
       instrument: "x",

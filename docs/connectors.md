@@ -297,9 +297,43 @@ person without a connection is told to connect it; a spent query limit is said s
 A request's own error (an unknown article, a date the service has no text for) is
 not counted as a failure of the service.
 
-**Not here.** `review_foundations` (the document review button), `list_changes`
-and `list_dof_notices` (Donna's radar) are outside this list. Legal Data Hunter is
-not enabled; it would be a second entry of the same registry.
+**Revisar fundamentos.** A button in the document view and in the Word add-in
+checks the legal citations of one document with ContextLex MX's
+`review_foundations`. It is not a tool of the assistant: it is outside the closed
+list above, and the registry fixes it as a *button tool* that runs only when a
+person presses the button (`userInitiated`), with that person's own connection.
+
+- **Notice first.** Pressing the button opens a notice that the **whole text of
+  the document** goes to ContextLex MX and counts against the firm's ContextLex
+  MX quota. Nothing is read or sent until the person confirms; the request
+  carries `confirmed: true` and the server refuses without it.
+- **Where it is offered.** Only where the deployment names the source and the
+  workspace switch is on (the document's workspace; the personal one in Word).
+  Without a connection the answer says to connect ContextLex MX.
+- **Bounded, never cut.** ContextLex MX takes up to 250,000 characters; a longer
+  document is refused with a clear message, and a document with more citations
+  than ContextLex MX reviews at once says so.
+- **Who may send it.** The person must be able to read the document now: the
+  stored text is read with the database's own authorization at the moment of the
+  request. In Word the text is what the person has open.
+- **Result.** One row per citation: status (verified, misattributed, not found,
+  ambiguous, not in the collection), law and article, whether the article
+  supports the clause (yes, no, doubtful) with its confidence, and a «revisión
+  humana» mark where a person must read it (ContextLex MX's flag, or anything it
+  did not confirm). It is *support for review, not legal advice*. The answer goes
+  to the client and is **not stored**; it carries no article text. On the web an
+  article opens with the same read-again mechanism as a cited provision; the
+  Word pane has no panel to open it in.
+- **When ContextLex MX fails.** The server answers `unavailable` with the failure
+  (`not_connected`, `quota` or `failed`) and the client shows the fixed label
+  «no verificado: falla de ContextLex MX»; a failed review never looks done.
+- **Record.** Each send adds an insert-only activity record
+  (`document.foundations_review_sent`) with the document, the surface and the
+  number of characters, and no content.
+
+**Not here.** `list_changes` and `list_dof_notices` (Donna's radar) are outside
+this list. Legal Data Hunter is not enabled; it would be a second entry of the
+same registry.
 
 Existing deployments must apply
 `backend/migrations/20261203_01_litt_legal_sources_flag.sql`. Fresh installations

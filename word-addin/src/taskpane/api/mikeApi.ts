@@ -661,6 +661,37 @@ export async function updateCloudWordChatReasoning(
   if (!res.ok) throw await responseError(res, undefined, "PATCH", "word_chat.turn");
 }
 
+/** Whether «Revisar fundamentos» is offered: the personal workspace has a legal source turned on. */
+export async function getReviewFoundationsAvailability(): Promise<boolean> {
+  const res = await fetchWithRefresh(`${BASE_URL}/documents/review-foundations`, {
+    headers: { Accept: "application/json", ...(await getAuthHeaders()) },
+  });
+  if (!res.ok) throw await responseError(res, undefined, "GET", "word.review_foundations");
+  const body = (await res.json()) as import("@mike/contracts").ReviewFoundationsAvailability;
+  return body.available === true;
+}
+
+/**
+ * Sends the whole text of the open document to ContextLex MX to check its
+ * legal citations. Only after the person confirmed the notice that says so:
+ * the request carries that confirmation and the server refuses without it.
+ */
+export async function reviewWordFoundations(
+  text: string,
+): Promise<import("@mike/contracts").ReviewFoundationsResult> {
+  const res = await fetchWithRefresh(`${BASE_URL}/documents/review-foundations`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(await getAuthHeaders()),
+    },
+    body: JSON.stringify({ text, confirmed: true }),
+  });
+  if (!res.ok) throw await responseError(res, undefined, "POST", "word.review_foundations");
+  return (await res.json()) as import("@mike/contracts").ReviewFoundationsResult;
+}
+
 export async function createCloudWordDocumentEdit(args: {
   documentId: string;
   messageId: string;

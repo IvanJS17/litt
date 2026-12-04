@@ -91,6 +91,8 @@ import {
     getAuditActors,
     getLegalSourceSettings,
     getPanelDocument,
+    getReviewFoundationsAvailability,
+    reviewDocumentFoundations,
     setLegalSourcesEnabled,
     getDocument,
     getDocumentStatuses,
@@ -3150,6 +3152,15 @@ describe("thin endpoint wrappers", () => {
             url: "/user/legal-sources",
             method: "PUT",
             body: { legal_sources_enabled: true },
+        },
+        // «Revisar fundamentos»: the confirmation travels with the request.
+        { name: "getReviewFoundationsAvailability", call: () => getReviewFoundationsAvailability("doc 1"), url: "/documents/doc%201/review-foundations" },
+        {
+            name: "reviewDocumentFoundations",
+            call: () => reviewDocumentFoundations("doc 1"),
+            url: "/documents/doc%201/review-foundations",
+            method: "POST",
+            body: { confirmed: true },
         },
         // MCP connectors
         {

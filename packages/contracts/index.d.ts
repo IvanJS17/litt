@@ -298,6 +298,45 @@ export type McpToolEvent = {
 
 export type LegalSourceFailure = "not_connected" | "quota" | "failed";
 
+/**
+ * «Revisar fundamentos»: one citation of a document as ContextLex MX's
+ * `review_foundations` read it. The article's text is never part of it: the
+ * panel reads it again with the viewer's own connection (`document_id`).
+ */
+export type ReviewedFoundation = {
+  id: number;
+  /** The citation as the document wrote it. */
+  citation: string;
+  status: "verified" | "misattributed" | "not_found" | "ambiguous" | "not_in_corpus";
+  /** The law the citation resolved to. */
+  law: string | null;
+  /** The article's label, e.g. "Artículo 27". */
+  article: string | null;
+  /** The text version read: valid since, and whether it differs from today's. */
+  version: { effective_from: string | null; differs_from_current: boolean } | null;
+  /** Whether the article supports the clause; `not_checked` when no judgment ran. */
+  verdict: "yes" | "no" | "doubtful" | "not_checked";
+  confidence: number | null;
+  /** A person must read this citation. */
+  review: boolean;
+  /** Opens the article in the document panel (a legal source document id). */
+  document_id: string | null;
+};
+
+export type ReviewFoundationsResult =
+  | {
+      status: "reviewed";
+      /** Characters of the document that were sent. */
+      characters: number;
+      needs_review: number;
+      /** ContextLex MX judged only some citations (time budget or no judgment model). */
+      partial: boolean;
+      citations: ReviewedFoundation[];
+    }
+  | { status: "unavailable"; failure: LegalSourceFailure };
+
+export type ReviewFoundationsAvailability = { available: boolean };
+
 export type WebSource = { url: string; title?: string };
 
 export type WebToolErrorCode =
