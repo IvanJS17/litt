@@ -757,6 +757,7 @@ export function AccessEditor({
     rows,
     loading = false,
     canManage,
+    resourceNoun,
     currentUserEmail,
     currentUserId,
     busy = false,
@@ -772,7 +773,13 @@ export function AccessEditor({
     scope: AccessScope;
     rows: AccessRow[];
     loading?: boolean;
+    /**
+     * Whether the caller may change who has access. Someone who may not still
+     * sees who has it, with the field to add people shut and saying why.
+     */
     canManage: boolean;
+    /** What is shared (a closed set, see `resourceNoun.ts`), for the reason. */
+    resourceNoun?: string;
     currentUserEmail?: string | null;
     currentUserId?: string | null;
     busy?: boolean;
@@ -797,8 +804,10 @@ export function AccessEditor({
 
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-4">
-            {scope === "direct" && canManage && onAdd ? (
+            {scope === "direct" && onAdd ? (
                 <section className="space-y-2">
+                    {/* The roles and their rights are for whoever can give one. */}
+                    {canManage ? (
                     <InfoLabelTooltip
                         label={
                             <h2 className="text-sm font-medium text-gray-700">
@@ -831,15 +840,24 @@ export function AccessEditor({
                             </dl>
                         </div>
                     </InfoLabelTooltip>
+                    ) : null}
                     <AddUserInput
                         onAdd={onAdd}
                         validateEmail={validateEmail}
                         busy={busy}
-                        placeholder={t("modals.addByEmail")}
+                        disabled={!canManage}
+                        placeholder={
+                            canManage
+                                ? t("modals.addByEmail")
+                                : t("modals.noPermissionToShare", {
+                                      resource: thisResource(t, resourceNoun),
+                                  })
+                        }
                         autoFocus
                         submitLabel={t("modals.add")}
                         submitVariant="attached"
                         inputEndControl={
+                            canManage ? (
                             <Dropdown>
                                 <DropdownTrigger asChild>
                                     <button
@@ -871,6 +889,7 @@ export function AccessEditor({
                                     ))}
                                 </DropdownContent>
                             </Dropdown>
+                            ) : undefined
                         }
                         className="bg-surface-field focus-within:bg-surface-field"
                     />

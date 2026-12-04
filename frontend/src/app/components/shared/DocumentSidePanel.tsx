@@ -935,6 +935,9 @@ export function DocumentSidePanel({
                                                     key={version.id}
                                                 role="button"
                                                 tabIndex={0}
+                                                aria-current={
+                                                    selected ? "true" : undefined
+                                                }
                                                 onClick={() => {
                                                     if (deleted) return;
                                                     onSelectVersion(

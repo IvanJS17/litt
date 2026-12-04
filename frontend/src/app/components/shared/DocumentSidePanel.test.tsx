@@ -88,6 +88,16 @@ it("titles the document view and lists the latest version first", () => {
         "Download Version 2",
         "Download Version 1",
     ]);
+
+    // Each is a glass row; the version on screen is marked as current, in
+    // words for assistive tech and not by colour alone.
+    const rowOf = (n: number) =>
+        screen
+            .getByRole("button", { name: `Download Version ${n}` })
+            .closest('[role="button"]');
+    expect(rowOf(2)).toHaveClass("liquid-glass-flat", "liquid-glass-hover");
+    expect(rowOf(2)).not.toHaveAttribute("aria-current");
+    expect(rowOf(3)).toHaveAttribute("aria-current", "true");
 });
 
 it("marks a pasante draft, hides its downloads and lets an approver approve it", async () => {

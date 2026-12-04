@@ -23,7 +23,7 @@ describe("EditCardsSection", () => {
         resolveDocumentEdit.mockReset();
     });
 
-    it("pushes the bulk View action to the right edge", () => {
+    it("has no View action of its own: viewing a change is each card's", () => {
         render(
             <EditCardsSection
                 pending={[{ annotation, filename: "agreement.docx" }]}
@@ -35,13 +35,11 @@ describe("EditCardsSection", () => {
                     <div key="two">Second change</div>,
                 ]}
                 resolvedCount={0}
-                onViewClick={vi.fn()}
             />,
         );
 
-        const view = screen.getByRole("button", { name: "View" });
-        expect(view).toHaveClass("ml-auto");
-        expect(view.parentElement).toHaveClass("w-full");
+        expect(screen.getByRole("button", { name: "Accept all" })).toBeVisible();
+        expect(screen.queryByRole("button", { name: "View" })).toBeNull();
     });
 
     it.each([

@@ -14,6 +14,7 @@ import { SidebarContext } from "@/app/contexts/SidebarContext";
 import { PageChromeContext } from "@/app/contexts/PageChromeContext";
 import { AppSidebar } from "@/app/components/shared/AppSidebar";
 import { useResponsiveSidebar } from "@/app/hooks/useResponsiveSidebar";
+import { useContentAreaInsets } from "@/app/hooks/useContentAreaInsets";
 import { preloadSidebarIcons } from "@/app/components/shared/AppSidebarSkeuoIcons";
 import { FullScreenLoader } from "@/app/components/shared/FullScreenLoader";
 import { HeaderButtonUI, HeaderButtonsUI } from "@mike/ui";
@@ -71,6 +72,9 @@ export default function MikeLayout({
     const isChatPage = /^\/assistant\/chat\/[^/]+\/?$/.test(pathname);
     const [mobileActionsContainer, setMobileActionsContainer] =
         useState<HTMLDivElement | null>(null);
+
+    // Where the page beside the sidebar sits, for confirmations to centre on.
+    const contentAreaRef = useContentAreaInsets();
 
     // Open on a wide window, collapsed to its icons on a middle one and a
     // drawer on a phone; the project workspace starts collapsed to make room
@@ -162,6 +166,8 @@ export default function MikeLayout({
                                     over the page: nothing behind it takes focus
                                     or is read out. */}
                                 <div
+                                    ref={contentAreaRef}
+                                    data-slot="content-area"
                                     inert={isPhone && isSidebarOpen}
                                     className="flex-1 flex flex-col h-[calc(100dvh-env(safe-area-inset-bottom))] md:overflow-hidden relative w-full"
                                 >

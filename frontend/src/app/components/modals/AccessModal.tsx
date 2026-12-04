@@ -461,6 +461,7 @@ export function AccessModal({
                     rows={rows}
                     loading={accessLoading || loadedRosterKey !== rosterKey}
                     canManage={canManage}
+                    resourceNoun={access.resourceNoun}
                     currentUserEmail={currentUserEmail}
                     currentUserId={currentUserId}
                     busy={busy}

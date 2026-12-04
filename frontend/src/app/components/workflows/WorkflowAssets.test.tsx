@@ -1,5 +1,5 @@
 import { act, createRef } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastViewportUI, clearToasts } from "@mike/ui";
@@ -10,10 +10,12 @@ const {
     copyDocumentsToWorkflowAssets,
     listWorkflowAssets,
     uploadWorkflowAssets,
+    deleteWorkflowAsset,
 } = vi.hoisted(() => ({
     copyDocumentsToWorkflowAssets: vi.fn(),
     listWorkflowAssets: vi.fn(),
     uploadWorkflowAssets: vi.fn(),
+    deleteWorkflowAsset: vi.fn(),
 }));
 
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => {
@@ -23,6 +25,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => {
         copyDocumentsToWorkflowAssets,
         listWorkflowAssets,
         uploadWorkflowAssets,
+        deleteWorkflowAsset,
     };
 });
 
@@ -77,6 +80,110 @@ describe("WorkflowAssets", () => {
         expect(screen.getByTestId("document-side-panel")).toHaveTextContent(
             "Precedent.docx",
         );
+    });
+
+    describe("selection", () => {
+        const asset = (id: string, filename: string) => ({
+            id,
+            workflow_id: "workflow-1",
+            filename,
+            file_type: "docx",
+            size_bytes: 42,
+            created_at: "2026-08-28T00:00:00.000Z",
+            updated_at: "2026-08-28T00:00:00.000Z",
+        });
+        beforeEach(() => {
+            listWorkflowAssets.mockResolvedValue([
+                asset("a1", "One.docx"),
+                asset("a2", "Two.docx"),
+                asset("a3", "Three.docx"),
+            ]);
+            deleteWorkflowAsset.mockResolvedValue(undefined);
+        });
+
+        it("selects with row checkboxes and a select-all box, without opening the document", async () => {
+            const user = userEvent.setup();
+            render(<WorkflowAssets workflowId="workflow-1" readOnly={false} />);
+            await screen.findByText("One.docx");
+
+            await user.click(screen.getByRole("checkbox", { name: "Select One.docx" }));
+            expect(screen.getByRole("checkbox", { name: "Select One.docx" })).toBeChecked();
+            expect(screen.getByRole("checkbox", { name: "Select all assets" })).toBePartiallyChecked();
+            expect(screen.queryByTestId("document-side-panel")).toBeNull();
+
+            await user.click(screen.getByRole("checkbox", { name: "Select all assets" }));
+            for (const name of ["One", "Two", "Three"]) {
+                expect(screen.getByRole("checkbox", { name: `Select ${name}.docx` })).toBeChecked();
+            }
+            await user.click(screen.getByRole("checkbox", { name: "Select all assets" }));
+            expect(screen.getByRole("checkbox", { name: "Select Two.docx" })).not.toBeChecked();
+        });
+
+        it("selects a range with shift and adds a row with ctrl, instead of opening", async () => {
+            const user = userEvent.setup();
+            render(<WorkflowAssets workflowId="workflow-1" readOnly={false} />);
+            await screen.findByText("One.docx");
+
+            await user.click(screen.getByRole("checkbox", { name: "Select One.docx" }));
+            await user.keyboard("{Shift>}");
+            await user.click(screen.getByText("Two.docx"));
+            await user.keyboard("{/Shift}");
+            expect(screen.getByRole("checkbox", { name: "Select Two.docx" })).toBeChecked();
+            expect(screen.getByRole("checkbox", { name: "Select Three.docx" })).not.toBeChecked();
+            await user.keyboard("{Control>}");
+            await user.click(screen.getByText("Three.docx"));
+            await user.keyboard("{/Control}");
+            for (const name of ["One", "Two", "Three"]) {
+                expect(screen.getByRole("checkbox", { name: `Select ${name}.docx` })).toBeChecked();
+            }
+            expect(screen.queryByTestId("document-side-panel")).toBeNull();
+        });
+
+        it("draws the Actions menu in the page's toolbar slot while assets are selected, and deletes the selection after confirming", async () => {
+            const user = userEvent.setup();
+            const slot = document.createElement("div");
+            document.body.append(slot);
+            const onHasSelectionChange = vi.fn();
+            render(
+                <WorkflowAssets
+                    workflowId="workflow-1"
+                    readOnly={false}
+                    toolbarActionsContainer={slot}
+                    onHasSelectionChange={onHasSelectionChange}
+                />,
+            );
+            await screen.findByText("One.docx");
+            expect(slot).toBeEmptyDOMElement();
+
+            await user.click(screen.getByRole("checkbox", { name: "Select One.docx" }));
+            await user.click(screen.getByRole("checkbox", { name: "Select Two.docx" }));
+            expect(onHasSelectionChange).toHaveBeenLastCalledWith(true);
+            await user.click(within(slot).getByRole("button", { name: "Actions" }));
+            await user.click(await screen.findByRole("menuitem", { name: "Delete 2 assets" }));
+
+            const confirm = await screen.findByRole("dialog", { name: "Delete 2 assets" });
+            expect(confirm).toHaveTextContent("2 assets will be permanently deleted.");
+            await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+            await waitFor(() => expect(deleteWorkflowAsset).toHaveBeenCalledTimes(2));
+            await waitFor(() => expect(screen.queryByText("One.docx")).toBeNull());
+            expect(screen.getByText("Three.docx")).toBeVisible();
+            expect(onHasSelectionChange).toHaveBeenLastCalledWith(false);
+            slot.remove();
+        });
+
+        it("reports how many of the selection could not be deleted", async () => {
+            const user = userEvent.setup();
+            deleteWorkflowAsset.mockRejectedValueOnce(new Error("nope"));
+            render(<WorkflowAssets workflowId="workflow-1" readOnly={false} />);
+            await screen.findByText("One.docx");
+            await user.click(screen.getByRole("checkbox", { name: "Select all assets" }));
+            fireEvent.contextMenu(screen.getByText("One.docx"));
+            await user.click(await screen.findByRole("menuitem", { name: "Delete 3 assets" }));
+            await user.click(
+                within(await screen.findByRole("dialog", { name: "Delete 3 assets" })).getByRole("button", { name: "Delete" }),
+            );
+            expect(await screen.findByRole("alert")).toHaveTextContent("1 of 3 assets could not be deleted.");
+        });
     });
 
     // LiTT training (W3): a pasante's copied draft is marked in its row.

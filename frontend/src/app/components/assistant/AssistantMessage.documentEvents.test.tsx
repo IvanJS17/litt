@@ -142,7 +142,7 @@ describe("AssistantMessage document events", () => {
         ]);
     });
 
-    it("opens the edit wrapper as a plain document but keeps individual edit context", () => {
+    it("gives the edit wrapper no View of its own: each change keeps its edit context", () => {
         const onOpenDocument = vi.fn();
         const onEditViewClick = vi.fn();
         const events: AssistantEvent[] = [
@@ -186,21 +186,22 @@ describe("AssistantMessage document events", () => {
             />,
         );
 
+        // One View per change, none for the group.
         const viewButtons = screen.getAllByRole("button", { name: "View" });
+        expect(viewButtons).toHaveLength(2);
         fireEvent.click(viewButtons[0]);
-        expect(onOpenDocument).toHaveBeenCalledWith({
-            documentId: "document-1",
-            filename: "agreement.docx",
-            versionId: "version-2",
-            versionNumber: 2,
-        });
-        expect(onEditViewClick).not.toHaveBeenCalled();
-
-        fireEvent.click(viewButtons[1]);
         expect(onEditViewClick).toHaveBeenCalledWith(
             expect.objectContaining({ edit_id: "edit-1" }),
             "agreement.docx",
             1,
+        );
+        expect(onOpenDocument).not.toHaveBeenCalled();
+
+        fireEvent.click(viewButtons[1]);
+        expect(onEditViewClick).toHaveBeenLastCalledWith(
+            expect.objectContaining({ edit_id: "edit-2" }),
+            "agreement.docx",
+            2,
         );
     });
 

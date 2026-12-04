@@ -3029,6 +3029,7 @@
     "noMatchingOrganizationMembers": "No matching organization members.",
     "noMembersDenied": "No members denied.",
     "noOneHasAccessYet": "No one has access yet.",
+    "noPermissionToShare": "You don't have permission to share {resource}",
     "noProjectsYet": "No projects yet",
     "nobodyHasBeenGivenMoreThan": "Nobody has been given more than view access.",
     "notSharedWithAnyoneYet": "Not shared with anyone yet.",
@@ -6638,7 +6639,10 @@
       "changesNotSaved": "Changes not saved"
     },
     "docxView": {
+      "couldNotOpenMessage": "This document can't be displayed here. Download it to open it in Word.",
+      "couldNotOpenTitle": "Couldn't open this document",
       "dismissWarning": "Dismiss warning",
+      "download": "Download",
       "downloadFailed": "Download failed",
       "loadingDocument": "Loading document",
       "thisDocumentCouldNotBeDisplayed": "This document could not be displayed. Please download it to view it.",
@@ -8842,6 +8846,9 @@
     "responseStopped": "You stopped the response."
   },
   "workflows": {
+    "assetsCouldNotBeDeleted": "{failed} of {total} assets could not be deleted.",
+    "assetsWillBePermanentlyDeleted": "{count, plural, one {# asset} other {# assets}} will be permanently deleted.",
+    "deleteAssetsCount": "Delete {count, plural, one {# asset} other {# assets}}",
     "emptyTitle": "You have no workflows yet",
     "access": "Access",
     "acmeLlp": "Acme LLP",
@@ -8986,7 +8993,9 @@
     "searchWorkflows": "Search workflows…",
     "searchWorkflows2": "Search workflows...",
     "selectAllAddOns": "Select all add-ons",
+    "selectAllAssets": "Select all assets",
     "selectAllDeletableWorkflows": "Select all deletable workflows",
+    "selectAsset": "Select {filename}",
     "selectJurisdiction": "Select jurisdiction",
     "selectPracticeArea": "Select practice area",
     "selectProject": "Select project...",

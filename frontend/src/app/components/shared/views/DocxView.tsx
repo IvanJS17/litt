@@ -14,6 +14,12 @@ import { viewRoundingClass, type ViewRounding } from "./viewRounding";
 import { useTranslations } from "next-intl";
 
 const DocxRenderer = lazy(() => import("./EigenpalDocxRenderer"));
+const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+function downloadDocx(bytes: ArrayBuffer, filename?: string) {
+    const name = filename || "document.docx";
+    downloadBlob(new Blob([bytes], { type: DOCX_TYPE }), /\.docx$/i.test(name) ? name : `${name}.docx`);
+}
 const bufferIds = new WeakMap<ArrayBuffer, number>();
 let nextBufferId = 0;
 
@@ -109,6 +115,10 @@ function DocxViewContent(props: Props) {
     const renderKey = bytes ? String(bufferId(bytes)) : null;
     const [readyKey, setReadyKey] = useState<string | null>(null);
     const [failedKey, setFailedKey] = useState<string | null>(null);
+    const [refusedKey, setRefusedKey] = useState<string | null>(null);
+    const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+    // The mounted editor that has taken an edit, which its input bytes lack.
+    const [changedKey, setChangedKey] = useState<string | null>(null);
     const surfaceRef = useRef<DocxSurface | null>(null);
     const docxSave = useDocxSave({
         documentId, versionId, filename: props.filename, bytes,
@@ -169,11 +179,16 @@ function DocxViewContent(props: Props) {
         propsRef.current.onReady?.();
     }, [renderKey, focusSurface]);
     const onError = useCallback(() => setFailedKey(renderKey), [renderKey]);
+    const onRefused = useCallback(() => {
+        setFailedKey(renderKey);
+        setRefusedKey(renderKey);
+    }, [renderKey]);
     const onChange = useCallback(() => {
         if (!canEdit || !surfaceRef.current?.content.isConnected) return;
         setEditedBytes(bytes);
+        setChangedKey(renderKey);
         markChanged();
-    }, [bytes, markChanged, canEdit]);
+    }, [bytes, renderKey, markChanged, canEdit]);
     const download = useCallback(async (providedBytes?: ArrayBuffer) => {
         const surface = surfaceRef.current;
         if (!surface?.exportDocx || downloading) return;
@@ -181,10 +196,7 @@ function DocxViewContent(props: Props) {
         setDownloadError(null);
         try {
             const buffer = providedBytes ?? await surface.exportDocx();
-            const name = propsRef.current.filename || "document.docx";
-            downloadBlob(new Blob([buffer], {
-                type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            }), /\.docx$/i.test(name) ? name : `${name}.docx`);
+            downloadDocx(buffer, propsRef.current.filename);
         } catch {
             setDownloadError(t("shared.docxView.thisDocumentCouldNotBeDownloaded"));
         } finally {
@@ -205,10 +217,24 @@ function DocxViewContent(props: Props) {
 
     const renderError = bytes && failedKey === renderKey ? t("shared.docxView.thisDocumentCouldNotBeDisplayed") : null;
     const message = error || renderError;
+    // A refused document never opened, so its bytes are all of it. One that
+    // failed later, or was refused after taking an edit, may hold edits they
+    // lack, so they are not offered.
+    const refusedBytes = !error && renderError && refusedKey === renderKey && changedKey !== renderKey ? bytes : null;
     const pending = !message && (loading && !bytes || bytes && readyKey !== renderKey);
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <WarningPopup open={!!downloadError} title={t("shared.docxView.downloadFailed")} message={downloadError} onClose={() => setDownloadError(null)} />
+            <WarningPopup
+                open={!!refusedBytes && dismissedKey !== renderKey}
+                title={t("shared.docxView.couldNotOpenTitle")}
+                message={t("shared.docxView.couldNotOpenMessage")}
+                primaryAction={{
+                    label: t("shared.docxView.download"),
+                    onClick: () => { if (refusedBytes) downloadDocx(refusedBytes, props.filename); },
+                }}
+                onClose={() => setDismissedKey(renderKey)}
+            />
             <div
                 className={`document-canvas relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${viewRoundingClass(rounded)}`}
                 data-document-id={documentId}
@@ -235,13 +261,14 @@ function DocxViewContent(props: Props) {
                         <Loader2 aria-hidden="true" className="h-7 w-7 animate-spin text-muted-foreground" />
                     </div>
                 )}
-                {message && <div role="alert" className="flex h-full items-center justify-center p-5 text-sm text-destructive">{message}</div>}
+                {/* The popup announces a refused document; this text stays after it is dismissed. */}
+                {message && <div role={refusedBytes ? undefined : "alert"} className="flex h-full items-center justify-center p-5 text-sm text-destructive">{message}</div>}
                 {!onSaveStateChange && <DocxSaveErrorPopup error={saveError} />}
                 <div className="docx-view-container min-h-0 flex-1" hidden={!!message}>
                     {bytes && (
                         <DocxRenderBoundary key={renderKey} onError={onError}>
                             <Suspense fallback={null}>
-                                <DocxRenderer bytes={bytes} mode={initialMode} toolbarVisible={canEdit ? props.toolbarVisible : false} filename={props.filename} author={props.author} onChange={onChange} onSave={displayUrl ? download : docxSave.save} onReady={onReady} onError={onError} />
+                                <DocxRenderer bytes={bytes} mode={initialMode} toolbarVisible={canEdit ? props.toolbarVisible : false} filename={props.filename} author={props.author} onChange={onChange} onSave={displayUrl ? download : docxSave.save} onReady={onReady} onError={onError} onRefused={onRefused} />
                             </Suspense>
                         </DocxRenderBoundary>
                     )}
