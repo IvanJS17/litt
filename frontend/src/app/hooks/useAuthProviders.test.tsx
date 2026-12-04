@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { AuthProviderHintProvider } from "@/app/contexts/AuthProviderHintContext";
 import { useAuthProviders } from "./useAuthProviders";
 
@@ -77,7 +77,9 @@ describe("useAuthProviders", () => {
         const pending = deferred();
         getAuthProviders.mockReturnValue(pending.promise);
         const wrapper = ({ children }: { children: ReactNode }) =>
-            createElement(AuthProviderHintProvider, { hint: { sso: false, google: true } }, children);
+            (
+            <AuthProviderHintProvider hint={{ sso: false, google: true }}>{children}</AuthProviderHintProvider>
+        );
         const { result } = renderHook(() => useAuthProviders(), { wrapper });
         // First render, nothing answered yet: the Google button is already there.
         expect(result.current).toEqual({ showSso: false, showGoogle: true, inviteOnly: null });
