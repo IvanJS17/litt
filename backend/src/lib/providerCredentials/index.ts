@@ -2,6 +2,7 @@
 export {
     getUserApiKeys,
     getEffectiveApiKeys,
+    getFirmApiKeys,
     getApiKeyStatusFor,
     getEffectiveApiKeyStatus,
     normalizeApiKeyProvider,

@@ -819,6 +819,16 @@ what cannot be undone), `SettingsManagedRow` («Lo administra tu despacho») and
 tokens `--litt-note-rule`, `--litt-danger-rule` and `--litt-danger-text` are in
 `DesignTokensUI.css`; `warningPalette.test.ts` keeps amber and orange out.
 
+**What the firm limits, in a person's own Settings.** Inside a firm's space,
+«Preferencias de modelos» and «Búsqueda web» start their card with the
+«Lo administra tu despacho» row (`FirmModelsNotice`, `SettingsManagedByFirm`,
+Building2 from lucide), and under a task whose model the firm set a one-line
+`SettingsNoticeLine` (info icon) says «Por defecto del despacho: …». Owners and
+administrators get a link to «Modelos y búsqueda del despacho»; members are told
+whom to ask. The firm's tab itself reuses `ModelPreferenceDropdown` (the same
+model picker as «Preferencias de modelos»), `SettingsSelectRow` for the search
+service and `ToggleSwitchUI` for the switch; it adds no new control.
+
 ## Reporting failures
 
 Every failure that stops something the user asked for must be shown to them,

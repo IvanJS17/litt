@@ -71,6 +71,8 @@ export async function draftColumnPrompt(
         format: string;
         documentName: string;
         tags: string[];
+        /** The firm whose workspace the draft is made in; its model defaults apply. */
+        orgId?: string | null;
     },
 ): Promise<TabularResult<DraftedColumnPrompt>> {
     const { userId, format } = args;
@@ -114,7 +116,7 @@ export async function draftColumnPrompt(
         const { tabular_model: promptModel, api_keys } =
             // Pass the request's client through: omitting it built a second
             // Supabase client (and a second connection) per draft.
-            await getUserModelSettings(userId, db);
+            await getUserModelSettings(userId, db, { orgId: args.orgId ?? null });
         if (!promptModel) {
             return statusFailure(409, {
                 code: "model_required",

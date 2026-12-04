@@ -1618,6 +1618,39 @@
       "setStage": "set the stage"
     }
   },
+  "firmModels": {
+    "saveAction": "save the firm's models and search settings",
+    "models": {
+      "heading": "Default models",
+      "intro": "Choose a model for each internal task. Members can pick another, but only among the models the firm offers.",
+      "none": "No firm model"
+    },
+    "tasks": {
+      "title": "Names new conversations.",
+      "tabular": "Suggested when someone creates a tabular review.",
+      "memory": "Picks what is worth remembering after a conversation.",
+      "subagentLabel": "Subagents",
+      "subagent": "Suggested to the assistant when it splits work into parts."
+    },
+    "search": {
+      "heading": "Web search",
+      "allow": "Allow web search in the firm's space",
+      "allowHelp": "If you turn it off, no one searches the web in this space. Personal spaces do not change.",
+      "service": "Search service",
+      "memberChoice": "Each person chooses",
+      "memberChoiceHelp": "Each member uses the search service they chose.",
+      "noFirmKey": "Save a search key in Firm keys to choose a service for everyone."
+    },
+    "managed": {
+      "modelsAdmin": "<b>Your firm decides the models of these tasks.</b> You can choose another, but only among the models the firm offers; otherwise the firm's is used. Change it in <link>Firm models and search</link>.",
+      "modelsMember": "<b>Your firm decides the models of these tasks.</b> You can choose another, but only among the models the firm offers; otherwise the firm's is used. Ask an owner or administrator of {name}.",
+      "searchOffAdmin": "<b>Your firm turned web search off</b> in its space. It stays available in your personal space. Change it in <link>Firm models and search</link>.",
+      "searchOffMember": "<b>Your firm turned web search off</b> in its space. It stays available in your personal space. Ask an owner or administrator of {name}.",
+      "serviceAdmin": "<b>Your firm chose the search service</b> for its space: {service}. Change it in <link>Firm models and search</link>.",
+      "serviceMember": "<b>Your firm chose the search service</b> for its space: {service}. Ask an owner or administrator of {name}.",
+      "default": "Firm default: {model}"
+    }
+  },
   "history": {
     "access": "Access",
     "accessNotEnded": "Could not end access.",
@@ -6157,6 +6190,10 @@
         "storage": {
           "title": "Storage",
           "help": "See how much storage space the firm uses."
+        },
+        "modelsSearch": {
+          "title": "Firm models and search",
+          "help": "Choose the models for internal tasks and whether the web is searched in the firm's space."
         }
       },
       "personalBanner": "These settings are yours. Your firm’s are in <link>Firm settings →</link>",

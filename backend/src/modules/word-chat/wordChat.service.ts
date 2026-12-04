@@ -449,6 +449,8 @@ export async function updateWordChatModel(
     };
   }
 
+  // Word chat runs in the person's personal space (no organization is passed
+  // from the add-in), so a firm's model defaults do not apply here by design.
   const settings = await getUserModelSettings(args.userId, db);
   const resolution = await resolveEffectiveChatModel({
     requested: args.requestedModel,

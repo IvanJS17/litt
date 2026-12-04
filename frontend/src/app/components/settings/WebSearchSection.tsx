@@ -16,6 +16,13 @@ import {
 } from "@/app/components/settings/SettingsText";
 import { FirmKeysManaged, useKeyScope, usePersonalKeysScope } from "@/app/components/settings/KeyScope";
 import { useUserProfile } from "@/app/contexts/UserProfileContext";
+import {
+  searchServiceOptions,
+  searchServices,
+} from "@/app/components/settings/webSearchServices";
+import { FirmModelsNotice } from "@/app/components/settings/FirmModelsNotice";
+import { useWorkspace } from "@/app/contexts/WorkspaceContext";
+import { useFirmModelDefaults } from "@/app/hooks/useFirmModelDefaults";
 import { useAssignLatest } from "@/app/hooks/useLatestRef";
 import { useModelApiKeys } from "@/app/hooks/useModelApiKeys";
 import { isProviderAvailable } from "@/app/lib/modelAvailability";
@@ -23,46 +30,12 @@ import {
   getWebSearchSettings,
   updateWebSearchSettings,
   WEB_SEARCH_BACKENDS,
-  type WebSearchBackend,
   type WebSearchSettings,
 } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
 import { useTranslations } from "next-intl";
 import type { Translate } from "@/i18n/Translate";
 import type { OrgApiKeySettings } from "@/app/lib/mikeApi";
-
-function searchServices(
-  t: Translate,
-): Record<
-  WebSearchBackend,
-  { label: string; description: string; keyLabel: string }
-> {
-  return {
-  brave: {
-    label: "Brave Search",
-    description: t("settings.webSearchSection.littSearchesWithBraveSearch"),
-    keyLabel: t("settings.modelProviders.apiKey", { name: "Brave Search" }),
-  },
-  tavily: {
-    label: "Tavily",
-    description: t("settings.webSearchSection.tavilySearchesAndReadsPages"),
-    keyLabel: t("settings.modelProviders.apiKey", { name: "Tavily" }),
-  },
-  deepseek: {
-    label: "DeepSeek Search",
-    description: t("settings.webSearchSection.deepseekSearchesAndReadsPages"),
-    keyLabel: t("settings.modelProviders.apiKey", { name: "DeepSeek" }),
-  },
-  };
-}
-
-function searchServiceOptions(t: Translate): SettingsSelectOption[] {
-  const services = searchServices(t);
-  return WEB_SEARCH_BACKENDS.map((backend) => {
-    const { label, description } = services[backend];
-    return { value: backend, label, description };
-  });
-}
 
 type Field = keyof WebSearchSettings;
 
@@ -156,6 +129,8 @@ export function WebSearchSection() {
   // inside a firm, not only their own.
   const effectiveKeys = useModelApiKeys();
   const scope = usePersonalKeysScope();
+  const { activeOrganization } = useWorkspace();
+  const { settings: firm } = useFirmModelDefaults(activeOrganization?.id ?? null);
   const [settings, setSettings] = useState<WebSearchSettings | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [loadVersion, setLoadVersion] = useState(0);
@@ -280,6 +255,7 @@ export function WebSearchSection() {
           <>
             {/* The firm decides these keys: said first, never under the card. */}
             {personalBlocked ? <FirmKeysManaged /> : null}
+            <FirmModelsNotice kind="search" settings={firm} />
             <SettingsRow>
               <div className="min-w-0 space-y-1">
                 <SettingsLabel>{t("settings.webSearchSection.enableWebSearch")}</SettingsLabel>

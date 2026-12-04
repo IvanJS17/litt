@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import type { ColumnConfig, ColumnFormat } from "../shared/types";
 import { generateTabularColumnPrompt } from "@/app/lib/mikeApi";
+import { useWorkspaceParam } from "@/app/contexts/WorkspaceContext";
 import { formatOptions } from "./columnFormat";
 import { TAG_COLORS } from "./pillUtils";
 import { getPresetConfig, PROMPT_PRESETS } from "./columnPresets";
@@ -46,6 +47,7 @@ export function AddColumnModal({
     onClose,
     onAdd,
 }: Props) {
+    const workspace = useWorkspaceParam();
     const t = useTranslations();
     const formId = "add-column-modal-form";
     const [columns, setColumns] = useState<ColumnDraft[]>([{ ...EMPTY_DRAFT }]);
@@ -168,6 +170,7 @@ export function AddColumnModal({
         try {
             const col = columns[index]!;
             const { prompt } = await generateTabularColumnPrompt(title, {
+                workspace,
                 format: col.format,
                 tags: col.format === "tag" ? col.tags : undefined,
             });

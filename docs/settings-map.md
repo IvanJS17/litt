@@ -40,7 +40,7 @@ Ajustes (lo mío)
 
 Ajustes del despacho · <nombre>
   Despacho ................ General · Miembros
-  Llaves y servicios ...... Llaves del despacho · Lectura de escaneados      (propietario y administrador)
+  Llaves y servicios ...... Llaves del despacho · Lectura de escaneados · Modelos y búsqueda del despacho      (propietario y administrador)
   Formación y control ..... Formación · Auditoría (propietario y administrador) · Privacidad y datos (solo propietario) · Almacenamiento (propietario y administrador)
 ```
 
@@ -65,6 +65,7 @@ Ajustes del despacho · <nombre>
 | General, Miembros | firm | `/organizations/:orgId/settings`, `/members` | every member |
 | Llaves del despacho | firm | `/organizations/:orgId/settings/providers` | owners and administrators |
 | Lectura de escaneados | firm | `/organizations/:orgId/settings/scan-reading` | owners and administrators |
+| Modelos y búsqueda del despacho | firm | `/organizations/:orgId/settings/models-search` | owners and administrators (the default model for titles, tabular reviews, memory and subagents, among the models the firm offers; web search on or off in the firm's space and with which service the firm has a key for; asks for the second factor; each change is an event in the log) |
 | Formación | firm | `/organizations/:orgId/settings/training` | every member (owners and administrators also manage mentors) |
 | Auditoría | firm | `/organizations/:orgId/settings/audit` | owners and administrators |
 | Privacidad y datos | firm | `/organizations/:orgId/settings/privacy-data` | owners |
@@ -96,6 +97,7 @@ Each tab has a Lucide `icon` in the map (`SettingsTabIconName`, drawn through
 | Request counts of the firm's retainer matters (numbers only, owners and administrators) | Firm: General, below the request types (`RequestCountsSettings`). Not a new tab | — |
 | Mentors and pupils; the firm's criteria | Firm: Formación | «Mi formación» (personal) has only what is mine. |
 | «Usar fuentes legales» (legal sources such as ContextLex MX; off until turned on) | Personal: Conectores, above Discover (my own space). Firm: General, below «Cuentas administradas por el despacho» (owners and administrators). Not a new tab | In a firm's Conectores a member who cannot change it is told that the owners and administrators manage it; the form is not repeated. Each person still connects their own account in Conectores. |
+| Models of the internal tasks (titles, tabular reviews, memory, subagents) and web search, as the firm sets them | Personal: «Preferencias de modelos» and «Búsqueda web» (my own choice). Firm: Modelos y búsqueda del despacho (the default, and whether the web is searched in the firm's space) | In a firm's space a member's choice stands only where the firm offers that model, and web search is off when the firm turned it off; each personal page says so in its first row and links administrators to the firm's tab. Quick actions and response details stay personal; the firm does not govern them. |
 
 ## Old addresses
 

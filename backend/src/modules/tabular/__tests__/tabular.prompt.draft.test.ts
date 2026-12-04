@@ -226,4 +226,12 @@ describe("draftColumnPrompt", () => {
         await draftColumnPrompt(DB, ARGS);
         expect(reportError).not.toHaveBeenCalled();
     });
+
+    it("reads the model settings of the firm's workspace when the draft is made there", async () => {
+        await draftColumnPrompt(DB, { ...ARGS, orgId: "org-1" });
+        expect(getUserModelSettings).toHaveBeenCalledWith("user-1", DB, { orgId: "org-1" });
+        getUserModelSettings.mockClear();
+        await draftColumnPrompt(DB, ARGS);
+        expect(getUserModelSettings).toHaveBeenCalledWith("user-1", DB, { orgId: null });
+    });
 });

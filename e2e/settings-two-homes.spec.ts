@@ -99,6 +99,14 @@ async function signedIn(page: Page, s: Scenario) {
         if (p === `/orgs/${FIRM}/profile`) {
             return ok({ profile: { hq_state: "Querétaro", hq_city: "Querétaro", other_states: [], size: "11_50", practice_areas: ["Civil", "Mercantil"], client_type: "corporate" }, can_manage: manages });
         }
+        if (p === `/orgs/${FIRM}/model-defaults/offered`) return ok({ models: ["claude-sonnet-5-5"] });
+        if (p === `/orgs/${FIRM}/model-defaults`) {
+            return ok({
+                models: { title_model: null, tabular_model: null, memory_curator_model: null, subagent_model: null },
+                web_search: { enabled: true, backend: null },
+                can_manage: manages,
+            });
+        }
         if (p === `/orgs/${FIRM}/managed-accounts`) return ok({ managed_accounts: false, managed_members: 0 });
         if (p === `/orgs/${FIRM}/split-classes`) return ok({ classes: SPLIT, custom: false, defaults: SPLIT, max: 19, can_manage: manages });
         if (p === "/user/split-classes") return ok({ classes: SPLIT, custom: false, defaults: SPLIT, max: 19 });
@@ -251,6 +259,7 @@ const FIRM_TABS = [
     { id: "miembros", path: `/organizations/${FIRM}/settings/members`, framed: false, roles: ["owner", "admin", "member"] },
     { id: "llaves-del-despacho", path: `/organizations/${FIRM}/settings/providers`, framed: true, roles: ["owner", "admin"] },
     { id: "lectura-de-escaneados", path: `/organizations/${FIRM}/settings/scan-reading`, framed: true, roles: ["owner", "admin"] },
+    { id: "modelos-y-busqueda", path: `/organizations/${FIRM}/settings/models-search`, framed: true, roles: ["owner", "admin"] },
     { id: "formacion", path: `/organizations/${FIRM}/settings/training`, framed: true, roles: ["owner", "admin", "member"] },
     { id: "auditoria", path: `/organizations/${FIRM}/settings/audit`, framed: false, roles: ["owner", "admin"] },
     { id: "privacidad-y-datos", path: `/organizations/${FIRM}/settings/privacy-data`, framed: true, roles: ["owner"] },

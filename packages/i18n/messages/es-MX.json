@@ -1618,6 +1618,39 @@
       "setStage": "fijar la etapa"
     }
   },
+  "firmModels": {
+    "saveAction": "guardar los modelos y la búsqueda del despacho",
+    "models": {
+      "heading": "Modelos por defecto",
+      "intro": "Elige un modelo para cada tarea interna. Cada miembro puede elegir otro, pero solo entre los que ofrece el despacho.",
+      "none": "Sin modelo del despacho"
+    },
+    "tasks": {
+      "title": "Pone nombre a las conversaciones nuevas.",
+      "tabular": "Se propone al crear una revisión en tabla.",
+      "memory": "Elige qué conviene recordar al terminar una conversación.",
+      "subagentLabel": "Subagentes",
+      "subagent": "Se sugiere al asistente cuando reparte el trabajo en partes."
+    },
+    "search": {
+      "heading": "Búsqueda web",
+      "allow": "Permitir la búsqueda web en el espacio del despacho",
+      "allowHelp": "Si la apagas, nadie busca en la web en este espacio. Los espacios personales no cambian.",
+      "service": "Servicio de búsqueda",
+      "memberChoice": "Cada persona elige",
+      "memberChoiceHelp": "Cada miembro usa el servicio de búsqueda que haya elegido.",
+      "noFirmKey": "Guarda una llave de búsqueda en Llaves del despacho para elegir un servicio para todos."
+    },
+    "managed": {
+      "modelsAdmin": "<b>Tu despacho decide los modelos de estas tareas.</b> Puedes elegir otro, pero solo entre los que el despacho ofrece; si no, se usa el del despacho. Cámbialo en <link>Modelos y búsqueda del despacho</link>.",
+      "modelsMember": "<b>Tu despacho decide los modelos de estas tareas.</b> Puedes elegir otro, pero solo entre los que el despacho ofrece; si no, se usa el del despacho. Pregunta a un propietario o administrador de {name}.",
+      "searchOffAdmin": "<b>Tu despacho apagó la búsqueda web</b> en su espacio. Sigue disponible en tu espacio personal. Cámbialo en <link>Modelos y búsqueda del despacho</link>.",
+      "searchOffMember": "<b>Tu despacho apagó la búsqueda web</b> en su espacio. Sigue disponible en tu espacio personal. Pregunta a un propietario o administrador de {name}.",
+      "serviceAdmin": "<b>Tu despacho eligió el servicio de búsqueda</b> de su espacio: {service}. Cámbialo en <link>Modelos y búsqueda del despacho</link>.",
+      "serviceMember": "<b>Tu despacho eligió el servicio de búsqueda</b> de su espacio: {service}. Pregunta a un propietario o administrador de {name}.",
+      "default": "Por defecto del despacho: {model}"
+    }
+  },
   "history": {
     "access": "Acceso",
     "accessNotEnded": "No se pudo finalizar el acceso.",
@@ -6157,6 +6190,10 @@
         "storage": {
           "title": "Almacenamiento",
           "help": "Consulta cuánto espacio de almacenamiento usa el despacho."
+        },
+        "modelsSearch": {
+          "title": "Modelos y búsqueda del despacho",
+          "help": "Elige los modelos de las tareas internas y si se busca en la web en el espacio del despacho."
         }
       },
       "personalBanner": "Estos ajustes son tuyos. Lo de tu despacho está en <link>Ajustes del despacho →</link>",

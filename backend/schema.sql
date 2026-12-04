@@ -527,6 +527,15 @@ create table if not exists public.organizations (
   -- Legal sources (docs/connectors.md): off until an owner or administrator
   -- turns the firm's workspace on (20261203_01).
   legal_sources_enabled boolean not null default false,
+  -- What the firm sets for the models behind titles, tabular reviews, memory
+  -- curation and subagents, and for web search in its workspace; '{}' changes
+  -- nothing. Backend-written (20261204_01).
+  model_search_defaults jsonb not null default '{}'::jsonb
+    constraint organizations_model_search_defaults_check
+    check (
+      jsonb_typeof(model_search_defaults) = 'object'
+      and octet_length(model_search_defaults::text) <= 4000
+    ),
   -- When the organization's logo (org_logos) was last set, or null for none.
   -- Kept in step by a trigger on org_logos; clients read it to know whether
   -- there is a logo and when to fetch it again.
@@ -24716,5 +24725,6 @@ insert into public.schema_migrations (filename) values
   ('20261130_01_litt_activation_checks_base.sql'),
   ('20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql'),
   ('20261201_01_litt_firm_key_member_limit.sql'),
-  ('20261203_01_litt_legal_sources_flag.sql')
+  ('20261203_01_litt_legal_sources_flag.sql'),
+  ('20261204_01_litt_firm_model_search_defaults.sql')
 on conflict (filename) do nothing;

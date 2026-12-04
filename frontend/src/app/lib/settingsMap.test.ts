@@ -236,6 +236,7 @@ describe("what reads the map", () => {
             "members",
             "providers",
             "scan-reading",
+            "models-search",
             "training",
             "audit",
             "storage",

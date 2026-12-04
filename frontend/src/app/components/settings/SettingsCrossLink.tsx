@@ -56,7 +56,13 @@ export function SettingsManagedByFirm({
         | "settings.map.managedByFirmMember"
         | "settings.map.keysManagedByFirmAdmin"
         | "settings.map.keysManagedByFirmMember"
-        | "settings.keyScope.managedNoName";
+        | "settings.keyScope.managedNoName"
+        | "firmModels.managed.modelsAdmin"
+        | "firmModels.managed.modelsMember"
+        | "firmModels.managed.searchOffAdmin"
+        | "firmModels.managed.searchOffMember"
+        | "firmModels.managed.serviceAdmin"
+        | "firmModels.managed.serviceMember";
     href?: string;
     values?: Record<string, string>;
 }) {

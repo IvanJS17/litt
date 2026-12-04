@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import type { ColumnConfig, ColumnFormat } from "../shared/types";
 import { generateTabularColumnPrompt } from "@/app/lib/mikeApi";
+import { useWorkspaceParam } from "@/app/contexts/WorkspaceContext";
 import { formatOptions } from "../tabular/columnFormat";
 import { TAG_COLORS } from "../tabular/pillUtils";
 import { getPresetConfig, PROMPT_PRESETS } from "../tabular/columnPresets";
@@ -30,6 +31,7 @@ interface Props {
 }
 
 export function WFEditColumnModal({ column, onClose, onSave, onDelete }: Props) {
+    const workspace = useWorkspaceParam();
     const t = useTranslations();
     const formId = "workflow-edit-column-modal-form";
     const [draft, setDraft] = useState<ColumnDraft>({
@@ -93,6 +95,7 @@ export function WFEditColumnModal({ column, onClose, onSave, onDelete }: Props) 
         setGenerating(true);
         try {
             const { prompt } = await generateTabularColumnPrompt(title, {
+                workspace,
                 format: draft.format,
                 tags: draft.format === "tag" ? draft.tags : undefined,
             });

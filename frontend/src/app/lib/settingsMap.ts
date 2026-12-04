@@ -439,6 +439,19 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         ],
     },
     {
+        id: "models-search",
+        home: "firm",
+        group: "firmKeys",
+        path: `${FIRM_ROOT}/models-search`,
+        audience: "firmAdmin",
+        titleKey: "settings.map.firmTab.modelsSearch.title",
+        helpKey: "settings.map.firmTab.modelsSearch.help",
+        audienceKeys: [
+            { icon: "firm", key: "settings.signals.firmWide" },
+            { icon: "lock", key: "settings.signals.onlyOwnersAdmins" },
+        ],
+    },
+    {
         id: "training",
         home: "firm",
         group: "firmControl",
