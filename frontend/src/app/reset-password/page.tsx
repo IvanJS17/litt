@@ -21,6 +21,7 @@ import { authMessages, authSentence } from "@/app/lib/authMessages";
 import { clientTranslator } from "@mike/client";
 import { getAuthSession, updateAuthPassword } from "@/app/lib/authApi";
 import { FieldLabel } from "@/app/components/ui/form-field";
+import { MfaVerificationPopup } from "@/app/components/popups/MfaVerificationPopup";
 import {
     describeError,
     supportMailtoFor,
@@ -52,6 +53,8 @@ function ResetPasswordContent() {
     const [failure, setFailure] = useState<UserFacingError | null>(null);
     // The error is about an empty field, not about the link: the form stays.
     const [fieldsMissing, setFieldsMissing] = useState(false);
+    // The account has a second factor and this session only carries the first.
+    const [codeRequired, setCodeRequired] = useState(false);
     const preview =
         process.env.NODE_ENV !== "production"
             ? searchParams.get("preview")
@@ -133,11 +136,23 @@ function ResetPasswordContent() {
             return;
         }
 
+        await savePassword();
+    }
+
+    async function savePassword() {
         setLoading(true);
         try {
             await updateAuthPassword(password, true);
             setSuccess(true);
         } catch (caught) {
+            // A recovery link opens a session of the first level only. An
+            // account with a second factor must prove it before the password
+            // changes: ask for the code here, then save the same password.
+            const code = (caught as { code?: unknown } | null)?.code;
+            if (code === "insufficient_aal" || code === "mfa_verification_required") {
+                setCodeRequired(true);
+                return;
+            }
             const described = describeError(caught, {
                 action: t("auth.resetPassword.updateAction"),
                 codeMessages: RESET_ERROR_MESSAGES,
@@ -280,6 +295,18 @@ function ResetPasswordContent() {
                     )}
                 </div>
             </div>
+            <MfaVerificationPopup
+                open={codeRequired}
+                message={t("auth.resetPassword.enterCodeToSetPassword")}
+                onCancel={() => {
+                    setCodeRequired(false);
+                    setError(t("auth.resetPassword.codeRequired"));
+                }}
+                onVerified={() => {
+                    setCodeRequired(false);
+                    void savePassword();
+                }}
+            />
         </AuthPageShell>
     );
 }

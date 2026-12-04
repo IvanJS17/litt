@@ -3,9 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ResetPasswordPage from "./page";
 
-const { getAuthSession, updateAuthPassword, searchParams } = vi.hoisted(() => ({
+const {
+    getAuthSession,
+    updateAuthPassword,
+    listMfaFactors,
+    challengeAndVerifyMfa,
+    searchParams,
+} = vi.hoisted(() => ({
     getAuthSession: vi.fn(),
     updateAuthPassword: vi.fn(),
+    listMfaFactors: vi.fn(),
+    challengeAndVerifyMfa: vi.fn(),
     searchParams: new URLSearchParams(),
 }));
 
@@ -14,7 +22,13 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ refresh: vi.fn() }),
 }));
 
-vi.mock("@/app/lib/authApi", () => ({ getAuthSession, updateAuthPassword }));
+vi.mock("@/app/lib/authApi", () => ({
+    getAuthSession,
+    updateAuthPassword,
+    listMfaFactors,
+    challengeAndVerifyMfa,
+    getMfaAssurance: vi.fn(),
+}));
 
 vi.mock("@/app/components/site-logo", () => ({
     SiteLogo: () => <div>LiTT</div>,
@@ -33,6 +47,76 @@ describe("ResetPasswordPage", () => {
         getAuthSession.mockReset();
         updateAuthPassword.mockReset();
         getAuthSession.mockResolvedValue({ id: "user-1" });
+        listMfaFactors.mockReset();
+        challengeAndVerifyMfa.mockReset();
+        listMfaFactors.mockResolvedValue({
+            totp: [{ id: "factor-1", factor_type: "totp" }],
+        });
+        challengeAndVerifyMfa.mockResolvedValue(undefined);
+    });
+
+    function needsSecondLevel(code: string) {
+        return Object.assign(new Error("Verify with your authenticator app"), {
+            status: code === "insufficient_aal" ? 401 : 403,
+            code,
+        });
+    }
+
+    async function enterCode(user: ReturnType<typeof userEvent.setup>) {
+        await user.click(await screen.findByLabelText("Verification code digit 1"));
+        await user.paste("123456");
+        await user.click(screen.getByRole("button", { name: "Verify" }));
+    }
+
+    it.each(["insufficient_aal", "mfa_verification_required"])(
+        "asks for the verification code (%s) and then sets the same password",
+        async (code) => {
+            updateAuthPassword
+                .mockRejectedValueOnce(needsSecondLevel(code))
+                .mockResolvedValueOnce({ user: { id: "user-1" } });
+            render(<ResetPasswordPage />);
+
+            const user = await submitPassword("correct-horse-battery");
+
+            expect(
+                await screen.findByText(/Enter a code from your authenticator app to set your new password/),
+            ).toBeInTheDocument();
+            expect(screen.queryByText("Password updated")).not.toBeInTheDocument();
+            expect(updateAuthPassword).toHaveBeenCalledTimes(1);
+
+            await enterCode(user);
+
+            expect(await screen.findByText("Password updated")).toBeInTheDocument();
+            expect(challengeAndVerifyMfa).toHaveBeenCalledWith("factor-1", "123456");
+            expect(updateAuthPassword).toHaveBeenCalledTimes(2);
+            expect(updateAuthPassword).toHaveBeenLastCalledWith("correct-horse-battery", true);
+        },
+    );
+
+    it("keeps the form and says the code is needed when the prompt is dismissed", async () => {
+        updateAuthPassword.mockRejectedValue(needsSecondLevel("insufficient_aal"));
+        render(<ResetPasswordPage />);
+
+        const user = await submitPassword("correct-horse-battery");
+        await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "Enter the code from your authenticator app to set your new password.",
+        );
+        expect(screen.getByLabelText("New password")).toHaveValue("correct-horse-battery");
+        expect(updateAuthPassword).toHaveBeenCalledTimes(1);
+        expect(challengeAndVerifyMfa).not.toHaveBeenCalled();
+    });
+
+    it("does not ask for a code when the account has no second factor", async () => {
+        updateAuthPassword.mockResolvedValue({ user: { id: "user-1" } });
+        render(<ResetPasswordPage />);
+
+        await submitPassword("correct-horse-battery");
+
+        expect(await screen.findByText("Password updated")).toBeInTheDocument();
+        expect(listMfaFactors).not.toHaveBeenCalled();
+        expect(updateAuthPassword).toHaveBeenCalledTimes(1);
     });
 
     it("says what is wrong with a password the server rejects", async () => {
