@@ -1639,7 +1639,9 @@
       "service": "Search service",
       "memberChoice": "Each person chooses",
       "memberChoiceHelp": "Each member uses the search service they chose.",
-      "noFirmKey": "Save a search key in Firm keys to choose a service for everyone."
+      "noFirmKey": "Save a search key in Firm keys to choose a service for everyone.",
+      "unavailable": "{name} (unavailable)",
+      "unavailableHelp": "This service is saved for the firm, but its key is no longer available. Choose another service, or let each person choose."
     },
     "managed": {
       "modelsAdmin": "<b>Your firm decides the models of these tasks.</b> You can choose another, but only among the models the firm offers; otherwise the firm's is used. Change it in <link>Firm models and search</link>.",

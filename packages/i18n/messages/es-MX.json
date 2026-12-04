@@ -1639,7 +1639,9 @@
       "service": "Servicio de búsqueda",
       "memberChoice": "Cada persona elige",
       "memberChoiceHelp": "Cada miembro usa el servicio de búsqueda que haya elegido.",
-      "noFirmKey": "Guarda una llave de búsqueda en Llaves del despacho para elegir un servicio para todos."
+      "noFirmKey": "Guarda una llave de búsqueda en Llaves del despacho para elegir un servicio para todos.",
+      "unavailable": "{name} (no disponible)",
+      "unavailableHelp": "Este servicio está guardado para el despacho, pero su llave ya no está disponible. Elige otro servicio o deja que cada persona elija."
     },
     "managed": {
       "modelsAdmin": "<b>Tu despacho decide los modelos de estas tareas.</b> Puedes elegir otro, pero solo entre los que el despacho ofrece; si no, se usa el del despacho. Cámbialo en <link>Modelos y búsqueda del despacho</link>.",

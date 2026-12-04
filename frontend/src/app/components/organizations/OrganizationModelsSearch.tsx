@@ -151,15 +151,26 @@ export function OrganizationModelsSearch() {
     (backend) =>
       orgApiKeys?.keys?.sources?.[backend] === "org" && orgApiKeys?.keys?.enabled?.[backend] !== false,
   );
+  const allServices = searchServiceOptions(t);
+  // A service the firm saved but whose key is gone stays visible, marked
+  // unavailable, so the choice can be seen and changed or cleared.
+  const savedBackend = settings?.web_search.backend ?? null;
+  const savedUnavailable = savedBackend !== null && !firmServices.includes(savedBackend);
   const serviceOptions = [
     {
       value: MEMBER_CHOICE,
       label: t("firmModels.search.memberChoice"),
       description: t("firmModels.search.memberChoiceHelp"),
     },
-    ...searchServiceOptions(t).filter((option) =>
-      firmServices.includes(option.value as WebSearchBackend),
-    ),
+    ...allServices
+      .filter((option) => firmServices.includes(option.value as WebSearchBackend)),
+    ...allServices
+      .filter((option) => savedUnavailable && option.value === savedBackend)
+      .map((option) => ({
+        ...option,
+        label: t("firmModels.search.unavailable", { name: option.label }),
+        description: t("firmModels.search.unavailableHelp"),
+      })),
   ];
 
   return (
