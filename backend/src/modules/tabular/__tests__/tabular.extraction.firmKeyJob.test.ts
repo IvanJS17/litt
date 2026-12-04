@@ -44,7 +44,7 @@ const db = () => {
     const fake = makeFakeDb({
         tables: {
             tabular_reviews: { data: { columns_config: [COLUMN], model: "claude-sonnet-5-5", org_id: ORG }, error: null },
-            tabular_cells: { data: [], error: null },
+            tabular_cells: { data: [{ review_id: REVIEW_ID, row_id: ROW_ID, column_index: 0, status: "generating", generation_id: GENERATION_ID }], error: null },
         },
     }).db;
     return { from: fake.from, rpc } as never;
