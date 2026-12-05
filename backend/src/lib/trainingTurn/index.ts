@@ -10,6 +10,7 @@
 
 import type { Db } from "../supabase";
 import {
+    resolveTrainingLevel,
     resolveWordTrainingStage,
     type TrainingScope,
 } from "../training";
@@ -24,11 +25,12 @@ import type { UserApiKeys } from "../llm";
 import { launchCounterpartClose } from "../trainingCounterpart";
 import { accountabilityHook, isAccountable } from "./accountability";
 import { applyAttempt, owesAttempt } from "./attempt";
+import { chatHoldsAttempt } from "./level";
 import { withFirmCriteria } from "./criteria";
 import { readTrainingBody } from "./body";
 import { confidenceBehavior } from "./confidence";
 import { kindBehavior } from "./messageKind";
-import { modesBehavior } from "./modes";
+import { modesBehavior, noteChatOf } from "./modes";
 import { hasUnverifiedCitation } from "./unverified";
 import { methodologyBehavior } from "./methodology";
 import type {
@@ -53,6 +55,8 @@ export {
     TRAINING_MODE_NOT_ALLOWED_CODE,
 } from "./modes";
 export { hasUnverifiedCitation } from "./unverified";
+export { owesAttempt } from "./attempt";
+export { chatHoldsAttemptAnywhere } from "./level";
 export { readMessageKind, readVerificationAllowed, TRAINING_VERIFICATION_NOT_ALLOWED_CODE } from "./messageKind";
 export { criteriaOpen, resolveCriteriaDelegation, unreadableSubagentRoutes } from "./criteriaContrast";
 export type {
@@ -70,20 +74,36 @@ export type {
 type Resolved = ResolvedTurn;
 type Behavior = TrainingBehavior;
 
-const attemptBehavior: Behavior = (resolved, plan) => {
+const attemptBehavior: Behavior = async (resolved, plan) => {
+    // An urgency pass lifts the requirement, not the stage.
+    const turnStage = resolved.passActive ? null : resolved.stage;
+    // Only a pasante's criterion question at level 2 reads the chat: the first
+    // one owes the approach, the later ones leave it voluntary.
+    const asksLess = turnStage === "pasante" && plan.kind === "criterion" && plan.level === 2;
+    const chatHasCriterionAttempt = asksLess ? await holdsAttempt(resolved) : false;
     const attemptOwed = owesAttempt({
         stage: resolved.stage,
         passActive: resolved.passActive,
         kind: plan.kind,
         level: plan.level,
-        chatHasCriterionAttempt: false,
+        chatHasCriterionAttempt,
     });
-    // An urgency pass lifts the requirement, not the stage; a verification
-    // task owes none and ignores any that comes with it.
-    const turnStage = resolved.passActive ? null : resolved.stage;
-    const check = applyAttempt(turnStage === "pasante" && !attemptOwed ? null : turnStage, resolved.body.attempt);
+    // A verification task owes none and ignores any that comes with it.
+    // A voluntary approach (level 2, later question) is held to the same
+    // rules as an owed one when it comes, and is simply none when it does not.
+    const voluntary = asksLess && !attemptOwed && typeof resolved.body.attempt === "string" && resolved.body.attempt.trim() !== "";
+    const checked = attemptOwed || voluntary ? "pasante" : turnStage === "pasante" ? null : turnStage;
+    const check = applyAttempt(checked, resolved.body.attempt);
     return check.ok ? { ...plan, attempt: check.attempt, attemptOwed } : check;
 };
+
+/** Whether the chat this turn continues already holds the pasante's approach. */
+async function holdsAttempt(resolved: Resolved): Promise<boolean> {
+    // A chat the server keeps no notes of (Word on the device): the body is all there is.
+    if (!resolved.persisted) return (resolved.message.priorUserTurns ?? 0) > 0;
+    const chat = noteChatOf(resolved.surface, resolved.chatId);
+    return chat ? chatHoldsAttempt(resolved.db, { userId: resolved.userId, ...chat }) : false;
+}
 
 const firmCriteriaBehavior: Behavior = (resolved, plan) => withFirmCriteria(plan, resolved.stage, resolved.orgId);
 
@@ -125,7 +145,7 @@ export async function beginTrainingTurn(
         /** The request body, or what readTrainingBody returned for it. */
         body: unknown;
         /** What the new message says: its text and how many documents it carries (the fixed rules of the kind read it). */
-        message?: { text: string; fileCount: number };
+        message?: { text: string; fileCount: number; priorUserTurns?: number };
         /** The chat the turn continues, if the surface already keeps one (a hint's rung is counted from its notes). */
         chatId?: string | null;
         /** False when the server keeps no transcript or notes of this chat (Word with local storage). */
@@ -143,15 +163,18 @@ export async function beginTrainingTurn(
     let resolved: Resolved;
     if (args.surface === "word") {
         const { stage, orgId } = await resolveWordTrainingStage(db, args.userId);
-        resolved = { ...common, surface: args.surface, body, stage, passActive: false, orgId };
+        const level = stage === "pasante" && orgId ? await resolveTrainingLevel(db, args.userId, { orgId }) : 1;
+        resolved = { ...common, surface: args.surface, body, stage, passActive: false, level, orgId };
     } else {
         const turn = await resolveTurnTraining(db, args.userId, args.scope);
+        const level = turn.stage === "pasante" ? await resolveTrainingLevel(db, args.userId, args.scope) : 1;
         resolved = {
             ...common,
             surface: args.surface,
             body,
             stage: turn.stage,
             passActive: turn.passActive,
+            level,
             orgId: args.scope.orgId,
         };
     }
@@ -160,7 +183,7 @@ export async function beginTrainingTurn(
         stage: resolved.stage,
         passActive: resolved.passActive,
         kind: "criterion",
-        level: 1,
+        level: resolved.level,
         attemptOwed: false,
         kindProposal: null,
         attempt: null,

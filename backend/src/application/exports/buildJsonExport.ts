@@ -1007,7 +1007,7 @@ export async function buildUserAccountExport(
         ).then((rows) => sortRows(rows, "created_at", "org_id")),
         selectAll(db, "training_stages", {
             filter: (query) => trainingScope(query.eq("trainee_user_id", userId)),
-            columns: "id, org_id, trainee_user_id, practice, stage, updated_at",
+            columns: "id, org_id, trainee_user_id, practice, stage, level, level_updated_at, updated_at",
             order: ["updated_at"],
         }),
         selectAll(db, "training_turn_notes", {

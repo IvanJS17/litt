@@ -84,6 +84,18 @@ describe("training routes", () => {
         ]);
     });
 
+    it("lets the current mentor set a pupil's level, and nobody else", async () => {
+        holder.state!.tables.training_pupils[0].mentor_user_id = TEST_USER_ID;
+        await request(app).put(`/orgs/${ORG}/training/pupils/${PUPIL}/stages`).send({ practice: null, stage: "pasante" });
+        const put = await request(app).put(`/orgs/${ORG}/training/pupils/${PUPIL}/stages/level`).send({ practice: null, level: 2 });
+        expect(put.status).toBe(200);
+        expect(put.body).toEqual({ practice: null, level: 2 });
+        const invalid = await request(app).put(`/orgs/${ORG}/training/pupils/${PUPIL}/stages/level`).send({ practice: null, level: 3 });
+        expect(invalid.status).toBe(400);
+        const notMine = await request(app).put(`/orgs/${ORG}/training/pupils/${MENTOR2}/stages/level`).send({ practice: null, level: 2 });
+        expect(notMine.status).toBe(404);
+    });
+
     it("404s an organization the caller is not in", async () => {
         const res = await request(app).get(`/orgs/${id(999)}/training/pupils`);
         expect(res.status).toBe(404);

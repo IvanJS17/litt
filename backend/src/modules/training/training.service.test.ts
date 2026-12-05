@@ -50,6 +50,7 @@ import {
     removeMentor,
     removeStage,
     setStage,
+    setStageLevel,
 } from "./training.service";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -331,6 +332,99 @@ describe("stages", () => {
     });
 });
 
+describe("levels (per practice area, set by the current mentor)", () => {
+    const STAGED_AT = "2026-11-01T10:00:00.000Z";
+    beforeEach(() => {
+        withPupil();
+        rows("training_stages").push(
+            { id: "s-general", org_id: ORG, trainee_user_id: PUPIL, practice: null, stage: "pasante", level: 1, updated_at: STAGED_AT, updated_by: OWNER, level_updated_at: null, level_updated_by: null },
+            { id: "s-laboral", org_id: ORG, trainee_user_id: PUPIL, practice: "laboral", stage: "junior", level: 1, updated_at: STAGED_AT, updated_by: OWNER, level_updated_at: null, level_updated_by: null },
+        );
+    });
+    const stageRow = (practice: string | null) => rows("training_stages").find((r) => r.practice === practice)!;
+
+    it("the current mentor moves a pasante to level 2 and back, per practice area", async () => {
+        expect(await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, level: 2 })).toEqual({
+            ok: true,
+            data: { practice: null, level: 2 },
+        });
+        expect(stageRow(null)).toMatchObject({ level: 2, level_updated_by: MENTOR });
+        expect(typeof stageRow(null).level_updated_at).toBe("string");
+        expect(await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, level: 1 })).toMatchObject({ ok: true, data: { level: 1 } });
+        expect(stageRow(null).level).toBe(1);
+        expect(audits.map((a) => a.action)).toEqual(["training.level_set", "training.level_set"]);
+        expect(audits[0]).toEqual({ action: "training.level_set", orgId: ORG, detail: { org_id: ORG, target_user_id: PUPIL } });
+    });
+
+    it("never touches the stage's own date or author: the evidence toward junior keeps counting", async () => {
+        await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, level: 2 });
+        expect(stageRow(null)).toMatchObject({ stage: "pasante", updated_at: STAGED_AT, updated_by: OWNER });
+    });
+
+    it("says nothing and writes nothing when the level is already that one", async () => {
+        expect(await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, level: 1 })).toEqual({
+            ok: true,
+            data: { practice: null, level: 1 },
+        });
+        expect(audits).toEqual([]);
+        expect(stageRow(null).level_updated_at).toBeNull();
+    });
+
+    it("refuses anybody but the current mentor, with the same 404 for a stranger", async () => {
+        for (const actor of [OWNER, ADMIN, PUPIL])
+            expect(await setStageLevel(state.db, { ...as(actor), userId: PUPIL, practice: null, level: 2 })).toMatchObject({ ok: false, kind: "forbidden" });
+        const stranger = await setStageLevel(state.db, { ...as(MENTOR2), userId: PUPIL, practice: null, level: 2 });
+        const nonPupil = await setStageLevel(state.db, { ...as(MENTOR2), userId: MEMBER, practice: null, level: 2 });
+        expect(stranger).toEqual(nonPupil);
+        expect(stranger).toMatchObject({ ok: false, kind: "not_found" });
+        expect(stageRow(null).level).toBe(1);
+        expect(audits).toEqual([]);
+    });
+
+    it("needs a level of 1 or 2, and a pasante stage in that practice area", async () => {
+        for (const level of [0, 3, "2", null, undefined, 1.5])
+            expect(await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, level })).toMatchObject({ ok: false, kind: "validation" });
+        // A junior has no level; a practice area with no stage has nothing to set.
+        expect(await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: "laboral", level: 2 })).toMatchObject({ ok: false, kind: "validation" });
+        expect(await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: "fiscal", level: 2 })).toMatchObject({ ok: false, kind: "not_found" });
+        expect(await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: "x".repeat(300), level: 2 })).toMatchObject({ ok: false, kind: "validation" });
+        expect(audits).toEqual([]);
+    });
+
+    it("a change of stage puts the level back to 1", async () => {
+        await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, level: 2 });
+        await setStage(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, stage: "junior" });
+        await setStage(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, stage: "pasante" });
+        expect(stageRow(null)).toMatchObject({ stage: "pasante", level: 1, level_updated_at: null, level_updated_by: null });
+        // Setting the stage it already has is no change: the level stays.
+        await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, level: 2 });
+        await setStage(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, stage: "pasante" });
+        expect(stageRow(null).level).toBe(2);
+    });
+
+    it("tells the pasante their level where a turn would run", async () => {
+        await setStageLevel(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, level: 2 });
+        expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, orgId: ORG })).toMatchObject({
+            ok: true,
+            data: { stage: "pasante", level: 2, attempt_required: true, criterion_attempt_owed: true },
+        });
+        // The chat already holds an approach: level 2 asks no more of it.
+        const chat = id(900);
+        state.tables.training_turn_notes = [{ org_id: ORG, trainee_user_id: PUPIL, chat_id: chat, message_id: id(901), attempt: "x".repeat(80), contrast_status: "ready" }];
+        expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, orgId: ORG, chatId: chat })).toMatchObject({
+            ok: true,
+            data: { level: 2, attempt_required: true, criterion_attempt_owed: false },
+        });
+        // A local Word chat cannot be counted by the server: it says an approach is owed, and the client lowers it.
+        expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, surface: "word", storage: "local", chatId: chat })).toMatchObject({
+            ok: true,
+            data: { level: 2, criterion_attempt_owed: true },
+        });
+        // A junior and a person with no stage have no level.
+        expect(await getEffectiveTrainingStage(state.db, { userId: MEMBER, orgId: ORG })).toMatchObject({ ok: true, data: { level: null, criterion_attempt_owed: false } });
+    });
+});
+
 describe("reads", () => {
     beforeEach(() => {
         withPupil();
@@ -381,15 +475,15 @@ describe("reads", () => {
     it("tells the client the caller's effective stage in a project", async () => {
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toEqual({
             ok: true,
-            data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, ...FIRST_RUNG },
+            data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, level: 1, criterion_attempt_owed: true, ...FIRST_RUNG },
         });
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, orgId: ORG })).toEqual({
             ok: true,
-            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, ...NO_MODES },
+            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, level: null, criterion_attempt_owed: false, ...NO_MODES },
         });
         expect(await getEffectiveTrainingStage(state.db, { userId: MEMBER, projectId: PROJECT })).toEqual({
             ok: true,
-            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, ...NO_MODES },
+            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, level: null, criterion_attempt_owed: false, ...NO_MODES },
         });
     });
 });
@@ -524,13 +618,13 @@ describe("practice validation", () => {
             state.tables.projects[0].practice = spelling;
             expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toEqual({
                 ok: true,
-                data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, ...FIRST_RUNG },
+                data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, level: 1, criterion_attempt_owed: true, ...FIRST_RUNG },
             });
         }
         state.tables.projects[0].practice = "Derecho Civil Y Mercantil";
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toEqual({
             ok: true,
-            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, ...NO_MODES },
+            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, level: null, criterion_attempt_owed: false, ...NO_MODES },
         });
         // Removing uses the same normalization.
         expect(
@@ -567,13 +661,15 @@ describe("GET /training/stage with an urgency pass (layer 2)", () => {
                 ...NO_MODES,
                 // A pass does not take the option of a verification task from a pasante.
                 verification_allowed: true,
+                level: 1,
+                criterion_attempt_owed: false,
             },
         });
     });
 
     it("asks for the attempt outside the project, with an expired pass, and in Word", async () => {
         state.tables.training_urgency_passes = [pass()];
-        const required = { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, ...FIRST_RUNG };
+        const required = { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, level: 1, criterion_attempt_owed: true, ...FIRST_RUNG };
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, orgId: ORG })).toEqual({
             ok: true,
             data: required,
