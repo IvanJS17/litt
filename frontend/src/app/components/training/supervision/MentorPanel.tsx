@@ -16,14 +16,18 @@ import {
     getMyPupils,
     getMyTraining,
     getPupilPasses,
+    getPupilPromotion,
     getPupilWorks,
     listOrgMembers,
     type OrgMember,
+    type TrainingLevelEntry,
+    type TrainingPupilWork,
 } from "@/app/lib/mikeApi";
 import { GymTab } from "../gym/GymTab";
 import { MemberIdentity } from "../trainingShared";
 import { CriterionTab } from "./CriterionTab";
 import { DefensesTab } from "./DefensesTab";
+import { MentorInbox } from "./MentorInbox";
 import { PassesTab } from "./PassesTab";
 import { PromotionTab } from "./PromotionTab";
 import { workNeedsMentor } from "./workQueue";
@@ -44,6 +48,10 @@ type PupilSummary = {
     pendingReview: number;
     lastWorkAt: string | null;
     passEndsAt: string | null;
+    /** What «Por revisar» needs: the works, the works in matters the mentor cannot open (counted) and the levels. */
+    works: TrainingPupilWork[];
+    hidden: number;
+    levels: TrainingLevelEntry[];
 };
 type OrgPupils = { orgId: string; pupils: PupilSummary[] };
 
@@ -52,9 +60,11 @@ async function loadOrgPupils(orgId: string): Promise<OrgPupils> {
     const byId = new Map(members.map((member) => [member.user_id, member]));
     const pupils = await Promise.all(
         mine.pupils.map(async ({ user_id: userId }) => {
-            const [works, passes] = await Promise.all([
+            const [works, passes, promotion] = await Promise.all([
                 getPupilWorks(orgId, userId),
                 getPupilPasses(orgId, userId),
+                // The levels are an addition: the list still loads without them.
+                getPupilPromotion(orgId, userId).catch(() => null),
             ]);
             const inForce = passes.passes.filter((pass) => passInForce(pass));
             return {
@@ -65,6 +75,9 @@ async function loadOrgPupils(orgId: string): Promise<OrgPupils> {
                     (latest, work) => (latest === null || work.last_note_at > latest ? work.last_note_at : latest),
                     null,
                 ),
+                works: works.works,
+                hidden: works.works_without_access ?? 0,
+                levels: promotion?.levels ?? [],
                 passEndsAt: inForce.reduce<string | null>(
                     (latest, pass) => (latest === null || pass.expires_at > latest ? pass.expires_at : latest),
                     null,
@@ -80,6 +93,7 @@ async function loadOrgPupils(orgId: string): Promise<OrgPupils> {
 export function MentorPanel() {
     const t = useTranslations("training.mentorPanel");
     const tg = useTranslations();
+    const tm = useTranslations("training");
     const { organizations } = useWorkspace();
     const load = useCallback(async () => {
         const memberships = await getMyTraining();
@@ -89,7 +103,7 @@ export function MentorPanel() {
         action: t("actions.load"),
         operation: "training.manage",
     });
-    const [selected, setSelected] = useState<{ orgId: string; pupil: PupilSummary } | null>(null);
+    const [selected, setSelected] = useState<{ orgId: string; pupil: PupilSummary; tab: Tab } | null>(null);
     const orgName = (orgId: string) => organizations?.find((org) => org.id === orgId)?.name ?? "";
 
     return (
@@ -112,6 +126,7 @@ export function MentorPanel() {
                     orgId={selected.orgId}
                     orgName={orgName(selected.orgId)}
                     pupil={selected.pupil}
+                    initialTab={selected.tab}
                     onBack={() => {
                         setSelected(null);
                         reload();
@@ -125,12 +140,30 @@ export function MentorPanel() {
                 <SettingsDescription>{t("notMentor")}</SettingsDescription>
             ) : (
                 data.map((org) => (
-                    <PupilList
-                        key={org.orgId}
-                        org={org}
-                        orgName={orgName(org.orgId)}
-                        onSelect={(pupil) => setSelected({ orgId: org.orgId, pupil })}
-                    />
+                    <div key={org.orgId} className="space-y-6">
+                        {org.pupils.length > 0 && (
+                            <MentorInbox
+                                orgId={org.orgId}
+                                pupils={org.pupils.map((pupil) => ({
+                                    userId: pupil.userId,
+                                    name: identityName(pupil.member, tm("member")),
+                                    works: pupil.works,
+                                    hidden: pupil.hidden,
+                                    levels: pupil.levels,
+                                }))}
+                                onOpen={(pupilId, tab) => {
+                                    const pupil = org.pupils.find((row) => row.userId === pupilId);
+                                    if (pupil) setSelected({ orgId: org.orgId, pupil, tab });
+                                }}
+                                onChanged={reload}
+                            />
+                        )}
+                        <PupilList
+                            org={org}
+                            orgName={orgName(org.orgId)}
+                            onSelect={(pupil) => setSelected({ orgId: org.orgId, pupil, tab: "works" })}
+                        />
+                    </div>
                 ))
             )}
         </div>
@@ -219,15 +252,17 @@ function PupilSupervision({
     orgId,
     orgName,
     pupil,
+    initialTab,
     onBack,
 }: {
     orgId: string;
     orgName: string;
     pupil: PupilSummary;
+    initialTab: Tab;
     onBack: () => void;
 }) {
     const t = useTranslations("training.mentorPanel");
-    const [tab, setTab] = useState<Tab>("works");
+    const [tab, setTab] = useState<Tab>(initialTab);
     return (
         <section className="space-y-4" aria-labelledby="supervised-pupil">
             <button
@@ -252,7 +287,9 @@ function PupilSupervision({
             {tab === "works" && <WorksTab orgId={orgId} pupilId={pupil.userId} />}
             {tab === "defenses" && <DefensesTab orgId={orgId} pupilId={pupil.userId} />}
             {tab === "passes" && <PassesTab orgId={orgId} pupilId={pupil.userId} />}
-            {tab === "promotion" && <PromotionTab orgId={orgId} pupilId={pupil.userId} />}
+            {tab === "promotion" && (
+                <PromotionTab orgId={orgId} pupilId={pupil.userId} pupilName={identityName(pupil.member, "")} />
+            )}
             {tab === "criterion" && <CriterionTab orgId={orgId} pupilId={pupil.userId} />}
             {tab === "gym" && <GymTab orgId={orgId} pupilId={pupil.userId} />}
         </section>

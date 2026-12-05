@@ -7,7 +7,7 @@ export {
     listDefenses,
     recordDefenseOutcome,
 } from "./trainingSupervision.defenses";
-export { acceptPromotion, getPromotion, PROMOTION_NOT_PROPOSED_CODE } from "./trainingSupervision.promotion";
+export { acceptPromotion, getPromotion, PROMOTION_NOT_PROPOSED_CODE, snoozeLevelSuggestion } from "./trainingSupervision.promotion";
 export { getMySupervision } from "./trainingSupervision.me";
 export {
     generateWorkReview,

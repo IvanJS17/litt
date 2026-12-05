@@ -69,6 +69,7 @@ export type CountedTurn = {
     at: string;
     confidence: number | null;
     verdict: TrainingVerdict;
+    foundation: TrainingFoundation | null;
     topics: string[];
 };
 
@@ -96,6 +97,7 @@ export function countedTurns(notes: readonly EvidenceNote[]): CountedTurn[] {
             at: note.created_at,
             confidence: note.confidence,
             verdict,
+            foundation: note.foundation,
             topics: note.topics ?? [],
         });
     }

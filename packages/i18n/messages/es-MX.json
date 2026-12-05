@@ -8884,7 +8884,8 @@
       "readings": "Lecturas completas entregadas: {count}",
       "versions": "Borradores aprobados: {count}",
       "withoutAccess": "La evidencia en asuntos que no puedes abrir solo se cuenta, no se muestra. Turnos marcados: {turns}. Auditorías: {audits}. Lecturas: {readings}.",
-      "works": "Trabajos revisados: {count} de {required}"
+      "works": "Trabajos revisados: {count} de {required}",
+      "thePupil": "el aprendiz"
     },
     "quitar": "Quitar",
     "review": {
@@ -9010,6 +9011,47 @@
     "personal": {
       "intro": "Aquí ves solo lo tuyo: tu mentor, tus etapas y tu criterio. Quién es mentor y a quién guía lo decide el propietario o un administrador en Ajustes del despacho → Formación.",
       "pupilsHelp": "Toma a miembros que aún no tienen mentor y ponles la etapa por materia. Solo tú, como su mentor, pones la etapa. El propietario y los administradores ven quiénes son tus aprendices, nunca su etapa."
+    },
+    "level": {
+      "actions": {
+        "set": "cambiar el nivel",
+        "snooze": "ocultar la sugerencia"
+      },
+      "suggestAria": "Sugerencia de nivel",
+      "suggestKicker": "Sugerencia de LiTT · tú decides",
+      "suggestTitle": "{name} podría pasar a nivel 2 en {area}.",
+      "suggestEv": "Coincidió en {a} de sus últimas {b} posturas con buen fundamento desde que está en nivel 1.",
+      "suggestEvShort": "Sugerencia de LiTT: coincidió en {a} de sus últimas {b} posturas con buen fundamento.",
+      "toL2": "Pasar a nivel 2",
+      "toL1": "Volver a nivel 1",
+      "toL2Area": "Pasar a nivel 2 en {area}",
+      "toL1Area": "Volver a nivel 1 en {area}",
+      "seeRoute": "Ver su ruta",
+      "notNow": "Ahora no",
+      "changed": "{name} está en nivel {n} en {area}. Se lo dirá «Tu ruta».",
+      "controlsLabel": "Nivel por materia",
+      "controlsTitle": "Nivel de {name} por materia",
+      "controlsSub": "El nivel va por materia, como la etapa. Solo lo cambias tú.",
+      "levelIn": "{area}: nivel {n}",
+      "levelEvNone": "Aún no hay evidencia suficiente para sugerir un cambio.",
+      "levelNote": "Cambiar el nivel no borra la evidencia para junior."
+    },
+    "inbox": {
+      "title": "Por revisar",
+      "sub": "Lo más reciente primero. Nada compara ni ordena a tus aprendices.",
+      "empty": "Nada por revisar ahora.",
+      "listLabel": "Trabajos por revisar",
+      "review": "Revisar",
+      "reviewAria": "Revisar el trabajo de {name}: {title}",
+      "reasonNew": "Hay trabajo nuevo desde tu última revisión",
+      "reasonNoSummary": "Aún sin resumen revisado",
+      "reasonSeal": "{count, plural, one {# borrador sellado espera tu aprobación} other {# borradores sellados esperan tu aprobación}}",
+      "levelAt": "Sugerencia de nivel",
+      "private": "Solo tú y cada aprendiz ven esto.",
+      "hidden": "{count, plural, one {# trabajo en un asunto que no puedes abrir: solo se cuenta.} other {# trabajos en asuntos que no puedes abrir: solo se cuentan.}}",
+      "actions": {
+        "load": "cargar «Por revisar»"
+      }
     }
   },
   "ui": {

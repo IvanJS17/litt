@@ -8884,7 +8884,8 @@
       "readings": "Full readings handed in: {count}",
       "versions": "Approved drafts: {count}",
       "withoutAccess": "Evidence in matters you cannot open is only counted, not shown. Marked turns: {turns}. Audits: {audits}. Readings: {readings}.",
-      "works": "Reviewed works: {count} of {required}"
+      "works": "Reviewed works: {count} of {required}",
+      "thePupil": "the pupil"
     },
     "quitar": "Remove",
     "review": {
@@ -9010,6 +9011,47 @@
     "personal": {
       "intro": "Here you see only what is yours: your mentor, your stages and your criterion. Who is a mentor, and whom they guide, is decided by the owner or an admin in the firm's settings → Training.",
       "pupilsHelp": "Take members who have no mentor and set their stage by subject. Only you, as their mentor, set the stage. Owners and administrators see who your pupils are, never their stage."
+    },
+    "level": {
+      "actions": {
+        "set": "change the level",
+        "snooze": "hide the suggestion"
+      },
+      "suggestAria": "Level suggestion",
+      "suggestKicker": "LiTT suggestion · you decide",
+      "suggestTitle": "{name} could move to level 2 in {area}.",
+      "suggestEv": "Matched on {a} of their last {b} positions with solid support since being at level 1.",
+      "suggestEvShort": "LiTT suggestion: matched on {a} of their last {b} positions with solid support.",
+      "toL2": "Move to level 2",
+      "toL1": "Back to level 1",
+      "toL2Area": "Move to level 2 in {area}",
+      "toL1Area": "Back to level 1 in {area}",
+      "seeRoute": "See their path",
+      "notNow": "Not now",
+      "changed": "{name} is now at level {n} in {area}. “Your path” will tell them.",
+      "controlsLabel": "Level by practice area",
+      "controlsTitle": "{name}'s level by practice area",
+      "controlsSub": "The level is per practice area, like the stage. Only you change it.",
+      "levelIn": "{area}: level {n}",
+      "levelEvNone": "Not enough evidence yet to suggest a change.",
+      "levelNote": "Changing the level doesn't reset the evidence for junior."
+    },
+    "inbox": {
+      "title": "To review",
+      "sub": "Most recent first. Nothing compares or ranks your pupils.",
+      "empty": "Nothing to review right now.",
+      "listLabel": "Work to review",
+      "review": "Review",
+      "reviewAria": "Review {name}'s work: {title}",
+      "reasonNew": "New work since your last review",
+      "reasonNoSummary": "No reviewed summary yet",
+      "reasonSeal": "{count, plural, one {# sealed draft awaits your approval} other {# sealed drafts await your approval}}",
+      "levelAt": "Level suggestion",
+      "private": "Only you and each pupil see this.",
+      "hidden": "{count, plural, one {# piece of work in a matter you can't open: only counted.} other {# pieces of work in matters you can't open: only counted.}}",
+      "actions": {
+        "load": "load “To review”"
+      }
     }
   },
   "ui": {
