@@ -50,4 +50,19 @@ describe("migration 20261204_07 (email intake)", () => {
     expect(schema).toContain("create table if not exists public.email_intake_messages");
     expect(migration).toMatch(/'email_intake'::text/);
   });
+
+  it("declares no column twice and creates the same tables in schema.sql as in the migration", () => {
+    for (const table of TABLES) {
+      const body = (text: string) => {
+        const start = text.indexOf(`create table if not exists public.${table} (`);
+        return text.slice(start, text.indexOf("\n);", start));
+      };
+      const columns = body(migration)
+        .split("\n")
+        .map((line) => line.match(/^  ([a-z_]+) [a-z]/)?.[1])
+        .filter((name): name is string => !!name && name !== "constraint");
+      expect(new Set(columns).size, `${table} repeats a column`).toBe(columns.length);
+      expect(body(schema), `${table} differs between schema.sql and the migration`).toBe(body(migration));
+    }
+  });
 });

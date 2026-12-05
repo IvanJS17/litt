@@ -82,8 +82,6 @@ create table if not exists public.email_intake_messages (
   size_bytes bigint,
   -- Names only (never a file), at most 10, for the person who reviews it; dropped once delivered.
   attachment_names text[] check (attachment_names is null or cardinality(attachment_names) <= 10),
-  -- Names only (never a file), at most 10, for the person who reviews it; dropped once delivered.
-  attachment_names text[] check (attachment_names is null or cardinality(attachment_names) <= 10),
   status text not null default 'pending' check (status in ('pending', 'delivering', 'delivered')),
   -- What a rule suggests (a person may choose another matter).
   suggested_matter_id uuid references public.matters(id) on delete set null,
@@ -94,8 +92,6 @@ create table if not exists public.email_intake_messages (
   accepted_by uuid,
   -- Why a message is back in the inbox after a delivery failed.
   failure_code text check (failure_code in ('matter_unavailable', 'access_denied', 'source_unavailable', 'too_large', 'unreadable', 'storage_full', 'parser_busy', 'queue_failed', 'other')),
-  -- Documents (the text, then each attachment) already stored and linked: a retried delivery continues after them.
-  items_done integer not null default 0 check (items_done >= 0),
   -- Documents (the text, then each attachment) already stored and linked: a retried delivery continues after them.
   items_done integer not null default 0 check (items_done >= 0),
   attachments_kept integer check (attachments_kept is null or attachments_kept >= 0),
