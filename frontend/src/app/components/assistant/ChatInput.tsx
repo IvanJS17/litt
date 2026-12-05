@@ -57,6 +57,7 @@ import {
     focusTrainingAttempt,
     useTrainingStageStale,
     TrainingUrgencyPassLineUI,
+    TrainingKindLineUI,
 } from "@mike/ui";
 import { useModelApiKeys } from "@/app/hooks/useModelApiKeys";
 import { useModelRouterSelections } from "@/app/hooks/useModelRouterSelections";
@@ -89,14 +90,20 @@ import {
     partitionSupportedDocumentFiles,
 } from "@/app/lib/documentUploadValidation";
 import { userFacingApiError } from "@/app/lib/userFacingError";
-import { serializeExcerpts, type MessageExcerpt, type NoModelsReason } from "@mike/client";
+import {
+    proposeMessageKind,
+    serializeExcerpts,
+    type MessageExcerpt,
+    type NoModelsReason,
+    type TrainingMessageKind,
+} from "@mike/client";
 import { useConfiguredModels } from "@/app/hooks/useConfiguredModels";
 import { useWorkspaceOrgId } from "@/app/contexts/WorkspaceContext";
 import {
     ChatCredentialPicker,
     useChatCredentialChoice,
 } from "./ChatCredentialPicker";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { AppTranslate } from "@/i18n/Translate";
 
 /** What a composer holds before it is sent. */
@@ -363,10 +370,39 @@ function ChatInputForChatImpl(
         turnActive: isLoading,
         enabled: trainingTurns && canSend === true,
     });
-    const needsAttempt = trainingTurn.attemptRequired;
+    const locale = useLocale();
+    const trainingText = useTrainingText();
+    // A review task (verification) is sent with no position: «Tu turno
+    // primero» does not open. LiTT proposes it from the text and the
+    // documents as they change; the pasante can switch it with one button
+    // when the mentor has left them the option. The server decides again.
+    const kindOffered =
+        trainingTurns &&
+        trainingTurn.attemptRequired &&
+        trainingTurn.stage === "pasante" &&
+        trainingTurn.verificationAllowed === true;
+    const [kindChoice, setKindChoice] = useState<TrainingMessageKind | null>(null);
+    const kindComposerEmpty = value.trim() === "" && attachedDocs.length === 0;
+    // A switch belongs to the message being written: an emptied composer starts from the rule again.
+    if (kindComposerEmpty && kindChoice !== null) setKindChoice(null);
+    const kindProposal = useMemo(
+        () =>
+            proposeMessageKind({
+                text: value,
+                fileCount: attachedDocs.length,
+                locale,
+            }),
+        [value, attachedDocs.length, locale],
+    );
+    // The line speaks once there is something to classify.
+    const showKindLine = kindOffered && !kindComposerEmpty;
+    const messageKind: TrainingMessageKind = showKindLine
+        ? (kindChoice ?? kindProposal.kind)
+        : "criterion";
+    const verification = messageKind === "verification";
+    const needsAttempt = trainingTurn.attemptRequired && !verification;
     // The thermometer goes with the approach: one mark per approach.
     const needsConfidence = needsAttempt && trainingTurn.confidenceRequired;
-    const trainingText = useTrainingText();
     const trainingInstanceId = useId();
     const trainingAttemptId = `${TRAINING_ATTEMPT_ID}-${trainingInstanceId}`;
     const trainingConfidenceId = `chat-training-confidence-${trainingInstanceId}`;
@@ -863,6 +899,7 @@ function ChatInputForChatImpl(
                 : {}),
         }));
         setAttachedDocs([]);
+        setKindChoice(null);
         setSelectedWorkflow(null);
         setSelectedPlaybook(null);
         setExcerpts([]);
@@ -893,6 +930,7 @@ function ChatInputForChatImpl(
             ...(needsAttempt ? { attempt: attempt.trim() } : {}),
             ...(rated && confidence !== null ? { confidence } : {}),
             ...(mode ? { training_mode: mode } : {}),
+            ...(verification ? { message_kind: "verification" as const } : {}),
         });
     };
 
@@ -993,6 +1031,17 @@ function ChatInputForChatImpl(
                 >
                     {/* What is switched on (workflow, playbook), then what is
                         attached (documents, uploads, quoted passages). */}
+                    {showKindLine ? (
+                        <TrainingKindLineUI
+                            className="mx-4 mt-4"
+                            kind={messageKind}
+                            signals={kindProposal.signals}
+                            text={trainingText.kindLine}
+                            onSwitch={setKindChoice}
+                            disabled={!composerOpen}
+                        />
+                    ) : null}
+
                     <ComposerChipsUI
                         announce
                         className="px-2.5 pt-2.5"

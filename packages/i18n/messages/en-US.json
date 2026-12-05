@@ -8047,6 +8047,16 @@
         "title": "Turn corrections into rules",
         "why": "Why"
       },
+      "kind": {
+        "criterionTitle": "Judgment question: LiTT will ask for your position",
+        "reviewTitle": "Review task: no position needed",
+        "reviewWhyRules": "LiTT suggests it because of {signals}.",
+        "signalFiles": "{n, plural, one {# document} other {# documents}}",
+        "signalWord": "“{word}”",
+        "signalsAnd": "{files} and {words}",
+        "toCriterion": "It's a judgment question",
+        "toReview": "It's a review task"
+      },
       "map": {
         "actions": {
           "answer": "send your answer",

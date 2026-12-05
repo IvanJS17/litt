@@ -757,3 +757,57 @@ test("the consulted criteria read in Spanish and say so when the firm wrote none
   await panel.locator("summary").click();
   await expect(panel.getByText("Tu despacho no ha escrito un criterio sobre este tema.")).toBeVisible();
 });
+
+test("a review task is proposed from the text and sent without a position, and one click turns it into a judgment question", async ({
+  addin,
+  page,
+}) => {
+  await addin.mockApiJson("GET", "**/training/stage**", {
+    stage: "pasante",
+    attempt_required: true,
+    confidence_required: true,
+    verification_allowed: true,
+  });
+  await addin.mockChatStream(["Revisé el contrato."], { chatId: "review-chat" });
+  await addin.gotoTaskpane();
+  await addin.expectAuthedShell();
+
+  const box = page.getByPlaceholder("How can I help?");
+  await box.fill("Check the spelling and the typos in the lease");
+  const line = page.getByRole("status").filter({ hasText: "Review task: no position needed" });
+  await expect(line).toBeVisible();
+  await expect(line).toContainText("LiTT suggests it because of");
+  await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveCount(0);
+
+  // One click and the position is asked again.
+  await line.getByRole("button", { name: "It's a judgment question" }).click();
+  await expect(page.getByLabel("Your approach (2–3 lines)")).toBeVisible();
+  await page.getByRole("status").getByRole("button", { name: "It's a review task" }).click();
+  await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveCount(0);
+
+  const request = page.waitForRequest("**/word-chat");
+  await page.getByRole("button", { name: "Send" }).click();
+  const body = (await request).postDataJSON();
+  expect(body.message_kind).toBe("verification");
+  expect(body).not.toHaveProperty("attempt");
+  expect(body).not.toHaveProperty("confidence");
+});
+
+test("without the option there is no line and the approach is asked as before", async ({
+  addin,
+  page,
+}) => {
+  await addin.mockApiJson("GET", "**/training/stage**", {
+    stage: "pasante",
+    attempt_required: true,
+    confidence_required: true,
+    verification_allowed: false,
+  });
+  await addin.mockChatStream(["Respuesta."]);
+  await addin.gotoTaskpane();
+  await addin.expectAuthedShell();
+
+  await page.getByPlaceholder("How can I help?").fill("Check the spelling and the typos in the lease");
+  await expect(page.getByLabel("Your approach (2–3 lines)")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Review task" })).toHaveCount(0);
+});

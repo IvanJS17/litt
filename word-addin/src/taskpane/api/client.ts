@@ -24,7 +24,7 @@ import type {
   TrainingTurnNotes,
   UiLocale,
 } from "@mike/contracts";
-import type { RouterProfileLists, Theme } from "@mike/client";
+import type { RouterProfileLists, Theme, TrainingMessageKind } from "@mike/client";
 import { networkFailure } from "../lib/networkError";
 import { sessionHandledError } from "../lib/sessionRefresh";
 import {
@@ -529,6 +529,8 @@ export async function getWordTrainingTurn(
   modes: TrainingTurnMode[];
   nextHintLevel: 1 | 2 | 3 | null;
   counterpartNextStep: 1 | 2 | 3 | null;
+  /** A pasante may mark a message as a review task (the mentor can remove the option). */
+  verificationAllowed: boolean;
 }> {
   // The server offers no mode for a chat kept on the device (`storage=local`).
   const query = new URLSearchParams({ surface: "word", storage });
@@ -539,6 +541,7 @@ export async function getWordTrainingTurn(
     modes?: TrainingTurnMode[];
     next_hint_level?: 1 | 2 | 3 | null;
     counterpart_next_step?: 1 | 2 | 3 | null;
+    verification_allowed?: boolean;
   }>("word_chat.turn", `/training/stage?${query}`);
   const attemptRequired = result.stage === "pasante";
   return {
@@ -547,6 +550,7 @@ export async function getWordTrainingTurn(
     modes: attemptRequired ? (result.modes ?? []) : [],
     nextHintLevel: result.next_hint_level ?? null,
     counterpartNextStep: result.counterpart_next_step ?? null,
+    verificationAllowed: attemptRequired && result.verification_allowed === true,
   };
 }
 
@@ -651,6 +655,8 @@ export async function streamWordChat(payload: {
   confidence?: TrainingConfidenceLevel;
   /** LiTT training: ask for a hint or a counterparty round; the server picks the rung. */
   training_mode?: TrainingTurnMode;
+  /** LiTT training: a review task (`verification`) is sent without a position; absent is a judgment question. */
+  message_kind?: TrainingMessageKind;
   signal?: AbortSignal;
 }): Promise<Response> {
   const { signal, ...body } = payload;

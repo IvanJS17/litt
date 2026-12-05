@@ -4922,6 +4922,8 @@ export async function streamChat(payload: {
     confidence?: import("@mike/contracts").TrainingConfidenceLevel;
     /** LiTT training: ask for a hint or a round with the counterparty's lawyer; the server picks the rung. */
     training_mode?: import("@mike/contracts").TrainingTurnMode;
+    /** LiTT training: a review task (`verification`) is sent without a position; absent is a judgment question. */
+    message_kind?: import("@mike/client").TrainingMessageKind;
     signal?: AbortSignal;
 }): Promise<Response> {
     const { signal, ...body } = payload;
@@ -4960,6 +4962,8 @@ export async function streamProjectChat(payload: {
     confidence?: import("@mike/contracts").TrainingConfidenceLevel;
     /** LiTT training: ask for a hint or a round with the counterparty's lawyer; the server picks the rung. */
     training_mode?: import("@mike/contracts").TrainingTurnMode;
+    /** LiTT training: a review task (`verification`) is sent without a position; absent is a judgment question. */
+    message_kind?: import("@mike/client").TrainingMessageKind;
     signal?: AbortSignal;
 }): Promise<Response> {
     const { projectId, signal, ...body } = payload;
@@ -5266,6 +5270,8 @@ export async function streamTabularChat(
     confidence?: import("@mike/contracts").TrainingConfidenceLevel,
     /** LiTT training: a hint or a counterparty round; the server picks the rung. */
     trainingMode?: import("@mike/contracts").TrainingTurnMode,
+    /** LiTT training: a review task (`verification`) is sent without a position. */
+    messageKind?: import("@mike/client").TrainingMessageKind,
 ): Promise<Response> {
     return apiFetch(`${API_BASE}/tabular-review/${reviewId}/chat`, {
         method: "POST",
@@ -5280,6 +5286,7 @@ export async function streamTabularChat(
             attempt,
             confidence,
             training_mode: trainingMode,
+            message_kind: messageKind,
             time_zone: browserTimeZone(),
         }),
         signal: signal ?? undefined,

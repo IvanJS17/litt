@@ -1390,6 +1390,7 @@ export function TRChatPanel({
                     message.attempt,
                     message.confidence,
                     message.training_mode,
+                    message.message_kind,
                 ),
         });
     }
