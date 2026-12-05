@@ -121,7 +121,7 @@ describe("recording new mail", () => {
     server.nextPoll = poll([101], "ana@client.com", "Revisar cláusula");
     await run();
     expect(Object.keys(messages()[0]!).sort()).toEqual(
-      ["attachment_names", "from_address", "id", "message_key", "org_id", "received_at", "sender_verified", "size_bytes", "status", "subject", "suggested_matter_id", "suggested_rule_id", "uid", "uid_validity"].sort(),
+      ["attachment_names", "delivered_by_rule", "from_address", "id", "mailbox_user_id", "message_key", "org_id", "received_at", "sender_verified", "size_bytes", "status", "subject", "suggested_matter_id", "suggested_rule_id", "uid", "uid_validity"].sort(),
     );
   });
 });

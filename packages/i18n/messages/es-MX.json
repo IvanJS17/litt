@@ -1426,8 +1426,8 @@
   },
   "emailIntake": {
     "title": "Buzón de solicitudes",
-    "help": "Conecta un buzón dedicado a recibir solicitudes, como solicitudes@tudespacho.mx, no el correo personal de un abogado. LiTT lee solo la bandeja de entrada y solo los correos que lleguen a partir de hoy. Cada correo queda «Por revisar» hasta que un abogado lo acepta y lo pasa al asunto del cliente. Antes de eso, no lo lee Donna ni ningún proveedor de IA. Los correos que nadie acepta se quedan «Por revisar» hasta que una persona los descarte. LiTT no responde nada.",
-    "helpRules": "Una regla por remitente solo sugiere el asunto: el correo sigue «Por revisar» y un abogado lo acepta en el asunto sugerido o en otro. La sugerencia aparece solo si el sistema de correo del buzón verificó al remitente.",
+    "help": "Conecta un buzón dedicado a recibir solicitudes, como solicitudes@tudespacho.mx, no el correo personal de un abogado. LiTT lee solo la bandeja de entrada y solo los correos que lleguen a partir de hoy. Cada correo queda «Por revisar» hasta que un abogado lo acepta y lo pasa al asunto del cliente, salvo el de un remitente verificado cuya regla tenga activado «Enviar directo a Donna» por un propietario o administrador: ese correo pasa a Donna sin la aceptación de un abogado. Mientras no se acepte ni una regla lo envíe directo, no lo lee Donna ni ningún proveedor de IA. Los correos que nadie acepta se quedan «Por revisar» hasta que una persona los descarte. LiTT no responde nada.",
+    "helpRules": "Una regla por remitente sugiere el asunto: el correo sigue «Por revisar» y un abogado lo acepta en el asunto sugerido o en otro. Si un propietario o administrador activa «Enviar directo a Donna» en una regla, el correo de un remitente que el sistema de correo del buzón verificó pasa a Donna como una solicitud hecha por quien creó la regla; si esa persona ya no puede escribir en el asunto, se queda «Por revisar». El correo que no coincide con ninguna regla directa se queda «Por revisar». La sugerencia aparece solo si el sistema de correo del buzón verificó al remitente.",
     "couldNotLoad": "No se pudo cargar el buzón de solicitudes.",
     "couldNotSave": "No se pudo guardar el cambio.",
     "couldNotConnect": "No se pudo conectar el buzón.",
@@ -1473,10 +1473,11 @@
       "ruleExists": "Ya hay una regla para ese remitente.",
       "ruleLimit": "El despacho ya tiene todas las reglas que puede tener.",
       "matterNotEligible": "Ese asunto no puede recibir solicitudes por correo: debe ser una iguala privada donde puedas editar.",
-      "unavailable": "El buzón no se puede guardar ahora."
+      "unavailable": "El buzón no se puede guardar ahora.",
+      "pupilNotAllowed": "No se puede permitir un buzón personal a un aprendiz."
     },
     "rulesTitle": "Reglas por remitente",
-    "rulesHelp": "Una regla sugiere el asunto para el correo de un remitente, o de todo un dominio. No lo envía: un abogado lo acepta. Un remitente exacto gana sobre su dominio.",
+    "rulesHelp": "Una regla aplica al correo de un remitente, o de todo un dominio. Si no tiene activado «Enviar directo a Donna», solo sugiere el asunto y un abogado lo acepta. Un remitente exacto gana sobre su dominio.",
     "rulesNone": "No hay reglas: ningún correo trae un asunto sugerido.",
     "ruleSender": "Remitente {pattern}",
     "ruleDomain": "Dominio {pattern}",
@@ -1514,7 +1515,7 @@
     "sendToMatter": "Aceptar en el asunto elegido",
     "discard": "Descartar",
     "authservId": "Sistema de correo de confianza",
-    "authservIdHelp": "Nombre con el que tu servidor de correo firma sus resultados de verificación (Authentication-Results). Si lo dejas vacío se usa el dominio del servidor IMAP sin su primer nombre. Es solo una pista para quien revisa: ningún correo se acepta por ella. Si tu proveedor usa otro nombre (por ejemplo, mx.google.com), escríbelo aquí.",
+    "authservIdHelp": "Cámbialo solo si tu proveedor firma sus resultados de verificación (Authentication-Results) con otro nombre. Es solo una pista para quien revisa, pero una regla aplica solo a un remitente que verificó.",
     "authservIdPlaceholder": "mx.google.com",
     "trusted": "Sistema de correo de confianza: {id}.",
     "acceptedAnnouncement": "El correo se aceptó en el asunto.",
@@ -1523,7 +1524,25 @@
     "suggestedFor": "Sugerido por una regla: {matter}",
     "acceptSuggested": "Aceptar en {matter}",
     "acceptSuggestedFor": "Aceptar «{subject}» en {matter}",
-    "discardFor": "Descartar «{subject}»"
+    "discardFor": "Descartar «{subject}»",
+    "authservIdAuto": "El sistema de correo de confianza se llena solo cuando el servidor es Gmail o Google Workspace (mx.google.com) o Zoho (mx.zohomail.com); con cualquier otro servidor se usa el dominio del servidor IMAP sin su primer nombre. Microsoft 365 no pone un nombre en sus resultados de verificación, así que su correo nunca se marca como verificado.",
+    "advanced": "Avanzado",
+    "direct": "Enviar directo a Donna",
+    "directFor": "Enviar directo a Donna el correo de {pattern}",
+    "authorizationsTitle": "Buzones personales",
+    "authorizationsHelp": "Permite a miembros específicos conectar su propio buzón, con reglas que hacen para sus propios asuntos. De él LiTT registra solo el correo de un remitente verificado que nombre una de sus reglas; todo lo demás nunca se registra ni se lee. No se puede permitir a aprendices.",
+    "authorized": "permitido",
+    "authorize": "Permitir",
+    "revoke": "Revocar",
+    "authorizeFor": "Permitir un buzón personal a {name}",
+    "revokeFor": "Revocar el buzón personal de {name}",
+    "revokeNote": "Al revocar se desconecta el buzón de la persona y se borran su contraseña guardada y los correos que esperaban su revisión.",
+    "personal": {
+      "title": "Mi buzón",
+      "help": "Conecta tu propio buzón, permitido por un propietario o administrador del despacho. LiTT lee solo la bandeja de entrada y solo los correos que lleguen a partir de hoy, y registra solo el correo de un remitente que nombren tus reglas y que el sistema de correo del buzón haya verificado. Todo lo demás nunca se registra ni se lee: ni siquiera se guardan su remitente o su asunto. Lo registrado queda «Por revisar» para ti hasta que lo aceptes en un asunto donde seas propietario o editor. LiTT no responde nada. Si un propietario o administrador te revoca el permiso, el buzón se desconecta y se borra su contraseña.",
+      "helpRules": "Sin una regla, de tu buzón no se registra nada.",
+      "rulesHelp": "Una regla nombra el correo de un remitente, o de todo un dominio, y el asunto para el que se sugiere. Nunca va directo a Donna: tú lo aceptas. Un remitente exacto gana sobre su dominio."
+    }
   },
   "errors": {
     "code": {

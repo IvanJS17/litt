@@ -10,8 +10,22 @@ export {
   disconnectMailbox,
   getEmailIntakeSettings,
   listIntakeMatters,
+  setRuleDirect,
   testMailbox,
 } from "./emailIntake.settings";
+export {
+  addPersonalRule,
+  assignPersonalMessage,
+  authorizeMember,
+  connectPersonalMailbox,
+  deletePersonalRule,
+  disconnectPersonalMailbox,
+  discardPersonalMessage,
+  getPersonalSettings,
+  listAuthorizations,
+  listPersonalInbox,
+  revokeMember,
+} from "./emailIntake.personal";
 export { assignMessage, discardMessage, listInbox } from "./emailIntake.inbox";
 export { enqueueDueEmailIntakePolls, handleEmailIntakePoll } from "./emailIntake.poll";
 export { handleEmailIntakeDeliver, markEmailIntakeDeliverFailed } from "./emailIntake.deliver";

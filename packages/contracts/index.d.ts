@@ -3610,6 +3610,12 @@ export type EmailIntakeRule = {
   matter_id: string;
   /** The matter's name as the reader (who can open it) sees it. */
   matter_name: string | null;
+  /**
+   * Mail from a verified sender goes straight to Donna, without a lawyer's
+   * acceptance (owner or admin's switch, off by default). Only for a rule of
+   * the firm's mailbox; the request is made as the rule's creator.
+   */
+  direct: boolean;
   created_at: string;
 };
 
@@ -3654,3 +3660,13 @@ export type EmailIntakeInbox = {
 };
 
 export type EmailIntakeTestResult = { ok: true };
+
+/** The members an owner or admin allowed to connect a personal mailbox. */
+export type EmailIntakeAuthorizations = { user_ids: string[] };
+
+/** A person's own mailbox and rules (authorized by an owner or admin); it records only mail a rule matches. */
+export type EmailIntakePersonal = {
+  mailbox: EmailIntakeMailbox | null;
+  rules: EmailIntakeRule[];
+  matters: EmailIntakeMatter[];
+};

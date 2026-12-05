@@ -7,7 +7,7 @@ import {
   parseHeaderBlock,
   senderAuthenticated,
 } from "../emailIntake.headers";
-import { defaultAuthservId, matchRule, normalizeAddress, normalizePattern, parseMailboxSettings, type RuleRow } from "../emailIntake.shared";
+import { defaultAuthservId, knownAuthservId, matchRule, normalizeAddress, normalizePattern, parseMailboxSettings, type RuleRow } from "../emailIntake.shared";
 
 const rule = (kind: "sender" | "domain", pattern: string, matter = "m-" + pattern): RuleRow => ({
   id: "r-" + pattern,
@@ -157,4 +157,40 @@ describe("mailbox settings", () => {
     ["an address as the host", { ...good, host: "http://x/y" }],
     ["no user", { ...good, username: " " }],
   ])("refuses %s", (_name, body) => expect(parseMailboxSettings(body).ok).toBe(false));
+});
+
+describe("the trusted authserv-id of a known provider (E4)", () => {
+  it.each([
+    ["imap.gmail.com", "mx.google.com"],
+    ["IMAP.GMAIL.COM", "mx.google.com"],
+    ["imap.googlemail.com", "mx.google.com"],
+    ["imap.zoho.com", "mx.zohomail.com"],
+    ["imappro.zoho.com", "mx.zohomail.com"],
+  ])("%s is filled in as %s without the person typing it", (host, expected) => {
+    expect(knownAuthservId(host)).toBe(expected);
+    const parsed = parseMailboxSettings({ host, port: 993, username: "a@b.mx", password: "x" });
+    expect(parsed.ok && parsed.value.authservId).toBe(expected);
+  });
+
+  it("Microsoft 365 has none: its Authentication-Results header carries no authserv-id, so nothing is invented", () => {
+    expect(knownAuthservId("outlook.office365.com")).toBeNull();
+    const parsed = parseMailboxSettings({ host: "outlook.office365.com", port: 993, username: "a@b.mx", password: "x" });
+    expect(parsed.ok && parsed.value.authservId).toBe("office365.com");
+  });
+
+  it("a host that is not a known provider keeps the host-domain default", () => {
+    expect(knownAuthservId("imap.firm.mx")).toBeNull();
+    const parsed = parseMailboxSettings({ host: "imap.firm.mx", port: 993, username: "a@b.mx", password: "x" });
+    expect(parsed.ok && parsed.value.authservId).toBe("firm.mx");
+  });
+
+  it("a host that only ends like a provider is not one", () => {
+    expect(knownAuthservId("imap.gmail.com.evil.test")).toBeNull();
+    expect(knownAuthservId("imap.notgmail.com")).toBeNull();
+  });
+
+  it("the owner can still override it in the advanced field", () => {
+    const parsed = parseMailboxSettings({ host: "imap.gmail.com", port: 993, username: "a@b.mx", password: "x", authserv_id: "MX.Other.Test" });
+    expect(parsed.ok && parsed.value.authservId).toBe("mx.other.test");
+  });
 });

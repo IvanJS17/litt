@@ -15,6 +15,15 @@ const mocks = vi.hoisted(() => ({
   deleteEmailIntakeRule: vi.fn(),
   assignEmailIntakeMessage: vi.fn(),
   discardEmailIntakeMessage: vi.fn(),
+  setEmailIntakeRuleDirect: vi.fn(),
+  listEmailIntakeAuthorizations: vi.fn(),
+  authorizeEmailIntakeMember: vi.fn(),
+  revokeEmailIntakeMember: vi.fn(),
+  listOrgMembers: vi.fn(),
+  getEmailIntakePersonal: vi.fn(),
+  getEmailIntakePersonalInbox: vi.fn(),
+  connectEmailIntakePersonalMailbox: vi.fn(),
+  addEmailIntakePersonalRule: vi.fn(),
   notifyError: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
@@ -29,6 +38,15 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   deleteEmailIntakeRule: mocks.deleteEmailIntakeRule,
   assignEmailIntakeMessage: mocks.assignEmailIntakeMessage,
   discardEmailIntakeMessage: mocks.discardEmailIntakeMessage,
+  setEmailIntakeRuleDirect: mocks.setEmailIntakeRuleDirect,
+  listEmailIntakeAuthorizations: mocks.listEmailIntakeAuthorizations,
+  authorizeEmailIntakeMember: mocks.authorizeEmailIntakeMember,
+  revokeEmailIntakeMember: mocks.revokeEmailIntakeMember,
+  listOrgMembers: mocks.listOrgMembers,
+  getEmailIntakePersonal: mocks.getEmailIntakePersonal,
+  getEmailIntakePersonalInbox: mocks.getEmailIntakePersonalInbox,
+  connectEmailIntakePersonalMailbox: mocks.connectEmailIntakePersonalMailbox,
+  addEmailIntakePersonalRule: mocks.addEmailIntakePersonalRule,
 }));
 vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
   MfaVerificationPopup: ({ open, onVerified }: { open: boolean; onVerified: () => void }) =>
@@ -57,10 +75,17 @@ const MAILBOX = {
 };
 const MESSAGE = { id: "msg-1", from_address: "ana@client.com", subject: "Revisar contrato", received_at: "2026-12-04T15:30:00Z", sender_verified: false, failure_code: null, attachment_names: ["contrato.pdf"], suggested: null };
 
-function load({ mailbox = null as object | null, rules = [] as object[], messages = [] as object[], matters = [MATTER] } = {}) {
+const MEMBERS = [
+  { id: "om-1", user_id: "u-ana", role: "member", email: "ana@firm.mx", display_name: "Ana Pérez" },
+  { id: "om-2", user_id: "u-luis", role: "member", email: "luis@firm.mx", display_name: null },
+];
+
+function load({ mailbox = null as object | null, rules = [] as object[], messages = [] as object[], matters = [MATTER], authorized = [] as string[] } = {}) {
   mocks.getEmailIntakeSettings.mockResolvedValue({ mailbox, rules });
   mocks.listEmailIntakeMatters.mockResolvedValue(matters);
   mocks.getEmailIntakeInbox.mockResolvedValue({ messages, delivering: 0 });
+  mocks.listOrgMembers.mockResolvedValue(MEMBERS);
+  mocks.listEmailIntakeAuthorizations.mockResolvedValue({ user_ids: authorized });
 }
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
@@ -231,3 +256,131 @@ describe("EmailIntakeSettings", () => {
     expect(await screen.findByText("There is no email waiting for review.")).toBeInTheDocument();
   });
 });
+
+const RULE = { id: "r-1", kind: "domain", pattern: "client.com", project_id: "p-1", matter_id: "m-1", matter_name: "Iguala Acme", direct: false, created_at: "2026-12-04T15:00:00Z" };
+
+describe("EmailIntakeSettings: the owner's decisions", () => {
+  it("says that a verified sender's rule may send directly to Donna, without a lawyer's acceptance, and that anything else stays «To review»", async () => {
+    render(<EmailIntakeSettings orgId="org-1" />);
+    expect(await screen.findByText(/goes to Donna without a lawyer's acceptance/)).toBeInTheDocument();
+    expect(screen.getByText(/Email that matches no direct rule stays "To review"/)).toBeInTheDocument();
+    expect(screen.getByText(/request made by the person who created the rule/)).toBeInTheDocument();
+  });
+
+  it("turns the direct switch of a rule on (off by default), asking the second factor when the server does", async () => {
+    load({ rules: [RULE] });
+    mocks.setEmailIntakeRuleDirect
+      .mockRejectedValueOnce(new MikeApiError({ message: "mfa", status: 403, code: "mfa_verification_required" }))
+      .mockResolvedValue({ id: "r-1", direct: true });
+    const user = userEvent.setup();
+    render(<EmailIntakeSettings orgId="org-1" />);
+    const box = await screen.findByRole("checkbox", { name: "Send email from client.com directly to Donna" });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await user.click(await screen.findByRole("button", { name: "Verify MFA" }));
+    await waitFor(() => expect(mocks.setEmailIntakeRuleDirect).toHaveBeenCalledTimes(2));
+    expect(mocks.setEmailIntakeRuleDirect).toHaveBeenLastCalledWith("org-1", "r-1", true);
+  });
+
+  it("shows a rule that is already direct as checked", async () => {
+    load({ rules: [{ ...RULE, direct: true }] });
+    render(<EmailIntakeSettings orgId="org-1" />);
+    expect(await screen.findByRole("checkbox", { name: "Send email from client.com directly to Donna" })).toBeChecked();
+  });
+
+  it("lists the members, authorizes one and revokes another for a personal mailbox", async () => {
+    load({ authorized: ["u-luis"] });
+    mocks.authorizeEmailIntakeMember.mockResolvedValue(undefined);
+    mocks.revokeEmailIntakeMember.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<EmailIntakeSettings orgId="org-1" />);
+    expect(await screen.findByText("luis@firm.mx · allowed")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Allow Ana Pérez a personal mailbox" }));
+    await waitFor(() => expect(mocks.authorizeEmailIntakeMember).toHaveBeenCalledWith("org-1", "u-ana"));
+    await user.click(screen.getByRole("button", { name: "Revoke the personal mailbox of luis@firm.mx" }));
+    await waitFor(() => expect(mocks.revokeEmailIntakeMember).toHaveBeenCalledWith("org-1", "u-luis"));
+    expect(screen.getByText(/Revoking disconnects the person's mailbox and deletes its stored password/)).toBeInTheDocument();
+  });
+
+  it("explains in a sentence that a pupil cannot be allowed", async () => {
+    mocks.authorizeEmailIntakeMember.mockRejectedValue(Object.assign(new Error("x"), { code: "email_intake_pupil_not_allowed" }));
+    const user = userEvent.setup();
+    render(<EmailIntakeSettings orgId="org-1" />);
+    await user.click(await screen.findByRole("button", { name: "Allow Ana Pérez a personal mailbox" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("A pupil cannot be allowed a personal mailbox.");
+    expect(mocks.notifyError).not.toHaveBeenCalled();
+  });
+
+  it("fills in the trusted mail system by itself for known providers and keeps the manual field in Advanced", async () => {
+    render(<EmailIntakeSettings orgId="org-1" />);
+    expect(await screen.findByText(/filled in automatically when the server is Gmail or Google Workspace \(mx\.google\.com\) or Zoho/)).toBeInTheDocument();
+    expect(screen.getByText(/Microsoft 365 does not put a name in its verification results/)).toBeInTheDocument();
+    const advanced = screen.getByText("Advanced").closest("details")!;
+    expect(within(advanced).getByLabelText("Trusted mail system")).toBeInTheDocument();
+  });
+});
+
+describe("EmailIntakeSettings: a member's personal mailbox", () => {
+  const personalLoad = (extra: Record<string, unknown> = {}) => {
+    mocks.getEmailIntakePersonal.mockResolvedValue({ mailbox: null, rules: [], matters: [MATTER], ...extra });
+    mocks.getEmailIntakePersonalInbox.mockResolvedValue({ messages: [], delivering: 0 });
+  };
+
+  it("shows nothing at all, and no error, to a member nobody authorized", async () => {
+    mocks.getEmailIntakePersonal.mockRejectedValue(Object.assign(new Error("x"), { code: "email_intake_personal_not_authorized" }));
+    mocks.getEmailIntakePersonalInbox.mockRejectedValue(Object.assign(new Error("x"), { code: "email_intake_personal_not_authorized" }));
+    const { container } = render(<EmailIntakeSettings orgId="org-1" personal />);
+    await waitFor(() => expect(mocks.getEmailIntakePersonal).toHaveBeenCalled());
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(mocks.notifyError).not.toHaveBeenCalled();
+  });
+
+  it("says that only mail from a sender the person's rules name is recorded and that the rest is never recorded or read", async () => {
+    personalLoad();
+    render(<EmailIntakeSettings orgId="org-1" personal />);
+    expect(await screen.findByRole("heading", { name: "My mailbox" })).toBeInTheDocument();
+    expect(screen.getByText(/Every other email is never recorded or read: not even its sender or subject is kept/)).toBeInTheDocument();
+    expect(screen.getByText(/If an owner or admin revokes your permission, the mailbox is disconnected and its password deleted/)).toBeInTheDocument();
+  });
+
+  it("connects the person's own mailbox through the personal route, with no test button, no direct switch and no authorizations", async () => {
+    personalLoad({ rules: [RULE] });
+    mocks.connectEmailIntakePersonalMailbox.mockResolvedValue(MAILBOX);
+    const user = userEvent.setup();
+    render(<EmailIntakeSettings orgId="org-1" personal />);
+    await screen.findByLabelText("IMAP server");
+    expect(screen.queryByRole("button", { name: "Test connection" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Personal mailboxes")).not.toBeInTheDocument();
+    await fillForm(user);
+    await user.click(screen.getByRole("button", { name: "Connect mailbox" }));
+    await waitFor(() => expect(mocks.connectEmailIntakePersonalMailbox).toHaveBeenCalledWith("org-1", expect.objectContaining({ host: "imap.firm.mx", password: "app pass 1234" })));
+    expect(mocks.connectEmailIntakeMailbox).not.toHaveBeenCalled();
+    expect(mocks.listOrgMembers).not.toHaveBeenCalled();
+  });
+
+  it("adds a rule to the personal mailbox, not the firm's", async () => {
+    personalLoad();
+    mocks.addEmailIntakePersonalRule.mockResolvedValue(RULE);
+    const user = userEvent.setup();
+    render(<EmailIntakeSettings orgId="org-1" personal />);
+    await user.type(await screen.findByLabelText("Domain or address"), "client.com");
+    await user.selectOptions(screen.getByLabelText("Matter"), "m-1");
+    await user.click(screen.getByRole("button", { name: "Add rule" }));
+    await waitFor(() => expect(mocks.addEmailIntakePersonalRule).toHaveBeenCalledWith("org-1", { kind: "domain", pattern: "client.com", project_id: "p-1", matter_id: "m-1" }));
+    expect(mocks.addEmailIntakeRule).not.toHaveBeenCalled();
+  });
+});
+
+describe("the catalogs", () => {
+  it("say the owner's decisions in es-MX as in en-US", async () => {
+    const es = (await import("../../../../../packages/i18n/messages/es-MX.json")).default.emailIntake as Record<string, unknown>;
+    const en = (await import("../../../../../packages/i18n/messages/en-US.json")).default.emailIntake as Record<string, unknown>;
+    expect(Object.keys(es).sort()).toEqual(Object.keys(en).sort());
+    expect(Object.keys(es.personal as object).sort()).toEqual(Object.keys(en.personal as object).sort());
+    expect(String(es.help)).toContain("sin la aceptación de un abogado");
+    expect(String(es.direct)).toBe("Enviar directo a Donna");
+    expect(String(es.help)).not.toMatch(/Antes de eso, no lo lee/);
+  });
+});
+
