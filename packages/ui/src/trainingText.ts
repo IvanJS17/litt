@@ -3,6 +3,7 @@ import type { TrainingConfidenceText } from "./TrainingConfidenceUI";
 import type { TrainingModesText, TrainingRung } from "./TrainingModesUI";
 import type { TrainingNoteText } from "./TrainingNoteUI";
 import type { TrainingKindLineText } from "./TrainingKindLineUI";
+import type { TrainingLevelLineText } from "./TrainingLevelLineUI";
 import type { TrainingKindSignals } from "@mike/client";
 
 // LiTT training (docs/training.md): the words of the shared training
@@ -13,9 +14,12 @@ import type { TrainingKindSignals } from "@mike/client";
 type Turn = "training.criterion.turn";
 type Modes = "training.criterion.modes";
 type Kind = "training.criterion.kind";
+type Level = "training.criterion.level";
 
 /** Every catalog key the training components read. */
 export type TrainingTurnKey =
+  | `${Level}.l2Line`
+  | `${Level}.l2OptIn`
   | `${Kind}.criterionTitle`
   | `${Kind}.reviewTitle`
   | `${Kind}.reviewWhyRules`
@@ -293,5 +297,13 @@ export function trainingKindLineText(t: TrainingTranslate): TrainingKindLineText
       const list = files && words ? t("training.criterion.kind.signalsAnd", { files, words }) : files || words;
       return list ? t("training.criterion.kind.reviewWhyRules", { signals: list }) : "";
     },
+  };
+}
+
+/** Level 2, a later question of a chat: why no approach is asked, and the way to give one. */
+export function trainingLevelLineText(t: TrainingTranslate): TrainingLevelLineText {
+  return {
+    line: t("training.criterion.level.l2Line"),
+    optIn: t("training.criterion.level.l2OptIn"),
   };
 }

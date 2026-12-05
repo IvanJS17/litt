@@ -85,7 +85,7 @@ const stage = (over: Record<string, unknown> = {}) => ({
     ...over,
 });
 
-async function composer(locale: Locale = "en-US") {
+async function composer(locale: Locale = "en-US", extra: Record<string, unknown> = {}) {
     const onSubmit = vi.fn(async () => {});
     const initial = await loadLocale(locale);
     render(
@@ -107,6 +107,7 @@ async function composer(locale: Locale = "en-US") {
                 onEditApplyModeChange={vi.fn()}
                 onModelSelected={vi.fn()}
                 onReasoningSelected={vi.fn()}
+                {...extra}
             />
         </LocaleProvider>,
     );
@@ -205,5 +206,72 @@ describe("Word composer — tarea de revisión", () => {
         expect(line).toHaveTextContent("Tarea de revisión: sin postura");
         expect(line).toHaveTextContent("LiTT lo propone por 1 documento y «revisa», «ortografía», «faltas», «rfc».");
         expect(screen.getByRole("button", { name: "Es pregunta de criterio" })).toBeInTheDocument();
+    });
+});
+
+describe("Word composer — nivel 2", () => {
+    beforeEach(() => {
+        turn.mockReset();
+    });
+    const LINE = "Level 2: you already stated your position in this chat, so LiTT answers right away.";
+    const level2 = (over: Record<string, unknown> = {}) =>
+        stage({ level: 2, criterionAttemptOwed: false, ...over });
+
+    it("opens no block and says why when the chat already holds a position, and sends direct", async () => {
+        turn.mockResolvedValue(level2());
+        const onSubmit = await composer();
+        expect(screen.getByRole("status")).toHaveTextContent(LINE);
+        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
+        await send("¿Y si subarrendó?");
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        const sent = (onSubmit.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+        expect(sent).not.toHaveProperty("attempt");
+        expect(sent).not.toHaveProperty("confidence");
+    });
+
+    it("«State my position anyway» opens the block and the voluntary position goes with the turn", async () => {
+        turn.mockResolvedValue(level2());
+        const onSubmit = await composer();
+        fireEvent.click(screen.getByRole("button", { name: "State my position anyway" }));
+        const field = screen.getByLabelText(ATTEMPT_LABEL);
+        expect(screen.queryByText(LINE)).toBeNull();
+        await send("¿Y si subarrendó?");
+        expect(onSubmit).not.toHaveBeenCalled();
+        fireEvent.change(field, { target: { value: ATTEMPT } });
+        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
+        await send("¿Y si subarrendó?");
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect((onSubmit.mock.calls[0] as unknown[])[0]).toMatchObject({ attempt: ATTEMPT, confidence: 3 });
+    });
+
+    it("asks level 2 for the position on the first question and level 1 on every one", async () => {
+        turn.mockResolvedValue(level2({ criterionAttemptOwed: true }));
+        await composer();
+        expect(screen.queryByText(LINE)).toBeNull();
+        expect(screen.getByLabelText(ATTEMPT_LABEL)).toBeInTheDocument();
+    });
+
+    it("keeps level 1 asking every time", async () => {
+        turn.mockResolvedValue(stage({ level: 1, criterionAttemptOwed: true }));
+        await composer("en-US", { trainingEarlierTurn: true });
+        expect(screen.queryByText(LINE)).toBeNull();
+        expect(screen.getByLabelText(ATTEMPT_LABEL)).toBeInTheDocument();
+    });
+
+    it("lowers a device-only chat's level-2 question from its own transcript", async () => {
+        // The server cannot count a local chat: it says the approach is owed.
+        turn.mockResolvedValue(level2({ criterionAttemptOwed: true }));
+        await composer("en-US", { trainingEarlierTurn: true });
+        expect(screen.getByRole("status")).toHaveTextContent(LINE);
+        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
+    });
+
+    it("says it in Spanish", async () => {
+        turn.mockResolvedValue(level2());
+        await composer("es-MX");
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Nivel 2: ya fijaste tu postura en este chat, así que LiTT responde directo.",
+        );
+        expect(screen.getByRole("button", { name: "Fijar mi postura de todos modos" })).toBeInTheDocument();
     });
 });

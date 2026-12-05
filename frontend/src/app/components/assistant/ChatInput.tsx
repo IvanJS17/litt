@@ -58,6 +58,7 @@ import {
     useTrainingStageStale,
     TrainingUrgencyPassLineUI,
     TrainingKindLineUI,
+    TrainingLevelLineUI,
 } from "@mike/ui";
 import { useModelApiKeys } from "@/app/hooks/useModelApiKeys";
 import { useModelRouterSelections } from "@/app/hooks/useModelRouterSelections";
@@ -400,7 +401,20 @@ function ChatInputForChatImpl(
         ? (kindChoice ?? kindProposal.kind)
         : "criterion";
     const verification = messageKind === "verification";
-    const needsAttempt = trainingTurn.attemptRequired && !verification;
+    // Level 2: after the chat's first criterion approach the block does not
+    // open and a line says why; «Fijar mi postura de todos modos» opens it.
+    // The approach is then voluntary: the server validates and contrasts it
+    // like an owed one. An older server says nothing and owes it always.
+    const [voluntaryAttempt, setVoluntaryAttempt] = useState(false);
+    const attemptSkipped =
+        trainingTurn.attemptRequired &&
+        trainingTurn.level === 2 &&
+        trainingTurn.criterionAttemptOwed === false;
+    const showLevelLine = attemptSkipped && !verification && !voluntaryAttempt;
+    const needsAttempt =
+        trainingTurn.attemptRequired &&
+        !verification &&
+        (!attemptSkipped || voluntaryAttempt);
     // The thermometer goes with the approach: one mark per approach.
     const needsConfidence = needsAttempt && trainingTurn.confidenceRequired;
     const trainingInstanceId = useId();
@@ -900,6 +914,7 @@ function ChatInputForChatImpl(
         }));
         setAttachedDocs([]);
         setKindChoice(null);
+        setVoluntaryAttempt(false);
         setSelectedWorkflow(null);
         setSelectedPlaybook(null);
         setExcerpts([]);
@@ -1130,6 +1145,19 @@ function ChatInputForChatImpl(
                             })),
                         ]}
                     />
+
+                    {showLevelLine ? (
+                        <TrainingLevelLineUI
+                            className="mx-4 mt-4"
+                            text={trainingText.levelLine}
+                            disabled={!composerOpen}
+                            onOptIn={() => {
+                                setVoluntaryAttempt(true);
+                                openTraining();
+                                focusTrainingAttempt(trainingAttemptId);
+                            }}
+                        />
+                    ) : null}
 
                     {needsAttempt ? (
                         <>

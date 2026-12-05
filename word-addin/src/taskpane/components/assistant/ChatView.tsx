@@ -995,6 +995,9 @@ export function ChatView({
                 onEditApplyModeChange={onEditApplyModeChange}
                 trainingChatId={trainingChatId}
                 trainingModesAllowed={trainingModesAllowed}
+                // A chat kept on this device has no notes the server can read:
+                // the pane says whether it already holds an earlier question.
+                trainingEarlierTurn={!trainingModesAllowed && latestUserIndex >= 0}
             />
         </div>
     );

@@ -813,6 +813,20 @@ holds one; false under an urgency pass; true for a Word chat with
 `storage=local`, which the client lowers from its own transcript).
 `attempt_required` keeps the meaning clients that predate the kinds know.
 
+### On screen: level 2
+
+At level 2, once the chat holds its first criterion approach
+(`criterion_attempt_owed: false` from `GET /training/stage` with the chat's id),
+the web chat composers and the Word pane (`TrainingLevelLineUI`) do not open
+«Tu turno primero». A line says why («Nivel 2: ya fijaste tu postura en este chat,
+así que LiTT responde directo.») and offers «Fijar mi postura de todos modos»,
+which opens the block for that question only: the approach (with its mark) is
+sent, validated and contrasted like an owed one, and the next question is direct
+again. Level 1, the first question of a level-2 chat, and a server that sends
+neither field (older) behave as before. A review task shows no level line. In a
+Word chat kept on the device the server says «owed» and the pane lowers it when
+its own transcript already holds a user turn.
+
 ### What is recorded
 
 Every turn of a pasante in a chat the server keeps leaves a row in

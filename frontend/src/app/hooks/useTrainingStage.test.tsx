@@ -59,6 +59,20 @@ describe("useTrainingStage", () => {
         expect(result.current.verificationAllowed).toBe(false);
     });
 
+    it("reads the level and whether a criterion question owes the approach in this chat", async () => {
+        vi.mocked(getTrainingStage).mockResolvedValueOnce({ ...answer(true), level: 2, criterion_attempt_owed: false });
+        const { result } = renderHook(() => useTrainingStage({ orgId: "o1", projectId: "p1", chatId: "c1" }));
+        await waitFor(() => expect(result.current.level).toBe(2));
+        expect(result.current.criterionAttemptOwed).toBe(false);
+        expect(getTrainingStage).toHaveBeenCalledWith({ orgId: "o1", projectId: "p1", chatId: "c1" });
+        // A server older than the levels says neither: nothing is lowered.
+        vi.mocked(getTrainingStage).mockResolvedValueOnce(answer(true));
+        act(() => markTrainingStageStale());
+        await waitFor(() => expect(getTrainingStage).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(result.current.level).toBeUndefined());
+        expect(result.current.criterionAttemptOwed).toBeUndefined();
+    });
+
     it("asks nothing while disabled or outside an organization", () => {
         const { result } = renderHook(() => useTrainingStage({ orgId: "o1", projectId: "p1", enabled: false }));
         expect(result.current).toEqual({ attemptRequired: false, confidenceRequired: false, urgencyPassExpiresAt: null, stage: null, ...NO_MODES });
