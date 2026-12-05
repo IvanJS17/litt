@@ -50,7 +50,7 @@ import {
 import { ladderOf, loadLadderNotesAnywhere } from "../../lib/trainingHint";
 import { resolveTurnTraining } from "../../lib/trainingPass";
 import { chatSubagentsEnabled } from "../../lib/chatFeatureGates";
-import { availableModes } from "../../lib/trainingTurn";
+import { availableModes, readVerificationAllowed } from "../../lib/trainingTurn";
 import { isUuid } from "../../lib/uuid";
 
 type Actor = { actorId: string; actorEmail?: string | null; orgId: string };
@@ -253,13 +253,14 @@ async function effectiveStageOf(
     if (args.surface === "word") {
         // No organization or project in Word: the one Word rule decides.
         try {
-            const { stage } = await resolveWordTrainingStage(db, args.userId);
+            const { stage, orgId } = await resolveWordTrainingStage(db, args.userId);
             const required = stage === "pasante";
             return ok({
                 stage,
                 attempt_required: required,
                 confidence_required: required,
                 urgency_pass: null,
+                verification_allowed: required && orgId ? await readVerificationAllowed(db, orgId, args.userId) : false,
             });
         } catch (error) {
             return internalFailure(error);
@@ -292,6 +293,10 @@ async function effectiveStageOf(
                 turn.passExpiresAt && scope.projectId
                     ? { project_id: scope.projectId, expires_at: turn.passExpiresAt }
                     : null,
+            verification_allowed:
+                turn.stage === "pasante" && scope.orgId
+                    ? await readVerificationAllowed(db, scope.orgId, args.userId)
+                    : false,
         });
     } catch (error) {
         return internalFailure(error);

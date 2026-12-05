@@ -1,0 +1,390 @@
+{
+  "lists": {
+    "es-MX": {
+      "verbs": [
+        "revisa",
+        "revisar",
+        "verifica",
+        "verificar",
+        "compara",
+        "comparar",
+        "coteja",
+        "cotejar",
+        "checa",
+        "checar",
+        "corrige",
+        "corregir",
+        "valida",
+        "validar",
+        "confirma que",
+        "busca errores",
+        "detecta"
+      ],
+      "objects": [
+        "ortografia",
+        "errata",
+        "erratas",
+        "faltas",
+        "rfc",
+        "curp",
+        "referencias",
+        "referencias cruzadas",
+        "remisiones",
+        "transcripcion",
+        "numeracion",
+        "folio",
+        "folios",
+        "fechas",
+        "montos",
+        "cifras",
+        "nombres",
+        "coincidan",
+        "coinciden",
+        "cuadren",
+        "formato",
+        "consistencia"
+      ],
+      "judgment": [
+        "puedo",
+        "procede",
+        "conviene",
+        "es valido",
+        "es legal",
+        "que pasa si",
+        "debo",
+        "como argumento",
+        "riesgo",
+        "estrategia",
+        "opinion",
+        "nulo",
+        "nulidad",
+        "prescribe",
+        "mejor via"
+      ]
+    },
+    "en-US": {
+      "verbs": [
+        "review",
+        "check",
+        "verify",
+        "compare",
+        "cross-check",
+        "proofread",
+        "validate",
+        "confirm that",
+        "find errors",
+        "spot"
+      ],
+      "objects": [
+        "spelling",
+        "typo",
+        "typos",
+        "rfc",
+        "curp",
+        "references",
+        "cross-references",
+        "transcription",
+        "numbering",
+        "dates",
+        "amounts",
+        "figures",
+        "names",
+        "match",
+        "matches",
+        "format",
+        "consistency"
+      ],
+      "judgment": [
+        "can i",
+        "should",
+        "is it valid",
+        "is it legal",
+        "what happens if",
+        "how do i argue",
+        "risk",
+        "strategy",
+        "opinion",
+        "void",
+        "best way"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "text": "Revisa las faltas de ortografía en estos documentos",
+      "files": 4,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "verbo, objeto y varios documentos",
+      "signals": {
+        "files": 4,
+        "verbs": [
+          "revisa"
+        ],
+        "objects": [
+          "ortografia",
+          "faltas"
+        ],
+        "judgment": []
+      }
+    },
+    {
+      "text": "Revisa si estos títulos de acciones hacen sentido con los estatutos",
+      "files": 2,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "verbo y dos documentos, sin objeto"
+    },
+    {
+      "text": "Verifica que el RFC del arrendatario esté bien en el contrato",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "verbo y objeto",
+      "signals": {
+        "files": 1,
+        "verbs": [
+          "verifica"
+        ],
+        "objects": [
+          "rfc"
+        ],
+        "judgment": []
+      }
+    },
+    {
+      "text": "Compara las referencias cruzadas del convenio",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "verbo y objeto con frase",
+      "signals": {
+        "files": 1,
+        "verbs": [
+          "compara"
+        ],
+        "objects": [
+          "referencias",
+          "referencias cruzadas"
+        ],
+        "judgment": []
+      }
+    },
+    {
+      "text": "Revisa si los títulos de acciones hacen sentido con los estatutos. Verifica que el RFC de la sociedad esté bien, que la transcripción del acta coincida y si hay alguna errata.",
+      "files": 3,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "el ejemplo del diseño: títulos contra estatutos, RFC, transcripción, errata"
+    },
+    {
+      "text": "Revisa si procede la rescisión con estos documentos",
+      "files": 3,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "el indicio «procede» anula",
+      "signals": {
+        "files": 3,
+        "verbs": [
+          "revisa"
+        ],
+        "objects": [],
+        "judgment": [
+          "procede"
+        ]
+      }
+    },
+    {
+      "text": "¿Puedo dar por terminado el contrato si no pagó octubre?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio de criterio, sin verbo"
+    },
+    {
+      "text": "¿Qué riesgo hay si firmamos sin la cláusula de no competencia?",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio «riesgo»"
+    },
+    {
+      "text": "Revisa este contrato",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "verbo sin objeto y un solo documento: ante la duda, criterio"
+    },
+    {
+      "text": "Check the spelling in these exhibits",
+      "files": 3,
+      "locale": "en-US",
+      "kind": "verification",
+      "why": "verb, object and several documents",
+      "signals": {
+        "files": 3,
+        "verbs": [
+          "check"
+        ],
+        "objects": [
+          "spelling"
+        ],
+        "judgment": []
+      }
+    },
+    {
+      "text": "Can I terminate the lease if they missed one payment?",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "judgment cue"
+    },
+    {
+      "text": "Ortografía",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "objeto sin verbo"
+    },
+    {
+      "text": "REVISA LA ORTOGRAFÍA DEL CONTRATO",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "mayúsculas y acentos se normalizan"
+    },
+    {
+      "text": "Revisa la ortografia",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "sin acentos, sin documentos: verbo y objeto bastan"
+    },
+    {
+      "text": "Revisa estos tres escritos",
+      "files": 3,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "verbo y varios documentos"
+    },
+    {
+      "text": "Revisa estos escritos",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "verbo y un solo documento"
+    },
+    {
+      "text": "Revisa la numeración, y dime si conviene presentarlo",
+      "files": 2,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "«conviene» anula aunque haya verbo y objeto"
+    },
+    {
+      "text": "Corrige los montos del anexo",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "verbo y objeto"
+    },
+    {
+      "text": "",
+      "files": 3,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "sin texto no hay verbo"
+    },
+    {
+      "text": "Los nombres",
+      "files": 5,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "objeto sin verbo aunque haya documentos"
+    },
+    {
+      "text": "Preguntó si el formato es legal",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "«es legal» es indicio; sin verbo"
+    },
+    {
+      "text": "El proceso nulo requiere revisar las fechas",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "el indicio «nulo» anula"
+    },
+    {
+      "text": "Descubre la errata",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "«descubre» no está en la lista: objeto sin verbo"
+    },
+    {
+      "text": "Compara los folios del acta con los del libro",
+      "files": 2,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "verbo y objeto"
+    },
+    {
+      "text": "Review these two contracts",
+      "files": 2,
+      "locale": "en-US",
+      "kind": "verification",
+      "why": "verb and two documents"
+    },
+    {
+      "text": "Review this contract",
+      "files": 1,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "verb without object and one document"
+    },
+    {
+      "text": "Verify that the dates match across the exhibits and tell me the risk of filing",
+      "files": 3,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "risk cue wins"
+    },
+    {
+      "text": "Revisa las fechas",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "es-MX en un mensaje sin acentos"
+    },
+    {
+      "text": "Proofread the typos in the memo",
+      "files": 1,
+      "locale": "en-US",
+      "kind": "verification",
+      "why": "verb and object"
+    },
+    {
+      "text": "Chequea que los montos cuadren",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "«chequea» no está en la lista; «cuadren» sin verbo: criterio"
+    },
+    {
+      "text": "Spelling check please",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "verification",
+      "why": "object and verb"
+    },
+    {
+      "text": "Revisa la ortografía",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "en-US no aplica las listas de es-MX"
+    }
+  ]
+}

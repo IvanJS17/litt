@@ -16,16 +16,18 @@ import {
 import { resolveTurnTraining } from "../trainingPass";
 import {
     createPendingTurnNote,
+    createTurnKind,
     launchTurnContrast,
     type CreatedTurnNote,
 } from "../trainingNotes";
 import type { UserApiKeys } from "../llm";
 import { launchCounterpartClose } from "../trainingCounterpart";
 import { accountabilityHook, isAccountable } from "./accountability";
-import { applyAttempt } from "./attempt";
+import { applyAttempt, owesAttempt } from "./attempt";
 import { withFirmCriteria } from "./criteria";
 import { readTrainingBody } from "./body";
 import { confidenceBehavior } from "./confidence";
+import { kindBehavior } from "./messageKind";
 import { modesBehavior } from "./modes";
 import { hasUnverifiedCitation } from "./unverified";
 import { methodologyBehavior } from "./methodology";
@@ -51,6 +53,7 @@ export {
     TRAINING_MODE_NOT_ALLOWED_CODE,
 } from "./modes";
 export { hasUnverifiedCitation } from "./unverified";
+export { readMessageKind, readVerificationAllowed, TRAINING_VERIFICATION_NOT_ALLOWED_CODE } from "./messageKind";
 export { criteriaOpen, resolveCriteriaDelegation, unreadableSubagentRoutes } from "./criteriaContrast";
 export type {
     CriteriaDelegation,
@@ -68,9 +71,18 @@ type Resolved = ResolvedTurn;
 type Behavior = TrainingBehavior;
 
 const attemptBehavior: Behavior = (resolved, plan) => {
-    // An urgency pass lifts the requirement, not the stage.
-    const check = applyAttempt(resolved.passActive ? null : resolved.stage, resolved.body.attempt);
-    return check.ok ? { ...plan, attempt: check.attempt } : check;
+    const attemptOwed = owesAttempt({
+        stage: resolved.stage,
+        passActive: resolved.passActive,
+        kind: plan.kind,
+        level: plan.level,
+        chatHasCriterionAttempt: false,
+    });
+    // An urgency pass lifts the requirement, not the stage; a verification
+    // task owes none and ignores any that comes with it.
+    const turnStage = resolved.passActive ? null : resolved.stage;
+    const check = applyAttempt(turnStage === "pasante" && !attemptOwed ? null : turnStage, resolved.body.attempt);
+    return check.ok ? { ...plan, attempt: check.attempt, attemptOwed } : check;
 };
 
 const firmCriteriaBehavior: Behavior = (resolved, plan) => withFirmCriteria(plan, resolved.stage, resolved.orgId);
@@ -86,6 +98,8 @@ const accountabilityBehavior: Behavior = (resolved, plan) =>
 // plan the others built and takes back anything that would write or widen
 // (methodology included); no earlier behavior can undo a mode's limits.
 const BEHAVIORS: readonly Behavior[] = [
+    // The kind comes first: what a turn owes depends on it.
+    kindBehavior,
     attemptBehavior,
     confidenceBehavior,
     accountabilityBehavior,
@@ -110,6 +124,8 @@ export async function beginTrainingTurn(
         scope: TrainingScope;
         /** The request body, or what readTrainingBody returned for it. */
         body: unknown;
+        /** What the new message says: its text and how many documents it carries (the fixed rules of the kind read it). */
+        message?: { text: string; fileCount: number };
         /** The chat the turn continues, if the surface already keeps one (a hint's rung is counted from its notes). */
         chatId?: string | null;
         /** False when the server keeps no transcript or notes of this chat (Word with local storage). */
@@ -118,6 +134,7 @@ export async function beginTrainingTurn(
 ): Promise<{ ok: true; plan: TrainingTurnPlan } | TrainingTurnFailure> {
     const body = readTrainingBody(args.body);
     const common = {
+        message: args.message ?? { text: "", fileCount: 0 },
         db,
         userId: args.userId,
         chatId: args.chatId ?? null,
@@ -142,6 +159,10 @@ export async function beginTrainingTurn(
         surface: resolved.surface,
         stage: resolved.stage,
         passActive: resolved.passActive,
+        kind: "criterion",
+        level: 1,
+        attemptOwed: false,
+        kindProposal: null,
         attempt: null,
         confidence: null,
         mode: null,
@@ -170,8 +191,9 @@ export function trainingEnginePlan(plan: TrainingTurnPlan | null | undefined): T
 
 /**
  * Records the private note of a turn, pending, once the user message is
- * saved. No note when the turn carries no attempt, has no organization, or
- * the message was not persisted (a local-only Word chat keeps nothing).
+ * saved, and the kind of a pasante's turn. No note when the turn carries no
+ * attempt; nothing at all when it has no organization or the message was not
+ * persisted (a local-only Word chat keeps nothing).
  */
 export async function recordTrainingNote(
     db: Db,
@@ -182,25 +204,48 @@ export async function recordTrainingNote(
         messageId: string | null | undefined;
     },
 ): Promise<{ ok: true; note: CreatedTurnNote | null } | { ok: false; error: unknown }> {
-    const { plan } = args;
-    if (!plan.attempt || !plan.orgId || !args.messageId) return { ok: true, note: null };
-    const created = await createPendingTurnNote(db, {
-        surface: plan.surface === "project_chat" ? "chat" : plan.surface,
-        orgId: plan.orgId,
-        traineeUserId: args.userId,
-        chatId: args.chatId,
-        messageId: args.messageId,
-        attempt: plan.attempt,
-        confidence: plan.confidence,
-        mode: plan.mode,
-        step: plan.step,
-        // Pending until the turn is delivered: a hint or a counterpart turn has
-        // no answer to contrast, so finishTrainingTurn settles it as skipped,
-        // and the ladder (lib/trainingHint.ts) counts only those. The close of
-        // a round is contrasted with its own sections.
-        contrastStatus: "pending",
-    });
-    return created.ok ? { ok: true, note: created.note } : created;
+    const { plan, messageId } = args;
+    if (!plan.orgId || !messageId) return { ok: true, note: null };
+    const surface = plan.surface === "project_chat" ? "chat" : plan.surface;
+    let note: CreatedTurnNote | null = null;
+    if (plan.attempt) {
+        const created = await createPendingTurnNote(db, {
+            surface,
+            orgId: plan.orgId,
+            traineeUserId: args.userId,
+            chatId: args.chatId,
+            messageId,
+            attempt: plan.attempt,
+            confidence: plan.confidence,
+            mode: plan.mode,
+            step: plan.step,
+            // Pending until the turn is delivered: a hint or a counterpart turn has
+            // no answer to contrast, so finishTrainingTurn settles it as skipped,
+            // and the ladder (lib/trainingHint.ts) counts only those. The close of
+            // a round is contrasted with its own sections.
+            contrastStatus: "pending",
+        });
+        if (!created.ok) return created;
+        note = created.note;
+    }
+    // A pasante's turn leaves its kind with or without an approach: a
+    // verification task has no note, and the supervision of such work reads this.
+    if (plan.stage === "pasante" && plan.kindProposal) {
+        const recorded = await createTurnKind(db, {
+            surface,
+            orgId: plan.orgId,
+            traineeUserId: args.userId,
+            chatId: args.chatId,
+            messageId,
+            kind: plan.kind,
+            proposal: plan.kindProposal,
+            level: plan.level,
+            attemptOwed: plan.attemptOwed,
+            attemptGiven: !!plan.attempt,
+        });
+        if (!recorded.ok) return recorded;
+    }
+    return { ok: true, note };
 }
 
 /**

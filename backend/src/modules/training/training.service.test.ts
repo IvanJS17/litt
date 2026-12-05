@@ -381,15 +381,15 @@ describe("reads", () => {
     it("tells the client the caller's effective stage in a project", async () => {
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toEqual({
             ok: true,
-            data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, ...FIRST_RUNG },
+            data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, ...FIRST_RUNG },
         });
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, orgId: ORG })).toEqual({
             ok: true,
-            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, ...NO_MODES },
+            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, ...NO_MODES },
         });
         expect(await getEffectiveTrainingStage(state.db, { userId: MEMBER, projectId: PROJECT })).toEqual({
             ok: true,
-            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, ...NO_MODES },
+            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, ...NO_MODES },
         });
     });
 });
@@ -524,13 +524,13 @@ describe("practice validation", () => {
             state.tables.projects[0].practice = spelling;
             expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toEqual({
                 ok: true,
-                data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, ...FIRST_RUNG },
+                data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, ...FIRST_RUNG },
             });
         }
         state.tables.projects[0].practice = "Derecho Civil Y Mercantil";
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toEqual({
             ok: true,
-            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, ...NO_MODES },
+            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, ...NO_MODES },
         });
         // Removing uses the same normalization.
         expect(
@@ -565,13 +565,15 @@ describe("GET /training/stage with an urgency pass (layer 2)", () => {
                 urgency_pass: { project_id: PROJECT, expires_at: "2999-01-01T00:00:00.000Z" },
                 // A pass lifts the approach, and with it the modes (hints, counterpart).
                 ...NO_MODES,
+                // A pass does not take the option of a verification task from a pasante.
+                verification_allowed: true,
             },
         });
     });
 
     it("asks for the attempt outside the project, with an expired pass, and in Word", async () => {
         state.tables.training_urgency_passes = [pass()];
-        const required = { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, ...FIRST_RUNG };
+        const required = { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, ...FIRST_RUNG };
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, orgId: ORG })).toEqual({
             ok: true,
             data: required,
@@ -593,6 +595,34 @@ describe("GET /training/stage with an urgency pass (layer 2)", () => {
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toEqual({
             ok: true,
             data: required,
+        });
+    });
+});
+
+describe("GET /training/stage: the verification option", () => {
+    beforeEach(() => {
+        withPupil();
+        rows("training_stages").push({ org_id: ORG, trainee_user_id: PUPIL, practice: null, stage: "pasante" });
+    });
+
+    it("tells a pasante whether their mentor removed the option, in a project and in Word", async () => {
+        for (const where of [{ projectId: PROJECT }, { orgId: ORG }, { surface: "word" }]) {
+            const on = await getEffectiveTrainingStage(state.db, { userId: PUPIL, ...where });
+            expect(on).toMatchObject({ ok: true, data: { verification_allowed: true } });
+        }
+        rows("training_pupils")[0].verification_allowed = false;
+        for (const where of [{ projectId: PROJECT }, { orgId: ORG }, { surface: "word" }]) {
+            const off = await getEffectiveTrainingStage(state.db, { userId: PUPIL, ...where });
+            // attempt_required keeps its meaning for the clients that predate the kinds.
+            expect(off).toMatchObject({ ok: true, data: { verification_allowed: false, attempt_required: true } });
+        }
+    });
+
+    it("is false for anybody who is not a pasante", async () => {
+        rows("training_stages")[0].stage = "junior";
+        expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toMatchObject({
+            ok: true,
+            data: { stage: "junior", verification_allowed: false },
         });
     });
 });

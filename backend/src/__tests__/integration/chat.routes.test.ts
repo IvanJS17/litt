@@ -4530,6 +4530,46 @@ describe("LiTT training: «Tu turno primero» on POST /chat", () => {
         });
     });
 
+    it("a pasante's verification task needs no approach: no note, no contrast, and its kind is recorded", async () => {
+        trainingStage.value = "pasante";
+        const res = await send({
+            message_kind: "verification",
+            messages: [{ role: "user", content: "Revisa las faltas de ortografía" }],
+        });
+        expect(res.status).toBe(200);
+        expect(noteInsert()).toBeUndefined();
+        expect(await contrastCalls()).toHaveLength(0);
+        const kindInsert = dbInserts.find(({ table }) => table === "training_turn_kinds")?.value as Record<string, unknown> | undefined;
+        expect(kindInsert).toMatchObject({
+            org_id: "org-1",
+            trainee_user_id: "u1",
+            chat_id: expect.any(String),
+            message_id: userInsert()!.id,
+            kind: "verification",
+            proposed_kind: "verification",
+            attempt_owed: false,
+            attempt_given: false,
+        });
+        expect(JSON.stringify(kindInsert)).not.toContain("faltas de ortografía");
+    });
+
+    it("without message_kind a pasante still owes the approach, whatever the message says", async () => {
+        trainingStage.value = "pasante";
+        const res = await send({
+            messages: [{ role: "user", content: "Revisa las faltas de ortografía" }],
+        });
+        expect(res.status).toBe(400);
+        expect(res.body.code).toBe("training_attempt_required");
+    });
+
+    it("refuses a mode in a verification task, before writing or calling a model", async () => {
+        trainingStage.value = "pasante";
+        const res = await send({ message_kind: "verification", training_mode: "hint" });
+        expect(res.status).toBe(400);
+        expect(res.body.code).toBe("training_mode_not_allowed");
+        expect(userInsert()).toBeUndefined();
+    });
+
     it("contrasts with the conversation's own model and credential, then stores it", async () => {
         await answerContrastWith(async () => CONTRAST);
         trainingStage.value = "pasante";

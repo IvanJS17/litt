@@ -11,6 +11,7 @@
 export * from "./locale";
 
 // Failure classification and presentation
+export * from "./trainingKind";
 export * from "./userError";
 export * from "./toastStore";
 export * from "./errorNotifier";
