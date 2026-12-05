@@ -273,6 +273,7 @@ export function ChatPanel({
       {...trackedEdits}
       trainingNotes={trainingNotes}
       trainingBacking={trainingBacking}
+      findingsPersisted={wordChatStorage === "cloud"}
       reviewRefsOf={reviewRefsOf}
       sessionKey={sessionKey}
       chatModel={chatModel}

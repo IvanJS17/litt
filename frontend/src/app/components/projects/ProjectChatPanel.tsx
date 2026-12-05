@@ -904,6 +904,7 @@ export function ProjectChatPanel({
                                         isError={!!msg.error}
                                         citations={msg.citations}
                                         reviewRefs={reviewRefsOf(msg)}
+                                        findings={{ messageId: msg.id, persisted: true }}
                                         citationStatus={msg.citationStatus}
                                         activeCitation={activeCitation}
                                         onCitationClick={onCitationClick}

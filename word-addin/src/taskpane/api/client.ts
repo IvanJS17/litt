@@ -17,6 +17,9 @@ import type {
   TrainingBackingCheck,
   TrainingBackingMark,
   TrainingChatBacking,
+  TrainingVerificationDecision,
+  TrainingVerificationFinding,
+  TrainingVerificationFindings,
   TrainingConfidenceLevel,
   TrainingFoundationAnswer,
   TrainingTurnMode,
@@ -637,6 +640,46 @@ export async function markBackingConclusion(
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(mark),
+    },
+  );
+}
+
+/**
+ * The findings LiTT closed a review task's answer with, and the person's
+ * decisions on them. A message with none stored (or one the caller may not
+ * read) answers a uniform 404, which is "none" here.
+ */
+export async function getVerificationFindings(
+  answerMessageId: string,
+): Promise<TrainingVerificationFindings | null> {
+  try {
+    return await apiRequest<TrainingVerificationFindings>(
+      "training.read",
+      `/training/verification/findings?answer_message_id=${encodeURIComponent(answerMessageId)}`,
+    );
+  } catch (error) {
+    if (error instanceof MikeApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** The person decides one finding, with an optional note. */
+export async function decideVerificationFinding(
+  turnKindId: string,
+  ordinal: number,
+  change: { decision: TrainingVerificationDecision; note: string | null },
+): Promise<TrainingVerificationFinding> {
+  return apiRequest<TrainingVerificationFinding>(
+    "training.read",
+    `/training/verification/${encodeURIComponent(turnKindId)}/findings/${ordinal}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        change.note
+          ? { decision: change.decision, note: change.note }
+          : { decision: change.decision },
+      ),
     },
   );
 }

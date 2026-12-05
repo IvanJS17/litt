@@ -2816,6 +2816,43 @@ export async function markBackingConclusion(
     );
 }
 
+/**
+ * The findings LiTT closed a review task's answer with, and the person's
+ * decisions on them. Keyed by the assistant message; a message with none
+ * stored (or one the caller may not read) answers a uniform 404, which is
+ * "none" here.
+ */
+export async function getVerificationFindings(
+    answerMessageId: string,
+): Promise<import("@mike/contracts").TrainingVerificationFindings | null> {
+    try {
+        return await apiRequest<import("@mike/contracts").TrainingVerificationFindings>(
+            "training.read",
+            `/training/verification/findings?answer_message_id=${encodeURIComponent(answerMessageId)}`,
+        );
+    } catch (error) {
+        if (error instanceof MikeApiError && error.status === 404) return null;
+        throw error;
+    }
+}
+
+/** The person decides one finding: «Correcto», «No es error» or «Otro», with an optional note. */
+export async function decideVerificationFinding(
+    turnKindId: string,
+    ordinal: number,
+    change: { decision: import("@mike/contracts").TrainingVerificationDecision; note: string | null },
+): Promise<import("@mike/contracts").TrainingVerificationFinding> {
+    return apiRequest<import("@mike/contracts").TrainingVerificationFinding>(
+        "training.read",
+        `/training/verification/${encodeURIComponent(turnKindId)}/findings/${ordinal}`,
+        {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(change.note ? { decision: change.decision, note: change.note } : { decision: change.decision }),
+        },
+    );
+}
+
 /** What a pupil's current mentor sees of the pupil's accountability checks. */
 export async function getPupilBacking(orgId: string, userId: string) {
     return apiRequest<import("@mike/contracts").TrainingPupilBacking>(

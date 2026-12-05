@@ -51,6 +51,8 @@ interface AssistantMessageProps {
   isStreaming: boolean;
   /** Citation numbers the automatic check put in the low band. */
   reviewRefs?: readonly number[];
+  /** Whether the server keeps this chat: a review task's findings are saved there only then. */
+  findingsPersisted?: boolean;
   minHeight?: React.CSSProperties["minHeight"];
   editStateByKey: Readonly<Record<string, EditRuntimeState>>;
   onApplyEdit: (key: string) => void;
@@ -119,6 +121,7 @@ function AssistantMessageImpl({
   message,
   isStreaming,
   reviewRefs,
+  findingsPersisted = false,
   minHeight,
   editStateByKey,
   onApplyEdit,
@@ -433,7 +436,7 @@ function AssistantMessageImpl({
             return (
               <React.Fragment key={group.key}>
                 {group.text && !holdForEdit && (
-                  <ProseBlock isStreaming={isStreaming && groupIndex === groups.length - 1} text={group.text} citations={message.citations} reviewRefs={reviewRefs} onClick={handleCitationClick} />
+                  <ProseBlock isStreaming={isStreaming && groupIndex === groups.length - 1} text={group.text} citations={message.citations} reviewRefs={reviewRefs} findings={{ messageId: message.id, persisted: findingsPersisted }} onClick={handleCitationClick} />
                 )}
               </React.Fragment>
             );

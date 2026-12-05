@@ -67,6 +67,7 @@ export * from "./FirmCriteriaConsultedUI";
 export * from "./TrainingAttemptFieldUI";
 export * from "./TrainingConfidenceUI";
 export * from "./TrainingModesUI";
+export * from "./TrainingFindingsUI";
 export * from "./TrainingKindLineUI";
 export * from "./TrainingLevelLineUI";
 export * from "./trainingStageStale";
@@ -78,6 +79,7 @@ export * from "./TrainingHeldNoteUI";
 export * from "./useTrainingTurnNotes";
 export * from "./BackingPanelUI";
 export * from "./useTrainingBacking";
+export * from "./useTrainingFindings";
 
 // Brand and auth (LittBrandUI is LiTT's wordmark and pixel monogram)
 export * from "./LittBrandUI";
