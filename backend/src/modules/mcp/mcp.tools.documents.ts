@@ -385,7 +385,7 @@ export const createNoteDocumentTool = defineMcpTool({
     name: "create_note_document",
     title: "Create a note document",
     description:
-        `Creates a NEW Markdown document (a note) in the top level of a matter from the text you give, and returns its document id, version id and the address of the matter. It never changes or deletes an existing document: calling it again makes another note. Needs the same permission as adding a file to the matter in the web app. The markdown is limited to ${NOTE_MAX_MARKDOWN_CHARS} characters. / Crea un documento nuevo de notas en Markdown en un asunto; nunca modifica ni borra documentos existentes.`,
+        `Creates a NEW Markdown document (a note) in a matter (its top level, or the folder you name) from the text you give, and returns its document id, version id and the address of the matter. It never changes or deletes an existing document: calling it again makes another note. Needs the same permission as adding a file to the matter in the web app. The markdown is limited to ${NOTE_MAX_MARKDOWN_CHARS} characters. / Crea un documento nuevo de notas en Markdown en un asunto; nunca modifica ni borra documentos existentes.`,
     inputSchema: z.object({
         matter_id: idSchema("matter_id"),
         title: z
@@ -399,6 +399,7 @@ export const createNoteDocumentTool = defineMcpTool({
             .min(1)
             .max(NOTE_MAX_MARKDOWN_CHARS)
             .describe(`The note's text in Markdown (at most ${NOTE_MAX_MARKDOWN_CHARS} characters).`),
+        folder_id: idSchema("folder_id").optional().describe("A folder of the matter (see list_matter_tree) to put the note in. Omit for the matter's top level."),
     }),
     scope: "litt.write",
     lane: "write",
@@ -414,12 +415,15 @@ export const createNoteDocumentTool = defineMcpTool({
             userEmail: await call.userEmail(),
             title: args.title,
             markdown: args.markdown,
+            folderId: args.folder_id ?? null,
         });
         if (!created.ok) {
             switch (created.kind) {
                 case "error":
                     throw serviceFailure("create note document", created.error);
                 case "not_found":
+                    if (created.code === "folder_not_found")
+                        throw new McpToolError("folder_not_found", "That folder was not found in this matter.", "Use a folder id from list_matter_tree.");
                     throw notFound("The matter");
                 case "forbidden":
                     throw new McpToolError("forbidden", created.detail);
@@ -434,6 +438,7 @@ export const createNoteDocumentTool = defineMcpTool({
             version_id: created.data.version_id,
             filename: created.data.filename,
             matter_id: created.data.project_id,
+            folder_id: args.folder_id ?? null,
             url: `${mcpConfig().webUrl}/projects/${created.data.project_id}`,
         });
     },

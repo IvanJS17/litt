@@ -5,13 +5,14 @@ import Link from "next/link";
 import { LayoutDashboard } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PillButtonUI } from "@mike/ui";
-import type { MatterRequestComplexity, RetainerPanel, RetainerPanelObservation, RetainerReportFigures, RetainerReportSentList } from "@mike/contracts";
+import type { MatterRequestComplexity, RetainerPanel, RetainerReportFigures, RetainerReportSentList } from "@mike/contracts";
 import { MatterSectionNav } from "@/app/components/profile/MatterSectionNav";
 import { SELECT_CLASS, useRequestWords } from "@/app/components/requests/requestFields";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { LIQUID_SUBTLE_PANEL_SURFACE_CLASS } from "@/app/components/ui/liquid-surface";
 import { getReportSentHistory, getRetainerPanel } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
+import { usePanelObservation } from "./panelObservation";
 import { panelQuarterOptions } from "./panelQuarters";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -120,19 +121,7 @@ export function MatterPanel({ projectId, matterId }: { projectId: string; matter
   const none = t("retainerPanel.noData");
   const days = (value: number | null) => (value === null ? none : value);
 
-  const observation = (entry: RetainerPanelObservation): string => {
-    const values = { direction: entry.direction, from: entry.from, to: entry.to };
-    switch (entry.kind) {
-      case "received":
-        return t("retainerPanel.observation.received", values);
-      case "median_days":
-        return t("retainerPanel.observation.medianDays", values);
-      case "type":
-        return t("retainerPanel.observation.type", { ...values, type: words.type({ name: entry.name ?? null, seed_key: entry.seed_key ?? null }) });
-      default:
-        return t("retainerPanel.observation.complexity", { ...values, complexity: words.complexity(entry.complexity as MatterRequestComplexity) });
-    }
-  };
+  const observation = usePanelObservation();
 
   const figureRow = (figures: RetainerReportFigures | null): ReactNode[] =>
     figures

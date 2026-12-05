@@ -5632,6 +5632,16 @@
       "ownCouldNotLoad": "Could not load your open requests.",
       "empty": "There is nobody in the firm yet.",
       "ownLabel": "Open requests"
+    },
+    "countsSeries": {
+      "title": "Counts of the last four quarters",
+      "help": "Requests received by each of the firm's retainers in the last four full quarters. Numbers only: no matter names, titles or people.",
+      "audited": "Each quarter read is recorded in the firm's audit log before the numbers are shown.",
+      "show": "Show the last four quarters",
+      "loading": "Loading the four quarters",
+      "couldNotLoad": "The quarters could not be loaded.",
+      "table": "Requests received by retainer and quarter",
+      "retainer": "Retainer"
     }
   },
   "settings": {
@@ -6811,7 +6821,14 @@
         "create_split_documents": "Create the documents of a split",
         "edit_document": "Edit a document with tracked changes",
         "list_document_changes": "See a document's pending changes",
-        "resolve_document_changes": "Accept or reject tracked changes"
+        "resolve_document_changes": "Accept or reject tracked changes",
+        "list_matter_tree": "List a matter's folders and documents",
+        "create_folder": "Create a folder in a matter",
+        "move_documents": "Move documents to a folder",
+        "rename_document": "Rename a document",
+        "propose_organization": "Propose how to organize a matter",
+        "apply_organization": "Apply an organization plan",
+        "undo_last_organization": "Undo the last organization"
       }
     },
     "storage": {
@@ -9566,5 +9583,17 @@
     "writeTheAnalysisPromptDescribeWhat": "Write the analysis prompt — describe what LiTT should extract from each document for this column…",
     "youAlreadyHaveAPendingSubmission": "You already have a pending submission. This will replace that pending snapshot.",
     "yourWorkflowSnapshotHasBeenSubmitted": "Your workflow snapshot has been submitted for review. You'll be notified by email if it is accepted."
+  },
+  "myRetainers": {
+    "title": "My retainers",
+    "loading": "Loading my retainers",
+    "couldNotLoad": "My retainers could not be loaded.",
+    "retry": "Retry",
+    "open": "Open the panel of {matter}",
+    "unnamed": "Unnamed retainer",
+    "figures": "{quarter}: {received, plural, one {# request received} other {# requests received}}, median close {median} days",
+    "upcoming": "{count, plural, =0 {no deadlines} one {# deadline in the next 90 days} other {# deadlines in the next 90 days}}",
+    "truncated": "Some retainers are not shown here. Open each matter to see them.",
+    "legend": "These are the retainer's figures, not a performance review of anyone."
   }
 }

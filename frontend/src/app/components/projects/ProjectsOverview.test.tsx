@@ -74,6 +74,10 @@ vi.mock("@/app/components/radar/TodayRadar", () => ({
     TodayRadar: ({ orgId }: { orgId: string }) => <section aria-label="Today">{`today of ${orgId}`}</section>,
 }));
 
+vi.mock("@/app/components/report/MyRetainers", () => ({
+    MyRetainersList: ({ orgId }: { orgId: string }) => <section aria-label="My retainers">{`my retainers of ${orgId}`}</section>,
+}));
+
 vi.mock("@/app/lib/mikeApi", () => ({
     getProjectFilterOptions: vi.fn(() => new Promise(() => {})),
     setProjectMemoryEnabled: vi.fn(),
@@ -152,11 +156,13 @@ describe("ProjectsOverview tabs", () => {
         workspaceOrg.current = "org-1";
         const { unmount } = render(<ProjectsOverview />);
         expect(screen.getByLabelText("Today")).toHaveTextContent("today of org-1");
+        expect(screen.getByLabelText("My retainers")).toHaveTextContent("my retainers of org-1");
         unmount();
         workspaceOrg.current = undefined;
         workspace.current = "personal";
         render(<ProjectsOverview />);
         expect(screen.queryByLabelText("Today")).not.toBeInTheDocument();
+        expect(screen.queryByLabelText("My retainers")).not.toBeInTheDocument();
     });
 
     it("shows All first and defaults to it", () => {

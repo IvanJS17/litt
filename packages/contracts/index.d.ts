@@ -3522,6 +3522,29 @@ export type RetainerPanel = {
   min_requests: number;
 };
 
+/**
+ * One row of "Mis igualas" (GET /orgs/:orgId/my-retainers): a retainer where the
+ * caller is the matter owner or an editor, with the figures of the last full
+ * quarter and the panel's own observations. Counts of the retainer only: no
+ * level, person, title or time of anybody.
+ */
+export type MyRetainer = {
+  project_id: string;
+  matter_id: string;
+  name: string | null;
+  quarter: RetainerPanelQuarter;
+  figures: RetainerReportFigures | null;
+  observations: RetainerPanelObservation[];
+  upcoming_90_days: number;
+};
+
+export type MyRetainers = {
+  time_zone: string;
+  retainers: MyRetainer[];
+  /** More retainers than the list holds. */
+  truncated: boolean;
+};
+
 /** What a storage space uses and its limit, in bytes (GET /user/storage, GET /orgs/:orgId/storage). */
 export type StorageUsage = {
   usedBytes: number;
