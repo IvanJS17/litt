@@ -210,6 +210,45 @@ describe("getChatTurnNotes", () => {
             }
         });
 
+        it("serves «te faltó» and «qué hacer» with the note, to the author and the mentor", async () => {
+            for (const actorId of [AUTHOR, MENTOR]) {
+                const { db, tables } = setup();
+                Object.assign(tables.training_turn_notes[0], judged, {
+                    missing: "cuántos meses pide el contrato",
+                    next_step: "lee la cláusula quinta",
+                });
+                const result = await getChatTurnNotes(db, { actorId, chatId: CHAT });
+                expect(result.ok && result.data.notes[0]).toMatchObject({
+                    missing: "cuántos meses pide el contrato",
+                    next_step: "lee la cláusula quinta",
+                });
+            }
+        });
+
+        it("leaves both fields out of a note that has none (notes before this format)", async () => {
+            const { db, tables } = setup();
+            Object.assign(tables.training_turn_notes[0], judged, { missing: null, next_step: null });
+            const result = await getChatTurnNotes(db, { actorId: AUTHOR, chatId: CHAT });
+            expect(result.ok && result.data.notes[0]).not.toHaveProperty("missing");
+            expect(result.ok && result.data.notes[0]).not.toHaveProperty("next_step");
+        });
+
+        it("hides them, like the contrast, when the reader cannot open the matter", async () => {
+            const { db, tables } = setup();
+            tables.chats[0].project_id = PROJECT;
+            Object.assign(tables.training_turn_notes[0], judged, { missing: "el plazo", next_step: "revisa el plazo" });
+            const result = await getChatTurnNotes(db, { actorId: AUTHOR, chatId: CHAT });
+            expect(result.ok && result.data.notes[0]).toMatchObject({ missing: null, next_step: null, contrast: null });
+        });
+
+        it("tells the level the pasante had when the turn ran, from the turn's kind", async () => {
+            const { db, tables } = setup();
+            tables.training_turn_kinds = [{ message_id: MESSAGE, level: 2 }];
+            Object.assign(tables.training_turn_notes[0], judged);
+            const result = await getChatTurnNotes(db, { actorId: AUTHOR, chatId: CHAT });
+            expect(result.ok && result.data.notes[0]).toMatchObject({ level: 2 });
+        });
+
         it("counts a mentor's correction as written", async () => {
             const { db, tables } = setup();
             Object.assign(tables.training_turn_notes[0], judged, { verdict_source: "mentor" });

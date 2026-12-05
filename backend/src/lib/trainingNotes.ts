@@ -16,7 +16,7 @@ import { fenced, promptNonce } from "./promptFence";
 import type { Db } from "./supabase";
 import { KNOWN_TOPICS_LIMIT, rankKnownTopics } from "./trainingMap";
 import type { TrainingKindProposal, TrainingMessageKind } from "./trainingTurn/types";
-import { acceptFoundationQuestion, parseContrastTrailer } from "./trainingVerdict";
+import { acceptFoundationQuestion, acceptStepText, parseContrastTrailer, type ContrastTrailer } from "./trainingVerdict";
 
 export type TurnNoteSurface = "chat" | "word" | "tabular";
 /** `skipped`: a turn with nothing to contrast (a hint); set by the turn, never by the model. */
@@ -141,7 +141,13 @@ export const CONTRAST_SYSTEM_PROMPT =
     "Pregunta: solo si el veredicto es «coincide» y el fundamento es «débil» o «equivocado», UNA " +
     "pregunta que invite al pasante a revisar en qué se apoya, sin darle la respuesta. Debe poder " +
     "contestarse con lo que él escribió y con la respuesta recibida, y no debe nombrar leyes, " +
-    "artículos ni tesis que no aparezcan en esos dos textos. Si no aplica, omite la línea.";
+    "artículos ni tesis que no aparezcan en esos dos textos. Si no aplica, omite la línea.\n" +
+    "Te faltó: UNA frase de hasta 160 caracteres, en lenguaje de colega, con lo más importante que el " +
+    "planteamiento no vio y la respuesta sí cubre. No califiques ni compares con otras personas.\n" +
+    "Qué hacer: UNA frase de hasta 160 caracteres con el siguiente paso concreto para el pasante " +
+    "(qué revisar o qué preguntarse), sin darle la respuesta. Ambas frases deben poder apoyarse en lo " +
+    "que él escribió y en la respuesta recibida, y no deben nombrar leyes, artículos ni tesis que no " +
+    "aparezcan en esos dos textos. Si no aplican, omite las líneas.";
 
 export function buildContrastPrompt(
     attempt: string,
@@ -250,6 +256,8 @@ async function settle(
         verdict_source?: string | null;
         foundation?: string | null;
         foundation_question?: string | null;
+        missing?: string | null;
+        next_step?: string | null;
         topics?: string[] | null;
     },
 ): Promise<void> {
@@ -304,6 +312,8 @@ export async function generateTurnContrast(
             verdict_source: trailer.verdict ? "contrast" : null,
             foundation: trailer.foundation,
             foundation_question: acceptFoundationQuestion(trailer, args),
+            // Only what the model gave: a note without them writes nothing here.
+            ...stepPatch(trailer, args),
             topics: trailer.topics.length > 0 ? trailer.topics : null,
         });
         return "ready";
@@ -326,6 +336,15 @@ export async function generateTurnContrast(
     } finally {
         clearTimeout(timer);
     }
+}
+
+function stepPatch(
+    trailer: Pick<ContrastTrailer, "missing" | "nextStep">,
+    input: { attempt: string; answer: string },
+): { missing?: string; next_step?: string } {
+    const missing = acceptStepText(trailer.missing, input);
+    const nextStep = acceptStepText(trailer.nextStep, input);
+    return { ...(missing ? { missing } : {}), ...(nextStep ? { next_step: nextStep } : {}) };
 }
 
 /** Starts the contrast without making the caller wait for it or fail with it. */

@@ -8541,6 +8541,8 @@
           "lineNoCoincide": "Esta vez no coincidiste.",
           "lineParcial": "Coincidiste en parte.",
           "lineParcialBasis": "Tu conclusión coincide, pero no su apoyo.",
+          "missing": "Te faltó:",
+          "nextStep": "Qué hacer:",
           "pending": "LiTT está comparando tu planteamiento con la respuesta…",
           "ready": "LiTT comparó tu planteamiento con la respuesta.",
           "region": "Tu postura frente a la respuesta",

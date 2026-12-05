@@ -50,6 +50,8 @@ type NoteRow = {
     foundation_question?: string | null;
     foundation_answer?: string | null;
     foundation_answered_at?: string | null;
+    missing?: string | null;
+    next_step?: string | null;
     topics?: string[] | null;
     answer_unverified?: boolean | null;
     mode?: string | null;
@@ -107,6 +109,7 @@ export async function getChatTurnNotes(
     }
 
     const now = Date.now();
+    const levels = await turnLevels(db, rows.map((row) => row.message_id));
     const notes: TrainingTurnNote[] = rows
         .filter(
             (row) =>
@@ -125,12 +128,42 @@ export async function getChatTurnNotes(
             contrast_status: effectiveContrastStatus(row.contrast_status, row.created_at, now),
             created_at: row.created_at,
             ...criterionFields(row),
+            ...(levels.has(row.message_id) ? { level: levels.get(row.message_id) } : {}),
             ...(matterOpen
                 ? {}
-                : { foundation_question: null, foundation_answer: null, foundation_answered_at: null, topics: null }),
+                : {
+                      foundation_question: null,
+                      foundation_answer: null,
+                      foundation_answered_at: null,
+                      missing: null,
+                      next_step: null,
+                      topics: null,
+                  }),
         }));
     if (notes.length === 0) return failure("not_found", NOT_FOUND);
     return ok({ notes });
+}
+
+/**
+ * The level (1 or 2) each turn ran at, from the kind recorded with it, so the
+ * strip can fold «te faltó» at level 2. Best effort: a turn from before the
+ * levels has no kind and simply has no level; any failure means no levels.
+ */
+async function turnLevels(db: Db, messageIds: readonly string[]): Promise<Map<string, 1 | 2>> {
+    const levels = new Map<string, 1 | 2>();
+    if (messageIds.length === 0) return levels;
+    try {
+        const { data, error } = await db
+            .from("training_turn_kinds")
+            .select("message_id, level")
+            .in("message_id", [...new Set(messageIds)]);
+        if (error) return levels;
+        for (const row of (data ?? []) as { message_id: string; level: number | null }[])
+            if (row.level === 1 || row.level === 2) levels.set(row.message_id, row.level);
+    } catch {
+        // No level: the strip shows the lines open.
+    }
+    return levels;
 }
 
 /**
@@ -143,6 +176,8 @@ function criterionFields(row: NoteRow): Partial<TrainingTurnNote> {
         row.verdict == null &&
         row.foundation_answer == null &&
         row.foundation == null &&
+        row.missing == null &&
+        row.next_step == null &&
         !row.answer_unverified &&
         !row.topics &&
         !row.mode
@@ -161,6 +196,10 @@ function criterionFields(row: NoteRow): Partial<TrainingTurnNote> {
         foundation_question: row.foundation_question ?? null,
         foundation_answer: row.foundation_answer ?? null,
         foundation_answered_at: row.foundation_answered_at ?? null,
+        // «Te faltó» and «qué hacer»: absent on a note without them.
+        ...(row.missing || row.next_step
+            ? { missing: row.missing ?? null, next_step: row.next_step ?? null }
+            : {}),
         topics: row.topics ?? null,
         answer_unverified: row.answer_unverified === true,
         // Hints and counterpart turns (card 6).

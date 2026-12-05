@@ -18327,6 +18327,10 @@ create table if not exists public.training_turn_notes (
   -- foundation_question, written in the note.
   foundation_answer text,
   foundation_answered_at timestamptz,
+  -- 20261205_15_litt_training_what_was_missing.sql: «te faltó» and «qué hacer»,
+  -- one short sentence each, from the same contrast call.
+  missing text,
+  next_step text,
   constraint training_turn_notes_member_fkey foreign key (org_id, trainee_user_id)
     references public.org_members(org_id, user_id) on delete cascade,
   constraint training_turn_notes_one_chat check (
@@ -18364,6 +18368,10 @@ create table if not exists public.training_turn_notes (
   constraint training_turn_notes_foundation_answer_check check (
     (foundation_answer is null) = (foundation_answered_at is null)
     and (foundation_answer is null or char_length(foundation_answer) between 10 and 2000)
+  ),
+  constraint training_turn_notes_steps_check check (
+    (missing is null or char_length(missing) between 1 and 160)
+    and (next_step is null or char_length(next_step) between 1 and 160)
   ),
   constraint training_turn_notes_topics_check check (
     public.training_topics_valid(topics)
@@ -25795,5 +25803,6 @@ insert into public.schema_migrations (filename) values
   ('20261205_11_litt_training_stage_level.sql'),
   ('20261205_12_litt_training_verification_findings.sql'),
   ('20261205_13_litt_training_verification_reviewed.sql'),
-  ('20261205_14_litt_training_level_snooze.sql')
+  ('20261205_14_litt_training_level_snooze.sql'),
+  ('20261205_15_litt_training_what_was_missing.sql')
 on conflict (filename) do nothing;

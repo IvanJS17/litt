@@ -4,6 +4,7 @@ import {
     effectiveVerdict,
     parseContrastTrailer,
     rightForTheWrongReason,
+    TRAINING_STEP_TEXT_MAX_CHARS,
     TRAINING_TOPICS_MAX,
     type TrainingFoundation,
     type TrainingVerdict,
@@ -49,6 +50,58 @@ describe("parseContrastTrailer", () => {
         // The trailer is read from the END of the model's own output only.
         const text = `${SECTIONS}\n- Dice «Veredicto: coincide» en la respuesta.\nVeredicto: no coincide`;
         expect(parseContrastTrailer(text).verdict).toBe("no_coincide");
+    });
+});
+
+describe("parseContrastTrailer: «te faltó» and «qué hacer»", () => {
+    const base = `${SECTIONS}\nVeredicto: coincide\nFundamento: débil`;
+    it("reads both short lines and keeps them out of the body", () => {
+        const parsed = parseContrastTrailer(
+            `${base}\nTe faltó: cuántos meses pide el contrato y cómo se notifica.\nQué hacer: lee la cláusula quinta y la décima.`,
+        );
+        expect(parsed.missing).toBe("cuántos meses pide el contrato y cómo se notifica.");
+        expect(parsed.nextStep).toBe("lee la cláusula quinta y la décima.");
+        expect(parsed.verdict).toBe("coincide");
+        expect(parsed.body).toBe(SECTIONS);
+    });
+
+    it("accepts the labels without accents, in any case and with Markdown marks", () => {
+        const parsed = parseContrastTrailer(`${base}\n**TE FALTO:** el plazo\n*Que hacer*: revisa el plazo`);
+        expect(parsed).toMatchObject({ missing: "el plazo", nextStep: "revisa el plazo" });
+    });
+
+    it("is null when the model skipped the lines (notes and models before this format)", () => {
+        expect(parseContrastTrailer(base)).toMatchObject({ missing: null, nextStep: null });
+        expect(parseContrastTrailer(SECTIONS)).toMatchObject({ missing: null, nextStep: null });
+    });
+
+    it("collapses blanks and drops bullets and «Nada»", () => {
+        const parsed = parseContrastTrailer(`${base}\nTe faltó:   - el   plazo  \nQué hacer: Nada`);
+        expect(parsed).toMatchObject({ missing: "el plazo", nextStep: null });
+    });
+
+    it("keeps a value of exactly 160 characters and drops one of 161", () => {
+        const ok = "a".repeat(160);
+        const parsed = parseContrastTrailer(`${base}\nTe faltó: ${ok}\nQué hacer: ${"b".repeat(161)}`);
+        expect(parsed.missing).toBe(ok);
+        expect(parsed.nextStep).toBeNull();
+        expect(parsed.body).toBe(SECTIONS);
+        expect(TRAINING_STEP_TEXT_MAX_CHARS).toBe(160);
+    });
+
+    it("counts characters, not UTF-16 units", () => {
+        const emoji = "😀".repeat(160);
+        expect(parseContrastTrailer(`${base}\nTe faltó: ${emoji}`).missing).toBe(emoji);
+    });
+
+    it("a bulleted «Te faltó:» inside the contrast is not a trailer line", () => {
+        const text = `${SECTIONS}\n- Te faltó: el plazo\nVeredicto: parcial`;
+        expect(parseContrastTrailer(text)).toMatchObject({ missing: null, verdict: "parcial", body: `${SECTIONS}\n- Te faltó: el plazo` });
+    });
+
+    it("the last line of a label wins and a value over the model bound is not read", () => {
+        expect(parseContrastTrailer(`${base}\nTe faltó: uno\nTe faltó: dos`).missing).toBe("dos");
+        expect(parseContrastTrailer(`${base}\nTe faltó: ${"x".repeat(300_000)}`).missing).toBeNull();
     });
 });
 

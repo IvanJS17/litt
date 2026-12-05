@@ -8541,6 +8541,8 @@
           "lineNoCoincide": "You didn't match this time.",
           "lineParcial": "You matched in part.",
           "lineParcialBasis": "Your conclusion matches, but its support doesn't.",
+          "missing": "What you missed:",
+          "nextStep": "What to do:",
           "pending": "LiTT is comparing your approach with the answer…",
           "ready": "LiTT compared your approach with the answer.",
           "region": "Your position against the answer",

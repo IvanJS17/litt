@@ -14,6 +14,8 @@
 //     Fundamento: sólido | débil | equivocado
 //     Temas: tema; tema; tema
 //     Pregunta: una sola pregunta sobre el fundamento
+//     Te faltó: lo que le faltó al planteamiento (una frase corta)
+//     Qué hacer: qué hacer ahora (una frase corta)
 //
 // A text without them is still a valid contrast (notes written before this
 // format, or a model that skipped them): the verdict is just null. What the
@@ -33,6 +35,8 @@ export type TrainingFoundation = (typeof TRAINING_FOUNDATIONS)[number];
 export const TRAINING_TOPICS_MAX = 3;
 export const TRAINING_TOPIC_MAX_CHARS = 80;
 export const TRAINING_FOUNDATION_QUESTION_MAX_CHARS = 500;
+/** «Te faltó» and «Qué hacer»: one short sentence each (column checks of training_turn_notes). */
+export const TRAINING_STEP_TEXT_MAX_CHARS = 160;
 
 export function isTrainingVerdict(value: unknown): value is TrainingVerdict {
     return typeof value === "string" && (TRAINING_VERDICTS as readonly string[]).includes(value);
@@ -47,6 +51,10 @@ export type ContrastTrailer = {
     topics: string[];
     /** The raw question, not yet checked against the input (see acceptFoundationQuestion). */
     question: string | null;
+    /** What the approach lacked, one short sentence; null when absent, empty or over the bound. */
+    missing: string | null;
+    /** What to do now, one short sentence; null when absent, empty or over the bound. */
+    nextStep: string | null;
 };
 
 const plain = (text: string) =>
@@ -60,7 +68,18 @@ const plain = (text: string) =>
  * bulleted line is NOT a trailer line: a bullet of «Faltó» may well begin with
  * the word «Fundamento».
  */
-const TRAILER_LABELS = ["veredicto", "fundamento", "tema", "temas", "pregunta", "pregunta de fundamento"];
+const TRAILER_LABELS = [
+    "veredicto",
+    "fundamento",
+    "tema",
+    "temas",
+    "pregunta",
+    "pregunta de fundamento",
+    "te faltó",
+    "te falto",
+    "qué hacer",
+    "que hacer",
+];
 
 /** `Label: value` of a trailer line; null for any other line, or one over the bound. */
 function readTrailerLine(line: string): { label: string; value: string } | null {
@@ -95,6 +114,17 @@ function readFoundation(value: string): TrainingFoundation | null {
  */
 export function trimTopic(raw: string): string {
     return trimChars(raw.replace(/\s+/g, " "), "-*• ", ". ").trim();
+}
+
+/**
+ * A short sentence of the trailer: blanks collapsed, the bullets at its start
+ * trimmed. Null when empty, «Nada», or over the bound: a long value is dropped,
+ * never cut, so a sentence is never shown half said.
+ */
+function readStepText(value: string): string | null {
+    const text = trimChars(value.replace(/\s+/g, " "), "-*• ", " ").trim();
+    if (!text || /^nada$/i.test(text) || [...text].length > TRAINING_STEP_TEXT_MAX_CHARS) return null;
+    return text;
 }
 
 function readTopics(value: string): string[] {
@@ -132,11 +162,16 @@ export function parseContrastTrailer(text: string): ContrastTrailer {
         }
         const match = readTrailerLine(line);
         if (!match) break;
-        const label = plain(match.label).startsWith("pregunta")
+        const name = plain(match.label);
+        const label = name.startsWith("pregunta")
             ? "pregunta"
-            : plain(match.label).startsWith("tema")
+            : name.startsWith("tema")
               ? "temas"
-              : plain(match.label);
+              : name === "te falto"
+                ? "missing"
+                : name === "que hacer"
+                  ? "next"
+                  : name;
         if (!found.has(label)) found.set(label, match.value);
         cut = i;
     }
@@ -148,6 +183,8 @@ export function parseContrastTrailer(text: string): ContrastTrailer {
         foundation: found.has("fundamento") ? readFoundation(found.get("fundamento")!) : null,
         topics: found.has("temas") ? readTopics(found.get("temas")!) : [],
         question: question && !/^nada\.?$/i.test(question) ? question : null,
+        missing: found.has("missing") ? readStepText(found.get("missing")!) : null,
+        nextStep: found.has("next") ? readStepText(found.get("next")!) : null,
     };
 }
 
@@ -169,6 +206,22 @@ export function acceptFoundationQuestion(
     const allowed = new Set([...legalReferences(input.attempt), ...legalReferences(input.answer)]);
     for (const reference of legalReferences(question)) if (!allowed.has(reference)) return null;
     return question;
+}
+
+/**
+ * «Te faltó» / «Qué hacer»: a short sentence the pasante reads as feedback.
+ * Like the basis question it must be answerable with the two texts it was made
+ * from: it is dropped when it names a legal reference neither text names, so
+ * LiTT does not teach a reference it cannot show. The verdict stays.
+ */
+export function acceptStepText(
+    value: string | null,
+    input: { attempt: string; answer: string },
+): string | null {
+    if (!value) return null;
+    const allowed = new Set([...legalReferences(input.attempt), ...legalReferences(input.answer)]);
+    for (const reference of legalReferences(value)) if (!allowed.has(reference)) return null;
+    return value;
 }
 
 export type VerdictFields = {
