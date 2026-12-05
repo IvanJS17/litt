@@ -6809,7 +6809,14 @@
         "create_split_documents": "Crear los documentos de una separación",
         "edit_document": "Editar un documento con cambios marcados",
         "list_document_changes": "Ver los cambios pendientes de un documento",
-        "resolve_document_changes": "Aceptar o rechazar cambios marcados"
+        "resolve_document_changes": "Aceptar o rechazar cambios marcados",
+        "list_matter_tree": "Ver las carpetas y documentos de un asunto",
+        "create_folder": "Crear una carpeta en un asunto",
+        "move_documents": "Mover documentos a una carpeta",
+        "rename_document": "Renombrar un documento",
+        "propose_organization": "Proponer cómo ordenar un asunto",
+        "apply_organization": "Aplicar un plan de orden",
+        "undo_last_organization": "Deshacer el último orden"
       }
     },
     "storage": {
