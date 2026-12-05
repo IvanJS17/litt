@@ -60,6 +60,8 @@ interface AssistantMessageProps {
    * after the answer as one folded line (never above it).
    */
   trainingNote?: TrainingNoteView;
+  /** The height of the floating composer: opening the training detail scrolls it clear. */
+  trainingRevealInset?: number;
   minHeight?: React.CSSProperties["minHeight"];
   editStateByKey: Readonly<Record<string, EditRuntimeState>>;
   onApplyEdit: (key: string) => void;
@@ -130,6 +132,7 @@ function AssistantMessageImpl({
   reviewRefs,
   findingsPersisted = false,
   trainingNote,
+  trainingRevealInset,
   minHeight,
   editStateByKey,
   onApplyEdit,
@@ -524,7 +527,7 @@ function AssistantMessageImpl({
         )}
         {/* LiTT training: the result of the question, after the answer. */}
         {trainingNote && !isStreaming && (
-          <TrainingResultStrip note={trainingNote} className="w-full" />
+          <TrainingResultStrip note={trainingNote} revealInset={trainingRevealInset} className="w-full" />
         )}
       </div>
     </div>

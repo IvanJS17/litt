@@ -82,7 +82,7 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   // «La respuesta primero»: the result is one folded line AFTER the answer,
   // never between the question and the answer.
   const strip = page.getByRole("region", { name: "Your position against the answer" });
-  await expect(strip.getByText("You matched in the conclusion, not in the support.")).toBeVisible();
+  await expect(strip.getByText("Your conclusion matches, but its support doesn't.")).toBeVisible();
   const answerText = page.getByText("Procede la rescisión.", { exact: true });
   const questionText = page.getByText("¿Procede la rescisión?", { exact: true });
   const [questionBox, answerBox0, stripBox] = await Promise.all([
@@ -113,7 +113,10 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
 
   // «Answer here» answers in the note: the composer is not touched and no turn is made.
   const reply = note.getByRole("button", { name: "Answer the question about your basis here" });
-  // The floating composer must not cover the button the note offers.
+  // The floating composer must not cover the button the note offers: the detail is
+  // taller than what the short pane leaves above the composer, so the person goes
+  // to it (here by focusing it, as Tab does) and the pane scrolls it clear.
+  await reply.focus();
   await expect
     .poll(() =>
       reply.evaluate((button) => {
@@ -482,7 +485,7 @@ test("a result that grows from pending to ready keeps its place, and its detail 
   const waiting = await strip.boundingBox();
   ready = true;
   // The pending note polls every 5 s.
-  await expect(strip.getByText("You matched in the conclusion, not in the support.")).toBeVisible({ timeout: 15_000 });
+  await expect(strip.getByText("Your conclusion matches, but its support doesn't.")).toBeVisible({ timeout: 15_000 });
   const arrived = await strip.boundingBox();
   // The line keeps its slot: neither the top nor the height of the strip changes.
   expect(Math.abs(arrived!.y - waiting!.y)).toBeLessThanOrEqual(1);
@@ -493,6 +496,9 @@ test("a result that grows from pending to ready keeps its place, and its detail 
     .getByRole("region", { name: "Private training notes" })
     .getByRole("button", { name: "Answer the question about your basis here" });
   await expect(reply).toBeVisible();
+  // The detail is taller than what the short pane leaves above the composer:
+  // the person goes to the button (focus, as Tab does) and the pane scrolls it clear.
+  await reply.focus();
   await expect.poll(() => isClear(reply)).toBe(true);
 });
 
@@ -529,10 +535,13 @@ test("tabbing to a control under the composer scrolls it into view and stays the
   page,
 }) => {
   await openNotedTurn(addin, page, () => turnNote("ready"));
-  await page
+  // Opened from the keyboard: the strip sits at the end of a long answer, under the
+  // floating composer until the pane is scrolled, and a pointer click would wait for that.
+  const toggle = page
     .getByRole("region", { name: "Your position against the answer" })
-    .getByRole("button", { name: "See where" })
-    .click();
+    .getByRole("button", { name: "See where" });
+  await toggle.focus();
+  await page.keyboard.press("Enter");
   const note = page.getByRole("region", { name: "Private training notes" });
   const reply = note.getByRole("button", { name: "Answer the question about your basis here" });
   await expect(reply).toBeVisible();

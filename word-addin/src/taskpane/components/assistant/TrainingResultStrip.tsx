@@ -9,9 +9,12 @@ import { useTrainingText } from "../../i18n/useTrainingText";
  */
 export function TrainingResultStrip({
   note,
+  revealInset,
   className,
 }: {
   note: TrainingNoteView;
+  /** The height of the floating composer, so opening the detail clears it. */
+  revealInset?: number;
   className?: string;
 }) {
   const text = useTrainingText();
@@ -21,6 +24,7 @@ export function TrainingResultStrip({
       note={note}
       text={text.strip}
       onAnswer={answerFoundation}
+      revealInset={revealInset}
       className={className}
     />
   );

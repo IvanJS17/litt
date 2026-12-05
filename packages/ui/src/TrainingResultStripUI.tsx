@@ -87,12 +87,18 @@ export function TrainingResultStripUI({
   note,
   text,
   onAnswer,
+  revealInset = 192,
   className,
 }: {
   note: TrainingNoteView;
   text: TrainingResultStripText;
   /** Saves the answer to the basis question, for the note (only the author's host passes it). */
   onAnswer?: (noteId: string, answer: string) => Promise<void>;
+  /**
+   * Pixels at the bottom of the thread that a floating composer covers: opening
+   * the detail scrolls it clear of them. The Word pane passes its composer's height.
+   */
+  revealInset?: number;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -102,7 +108,7 @@ export function TrainingResultStripUI({
     const next = !open;
     setOpen(next);
     // Opening is the person's own action: bring what they opened into view above
-    // a composer that floats over the thread (scroll-mb leaves room for it).
+    // a composer that floats over the thread (`revealInset` leaves room for it).
     // Arriving or settling never scrolls anything.
     if (next && typeof requestAnimationFrame === "function") {
       requestAnimationFrame(() => stripRef.current?.scrollIntoView?.({ block: "nearest" }));
@@ -114,8 +120,9 @@ export function TrainingResultStripUI({
       ref={stripRef}
       aria-label={text.region}
       data-slot="training-result-strip"
+      style={{ scrollMarginBottom: revealInset }}
       className={twMerge(
-        clsx("min-w-0 scroll-mb-48 rounded-lg border border-border bg-background/70 text-left", className),
+        clsx("min-w-0 rounded-lg border border-border bg-background/70 text-left", className),
       )}
     >
       {/* The line keeps the height of two lines from the moment the strip exists,

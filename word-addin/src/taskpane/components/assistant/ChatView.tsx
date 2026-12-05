@@ -867,6 +867,7 @@ export function ChatView({
                                 reviewRefs={reviewRefsOf?.(message)}
                                 findingsPersisted={findingsPersisted}
                                 trainingNote={trainingNotes?.get(index - 1)}
+                                trainingRevealInset={composerHeight + CHAT_MESSAGE_TOP_GAP}
                                 minHeight={
                                     message.id === latestAssistantMessageId
                                         ? assistantMinHeight
