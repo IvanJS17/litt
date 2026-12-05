@@ -1244,6 +1244,7 @@ export async function runLLMStream(params: {
               personMessage: lastPersonMessage,
               allowDocumentMutation,
               allowedCapabilities,
+              conversationId,
               connectionCheck,
               signal,
               results: batch,

@@ -48,6 +48,13 @@ export const SUBAGENT_EXCLUDED_TOOL_NAMES: ReadonlySet<string> = new Set([
     DELEGATE_TOOL_NAME,
     "ask_inputs",
     "create_text_card",
+    // The confirmation of a plan is the person's, in the conversation they are in.
+    "create_folder",
+    "move_documents",
+    "rename_document",
+    "propose_organization",
+    "apply_organization",
+    "undo_last_organization",
 ]);
 
 export const MAX_SUBAGENTS_PER_ANSWER = 8;

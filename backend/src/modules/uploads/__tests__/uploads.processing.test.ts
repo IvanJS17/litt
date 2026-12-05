@@ -32,6 +32,11 @@ const mocks = vi.hoisted(() => ({
   setOperation: vi.fn(),
   markStage: vi.fn(),
   sessionDestinationWritable: vi.fn(),
+  ensureUnclassifiedFolder: vi.fn(),
+}));
+vi.mock("../../projects/projects.service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../projects/projects.service")>()),
+  ensureUnclassifiedFolder: mocks.ensureUnclassifiedFolder,
 }));
 
 vi.mock("../../../lib/observability/report", async (importOriginal) => ({
@@ -428,6 +433,35 @@ describe("upload processing", () => {
       id: baseFile.resource_id,
       filename: "contract.pdf",
       active_version_number: 1,
+    });
+  });
+
+  describe("where a new document of a matter lands", () => {
+    const projectId = "55555555-5555-4555-8555-555555555555";
+    const landing = "66666666-6666-4666-8666-666666666666";
+    const chosen = "77777777-7777-4777-8777-777777777777";
+    const inMatter = { ...baseSession, destination: { scope: "project", project_id: projectId } };
+    const documentRow = { id: baseFile.resource_id, user_id: baseSession.user_id, folder_id: null, library_folder_id: null };
+    const upserted = (db: ReturnType<typeof fakeDb>) =>
+      db.calls.find((c) => c.table === "documents" && c.operation === "upsert")?.payload as { folder_id: string | null };
+
+    beforeEach(() => mocks.ensureUnclassifiedFolder.mockResolvedValue(landing));
+
+    it("goes to «Por clasificar» when no folder was chosen", async () => {
+      const db = fakeDb({ projects: [{ data: { org_id: null }, error: null }], documents: [{ data: null, error: null }, { data: documentRow, error: null }] });
+      await processUploadFile(db as never, inMatter, baseFile);
+      expect(mocks.ensureUnclassifiedFolder).toHaveBeenCalledWith(db, { projectId, userId: baseSession.user_id });
+      expect(upserted(db).folder_id).toBe(landing);
+    });
+
+    it("stays in the folder the person chose, and a library or standalone upload is not filed anywhere", async () => {
+      const db = fakeDb({ projects: [{ data: { org_id: null }, error: null }], documents: [{ data: null, error: null }, { data: documentRow, error: null }] });
+      await processUploadFile(db as never, inMatter, { ...baseFile, target_folder_id: chosen });
+      expect(upserted(db).folder_id).toBe(chosen);
+      const other = fakeDb({ documents: [{ data: null, error: null }, { data: documentRow, error: null }] });
+      await processUploadFile(other as never, baseSession, baseFile);
+      expect(upserted(other).folder_id).toBeNull();
+      expect(mocks.ensureUnclassifiedFolder).not.toHaveBeenCalledWith(other, expect.anything());
     });
   });
 

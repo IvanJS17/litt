@@ -1,8 +1,7 @@
 # Organizing a matter's files
 
 A person can ask LiTT's project chat, or Claude (or another connected application), to put a matter's files in
-order (connected applications first; the project chat's tools and the «Por clasificar» landing arrive in the stacked
-change `feat/mcp-s2-organize-chat`, and this page describes both): create folders and subfolders, move and rename documents, put a generated document in the right folder,
+order: create folders and subfolders, move and rename documents, put a generated document in the right folder,
 sort a messy uploaded case file and keep a README-like index. Both go through the same service
 (`backend/src/modules/projects/projects.organize.ts`), the web's own folder and document services, and the same
 permission, so the web, the chat and Claude cannot disagree.
