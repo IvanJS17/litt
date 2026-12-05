@@ -78,6 +78,7 @@ const STRANGER = id(5);
 const ORG_ADMIN = id(6);
 const OUTSIDER = id(7);
 const REMOVED = id(9);
+const PASANTE = id(8);
 const DOC = id(200);
 const DOC_2 = id(201);
 const VERSION = id(210);
@@ -157,6 +158,7 @@ beforeEach(() => {
             { org_id: ORG, user_id: STRANGER, role: "member" },
             { org_id: ORG, user_id: ORG_ADMIN, role: "admin" },
             { org_id: ORG, user_id: REMOVED, role: "member" },
+            { org_id: ORG, user_id: PASANTE, role: "member" },
             { org_id: OTHER_ORG, user_id: OUTSIDER, role: "owner" },
             { org_id: OTHER_ORG, user_id: OWNER, role: "member" },
         ],
@@ -179,6 +181,7 @@ beforeEach(() => {
                 role: { [OWNER]: "matter_owner", [VIEWER]: "viewer", [TECH]: "technical_operator" }[user_id] ?? "editor",
             })),
             { matter_id: MATTER, user_id: REMOVED, status: "revoked", role: "editor" },
+            { matter_id: MATTER, user_id: PASANTE, status: "active", role: "editor" },
             { matter_id: PLAIN_MATTER, user_id: OWNER, status: "active", role: "matter_owner" },
             { matter_id: PUBLIC_MATTER, user_id: OWNER, status: "active", role: "matter_owner" },
             { matter_id: SECOND_MATTER, user_id: OWNER, status: "active", role: "matter_owner" },
@@ -196,6 +199,7 @@ beforeEach(() => {
             { id: SECOND_VERSION, document_id: DOC_2, version_number: 1, filename: "otro.docx", deleted_at: null },
         ],
         user_profiles: [{ user_id: EDITOR, display_name: "Elena Editora", email: "elena@example.test" }],
+        training_stages: [{ org_id: ORG, trainee_user_id: PASANTE, practice: null, stage: "pasante" }],
         matter_request_types: [
             { id: TYPE_A, organization_id: ORG, seed_key: "contracts_clients", name: null, sort_order: 10, archived_at: null },
             { id: TYPE_B, organization_id: ORG, seed_key: null, name: "Poderes", sort_order: 20, archived_at: null },
@@ -273,10 +277,9 @@ describe("the report content", () => {
         const { requests } = res.body;
         expect(requests.total).toBe(2);
         expect(requests.by_type.map((t: { type_id: string; count: number }) => [t.type_id, t.count])).toEqual([[TYPE_A, 1], [TYPE_B, 1]]);
-        expect(requests.by_complexity).toEqual({ routine: 1, standard: 0, complex: 1 });
-        expect(requests.by_level).toMatchObject({ senior: 1, unassigned: 1 });
         expect(requests.closed).toHaveLength(1);
-        expect(requests.closed[0]).toMatchObject({ calendar_days: 10, rounds: 2, level: "senior", closed_on: "2026-10-11" });
+        expect(requests.closed[0]).toMatchObject({ calendar_days: 10, closed_on: "2026-10-11" });
+        expect(JSON.stringify(res.body)).not.toMatch(/level|complexity|rounds|assignee|senior/i);
         expect(requests.closed_average_calendar_days).toBe(10);
         expect(requests.open.map((r: { calendar_days: number }) => r.calendar_days)).toEqual([7]);
         // Only the confirmed, not stale facts: expiry, overdue, business, poa and noData.
@@ -391,9 +394,9 @@ describe("the Word file", () => {
         const res = await download(`${base}/90d/docx`);
         const text = await docxToMarkdown(res.body as Buffer);
         // The table still has its columns: the pipe in the title did not split a cell.
-        // The characters stay literal (the converter escapes them back), and the row keeps its seven cells.
+        // The characters stay literal (the converter escapes them back), and the row keeps its five cells.
         const row = text.split("\n").find((line) => line.includes("Patito") && line.startsWith("|"))!;
-        expect(row).toContain("Contrato \\*\\*con\\*\\* \\[Patito\\](x) | uno | Contratos con clientes | Compleja | 2026-10-01 | 2026-10-11 | 10 | 2 |");
+        expect(row).toContain("Contrato \\*\\*con\\*\\* \\[Patito\\](x) | uno | Contratos con clientes | 2026-10-01 | 2026-10-11 | 10 |");
     });
 });
 
@@ -555,7 +558,7 @@ describe("the sent history", () => {
         as(OWNER);
         for (const [project, matter] of [[PLAIN_PROJECT, PLAIN_MATTER], [PUBLIC_PROJECT, PUBLIC_MATTER]]) {
             const res = await request(app).get(`/projects/${project}/matters/${matter}/report/sent`);
-            expect(res.body).toEqual({ retainer: false, can_write: false, sent: [] });
+            expect(res.body).toEqual({ retainer: false, can_write: false, in_training: false, sent: [] });
         }
     });
 
@@ -563,5 +566,340 @@ describe("the sent history", () => {
         as(OWNER);
         await request(app).post(`/projects/${SECOND_PROJECT}/matters/${SECOND_MATTER}/report/90d/sent`).send({ note: "otro" });
         expect((await request(app).get(`${base}/sent`)).body.sent).toEqual([]);
+    });
+});
+
+describe("the quarterly report", () => {
+    const reqRow = (n: number, fields: Record<string, unknown>) =>
+        tables().matter_requests.push({
+            id: id(2000 + n), matter_id: MATTER, type_id: TYPE_A, title: `Trimestral ${n}`, complexity: "routine",
+            status: "received", assignee_user_id: null, assignee_level: null, received_on: "2026-07-05", closed_on: null,
+            version: 1, created_at: `${fields.received_on ?? "2026-07-05"}T12:00:00.000Z`, updated_at: stamp(), ...fields,
+        });
+    /** Five requests in the third quarter (two still open on 30 September) and five in the second. */
+    const seedQuarters = () => {
+        for (let n = 0; n < 3; n++) reqRow(n, { status: "closed", received_on: "2026-07-05", closed_on: `2026-07-${String(9 + n * 2).padStart(2, "0")}` });
+        reqRow(3, { received_on: "2026-09-10", status: "closed", closed_on: "2026-10-02" });
+        reqRow(4, { received_on: "2026-09-12", status: "in_review" });
+        for (let n = 5; n < 10; n++) reqRow(n, { received_on: "2026-05-05", status: "closed", closed_on: "2026-05-08", type_id: TYPE_B });
+    };
+
+    it("is the last full calendar quarter, compared with the one before it", async () => {
+        as(OWNER);
+        seedQuarters();
+        const res = await request(app).get(`${base}/quarter`);
+        expect(res.status).toBe(200);
+        expect(res.body.period).toEqual({ kind: "quarter", days: 92, start: "2026-07-01", end: "2026-09-30", time_zone: "America/Mexico_City", has_data: true, quarter: { year: 2026, number: 3, in_progress: false } });
+        expect(res.body.figures).toMatchObject({ total: 5, received: 5, closed: 3, open_at_end: 2, median_calendar_days: 6, average_calendar_days: 6 });
+        expect(res.body.requests.open.map((r: { id: string }) => r.id).sort()).toEqual([id(2003), id(2004)]);
+        // Request 3 was closed on 2 October, after the quarter: on 30 September it was open, for 20 days.
+        const late = res.body.requests.open.find((r: { id: string }) => r.id === id(2003));
+        expect(late).toMatchObject({ status: "open_at_end", calendar_days: 20 });
+        expect(res.body.requests.by_status).toMatchObject({ closed: 3, open_at_end: 2 });
+        // Second quarter: five requests plus the one closed on 2026-06-01 from the seed: six; both quarters have at least five.
+        expect(res.body.comparison).toMatchObject({ compared: true, previous_has_data: true, previous_period: { year: 2026, number: 2, start: "2026-04-01", end: "2026-06-30" } });
+        expect(res.body.comparison.previous).toMatchObject({ total: 6, closed: 6, median_calendar_days: 3 });
+        expect(res.body.comparison.by_type.map((e: { type_id: string; current: number; previous: number }) => [e.type_id, e.current, e.previous])).toEqual([[TYPE_A, 5, 1], [TYPE_B, 0, 5]]);
+        expect(res.body.horizon).toEqual({ start: "2026-11-17", end: "2027-02-15" });
+    });
+
+    it("does not compare when the quarter holds fewer than five requests", async () => {
+        as(OWNER);
+        const res = await request(app).get(`${base}/quarter`);
+        expect(res.body.figures.total).toBe(0);
+        expect(res.body.comparison).toMatchObject({ compared: false, previous: null, by_type: [] });
+    });
+
+    it("compares only the retainer's own requests, never another retainer's or an average", async () => {
+        as(OWNER);
+        seedQuarters();
+        for (let n = 0; n < 8; n++)
+            tables().matter_requests.push({ id: id(2800 + n), matter_id: SECOND_MATTER, type_id: TYPE_A, title: `Mapache ${n}`, complexity: "complex", status: "closed", assignee_user_id: null, assignee_level: null, received_on: "2026-05-05", closed_on: "2026-05-09", version: 1, created_at: "2026-05-05T12:00:00.000Z", updated_at: stamp() });
+        const res = await request(app).get(`${base}/quarter`);
+        expect(res.body.comparison.previous).toMatchObject({ total: 6, closed: 6 });
+        expect(res.body.comparison.previous).not.toHaveProperty("by_complexity");
+        expect(JSON.stringify(res.body)).not.toMatch(/average_of|firm_|benchmark|other_retainers/i);
+    });
+
+    it("says no data, never zero, for a quarter before the first request recorded", async () => {
+        as(OWNER);
+        tables().matter_requests.length = 0;
+        reqRow(1, { received_on: "2026-08-05", created_at: "2026-08-05T12:00:00.000Z" });
+        const res = await request(app).get(`${base}/quarter`);
+        expect(res.body.comparison).toMatchObject({ compared: false, previous_has_data: false, previous: null });
+        const text = await docxToMarkdown((await download(`${base}/quarter/docx`)).body as Buffer);
+        expect(text).toContain("Sin dato del trimestre anterior");
+        tables().matter_requests.length = 0;
+        reqRow(2, { received_on: "2026-10-05", created_at: "2026-10-05T12:00:00.000Z" });
+        const before = await request(app).get(`${base}/quarter`);
+        expect(before.body.period.has_data).toBe(false);
+        const empty = await docxToMarkdown((await download(`${base}/quarter/docx?locale=en-US`)).body as Buffer);
+        expect(empty).toContain("No data: in this quarter");
+        expect(empty).not.toContain("Requests received");
+    });
+
+    it("sends nothing anywhere: no outgoing request while it generates, downloads or records", async () => {
+        as(OWNER);
+        seedQuarters();
+        const outgoing = vi.spyOn(globalThis, "fetch");
+        await request(app).get(`${base}/quarter`);
+        await download(`${base}/quarter/docx`);
+        await request(app).post(`${base}/quarter/docx`).send({ sentence: "hola" });
+        await request(app).post(`${base}/quarter/sent`).send({});
+        expect(outgoing).not.toHaveBeenCalled();
+        outgoing.mockRestore();
+    });
+
+    it("can also be the quarter in progress, up to today", async () => {
+        as(EDITOR);
+        const res = await request(app).get(`${base}/current-quarter?locale=en-US`);
+        expect(res.status).toBe(200);
+        expect(res.body.period).toMatchObject({ kind: "quarter", days: 48, start: "2026-10-01", end: "2026-11-17", quarter: { number: 4, in_progress: true } });
+        expect(res.body.requests.total).toBe(2);
+        expect(res.body.locale).toBe("en-US");
+    });
+
+    it("keeps the same figures for the same data, and writes nothing", async () => {
+        as(OWNER);
+        seedQuarters();
+        const snapshot = () => JSON.stringify(Object.entries(tables()).filter(([, rows]) => rows.length > 0));
+        const before = snapshot();
+        const first = await request(app).get(`${base}/quarter`);
+        const second = await request(app).get(`${base}/quarter`);
+        await download(`${base}/quarter/docx`);
+        expect(second.body).toEqual(first.body);
+        expect(snapshot()).toBe(before);
+    });
+
+    it("never names hours, time worked, an estimate or a saving, in either language", async () => {
+        as(OWNER);
+        seedQuarters();
+        for (const locale of ["es-MX", "en-US"]) {
+            const res = await request(app).get(`${base}/quarter?locale=${locale}`);
+            for (const key of keysOf(res.body)) expect(key).not.toMatch(HOURS);
+            expect(JSON.stringify(res.body)).not.toMatch(HOURS);
+            const file = await download(`${base}/quarter/docx?locale=${locale}`);
+            const text = await docxToMarkdown(file.body as Buffer);
+            expect(text).not.toMatch(HOURS);
+            expect(text).not.toMatch(/ahorro|saving|estimaci|estimate|\$/i);
+        }
+    });
+
+    it("is a Word file with the two fixed texts at the start and at the end, the new sections and no person", async () => {
+        as(OWNER);
+        seedQuarters();
+        const res = await download(`${base}/quarter/docx`);
+        expect(res.status).toBe(200);
+        expect(res.headers["content-disposition"]).toContain("reporte-trimestral-2026-T3.docx");
+        expect(await validateDocxPackage(Uint8Array.from(res.body as Buffer).buffer)).toBe(true);
+        const text = await docxToMarkdown(res.body as Buffer);
+        expect(text).toContain("Reporte trimestral de la iguala");
+        expect(text).toContain("Trimestre: T3 2026");
+        for (const heading of ["Lo que atendimos", "Cómo respondimos", "Lo que vigilamos", "Qué viene y qué proponemos"]) expect(text).toContain(heading);
+        expect(text).not.toContain("atendidos");
+        expect(text).toContain("Trimestre anterior");
+        expect(text.indexOf(ES_DISCLAIMER)).toBeLessThan(text.indexOf("Lo que atendimos"));
+        expect(text.indexOf(ES_SCOPE)).toBeLessThan(text.indexOf("Lo que atendimos"));
+        expect(text.lastIndexOf(ES_DISCLAIMER)).toBeGreaterThan(text.indexOf("Qué viene y qué proponemos"));
+        expect(text.trimEnd().replace(/[*_]+$/, "").endsWith(ES_SCOPE)).toBe(true);
+        for (const name of ["Elena", "elena@example.test", EDITOR, OWNER]) expect(text).not.toContain(name);
+        const en = await docxToMarkdown((await download(`${base}/quarter/docx?locale=en-US`)).body as Buffer);
+        expect(en).toContain("Quarterly retainer report");
+        expect(en).toContain("Previous quarter");
+        expect(en.trimEnd().replace(/[*_]+$/, "").endsWith(EN_SCOPE)).toBe(true);
+    });
+
+    it("never shows the client the effort behind the work: no level, complexity, rounds or person, in the quarter and the 90 day Word file and their JSON", async () => {
+        as(OWNER);
+        seedQuarters();
+        reqRow(20, { received_on: "2026-07-05", assignee_level: "senior", assignee_user_id: EDITOR, complexity: "complex" });
+        reqRow(21, { received_on: "2026-07-06", assignee_level: "senior", assignee_user_id: OWNER });
+        tables().matter_request_rounds.push({ id: id(9500), request_id: id(2020), matter_id: MATTER, round_number: 1 });
+        for (const locale of ["es-MX", "en-US"])
+            for (const period of ["quarter", "current-quarter", "90d"]) {
+                const text = await docxToMarkdown((await download(`${base}/${period}/docx?locale=${locale}`)).body as Buffer);
+                expect(text, `${period} ${locale}`).not.toMatch(/nivel|Sénior|Junior|Pasante|Socio|complejidad|rondas|rutinaria|estándar|compleja|level|complexity|rounds|routine|standard|complex|apprentice|senior|partner|Elena/i);
+                const json = JSON.stringify((await request(app).get(`${base}/${period}?locale=${locale}`)).body);
+                expect(json).not.toMatch(/level|complex|round|assignee|apprentice|senior|"unassigned"/i);
+            }
+    });
+
+    describe("the partner's own sentence", () => {
+        const post = (path: string, body: unknown) => request(app).post(path).send(body as object).buffer(true).parse(binary as never);
+
+        it("goes into the Word file, as text, before the closing texts, and is stored nowhere", async () => {
+            as(OWNER);
+            seedQuarters();
+            const snapshot = () => JSON.stringify(Object.entries(tables()).filter(([, rows]) => rows.length > 0));
+            const before = snapshot();
+            const res = await post(`${base}/quarter/docx`, { sentence: "Proponemos **renovar** la iguala [aquí](x) en enero" });
+            expect(res.status).toBe(200);
+            const text = await docxToMarkdown(res.body as Buffer);
+            expect(text).toContain("Comentario del despacho");
+            expect(text).toContain("Proponemos \\*\\*renovar\\*\\* la iguala \\[aquí\\](x) en enero");
+            expect(text.indexOf("Qué viene y qué proponemos")).toBeLessThan(text.indexOf("Comentario del despacho"));
+            expect(text.indexOf("Comentario del despacho")).toBeLessThan(text.lastIndexOf(ES_DISCLAIMER));
+            expect(snapshot()).toBe(before);
+            expect(JSON.stringify((await request(app).get(`${base}/quarter`)).body)).not.toContain("renovar");
+            expect(JSON.stringify((await request(app).get(`${base}/sent`)).body)).not.toContain("renovar");
+        });
+
+        it("is not logged, not reported as an error and not written to the audit trail", async () => {
+            as(OWNER);
+            const secret = "FRASE-SECRETA-DEL-SOCIO";
+            const spies = (["log", "info", "warn", "error", "debug"] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => undefined));
+            await post(`${base}/quarter/docx`, { sentence: secret });
+            await request(app).post(`${base}/quarter/docx`).send({ sentence: secret.repeat(40) });
+            await request(app).post(`${base}/quarter/docx`).send({ sentence: [secret] });
+            const logged = spies.flatMap((spy) => spy.mock.calls.map((call) => JSON.stringify(call))).join("\n");
+            spies.forEach((spy) => spy.mockRestore());
+            expect(logged).not.toContain(secret);
+            expect(JSON.stringify(Object.values(tables()))).not.toContain(secret);
+        });
+
+        it("is optional, and the file without it has no heading for it", async () => {
+            as(OWNER);
+            const text = await docxToMarkdown((await post(`${base}/quarter/docx`, {})).body as Buffer);
+            expect(text).not.toContain("Comentario del despacho");
+        });
+
+        it("refuses a long sentence, a sentence that is not text and a body that is not an object", async () => {
+            as(OWNER);
+            for (const body of [{ sentence: "x".repeat(501) }, { sentence: 5 }, []]) {
+                const res = await request(app).post(`${base}/quarter/docx`).send(body as object);
+                expect(res.status, JSON.stringify(body)).toBe(400);
+                expect(res.body.code).toBe("invalid_report");
+            }
+            expect((await request(app).post(`${base}/90d/docx?locale=fr-FR`).send({})).status).toBe(400);
+            expect((await request(app).post(`${base}/45d/docx`).send({})).status).toBe(404);
+        });
+
+        it("is available in the English file and in a rolling report too", async () => {
+            as(EDITOR);
+            const en = await docxToMarkdown((await post(`${base}/quarter/docx?locale=en-US`, { sentence: "See you in January" })).body as Buffer);
+            expect(en).toContain("Note from the firm");
+            expect(en).toContain("See you in January");
+            const rolling = await docxToMarkdown((await post(`${base}/90d/docx`, { sentence: "Gracias" })).body as Buffer);
+            expect(rolling).toContain("Gracias");
+        });
+    });
+
+    describe("who generates it", () => {
+        it.each([
+            ["owner", OWNER, 200],
+            ["editor", EDITOR, 200],
+            ["viewer", VIEWER, 403],
+            ["technical operator", TECH, 403],
+            ["org member outside the matter", STRANGER, 404],
+            ["org admin without membership", ORG_ADMIN, 404],
+            ["person of another firm", OUTSIDER, 404],
+            ["removed member", REMOVED, 404],
+        ])("%s: preview, Word file and Word file with a sentence", async (_name, user, status) => {
+            as(user);
+            for (const period of ["quarter", "current-quarter"]) {
+                expect((await request(app).get(`${base}/${period}`)).status, period).toBe(status);
+                expect((await download(`${base}/${period}/docx`)).status, period).toBe(status);
+                expect((await request(app).post(`${base}/${period}/docx`).send({ sentence: "hola" })).status, period).toBe(status);
+            }
+        });
+
+        it("answers 404 for a matter that is not a private retainer and for another matter's project", async () => {
+            as(OWNER);
+            for (const [project, matter] of [[PLAIN_PROJECT, PLAIN_MATTER], [PUBLIC_PROJECT, PUBLIC_MATTER]]) {
+                expect((await request(app).get(`/projects/${project}/matters/${matter}/report/quarter`)).status).toBe(404);
+                expect((await request(app).post(`/projects/${project}/matters/${matter}/report/quarter/docx`).send({})).status).toBe(404);
+            }
+            expect((await request(app).get(`/projects/${PROJECT}/matters/${SECOND_MATTER}/report/quarter`)).status).toBe(404);
+        });
+
+        it("keeps the requests of another matter out", async () => {
+            as(OWNER);
+            seedQuarters();
+            tables().matter_requests.push({ id: id(2900), matter_id: SECOND_MATTER, type_id: TYPE_A, title: "Mapache trimestral", complexity: "routine", status: "received", assignee_user_id: null, assignee_level: null, received_on: "2026-08-01", closed_on: null, version: 1, created_at: stamp(), updated_at: stamp() });
+            expect(JSON.stringify((await request(app).get(`${base}/quarter`)).body)).not.toContain("Mapache");
+        });
+    });
+
+    describe("marking a quarter as sent", () => {
+        const sent = (period: string) => request(app).post(`${base}/${period}/sent`);
+
+        it("writes one insert-only row with the quarter, and the history says it was a quarter", async () => {
+            as(EDITOR);
+            const res = await sent("quarter").send({ note: "Por correo" });
+            expect(res.status).toBe(201);
+            expect(res.body).toMatchObject({ period_kind: "quarter", period_start: "2026-07-01", period_end: "2026-09-30", period_days: 92, note: "Por correo", sent_by: EDITOR });
+            expect(tables().matter_report_sent_events).toEqual([expect.objectContaining({ matter_id: MATTER, period_kind: "quarter", period_days: 92 })]);
+            const history = await request(app).get(`${base}/sent`);
+            expect(history.body.sent[0]).toMatchObject({ period_kind: "quarter", period_days: 92 });
+        });
+
+        it("records the quarter in progress up to today, and a rolling period as before", async () => {
+            as(OWNER);
+            expect((await sent("current-quarter").send({})).body).toMatchObject({ period_kind: "quarter", period_start: "2026-10-01", period_end: "2026-11-17", period_days: 48 });
+            expect((await sent("90d").send({})).body).toMatchObject({ period_kind: "days", period_days: 90 });
+        });
+
+        it.each([
+            ["viewer", VIEWER, 403],
+            ["technical operator", TECH, 403],
+            ["org admin without membership", ORG_ADMIN, 404],
+            ["stranger", STRANGER, 404],
+            ["person of another firm", OUTSIDER, 404],
+            ["removed member", REMOVED, 404],
+        ])("%s writes nothing", async (_name, user, status) => {
+            as(user);
+            expect((await sent("quarter").send({})).status).toBe(status);
+            expect(tables().matter_report_sent_events).toHaveLength(0);
+        });
+
+        it("refuses a matter that is not a private retainer with 409, and an unknown period with 404", async () => {
+            as(OWNER);
+            const res = await request(app).post(`/projects/${PLAIN_PROJECT}/matters/${PLAIN_MATTER}/report/quarter/sent`).send({});
+            expect(res.status).toBe(409);
+            expect((await sent("last-quarter").send({})).status).toBe(404);
+        });
+    });
+});
+
+describe("a person in training", () => {
+    const refused = (res: request.Response) => {
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe("report_trainee");
+    };
+
+    it("does not generate, download or mark the report as sent, quarterly or rolling", async () => {
+        as(PASANTE);
+        for (const period of ["90d", "30d", "quarter", "current-quarter"]) {
+            refused(await request(app).get(`${base}/${period}`));
+            refused(await request(app).get(`${base}/${period}/docx`));
+            refused(await request(app).post(`${base}/${period}/docx`).send({ sentence: "hola" }));
+            refused(await request(app).post(`${base}/${period}/sent`).send({}));
+        }
+        expect(tables().matter_report_sent_events).toHaveLength(0);
+    });
+
+    it("is refused before anything is computed", async () => {
+        as(PASANTE);
+        h.state!.failNext("matter_requests", "select", { code: "XX000", message: "boom" });
+        refused(await request(app).get(`${base}/quarter`));
+    });
+
+    it("reads the sent history and is told why there is no report", async () => {
+        as(OWNER);
+        await request(app).post(`${base}/90d/sent`).send({});
+        as(PASANTE);
+        const res = await request(app).get(`${base}/sent`);
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ retainer: true, can_write: false, in_training: true });
+        expect(res.body.sent).toHaveLength(1);
+        as(OWNER);
+        expect((await request(app).get(`${base}/sent`)).body).toMatchObject({ can_write: true, in_training: false });
+    });
+
+    it("leaves the answer for a stranger and a reader as it was", async () => {
+        as(STRANGER);
+        expect((await request(app).get(`${base}/quarter`)).status).toBe(404);
+        as(VIEWER);
+        expect((await request(app).get(`${base}/quarter`)).body.code).toBe("matter_write_required");
     });
 });

@@ -48,10 +48,10 @@ const PLAIN_MATTER = 31;
 const PUBLIC_MATTER = 32;
 
 const PERIOD = { start: "2026-08-20", end: "2026-11-17", days: 90 };
-const insertSent = (extra: { matter?: number; start?: string; end?: string; days?: number; note?: string | null } = {}) =>
-    `insert into public.matter_report_sent_events(matter_id, period_start, period_end, period_days, note, actor_user_id)
+const insertSent = (extra: { matter?: number; start?: string; end?: string; days?: number; note?: string | null; kind?: string } = {}) =>
+    `insert into public.matter_report_sent_events(matter_id, period_start, period_end, period_days, period_kind, note, actor_user_id)
      values (${q(extra.matter ?? MATTER)}, '${extra.start ?? PERIOD.start}', '${extra.end ?? PERIOD.end}', ${extra.days ?? PERIOD.days},
-             ${extra.note == null ? "null" : `'${extra.note}'`}, ${q(EDITOR)})`;
+             '${extra.kind ?? "days"}', ${extra.note == null ? "null" : `'${extra.note}'`}, ${q(EDITOR)})`;
 
 describe.skipIf(!container)("retainer report sent records in PostgreSQL", () => {
     let created = false;
@@ -68,6 +68,10 @@ describe.skipIf(!container)("retainer report sent records in PostgreSQL", () => 
         const migration = readFileSync(resolve(process.cwd(), "migrations", "20261117_40_litt_matter_report_sent.sql"), "utf8");
         psql(migration);
         psql(migration);
+        // And so must the one that lets the record say it covered a calendar quarter.
+        const quarterly = readFileSync(resolve(process.cwd(), "migrations", "20261204_06_litt_report_sent_quarter.sql"), "utf8");
+        psql(quarterly);
+        psql(quarterly);
     }, 180_000);
 
     afterAll(() => {
@@ -124,6 +128,23 @@ describe.skipIf(!container)("retainer report sent records in PostgreSQL", () => 
         expect(failure(insertSent({ start: "2026-12-01" }))).toContain("matter_report_sent_events_period");
         expect(failure(insertSent({ note: "x".repeat(501) }))).toContain("check");
         expect(psql("select count(*) from public.matter_report_sent_events")).toBe("0");
+    });
+
+    it("accepts a calendar quarter, whole or still in progress, and refuses one that is not its length", () => {
+        psql(insertSent({ kind: "quarter", start: "2026-07-01", end: "2026-09-30", days: 92 }));
+        psql(insertSent({ kind: "quarter", start: "2026-01-01", end: "2026-03-31", days: 90 }));
+        psql(insertSent({ kind: "quarter", start: "2026-10-01", end: "2026-11-17", days: 48 }));
+        expect(psql("select count(*) from public.matter_report_sent_events where period_kind = 'quarter'")).toBe("3");
+        expect(failure(insertSent({ kind: "quarter", start: "2026-07-01", end: "2026-09-30", days: 91 }))).toContain("matter_report_sent_events_period");
+        expect(failure(insertSent({ kind: "quarter", start: "2025-10-01", end: "2026-03-31", days: 182 }))).toContain("check");
+        expect(failure(insertSent({ kind: "weeks", days: 90 }))).toContain("check");
+        expect(failure(insertSent({ kind: "days", start: "2026-07-01", end: "2026-09-30", days: 92 }))).toContain("check");
+    });
+
+    it("reads an older record as a rolling period", () => {
+        psql(`insert into public.matter_report_sent_events(matter_id, period_start, period_end, period_days, actor_user_id)
+              values (${q(MATTER)}, '${PERIOD.start}', '${PERIOD.end}', 90, ${q(EDITOR)})`);
+        expect(psql("select period_kind from public.matter_report_sent_events")).toBe("days");
     });
 
     it("belongs to a private retainer matter only", () => {

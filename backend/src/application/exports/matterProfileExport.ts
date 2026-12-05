@@ -128,7 +128,7 @@ export async function loadUserReportSentEvents(
     const events = await selectAllByKey<Row>("export matter_report_sent_events", () =>
         (db as any)
             .from("matter_report_sent_events")
-            .select("id, matter_id, period_start, period_end, period_days, note, created_at")
+            .select("id, matter_id, period_start, period_end, period_days, period_kind, note, created_at")
             .eq("actor_user_id", userId),
     );
     const matterIds = [...new Set(events.map((row) => row.matter_id as string))];

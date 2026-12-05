@@ -5,29 +5,31 @@
  * the row is the record. Every member of the matter reads the history.
  */
 
-import type { RetainerReportDays, RetainerReportSent, RetainerReportSentList } from "@mike/contracts";
+import type { RetainerReportPeriodKind, RetainerReportSent, RetainerReportSentList } from "@mike/contracts";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { authorizeMatterMember } from "../matters/matters.service";
-import type { ReportActor } from "./retainer-report.read";
+import { isInTraining, traineeFailure, type ReportActor } from "./retainer-report.read";
 import {
   INVALID_REPORT_CODE,
   isRecord,
   MAX_SENT_LISTED,
   NOT_A_RETAINER_CODE,
   parseNote,
-  periodFor,
+  reportPeriodFor,
   todayInMexicoCity,
+  type ReportPeriodSpec,
 } from "./retainer-report.shared";
 
-const COLUMNS = "id, period_start, period_end, period_days, note, actor_user_id, created_at";
+const COLUMNS = "id, period_start, period_end, period_days, period_kind, note, actor_user_id, created_at";
 
 type Row = {
   id: string;
   period_start: string;
   period_end: string;
-  period_days: RetainerReportDays;
+  period_days: number;
+  period_kind: RetainerReportPeriodKind;
   note: string | null;
   actor_user_id: string | null;
   created_at: string;
@@ -38,6 +40,7 @@ const toSent = (row: Row, names: Map<string, string | null>): RetainerReportSent
   period_start: row.period_start,
   period_end: row.period_end,
   period_days: row.period_days,
+  period_kind: row.period_kind,
   note: row.note,
   sent_by: row.actor_user_id,
   sent_by_name: row.actor_user_id ? (names.get(row.actor_user_id) ?? null) : null,
@@ -65,7 +68,8 @@ export async function listReportsSent(
     const access = await authorizeMatterMember(db, actor);
     if (!access.ok) return access;
     const { isRetainer, canWrite, matterId } = access.data;
-    if (!isRetainer) return ok({ retainer: false, can_write: false, sent: [] });
+    if (!isRetainer) return ok({ retainer: false, can_write: false, in_training: false, sent: [] });
+    const inTraining = canWrite && (await isInTraining(db, actor.userId, access.data));
     const { data, error } = await db
       .from("matter_report_sent_events")
       .select(COLUMNS)
@@ -76,28 +80,29 @@ export async function listReportsSent(
     if (error) return internalFailure(error);
     const rows = (data ?? []) as unknown as Row[];
     const names = await namesOf(db, rows);
-    return ok({ retainer: true, can_write: canWrite, sent: rows.map((row) => toSent(row, names)) });
+    return ok({ retainer: true, can_write: canWrite && !inTraining, in_training: inTraining, sent: rows.map((row) => toSent(row, names)) });
   } catch (error) {
     return internalFailure(error);
   }
 }
 
-/** Records that the report of the last `days` days was sent. Owner or editor. */
+/** Records that the report of a period (the last N days or a calendar quarter) was sent. Owner or editor. */
 export async function markReportSent(
   db: Db,
-  actor: ReportActor & { days: RetainerReportDays | undefined; body: unknown },
+  actor: ReportActor & { period: ReportPeriodSpec | undefined; body: unknown },
 ): Promise<ServiceResult<RetainerReportSent>> {
   try {
     const access = await authorizeMatterMember(db, { ...actor, write: true });
     if (!access.ok) return access;
     if (!access.data.isRetainer) return failure("conflict", "The matter is not a retainer.", NOT_A_RETAINER_CODE);
-    if (actor.days === undefined) return failure("not_found", "Not found");
+    if (await isInTraining(db, actor.userId, access.data)) return traineeFailure();
+    if (actor.period === undefined) return failure("not_found", "Not found");
     if (actor.body != null && !isRecord(actor.body))
       return failure("validation", "A request body must be an object.", INVALID_REPORT_CODE);
     const note = parseNote(isRecord(actor.body) ? actor.body.note : undefined);
     if (!note.ok) return failure("validation", "note must be text of at most 500 characters.", INVALID_REPORT_CODE);
 
-    const period = periodFor(todayInMexicoCity(actor.now ?? new Date()), actor.days);
+    const period = reportPeriodFor(todayInMexicoCity(actor.now ?? new Date()), actor.period);
     const { data, error } = await db
       .from("matter_report_sent_events")
       .insert({
@@ -105,6 +110,7 @@ export async function markReportSent(
         period_start: period.start,
         period_end: period.end,
         period_days: period.days,
+        period_kind: period.kind,
         note: note.note,
         actor_user_id: actor.userId,
       })

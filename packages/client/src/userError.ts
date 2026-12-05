@@ -289,6 +289,8 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     triage_trainee: "forbidden",
     // A person in training does not assign requests (403).
     assign_trainee: "forbidden",
+    // A person in training does not generate, download or mark the retainer report as sent (403).
+    report_trainee: "forbidden",
     // Adding a person to a matter from a request: only its owner or a firm admin (403),
     // never oneself, and not somebody who is already on it (409).
     add_member_forbidden: "forbidden",

@@ -1575,6 +1575,7 @@
       "triage_item_obsolete": "That suggestion belongs to an earlier analysis. Reload the request to see the latest.",
       "triage_trainee": "People in training can see Donna's suggestions but cannot run or decide on them: that is for a responsible lawyer.",
       "assign_trainee": "People in training can edit a request but cannot assign it: that is for a responsible lawyer.",
+      "report_trainee": "People in training cannot generate the retainer report or mark it as sent: that is for a responsible lawyer.",
       "add_member_forbidden": "Only the matter owner or a firm admin can add a person to a matter.",
       "cannot_add_self": "Nobody adds themself to a matter.",
       "already_member": "That person is already on this matter."
@@ -5072,7 +5073,9 @@
     "sendsNothing": "LiTT sends nothing. Download the document, send it by your own means, then mark it as sent.",
     "period": {
       "label": "Report period",
-      "option": "{days, plural, one {Last day} other {Last # days}}"
+      "option": "{days, plural, one {Last day} other {Last # days}}",
+      "quarter": "Last full quarter",
+      "currentQuarter": "Current quarter (so far)"
     },
     "range": "From {start} to {end} ({days, plural, one {# calendar day} other {# calendar days}})",
     "disclaimer": "Planning aid. The date is not a legal deadline and LiTT does not calculate procedural deadlines.",
@@ -5083,15 +5086,12 @@
       "total": "{count, plural, one {# request} other {# requests}} in the period (received, closed or still open at its end).",
       "count": "Requests",
       "byType": "By type",
-      "byComplexity": "By complexity",
-      "byLevel": "By level of who handled them",
-      "byStatus": "By state",
-      "unassigned": "Unassigned"
+      "byStatus": "By state"
     },
     "closed": {
       "title": "Requests closed in the period",
       "none": "No request was closed in this period.",
-      "summary": "Closed: {count}. Negotiation rounds: {rounds}.",
+      "summary": "Closed: {count}.",
       "average": "Average calendar days to close: {days}."
     },
     "open": {
@@ -5112,13 +5112,11 @@
     "col": {
       "request": "Request",
       "type": "Type",
-      "complexity": "Complexity",
       "status": "State",
       "received": "Received",
       "closed": "Closed",
       "days": "Calendar days",
       "daysOpen": "Days open",
-      "rounds": "Rounds",
       "fact": "Fact",
       "kind": "Kind",
       "confirmed": "Confirmed on",
@@ -5147,6 +5145,32 @@
       "note": "Note: {note}",
       "unknownPerson": "A person who is no longer here",
       "couldNotLoad": "The sent history could not be loaded."
+    },
+    "sentence": {
+      "label": "A sentence from you for the report (optional)",
+      "help": "It goes into the Word file only. LiTT does not save it, record it or send it to any model."
+    },
+    "inTraining": "People in training do not generate the report: that is for a responsible lawyer. Here you can see when it was marked as sent.",
+    "quarter": {
+      "range": "Quarter {name}: from {start} to {end}{inProgress, select, true { (in progress, up to today)} other {}}",
+      "name": "Q{number} {year}",
+      "noData": "No data: in this quarter the retainer had no requests recorded in LiTT yet.",
+      "previousNoData": "No data for the previous quarter: the retainer had no requests recorded in LiTT yet; only this quarter's figures are shown.",
+      "notCompared": "There were not enough requests in one of the two quarters to compare them; only this quarter's figures are shown.",
+      "thisQuarter": "This quarter",
+      "previousQuarter": "Previous quarter",
+      "openAtEnd": "Requests open at the end of the period",
+      "responded": {
+        "title": "How we responded",
+        "intro": "Calendar days between a request being received and closed."
+      },
+      "metric": "Figure",
+      "received": "Requests received",
+      "closed": "Requests closed",
+      "openAtEndRow": "Open at the end of the period",
+      "median": "Median calendar days to close",
+      "average": "Average calendar days to close",
+      "noDataValue": "No data"
     }
   },
   "recovery": {
