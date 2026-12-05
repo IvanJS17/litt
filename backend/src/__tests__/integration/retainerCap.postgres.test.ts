@@ -38,7 +38,6 @@ const EDITOR = 2;
 const VIEWER = 3;
 const ORG_ADMIN = 4;
 const REVOKED = 5;
-const LEFT_FIRM = 6;
 const OUTSIDER = 7;
 const ORG = 10;
 const OTHER_ORG = 11;
