@@ -592,6 +592,10 @@ describe("the quarterly report", () => {
         expect(res.body.period).toEqual({ kind: "quarter", days: 92, start: "2026-07-01", end: "2026-09-30", time_zone: "America/Mexico_City", has_data: true, quarter: { year: 2026, number: 3, in_progress: false } });
         expect(res.body.figures).toMatchObject({ total: 5, received: 5, closed: 3, open_at_end: 2, median_calendar_days: 6, average_calendar_days: 6 });
         expect(res.body.requests.open.map((r: { id: string }) => r.id).sort()).toEqual([id(2003), id(2004)]);
+        // Request 3 was closed on 2 October, after the quarter: on 30 September it was open, for 20 days.
+        const late = res.body.requests.open.find((r: { id: string }) => r.id === id(2003));
+        expect(late).toMatchObject({ status: "open_at_end", calendar_days: 20 });
+        expect(res.body.requests.by_status).toMatchObject({ closed: 3, open_at_end: 2 });
         // Second quarter: five requests plus the one closed on 2026-06-01 from the seed: six; both quarters have at least five.
         expect(res.body.comparison).toMatchObject({ compared: true, previous_has_data: true, previous_period: { year: 2026, number: 2, start: "2026-04-01", end: "2026-06-30" } });
         expect(res.body.comparison.previous).toMatchObject({ total: 6, closed: 6, median_calendar_days: 3 });

@@ -56,7 +56,7 @@ today). It is the same document and the same code, with these differences:
 - It is titled "Quarterly report", names the quarter (`T3 2026` / `Q3 2026`)
   and adds a comparison with the quarter before it, as plain numbers: requests
   received, closed and still open on the last day of each quarter, the median
-  and mean of calendar days to close, and counts by type. A past quarter says what was open on its last day, not today.
+  and mean of calendar days to close, and counts by type. A past quarter says what was open on its last day, not today: its open requests carry the state `open_at_end` ("Open at the end of the period") and the days to the last day, and *by state* counts what was closed or cancelled by then plus `open_at_end`, so it matches the figures. The Word and the preview show that table too. The state history is not read: before the last day a request is just open. The MCP tool `get_retainer_report` covers the rolling 30/60/90 days only; the quarter is on the web.
   The look-ahead is the next 90 days from today.
 - Sections: *What we handled*, *How we responded*, *What we watch*, *What is
   ahead and what we propose*. No amounts of money, no savings, no hours, no

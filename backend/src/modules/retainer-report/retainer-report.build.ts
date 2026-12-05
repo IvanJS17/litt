@@ -82,6 +82,13 @@ export function buildReport(input: ReportInput): RetainerReport {
   // had not been closed or cancelled before its first.
   const within = input.requests.filter((request) => inPeriod(request, period.start, period.end));
 
+  // A past period says what each request was on its last day: closed or
+  // cancelled by then (its own state), or still open (never today's state, which
+  // may be later). A period that ends today keeps the current state.
+  const pastEnd = period.end < input.today;
+  const stateAt = (request: MatterRequest): RetainerReportRequest["status"] =>
+    pastEnd && openAt(request, period.end) ? "open_at_end" : request.status;
+
   const view = (request: MatterRequest): RetainerReportRequest => {
     const type = typeById.get(request.type_id);
     return {
@@ -90,17 +97,19 @@ export function buildReport(input: ReportInput): RetainerReport {
       type_id: request.type_id,
       seed_key: type?.seed_key ?? null,
       type_name: type?.name ?? null,
-      status: request.status,
+      status: stateAt(request),
       received_on: request.received_on,
       closed_on: request.closed_on,
-      calendar_days: daysBetween(request.received_on, request.closed_on ?? period.end),
+      calendar_days: daysBetween(request.received_on, pastEnd && openAt(request, period.end) ? period.end : (request.closed_on ?? period.end)),
     };
   };
 
-  const byStatus = zero(STATUSES);
+  const byStatus: RetainerReport["requests"]["by_status"] = zero(STATUSES);
+  if (pastEnd) byStatus.open_at_end = 0;
   const typeCounts = new Map<string, number>();
   for (const request of within) {
-    byStatus[request.status] += 1;
+    const state = stateAt(request);
+    byStatus[state] = (byStatus[state] ?? 0) + 1;
     typeCounts.set(request.type_id, (typeCounts.get(request.type_id) ?? 0) + 1);
   }
   const byType: RetainerReportTypeCount[] = [...typeCounts]

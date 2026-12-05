@@ -328,7 +328,16 @@ const quarterReport = (over: Partial<RetainerReport> = {}): RetainerReport => {
 describe("the quarterly report", () => {
   it("is offered as a period, asked for by name and shown with the previous quarter", async () => {
     const user = userEvent.setup();
-    mocks.getRetainerReport.mockResolvedValue(quarterReport());
+    const base = quarterReport();
+    mocks.getRetainerReport.mockResolvedValue(
+      quarterReport({
+        requests: {
+          ...base.requests,
+          by_status: { ...base.requests.by_status, in_review: 0, closed: 1, open_at_end: 2 },
+          open: base.requests.open.map((request) => ({ ...request, status: "open_at_end" as const })),
+        },
+      }),
+    );
     renderPage();
     await user.selectOptions(await screen.findByLabelText("Report period"), "quarter");
     await waitFor(() => expect(mocks.getRetainerReport).toHaveBeenLastCalledWith("project-1", "matter-1", "quarter", "en-US"));
@@ -338,7 +347,10 @@ describe("the quarterly report", () => {
     expect(within(figures).getByRole("columnheader", { name: "Previous quarter" })).toBeInTheDocument();
     expect(within(figures).getByText("Median calendar days to close").closest("tr")).toHaveTextContent("No data");
     expect(within(screen.getByRole("table", { name: "By type" })).getByRole("columnheader", { name: "This quarter" })).toBeInTheDocument();
-    expect(screen.queryByRole("table", { name: "By state" })).not.toBeInTheDocument();
+    // By state is as of the last day: what was open then is one fixed row, never today's state.
+    const byState = within(screen.getByRole("table", { name: "By state" }));
+    expect(byState.getByText("Open at the end of the period").closest("tr")).toHaveTextContent("2");
+    expect(byState.queryByText("In review")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\bhours?\b|\bhrs?\b|saving/i);
   });
 
