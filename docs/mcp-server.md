@@ -643,7 +643,7 @@ revisions another author left inside the file (a counterparty's redline) are nev
 
 ### Organizing a matter's files (`mcp.tools.organize.ts`)
 
-The same operations the assistant has in a project chat (`chat/engine/tools/organizeTools.ts`, in the stacked change), through one
+The same operations the assistant has in a project chat (`chat/engine/tools/organizeTools.ts`), through one
 service (`projects.organize.ts`), so the web chat and a connected application produce the same plan for the same
 matter. The full description, the ledger and the index are in [organize-matter.md](organize-matter.md).
 

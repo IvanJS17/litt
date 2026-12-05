@@ -354,6 +354,7 @@ export async function runProjectChatTurn(
         chatId,
         lastUser,
         allowDocumentMutation,
+        allowOrganizeWrites,
         memorySharedAudience,
         memoryTurn,
         docIndex,
@@ -471,6 +472,7 @@ export async function runProjectChatTurn(
                 // (read_document, find_in_document, list/fetch_documents and the
                 // workflow tools) and lose only the writers.
                 allowDocumentMutation,
+                allowOrganizeWrites,
                 allowedCapabilities: started.allowedCapabilities,
                 connectionCheck: started.connectionCheck,
                 trainingPlan: trainingEnginePlan(trainingPlan),

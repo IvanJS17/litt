@@ -42,6 +42,7 @@ import type {
 } from "./types";
 
 export { readTrainingBody } from "./body";
+export { isInTraining } from "./inTraining";
 export { continuationMessages, storedFilesOnly } from "./continuation";
 export { TRAINING_CONFIDENCE_REQUIRED_CODE } from "./confidence";
 export {

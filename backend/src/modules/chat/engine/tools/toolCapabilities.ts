@@ -51,6 +51,14 @@ export const TOOL_CAPABILITIES: Readonly<Record<string, readonly ToolCapability[
   generate_docx: ["write"],
   generate_excel: ["write"],
   generate_ppt: ["write"],
+  // Organizing a matter's files: the tree is a read; the rest move, rename or add folders.
+  list_matter_tree: ["read"],
+  create_folder: ["write"],
+  move_documents: ["write"],
+  rename_document: ["write"],
+  propose_organization: ["write"],
+  apply_organization: ["write"],
+  undo_last_organization: ["write"],
   apply_word_edits: ["write"],
   // A playbook review spends the review engine and saves its suggestions.
   run_playbook: ["run", "write"],

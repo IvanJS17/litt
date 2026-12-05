@@ -3512,11 +3512,20 @@ export type RetainerPanel = {
     repeated_routine_types: { type_id: string; seed_key: MatterRequestTypeSeed | null; name: string | null; count: number }[];
   };
   watch: { confirmed_facts: number; upcoming_90_days: number };
+  /**
+   * The retainer's optional cap of requests per quarter and how many the quarter shown has used
+   * (`used_requests` is null without data). Internal to the firm: never part of the client's report.
+   * `can_set` is true for the matter owner only.
+   */
+  cap: { included_requests: number | null; used_requests: number | null; can_set: boolean };
   /** Fixed sentences with the two numbers that support them; empty when nothing is compared. Never about level or person. */
   observations: RetainerPanelObservation[];
   /** Fewer requests than this in a quarter: the number is shown, nothing is compared and no level is shown. */
   min_requests: number;
 };
+
+/** The answer of setting the cap of a retainer (PUT .../report/cap). `changed` is false when the value was already the one in force: nothing is recorded. */
+export type RetainerCapResult = { included_requests: number | null; previous_requests: number | null; changed: boolean };
 
 /**
  * One row of "Mis igualas" (GET /orgs/:orgId/my-retainers): a retainer where the

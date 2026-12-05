@@ -13,6 +13,7 @@ import type { Db } from "../../lib/supabase";
 import { loadFacts } from "../client-profile/client-profile.service";
 import { getMatterRadar } from "../radar/radar.service";
 import { listMatterRequests } from "../requests/requests.service";
+import { readRetainerCap } from "./retainer-report.cap";
 import { buildPanel } from "./retainer-report.panel";
 import { authorizeReportWriter, type ReportActor } from "./retainer-report.read";
 import { INVALID_REPORT_CODE, parsePanelQuarter, todayInMexicoCity } from "./retainer-report.shared";
@@ -37,6 +38,8 @@ export async function getRetainerPanel(db: Db, actor: ReportActor & { quarter: u
     const radar = await getMatterRadar(db, { ...actor, now });
     if (!radar.ok) return radar;
 
+    const cap = await readRetainerCap(db, access.data.matterId);
+
     const horizonEnd = new Date(Date.parse(`${today}T00:00:00Z`) + 90 * 86_400_000).toISOString().slice(0, 10);
     const upcoming = radar.data.items.filter(
       (item) =>
@@ -54,6 +57,8 @@ export async function getRetainerPanel(db: Db, actor: ReportActor & { quarter: u
         types: requests.data.types,
         confirmedFacts: facts.data.filter(isConfirmed).length,
         upcoming,
+        cap,
+        canSetCap: access.data.role === "matter_owner",
       }),
     );
   } catch (error) {

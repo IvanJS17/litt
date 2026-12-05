@@ -276,6 +276,8 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // owner and editors write.
     request_version_conflict: "conflict",
     matter_write_required: "forbidden",
+    // Only the matter owner may do this (mark a retainer, set its cap); an editor is refused.
+    matter_owner_required: "forbidden",
     // Donna's triage of a request: the firm's month of runs, or the person's day, is used up (429);
     // Donna is off in the project; people in training read the card and do not
     // decide on it; a run is already going; a proposal is decided once, and only

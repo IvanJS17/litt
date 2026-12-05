@@ -90,6 +90,8 @@ import {
   isDocumentMutatingTool,
   toolName,
   withoutDocumentMutatingTools,
+  withoutOrganizeWriters,
+  ORGANIZE_WRITING_TOOL_NAMES,
 } from "./tools/toolSchemas";
 import {
   parseCitationsWithDiagnostics,
@@ -362,6 +364,12 @@ export async function runLLMStream(params: {
    */
   allowDocumentMutation?: boolean;
   /**
+   * Whether the organize tools that write are offered (default yes). False for
+   * a person in training in this project: they do not decide or assign, as in
+   * the connected-apps tools. The tree is still offered.
+   */
+  allowOrganizeWrites?: boolean;
+  /**
    * The capabilities this turn's tools may have (see tools/toolCapabilities.ts).
    * Omitted: no limit, as in the web app and Word. A turn started by a
    * connected application passes what its connection was granted; a tool that
@@ -471,6 +479,7 @@ export async function runLLMStream(params: {
     includeAskInputs: requestedAskInputs = true,
     connectorApprovals = false,
     allowDocumentMutation: requestedDocumentMutation = true,
+    allowOrganizeWrites = true,
     allowedCapabilities,
     connectionCheck,
     trainingPlan,
@@ -588,10 +597,11 @@ export async function runLLMStream(params: {
   // never shown is a tool it will not plan around. The second half is in
   // `runTools` below, because "not advertised" is not "not callable" — a
   // model can name a tool from memory.
+  const mutationFiltered = allowDocumentMutation
+    ? advertisedTools
+    : withoutDocumentMutatingTools(advertisedTools);
   const permittedTools = withAllowedTools(
-    allowDocumentMutation
-      ? advertisedTools
-      : withoutDocumentMutatingTools(advertisedTools),
+    allowOrganizeWrites ? mutationFiltered : withoutOrganizeWriters(mutationFiltered),
     allowedCapabilities,
   );
   const activeTools = isSubagent
@@ -1142,6 +1152,7 @@ export async function runLLMStream(params: {
         const permittedCalls = calls.filter(
           (c) =>
             (allowDocumentMutation || !isDocumentMutatingTool(c.name)) &&
+            (allowOrganizeWrites || !ORGANIZE_WRITING_TOOL_NAMES.has(c.name)) &&
             isToolAllowed(c.name, allowedCapabilities) &&
             (!isSubagent || !SUBAGENT_EXCLUDED_TOOL_NAMES.has(c.name)),
         );
@@ -1244,6 +1255,7 @@ export async function runLLMStream(params: {
               personMessage: lastPersonMessage,
               allowDocumentMutation,
               allowedCapabilities,
+              conversationId,
               connectionCheck,
               signal,
               results: batch,
