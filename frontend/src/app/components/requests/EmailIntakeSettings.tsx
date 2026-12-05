@@ -16,17 +16,31 @@ import { SettingsRow } from "@/app/components/settings/SettingsRow";
 import { SettingsDescription } from "@/app/components/settings/SettingsText";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import {
+  addEmailIntakePersonalRule,
   addEmailIntakeRule,
   assignEmailIntakeMessage,
+  assignEmailIntakePersonalMessage,
+  authorizeEmailIntakeMember,
   connectEmailIntakeMailbox,
+  connectEmailIntakePersonalMailbox,
+  deleteEmailIntakePersonalRule,
   deleteEmailIntakeRule,
   disconnectEmailIntakeMailbox,
+  disconnectEmailIntakePersonalMailbox,
   discardEmailIntakeMessage,
+  discardEmailIntakePersonalMessage,
   getEmailIntakeInbox,
+  getEmailIntakePersonal,
+  getEmailIntakePersonalInbox,
   getEmailIntakeSettings,
+  listEmailIntakeAuthorizations,
   listEmailIntakeMatters,
+  listOrgMembers,
+  revokeEmailIntakeMember,
+  setEmailIntakeRuleDirect,
   testEmailIntakeMailbox,
   type EmailIntakeMailboxInput,
+  type OrgMember,
 } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
 import { cn } from "@/app/lib/utils";
@@ -45,8 +59,42 @@ const CODE_SENTENCES = {
   email_intake_rule_limit: "emailIntake.codes.ruleLimit",
   email_intake_matter_not_eligible: "emailIntake.codes.matterNotEligible",
   email_intake_unavailable: "emailIntake.codes.unavailable",
+  email_intake_pupil_not_allowed: "emailIntake.codes.pupilNotAllowed",
 } as const;
 type SentenceKey = (typeof CODE_SENTENCES)[keyof typeof CODE_SENTENCES];
+
+/** What each mailbox (the firm's, or a person's own) is read and written with. */
+type Loaded = { settings: Settings; matters: EmailIntakeMatter[]; inbox: EmailIntakeInbox };
+const firmApi = {
+  load: async (orgId: string): Promise<Loaded> => {
+    const [settings, matters, inbox] = await Promise.all([getEmailIntakeSettings(orgId), listEmailIntakeMatters(orgId), getEmailIntakeInbox(orgId)]);
+    return { settings, matters, inbox };
+  },
+  test: testEmailIntakeMailbox,
+  connect: connectEmailIntakeMailbox,
+  disconnect: disconnectEmailIntakeMailbox,
+  addRule: addEmailIntakeRule,
+  deleteRule: deleteEmailIntakeRule,
+  assign: assignEmailIntakeMessage,
+  discard: discardEmailIntakeMessage,
+};
+const personalApi = {
+  load: async (orgId: string): Promise<Loaded> => {
+    const [personal, inbox] = await Promise.all([getEmailIntakePersonal(orgId), getEmailIntakePersonalInbox(orgId)]);
+    return { settings: { mailbox: personal.mailbox, rules: personal.rules }, matters: personal.matters, inbox };
+  },
+  test: null,
+  connect: connectEmailIntakePersonalMailbox,
+  disconnect: disconnectEmailIntakePersonalMailbox,
+  addRule: addEmailIntakePersonalRule,
+  deleteRule: deleteEmailIntakePersonalRule,
+  assign: assignEmailIntakePersonalMessage,
+  discard: discardEmailIntakePersonalMessage,
+};
+const NOT_AUTHORIZED = "email_intake_personal_not_authorized";
+// Mirrors backend/src/modules/email-intake/emailIntake.shared.ts UNVERIFIABLE_AUTHSERV_ID:
+// the sentinel stored for Microsoft 365, which names no authserv-id of its own.
+const UNVERIFIABLE_AUTHSERV_ID = "unverifiable.invalid";
 
 const EMPTY_FORM = { host: "", port: "993", security: "tls" as "tls" | "starttls", username: "", password: "", authservId: "" };
 
@@ -57,8 +105,13 @@ const EMPTY_FORM = { host: "", port: "993", security: "tls" as "tls" | "starttls
  * «Por revisar»: a lawyer accepts it (one click into the suggested matter, or
  * another matter) or discards it. LiTT reads and never replies; the app
  * password is never shown again.
+ *
+ * With `personal`, the same screen is a member's own mailbox (one an owner or
+ * admin authorized): it records only the mail their own rules name, never goes
+ * direct, and shows nothing at all to someone who was not authorized.
  */
-export function EmailIntakeSettings({ orgId }: { orgId: string }) {
+export function EmailIntakeSettings({ orgId, personal = false }: { orgId: string; personal?: boolean }) {
+  const api = personal ? personalApi : firmApi;
   const t = useTranslations();
   const format = useFormatter();
   const mfa = useMfaStepUp();
@@ -72,6 +125,9 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
   const [matters, setMatters] = useState<EmailIntakeMatter[]>([]);
   const [inbox, setInbox] = useState<EmailIntakeInbox | null>(null);
   const [failed, setFailed] = useState(false);
+  const [notAllowed, setNotAllowed] = useState(false);
+  const [members, setMembers] = useState<OrgMember[]>([]);
+  const [authorized, setAuthorized] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [sentence, setSentence] = useState<SentenceKey | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -80,27 +136,30 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
   const [announcement, setAnnouncement] = useState("");
 
   const reload = useCallback(async () => {
-    const [nextSettings, nextMatters, nextInbox] = await Promise.all([
-      getEmailIntakeSettings(orgId),
-      listEmailIntakeMatters(orgId),
-      getEmailIntakeInbox(orgId),
-    ]);
-    setSettings(nextSettings);
-    setMatters(nextMatters);
-    setInbox(nextInbox);
-  }, [orgId]);
+    const next = await (personal ? personalApi : firmApi).load(orgId);
+    setSettings(next.settings);
+    setMatters(next.matters);
+    setInbox(next.inbox);
+    if (!personal) {
+      const [roster, granted] = await Promise.all([listOrgMembers(orgId), listEmailIntakeAuthorizations(orgId)]);
+      setMembers(roster);
+      setAuthorized(granted.user_ids);
+    }
+  }, [orgId, personal]);
 
   useEffect(() => {
     let current = true;
     reload().catch((error) => {
       if (!current) return;
+      // A member nobody authorized sees no personal mailbox at all, and no error.
+      if (personal && errorCode(error) === NOT_AUTHORIZED) return setNotAllowed(true);
       setFailed(true);
       notifyError(error, { action: tRef.current("emailIntake.couldNotLoad") });
     });
     return () => {
       current = false;
     };
-  }, [reload]);
+  }, [reload, personal]);
 
   async function run(action: () => Promise<void>, couldNot: "emailIntake.couldNotSave" | "emailIntake.couldNotConnect" = "emailIntake.couldNotSave") {
     if (busy) return;
@@ -130,12 +189,13 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
 
   const test = () =>
     run(async () => {
-      await mfa.run(() => testEmailIntakeMailbox(orgId, input()));
+      const probe = api.test;
+      if (probe) await mfa.run(() => probe(orgId, input()));
       setAnnouncement(t("emailIntake.tested"));
     }, "emailIntake.couldNotConnect");
   const connect = () =>
     run(async () => {
-      await mfa.run(() => connectEmailIntakeMailbox(orgId, input()));
+      await mfa.run(() => api.connect(orgId, input()));
       // The password is not kept in the page once it was sent.
       setForm(EMPTY_FORM);
       await reload();
@@ -143,7 +203,7 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
     }, "emailIntake.couldNotConnect");
   const disconnect = () =>
     run(async () => {
-      await mfa.run(() => disconnectEmailIntakeMailbox(orgId));
+      await mfa.run(() => api.disconnect(orgId));
       await reload();
       setAnnouncement(t("emailIntake.disconnectedAnnouncement"));
     });
@@ -151,45 +211,67 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
     run(async () => {
       const matter = matters.find((candidate) => candidate.matter_id === rule.matterId);
       if (!matter) return;
-      await mfa.run(() => addEmailIntakeRule(orgId, { kind: rule.kind, pattern: rule.pattern.trim(), project_id: matter.project_id, matter_id: matter.matter_id }));
+      await mfa.run(() => api.addRule(orgId, { kind: rule.kind, pattern: rule.pattern.trim(), project_id: matter.project_id, matter_id: matter.matter_id }));
       setRule({ ...rule, pattern: "" });
       await reload();
     });
   const removeRule = (ruleId: string) =>
     run(async () => {
-      await mfa.run(() => deleteEmailIntakeRule(orgId, ruleId));
+      await mfa.run(() => api.deleteRule(orgId, ruleId));
+      await reload();
+    });
+  const setDirect = (ruleId: string, direct: boolean) =>
+    run(async () => {
+      await mfa.run(() => setEmailIntakeRuleDirect(orgId, ruleId, direct));
+      await reload();
+    });
+  const authorize = (userId: string) =>
+    run(async () => {
+      await mfa.run(() => authorizeEmailIntakeMember(orgId, userId));
+      await reload();
+    });
+  const revoke = (userId: string) =>
+    run(async () => {
+      await mfa.run(() => revokeEmailIntakeMember(orgId, userId));
       await reload();
     });
   const assign = (messageId: string, chosen: EmailIntakeMatter | undefined) =>
     run(async () => {
       const matter = chosen;
       if (!matter) return;
-      await mfa.run(() => assignEmailIntakeMessage(orgId, messageId, { project_id: matter.project_id, matter_id: matter.matter_id }));
+      await mfa.run(() => api.assign(orgId, messageId, { project_id: matter.project_id, matter_id: matter.matter_id }));
       await reload();
       setAnnouncement(t("emailIntake.acceptedAnnouncement"));
     });
   const discard = (messageId: string) =>
     run(async () => {
-      await mfa.run(() => discardEmailIntakeMessage(orgId, messageId));
+      await mfa.run(() => api.discard(orgId, messageId));
       await reload();
       setAnnouncement(t("emailIntake.discardedAnnouncement"));
     });
 
   const mailbox = settings?.mailbox ?? null;
+  const prefix = personal ? "emailIntake.personal." : "emailIntake.";
+  const nameOf = (member: OrgMember) => member.display_name ?? member.email ?? member.user_id;
+  if (notAllowed) return null;
   const when = (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short", timeZone: "America/Mexico_City" });
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
       {mfa.popup}
-      <div className="flex flex-wrap items-center gap-x-3">
-        <SettingsHeading id={headingId}>{t("emailIntake.title")}</SettingsHeading>
-        <GuideTrigger id="donna_email_intake" />
-      </div>
+      {personal ? (
+        <SettingsHeading id={headingId}>{t(`${prefix}title`)}</SettingsHeading>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-3">
+          <SettingsHeading id={headingId}>{t(`${prefix}title`)}</SettingsHeading>
+          <GuideTrigger id="donna_email_intake" />
+        </div>
+      )}
       <GlassCardUI>
         <SettingsRow layout="stacked">
           <div className="min-w-0 space-y-1">
-            <SettingsDescription>{t("emailIntake.help")}</SettingsDescription>
-            <SettingsDescription>{t("emailIntake.helpRules")}</SettingsDescription>
+            <SettingsDescription>{t(`${prefix}help`)}</SettingsDescription>
+            <SettingsDescription>{t(`${prefix}helpRules`)}</SettingsDescription>
           </div>
         </SettingsRow>
         {failed ? (
@@ -211,7 +293,9 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
                     <p className="break-words text-sm text-gray-900">
                       {t("emailIntake.connected", { user: mailbox.username, host: mailbox.host })}
                     </p>
-                    <p className="break-words text-sm text-gray-700">{t("emailIntake.trusted", { id: mailbox.authserv_id })}</p>
+                    <p className="break-words text-sm text-gray-700">
+                      {mailbox.authserv_id === UNVERIFIABLE_AUTHSERV_ID ? t("emailIntake.trustedUnverifiable") : t("emailIntake.trusted", { id: mailbox.authserv_id })}
+                    </p>
                     {mailbox.status === "error" && mailbox.last_error ? (
                       <p role="alert" className="text-sm text-red-700">
                         {t("emailIntake.notWorking", { reason: t(`emailIntake.reasons.${mailbox.last_error}`) })}
@@ -258,22 +342,30 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
                     <FieldLabel htmlFor={`${formId}-password`}>{t("emailIntake.password")}</FieldLabel>
                     <FormTextInput id={`${formId}-password`} type="password" value={form.password} maxLength={512} autoComplete="new-password" disabled={busy} onChange={(e) => setForm({ ...form, password: e.target.value })} />
                   </div>
-                  <div className="min-w-0">
-                    <FieldLabel htmlFor={`${formId}-authserv`}>{t("emailIntake.authservId")}</FieldLabel>
-                    <FormTextInput id={`${formId}-authserv`} value={form.authservId} maxLength={253} autoComplete="off" placeholder={t("emailIntake.authservIdPlaceholder")} disabled={busy} onChange={(e) => setForm({ ...form, authservId: e.target.value })} />
-                  </div>
                 </div>
                 <SettingsDescription>{t("emailIntake.passwordHelp")}</SettingsDescription>
-                <SettingsDescription>{t("emailIntake.authservIdHelp")}</SettingsDescription>
+                <SettingsDescription>{t("emailIntake.authservIdAuto")}</SettingsDescription>
+                <details className="min-w-0 text-sm text-gray-700">
+                  <summary className="cursor-pointer text-xs font-medium text-gray-900">{t("emailIntake.advanced")}</summary>
+                  <div className="mt-2 space-y-2">
+                  <div className="min-w-0">
+                      <FieldLabel htmlFor={`${formId}-authserv`}>{t("emailIntake.authservId")}</FieldLabel>
+                      <FormTextInput id={`${formId}-authserv`} value={form.authservId} maxLength={253} autoComplete="off" placeholder={t("emailIntake.authservIdPlaceholder")} disabled={busy} onChange={(e) => setForm({ ...form, authservId: e.target.value })} />
+                    </div>
+                    <SettingsDescription>{t("emailIntake.authservIdHelp")}</SettingsDescription>
+                  </div>
+                </details>
                 {sentence ? (
                   <p role="alert" className="text-sm text-red-700">
                     {t(sentence)}
                   </p>
                 ) : null}
                 <div className="flex flex-wrap gap-2">
-                  <TextButtonUI type="button" size="sm" className="pointer-coarse:min-h-11" disabled={busy || !complete} onClick={() => void test()}>
-                    {t("emailIntake.test")}
-                  </TextButtonUI>
+                  {api.test ? (
+                    <TextButtonUI type="button" size="sm" className="pointer-coarse:min-h-11" disabled={busy || !complete} onClick={() => void test()}>
+                      {t("emailIntake.test")}
+                    </TextButtonUI>
+                  ) : null}
                   <PillButtonUI type="button" tone="black" size="normal" className="pointer-coarse:min-h-11" disabled={busy || !complete} onClick={() => void connect()}>
                     {mailbox ? t("emailIntake.replaceAction") : t("emailIntake.connect")}
                   </PillButtonUI>
@@ -284,7 +376,7 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
             <SettingsRow layout="stacked">
               <div className="min-w-0 space-y-2">
                 <h4 className="text-xs font-medium text-gray-900">{t("emailIntake.rulesTitle")}</h4>
-                <SettingsDescription>{t("emailIntake.rulesHelp")}</SettingsDescription>
+                <SettingsDescription>{t(`${prefix}rulesHelp`)}</SettingsDescription>
                 {settings.rules.length === 0 ? (
                   <p className="text-sm text-gray-700">{t("emailIntake.rulesNone")}</p>
                 ) : (
@@ -296,6 +388,18 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
                           {" → "}
                           {entry.matter_name ?? t("emailIntake.matterHidden")}
                         </span>
+                        {personal ? null : (
+                          <label className="flex items-center gap-1 text-xs text-gray-700">
+                            <input
+                              type="checkbox"
+                              checked={entry.direct}
+                              disabled={busy}
+                              aria-label={t("emailIntake.directFor", { pattern: entry.pattern })}
+                              onChange={(e) => void setDirect(entry.id, e.target.checked)}
+                            />
+                            {t("emailIntake.direct")}
+                          </label>
+                        )}
                         <TextButtonUI type="button" size="sm" className="pointer-coarse:min-h-11" aria-label={t("emailIntake.removeRule", { pattern: entry.pattern })} disabled={busy} onClick={() => void removeRule(entry.id)}>
                           {t("emailIntake.remove")}
                         </TextButtonUI>
@@ -336,6 +440,39 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
                 )}
               </div>
             </SettingsRow>
+
+            {personal ? null : (
+              <SettingsRow layout="stacked">
+                <div className="min-w-0 space-y-2">
+                  <h4 className="text-xs font-medium text-gray-900">{t("emailIntake.authorizationsTitle")}</h4>
+                  <SettingsDescription>{t("emailIntake.authorizationsHelp")}</SettingsDescription>
+                  <ul className="space-y-1" aria-label={t("emailIntake.authorizationsTitle")}>
+                    {members.map((member) => {
+                      const allowed = authorized.includes(member.user_id);
+                      return (
+                        <li key={member.user_id} className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-gray-900">
+                          <span className="min-w-0 break-words">
+                            {nameOf(member)}
+                            {allowed ? ` · ${t("emailIntake.authorized")}` : ""}
+                          </span>
+                          <TextButtonUI
+                            type="button"
+                            size="sm"
+                            className="pointer-coarse:min-h-11"
+                            aria-label={t(allowed ? "emailIntake.revokeFor" : "emailIntake.authorizeFor", { name: nameOf(member) })}
+                            disabled={busy}
+                            onClick={() => void (allowed ? revoke(member.user_id) : authorize(member.user_id))}
+                          >
+                            {t(allowed ? "emailIntake.revoke" : "emailIntake.authorize")}
+                          </TextButtonUI>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <SettingsDescription>{t("emailIntake.revokeNote")}</SettingsDescription>
+                </div>
+              </SettingsRow>
+            )}
 
             <SettingsRow layout="stacked">
               <div className="min-w-0 space-y-2">

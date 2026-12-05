@@ -379,6 +379,7 @@ export function OrganizationGeneralSettings() {
       {org && canRename ? <RequestCountsSeries orgId={org.id} /> : null}
       {org && canRename ? <DonnaUsageSettings orgId={org.id} /> : null}
       {org && canRename ? <EmailIntakeSettings orgId={org.id} /> : null}
+      {org ? <EmailIntakeSettings orgId={org.id} personal /> : null}
 
       <section aria-labelledby="org-general-membership" className="space-y-3">
         <SettingsHeading id="org-general-membership">

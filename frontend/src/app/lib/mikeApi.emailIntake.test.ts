@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+    addEmailIntakePersonalRule,
     addEmailIntakeRule,
+    assignEmailIntakePersonalMessage,
+    authorizeEmailIntakeMember,
+    connectEmailIntakePersonalMailbox,
+    deleteEmailIntakePersonalRule,
+    disconnectEmailIntakePersonalMailbox,
+    discardEmailIntakePersonalMessage,
+    getEmailIntakePersonal,
+    getEmailIntakePersonalInbox,
+    listEmailIntakeAuthorizations,
+    revokeEmailIntakeMember,
+    setEmailIntakeRuleDirect,
     assignEmailIntakeMessage,
     connectEmailIntakeMailbox,
     deleteEmailIntakeRule,
@@ -52,6 +64,18 @@ describe("email intake API", () => {
             { project_id: "p 1", matter_id: "m 1" },
         ],
         ["discard", async () => { reply(null, 204); return discardEmailIntakeMessage("o 1", "x 1"); }, `${E}/messages/x%201/discard`, "POST", undefined],
+        ["direct switch", async () => { reply({ id: "r 1", direct: true }); return setEmailIntakeRuleDirect("o 1", "r 1", true); }, `${E}/rules/r%201`, "PATCH", { direct: true }],
+        ["authorizations", async () => { reply({ user_ids: [] }); return listEmailIntakeAuthorizations("o 1"); }, `${E}/authorizations`, "GET", undefined],
+        ["authorize", async () => { reply(null, 204); return authorizeEmailIntakeMember("o 1", "u 1"); }, `${E}/authorizations/u%201`, "PUT", undefined],
+        ["revoke", async () => { reply(null, 204); return revokeEmailIntakeMember("o 1", "u 1"); }, `${E}/authorizations/u%201`, "DELETE", undefined],
+        ["personal settings", async () => { reply({ mailbox: null, rules: [], matters: [] }); return getEmailIntakePersonal("o 1"); }, `${E}/personal`, "GET", undefined],
+        ["personal connect", () => connectEmailIntakePersonalMailbox("o 1", INPUT), `${E}/personal/mailbox`, "PUT", INPUT],
+        ["personal disconnect", async () => { reply(null, 204); return disconnectEmailIntakePersonalMailbox("o 1"); }, `${E}/personal/mailbox`, "DELETE", undefined],
+        ["personal rule", () => addEmailIntakePersonalRule("o 1", { kind: "sender", pattern: "a@b.com", project_id: "p 1", matter_id: "m 1" }), `${E}/personal/rules`, "POST", { kind: "sender", pattern: "a@b.com", project_id: "p 1", matter_id: "m 1" }],
+        ["personal delete rule", async () => { reply(null, 204); return deleteEmailIntakePersonalRule("o 1", "r 1"); }, `${E}/personal/rules/r%201`, "DELETE", undefined],
+        ["personal inbox", async () => { reply({ messages: [], delivering: 0 }); return getEmailIntakePersonalInbox("o 1"); }, `${E}/personal/messages`, "GET", undefined],
+        ["personal assign", async () => { reply(null, 204); return assignEmailIntakePersonalMessage("o 1", "x 1", { project_id: "p 1", matter_id: "m 1" }); }, `${E}/personal/messages/x%201/assign`, "POST", { project_id: "p 1", matter_id: "m 1" }],
+        ["personal discard", async () => { reply(null, 204); return discardEmailIntakePersonalMessage("o 1", "x 1"); }, `${E}/personal/messages/x%201/discard`, "POST", undefined],
     ])("%s", async (_name, call, path, method, body) => {
         await call();
         const [url, init] = fetchMock.mock.calls.at(-1)!;
@@ -67,6 +91,9 @@ describe("email intake API", () => {
         ["matters that are not a list", () => listEmailIntakeMatters("o 1"), {}],
         ["a test answer that is not ok", () => testEmailIntakeMailbox("o 1", INPUT), {}],
         ["an inbox without messages", () => getEmailIntakeInbox("o 1"), { delivering: 0 }],
+        ["authorizations that are not a list", () => listEmailIntakeAuthorizations("o 1"), {}],
+        ["personal settings without matters", () => getEmailIntakePersonal("o 1"), { mailbox: null, rules: [] }],
+        ["a personal inbox without messages", () => getEmailIntakePersonalInbox("o 1"), {}],
     ])("treats %s as a failed load", async (_name, call, body) => {
         reply(body);
         await expect(call()).rejects.toThrow("Malformed");

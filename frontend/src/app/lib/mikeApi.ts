@@ -7704,3 +7704,62 @@ export async function assignEmailIntakeMessage(orgId: string, messageId: string,
 export async function discardEmailIntakeMessage(orgId: string, messageId: string): Promise<void> {
     await apiRequest("organizations.manage", `${emailIntakePath(orgId)}/messages/${encodeURIComponent(messageId)}/discard`, { method: "POST" });
 }
+
+export async function setEmailIntakeRuleDirect(orgId: string, ruleId: string, direct: boolean): Promise<{ id: string; direct: boolean }> {
+    return apiRequest("organizations.manage", `${emailIntakePath(orgId)}/rules/${encodeURIComponent(ruleId)}`, jsonInit("PATCH", { direct }));
+}
+
+export async function listEmailIntakeAuthorizations(orgId: string): Promise<import("@mike/contracts").EmailIntakeAuthorizations> {
+    const result = await apiRequest<import("@mike/contracts").EmailIntakeAuthorizations>("organizations.manage", `${emailIntakePath(orgId)}/authorizations`);
+    if (!Array.isArray(result?.user_ids)) throw new Error("Malformed email intake authorizations response");
+    return result;
+}
+
+export async function authorizeEmailIntakeMember(orgId: string, userId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${emailIntakePath(orgId)}/authorizations/${encodeURIComponent(userId)}`, { method: "PUT" });
+}
+
+export async function revokeEmailIntakeMember(orgId: string, userId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${emailIntakePath(orgId)}/authorizations/${encodeURIComponent(userId)}`, { method: "DELETE" });
+}
+
+// A member an owner or admin authorized: their own mailbox, which records only the mail their rules name.
+
+export async function getEmailIntakePersonal(orgId: string): Promise<import("@mike/contracts").EmailIntakePersonal> {
+    const personal = await apiRequest<import("@mike/contracts").EmailIntakePersonal>("organizations.manage", `${emailIntakePath(orgId)}/personal`);
+    if (!Array.isArray(personal?.rules) || !Array.isArray(personal?.matters) || !("mailbox" in personal)) throw new Error("Malformed personal email intake response");
+    return personal;
+}
+
+export async function connectEmailIntakePersonalMailbox(orgId: string, input: EmailIntakeMailboxInput): Promise<import("@mike/contracts").EmailIntakeMailbox> {
+    return apiRequest("organizations.manage", `${emailIntakePath(orgId)}/personal/mailbox`, jsonInit("PUT", input));
+}
+
+export async function disconnectEmailIntakePersonalMailbox(orgId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${emailIntakePath(orgId)}/personal/mailbox`, { method: "DELETE" });
+}
+
+export async function addEmailIntakePersonalRule(
+    orgId: string,
+    input: { kind: import("@mike/contracts").EmailIntakeRuleKind; pattern: string; project_id: string; matter_id: string },
+): Promise<import("@mike/contracts").EmailIntakeRule> {
+    return apiRequest("organizations.manage", `${emailIntakePath(orgId)}/personal/rules`, jsonInit("POST", input));
+}
+
+export async function deleteEmailIntakePersonalRule(orgId: string, ruleId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${emailIntakePath(orgId)}/personal/rules/${encodeURIComponent(ruleId)}`, { method: "DELETE" });
+}
+
+export async function getEmailIntakePersonalInbox(orgId: string): Promise<import("@mike/contracts").EmailIntakeInbox> {
+    const inbox = await apiRequest<import("@mike/contracts").EmailIntakeInbox>("organizations.manage", `${emailIntakePath(orgId)}/personal/messages`);
+    if (!Array.isArray(inbox?.messages)) throw new Error("Malformed personal email intake inbox response");
+    return inbox;
+}
+
+export async function assignEmailIntakePersonalMessage(orgId: string, messageId: string, target: { project_id: string; matter_id: string }): Promise<void> {
+    await apiRequest("organizations.manage", `${emailIntakePath(orgId)}/personal/messages/${encodeURIComponent(messageId)}/assign`, jsonInit("POST", target));
+}
+
+export async function discardEmailIntakePersonalMessage(orgId: string, messageId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${emailIntakePath(orgId)}/personal/messages/${encodeURIComponent(messageId)}/discard`, { method: "POST" });
+}

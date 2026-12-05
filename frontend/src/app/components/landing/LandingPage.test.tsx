@@ -233,12 +233,17 @@ describe("the public start page without a session", () => {
         expect(screen.getByRole("article", { name: /Claude or ChatGPT/ })).toHaveTextContent("tracked changes");
     });
 
-    it("announces neither IMAP in the planned list nor what is not built: straight to Donna, personal mailboxes", () => {
+    it("keeps IMAP out of the planned list and says the direct-to-Donna rule is the one exception, for verified senders", () => {
         render(<LandingPage signedIn={false} />);
         const soon = screen.getByRole("region", { name: "What we’re working on." });
         expect(soon.textContent).not.toMatch(/IMAP|mailbox/i);
+        const donna = screen.getByRole("article", { name: "Donna, for retainer clients" });
+        expect(donna).toHaveTextContent(/direct to Donna/);
+        expect(donna).toHaveTextContent(/only for verified senders/);
+        expect(esMX.landing.pair.donna.body).toMatch(/directo a Donna/);
+        expect(esMX.landing.pair.donna.body).toMatch(/solo para remitentes verificados/);
         for (const messages of [esMX, enUS]) {
-            expect(JSON.stringify(messages.landing)).not.toMatch(/directo a Donna|straight to Donna|personal mailbox|buzón personal/i);
+            expect(JSON.stringify(messages.landing)).not.toMatch(/personal mailbox|buzón personal/i);
         }
     });
 

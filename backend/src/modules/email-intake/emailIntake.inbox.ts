@@ -7,8 +7,9 @@
  * delivery job and records who accepted; only then is a request made. Nothing
  * is sent back to the sender.
  *
- * Direct delivery by rule would be one more branch at the poll (a per-rule
- * switch, not built): the owner has not decided it.
+ * A rule with its direct switch on (owner or admin) skips this inbox for a
+ * verified sender (emailIntake.poll.ts); what matches no direct rule comes here.
+ * A person's own mailbox has its own «Por revisar», read only by that person.
  */
 
 import type { EmailIntakeInbox, EmailIntakeInboxMessage } from "@mike/contracts";
@@ -19,7 +20,8 @@ import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 import { checkIntakeTarget } from "../requests/requests.service";
 import { orgManager, type Actor } from "./emailIntake.access";
-import { listIntakeMatters } from "./emailIntake.settings";
+import { ofScope, type Scope } from "./emailIntake.scope";
+import { mattersOf } from "./emailIntake.settings";
 import { MATTER_NOT_ELIGIBLE_CODE, MESSAGE_NOT_PENDING_CODE, MAX_INBOX_LISTED, INVALID_MAILBOX_CODE, type MessageFailureCode } from "./emailIntake.shared";
 
 export const DELIVER_JOB = "email_intake.deliver";
@@ -38,7 +40,7 @@ export function enqueueDelivery(db: Db, messageId: string) {
 export async function returnToReview(db: Db, messageId: string, code: MessageFailureCode): Promise<void> {
   await db
     .from("email_intake_messages")
-    .update({ status: "pending", matter_id: null, accepted_by: null, failure_code: code, updated_at: new Date().toISOString() })
+    .update({ status: "pending", matter_id: null, accepted_by: null, delivered_by_rule: false, failure_code: code, updated_at: new Date().toISOString() })
     .eq("id", messageId)
     .eq("status", "delivering");
 }
@@ -46,22 +48,23 @@ export async function returnToReview(db: Db, messageId: string, code: MessageFai
 export async function listInbox(db: Db, actor: Actor): Promise<ServiceResult<EmailIntakeInbox>> {
   const who = await orgManager(db, actor);
   if (!who.ok) return who;
-  const { data, error } = await db
-    .from("email_intake_messages")
-    .select("id, from_address, subject, received_at, sender_verified, failure_code, attachment_names, suggested_matter_id")
-    .eq("org_id", who.data.orgId)
+  return readInbox(db, { orgId: who.data.orgId, userId: null }, actor.userId);
+}
+
+/** The «Por revisar» messages of one scope, as `readerId` may see their suggestions. */
+export async function readInbox(db: Db, scope: Scope, readerId: string): Promise<ServiceResult<EmailIntakeInbox>> {
+  const { data, error } = await ofScope(
+    db.from("email_intake_messages").select("id, from_address, subject, received_at, sender_verified, failure_code, attachment_names, suggested_matter_id"),
+    scope,
+  )
     .eq("status", "pending")
     .order("received_at", { ascending: false })
     .limit(MAX_INBOX_LISTED);
   if (error) return internalFailure(error);
-  const { count, error: countError } = await db
-    .from("email_intake_messages")
-    .select("id", { count: "exact", head: true })
-    .eq("org_id", who.data.orgId)
-    .eq("status", "delivering");
+  const { count, error: countError } = await ofScope(db.from("email_intake_messages").select("id", { count: "exact", head: true }), scope).eq("status", "delivering");
   if (countError) return internalFailure(countError);
   // A suggestion is shown only to a reader who can write in that matter.
-  const matters = await listIntakeMatters(db, actor);
+  const matters = await mattersOf(db, scope.orgId, readerId);
   if (!matters.ok) return matters;
   const readable = new Map(matters.data.map((matter) => [matter.matter_id, matter]));
   const messages = ((data ?? []) as Record<string, unknown>[]).map(
@@ -86,6 +89,15 @@ export async function assignMessage(
 ): Promise<ServiceResult<{ queued: true }>> {
   const who = await orgManager(db, actor);
   if (!who.ok) return who;
+  return acceptMessage(db, { orgId: who.data.orgId, userId: null }, actor);
+}
+
+/** Accepts one waiting message of a scope into a matter the person writes in. */
+export async function acceptMessage(
+  db: Db,
+  scope: Scope,
+  actor: Actor & { messageId: unknown; body: unknown },
+): Promise<ServiceResult<{ queued: true }>> {
   if (typeof actor.messageId !== "string" || !isUuid(actor.messageId)) return failure("not_found", NOT_FOUND);
   const body = actor.body as Record<string, unknown> | null;
   const matterId = body?.matter_id;
@@ -94,9 +106,9 @@ export async function assignMessage(
     return failure("validation", "matter_id and project_id are required.", INVALID_MAILBOX_CODE);
   try {
     const target = await checkIntakeTarget(db, { matterId, projectId, userId: actor.userId, userEmail: actor.userEmail });
-    if (!target.ok || target.data.organizationId !== who.data.orgId)
+    if (!target.ok || target.data.organizationId !== scope.orgId)
       return failure("unprocessable", "That matter cannot receive email requests.", MATTER_NOT_ELIGIBLE_CODE);
-    const { data, error } = await db
+    const { data, error } = await ofScope(db
       .from("email_intake_messages")
       .update({
         status: "delivering",
@@ -104,18 +116,14 @@ export async function assignMessage(
         accepted_by: actor.userId,
         failure_code: null,
         updated_at: new Date().toISOString(),
-      })
+      }), scope)
       .eq("id", actor.messageId)
-      .eq("org_id", who.data.orgId)
       .eq("status", "pending")
       .select("id");
     if (error) return internalFailure(error);
     if (!data || data.length === 0) {
-      const { data: exists, error: existsError } = await db
-        .from("email_intake_messages")
-        .select("id")
+      const { data: exists, error: existsError } = await ofScope(db.from("email_intake_messages").select("id"), scope)
         .eq("id", actor.messageId)
-        .eq("org_id", who.data.orgId)
         .maybeSingle();
       if (existsError) return internalFailure(existsError);
       return exists
@@ -132,11 +140,11 @@ export async function assignMessage(
     await recordAudit(db, {
       userId: actor.userId,
       userEmail: actor.userEmail ?? null,
-      orgId: who.data.orgId,
+      orgId: scope.orgId,
       action: "email_intake.message_accepted",
       surface: "organization",
       projectId,
-      detail: { org_id: who.data.orgId, message_id: actor.messageId, matter_id: matterId, accepted_by: actor.userId },
+      detail: { org_id: scope.orgId, message_id: actor.messageId, matter_id: matterId, accepted_by: actor.userId },
     });
     return ok({ queued: true });
   } catch (error) {
@@ -152,13 +160,14 @@ export async function assignMessage(
 export async function discardMessage(db: Db, actor: Actor & { messageId: unknown }): Promise<ServiceResult<{ discarded: true }>> {
   const who = await orgManager(db, actor);
   if (!who.ok) return who;
+  return dropMessage(db, { orgId: who.data.orgId, userId: null }, actor);
+}
+
+export async function dropMessage(db: Db, scope: Scope, actor: Actor & { messageId: unknown }): Promise<ServiceResult<{ discarded: true }>> {
   if (typeof actor.messageId !== "string" || !isUuid(actor.messageId)) return failure("not_found", NOT_FOUND);
   try {
-    const { data, error } = await db
-      .from("email_intake_messages")
-      .delete()
+    const { data, error } = await ofScope(db.from("email_intake_messages").delete(), scope)
       .eq("id", actor.messageId)
-      .eq("org_id", who.data.orgId)
       .eq("status", "pending")
       .select("id");
     if (error) return internalFailure(error);
@@ -166,10 +175,10 @@ export async function discardMessage(db: Db, actor: Actor & { messageId: unknown
     await recordAudit(db, {
       userId: actor.userId,
       userEmail: actor.userEmail ?? null,
-      orgId: who.data.orgId,
+      orgId: scope.orgId,
       action: "email_intake.message_discarded",
       surface: "organization",
-      detail: { org_id: who.data.orgId, message_id: actor.messageId },
+      detail: { org_id: scope.orgId, message_id: actor.messageId },
     });
     return ok({ discarded: true });
   } catch (error) {
