@@ -223,6 +223,7 @@ describe("assistant document-edit authorization", () => {
     const fake = scriptedDb([{ table: "documents", data: docRow }]);
     expect(await run(fake.db)).toEqual({
       ok: false,
+      code: "not_found",
       error: "Document not found.",
     });
     expect(mocks.downloadFile).not.toHaveBeenCalled();
@@ -407,6 +408,7 @@ describe("assistant document-edit lifecycle", () => {
     const fake = newVersionDb({ createFail: "conflict" });
     expect(await run(fake.db)).toEqual({
       ok: false,
+      code: "document_version_conflict",
       error: "The document changed while it was being edited. Read the latest version and try again.",
     });
     expect(fake.rpc).toHaveBeenCalledOnce();
@@ -425,6 +427,7 @@ describe("assistant document-edit lifecycle", () => {
     const fake = newVersionDb({ activation: "conflict" });
     expect(await run(fake.db)).toEqual({
       ok: false,
+      code: "document_version_conflict",
       error: "The document changed while it was being edited. Read the latest version and try again.",
     });
     fake.done();
@@ -444,6 +447,7 @@ describe("assistant document-edit lifecycle", () => {
     const fake = newVersionDb({ activation: "conflict", discardFails: true });
     expect(await run(fake.db)).toEqual({
       ok: false,
+      code: "document_version_conflict",
       error: "The document changed while it was being edited. Read the latest version and try again.",
     });
     fake.done();
@@ -464,6 +468,7 @@ describe("assistant document-edit lifecycle", () => {
     const rpc = vi.fn(async () => ({ data: null, error: { code: "P0001", message: "document_version_conflict" } }));
     expect(await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" })).toEqual({
       ok: false,
+      code: "document_version_conflict",
       error: "The document changed while it was being edited. Read the latest version and try again.",
     });
     expect(fake.calls.some((call) => call.op === "delete")).toBe(false);

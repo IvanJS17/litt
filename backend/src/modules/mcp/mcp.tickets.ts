@@ -14,7 +14,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const TICKET_TTL_SECONDS = 2 * 60 * 60;
 
-export type McpTicketKind = "playbook_review";
+export type McpTicketKind = "playbook_review" | "edit_resolution";
 
 export type McpTicketClaims = {
     kind: McpTicketKind;

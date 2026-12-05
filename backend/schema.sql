@@ -24874,6 +24874,44 @@ alter table public.document_versions
     'email_intake'::text
   ]));
 
+-- 20261204_08_litt_edit_resolution_record.sql
+-- Migration date: 2026-12-04
+--
+-- Accepting or rejecting a tracked change records who did it and from where.
+-- Until now the decision only changed the change's status; nothing said which
+-- person decided or whether it was the web, Word or a connected application.
+--
+-- document_edits (changes LiTT proposed in a stored document):
+--   resolved_by          the person who decided (kept as a null id if the
+--                        account is later erased, like the other audit trails)
+--   resolved_via         'web', 'word' or 'mcp'
+--   resolved_version_id  the version the decision produced; the version that
+--                        carried the change is left as it was
+-- word_document_edits (changes decided inside Word): the same two columns.
+--
+-- Columns only: no text, no grants change. Re-runnable.
+
+alter table public.document_edits
+  add column if not exists resolved_by uuid references auth.users(id) on delete set null,
+  add column if not exists resolved_via text,
+  add column if not exists resolved_version_id uuid references public.document_versions(id) on delete set null;
+
+alter table public.document_edits
+  drop constraint if exists document_edits_resolved_via_check;
+alter table public.document_edits
+  add constraint document_edits_resolved_via_check
+  check (resolved_via is null or resolved_via in ('web', 'word', 'mcp'));
+
+alter table public.word_document_edits
+  add column if not exists resolved_by uuid references auth.users(id) on delete set null,
+  add column if not exists resolved_via text;
+
+alter table public.word_document_edits
+  drop constraint if exists word_document_edits_resolved_via_check;
+alter table public.word_document_edits
+  add constraint word_document_edits_resolved_via_check
+  check (resolved_via is null or resolved_via in ('web', 'word', 'mcp'));
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -25191,5 +25229,6 @@ insert into public.schema_migrations (filename) values
   ('20261204_04_litt_request_member_added.sql'),
   ('20261204_05_litt_request_type_formative.sql'),
   ('20261204_06_litt_report_sent_quarter.sql'),
-  ('20261204_07_litt_email_intake.sql')
+  ('20261204_07_litt_email_intake.sql'),
+  ('20261204_08_litt_edit_resolution_record.sql')
 on conflict (filename) do nothing;

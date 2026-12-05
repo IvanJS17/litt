@@ -49,6 +49,14 @@ export {
 } from "./documents.edits";
 
 export {
+    listPendingChanges,
+    resolveChanges,
+    MAX_CHANGES_PER_DECISION,
+    VERSION_CHANGED_CODE,
+    CHANGES_CHANGED_CODE,
+} from "./documents.editResolution";
+
+export {
     applyTrackedEditsToDocument,
     loadCurrentVersionBytes,
 } from "./documents.trackedEdits";

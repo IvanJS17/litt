@@ -519,6 +519,38 @@ describe("Word chat history routes", () => {
     expect(res.status).toBe(404);
     expect(res.body.detail).toBe("Message not found");
   });
+
+  it("records who decided a change in Word and that it was decided there", async () => {
+    dbState.messageDetail = {
+      data: { id: MESSAGE_ID, chat_id: CHAT_ID, role: "assistant" },
+      error: null,
+    };
+    dbState.chatDetail = {
+      data: { id: CHAT_ID, user_id: "u1", word_document_id: "word-document-row-1" },
+      error: null,
+    };
+    dbState.editDetail = {
+      data: { id: "edit-1", word_chat_message_id: MESSAGE_ID, block_index: 0 },
+      error: null,
+    };
+    recordedQueries.length = 0;
+    const res = await request(app)
+      .patch(
+        `/word-chat/messages/${MESSAGE_ID}/edits/0?document_id=${DOCUMENT_ID}`,
+      )
+      .set(...AUTH)
+      .send({ resolution_status: "accepted" });
+
+    expect(res.status).toBe(200);
+    const update = recordedQueries.find(
+      ({ table, op }) => table === "word_document_edits" && op === "update",
+    );
+    expect(update?.payload).toMatchObject({
+      resolution_status: "accepted",
+      resolved_by: "u1",
+      resolved_via: "word",
+    });
+  });
 });
 
 describe("POST /word-chat/tool-result", () => {
