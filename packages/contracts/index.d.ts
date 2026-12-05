@@ -2144,7 +2144,7 @@ export interface TrainingSupervision {
  * What «Tu ruta» shows (D2): counts of the pupil's own evidence toward junior
  * and the level of each practice area. There is no `blocked_by`, no proposal and
  * no level suggestion: those are the mentor's. Counted through the eyes of the
- * pupil's current mentor, so «Tu mentora también ve esto» is true.
+ * pupil's current mentor, so «Tu mentor también ve esto» is true.
  */
 export interface TrainingMyProgress {
     /** False while the pupil has no mentor: nothing of the mentor's is counted then. */

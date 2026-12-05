@@ -187,10 +187,10 @@ export type WorkSignals = {
 };
 
 const CONFIDENCE_LABEL: Record<number, string> = {
-    1: "Casi adivino",
-    2: "Dudo",
-    3: "Bastante seguro",
-    4: "Seguro",
+    1: "Ni idea, pero…",
+    2: "Creo que…",
+    3: "Casi seguro que…",
+    4: "Sin duda",
 };
 const COMPUTED_HINT_LINES = 6;
 const COMPUTED_ROUND_LINES = 4;
@@ -256,9 +256,9 @@ export function computeCriterionLines(notes: readonly NoteRow[]): {
         });
         const label = note.confidence ? CONFIDENCE_LABEL[note.confidence] : null;
         if (label && note.confidence === 4 && verdict === "no_coincide")
-            markLines.push({ source: "confidence", text: `Marcó «${label}» y, según el contraste de la IA, su planteamiento no coincidió`, ref: note.id });
+            markLines.push({ source: "confidence", text: `Dijo «${label}» y, según el contraste de la IA, su postura no coincidió`, ref: note.id });
         else if (label && note.confidence === 1 && verdict === "coincide")
-            markLines.push({ source: "confidence", text: `Marcó «${label}» y, según el contraste de la IA, su planteamiento coincidió`, ref: note.id });
+            markLines.push({ source: "confidence", text: `Dijo «${label}» y, según el contraste de la IA, su postura coincidió`, ref: note.id });
         if (note.verdict === "coincide" && note.verdict_source !== "mentor" && (note.foundation === "weak" || note.foundation === "wrong"))
             markLines.push({
                 source: "foundation",

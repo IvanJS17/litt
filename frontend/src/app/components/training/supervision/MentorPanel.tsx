@@ -119,7 +119,7 @@ export function MentorPanel() {
                 <SettingsHeading id="panel-del-mentor">{t("title")}</SettingsHeading>
                 <SettingsDescription>{t("intro")}</SettingsDescription>
                 <GuideTrigger id="mentor" label={tg("guides.ui.mentorHow")} />
-                <GuideHint hint="role:mentor" guide="mentor" message={tg("guides.ui.hintMentor")} />
+                <GuideHint hint="mentor:inbox" guide="mentor" message={tg("guides.ui.hintMentor")} />
             </div>
             {selected ? (
                 <PupilSupervision
