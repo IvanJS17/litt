@@ -63,6 +63,7 @@ import {
 import { hasDirectContentGrants } from "../../lib/contentAccess";
 import {
     beginTrainingTurn,
+    isInTraining,
     resolveCriteriaDelegation,
     unreadableSubagentRoutes,
     recordTrainingNote,
@@ -70,7 +71,6 @@ import {
     storedFilesOnly,
     type TrainingTurnPlan,
 } from "../../lib/trainingTurn";
-import { resolveTrainingStage } from "../../lib/training";
 import type { CreatedTurnNote } from "../../lib/trainingNotes";
 import {
     DOCUMENT_WORKSPACE_MISMATCH_CODE,
@@ -301,11 +301,10 @@ export async function prepareProjectChatStream(
     // A failed read fails the turn closed.
     let allowOrganizeWrites: boolean;
     try {
-        allowOrganizeWrites =
-            (await resolveTrainingStage(db, userId, {
-                orgId: projectAccess.project.org_id ?? null,
-                projectId,
-            })) === null;
+        allowOrganizeWrites = !(await isInTraining(db, userId, {
+            orgId: projectAccess.project.org_id ?? null,
+            projectId,
+        }));
     } catch (error) {
         return { ok: false, internal: true, error };
     }
