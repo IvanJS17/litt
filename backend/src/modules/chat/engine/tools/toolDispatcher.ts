@@ -104,6 +104,7 @@ import type { Db } from "../../../../lib/supabase";
 import { CHAT_ROUTE_CREDENTIAL_REQUIRED } from "../../../../lib/chatRouteCredentialRequired";
 import { readableTableRowIds, renderTableCells } from "./tableCells";
 import { isToolAllowed, type ToolCapability } from "./toolCapabilities";
+import { ORGANIZE_TOOL_NAMES, runOrganizeTool } from "./organizeTools";
 
 /** The longest name `replicate_document` stores: the length a rename allows (`documents.rename.ts`). */
 const MAX_REPLICATED_FILENAME_CHARS = 200;
@@ -375,6 +376,8 @@ export async function runToolCalls(
      * call to any other tool is refused before it runs. Omitted: no limit.
      */
     allowedCapabilities?: readonly ToolCapability[];
+    /** The conversation: an organization plan's confirmation is tied to it. */
+    conversationId?: string | null;
     /**
      * Only for a turn a connected application started: is its connection
      * still good? Asked before each tool call (requireLiveConnection).
@@ -697,6 +700,23 @@ export async function runToolCalls(
           }),
         });
       }
+      continue;
+    }
+
+    if (ORGANIZE_TOOL_NAMES.has(tc.function.name)) {
+      toolResults.push({
+        role: "tool",
+        tool_call_id: tc.id,
+        content: JSON.stringify(
+          await runOrganizeTool(tc.function.name, args, {
+            db,
+            userId,
+            userEmail: options.userEmail ?? null,
+            projectId: projectId ?? null,
+            conversationId: options.conversationId ?? null,
+          }),
+        ),
+      });
       continue;
     }
 
@@ -1959,7 +1979,7 @@ export async function runToolCalls(
         args.sections as unknown[],
         userId,
         db,
-        { landscape, numberSections, ...generatedFor },
+        { landscape, numberSections, ...generatedFor, folderId: typeof args.folder_id === "string" ? args.folder_id : null },
       );
       registerGeneratedDocument(
         tc,
@@ -1979,7 +1999,7 @@ export async function runToolCalls(
         args.sheets as unknown[],
         userId,
         db,
-        generatedFor,
+        { ...generatedFor, folderId: typeof args.folder_id === "string" ? args.folder_id : null },
       );
       registerGeneratedDocument(
         tc,
@@ -1999,7 +2019,7 @@ export async function runToolCalls(
         args.slides as unknown[],
         userId,
         db,
-        generatedFor,
+        { ...generatedFor, folderId: typeof args.folder_id === "string" ? args.folder_id : null },
       );
       registerGeneratedDocument(
         tc,
