@@ -817,6 +817,47 @@ verify, not to trust the AI.
   stored and have no route: the card lets the pupil decide and says the
   decisions are not saved.
 
+### The findings card
+
+Under the answer to a review task, the web chats (assistant, project chat,
+tabular review) and the Word pane draw the findings as a card
+(`TrainingFindingsUI` in `packages/ui`) instead of the `litt-findings` block.
+
+- **The block is never drawn.** The host splits it from the answer before
+  anything reads the text (`splitTrainingFindings` in `packages/client`: the
+  same rule and the same shared cases as the server). The Markdown renderer,
+  the streaming smoothing, the copy and the download only get the prose. While
+  the block arrives, even a half-written opening fence is cut off.
+- **States.** While it arrives the card says «LiTT prepara los hallazgos…». When
+  the block ends unreadable (not JSON, not a list, an item without a finding,
+  more than 50, never closed) it says LiTT could not prepare the list and shows
+  nothing else; the prose above stays. An empty list shows no card.
+- **Each finding** shows where, what and its source, and three buttons:
+  «Correcto», «No es error» and «Otro» (toggle buttons with `aria-pressed`, a
+  visible focus ring, the arrows move the focus among the three of one finding,
+  Enter or Space decide). «Otro» opens the note at once, with the focus in it;
+  the other two offer «Agregar nota». The note (at most 500 characters) is saved
+  with the decision; Escape or «Cancelar» closes it without saving and gives the
+  focus back to the decision. Changing the decision keeps the note.
+- **Progress and closing.** «Revisaste N de M» is a polite live region. Until
+  every finding is decided the card says the chat can go on and what is not
+  reviewed shows to the mentor as «sin revisar»; at the end it says «Listo.»
+  with the counts. It also says the seal does not change and, for a saved chat,
+  that only the person and their mentor see it.
+- **Saving.** `useTrainingFindings` reads the decisions with
+  `GET /training/verification/findings?answer_message_id=` once the answer is
+  final (looking again for a few seconds when the card saw the answer arrive,
+  because the server writes the rows after saving it) and saves each decision
+  with the `PUT`. A decision shows at once and goes back, with the person's own
+  error message, if the server refuses it. A decision made before the rows are
+  stored looks once more and fails if they are still not there.
+- **A Word chat kept on the device** keeps no rows: the person can decide, the
+  decisions stay in memory, nothing is read or sent, and the card says so
+  («Este chat solo está en este equipo…»); its closing line does not promise the
+  mentor will see them.
+- **Texts** are the catalog's `training.criterion.review.*` (es-MX and en-US),
+  shared by the web app and the Word pane.
+
 ### Levels (per practice area)
 
 A pasante has a **level**, 1 or 2, in each practice area where they hold a stage

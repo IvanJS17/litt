@@ -1,6 +1,7 @@
 import {
   trainingAttemptText,
   trainingConfidenceText,
+  trainingFindingsLabels,
   trainingKindLineText,
   trainingLevelLineText,
   trainingModesText,
@@ -17,6 +18,26 @@ const WORDS: Record<string, string> = {
   "kind.reviewTitle": "Review task: no position needed",
   "kind.toCriterion": "It's a judgment question",
   "kind.toReview": "It's a review task",
+  "review.actionsSave": "save your decision",
+  "review.addNote": "Add a note",
+  "review.cancel": "Cancel",
+  "review.correct": "Correct",
+  "review.doneTitle": "Done.",
+  "review.editNote": "Edit note",
+  "review.localOnly": "This chat lives only on this device, so your decisions are not saved and your mentor won't see them. They are lost if you close or reload.",
+  "review.noteLabel": "Your note",
+  "review.notePlaceholder": "Optional. What you saw in the document.",
+  "review.notError": "Not an error",
+  "review.other": "Other",
+  "review.pending": "You can keep using the chat. Anything you don't review shows up for your mentor as “not reviewed”.",
+  "review.pendingLocal": "You can keep using the chat. Check each finding against the document.",
+  "review.preparing": "LiTT is preparing the findings…",
+  "review.private": "Only you and your mentor",
+  "review.saveNote": "Save note",
+  "review.sealed": "Anything you draft from this stays sealed until your mentor approves it.",
+  "review.title": "LiTT's findings",
+  "review.unparsed": "LiTT couldn't prepare the list of findings. Check its answer above against the documents.",
+  "review.why": "AI makes mistakes too. Check each one against the document: confirm what you verified and dismiss what isn't an error.",
   "modes.closeButton": "Close the round",
   "modes.closeExplain": "See which objections you held.",
   "modes.closeMessage": "I'm closing the round.",
@@ -111,6 +132,18 @@ export const fakeTranslate: TrainingTranslate = (key, values) => {
       return `${values?.files} and ${values?.words}`;
     case "kind.reviewWhyRules":
       return `LiTT suggests it because of ${values?.signals}.`;
+    case "review.decisionGroup":
+      return `Your review of finding ${values?.n}`;
+    case "review.progress":
+      return `Reviewed ${values?.done} of ${values?.total}`;
+    case "review.source":
+      return `Source: ${values?.src}`;
+    case "review.noteMax":
+      return `Up to ${values?.max} characters.`;
+    case "review.doneBody":
+      return `You confirmed ${values?.c}, dismissed ${values?.d} and marked ${values?.o} as “Other”. Your mentor will see your decisions in your review.`;
+    case "review.doneBodyLocal":
+      return `You confirmed ${values?.c}, dismissed ${values?.d} and marked ${values?.o} as “Other”. These decisions were not saved.`;
     case "passToday":
       return `today until ${(values?.end as Date).toISOString()}`;
     case "passLater":
@@ -127,3 +160,4 @@ export const noteText = trainingNoteText(fakeTranslate);
 export const answerText = noteText.answer;
 export const kindLineText = trainingKindLineText(fakeTranslate);
 export const levelLineText = trainingLevelLineText(fakeTranslate);
+export const findingsLabels = trainingFindingsLabels(fakeTranslate);

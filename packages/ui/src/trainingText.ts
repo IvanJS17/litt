@@ -4,6 +4,7 @@ import type { TrainingModesText, TrainingRung } from "./TrainingModesUI";
 import type { TrainingNoteText } from "./TrainingNoteUI";
 import type { TrainingKindLineText } from "./TrainingKindLineUI";
 import type { TrainingLevelLineText } from "./TrainingLevelLineUI";
+import type { TrainingFindingsLabels } from "./TrainingFindingsUI";
 import type { TrainingKindSignals } from "@mike/client";
 
 // LiTT training (docs/training.md): the words of the shared training
@@ -15,9 +16,36 @@ type Turn = "training.criterion.turn";
 type Modes = "training.criterion.modes";
 type Kind = "training.criterion.kind";
 type Level = "training.criterion.level";
+type Review = "training.criterion.review";
 
 /** Every catalog key the training components read. */
 export type TrainingTurnKey =
+  | `${Review}.actionsSave`
+  | `${Review}.addNote`
+  | `${Review}.cancel`
+  | `${Review}.correct`
+  | `${Review}.decisionGroup`
+  | `${Review}.doneBody`
+  | `${Review}.doneBodyLocal`
+  | `${Review}.doneTitle`
+  | `${Review}.editNote`
+  | `${Review}.localOnly`
+  | `${Review}.noteLabel`
+  | `${Review}.noteMax`
+  | `${Review}.notePlaceholder`
+  | `${Review}.notError`
+  | `${Review}.other`
+  | `${Review}.pending`
+  | `${Review}.pendingLocal`
+  | `${Review}.preparing`
+  | `${Review}.private`
+  | `${Review}.progress`
+  | `${Review}.saveNote`
+  | `${Review}.sealed`
+  | `${Review}.source`
+  | `${Review}.title`
+  | `${Review}.unparsed`
+  | `${Review}.why`
   | `${Level}.l2Line`
   | `${Level}.l2OptIn`
   | `${Kind}.criterionTitle`
@@ -305,5 +333,36 @@ export function trainingLevelLineText(t: TrainingTranslate): TrainingLevelLineTe
   return {
     line: t("training.criterion.level.l2Line"),
     optIn: t("training.criterion.level.l2OptIn"),
+  };
+}
+
+/** The card of findings under a verification turn's answer. */
+export function trainingFindingsLabels(t: TrainingTranslate): TrainingFindingsLabels {
+  const r = (key: string, values?: Record<string, string | number>) =>
+    t(`training.criterion.review.${key}` as TrainingTurnKey, values);
+  return {
+    title: r("title"),
+    why: r("why"),
+    preparing: r("preparing"),
+    unparsed: r("unparsed"),
+    progress: (done, total) => r("progress", { done, total }),
+    decisionGroup: (n) => r("decisionGroup", { n }),
+    decisions: { correct: r("correct"), not_error: r("notError"), other: r("other") },
+    source: (src) => r("source", { src }),
+    noteLabel: r("noteLabel"),
+    notePlaceholder: r("notePlaceholder"),
+    noteMax: (max) => r("noteMax", { max }),
+    saveNote: r("saveNote"),
+    cancel: r("cancel"),
+    addNote: r("addNote"),
+    editNote: r("editNote"),
+    doneTitle: r("doneTitle"),
+    doneBody: (counts) => r("doneBody", counts),
+    doneBodyLocal: (counts) => r("doneBodyLocal", counts),
+    pending: r("pending"),
+    pendingLocal: r("pendingLocal"),
+    sealed: r("sealed"),
+    private: r("private"),
+    localOnly: r("localOnly"),
   };
 }

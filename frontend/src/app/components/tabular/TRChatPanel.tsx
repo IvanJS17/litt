@@ -8,6 +8,8 @@ import { useWebTrainingBacking } from "@/app/hooks/useWebTrainingBacking";
 import { nextRevealLength } from "./tabularReveal";
 
 import { useMarkdownCheckpoint } from "../assistant/message/markdownCheckpoint";
+import { FindingsSlot } from "@/app/components/training/review/FindingsSlot";
+import { splitTrainingFindings } from "@mike/client";
 import { createCitationPreprocessor } from "../assistant/message/citationPreprocessor";
 import {
     memo,
@@ -193,10 +195,14 @@ function TRAssistantMessage({
     const events = msg.events ?? [];
     const lastContentIndex = events.findLastIndex(event => event.type === "content");
     const lastContent = events[lastContentIndex];
-    const {richText, plainTail} = useMarkdownCheckpoint(lastContent?.type === "content" ? lastContent.text : "", !!msg.isStreaming && lastContentIndex === events.length - 1);
+    // A review task's answer ends in a `litt-findings` block: it is taken out of
+    // the text before anything reads it, and the card shows it in its place.
+    const lastContentIsTail = !!msg.isStreaming && lastContentIndex === events.length - 1;
+    const findingsView = splitTrainingFindings(lastContent?.type === "content" ? lastContent.text : "", { streaming: lastContentIsTail });
+    const {richText, plainTail} = useMarkdownCheckpoint(findingsView.prose, lastContentIsTail);
     const processCitations = useMemo(() => createCitationPreprocessor(preprocessTRCitations), []);
     const processedTexts = events.map((event, index) => event.type === "content"
-        ? processCitations(index, index === lastContentIndex ? richText : event.text, annotations, citationsList) : "");
+        ? processCitations(index, index === lastContentIndex ? richText : splitTrainingFindings(event.text).prose, annotations, citationsList) : "");
 
     // Group consecutive non-content events together so they share a single
     // PreResponseWrapper. Content events render between wrappers.
@@ -284,6 +290,9 @@ function TRAssistantMessage({
                             return <div key={g.index}>
                                 <TRMarkdown text={processedTexts[g.index]} citationsList={citationsList} onCitationClick={onCitationClick} reviewRefs={reviewRefs} />
                                 {g.index === lastContentIndex && plainTail && <span className="whitespace-pre-wrap">{plainTail}</span>}
+                                {g.index === lastContentIndex && findingsView.state !== "none" && (
+                                    <FindingsSlot view={findingsView} messageId={msg.id} persisted isStreaming={lastContentIsTail} className="mt-3" />
+                                )}
                             </div>;
                         }
                         const subsequentContent = hasContentAfter(gIdx);

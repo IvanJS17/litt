@@ -1,6 +1,6 @@
 "use client";
 
-import { isStoppedEvent } from "@mike/client";
+import { isStoppedEvent, splitTrainingFindings } from "@mike/client";
 import { useLatestRef } from "@/app/hooks/useLatestRef";
 import { useUnmountSafeTimeout } from "@/app/hooks/useUnmountSafeTimeout";
 import { useMarkdownCheckpoint } from "./message/markdownCheckpoint";
@@ -43,6 +43,7 @@ import {
 import { preprocessCitations } from "./message/citationUtils";
 import { useSmoothedReveal } from "./message/useSmoothedReveal";
 import { MarkdownContent } from "./message/MarkdownContent";
+import { FindingsSlot } from "@/app/components/training/review/FindingsSlot";
 import { CitationsBlock, buildCitationAppendix } from "./message/CitationSources";
 import { EditCardsSection } from "./message/EditCardsSection";
 import { FirmCriteriaConsulted } from "./message/FirmCriteriaConsulted";
@@ -60,6 +61,7 @@ import {
 } from "./message/EventBlocks";
 
 const EMPTY_CITATIONS: Citation[] = [];
+const NO_FINDINGS_HOST = { messageId: undefined, persisted: false } as const;
 
 interface Props {
     events?: AssistantEvent[];
@@ -76,6 +78,13 @@ interface Props {
     citations?: Citation[];
     /** Citation numbers the automatic check put in the low band («Revisar esta cita»). */
     reviewRefs?: readonly number[];
+    /**
+     * Where the findings card of a review task (a `litt-findings` block at the
+     * end of the answer) is saved: the message's id and whether the server
+     * keeps the chat. Without it the card lets the person decide and says
+     * nothing is saved. The block itself is never drawn.
+     */
+    findings?: { messageId: string | undefined; persisted: boolean };
     citationStatus?: "started" | "partial" | "final";
     activeCitation?: Citation | null;
     onCitationClick?: (citation: Citation) => void;
@@ -146,6 +155,7 @@ function AssistantMessageImpl({
     errorMessage,
     citations = EMPTY_CITATIONS,
     reviewRefs,
+    findings: findingsHost = NO_FINDINGS_HOST,
     citationStatus,
     activeCitation,
     onCitationClick,
@@ -247,8 +257,16 @@ function AssistantMessageImpl({
         : -1;
     const contentIsTail =
         lastContentEvent !== null && lastContentIdx === lastRenderableIdx;
+    // A review task's answer ends in a `litt-findings` block: it is taken out
+    // of the text before anything else reads it (smoothing, Markdown, copy), so
+    // its JSON is never drawn, and the card shows it in its place.
+    const lastContentText = lastContentEvent?.text ?? "";
+    const findingsView = useMemo(
+        () => splitTrainingFindings(lastContentText, { streaming: isStreaming && contentIsTail }),
+        [lastContentText, isStreaming, contentIsTail],
+    );
     const smoothedLastText = useSmoothedReveal(
-        lastContentEvent?.text ?? "",
+        findingsView.prose,
         isStreaming && contentIsTail,
     );
 
@@ -265,7 +283,12 @@ function AssistantMessageImpl({
             const event = events[i];
             processedTexts.push(
                 event.type === "content"
-                    ? processCitations(i, i === lastContentIdx ? richText : event.text, citations, inlineCitationTargets)
+                    ? processCitations(
+                          i,
+                          i === lastContentIdx ? richText : splitTrainingFindings(event.text).prose,
+                          citations,
+                          inlineCitationTargets,
+                      )
                     : "",
             );
         }
@@ -294,7 +317,9 @@ function AssistantMessageImpl({
         event.type === "mcp_tool_call" && event.failure ? [event.searched ?? ""] : [],
     );
     const exportedMarkdown = responseMarkdown(
-        events,
+        events?.map((event) =>
+            event.type === "content" ? { ...event, text: splitTrainingFindings(event.text).prose } : event,
+        ),
         stopped ? t("assistantExport.stoppedNote") : undefined,
     );
     const handleDownloadMarkdown = () =>
@@ -784,6 +809,15 @@ function AssistantMessageImpl({
                                             }
                                         />
                                         {isLastContent && plainTail && <span className="whitespace-pre-wrap font-serif">{plainTail}</span>}
+                                        {isLastContent && findingsView.state !== "none" && (
+                                            <FindingsSlot
+                                                view={findingsView}
+                                                messageId={findingsHost.messageId}
+                                                persisted={findingsHost.persisted}
+                                                isStreaming={isStreaming && contentIsTail}
+                                                className="mt-3"
+                                            />
+                                        )}
                                     </div>
                                 );
                             }

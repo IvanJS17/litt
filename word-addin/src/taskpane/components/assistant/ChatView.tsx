@@ -60,6 +60,8 @@ interface ChatViewProps
     trainingNotes?: ReadonlyMap<number, TrainingNoteView>;
     /** LiTT training: a junior's accountability checks, by assistant message id. */
     trainingBacking?: WordTrainingBacking;
+    /** Whether the server keeps this chat (cloud storage): a review task's findings are saved there only then. */
+    findingsPersisted?: boolean;
     /** The citation numbers to flag «Revisar esta cita» on an answer. */
     reviewRefsOf?: (message: WordChatMessage) => readonly number[] | undefined;
     chatModel?: string | null;
@@ -167,6 +169,7 @@ export function ChatView({
     sessionKey,
     trainingNotes,
     trainingBacking,
+    findingsPersisted,
     reviewRefsOf,
     chatModel,
     lastSelectedModel,
@@ -924,6 +927,7 @@ export function ChatView({
                                     isResponseLoading
                                 }
                                 reviewRefs={reviewRefsOf?.(message)}
+                                findingsPersisted={findingsPersisted}
                                 minHeight={
                                     message.id === latestAssistantMessageId
                                         ? assistantMinHeight
