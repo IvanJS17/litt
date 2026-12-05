@@ -12,6 +12,8 @@ export const OWNER = id(1);
 export const ADMIN = id(2);
 export const PUPIL = id(3);
 export const STRANGER = id(5);
+/** A plain member of the firm (not a pupil): may be authorized to connect a personal mailbox. */
+export const MEMBER = id(6);
 export const MATTER = id(130);
 export const PROJECT = id(140);
 export const SECOND_MATTER = id(131);
@@ -31,6 +33,7 @@ export function world(extra: Record<string, Row[]> = {}) {
         { org_id: ORG, user_id: OWNER, role: "owner" },
         { org_id: ORG, user_id: ADMIN, role: "admin" },
         { org_id: ORG, user_id: PUPIL, role: "member" },
+        { org_id: ORG, user_id: MEMBER, role: "member" },
         { org_id: OTHER_ORG, user_id: STRANGER, role: "owner" },
         { org_id: PERSONAL_ORG, user_id: STRANGER, role: "owner" },
       ],
@@ -47,7 +50,7 @@ export function world(extra: Record<string, Row[]> = {}) {
       ...extra,
     },
     {},
-    { unique: { email_intake_messages: ["org_id", "message_key"], email_intake_rules: ["org_id", "kind", "pattern"] } },
+    { unique: { email_intake_messages: ["org_id", "message_key"], email_intake_rules: ["org_id", "mailbox_user_id", "kind", "pattern"] } },
   );
 }
 

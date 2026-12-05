@@ -29,7 +29,7 @@ vi.mock("../emailIntake.imap", async (importOriginal) => ({
 
 import { emailIntakeRouter } from "../emailIntake.routes";
 import { MailboxError } from "../emailIntake.shared";
-import { GOOD, ORG, OWNER, PUPIL, fakeServer, world } from "./world";
+import { GOOD, MEMBER, ORG, OWNER, PUPIL, fakeServer, id, world } from "./world";
 
 const app = express().use(express.json()).use("/orgs/:orgId/email-intake", emailIntakeRouter);
 const as = (id: string) => void (h.caller.id = id);
@@ -44,7 +44,11 @@ describe("the routes of the mailbox", () => {
   it("every route authenticates, so the current Terms are required by the server (requireAuth), and every write asks for the second factor", async () => {
     const [found] = await routers(["email-intake/emailIntake.routes.ts"]);
     const routes = found!.stack.flatMap((layer) => (layer.route ? [layer.route] : []));
-    expect(routes.length).toBeGreaterThanOrEqual(9);
+    expect(routes.length).toBeGreaterThanOrEqual(21);
+    // The routes of the follow-ups are in the list that was judged: the switch, the authorizations and the personal mailbox.
+    const written = routes.flatMap((route) => Object.keys(route.methods).map((method) => `${method} ${route.path}`));
+    for (const expected of ["patch /rules/:ruleId", "put /authorizations/:userId", "delete /authorizations/:userId", "put /personal/mailbox", "delete /personal/mailbox", "post /personal/rules", "post /personal/messages/:messageId/assign"])
+      expect(written, expected).toContain(expected);
     for (const route of routes) {
       const handlers = route.stack.map((entry) => entry.handle);
       const methods = Object.keys(route.methods);
@@ -97,5 +101,46 @@ describe("the routes of the mailbox", () => {
     const again = await request(app).post(path).send(GOOD);
     expect(again.status).toBe(429);
     expect(again.body.code).toBe("email_intake_test_too_soon");
+  });
+
+  it("answers the owner's switch and authorizations; a pupil is refused on them with 403", async () => {
+    const base = `/orgs/${ORG}/email-intake`;
+    const state = h.state as { tables: Record<string, Record<string, unknown>[]> };
+    state.tables.training_pupils = [{ org_id: ORG, trainee_user_id: PUPIL, mentor_user_id: OWNER }];
+    state.tables.email_intake_rules = [{ id: id(800), org_id: ORG, mailbox_user_id: null, kind: "domain", pattern: "client.com", matter_id: id(130), created_by: OWNER, direct: false }];
+    as(PUPIL);
+    const refused = await Promise.all([
+      request(app).patch(`${base}/rules/${id(800)}`).send({ direct: true }),
+      request(app).get(`${base}/authorizations`),
+      request(app).put(`${base}/authorizations/${MEMBER}`),
+      request(app).delete(`${base}/authorizations/${MEMBER}`),
+    ]);
+    expect(refused.map((answer) => answer.status)).toEqual([403, 403, 403, 403]);
+    expect(state.tables.email_intake_rules![0]!.direct).toBe(false);
+    as(OWNER);
+    expect((await request(app).patch(`${base}/rules/${id(800)}`).send({ direct: true })).body).toEqual({ id: id(800), direct: true });
+    expect((await request(app).put(`${base}/authorizations/${MEMBER}`)).status).toBe(200);
+    expect((await request(app).get(`${base}/authorizations`)).body).toEqual({ user_ids: [MEMBER] });
+    expect((await request(app).put(`${base}/authorizations/${PUPIL}`)).body.code).toBe("email_intake_pupil_not_allowed");
+  });
+
+  it("a member without authorization is refused (403) on the personal routes; once authorized the settings never carry the password", async () => {
+    const base = `/orgs/${ORG}/email-intake/personal`;
+    as(MEMBER);
+    const refused = await Promise.all([request(app).get(base), request(app).put(`${base}/mailbox`).send(GOOD), request(app).delete(`${base}/mailbox`), request(app).get(`${base}/messages`)]);
+    expect(refused.map((answer) => answer.status)).toEqual([403, 403, 403, 403]);
+    expect(refused[0]!.body.code).toBe("email_intake_personal_not_authorized");
+    as(OWNER);
+    await request(app).put(`/orgs/${ORG}/email-intake/authorizations/${MEMBER}`);
+    as(MEMBER);
+    const connected = await request(app).put(`${base}/mailbox`).send(GOOD);
+    expect(connected.status).toBe(200);
+    const read = await request(app).get(base);
+    expect(read.status).toBe(200);
+    for (const text of [connected.text, read.text]) expect(text).not.toMatch(/s3cret|password/i);
+    as(OWNER);
+    expect((await request(app).delete(`/orgs/${ORG}/email-intake/authorizations/${MEMBER}`)).status).toBe(200);
+    as(MEMBER);
+    expect((await request(app).get(base)).status).toBe(403);
   });
 });

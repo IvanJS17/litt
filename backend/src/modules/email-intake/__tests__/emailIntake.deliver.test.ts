@@ -314,3 +314,40 @@ describe("the text of the email as a note", () => {
     );
   });
 });
+
+describe("a message a direct rule sent (E1)", () => {
+  beforeEach(() => {
+    Object.assign(row(), { delivered_by_rule: true, suggested_matter_id: MATTER, suggested_rule_id: id(800) });
+  });
+
+  it("is delivered as the rule's creator and the audit says it came by a rule", async () => {
+    await run();
+    expect(h.created[0]).toMatchObject({ userId: OWNER });
+    expect(h.audits.find((a) => a.action === "email_intake.message_delivered")).toMatchObject({ userId: OWNER, detail: { accepted_by: OWNER, by_rule: true } });
+  });
+
+  it("when the creator lost access by the time of delivery, it goes back «Por revisar» with the suggestion kept and no longer marked as by rule", async () => {
+    h.access = { ok: false, kind: "forbidden" };
+    expect(await run()).toEqual({ returned: "access_denied" });
+    expect(row()).toMatchObject({ status: "pending", failure_code: "access_denied", delivered_by_rule: false, suggested_matter_id: MATTER, from_address: "ana@client.com" });
+    expect(row().accepted_by ?? null).toBeNull();
+    expect(h.created).toEqual([]);
+  });
+});
+
+describe("a message of a personal mailbox", () => {
+  it("is read with that person's credential, never the firm's", async () => {
+    db.tables.email_intake_personal_mailboxes = [
+      { org_id: ORG, user_id: OWNER, host: "imap.mine.mx", port: 993, security: "tls", username: "yo@mine.mx", ...sealPassword("personal pass")!, authserv_id: "mine.mx" },
+    ];
+    row().mailbox_user_id = OWNER;
+    await run();
+    expect(server.calls[0]).toMatchObject({ op: "fetch", credentials: { host: "imap.mine.mx", username: "yo@mine.mx", password: "personal pass" } });
+    expect(h.audits.find((a) => a.action === "email_intake.message_delivered")).toMatchObject({ detail: { personal: true } });
+  });
+
+  it("with the personal mailbox gone (revoked), the message cannot be read and goes back", async () => {
+    row().mailbox_user_id = OWNER;
+    expect(await run()).toEqual({ returned: "source_unavailable" });
+  });
+});
