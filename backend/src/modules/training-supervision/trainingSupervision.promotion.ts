@@ -20,6 +20,7 @@
 
 import type {
     TrainingAcceptPromotionBody,
+    TrainingSnoozeLevelBody,
     TrainingPromotion,
     TrainingPromotionTarget,
 } from "@mike/contracts";
@@ -27,6 +28,7 @@ import { recordAudit } from "../../lib/audit";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { isTrainingStage } from "../../lib/training";
+import { proposeLevelChange, type LevelStage, type LevelTurn } from "../../lib/trainingLevel";
 import {
     proposePromotions,
     type PromotionDefense,
@@ -47,21 +49,49 @@ const APPROVALS_LIMIT = 1000;
 type Actor = { actorId: string; actorEmail: string | null; orgId: unknown; traineeId: unknown };
 
 /** Reads everything proposePromotions needs. */
-type Loaded = { input: PromotionInput; without_access: PromotionLayer3["without_access"] };
+type Loaded = {
+    input: PromotionInput;
+    levelStages: LevelStage[];
+    without_access: PromotionLayer3["without_access"];
+};
 
-async function loadPromotionInput(db: Db, viewer: Viewer): Promise<ServiceResult<Loaded>> {
+/** The levels of the pupil's pasante stages and LiTT's suggestion, from what was read for the promotion. */
+function levelsOf(loaded: Loaded): TrainingPromotion["levels"] {
+    const turns: LevelTurn[] = (loaded.input.turns ?? []).flatMap((turn) =>
+        turn.foundation === undefined ? [] : [{ id: turn.id, practice: turn.practice, at: turn.at, verdict: turn.verdict, foundation: turn.foundation }],
+    );
+    return proposeLevelChange({ stages: loaded.levelStages, turns });
+}
+
+export async function loadPromotionInput(db: Db, viewer: Viewer): Promise<ServiceResult<Loaded>> {
     const { orgId, traineeId } = viewer;
     const lens = projectLens(db, viewer);
     try {
         const stagesRead = await db
             .from("training_stages")
-            .select("practice, stage, updated_at")
+            .select("practice, stage, updated_at, level, level_updated_at, level_suggestion_snoozed_at")
             .eq("org_id", orgId)
             .eq("trainee_user_id", traineeId);
         if (stagesRead.error) return internalFailure(stagesRead.error);
-        const stages: PromotionStage[] = (
-            (stagesRead.data ?? []) as { practice: string | null; stage: string; updated_at: string }[]
+        const stageRows = (
+            (stagesRead.data ?? []) as {
+                practice: string | null;
+                stage: string;
+                updated_at: string;
+                level: number | null;
+                level_updated_at: string | null;
+                level_suggestion_snoozed_at: string | null;
+            }[]
         ).flatMap((row) => (isTrainingStage(row.stage) ? [{ ...row, stage: row.stage }] : []));
+        const stages: PromotionStage[] = stageRows.map(({ practice, stage, updated_at }) => ({ practice, stage, updated_at }));
+        const levelStages: LevelStage[] = stageRows.map((row) => ({
+            practice: row.practice,
+            stage: row.stage,
+            level: row.level === 2 ? 2 : 1,
+            updated_at: row.updated_at,
+            level_updated_at: row.level_updated_at ?? null,
+            level_suggestion_snoozed_at: row.level_suggestion_snoozed_at ?? null,
+        }));
 
         const defensesRead = await db
             .from("training_defenses")
@@ -137,7 +167,7 @@ async function loadPromotionInput(db: Db, viewer: Viewer): Promise<ServiceResult
         const layer3 = await loadPromotionLayer3(db, viewer, lens);
         if (!layer3.ok) return layer3;
         const { without_access, ...evidence } = layer3.data;
-        return ok({ input: { stages, defenses, reviews, approvals, ...evidence }, without_access });
+        return ok({ input: { stages, defenses, reviews, approvals, ...evidence }, levelStages, without_access });
     } catch (error) {
         return internalFailure(error);
     }
@@ -149,7 +179,7 @@ export async function getPromotion(db: Db, actor: Actor): Promise<ServiceResult<
     if (!gate.ok) return gate;
     const input = await loadPromotionInput(db, { ...gate.data, actorId: actor.actorId, actorEmail: actor.actorEmail });
     if (!input.ok) return input;
-    return ok({ proposals: proposePromotions(input.data.input), without_access: input.data.without_access });
+    return ok({ proposals: proposePromotions(input.data.input), levels: levelsOf(input.data), without_access: input.data.without_access });
 }
 
 /** POST …/pupils/:userId/promotion: `{ practice, to }`, a proposal still in force. */
@@ -188,5 +218,44 @@ export async function acceptPromotion(
     });
     const after = await loadPromotionInput(db, viewer);
     if (!after.ok) return after;
-    return ok({ proposals: proposePromotions(after.data.input), without_access: after.data.without_access });
+    return ok({ proposals: proposePromotions(after.data.input), levels: levelsOf(after.data), without_access: after.data.without_access });
+}
+
+export const LEVEL_SNOOZE_AUDIT = "training.level_suggestion_snoozed";
+
+/**
+ * POST …/pupils/:userId/promotion/level-snooze: «Ahora no» on the level
+ * suggestion of one practice area (the current mentor only). Stores when, so
+ * the suggestion comes back after 5 new attempts. It never touches the stage
+ * date or the level. One audit event, with no text.
+ */
+export async function snoozeLevelSuggestion(
+    db: Db,
+    actor: Actor & { body: unknown },
+): Promise<ServiceResult<TrainingPromotion>> {
+    const gate = await assertCurrentMentor(db, actor);
+    if (!gate.ok) return gate;
+    const { orgId, traineeId } = gate.data;
+    const practice = readPractice((actor.body as Partial<TrainingSnoozeLevelBody> | null)?.practice);
+    if (!practice.ok) return practice;
+    let update = db
+        .from("training_stages")
+        .update({ level_suggestion_snoozed_at: new Date().toISOString() })
+        .eq("org_id", orgId)
+        .eq("trainee_user_id", traineeId)
+        .eq("stage", "pasante")
+        .eq("level", 1);
+    update = practice.data === null ? update.is("practice", null) : update.eq("practice", practice.data);
+    const { data, error } = await update.select("id");
+    if (error) return internalFailure(error);
+    if (((data ?? []) as unknown[]).length === 0) return failure("not_found", "Stage not found");
+    await recordAudit(db, {
+        userId: actor.actorId,
+        userEmail: actor.actorEmail,
+        orgId,
+        action: LEVEL_SNOOZE_AUDIT,
+        surface: "organization",
+        detail: { org_id: orgId, target_user_id: traineeId },
+    });
+    return getPromotion(db, actor);
 }

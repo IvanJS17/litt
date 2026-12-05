@@ -8901,7 +8901,8 @@
       "readings": "Lecturas completas entregadas: {count}",
       "versions": "Borradores aprobados: {count}",
       "withoutAccess": "La evidencia en asuntos que no puedes abrir solo se cuenta, no se muestra. Turnos marcados: {turns}. Auditorías: {audits}. Lecturas: {readings}.",
-      "works": "Trabajos revisados: {count} de {required}"
+      "works": "Trabajos revisados: {count} de {required}",
+      "thePupil": "el aprendiz"
     },
     "quitar": "Quitar",
     "review": {
@@ -9027,6 +9028,95 @@
     "personal": {
       "intro": "Aquí ves solo lo tuyo: tu mentor, tus etapas y tu criterio. Quién es mentor y a quién guía lo decide el propietario o un administrador en Ajustes del despacho → Formación.",
       "pupilsHelp": "Toma a miembros que aún no tienen mentor y ponles la etapa por materia. Solo tú, como su mentor, pones la etapa. El propietario y los administradores ven quiénes son tus aprendices, nunca su etapa."
+    },
+    "level": {
+      "actions": {
+        "set": "cambiar el nivel",
+        "snooze": "ocultar la sugerencia"
+      },
+      "suggestAria": "Sugerencia de nivel",
+      "suggestKicker": "Sugerencia de LiTT · tú decides",
+      "suggestTitle": "{name} podría pasar a nivel 2 en {area}.",
+      "suggestEv": "Coincidió en {a} de sus últimas {b} posturas con buen fundamento desde que está en nivel 1.",
+      "suggestEvShort": "Sugerencia de LiTT: coincidió en {a} de sus últimas {b} posturas con buen fundamento.",
+      "toL2": "Pasar a nivel 2",
+      "toL1": "Volver a nivel 1",
+      "toL2Area": "Pasar a nivel 2 en {area}",
+      "toL1Area": "Volver a nivel 1 en {area}",
+      "seeRoute": "Ver su ruta",
+      "notNow": "Ahora no",
+      "changed": "{name} está en nivel {n} en {area}. Se lo dirá «Tu ruta».",
+      "controlsLabel": "Nivel por materia",
+      "controlsTitle": "Nivel de {name} por materia",
+      "controlsSub": "El nivel va por materia, como la etapa. Solo lo cambias tú.",
+      "levelIn": "{area}: nivel {n}",
+      "levelEvNone": "Aún no hay evidencia suficiente para sugerir un cambio.",
+      "levelNote": "Cambiar el nivel no borra la evidencia para junior."
+    },
+    "inbox": {
+      "title": "Por revisar",
+      "sub": "Lo más reciente primero. Nada compara ni ordena a tus aprendices.",
+      "empty": "Nada por revisar ahora.",
+      "listLabel": "Trabajos por revisar",
+      "review": "Revisar",
+      "reviewAria": "Revisar el trabajo de {name}: {title}",
+      "reasonNew": "Hay trabajo nuevo desde tu última revisión",
+      "reasonNoSummary": "Aún sin resumen revisado",
+      "reasonSeal": "{count, plural, one {# borrador sellado espera tu aprobación} other {# borradores sellados esperan tu aprobación}}",
+      "levelAt": "Sugerencia de nivel",
+      "private": "Solo tú y cada aprendiz ven esto.",
+      "hidden": "{count, plural, one {# trabajo en un asunto que no puedes abrir: solo se cuenta.} other {# trabajos en asuntos que no puedes abrir: solo se cuentan.}}",
+      "actions": {
+        "load": "cargar «Por revisar»"
+      }
+    },
+    "route": {
+      "chip": "Pasante · Nivel {n}",
+      "chipNoLevel": "Pasante",
+      "chipAria": "Pasante · Nivel {n}",
+      "title": "Tu ruta",
+      "stage": "Pasante",
+      "close": "Cerrar",
+      "loading": "Cargando tu ruta…",
+      "actions": {
+        "load": "cargar tu ruta"
+      },
+      "levels": "Tu nivel por materia",
+      "levelN": "Nivel {n}",
+      "expect": "Qué se espera de ti en este chat",
+      "e1a": "En cada pregunta de criterio, fija tu postura en una o dos líneas antes de ver la respuesta.",
+      "e2a": "Fija tu postura en la primera pregunta de criterio de cada chat. En las siguientes, si quieres.",
+      "e3": "En las tareas de revisión no hay postura: confirma o descarta cada hallazgo de LiTT.",
+      "e4": "Lo que redactes sale sellado hasta que tu mentora lo apruebe.",
+      "whatChanges": "Qué cambia en cada nivel",
+      "rowPosition": "Postura",
+      "l1Position": "En cada pregunta de criterio",
+      "l2Position": "En la primera de cada chat",
+      "rowHints": "Pistas",
+      "l1Hints": "Te las ofrece la tarjeta",
+      "l2Hints": "Solo si las pides",
+      "rowFeedback": "Retroalimentación",
+      "l1Feedback": "Una línea, más por qué y qué hacer",
+      "l2Feedback": "Una línea; lo demás plegado",
+      "junior": "Como junior ya no se pide la postura.",
+      "toJunior": "Tu avance hacia junior",
+      "area": "{area}",
+      "works": "Trabajos revisados por tu mentora",
+      "ofN": "{a} de {b}",
+      "defenses": "Defensas orales aprobadas",
+      "alsoSeen": "Tu mentora también ve esto, sin mínimo:",
+      "solid": "Posturas que coincidieron con buen fundamento",
+      "lastN": "{a} de las últimas {b}",
+      "sure": "Cuando dijiste «Sin duda», coincidiste",
+      "findings": "Hallazgos de LiTT que revisaste",
+      "badDismiss": "Descartes que tu mentora marcó como error",
+      "decides": "Lo decide tu mentora. También cuándo cambias de nivel.",
+      "next": "Lo siguiente",
+      "nextWorks": "{count, plural, one {Cada trabajo que tu mentora revise suma: te falta #.} other {Cada trabajo que tu mentora revise suma: te faltan #.}}",
+      "nextDefenses": "{count, plural, one {Una defensa oral que tu mentora apruebe suma: te falta #.} other {Una defensa oral que tu mentora apruebe suma: te faltan #.}}",
+      "nextDone": "Ya tienes lo que se pide. Tu mentora decide cuándo pasas a junior.",
+      "noMentor": "Todavía no tienes mentora asignada. Cuando la tengas, aquí verás tu avance hacia junior.",
+      "private": "Solo tú y tu mentora ven esto. El despacho no."
     }
   },
   "ui": {

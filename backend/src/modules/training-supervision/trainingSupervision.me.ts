@@ -8,6 +8,7 @@ import { ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { assertLearningAccess } from "./trainingSupervision.access";
 import { listOwnDefenses } from "./trainingSupervision.defenses";
+import { getMyProgress } from "./trainingSupervision.progress";
 import { readUrgencyPasses } from "./trainingSupervision.passes";
 import { listOwnReviews } from "./trainingSupervision.reviews";
 
@@ -29,10 +30,13 @@ export async function getMySupervision(
     if (!defenses.ok) return defenses;
     const passes = await readUrgencyPasses(db, orgId, args.userId);
     if (!passes.ok) return passes;
+    const progress = await getMyProgress(db, { orgId, traineeId: args.userId, traineeEmail });
+    if (!progress.ok) return progress;
     return ok({
         org_id: orgId,
         work_reviews: reviews.data,
         defenses: defenses.data,
         urgency_passes: passes.data,
+        progress: progress.data,
     });
 }

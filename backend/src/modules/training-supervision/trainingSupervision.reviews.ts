@@ -156,7 +156,7 @@ async function loadReviews(
 }
 
 /** The pupil's current mentor and their email, or null when they have none. */
-async function currentMentor(
+export async function currentMentor(
     db: Db,
     orgId: string,
     traineeId: string,

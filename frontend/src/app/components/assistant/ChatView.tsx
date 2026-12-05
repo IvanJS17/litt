@@ -78,6 +78,7 @@ import {
     HeaderActionsMenu,
     type HeaderActionsMenuItem,
 } from "@/app/components/shared/HeaderActionsMenu";
+import { TrainingRouteChip } from "@/app/components/training/route/TrainingRouteChip";
 import { PermissionDeniedPopup } from "@/app/components/popups/PermissionDeniedPopup";
 import { RenameModal } from "@/app/components/modals/RenameModal";
 import { WarningPopup } from "@/app/components/popups/WarningPopup";
@@ -877,6 +878,7 @@ export function AssistantChatColumn({
             ) : null;
         return (
             <HeaderButtonsUI className="pointer-events-auto backdrop-blur-[18px]">
+                <TrainingRouteChip projectId={permissionChat?.project_id ?? null} chatId={chatId} />
                 {isNewChat ? (
                     // Nothing to leave yet, so the slot offers past chats.
                     historyMenu(

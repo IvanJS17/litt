@@ -269,7 +269,7 @@ assigns and moves, never grades.
 Each change writes one insert-only audit event, with
 ids and labels only: `training.mentor_designated`, `training.mentor_removed`,
 `training.pupil_assigned`, `training.pupil_released`, `training.pupil_ended_by_role`, `training.stage_set`,
-`training.stage_removed`, `training.level_set`.
+`training.stage_removed`, `training.level_set`, `training.level_suggestion_snoozed`.
 
 ## Criterion: verdict, thermometer and basis (layer 3)
 
@@ -1037,6 +1037,112 @@ again. Level 1, the first question of a level-2 chat, and a server that sends
 neither field (older) behave as before. A review task shows no level line. In a
 Word chat kept on the device the server says «owed» and the pane lowers it when
 its own transcript already holds a user turn.
+
+### The level suggestion and «Ahora no» (N3)
+
+LiTT suggests; the mentor decides. `GET …/pupils/:userId/promotion` answers,
+besides `proposals`, `levels: [{ practice, level, attempts, suggestion, snoozed }]`,
+one entry per **pasante** stage of the pupil (a junior has no level), computed
+on every read by the pure `proposeLevelChange` (`lib/trainingLevel.ts`); nothing
+is stored but the snooze date. The field is additive: `proposals` and
+`without_access` are unchanged.
+
+`suggestion` is `{ to: 2, attempts, window: 10, solid_coincided, evidence }` or
+`null`. It exists only at level 1 and when, counting the pupil's criterion
+attempts **in that practice area** since the level (or the stage) last changed
+(the stage with no practice area counts any):
+
+1. there are at least **10** of them, and
+2. of the **last 10**, at least **8** have a verdict of `coincide` and a
+   `solid` foundation.
+
+The verdict is the one that counts: the mentor's when they corrected the AI's.
+An attempt with an unverified citation, a hint round, a counterpart round or a
+contrast not ready is not an attempt (the same `countedTurns` as the map and
+the calibration). Attempts in a matter the mentor cannot open are never
+weighed: they only count in `without_access.turns`. **There is never a
+suggestion to go down**, none at level 2 and none for a junior.
+
+**«Ahora no».** `POST …/pupils/:userId/promotion/level-snooze` with
+`{ practice }` (the current mentor only; the uniform `404` for anybody else; a
+bad practice is `400`; a practice with no pasante stage at level 1 is `404`)
+stores `training_stages.level_suggestion_snoozed_at` (migration
+`20261205_14_litt_training_level_snooze.sql`) and writes one audit event,
+`training.level_suggestion_snoozed` (`{ org_id, target_user_id }`, no text). The
+suggestion then comes back as `suggestion: null, snoozed: true` until **5** new
+attempts arrive after that moment. A change of stage or of level clears the
+snooze. Neither the snooze nor the level touches `updated_at`.
+
+**On screen** (`supervision/LevelCards.tsx`). The card «<Nombre> podría pasar a
+nivel 2 en <materia>» shows the evidence as counts of the pupil's own attempts
+(«Coincidió en 8 de sus últimas 10 posturas con buen fundamento desde que está
+en nivel 1») and three buttons: «Pasar a nivel 2» (the existing
+`PUT …/stages/level`), «Ver su ruta» (the pupil's Promoción tab) and «Ahora
+no». The same tab lists every pasante stage's level with «Pasar a nivel 2» /
+«Volver a nivel 1», so the mentor can change it with or without LiTT's
+suggestion. «Por revisar» (below) carries the card too.
+
+### «Por revisar», the mentor's inbox (M1)
+
+At the top of `/settings/training/mentor`, one list per organization:
+**works, not messages**, each with its reason, and the level suggestions, as
+**one list ordered by date, the most recent first** (a work by its last turn, a
+suggestion by the last attempt it weighs; a tie breaks by pupil id). Nothing
+ranks or compares pupils, and a pupil who does better never moves up
+(`workQueue.ts`, `inboxItems`). The reasons of a work are the R6 ones for a
+review task («Tarea de revisión», «Revisó X de Y», «Descartó N», «N sin
+revisar», «Un descarte era error», «Confirmó todo en segundos», «La marcó el
+aprendiz; LiTT proponía criterio») plus, for any work, «Aún sin resumen
+revisado», «Hay trabajo nuevo desde tu última revisión» and «N borradores
+sellados esperan tu aprobación». «Revisar» opens that pupil's Trabajos. Works in
+matters the mentor cannot open are only counted. If the levels cannot be read
+the list still loads, without suggestions.
+
+### «Tu ruta»: the pupil's level and progress toward junior (N4)
+
+`GET /training/me/supervision?org_id=` adds `progress` (D2: the pupil sees their
+progress toward junior as counts of their own evidence, with «Lo decide tu
+mentora»):
+
+```json
+{ "has_mentor": true,
+  "levels": [{ "practice": "corporativo", "level": 1 }],
+  "stages": [{ "practice": null, "stage": "pasante", "to": "junior",
+    "reviewed_works": 2, "approved_defenses": 0,
+    "required": { "reviewed_works": 3, "approved_defenses": 2 },
+    "also_seen": { "solid_last": { "count": 8, "of": 10 },
+                   "sure": { "coincided": 3, "marked": 4 },
+                   "findings_reviewed": 5, "discards_marked_error": 1 } }] }
+```
+
+- **Required** (`reviewed_works`, `approved_defenses`, with `required`): what
+  `proposePromotions` counts since the stage last changed, so the pupil reads the
+  same numbers the mentor's Promoción tab shows. **Without a minimum** (`also_seen`):
+  how many of the last 10 attempts coincided on a solid foundation, how many of the
+  «Sin duda» marks coincided, the findings of review tasks the pupil decided and the
+  dismissals the mentor marked as an error (`lib/trainingProgress.ts`, pure).
+- **Never in what the pupil reads:** `blocked_by`, the proposal, a level suggestion
+  or the snooze. Those are the mentor's. There is no percentage and no comparison.
+- **Through the eyes of the current mentor** (`trainingSupervision.progress.ts`):
+  what the mentor cannot open does not count. **Without a mentor** nobody reads the
+  defenses and reviews, so `has_mentor` is `false` and nothing of the mentor's is
+  counted (`reviewed_works`, `approved_defenses`, `findings_reviewed`,
+  `discards_marked_error` are 0); the pupil's own attempts still are. Only the pupil
+  reads this route; anybody else gets the uniform `404` of the learning gate.
+- A junior or a pupil with no stage has no entry in `stages` (progress toward
+  junior is a pasante's); `levels` lists the pasante stages only.
+
+**On screen** (`components/training/route/`). The chat header carries
+«Pasante · Nivel N» (`TrainingRouteChip`, one `<TrainingRouteChip>` line in
+`ChatView.tsx`'s header group; nothing for a junior, a lawyer or outside an
+organization). One click opens «Tu ruta» (`TrainingRouteSheet`, the web `Modal`,
+a sheet on a phone), which reads `progress` when it opens, never before: what is
+expected in this chat now (level 1: in every judgment question; level 2: in the
+first of each chat), what changes at each level, the level of each practice area,
+«Tu avance hacia junior» as bars with `n de m` and what the mentor also sees,
+«Lo decide tu mentora. También cuándo cambias de nivel.», the next step (the first
+required count still missing, in plain words) and who sees it. It has no button
+but «Cerrar»: no decision and no suggestion. Without a mentor it says so.
 
 ### What is recorded
 

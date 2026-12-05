@@ -27,7 +27,9 @@ vi.mock("@/app/lib/mikeApi", () => ({
     getPupilPasses: vi.fn(),
     grantUrgencyPass: vi.fn(async () => ({})),
     revokeUrgencyPass: vi.fn(async () => undefined),
-    getPupilPromotion: vi.fn(),
+    getPupilPromotion: vi.fn(async () => ({ proposals: [], without_access: { turns: 0, audits: 0, readings: 0 }, levels: [] })),
+    setPupilLevel: vi.fn(async () => ({})),
+    snoozeLevelSuggestion: vi.fn(async () => ({})),
     acceptPromotion: vi.fn(async () => ({})),
     getMySupervision: vi.fn(),
     getPupilCriterion: vi.fn(),
@@ -240,7 +242,7 @@ describe("Mentor panel", () => {
         expect(await screen.findByText("No defenses yet.")).toBeInTheDocument();
         fireEvent.click(within(tabs).getByRole("button", { name: "Urgency pass" }));
         expect(await screen.findAllByText("Arrendamiento Ruiz", { selector: "p" })).toHaveLength(2);
-        vi.mocked(api.getPupilPromotion).mockResolvedValue({ proposals: [], without_access: { turns: 0, audits: 0, readings: 0 } });
+        vi.mocked(api.getPupilPromotion).mockResolvedValue({ proposals: [], without_access: { turns: 0, audits: 0, readings: 0 }, levels: [] });
         fireEvent.click(within(tabs).getByRole("button", { name: "Promotion" }));
         expect(await screen.findByText("This pupil has no stage to promote.")).toBeInTheDocument();
 
@@ -261,6 +263,40 @@ describe("Mentor panel", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "All pupils" }));
         expect(await screen.findAllByRole("button", { name: /^Supervise / })).toHaveLength(2);
+    });
+
+    it("shows «To review» above the pupils, with the level suggestion, and «See their path» opens the promotion tab", async () => {
+        vi.mocked(api.getMyTraining).mockResolvedValue([{ org_id: "org-1", is_mentor: true, mentor_user_id: null, stages: [] }]);
+        vi.mocked(api.listOrgMembers).mockResolvedValue(members);
+        vi.mocked(api.getMyPupils).mockResolvedValue({ pupils: [{ user_id: "pupil-1", stages: [] }], candidates: [] });
+        vi.mocked(api.getPupilWorks).mockResolvedValue(works({ works: [] }));
+        vi.mocked(api.getPupilPasses).mockResolvedValue({ passes: [] });
+        const levels: api.TrainingLevelEntry[] = [
+            {
+                practice: "corporativo", level: 1, attempts: 12, snoozed: false,
+                suggestion: { to: 2, attempts: 12, window: 10, solid_coincided: 9, evidence: [{ id: "t1", at: iso(-HOUR) }] },
+            },
+        ];
+        vi.mocked(api.getPupilPromotion).mockResolvedValue({ proposals: [], without_access: { turns: 0, audits: 0, readings: 0 }, levels });
+        render(<MentorPanel />);
+        expect(await screen.findByRole("heading", { name: "To review" })).toBeInTheDocument();
+        expect(screen.getByText(/Luis Pasante could move to level 2 in/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "See their path" }));
+        const tabs = await screen.findByRole("group", { name: "Supervision sections" });
+        expect(within(tabs).getByRole("button", { name: "Promotion" })).toHaveAttribute("aria-pressed", "true");
+        expect(await screen.findByRole("button", { name: /Back to level 1 in|Move to level 2 in/ })).toBeInTheDocument();
+    });
+
+    it("still lists the pupils when the levels cannot be read", async () => {
+        vi.mocked(api.getMyTraining).mockResolvedValue([{ org_id: "org-1", is_mentor: true, mentor_user_id: null, stages: [] }]);
+        vi.mocked(api.listOrgMembers).mockResolvedValue(members);
+        vi.mocked(api.getMyPupils).mockResolvedValue({ pupils: [{ user_id: "pupil-1", stages: [] }], candidates: [] });
+        vi.mocked(api.getPupilWorks).mockResolvedValue(works({ works: [] }));
+        vi.mocked(api.getPupilPasses).mockResolvedValue({ passes: [] });
+        vi.mocked(api.getPupilPromotion).mockRejectedValue(new Error("down"));
+        render(<MentorPanel />);
+        expect(await screen.findByRole("button", { name: "Supervise Luis Pasante" })).toBeInTheDocument();
+        expect(screen.getByText("Nothing to review right now.")).toBeInTheDocument();
     });
 
     it("tells a member who mentors no one, and an organization without pupils", async () => {
@@ -753,6 +789,7 @@ describe("Promotion tab", () => {
                 },
             ],
             without_access: { turns: 0, audits: 0, readings: 0 },
+            levels: [],
         });
         vi.mocked(api.acceptPromotion).mockRejectedValueOnce(new Error("409"));
         render(<PromotionTab orgId="org-1" pupilId="pupil-1" />);
@@ -815,6 +852,7 @@ describe("Promotion tab, calibration and hidden evidence", () => {
                 }),
             ],
             without_access: { turns: 3, audits: 1, readings: 2 },
+            levels: [],
         });
         render(<PromotionTab orgId="org-1" pupilId="pupil-1" />);
         expect(await screen.findByText(/fewer than 3 of every 4 times coincided/)).toBeInTheDocument();
@@ -833,6 +871,7 @@ describe("Promotion tab, calibration and hidden evidence", () => {
                 }),
             ],
             without_access: { turns: 0, audits: 0, readings: 0 },
+            levels: [],
         });
         render(<PromotionTab orgId="org-1" pupilId="pupil-1" />);
         expect(await screen.findByText(/At least 4 “Sure” turns are needed/)).toBeInTheDocument();
@@ -841,6 +880,7 @@ describe("Promotion tab, calibration and hidden evidence", () => {
 
 describe("What my mentor sees of me", () => {
     const supervision: api.TrainingSupervision = {
+        progress: { has_mentor: true, levels: [], stages: [] },
         org_id: "org-1",
         work_reviews: [readyReview],
         defenses: [
@@ -890,6 +930,7 @@ describe("What my mentor sees of me", () => {
 
     it("says when there is nothing yet, even if the matters cannot be listed", async () => {
         vi.mocked(api.getMySupervision).mockResolvedValue({
+            progress: { has_mentor: false, levels: [], stages: [] },
             org_id: "org-1",
             work_reviews: [],
             defenses: [],

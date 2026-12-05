@@ -10,6 +10,7 @@ import {
     type TrainingPromotionProposal,
 } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
+import { LevelControls, LevelSuggestionCard, useLevelActions } from "./LevelCards";
 import {
     CardsSkeleton,
     LoadFailed,
@@ -26,7 +27,7 @@ import {
 // says that the mentor can decide without the proposal. Evidence in matters
 // the mentor cannot open is only counted.
 
-export function PromotionTab({ orgId, pupilId }: { orgId: string; pupilId: string }) {
+export function PromotionTab({ orgId, pupilId, pupilName }: { orgId: string; pupilId: string; pupilName?: string }) {
     const t = useTranslations("training.promotion");
     const tc = useTranslations("common");
     const stageLabel = useStageLabel();
@@ -36,6 +37,8 @@ export function PromotionTab({ orgId, pupilId }: { orgId: string; pupilId: strin
         action: t("actions.load"),
         operation: "training.manage",
     });
+    const levelActions = useLevelActions({ orgId, pupilId, onChanged: reload });
+    const name = pupilName || t("thePupil");
     const [busy, setBusy] = useState(false);
     const [accepting, setAccepting] = useState<TrainingPromotionProposal | null>(null);
     const cancel = useCallback(() => setAccepting(null), []);
@@ -69,6 +72,12 @@ export function PromotionTab({ orgId, pupilId }: { orgId: string; pupilId: strin
 
     return (
         <div className="space-y-4">
+            {data.levels.map((entry) =>
+                entry.suggestion ? (
+                    <LevelSuggestionCard key={entry.practice ?? "__all__"} name={name} entry={entry} actions={levelActions} />
+                ) : null,
+            )}
+            <LevelControls name={name} levels={data.levels} actions={levelActions} />
             <p className="break-words text-sm text-gray-500">{t("intro")}</p>
             <p className="break-words text-sm text-gray-500">{t("decideWithout")}</p>
             {hiddenTotal > 0 && (
