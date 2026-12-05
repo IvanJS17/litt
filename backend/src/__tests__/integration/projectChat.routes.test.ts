@@ -1550,7 +1550,7 @@ describe("LiTT training: «Tu turno primero» on POST /projects/:projectId/chat"
         expect(JSON.stringify(userInsert())).not.toContain(ATTEMPT);
         const extra = String(buildMessages.mock.calls[0]?.[2] ?? "");
         expect(extra).not.toContain(ATTEMPT);
-        expect(extra).not.toContain("Contraste con tu planteamiento");
+        expect(extra).not.toContain("Contraste con tu postura");
         expect(noteInsert()).toMatchObject({
             org_id: "org-1",
             trainee_user_id: "u1",

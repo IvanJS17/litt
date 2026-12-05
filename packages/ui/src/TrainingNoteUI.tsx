@@ -11,8 +11,8 @@ import {
 } from "./TrainingFoundationAnswerUI";
 
 // LiTT training (docs/training.md): the private note beside a pasante's chat
-// turn — what they wrote before asking ("Tu planteamiento"), how sure they
-// said they were, how the answer compares ("Contraste con tu planteamiento")
+// turn — what they wrote before asking ("Tu postura"), how sure they
+// said they were, how the answer compares ("Contraste con tu postura")
 // with the verdict and, when the conclusion matched on a weak basis, one
 // optional question about that basis, answered in the note itself
 // («Contestar aquí»: never a new turn, never the composer). Rendered by the web chats and

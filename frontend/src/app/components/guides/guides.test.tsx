@@ -57,6 +57,12 @@ describe("the guide catalog", () => {
         }
     });
 
+    it("no guide describes the old flow (turn first, thermometer, 60 to 4,000 characters), in either language", () => {
+        const oldFlow = /turno primero|your turn first|term[oó]metro|thermometer|60\s*(–|a|to)\s*4,?000|casi adivino|almost guess|planteamiento previo|upfront approach/i;
+        expect(JSON.stringify(esMX.guides)).not.toMatch(oldFlow);
+        expect(JSON.stringify(enUS.guides)).not.toMatch(oldFlow);
+    });
+
     it("keeps raw identifiers and the competitor-free rule out of the guide texts", () => {
         const all = JSON.stringify([esMX.guides, enUS.guides]);
         expect(all).not.toMatch(/superseded_thesis|mode_not_available|SHA-256|\(ack\)|Harvey|Legora|CoCounsel/);
@@ -65,8 +71,8 @@ describe("the guide catalog", () => {
     it("does not promise a junior can edit or decide tracked changes from a connected app", () => {
         expect(JSON.stringify(esMX.guides.pupil)).not.toContain("Como junior, sí");
         expect(JSON.stringify(enUS.guides.pupil)).not.toContain("As a junior, you can");
-        expect(esMX.guides.pupil.sections.s6.items.i4).toMatch(/ni como pasante ni como junior/);
-        expect(enUS.guides.pupil.sections.s6.items.i4).toMatch(/neither as a pasante nor as a junior/);
+        expect(esMX.guides.pupil.sections.s9.items.i4).toMatch(/ni como pasante ni como junior/);
+        expect(enUS.guides.pupil.sections.s9.items.i4).toMatch(/neither as a pasante nor as a junior/);
     });
 
     it("does not give hours as a datum of the retainer report, in either language", () => {
@@ -148,7 +154,7 @@ describe("the guide for interns and juniors", () => {
         await user.keyboard("{ArrowLeft}");
         expect(intern).toHaveAttribute("aria-selected", "true");
         expect(intern).toHaveFocus();
-        expect(within(dialog).getByRole("tabpanel")).toHaveTextContent(/approach/i);
+        expect(within(dialog).getByRole("tabpanel")).toHaveTextContent(/position/i);
         await user.keyboard("{End}");
         expect(junior).toHaveAttribute("aria-selected", "true");
     });

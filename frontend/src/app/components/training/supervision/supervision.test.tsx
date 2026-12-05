@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { hintStorageKey } from "@/app/components/guides/useDismissedHint";
 import esMX from "../../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import * as api from "@/app/lib/mikeApi";
@@ -285,6 +286,22 @@ describe("Mentor panel", () => {
         const tabs = await screen.findByRole("group", { name: "Supervision sections" });
         expect(within(tabs).getByRole("button", { name: "Promotion" })).toHaveAttribute("aria-pressed", "true");
         expect(await screen.findByRole("button", { name: /Back to level 1 in|Move to level 2 in/ })).toBeInTheDocument();
+    });
+
+    it("shows the mentor panel hint under its own id, even when «role:mentor» was dismissed before", async () => {
+        window.localStorage.setItem(hintStorageKey("mentor-1", "role:mentor"), "1");
+        vi.mocked(api.getMyTraining).mockResolvedValue([{ org_id: "org-1", is_mentor: true, mentor_user_id: null, stages: [] }]);
+        vi.mocked(api.listOrgMembers).mockResolvedValue(members);
+        vi.mocked(api.getMyPupils).mockResolvedValue({ pupils: [{ user_id: "pupil-1", stages: [] }], candidates: [] });
+        vi.mocked(api.getPupilWorks).mockResolvedValue(works({ works: [] }));
+        vi.mocked(api.getPupilPasses).mockResolvedValue({ passes: [] });
+        vi.mocked(api.getPupilPromotion).mockResolvedValue({ proposals: [], without_access: { turns: 0, audits: 0, readings: 0 }, levels: [] });
+        render(<MentorPanel />);
+        expect(await screen.findByText(/“To review” is at the top/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /dismiss|close/i }));
+        expect(window.localStorage.getItem(hintStorageKey("mentor-1", "mentor:inbox"))).toBe("1");
+        window.localStorage.removeItem(hintStorageKey("mentor-1", "role:mentor"));
+        window.localStorage.removeItem(hintStorageKey("mentor-1", "mentor:inbox"));
     });
 
     it("still lists the pupils when the levels cannot be read", async () => {
@@ -843,7 +860,7 @@ describe("Promotion tab, calibration and hidden evidence", () => {
         ...over,
     });
 
-    it("says in words that the «Seguro» turns blocked the proposal, with the counts, and only counts what is hidden", async () => {
+    it("says in words that the «Sin duda» turns blocked the proposal, with the counts, and only counts what is hidden", async () => {
         vi.mocked(api.getPupilPromotion).mockResolvedValue({
             proposals: [
                 proposal({
@@ -855,15 +872,15 @@ describe("Promotion tab, calibration and hidden evidence", () => {
             levels: [],
         });
         render(<PromotionTab orgId="org-1" pupilId="pupil-1" />);
-        expect(await screen.findByText(/fewer than 3 of every 4 times coincided/)).toBeInTheDocument();
-        expect(screen.getByText(/when they marked “Sure”, it coincided 2 of 5 times, among 12 marked turns/)).toBeInTheDocument();
+        expect(await screen.findByText(/fewer than 3 of every 4 times matched/)).toBeInTheDocument();
+        expect(screen.getByText(/when they said “No doubt”, it coincided 2 of 5 times, among 12 marked turns/)).toBeInTheDocument();
         expect(screen.getByText(/Marked turns: 3. Audits: 1. Readings: 2./)).toBeInTheDocument();
         expect(screen.getByText("Not proposed yet.")).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Accept proposal" })).toBeNull();
         expect(screen.getByText(/without LiTT's proposal/)).toBeInTheDocument();
     });
 
-    it("asks for more «Seguro» turns before weighing them", async () => {
+    it("asks for more «Sin duda» turns before weighing them", async () => {
         vi.mocked(api.getPupilPromotion).mockResolvedValue({
             proposals: [
                 proposal({
@@ -874,7 +891,7 @@ describe("Promotion tab, calibration and hidden evidence", () => {
             levels: [],
         });
         render(<PromotionTab orgId="org-1" pupilId="pupil-1" />);
-        expect(await screen.findByText(/At least 4 “Sure” turns are needed/)).toBeInTheDocument();
+        expect(await screen.findByText(/At least 4 “No doubt” turns are needed/)).toBeInTheDocument();
     });
 });
 

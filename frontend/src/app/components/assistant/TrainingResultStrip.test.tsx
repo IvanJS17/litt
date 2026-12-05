@@ -42,7 +42,7 @@ describe("TrainingResultStrip (web)", () => {
         draw({ ...note, confidence: 4 });
         await user.click(within(strip()).getByRole("button", { name: "Ver en qué" }));
         const detail = within(screen.getByRole("region", { name: "Notas privadas de formación" }));
-        expect(detail.getByText("Tu marca: Seguro")).toBeVisible();
+        expect(detail.getByText("Cómo lo dijiste: Sin duda")).toBeVisible();
         expect(detail.getByText("Coincide", { exact: true })).toBeVisible();
         expect(detail.getByText("Fundamento: débil")).toBeVisible();
         expect(detail.getByText(/Tu conclusión coincide, pero el porqué que diste no alcanza para sostenerla\./)).toBeVisible();

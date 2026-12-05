@@ -51,11 +51,11 @@ export interface TrainingFindingsLabels {
   noteLabel: string;
   notePlaceholder: string;
   noteMax: (max: number) => string;
-  /** «Tu mentora: bien descartado.» */
+  /** «Tu mentor: bien descartado.» */
   mentorAgree: string;
-  /** «Tu mentora: sí era error.» */
+  /** «Tu mentor: sí era error.» */
   mentorWasError: string;
-  /** «Nota de tu mentora» */
+  /** «Nota de tu mentor» */
   mentorNote: string;
   saveNote: string;
   cancel: string;
