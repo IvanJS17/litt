@@ -1,6 +1,4 @@
 import type { TrainingBetText } from "./TrainingBetCardUI";
-import type { TrainingAttemptFieldText } from "./TrainingAttemptFieldUI";
-import type { TrainingConfidenceText } from "./TrainingConfidenceUI";
 import type { TrainingModesText, TrainingRung } from "./TrainingModesUI";
 import type { TrainingNoteText } from "./TrainingNoteUI";
 import type { TrainingResultStripText } from "./TrainingResultStripUI";
@@ -115,20 +113,10 @@ export type TrainingTurnKey =
   | `${Modes}.rungs.review`
   | `${Modes}.rungs.where`
   | `${Modes}.rungsLabel`
-  | `${Turn}.attemptLabel`
-  | `${Turn}.attemptLabelNext`
-  | `${Turn}.attemptNextLine`
-  | `${Turn}.attemptPlaceholder`
-  | `${Turn}.attemptReady`
-  | `${Turn}.attemptTooLong`
-  | `${Turn}.attemptTooShort`
-  | `${Turn}.confidenceHelp`
-  | `${Turn}.confidenceLegend`
   | `${Turn}.confidenceLevels.doubt`
   | `${Turn}.confidenceLevels.fairlySure`
   | `${Turn}.confidenceLevels.guess`
   | `${Turn}.confidenceLevels.sure`
-  | `${Turn}.confidenceRequired`
   | `${Turn}.foundations.solid`
   | `${Turn}.foundations.weak`
   | `${Turn}.foundations.wrong`
@@ -193,51 +181,7 @@ export type TrainingTranslate = (
   values?: Record<string, string | number | Date>,
 ) => string;
 
-export function trainingConfidenceText(t: TrainingTranslate): TrainingConfidenceText {
-  return {
-    legend: t("training.criterion.turn.confidenceLegend"),
-    help: t("training.criterion.turn.confidenceHelp"),
-    levels: {
-      1: t("training.criterion.turn.confidenceLevels.guess"),
-      2: t("training.criterion.turn.confidenceLevels.doubt"),
-      3: t("training.criterion.turn.confidenceLevels.fairlySure"),
-      4: t("training.criterion.turn.confidenceLevels.sure"),
-    },
-    required: t("training.criterion.turn.confidenceRequired"),
-  };
-}
-
-/**
- * `next` is set once the chat already has a message: the field then asks for
- * the approach of the NEXT question. Without it (Word, a first message) the
- * label is the original one.
- */
-export function trainingAttemptText(
-  t: TrainingTranslate,
-  options: { next?: boolean } = {},
-): TrainingAttemptFieldText {
-  return {
-    label: t(
-      options.next
-        ? "training.criterion.turn.attemptLabelNext"
-        : "training.criterion.turn.attemptLabel",
-    ),
-    placeholder: t("training.criterion.turn.attemptPlaceholder"),
-    ready: t("training.criterion.turn.attemptReady"),
-    tooShort: ({ length, min, missing }) =>
-      t("training.criterion.turn.attemptTooShort", { length, min, missing }),
-    tooLong: ({ length, max, excess }) =>
-      t("training.criterion.turn.attemptTooLong", { length, max, excess }),
-  };
-}
-
-/** The plain line a composer shows in place of the folded approach block. */
-export function trainingAttemptNextLine(t: TrainingTranslate): string {
-  return t("training.criterion.turn.attemptNextLine");
-}
-
 export function trainingNoteText(t: TrainingTranslate): TrainingNoteText {
-  const levels = trainingConfidenceText(t).levels;
   return {
     region: t("training.criterion.turn.noteRegion"),
     attemptHeading: t("training.criterion.turn.noteAttemptHeading"),
@@ -253,7 +197,12 @@ export function trainingNoteText(t: TrainingTranslate): TrainingNoteText {
     },
     privacy: t("training.criterion.turn.notePrivacy"),
     confidence: (level) => t("training.criterion.turn.noteConfidence", { level }),
-    confidenceLevels: levels,
+    confidenceLevels: {
+      1: t("training.criterion.turn.confidenceLevels.guess"),
+      2: t("training.criterion.turn.confidenceLevels.doubt"),
+      3: t("training.criterion.turn.confidenceLevels.fairlySure"),
+      4: t("training.criterion.turn.confidenceLevels.sure"),
+    },
     verdictHeading: t("training.criterion.turn.noteVerdictHeading"),
     verdictHeadingByMentor: t("training.criterion.turn.noteVerdictHeadingByMentor"),
     verdicts: {

@@ -1,7 +1,5 @@
 import {
-  trainingAttemptText,
   trainingBetText,
-  trainingConfidenceText,
   trainingFindingsLabels,
   trainingKindLineText,
   trainingLevelLineText,
@@ -111,18 +109,10 @@ const WORDS: Record<string, string> = {
   "modes.rungsLabel": "Rungs of the hint ladder",
   noteCloseHeading: "How the round went",
   noteModeCounterpartClose: "Close of the round",
-  attemptLabel: "Your position (2–3 lines)",
-  attemptLabelNext: "Your position for the next question (2–3 lines)",
-  attemptNextLine: "Your position will be asked for before your next question.",
-  attemptPlaceholder: "Before asking, write how you would solve it.",
-  attemptReady: "Ready.",
-  confidenceHelp: "One mark for the whole position.",
-  confidenceLegend: "How sure are you of your position?",
   "confidenceLevels.guess": "Almost a guess",
   "confidenceLevels.doubt": "I doubt it",
   "confidenceLevels.fairlySure": "Fairly sure",
   "confidenceLevels.sure": "Sure",
-  confidenceRequired: "Mark how sure you are before sending.",
   "foundations.solid": "solid",
   "foundations.weak": "weak",
   "foundations.wrong": "wrong",
@@ -169,10 +159,6 @@ export const fakeTranslate: TrainingTranslate = (key, values) => {
       return `Hint ${values?.step} of 3`;
     case "noteModeCounterpart":
       return `Round, turn ${values?.step} of 3`;
-    case "attemptTooShort":
-      return `${values?.length}/${values?.min} caracteres: faltan ${values?.missing}.`;
-    case "attemptTooLong":
-      return `${values?.length}/${values?.max} caracteres: sobran ${values?.excess}.`;
     case "noteConfidence":
       return `Your mark: ${values?.level}`;
     case "answerTooShort":
@@ -208,8 +194,6 @@ export const fakeTranslate: TrainingTranslate = (key, values) => {
   }
 };
 
-export const attemptText = trainingAttemptText(fakeTranslate);
-export const confidenceText = trainingConfidenceText(fakeTranslate);
 export const modesText = trainingModesText(fakeTranslate);
 export const noteText = trainingNoteText(fakeTranslate);
 export const answerText = noteText.answer;

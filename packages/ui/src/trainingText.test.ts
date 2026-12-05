@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fakeTranslate, noteText, attemptText, confidenceText, modesText } from "./trainingTestText";
+import { fakeTranslate, noteText, modesText } from "./trainingTestText";
 import {
-  trainingAttemptNextLine,
-  trainingAttemptText,
   trainingCloseMessage,
   trainingNeedsQuestionText,
   trainingUrgencyPassText,
@@ -10,34 +8,10 @@ import {
 
 describe("trainingText", () => {
   it("builds the words of each component from the host's translator", () => {
-    expect(attemptText.label).toBe("Your position (2–3 lines)");
-    expect(attemptText.tooShort({ length: 5, min: 60, missing: 55 })).toBe(
-      "5/60 caracteres: faltan 55.",
-    );
-    expect(attemptText.tooLong({ length: 4002, max: 4000, excess: 2 })).toBe(
-      "4002/4000 caracteres: sobran 2.",
-    );
-    expect(confidenceText.levels).toEqual({
-      1: "Almost a guess",
-      2: "I doubt it",
-      3: "Fairly sure",
-      4: "Sure",
-    });
     expect(noteText.confidence("Sure")).toBe("Your mark: Sure");
     expect(noteText.foundation("weak")).toBe("Basis: weak");
     expect(noteText.verdicts.no_coincide).toBe("Doesn't match");
     expect(noteText.confidenceLevels[1]).toBe("Almost a guess");
-  });
-
-  it("keeps the first label by default and asks for the next question's approach on request", () => {
-    expect(trainingAttemptText(fakeTranslate).label).toBe("Your position (2–3 lines)");
-    expect(trainingAttemptText(fakeTranslate, { next: false }).label).toBe("Your position (2–3 lines)");
-    expect(trainingAttemptText(fakeTranslate, { next: true }).label).toBe(
-      "Your position for the next question (2–3 lines)",
-    );
-    expect(trainingAttemptNextLine(fakeTranslate)).toBe(
-      "Your position will be asked for before your next question.",
-    );
   });
 
   it("builds the words of the hint ladder and the counterparty round", () => {
