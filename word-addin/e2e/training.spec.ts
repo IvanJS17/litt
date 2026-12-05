@@ -491,7 +491,10 @@ test("a result that grows from pending to ready keeps its place, and its detail 
   expect(Math.abs(arrived!.y - waiting!.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(arrived!.height - waiting!.height)).toBeLessThanOrEqual(1);
   // Opening the detail is the person's own action; it brings the question above the composer.
-  await strip.getByRole("button", { name: "See where" }).click();
+  // From the keyboard: the strip is at the end of a long answer, under the floating
+  // composer, and WebKit never finds a pointer target there that holds still.
+  await strip.getByRole("button", { name: "See where" }).focus();
+  await page.keyboard.press("Enter");
   const reply = page
     .getByRole("region", { name: "Private training notes" })
     .getByRole("button", { name: "Answer the question about your basis here" });
