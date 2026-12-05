@@ -172,8 +172,26 @@ describe.skipIf(!container)("retainer cap events in PostgreSQL", () => {
         ).toBe("0");
     });
 
-    it("never lets a matter with records be deleted", () => {
+    it("erases an account whose personal organization holds a retainer matter with cap events", () => {
+        const PERSONAL_WORKSPACE = 21, PERSONAL_MATTER = 33;
+        // Creating the user already creates its personal organization.
+        psql(`insert into public.workspaces(id, organization_id, name)
+              select ${q(PERSONAL_WORKSPACE)}, id, 'P' from public.organizations where personal_user_id = ${q(VIEWER)};
+            insert into public.matters(id, workspace_id, name, is_retainer) values (${q(PERSONAL_MATTER)}, ${q(PERSONAL_WORKSPACE)}, 'Mi iguala', true);`);
+        psql(insertCap({ matter: PERSONAL_MATTER, cap: 10 }));
+        psql(insertCap({ matter: PERSONAL_MATTER, cap: 20, previous: 10 }));
         psql(insertCap());
-        expect(failure(`delete from public.matters where id = ${q(MATTER)}`)).toMatch(/foreign key|restrict|violates/);
+        psql(`delete from auth.users where id = ${q(VIEWER)}`);
+        expect(psql(`select count(*) from public.matters where id = ${q(PERSONAL_MATTER)}`)).toBe("0");
+        expect(psql(`select count(*) from public.matter_retainer_cap_events where matter_id = ${q(PERSONAL_MATTER)}`)).toBe("0");
+        expect(psql(`select count(*) from public.matter_retainer_cap_events where matter_id = ${q(MATTER)}`)).toBe("1");
+    });
+
+    it("takes the events with the matter, but never one event while the matter exists", () => {
+        psql(insertCap());
+        expect(failure(`delete from public.matter_retainer_cap_events`)).toContain("insert-only");
+        expect(psql("select count(*) from public.matter_retainer_cap_events")).toBe("1");
+        psql(`delete from public.matters where id = ${q(MATTER)}`);
+        expect(psql("select count(*) from public.matter_retainer_cap_events")).toBe("0");
     });
 });

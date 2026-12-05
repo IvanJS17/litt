@@ -11,7 +11,7 @@
 --   the cap before and the cap after; null means no cap), and the cap in force
 --   is the newest row (`seq` orders them). There is no column to update, so
 --   there is no way to change a cap without leaving the record of it. Rows
---   belong to a private retainer matter. The actor column has no foreign key,
+--   belong to a private retainer matter, and go only with the matter itself. The actor column has no foreign key,
 --   so erasing an account is never blocked by it. No column holds hours.
 --
 -- Read by the matter's owner and editors only (not viewers, not the firm's
@@ -24,7 +24,7 @@
 create table if not exists public.matter_retainer_cap_events (
   id uuid primary key default gen_random_uuid(),
   seq bigint generated always as identity,
-  matter_id uuid not null references public.matters(id) on delete restrict,
+  matter_id uuid not null references public.matters(id) on delete cascade,
   included_requests integer check (included_requests between 1 and 500),
   previous_requests integer check (previous_requests between 1 and 500),
   actor_user_id uuid,
@@ -40,6 +40,12 @@ language plpgsql
 set search_path = public
 as $$
 begin
+  -- Only the end of the matter itself (its row is already gone) may take its
+  -- events with it: erasing an account ends its personal organization's matters.
+  if tg_op = 'DELETE'
+     and not exists (select 1 from public.matters where id = old.matter_id) then
+    return old;
+  end if;
   if tg_op <> 'INSERT' then
     raise exception 'matter_retainer_cap_events is insert-only; % is not allowed', tg_op
       using errcode = '55000';

@@ -1,6 +1,6 @@
 # Retainer panel
 
-**Status:** In development (Donna, layer 4, slice 2). No flag: it only reads.
+**Status:** In production since 2026-12-04 (Donna, layer 4, slice 2). No flag. The reading is computed on each request; the per-retainer cap (slice 4) is new and is the one thing stored (see below).
 
 The panel is the firm's own reading of one retainer matter: how many requests it
 brings by quarter, of what type and complexity, and how fast they close. It is
@@ -12,8 +12,10 @@ are the retainer's figures, not a performance review of anyone."*).
 
 Everything is computed from the matter's own requests on every read (the same
 dates and the same median as the firm's request counts: calendar days from
-received to closed, the middle value, one decimal). Nothing is stored, exported
-or sent, and no model is involved.
+received to closed, the middle value, one decimal). The figures are not stored, exported
+or sent, and no model is involved. The one exception is the optional cap of the
+retainer (its record is described under *Cap of included requests*): it is stored, and it is never
+part of the client's report.
 
 ## What it shows
 
@@ -111,11 +113,11 @@ so and compares the retainer only with its own history.
   `can_set` is true for the owner. A viewer never reads it, and the firm's
   admins do not either (row-level security allows owner and editors only).
 - **Never in the client's report**: neither the JSON, the Word file nor the sent
-  history carries it (tests cover both languages and every period).
+  history carries it (tests cover both languages and every period: 30d, 60d, 90d, quarter and current quarter).
 - **Record.** `matter_retainer_cap_events` (`20261204_10_litt_retainer_cap.sql`)
   is insert-only: each change is one row with the previous and the new value and
   who made it; the cap in force is the newest row (`seq`). There is no column to
-  update, so no change exists without its event. The change also writes
+  update, so no change exists without its event. The events go only with the matter itself (a delete cascades, and the guard allows a delete only once the matter's row is gone), so erasing an account whose personal organization holds the retainer is never blocked; a single event is never deleted while the matter exists. The change also writes
   `matter.retainer_cap_changed` to the firm's audit log. Nothing holds hours.
 - **Second factor.** The route does not use `requireMfaIfEnrolled`: setting the
   cap changes no one's access, membership, role, sharing or visibility and is no

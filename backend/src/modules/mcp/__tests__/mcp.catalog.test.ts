@@ -114,6 +114,11 @@ describe("MCP catalog", () => {
             "stop_tabular_run",
             "edit_document", // the same in-process engine as the chat's edit_document; writes one version
             "resolve_document_changes", // up to 20 changes of one Word file, as one version
+            "create_folder", // one row, like the web's create-folder route
+            "move_documents", // up to 20 document rows, through the web's move service
+            "rename_document", // one name, through the web's rename service
+            "apply_organization", // at most 200 moves and renames of rows, one after the other
+            "undo_last_organization",
         ]);
         const actual: Record<string, "sync" | "background"> = {};
         for (const tool of MCP_TOOLS) {
@@ -126,8 +131,25 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 60 tools: 57 up to layer 2c and the three that edit and decide tracked changes", () => {
-        expect(MCP_TOOLS).toHaveLength(60);
+    it("offers 67 tools: 60 up to the tracked changes and the seven that organize a matter's files", () => {
+        expect(MCP_TOOLS).toHaveLength(67);
+    });
+
+    it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
+        const byName = (name: string) => MCP_TOOLS.find((t) => t.name === name)!;
+        expect(byName("list_matter_tree")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true });
+        expect(byName("propose_organization")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true });
+        for (const name of ["create_folder", "move_documents", "rename_document"])
+            expect(byName(name), name).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
+        for (const name of ["apply_organization", "undo_last_organization"])
+            expect(byName(name), name).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: true, audit: "strict" });
+        // Applying needs the token the proposal returned.
+        expect(Object.keys(byName("apply_organization").inputSchema.shape)).toEqual(expect.arrayContaining(["operations", "confirm"]));
+        for (const name of ["list_matter_tree", "create_folder", "move_documents", "rename_document", "propose_organization", "apply_organization", "undo_last_organization"])
+            expect(byName(name).mode ?? "A", name).toBe("A");
+        // A plan has no operation that deletes.
+        const text = JSON.stringify(byName("propose_organization").inputSchema.shape.operations.toString());
+        expect(text).not.toMatch(/delete|remove|trash/i);
     });
 
     it("classifies the tracked-changes tools: the edit adds a version (not destructive), listing is a strict read, deciding is destructive and asks for a confirmation token, none in mode B", () => {

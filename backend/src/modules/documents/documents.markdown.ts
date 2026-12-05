@@ -64,9 +64,12 @@ export async function saveMarkdownEdit(
         userEmail: string | undefined;
         text: unknown;
         baseVersionId: unknown;
+        /** `generated` for a text LiTT wrote itself (the matter's index); a person's edit by default. */
+        source?: "user_edit" | "generated";
     },
 ): Promise<ServiceResult<SavedMarkdownVersion>> {
     const { documentId, userId, userEmail, text, baseVersionId } = args;
+    const source = args.source ?? "user_edit";
     if (typeof text !== "string" || typeof baseVersionId !== "string" || !UUID.test(baseVersionId))
         return failure("validation", "text and base_version_id are required.");
 
@@ -142,7 +145,7 @@ export async function saveMarkdownEdit(
         document_id: documentId,
         storage_path: key,
         pdf_storage_path: null,
-        source: "user_edit",
+        source,
         filename,
         file_type: "md",
         size_bytes: bytes.byteLength,

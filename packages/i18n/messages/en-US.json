@@ -1565,6 +1565,7 @@
       "invitation_email_invalid": "Enter a valid email address.",
       "matter_has_owner": "This matter already has an owner.",
       "matter_not_retainer": "This matter is not a retainer matter, so it has no client profile, requests or deadline radar.",
+      "matter_owner_required": "Only the matter owner can do this.",
       "matter_owner_target_invalid": "Choose a current member of the organization.",
       "matter_write_required": "Only the matter owner and editors can change this matter's requests.",
       "member_data_action_disabled": "This organization's owners haven't allowed members to do this.",
@@ -6833,7 +6834,14 @@
         "create_split_documents": "Create the documents of a split",
         "edit_document": "Edit a document with tracked changes",
         "list_document_changes": "See a document's pending changes",
-        "resolve_document_changes": "Accept or reject tracked changes"
+        "resolve_document_changes": "Accept or reject tracked changes",
+        "list_matter_tree": "List a matter's folders and documents",
+        "create_folder": "Create a folder in a matter",
+        "move_documents": "Move documents to a folder",
+        "rename_document": "Rename a document",
+        "propose_organization": "Propose how to organize a matter",
+        "apply_organization": "Apply an organization plan",
+        "undo_last_organization": "Undo the last organization"
       }
     },
     "storage": {

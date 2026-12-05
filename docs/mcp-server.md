@@ -204,7 +204,7 @@ new write tool that is neither heavy nor listed as a light write):
 | --- | --- |
 | `background` (the work outlives the call; the slot stays until it ends) | `run_playbook_review`, `run_tabular_review`, `start_chat`, `send_chat_message`, `start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`, `run_workflow`, `run_quick_action`, `read_scanned_document` |
 | `sync` (the work is the call; the slot is released when the handler settles, whether it succeeds, fails or aborts) | `compare_documents`, `convert_document`, `propose_case_file_split`, `create_split_documents` |
-| light (no slot) | every read, and `create_matter`, `create_note_document`, `edit_document`, `resolve_document_changes`, `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
+| light (no slot) | every read, and `create_matter`, `create_note_document`, `edit_document`, `resolve_document_changes`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
 
 A background tool tells the wrapper its job is running with
 `call.heavy.hold(probe)`; the probe reads state that already exists: the chat,
@@ -307,6 +307,13 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`): minimal substitutions `{find, replace, context_before, context_after, reason?}` (≤ 50) become tracked changes in a NEW version of a Word document; the previous version stays and the text is not final until the changes are accepted. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`, nothing written. Edit rights (`forbidden`), a stranger or another firm `not_found`, an apprentice `training_stage_refused`. Returns the new `version_id`, one `edit_id` per change, the edits that could not be located, a summary; no document text. |
 | `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the deleted and inserted text (clipped to 200 characters) as one untrusted block, with `can_resolve`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
 | `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps inside the chat; see «Accepting and rejecting changes». |
+| `list_matter_tree` | `litt.read` | read-only | The matter's folders (id, name, parent, `por_clasificar`) and its documents, 100 per page; see «Organizing a matter's files». |
+| `create_folder` | `litt.write` | additive, strict audit | `createProjectFolder`, the web's rule (`docs.organize`); updates the matter's index. |
+| `move_documents` | `litt.write` | `destructiveHint: false`, strict audit | Up to 20 documents to a folder through the web's move; recorded in the ledger. |
+| `rename_document` | `litt.write` | `destructiveHint: false`, strict audit | One document's name through the web's rename; recorded in the ledger. |
+| `propose_organization` | `litt.read` | read-only | A plan (new folders, moves, renames) by file name or the client's own `operations`, a numbered text and a `confirm_token`. Writes nothing. |
+| `apply_organization` | `litt.write` | `destructiveHint: true`, strict audit | Applies the confirmed plan: same operations, the token, an unchanged matter. |
+| `undo_last_organization` | `litt.write` | `destructiveHint: true`, strict audit | Reverts the last applied change by its ledger row; an item changed since is left. |
 
 **Workflows, quick actions, compare and convert** (`mcp.tools.workflows.ts`, `mcp.tools.documentOps.ts`; design §4.6, layer 2a). Same permission rules as the web, through the same facades: `workflows.service`, `quickActions.service`, `documents.service` (`compareDocuments`, `previewDocumentConversion`, `convertDocument`), `chat.turn` (via the chat tools' `runTurn`) and the tabular tools' `createReviewFor` / `runReviewFor`. `modules/mcp` queries no table. Only the connection's fence is added: a workflow, document or matter outside the workspaces the connection covers is `not_found`. Scopes: running is `litt.run`, like the playbook and tabular runs; because a run also does what a chat or a review creation does, an assistant workflow also needs `litt.chat` and a tabular one `litt.write`, so `run_workflow` never reaches what `start_chat` or `create_tabular_review` could not (`insufficient_scope` as a tool error, nothing created). Compare and convert write a new document: `litt.write`, write lane, strict audit before running. None of the eight has a mode B, so apprentices may use them: the runs go through "Tu turno primero" (`attempt`, `confidence`) and the sealed-draft rules like any chat. None sits on a route with `requireMfaIfEnrolled` (checked in the catalog test), so no tool of this slice is withheld for MFA. OCR and split are layer 2b, below.
 
@@ -632,7 +639,31 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, 60 tools, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, 67 tools, no delete or download tool).
+
+### Organizing a matter's files (`mcp.tools.organize.ts`)
+
+The same operations the assistant has in a project chat (`chat/engine/tools/organizeTools.ts`, in the stacked change), through one
+service (`projects.organize.ts`), so the web chat and a connected application produce the same plan for the same
+matter. The full description, the ledger and the index are in [organize-matter.md](organize-matter.md).
+
+* **Two steps, inside the chat.** `propose_organization` writes nothing and returns the plan, its operations and a
+  `confirm_token` (`lib/organizeConfirm.ts`, built on the shared signed ticket of `lib/confirmTicket.ts`, which
+  `mcp.tickets.ts` also uses): valid 10 minutes, bound to the person, the connection (grant), the matter, the
+  operations by hash and the matter's tree by hash. `apply_organization` takes the same operations and the token.
+  Another person, connection or matter is `confirmation_invalid`; an old one `confirmation_expired`; other
+  operations `plan_changed`; a matter whose folders or documents changed `plan_stale` (a 409 on the web). In each,
+  nothing is written and the client is told to propose again.
+* **Nothing is deleted.** There is no delete operation or tool (catalog test); a folder is never removed, not even
+  by undo. Moving a folder into itself is refused (`folder_cycle`), as is leaving the matter.
+* **Who.** Editors and above (`docs.organize`); a viewer is `forbidden`, a person who cannot open the matter, or
+  whose connection does not cover its workspace, gets `not_found` (a private matter included). A pasante
+  (mode A) is refused every writing tool and the proposal as `training_stage_refused`; reading the tree is open.
+  No second factor: moving a folder is outside AGENTS rule 1 (`mcp.catalog.test.ts` checks no tool calls a
+  service behind a guarded route).
+* **Tests.** `mcp.tools.organize.test.ts` (the tools), `projects/__tests__/organize.test.ts` and
+  `organizePlan.test.ts` (plan, apply, ledger, undo, index, landing folder), `organizeTools.test.ts` (chat),
+  `mcp.catalog.test.ts` (classification, no delete or download tool).
 
 ## Tables
 

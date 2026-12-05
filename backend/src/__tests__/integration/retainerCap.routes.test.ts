@@ -257,7 +257,7 @@ describe("the report the client receives", () => {
     it("never carries the cap: not in the JSON, not in the Word file, in either language", async () => {
         as(OWNER);
         await put(CAP);
-        for (const period of ["90d", "quarter", "current-quarter"]) {
+        for (const period of ["30d", "60d", "90d", "quarter", "current-quarter"]) {
             for (const locale of ["es-MX", "en-US"]) {
                 const res = await request(app).get(`${base}/${period}?locale=${locale}`);
                 expect(res.status).toBe(200);
