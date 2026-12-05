@@ -85,6 +85,8 @@ export async function revokeMember(db: Db, actor: Actor & { targetUserId: unknow
     if (!data || data.length === 0) return failure("not_found", NOT_FOUND);
     const { error: mailboxError } = await ofMailbox(db.from("email_intake_personal_mailboxes").delete(), scope);
     if (mailboxError) return internalFailure(mailboxError);
+    const { error: rulesError } = await ofScope(db.from("email_intake_rules").delete(), scope);
+    if (rulesError) return internalFailure(rulesError);
     const { error: waitingError } = await ofScope(db.from("email_intake_messages").delete(), scope).in("status", ["pending", "delivering"]);
     if (waitingError) return internalFailure(waitingError);
     await recordAudit(db, {

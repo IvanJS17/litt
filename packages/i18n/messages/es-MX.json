@@ -1515,7 +1515,7 @@
     "sendToMatter": "Aceptar en el asunto elegido",
     "discard": "Descartar",
     "authservId": "Sistema de correo de confianza",
-    "authservIdHelp": "Cámbialo solo si tu proveedor firma sus resultados de verificación (Authentication-Results) con otro nombre. Es solo una pista para quien revisa, pero una regla aplica solo a un remitente que verificó.",
+    "authservIdHelp": "Cámbialo solo si tu proveedor firma sus resultados de verificación (Authentication-Results) con otro nombre. Déjalo vacío si no conoces el nombre de tu servidor de recepción: si tu proveedor no está en la lista y el servidor no escribe su propio resultado, podría creerse un encabezado escrito por quien envía.",
     "authservIdPlaceholder": "mx.google.com",
     "trusted": "Sistema de correo de confianza: {id}.",
     "acceptedAnnouncement": "El correo se aceptó en el asunto.",

@@ -1515,7 +1515,7 @@
     "sendToMatter": "Accept into the chosen matter",
     "discard": "Discard",
     "authservId": "Trusted mail system",
-    "authservIdHelp": "Change it only if your provider signs its verification results with another name (Authentication-Results). It is only a hint for the reviewer, but a rule applies only to a sender it verified.",
+    "authservIdHelp": "Change it only if your provider signs its verification results with another name (Authentication-Results). Leave it empty unless you know your receiving server's name: if your provider is not in the list and the server writes no result of its own, a header written by the sender could be believed.",
     "authservIdPlaceholder": "mx.google.com",
     "trusted": "Trusted mail system: {id}.",
     "acceptedAnnouncement": "The email was accepted into the matter.",

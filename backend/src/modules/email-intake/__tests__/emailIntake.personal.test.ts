@@ -128,6 +128,12 @@ describe("revoking authorization", () => {
     expect(JSON.stringify(h.audits)).not.toMatch(/member app pass|imap\.member/);
   });
 
+  it("also deletes the person's own rules and leaves the firm's rules and other people's rules", async () => {
+    table("email_intake_rules").push({ id: id(802), org_id: ORG, mailbox_user_id: OWNER, kind: "sender", pattern: "otro@client.com", matter_id: MATTER, created_by: OWNER, direct: false });
+    expect(await revokeMember(db.db, { ...as(OWNER), targetUserId: MEMBER })).toMatchObject({ ok: true });
+    expect(table("email_intake_rules").map((r) => r.id).sort()).toEqual([id(801), id(802)].sort());
+  });
+
   it("is refused for a person who was never authorized", async () => {
     expect(await revokeMember(db.db, { ...as(OWNER), targetUserId: ADMIN })).toMatchObject({ ok: false, kind: "not_found" });
   });

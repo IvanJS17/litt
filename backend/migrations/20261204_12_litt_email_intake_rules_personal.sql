@@ -80,3 +80,29 @@ revoke all on public.email_intake_authorizations, public.email_intake_personal_m
   from public, anon, authenticated;
 grant select, insert, update, delete on public.email_intake_authorizations to service_role;
 grant select, insert, update, delete on public.email_intake_personal_mailboxes to service_role;
+
+-- A person who leaves the firm (by choice, by removal, or by erasing the account)
+-- takes their personal mailbox with them: authorization, credential, personal
+-- rules and what waited from it are deleted with the membership.
+create or replace function public.email_intake_cleanup_departed_member()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.email_intake_messages
+    where org_id = old.org_id and mailbox_user_id = old.user_id and status in ('pending', 'delivering');
+  delete from public.email_intake_rules where org_id = old.org_id and mailbox_user_id = old.user_id;
+  delete from public.email_intake_personal_mailboxes where org_id = old.org_id and user_id = old.user_id;
+  delete from public.email_intake_authorizations where org_id = old.org_id and user_id = old.user_id;
+  return old;
+end;
+$$;
+
+revoke all on function public.email_intake_cleanup_departed_member() from public, anon, authenticated;
+
+drop trigger if exists org_members_email_intake_cleanup on public.org_members;
+create trigger org_members_email_intake_cleanup
+  after delete on public.org_members
+  for each row execute function public.email_intake_cleanup_departed_member();

@@ -91,7 +91,8 @@ function sameSystem(named: string, believed: string): boolean {
  * stores `UNVERIFIABLE_AUTHSERV_ID`, checked here before any header is read:
  * a sender who copies that exact string into a header they write still gets
  * `false`, because no header is ever compared against it.
- * The result is a hint for the person who reviews the message, not a gate.
+ * The result is the gate for direct delivery (a direct rule applies only to a
+ * verified sender) and also shows as a hint to the person who reviews.
  */
 export function senderAuthenticated(headers: MailHeader[], fromEmail: string | null, trustedAuthservId: string | null): boolean {
   const fromDomain = fromEmail?.split("@").pop() ?? null;

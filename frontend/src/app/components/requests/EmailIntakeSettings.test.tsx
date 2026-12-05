@@ -383,4 +383,3 @@ describe("the catalogs", () => {
     expect(String(es.help)).not.toMatch(/Antes de eso, no lo lee/);
   });
 });
-

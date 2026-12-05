@@ -40,4 +40,15 @@ describe("migration 20261204_12 (direct rules and personal mailboxes)", () => {
     expect(schema).toContain(`-- ${FILE}`);
     expect(schema).toContain("create table if not exists public.email_intake_personal_mailboxes");
   });
+
+  it("leaving, removal and erasure of an account delete the person's authorization, credential, rules and waiting mail", () => {
+    for (const text of [migration, schema]) {
+      const fn = text.slice(text.indexOf("function public.email_intake_cleanup_departed_member"));
+      expect(fn).toMatch(/delete from public\.email_intake_authorizations where org_id = old\.org_id and user_id = old\.user_id/);
+      expect(fn).toMatch(/delete from public\.email_intake_personal_mailboxes where org_id = old\.org_id and user_id = old\.user_id/);
+      expect(fn).toMatch(/delete from public\.email_intake_rules where org_id = old\.org_id and mailbox_user_id = old\.user_id/);
+      expect(fn).toMatch(/delete from public\.email_intake_messages[\s\S]*mailbox_user_id = old\.user_id/);
+      expect(fn).toMatch(/after delete\s+on public\.org_members\s+for each row execute function public\.email_intake_cleanup_departed_member/);
+    }
+  });
 });
