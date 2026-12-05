@@ -890,6 +890,28 @@ export interface TrainingEffectiveStage {
     next_hint_level?: 1 | 2 | 3 | null;
     /** The step the next counterpart turn would take, or null when the round is full or none is open. */
     counterpart_next_step?: 1 | 2 | 3 | null;
+    /**
+     * Whether a pasante may mark a message as a verification task (the
+     * mentor can remove the option). False for anybody else. Absent from
+     * servers older than the message kinds. The server decides again on every
+     * turn (`message_kind`: "criterion" or "verification"; a missing one is a
+     * criterion turn).
+     */
+    verification_allowed?: boolean;
+    /**
+     * A pasante's level where a turn would run, 1 or 2 (per practice area);
+     * null for anybody else. Absent from servers older than the levels.
+     */
+    level?: 1 | 2 | null;
+    /**
+     * Whether a criterion question in this chat owes the approach: always at
+     * level 1, and at level 2 only before the chat holds one (`chat_id`).
+     * False under an urgency pass and for anybody who is not a pasante.
+     * `attempt_required` keeps its older meaning. A Word chat kept on the
+     * device (`storage=local`) cannot be counted by the server: it says true
+     * and the client lowers it from its own transcript. Absent from older servers.
+     */
+    criterion_attempt_owed?: boolean;
 }
 
 // --- Training layer 3, card 4: own map, calibration and retake (begin) ---
@@ -1222,6 +1244,11 @@ export interface TrainingAssignPupilBody {
 export interface TrainingSetStageBody {
     practice: string | null;
     stage: TrainingStage;
+}
+/** PUT /orgs/:orgId/training/pupils/:userId/stages/level (the pupil's mentor): a pasante's level in one practice area. `practice: null` is the stage that covers every practice area. Answers `{ practice, level }`. */
+export interface TrainingSetLevelBody {
+    practice: string | null;
+    level: 1 | 2;
 }
 /** DELETE /orgs/:orgId/training/pupils/:userId/stages?practice= . Without `practice`, the stage that covers every practice area. */
 export interface TrainingRemoveStageQuery {

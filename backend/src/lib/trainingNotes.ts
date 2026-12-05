@@ -15,6 +15,7 @@ import { completeText, type UserApiKeys } from "./llm";
 import { fenced, promptNonce } from "./promptFence";
 import type { Db } from "./supabase";
 import { KNOWN_TOPICS_LIMIT, rankKnownTopics } from "./trainingMap";
+import type { TrainingKindProposal, TrainingMessageKind } from "./trainingTurn/types";
 import { acceptFoundationQuestion, parseContrastTrailer } from "./trainingVerdict";
 
 export type TurnNoteSurface = "chat" | "word" | "tabular";
@@ -74,6 +75,43 @@ export async function createPendingTurnNote(
     const id = (data as { id?: string } | null)?.id;
     if (error || !id) return { ok: false, error: error ?? new Error("note not created") };
     return { ok: true, note: { id, attempt: args.attempt } };
+}
+
+/**
+ * Records the kind of a pasante's turn, once per message (training_turn_kinds).
+ * The signals are list words and counts only: never free text of the message.
+ */
+export async function createTurnKind(
+    db: Db,
+    args: {
+        surface: TurnNoteSurface;
+        orgId: string;
+        traineeUserId: string;
+        chatId: string;
+        messageId: string;
+        kind: TrainingMessageKind;
+        proposal: TrainingKindProposal;
+        level: 1 | 2;
+        attemptOwed: boolean;
+        attemptGiven: boolean;
+    },
+): Promise<{ ok: true } | { ok: false; error: unknown }> {
+    const { error } = await db.from("training_turn_kinds").insert({
+        org_id: args.orgId,
+        trainee_user_id: args.traineeUserId,
+        [TURN_NOTE_CHAT_COLUMN[args.surface]]: args.chatId,
+        message_id: args.messageId,
+        kind: args.kind,
+        proposed_kind: args.proposal.kind,
+        proposed_via: args.proposal.by,
+        scope_id: args.proposal.scopeId,
+        signals: args.proposal.signals,
+        level: args.level,
+        attempt_owed: args.attemptOwed,
+        attempt_given: args.attemptGiven,
+        findings_status: "none",
+    });
+    return error ? { ok: false, error } : { ok: true };
 }
 
 const CONTRAST_TAGS = ["trainee-attempt", "assistant-answer", "known-topics"] as const;

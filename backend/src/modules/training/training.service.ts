@@ -43,6 +43,7 @@ import {
     isStorablePractice,
     isTrainingStage,
     normalizePractice,
+    resolveTrainingLevel,
     resolveWordTrainingStage,
     TRAINING_PRACTICE_MAX_CHARS,
     type TrainingScope,
@@ -50,7 +51,7 @@ import {
 import { ladderOf, loadLadderNotesAnywhere } from "../../lib/trainingHint";
 import { resolveTurnTraining } from "../../lib/trainingPass";
 import { chatSubagentsEnabled } from "../../lib/chatFeatureGates";
-import { availableModes } from "../../lib/trainingTurn";
+import { availableModes, chatHoldsAttemptAnywhere, owesAttempt, readVerificationAllowed } from "../../lib/trainingTurn";
 import { isUuid } from "../../lib/uuid";
 
 type Actor = { actorId: string; actorEmail?: string | null; orgId: string };
@@ -239,6 +240,36 @@ async function withModes(
     return ok({ ...base, ...availableModes(owes, ladderOf(notes)) });
 }
 
+const NO_KIND_FIELDS = { verification_allowed: false, level: null, criterion_attempt_owed: false } as const;
+
+/**
+ * What a pasante's composer needs about the kinds and the level: whether
+ * verification tasks are open to them, their level here, and whether a
+ * criterion question owes the approach in this chat (level 1 always; level 2
+ * only before the chat holds one). A Word chat kept on the device has no notes
+ * the server can read, so it says an approach is owed and the client lowers
+ * that from its own transcript, as the turn does from the body.
+ */
+async function kindFields(
+    db: Db,
+    args: { userId: string; chatId?: unknown; surface?: unknown; storage?: unknown },
+    scope: TrainingScope & { orgId: string },
+    passActive: boolean,
+): Promise<{ verification_allowed: boolean; level: 1 | 2; criterion_attempt_owed: boolean }> {
+    const [verification_allowed, level] = await Promise.all([
+        readVerificationAllowed(db, scope.orgId, args.userId),
+        resolveTrainingLevel(db, args.userId, scope),
+    ]);
+    const chatId = readUserId(args.chatId);
+    const keepsNotes = !(args.surface === "word" && args.storage === "local");
+    const holds = level === 2 && !passActive && keepsNotes && chatId ? await chatHoldsAttemptAnywhere(db, { userId: args.userId, chatId }) : false;
+    return {
+        verification_allowed,
+        level,
+        criterion_attempt_owed: owesAttempt({ stage: "pasante", passActive, kind: "criterion", level, chatHasCriterionAttempt: holds }),
+    };
+}
+
 async function effectiveStageOf(
     db: Db,
     args: {
@@ -247,19 +278,23 @@ async function effectiveStageOf(
         orgId?: unknown;
         projectId?: unknown;
         surface?: unknown;
+        chatId?: unknown;
+        storage?: unknown;
     },
 ): Promise<ServiceResult<TrainingEffectiveStage>> {
     let scope: TrainingScope;
     if (args.surface === "word") {
         // No organization or project in Word: the one Word rule decides.
         try {
-            const { stage } = await resolveWordTrainingStage(db, args.userId);
+            const { stage, orgId } = await resolveWordTrainingStage(db, args.userId);
             const required = stage === "pasante";
+            const kinds = required && orgId ? await kindFields(db, args, { orgId }, false) : NO_KIND_FIELDS;
             return ok({
                 stage,
                 attempt_required: required,
                 confidence_required: required,
                 urgency_pass: null,
+                ...kinds,
             });
         } catch (error) {
             return internalFailure(error);
@@ -292,6 +327,9 @@ async function effectiveStageOf(
                 turn.passExpiresAt && scope.projectId
                     ? { project_id: scope.projectId, expires_at: turn.passExpiresAt }
                     : null,
+            ...(turn.stage === "pasante" && scope.orgId
+                ? await kindFields(db, args, { orgId: scope.orgId, projectId: scope.projectId }, turn.passActive)
+                : NO_KIND_FIELDS),
         });
     } catch (error) {
         return internalFailure(error);
@@ -620,7 +658,8 @@ export async function setStage(
     const { error } = previous
         ? await db
               .from("training_stages")
-              .update({ stage, updated_by: actor.actorId, updated_at: now })
+              // A new stage starts at level 1 (the level is per stage).
+              .update({ stage, updated_by: actor.actorId, updated_at: now, level: 1, level_updated_at: null, level_updated_by: null })
               .eq("id", previous.id)
         : await db.from("training_stages").insert({
               org_id: actor.orgId,
@@ -638,6 +677,45 @@ export async function setStage(
     }
     await audit(db, actor, "training.stage_set", actor.userId);
     return ok({ practice: practice.data, stage });
+}
+
+/**
+ * Moves a pasante between level 1 and level 2 in one practice area (the
+ * current mentor only). The level is not the stage: it has its own date and
+ * author and never touches `updated_at`, which the promotion by evidence
+ * counts from. Not behind the second factor: like the stage, it changes
+ * neither who mentors whom nor who is a pupil, and only eases what a turn asks.
+ */
+export async function setStageLevel(
+    db: Db,
+    actor: Actor & { userId: string; practice: unknown; level: unknown },
+): Promise<ServiceResult<{ practice: string | null; level: 1 | 2 }>> {
+    const gate = await requireCurrentMentor(db, actor);
+    if (!gate.ok) return gate;
+    const practice = readPractice(actor.practice);
+    if (!practice.ok) return practice;
+    if (actor.level !== 1 && actor.level !== 2) return failure("validation", "Choose level 1 or 2.");
+    const level = actor.level;
+    let lookup = db
+        .from("training_stages")
+        .select("id, stage, level")
+        .eq("org_id", actor.orgId)
+        .eq("trainee_user_id", actor.userId);
+    lookup = practice.data === null ? lookup.is("practice", null) : lookup.eq("practice", practice.data);
+    const { data, error: lookupError } = await lookup.maybeSingle();
+    if (lookupError) return internalFailure(lookupError);
+    const row = data as { id: string; stage: string; level: number } | null;
+    if (!row) return failure("not_found", "Stage not found");
+    // Only a pasante has a level to move.
+    if (row.stage !== "pasante") return failure("validation", "Only a pasante has a level.");
+    if (row.level === level) return ok({ practice: practice.data, level });
+    const { error } = await db
+        .from("training_stages")
+        .update({ level, level_updated_at: new Date().toISOString(), level_updated_by: actor.actorId })
+        .eq("id", row.id);
+    if (error) return error.code === "23514" ? failure("validation", "Choose level 1 or 2.") : internalFailure(error);
+    await audit(db, actor, "training.level_set", actor.userId);
+    return ok({ practice: practice.data, level });
 }
 
 export async function removeStage(

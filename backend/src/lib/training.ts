@@ -59,6 +59,20 @@ export function isStorablePractice(value: string): boolean {
 export type TrainingStageRow = { practice: string | null; stage: string };
 
 /**
+ * The stage row that applies to a practice area: the exact practice area
+ * first, then the stage that covers every practice area, otherwise none.
+ */
+function pickEffectiveRow<Row extends TrainingStageRow>(rows: readonly Row[], practice: string | null): Row | null {
+    const wanted = normalizePractice(practice);
+    if (wanted) {
+        const exact = rows.find((row) => normalizePractice(row.practice) === wanted);
+        if (exact && isTrainingStage(exact.stage)) return exact;
+    }
+    const general = rows.find((row) => row.practice === null);
+    return general && isTrainingStage(general.stage) ? general : null;
+}
+
+/**
  * The effective stage for a practice area: the exact practice area first,
  * then the stage that covers every practice area, otherwise none.
  */
@@ -66,13 +80,7 @@ export function pickEffectiveStage(
     rows: readonly TrainingStageRow[],
     practice: string | null,
 ): TrainingStage | null {
-    const wanted = normalizePractice(practice);
-    if (wanted) {
-        const exact = rows.find((row) => normalizePractice(row.practice) === wanted);
-        if (exact && isTrainingStage(exact.stage)) return exact.stage;
-    }
-    const general = rows.find((row) => row.practice === null);
-    return general && isTrainingStage(general.stage) ? general.stage : null;
+    return (pickEffectiveRow(rows, practice)?.stage as TrainingStage | undefined) ?? null;
 }
 
 /**
@@ -104,6 +112,31 @@ export async function resolveTrainingStage(
         ? await projectPractice(db, scope.projectId)
         : null;
     return pickEffectiveStage(rows, practice);
+}
+
+/**
+ * A pasante's level (1 or 2) where a turn would run: the level of the very row
+ * that gives the effective stage, so the practice area of the project decides
+ * it as it decides the stage. Anybody who is not a pasante, and a level the
+ * column should not hold, read as 1. A read failure throws, as the stage's.
+ */
+export async function resolveTrainingLevel(
+    db: Db,
+    userId: string,
+    scope: TrainingScope,
+): Promise<1 | 2> {
+    if (!scope.orgId) return 1;
+    const { data, error } = await db
+        .from("training_stages")
+        .select("practice, stage, level")
+        .eq("org_id", scope.orgId)
+        .eq("trainee_user_id", userId);
+    if (error) throw readFailure(error);
+    const rows = Array.isArray(data) ? (data as (TrainingStageRow & { level?: unknown })[]) : [];
+    if (rows.length === 0) return 1;
+    const practice = scope.projectId ? await projectPractice(db, scope.projectId) : null;
+    const row = pickEffectiveRow(rows, practice);
+    return row?.stage === "pasante" && row.level === 2 ? 2 : 1;
 }
 
 export type WordTrainingStage = { stage: TrainingStage | null; orgId: string | null };

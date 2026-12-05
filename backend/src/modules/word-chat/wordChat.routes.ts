@@ -731,6 +731,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
     attempt: readTrainingBody(body).attempt,
     confidence: readTrainingBody(body).confidence,
     trainingMode: readTrainingBody(body).mode,
+    messageKind: readTrainingBody(body).messageKind,
   });
   if (!prep.ok) {
     if (prep.status === 500 && "error" in prep)

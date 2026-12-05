@@ -8,6 +8,7 @@
 import type {
     TrainingAssignPupilBody,
     TrainingDesignateMentorBody,
+    TrainingSetLevelBody,
     TrainingSetStageBody,
 } from "@mike/contracts";
 import { Router, type Response } from "express";
@@ -27,6 +28,7 @@ import {
     removeMentor,
     removeStage,
     setStage,
+    setStageLevel,
 } from "./training.service";
 
 function send<T>(res: Response, result: ServiceResult<T>, status = 200) {
@@ -110,6 +112,16 @@ orgTrainingRouter.put("/pupils/:userId/stages", requireAuth, asyncRoute(async (r
         userId: req.params.userId,
         practice: (req.body as Partial<TrainingSetStageBody> | undefined)?.practice,
         stage: (req.body as Partial<TrainingSetStageBody> | undefined)?.stage,
+    }));
+}));
+
+// PUT …/stages/level: the pupil's level (1 or 2) in one practice area, by their mentor. Like the stage, it is not behind the second factor (membershipStepUp.test.ts says why).
+orgTrainingRouter.put("/pupils/:userId/stages/level", requireAuth, asyncRoute(async (req, res) => {
+    send(res, await setStageLevel(createServerSupabase(), {
+        ...actorOf(req, res),
+        userId: req.params.userId,
+        practice: (req.body as Partial<TrainingSetLevelBody> | undefined)?.practice,
+        level: (req.body as Partial<TrainingSetLevelBody> | undefined)?.level,
     }));
 }));
 

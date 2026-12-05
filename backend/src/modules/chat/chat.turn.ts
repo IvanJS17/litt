@@ -275,6 +275,7 @@ export async function startChatTurn(
         attempt: parsed.training.attempt,
         confidence: parsed.training.confidence,
         trainingMode: parsed.training.mode,
+        messageKind: parsed.training.messageKind,
         trainingCriteria: {
             routes: parsed.training.criteriaRoutes,
             explanation: parsed.training.criteriaExplanation,

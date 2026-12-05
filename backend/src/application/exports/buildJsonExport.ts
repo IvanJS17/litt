@@ -591,6 +591,7 @@ export const TRAINING_EXPORT_KEYS = {
     training_pupils: "as_pupil",
     training_stages: "stages",
     training_turn_notes: "turn_notes",
+    training_turn_kinds: "turn_kinds",
     training_work_reviews: "work_reviews",
     training_defenses: "defenses",
     training_urgency_passes: "urgency_passes",
@@ -972,6 +973,7 @@ export async function buildUserAccountExport(
         trainingPupil,
         trainingStages,
         trainingNotes,
+        trainingKinds,
         trainingWorkReviews,
         trainingDefenses,
         trainingUrgencyPasses,
@@ -998,20 +1000,28 @@ export async function buildUserAccountExport(
             trainingScope(
                 (db as any)
                     .from("training_pupils")
-                    .select("org_id, trainee_user_id, mentor_user_id, created_at, updated_at")
+                    .select("org_id, trainee_user_id, mentor_user_id, verification_allowed, created_at, updated_at")
                     .eq("trainee_user_id", userId),
             ),
             "org_id",
         ).then((rows) => sortRows(rows, "created_at", "org_id")),
         selectAll(db, "training_stages", {
             filter: (query) => trainingScope(query.eq("trainee_user_id", userId)),
-            columns: "id, org_id, trainee_user_id, practice, stage, updated_at",
+            columns: "id, org_id, trainee_user_id, practice, stage, level, level_updated_at, updated_at",
             order: ["updated_at"],
         }),
         selectAll(db, "training_turn_notes", {
             filter: (query) => trainingScope(query.eq("trainee_user_id", userId)),
             columns:
                 "id, org_id, chat_id, word_chat_id, tabular_chat_id, message_id, attempt, contrast, contrast_status, created_at, confidence, verdict, verdict_source, foundation, foundation_question, foundation_answer, foundation_answered_at, topics, answer_unverified, mode, step",
+            order: ["created_at"],
+        }),
+        // The kind of each of the holder's turns as a pasante (docs/training.md,
+        // "Verification tasks"): list words and counts, never text of the message.
+        selectAll(db, "training_turn_kinds", {
+            filter: (query) => trainingScope(query.eq("trainee_user_id", userId)),
+            columns:
+                "id, org_id, chat_id, word_chat_id, tabular_chat_id, message_id, kind, proposed_kind, proposed_via, scope_id, signals, level, attempt_owed, attempt_given, findings_status, created_at",
             order: ["created_at"],
         }),
         selectAll(db, "training_work_reviews", {
@@ -1102,7 +1112,7 @@ export async function buildUserAccountExport(
     // verdict on each chat message was reached once, with the chats above.
     const reader = { userId, userEmail };
     const judged: ChatJudgement = new Map([...assistantLoaded.judged, ...tabularLoaded.judged]);
-    await judgeUnlistedChats(db, judged, [...trainingNotes, ...trainingWorkReviews, ...trainingBackingChecks, ...trainingCriteriaContrasts], reader);
+    await judgeUnlistedChats(db, judged, [...trainingNotes, ...trainingKinds, ...trainingWorkReviews, ...trainingBackingChecks, ...trainingCriteriaContrasts], reader);
     // A row of an organization the holder has left is the firm's, not counted.
     const memberOrgIds = new Set(orgIds);
     const ofLeftOrg = (row: Row) => typeof row.org_id === "string" && !memberOrgIds.has(row.org_id);
@@ -1123,6 +1133,7 @@ export async function buildUserAccountExport(
     };
     const [
         turnNotes,
+        turnKinds,
         workReviews,
         urgencyPasses,
         backingChecks,
@@ -1131,6 +1142,7 @@ export async function buildUserAccountExport(
         criteriaContrasts,
     ] = await Promise.all([
         keepFromChats(trainingNotes),
+        keepFromChats(trainingKinds),
         keepFromChats(trainingWorkReviews),
         keepOpenable(trainingUrgencyPasses),
         keepFromChats(trainingBackingChecks),
@@ -1288,6 +1300,7 @@ export async function buildUserAccountExport(
             [TRAINING_EXPORT_KEYS.training_pupils]: trainingPupil,
             [TRAINING_EXPORT_KEYS.training_stages]: trainingStages,
             [TRAINING_EXPORT_KEYS.training_turn_notes]: turnNotes,
+            [TRAINING_EXPORT_KEYS.training_turn_kinds]: turnKinds,
             [TRAINING_EXPORT_KEYS.training_work_reviews]: workReviews,
             [TRAINING_EXPORT_KEYS.training_defenses]: defenses,
             [TRAINING_EXPORT_KEYS.training_urgency_passes]: urgencyPasses,

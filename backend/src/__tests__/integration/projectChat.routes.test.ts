@@ -1513,6 +1513,14 @@ describe("LiTT training: «Tu turno primero» on POST /projects/:projectId/chat"
         expect(runLLMStream).not.toHaveBeenCalled();
     });
 
+    it("reads message_kind: a mode is refused in a verification task, not for the missing approach", async () => {
+        trainingStage.value = "pasante";
+        const res = await send({ message_kind: "verification", training_mode: "hint" });
+        expect(res.status).toBe(400);
+        expect(res.body.code).toBe("training_mode_not_allowed");
+        expect(runLLMStream).not.toHaveBeenCalled();
+    });
+
     it.each([
         ["no mark", undefined],
         ["a mark of 0", 0],

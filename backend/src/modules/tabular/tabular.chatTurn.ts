@@ -208,6 +208,7 @@ export async function startTabularChatTurn(
         attempt: parsed.training.attempt,
         confidence: parsed.training.confidence,
         trainingMode: parsed.training.mode,
+        messageKind: parsed.training.messageKind,
         origin: args.origin,
     });
     if (!preparation.ok) return preparation;
