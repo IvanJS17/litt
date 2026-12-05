@@ -211,7 +211,8 @@ delivery, routes with step-up and roles, the migration text),
 `backend/src/modules/documents/__tests__/documents.emailIntake.test.ts` (repeated
 names, the storage limit), `backend/src/lib/extraction/__tests__/mailParse.test.ts`
 (a real MIME through `mailparser`), and
-`frontend/src/app/components/requests/EmailIntakeSettings.test.tsx`.
+`frontend/src/app/components/requests/EmailIntakeSettings.test.tsx` (including the
+«¿Qué es esto?» that opens the guide `donna_email_intake`).
 
 ## Not here
 

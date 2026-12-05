@@ -1,11 +1,11 @@
 import { useTranslations } from "next-intl";
 import { LANDING_RULE } from "./landingStyles";
 
-const CAPS = ["i1", "i2", "i3", "i4", "i5", "i6", "i7", "i8"] as const;
+const CAPS = ["i1", "i2", "i3", "i4", "i5", "i6", "i7", "i8", "i9", "i10"] as const;
 
 /**
  * «Además, para el cliente y desde tu IA»: Donna and LiTT from Claude or
- * ChatGPT, two cards after the four feature rows. Both are in production; the
+ * ChatGPT, two cards after the five feature rows. Both are in production; the
  * capabilities of Donna are plain text, not pills.
  */
 export function FeaturePair() {

@@ -6,6 +6,7 @@ import { LayoutDashboard } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PillButtonUI } from "@mike/ui";
 import type { MatterRequestComplexity, RetainerPanel, RetainerPanelObservation, RetainerReportFigures, RetainerReportSentList } from "@mike/contracts";
+import { GuideTrigger } from "@/app/components/guides/GuideTrigger";
 import { MatterSectionNav } from "@/app/components/profile/MatterSectionNav";
 import { SELECT_CLASS, useRequestWords } from "@/app/components/requests/requestFields";
 import { EmptyState } from "@/app/components/ui/empty-state";
@@ -151,7 +152,10 @@ export function MatterPanel({ projectId, matterId }: { projectId: string; matter
           </Link>
           <MatterSectionNav projectId={projectId} matterId={matterId} current="panel" />
           <div className="min-w-0">
-            <h1 className="font-serif text-2xl text-gray-900">{t("retainerPanel.title")}</h1>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <h1 className="font-serif text-2xl text-gray-900">{t("retainerPanel.title")}</h1>
+              <GuideTrigger id="donna_retainer_report" />
+            </div>
             <p className="mt-1 text-sm text-gray-600">{t("retainerPanel.subtitle")}</p>
             <p className="mt-1 text-sm font-medium text-gray-900">{t("retainerPanel.legend")}</p>
           </div>
