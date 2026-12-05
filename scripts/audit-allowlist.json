@@ -272,6 +272,22 @@
         ]
     },
     {
+        "ghsa": "GHSA-9239-v992-p74f",
+        "reason": "node-tar advisory. tar 7.5.22 is present only in word-addin devDependencies, through office-addin-debugging -> office-addin-dev-settings -> @microsoft/m365agentstoolkit-cli -> @microsoft/teamsfx-core (word-addin sideload tooling run on a developer machine). Verified: `npm ls tar --omit=dev` is empty in word-addin, and the add-in Dockerfile ships only the static bundle and server.mjs (the runtime stage copies /app/dist and word-addin/server.mjs; node_modules from the build stage are not copied), so tar is not in the production add-in image. The advisory (published 2026-12-05) is fixed in tar >=8.0.0, but the first fixed release older than 7 days only exists from 2026-12-07 (8.0.3, published 2026-11-30), and the parent @microsoft/teamsfx-core pins ^7.4.3. Temporary owner exception of 2026-12-03. REMOVE WHEN: 2026-12-07 \u2014 take tar 8.0.3 through an override for @microsoft/teamsfx-core and delete this entry.",
+        "scopes": [
+            {
+                "workspace": "word-addin",
+                "package": "tar",
+                "version": "7.5.22",
+                "path": "node_modules/tar",
+                "dev": true,
+                "dependents": [
+                    "node_modules/@microsoft/teamsfx-core"
+                ]
+            }
+        ]
+    },
+    {
         "ghsa": "GHSA-wpwg-r92p-fjjh",
         "reason": "node-tar advisory. tar 7.5.22 is present only in word-addin devDependencies, through office-addin-debugging -> office-addin-dev-settings -> @microsoft/m365agentstoolkit-cli -> @microsoft/teamsfx-core (word-addin sideload tooling run on a developer machine). Verified: `npm ls tar --omit=dev` is empty in word-addin, and the add-in Dockerfile ships only the static bundle and server.mjs (the runtime stage copies /app/dist and word-addin/server.mjs; node_modules from the build stage are not copied), so tar is not in the production add-in image. The advisory is fixed in tar >=8.0.2, but the first fixed release older than 7 days only exists from 2026-12-07 (8.0.3, published 2026-11-30), and the parent @microsoft/teamsfx-core pins ^7.4.3. Temporary owner exception of 2026-12-03. REMOVE WHEN: 2026-12-07 \u2014 take tar 8.0.3 through an override for @microsoft/teamsfx-core and delete this entry.",
         "scopes": [
