@@ -59,6 +59,15 @@ describe.skipIf(!container)("LiTT training verification findings in PostgreSQL",
         expect(sqlError(read(ASSERTIONS))).toBe("");
     }, 120_000);
 
+    it("fails when a criterion turn may carry the mentor's review mark", () => {
+        sql(`alter table public.training_turn_kinds drop constraint training_turn_kinds_reviewed_check;`);
+        expect(sqlError(read(ASSERTIONS))).toMatch(/expected training_turn_kinds_reviewed_check to reject/);
+        sql(`alter table public.training_turn_kinds add constraint training_turn_kinds_reviewed_check check (
+            (mentor_reviewed_at is null and mentor_reviewed_by is null)
+            or (mentor_reviewed_at is not null and kind = 'verification'));`);
+        expect(sqlError(read(ASSERTIONS))).toBe("");
+    }, 120_000);
+
     it("fails when the findings lose their membership cascade", () => {
         sql(`alter table public.training_verification_findings drop constraint training_verification_findings_member_fkey;`);
         expect(sqlError(read(ASSERTIONS))).toMatch(/must go with the membership|violates|foreign key|training_verification_findings_member_fkey/);

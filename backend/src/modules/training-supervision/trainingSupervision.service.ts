@@ -14,6 +14,7 @@ export {
     listPupilWorks,
     markWorkReviewed,
     mentorRoute,
+    readPupilWorkFindings,
     REVIEW_IN_PROGRESS_CODE,
     REVIEW_KEY_REQUIRED_CODE,
 } from "./trainingSupervision.reviews";
@@ -22,3 +23,9 @@ export {
     listUrgencyPasses,
     revokeUrgencyPass,
 } from "./trainingSupervision.passes";
+export {
+    FINDINGS_PENDING_CODE,
+    setFindingVerdict,
+    setVerificationAllowed,
+    summarizeVerification,
+} from "./trainingSupervision.verification";

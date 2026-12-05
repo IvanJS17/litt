@@ -31,6 +31,9 @@ export type TrainingTurnKey =
   | `${Review}.doneTitle`
   | `${Review}.editNote`
   | `${Review}.localOnly`
+  | `${Review}.mentorAgree`
+  | `${Review}.mentorNote`
+  | `${Review}.mentorWasError`
   | `${Review}.noteLabel`
   | `${Review}.noteMax`
   | `${Review}.notePlaceholder`
@@ -393,6 +396,9 @@ export function trainingFindingsLabels(t: TrainingTranslate): TrainingFindingsLa
     noteLabel: r("noteLabel"),
     notePlaceholder: r("notePlaceholder"),
     noteMax: (max) => r("noteMax", { max }),
+    mentorAgree: r("mentorAgree"),
+    mentorNote: r("mentorNote"),
+    mentorWasError: r("mentorWasError"),
     saveNote: r("saveNote"),
     cancel: r("cancel"),
     addNote: r("addNote"),

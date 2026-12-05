@@ -416,6 +416,13 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // A decision on a finding of a verification task that the server cannot
     // take (unknown decision or field, a note over 500 characters).
     training_finding_invalid: "validation",
+    // The mentor marks a work reviewed while a dismissal has no verdict.
+    training_findings_pending: "conflict",
+    // A verdict on a dismissed finding the server cannot take (unknown
+    // verdict or field, a note over 1000 characters), and the switch
+    // «Puede marcar tareas de revisión» with anything but a boolean.
+    training_verdict_invalid: "validation",
+    training_verification_allowed_invalid: "validation",
     // Nobody could approve a pasante's draft outside an organization, so it
     // is not copied there; retrying the same copy cannot help.
     training_copy_needs_organization: "validation",

@@ -865,6 +865,56 @@ verify, not to trust the AI.
   stored and have no route: the card lets the pupil decide and says the
   decisions are not saved.
 
+### The mentor's view of verification work (layer 3, R6)
+
+A chat with verification turns is a **work** for the mentor even with no turn
+notes (`trainingSupervision.verification.ts`; `notes` is 0 and `last_note_at`
+is the date of the last turn). The works list orders by date, newest first,
+never by performance, and compares no pupils.
+
+- **`TrainingPupilWork.verification`** counts what the pupil decided: tasks,
+  findings, decided, correct, dismissed («Descartó»), other, dismissals still
+  without a verdict, mistakes (verdict `disagree`), `quick_confirm` (a turn
+  whose findings are all «Correcto» with less than 3 s between one decision and
+  the next, `METRICAS.md` §2), `self_marked` (`proposed_kind` was `criterion`)
+  and `reviewed_at`. The mentor's panel words these as reasons: «Tarea de
+  revisión», «Revisó X de Y», «Descartó N», «N sin revisar», «Un descarte era
+  error», «La marcó el aprendiz; LiTT proponía criterio», «Confirmó todo en
+  segundos».
+- **Por revisar.** `needs_mentor` is true while a dismissal has no verdict, or
+  while any of the other reasons holds and the mentor has not marked the work
+  reviewed. A `disagree` («Sí era error») clears the mark of its turn, so the
+  work stays pending until the mentor marks it again. Every work with a dismissal
+  therefore reaches «Por revisar».
+- **Routes** (the pupil's current mentor only; everyone else, the pupil
+  included, gets the same `404`; the matter rule is asked again on every call):
+  - `GET …/works/:surface/:chatId/findings`: the findings and the pupil's
+    decisions, with each finding's `id`.
+  - `PUT …/pupils/:userId/findings/:findingId/verdict` `{ verdict:
+    "agree" | "disagree", note? }` (note trimmed, at most 1000 characters; a
+    bad body is `400 training_verdict_invalid`). Only on a finding the pupil
+    dismissed (`409` otherwise). It closes the pupil's decision on that finding
+    (the pupil's `PUT` answers `409`) and the pupil reads it under the finding
+    in the findings card (`mentor_verdict`, `mentor_note`). Audit
+    `training.verification_verdict_set`, ids only (organization, pupil, turn,
+    ordinal, finding), only when the verdict changes.
+  - `PUT …/works/:surface/:chatId/review/reviewed` also marks the work's
+    verification turns (`training_turn_kinds.mentor_reviewed_at`, migration
+    `20261205_13`: a work with no notes has no review to carry the mark). It is
+    refused with `409 training_findings_pending` while a dismissal has no
+    verdict. `204` when there is no review to return.
+  - `PUT …/pupils/:userId/verification-allowed` `{ allowed }`: «Puede marcar
+    tareas de revisión» (`training_pupils.verification_allowed`). Audit
+    `training.verification_allowed_set` with `{ org_id, target_user_id, allowed }`.
+- **The pupil sees the verdict in the findings card** under the finding:
+  «Tu mentora: bien descartado.» or «Tu mentora: sí era error.», with the
+  mentor's note. That finding's buttons and note are closed (the server answers
+  `409` to a change). The card reads it when the chat opens, as it reads the
+  decisions; a verdict given while the chat is open shows on the next open.
+- **The account export** carries the verdicts (`mentor_verdict`, `mentor_at`,
+  `mentor_note`) and when a turn was marked reviewed, never who gave them
+  (`mentor_by`, `mentor_reviewed_by` are not exported).
+
 ### The findings card
 
 Under the answer to a review task, the web chats (assistant, project chat,
@@ -1307,9 +1357,9 @@ with a per-call nonce (`lib/promptFence.ts`); it must answer strict JSON
 
 | Route | Who |
 |---|---|
-| `GET /orgs/:orgId/training/pupils/:userId/works` | the current mentor: the pupil's works, newest activity first, with their review and `has_new_work`; `works_without_access` counts the works in matters the mentor cannot open, which are not listed; `generation` says whether the mentor can generate and on which keys |
+| `GET /orgs/:orgId/training/pupils/:userId/works` | the current mentor: the pupil's works (a chat with notes or with verification turns), newest activity first, with their review, `has_new_work` and `verification`; `works_without_access` counts the works in matters the mentor cannot open, which are not listed; `generation` says whether the mentor can generate and on which keys |
 | `POST …/works/:surface/:chatId/review` | the current mentor: generate or regenerate (`{ credential_ref? }`); `surface` is `chat`, `word` or `tabular` |
-| `PUT …/works/:surface/:chatId/review/reviewed` | the current mentor, on a `ready` review |
+| `PUT …/works/:surface/:chatId/review/reviewed` | the current mentor, on a `ready` review and/or the work's verification turns (see «The mentor's view of verification work») |
 
 The pupil gets the same `404` on these; they read their reviews through
 `/training/me/supervision`.

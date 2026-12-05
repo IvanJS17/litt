@@ -84,6 +84,45 @@ describe("TrainingFindingsUI", () => {
     expect(button(1, "Correct")).toHaveAttribute("aria-pressed", "false");
   });
 
+  describe("the mentor's verdict", () => {
+    const agreed: TrainingFindingDecisions = new Map([
+      [2, { decision: "not_error", note: "Es el formato", mentor: { verdict: "agree", note: null } }],
+    ]);
+    const wasError: TrainingFindingDecisions = new Map([
+      [3, { decision: "not_error", note: null, mentor: { verdict: "disagree", note: "Pide la fecha correcta al notario." } }],
+    ]);
+
+    it("says «rightly dismissed» under the finding, and shows no verdict where there is none", () => {
+      card({ decisions: agreed });
+      const item = document.querySelector('[data-finding="2"]') as HTMLElement;
+      expect(within(item).getByText("Your mentor: rightly dismissed.")).toBeInTheDocument();
+      expect(document.querySelector('[data-finding="1"]')!.textContent).not.toContain("Your mentor:");
+    });
+
+    it("says «it was an error» with the mentor's note, which the pupil cannot edit", () => {
+      card({ decisions: wasError });
+      const item = document.querySelector('[data-finding="3"]') as HTMLElement;
+      expect(within(item).getByText("Your mentor: it was an error.")).toBeInTheDocument();
+      expect(within(item).getByText("Pide la fecha correcta al notario.")).toBeInTheDocument();
+      expect(within(item).getByText(/Your mentor's note/)).toBeInTheDocument();
+      expect(within(item).queryByRole("button", { name: /note/i })).toBeNull();
+    });
+
+    it("closes the decision on that finding: its buttons are disabled and a click sends nothing", async () => {
+      const { onDecide } = card({ decisions: wasError });
+      for (const name of ["Correct", "Not an error", "Other"]) expect(button(3, name)).toBeDisabled();
+      await userEvent.click(button(3, "Correct"));
+      expect(onDecide).not.toHaveBeenCalled();
+      expect(button(1, "Correct")).toBeEnabled();
+    });
+
+    it("announces the verdict as part of the finding, not only by colour", () => {
+      card({ decisions: wasError });
+      const item = document.querySelector('[data-finding="3"]') as HTMLElement;
+      expect(item.querySelector("[data-mentor-verdict='disagree']")).not.toBeNull();
+    });
+  });
+
   it("choosing the one already chosen does not send it again", async () => {
     const { onDecide } = card({ decisions: new Map([[1, { decision: "correct", note: null }]]) });
     await userEvent.click(button(1, "Correct"));

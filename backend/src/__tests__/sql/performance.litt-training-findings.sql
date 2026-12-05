@@ -77,6 +77,17 @@ begin
     format('insert into public.training_turn_kinds(org_id,trainee_user_id,chat_id,message_id,kind,proposed_kind,proposed_via,attempt_owed,attempt_given,findings_status) values (%L,%L,%L,gen_random_uuid(),''criterion'',''criterion'',''rules'',true,true,''parsed'')', org, pupil, chat),
     'training_turn_kinds_findings_check');
 
+  -- 3b. The mentor's mark on a verification turn (20261205_13): the pair is set
+  -- or cleared together, and a criterion turn cannot carry one.
+  update public.training_turn_kinds set mentor_reviewed_at = now(), mentor_reviewed_by = mentor where id = turn;
+  update public.training_turn_kinds set mentor_reviewed_at = null, mentor_reviewed_by = null where id = turn;
+  perform pg_temp.rejects(
+    format('update public.training_turn_kinds set mentor_reviewed_by = %L where id = %L', mentor, turn),
+    'training_turn_kinds_reviewed_check');
+  perform pg_temp.rejects(
+    format('insert into public.training_turn_kinds(org_id,trainee_user_id,chat_id,message_id,kind,proposed_kind,proposed_via,attempt_owed,attempt_given,mentor_reviewed_at) values (%L,%L,%L,gen_random_uuid(),''criterion'',''criterion'',''rules'',true,true,now())', org, pupil, chat),
+    'training_turn_kinds_reviewed_check');
+
   -- 1. The shapes the server writes.
   insert into public.training_verification_findings(turn_kind_id, org_id, trainee_user_id, chat_id, message_id, ordinal, location, finding, source)
   values
