@@ -1207,7 +1207,13 @@ review task («Tarea de revisión», «Revisó X de Y», «Descartó N», «N si
 revisar», «Un descarte era error», «Confirmó todo en segundos», «La marcó el
 aprendiz; LiTT proponía criterio») plus, for any work, «Aún sin resumen
 revisado», «Hay trabajo nuevo desde tu última revisión» and «N borradores
-sellados esperan tu aprobación». «Revisar» opens that pupil's Trabajos. Works in
+sellados esperan tu aprobación». «Revisar» opens that pupil's Trabajos. A **finished cell audit** (a pasante's
+or a junior's, `status complete`, no evaluation yet) is one more item, dated by
+when it was finished, with the reasons «Auditoría de celdas terminada: espera tu
+evaluación» and, if any, «N celdas marcadas incorrectas o incompletas» (counts
+only); its «Revisar» opens the pupil's Criterio tab, where it is evaluated. An
+open or expired audit is not listed. If the audits cannot be read the list
+still loads without them. Works in
 matters the mentor cannot open are only counted. If the levels cannot be read
 the list still loads, without suggestions.
 
@@ -1359,8 +1365,8 @@ against a clock, the paragraphs they think hold an error.
 - **Settings → Formación**, layer 3, per organization: «Mi criterio» (the map,
   the calibration and the retakes), the notice and the page of the monthly full
   reading (`/settings/training/reading/[readingId]`), and the criteria contrast
-  (`/settings/training/contrast`). A tabular review's menu offers «Auditar
-  preguntas» (`/tabular-reviews/[id]/audit`) to a junior.
+  (`/settings/training/contrast`). A tabular review's menu offers «Revisar
+  una muestra» (`/tabular-reviews/[id]/audit`) to a pasante or a junior.
 - **Firm's settings → Formación → Criterios del despacho**: the firm's criteria, read by everybody in
   the firm and written by those without a stage. `/settings/firm-criteria` no longer
   exists as a tab; it redirects to the active firm's page.
@@ -1961,9 +1967,12 @@ its `afterTurn` hook, and the four surfaces pass the saved turn
 
 ## Bulk review designer (layer 3)
 
-A junior who designs a tabular review's questions gets a review of them and
-audits by hand a sample of its answers. It applies to a review the person can
-open and whose matter gives them the stage `junior`. The stage is not a
+A pasante or a junior who works on a tabular review gets a review of its
+questions and audits by hand a sample of its answers: the table is the AI's
+work, and checking a sample is how a pasante learns to verify it. It applies to
+a review the person can open and whose matter gives them the stage `pasante` or
+`junior`; the sample, the marks, the mentor's evaluation, the privacy and the
+audit trail are the same for both. The stage is not a
 permission: it adds no access, and the review keeps the permissions it
 already has. For anyone else the read answers `applies: false` and the writes
 answer 404. No model is involved: the design review and the sample are code
@@ -2016,15 +2025,30 @@ answer 404. No model is involved: the design review and the sample are code
 
 | Route | Who |
 |---|---|
-| `GET/POST /tabular-review/:reviewId/training-audit` | the junior: the design review and the audit; start (200 if one is live, 201 if drawn) |
-| `PUT …/training-audit/cells/:rowId:columnIndex` | the junior: `{ mark, note? }` while the audit is open |
-| `POST …/training-audit/complete` | the junior, once every cell is marked |
+| `GET/POST /tabular-review/:reviewId/training-audit` | the pasante or junior: the design review and the audit; start (200 if one is live, 201 if drawn) |
+| `PUT …/training-audit/cells/:rowId:columnIndex` | the pasante or junior: `{ mark, note? }` while the audit is open |
+| `POST …/training-audit/complete` | the pasante or junior, once every cell is marked |
 | `GET /orgs/:orgId/training/pupils/:userId/review-audits` | the current mentor |
 | `PUT …/review-audits/:id/evaluation` | the current mentor: `{ outcome, note?, corrections? }` on a finished audit |
 
 `training_review_audit_stale` (409) is the only code the client acts on. In the
 web app the page is `/tabular-reviews/:id/audit`, offered in the review's
-menu («Auditar preguntas») only when the read says `applies`. The mentor's
+menu («Revisar una muestra») only when the read says `applies`. The read also
+says `stage` and `sample_size` (how many cells a new sample would hold; null
+when nothing can be drawn or an audit is already live).
+
+**The offer to a pasante.** Once the table has finished generating (the page
+asks again when a run ends), a pasante sees one line on the review, above the
+table: «Revisa una muestra de N celdas: así aprendes a verificar lo que extrajo
+la IA. Opcional.», with «Revisar la muestra» (a link to the audit page; it
+starts nothing: the sample is drawn there) and «Ahora no» (closes it for good on
+this device, per review, like a guide hint). It is optional and blocks nothing. The page is titled «Revisa una muestra de tu
+tabla»; one name everywhere. `sample_size` and the sample the page then shows
+are both `sampleSize(candidates.length)`, so the offer's N is the page's N. For
+a pasante the page folds «Observaciones sobre tus preguntas (N)» (opens on
+click) so the sample comes first; a junior sees them open.
+It is not shown to a junior, with an audit already started or finished, or
+without finished cells. The mentor's
 section is `MentorReviewAudits`, mounted in the mentor panel's «Criterio» tab.
 
 ## From correction to rule (layer 3)

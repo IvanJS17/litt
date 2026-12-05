@@ -1,5 +1,5 @@
 // LiTT training layer 3, bulk review designer (docs/training.md): the pure
-// parts. A junior who designs a tabular review's questions gets a code-only
+// parts. A pasante or junior who works on a tabular review gets a code-only
 // review of them (lintColumns) and audits by hand a sample of its cells. The
 // sample is drawn here, from a seed, so the same seed gives the same sample;
 // no model is involved and no cell content leaves the cells.

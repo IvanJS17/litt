@@ -7,7 +7,7 @@ import type { TrainingPupilWork } from "@/app/lib/mikeApi";
 import { LevelSuggestionCard, useLevelActions } from "./LevelCards";
 import { usePracticeLabel } from "./supervisionShared";
 import { VerificationReasons } from "./VerificationWork";
-import { inboxItems, type InboxItem, type InboxPupil } from "./workQueue";
+import { inboxItems, type InboxAudit, type InboxItem, type InboxPupil } from "./workQueue";
 
 // «Por revisar» (docs/training.md, the mentor's inbox): the works that wait
 // for the mentor, not messages, each with the reason it is there, and LiTT's
@@ -15,7 +15,7 @@ import { inboxItems, type InboxItem, type InboxPupil } from "./workQueue";
 // never ranks or compares pupils: the only order is when.
 
 export type InboxEntry = InboxPupil & { name: string; hidden: number };
-export type InboxTab = "works" | "promotion";
+export type InboxTab = "works" | "promotion" | "criterion";
 
 export function MentorInbox({
     orgId,
@@ -63,6 +63,12 @@ export function MentorInbox({
                                         setNotice(tl("changed", { name: nameOf(item.pupilId), n: level, area: practiceLabel(practice) }))
                                     }
                                 />
+                            ) : item.kind === "audit" ? (
+                                <AuditItem
+                                    name={nameOf(item.pupilId)}
+                                    audit={item.audit}
+                                    onOpen={() => onOpen(item.pupilId, "criterion")}
+                                />
                             ) : (
                                 <WorkItem name={nameOf(item.pupilId)} work={item.work} onOpen={() => onOpen(item.pupilId, "works")} />
                             )}
@@ -79,7 +85,9 @@ export function MentorInbox({
 const itemKey = (item: InboxItem) =>
     item.kind === "level"
         ? `level:${item.pupilId}:${item.entry.practice ?? "*"}`
-        : `work:${item.pupilId}:${item.work.surface}:${item.work.chat_id}`;
+        : item.kind === "audit"
+          ? `audit:${item.pupilId}:${item.audit.id}`
+          : `work:${item.pupilId}:${item.work.surface}:${item.work.chat_id}`;
 
 function LevelItem({
     orgId,
@@ -156,3 +164,40 @@ function WorkItem({ name, work, onOpen }: { name: string; work: TrainingPupilWor
     );
 }
 
+/** A finished cell audit (a pasante's or a junior's) that waits for the mentor's evaluation, in «Criterio». */
+function AuditItem({ name, audit, onOpen }: { name: string; audit: InboxAudit; onOpen: () => void }) {
+    const t = useTranslations("training.inbox");
+    const ta = useTranslations("training.criterion.audit");
+    const title = audit.review_title?.trim() || ta("mentor.untitled");
+    // Counts only: how many marked cells the pupil found wrong or incomplete.
+    const flagged = (audit.tally ?? []).reduce((sum, column) => sum + column.incorrect + column.incomplete, 0);
+    const reasons = [t("reasonAudit"), ...(flagged > 0 ? [t("reasonAuditFlagged", { count: flagged })] : [])];
+    return (
+        <GlassCardUI>
+            <article className="min-w-0 space-y-2 p-4">
+                <header className="min-w-0 space-y-0.5">
+                    <h3 className="break-words text-sm font-medium text-gray-900">{title}</h3>
+                    <p className="break-words text-sm text-gray-500">
+                        {name} · {t("metaAudit", { date: new Date(audit.completed_at ?? audit.created_at) })}
+                    </p>
+                </header>
+                <ul className="flex min-w-0 flex-wrap gap-1.5">
+                    {reasons.map((reason) => (
+                        <li key={reason} className="max-w-full break-words rounded-full bg-surface-field px-2.5 py-0.5 text-xs text-gray-700">
+                            {reason}
+                        </li>
+                    ))}
+                </ul>
+                <PillButtonUI
+                    type="button"
+                    tone="black"
+                    size="sm"
+                    aria-label={t("reviewAuditAria", { name, title })}
+                    onClick={onOpen}
+                >
+                    {t("review")}
+                </PillButtonUI>
+            </article>
+        </GlassCardUI>
+    );
+}

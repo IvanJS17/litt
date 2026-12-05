@@ -13,6 +13,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useUnmountSafeTimeout } from "@/app/hooks/useUnmountSafeTimeout";
 import { useDelayedReviewRefs } from "@/app/hooks/useDelayedReviewRefs";
+import { ReviewAuditOffer } from "../training/reviewAudit/ReviewAuditOffer";
 import { useReviewAuditEntry } from "../training/reviewAudit/useReviewAuditEntry";
 import {
     Plus,
@@ -321,7 +322,6 @@ export function TRView({ reviewId, projectId }: Props) {
     const router = useRouter();
     const mfa = useMfaStepUp();
     const tAudit = useTranslations("training.criterion.audit");
-    const canAuditQuestions = useReviewAuditEntry(reviewId, !loading);
     const { profile, loading: profileLoading } = useUserProfile();
     // Unknown key state fails open; the submit gates below already skip when
     // apiKeys is undefined.
@@ -331,6 +331,13 @@ export function TRView({ reviewId, projectId }: Props) {
     const cellMutationsBlocked =
         generating || stoppingGeneration || review?.is_running === true;
     const cellMutationsBlockedRef = useLatestRef(cellMutationsBlocked);
+    // The cell audit (docs/training.md, bulk review designer): in the menu for
+    // a pasante or a junior; to a pasante, once the table has finished, also a
+    // one-line optional offer. Asked again when a generation ends.
+    const auditEntry = useReviewAuditEntry(reviewId, !loading, cellMutationsBlocked);
+    const canAuditQuestions = auditEntry.applies;
+    const auditOfferSize =
+        auditEntry.stage === "pasante" && !cellMutationsBlocked ? auditEntry.sampleSize : null;
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
@@ -2069,6 +2076,7 @@ export function TRView({ reviewId, projectId }: Props) {
                                 </div>
                             }
                         />
+                        {auditOfferSize ? <ReviewAuditOffer reviewId={reviewId} sampleSize={auditOfferSize} /> : null}
                         <div
                             className="relative flex flex-1 overflow-hidden"
                             onDragOver={(e) => {

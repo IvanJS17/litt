@@ -1663,7 +1663,7 @@
       "training_retake_not_due": "Ese tema no toca retomarlo por ahora.",
       "training_retake_not_open": "Esta retoma no está esperando una respuesta.",
       "training_retake_source_gone": "Las notas de las que salió esta pregunta ya no existen, así que no se puede evaluar. La retoma se cerró; puedes pedir una nueva.",
-      "training_review_audit_stale": "La revisión se volvió a generar después de que empezaste esta auditoría. Elige una muestra nueva.",
+      "training_review_audit_stale": "La tabla se volvió a generar después de que empezaste a revisar la muestra. Elige una muestra nueva.",
       "training_review_in_progress": "Esto ya se está generando.",
       "training_review_key_required": "Agrega una llave para tu modelo en Ajustes → Mis llaves de IA para generar revisiones, preguntas y retomas.",
       "training_verdict_invalid": "No se pudo guardar tu veredicto. Revisa que la nota no pase de 1000 caracteres e inténtalo de nuevo.",
@@ -2496,11 +2496,11 @@
       "tabs": {
         "pasante": {
           "label": "Pasante",
-          "body": "Antes de que LiTT responda una pregunta de criterio, das tu postura en una o dos líneas. En una tarea de revisión no hay postura: revisas los hallazgos de LiTT. Tienes nivel 1 o 2 en cada materia, pistas y el abogado de la contraparte, y lo que redactas sale sellado hasta que lo aprueben."
+          "body": "Antes de que LiTT responda una pregunta de criterio, das tu postura en una o dos líneas. En una tarea de revisión no hay postura: revisas los hallazgos de LiTT. Tienes nivel 1 o 2 en cada materia, pistas y el abogado de la contraparte, y lo que redactas sale sellado hasta que lo aprueben. En una tabla de revisión puedes auditar una muestra de celdas para aprender a verificar lo que extrajo la IA (opcional)."
         },
         "junior": {
           "label": "Junior",
-          "body": "Respuesta directa de la IA, documentos sin sello, retos en el Gimnasio, panel de rendición de cuentas de conclusiones, anexo metodológico de cálculo, lectura mensual sin asistente y auditoría tabular."
+          "body": "Respuesta directa de la IA, documentos sin sello, retos en el Gimnasio, panel de rendición de cuentas de conclusiones, anexo metodológico de cálculo, lectura mensual sin asistente y revisión de una muestra de celdas de las tablas."
         }
       },
       "sections": {
@@ -2630,8 +2630,8 @@
         "s3": {
           "heading": "Qué cambia en cada etapa",
           "items": {
-            "i1": "Pasante: antes de ver la respuesta a una pregunta de criterio, da su postura en una o dos líneas y dice qué tan seguro está («Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,»). En una tarea de revisión no da postura: revisa los hallazgos de LiTT. Todo lo que genera o edita sale sellado y necesita aprobación para descargarse o publicarse.",
-            "i2": "Junior: Recibe respuesta directa de la IA. Se activa el Modo de rendición de cuentas (desglose de hasta 12 conclusiones para verificar citas y fundamentar lo no respaldado), anexo metodológico de cálculo, lectura mensual sin asistente, auditoría tabular y contraste de subagentes."
+            "i1": "Pasante: antes de ver la respuesta a una pregunta de criterio, da su postura en una o dos líneas y dice qué tan seguro está («Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,»). En una tarea de revisión no da postura: revisa los hallazgos de LiTT. Todo lo que genera o edita sale sellado y necesita aprobación para descargarse o publicarse. En una tabla de revisión también puede auditar una muestra de celdas (opcional).",
+            "i2": "Junior: Recibe respuesta directa de la IA. Se activa el Modo de rendición de cuentas (desglose de hasta 12 conclusiones para verificar citas y fundamentar lo no respaldado), anexo metodológico de cálculo, lectura mensual sin asistente, revisión de una muestra de celdas de las tablas (también la hace el pasante) y contraste de subagentes."
           }
         },
         "s4": {
@@ -7823,10 +7823,10 @@
     "criterion": {
       "audit": {
         "actions": {
-          "finish": "terminar la auditoría",
-          "load": "cargar la auditoría",
+          "finish": "terminar la revisión de la muestra",
+          "load": "cargar la muestra",
           "mark": "guardar tu marca",
-          "start": "empezar la auditoría"
+          "start": "empezar a revisar la muestra"
         },
         "backToReview": "Volver a la revisión",
         "cell": {
@@ -7842,11 +7842,12 @@
           "withheld": "No puedes leer los documentos de esta respuesta, así que no se muestra."
         },
         "codes": {
-          "stale": "La revisión se volvió a generar después de que empezaste esta auditoría. Elige una muestra nueva."
+          "stale": "La tabla se volvió a generar después de que empezaste a revisar la muestra. Elige una muestra nueva."
         },
         "design": {
           "clean": "Sin observaciones: cada pregunta tiene nombre, una instrucción clara y un formato de respuesta.",
           "column": "Columna {number}",
+          "folded": "Observaciones sobre tus preguntas ({count})",
           "instruction": "Instrucción: {text}",
           "intro": "LiTT las revisa con reglas fijas, no con un modelo. Son observaciones, nunca bloqueos.",
           "noInstruction": "Sin instrucción",
@@ -7857,7 +7858,7 @@
           "needs_work": "Por mejorar",
           "title": "Lo que dijo tu mentor"
         },
-        "intro": "Revisa las preguntas de esta revisión y luego audita a mano una muestra de sus respuestas. Es para tu aprendizaje: no bloquea nada y aquí no se usa ningún modelo.",
+        "intro": "Revisa a mano una muestra de las respuestas de esta tabla: así aprendes a verificar lo que extrajo la IA. También ves observaciones sobre las preguntas de la tabla. Es opcional, no bloquea nada y aquí no se usa ningún modelo.",
         "lint": {
           "duplicate_name": "{column} tiene el mismo nombre que {other}.",
           "empty_instruction": "{column} no tiene instrucción.",
@@ -7882,12 +7883,12 @@
           },
           "clearMark": "Quitar mi marca",
           "codes": {
-            "stale": "La revisión se volvió a generar después de esta auditoría, así que ya no se puede evaluar."
+            "stale": "La tabla se volvió a generar después de esta revisión de la muestra, así que ya no se puede evaluar."
           },
-          "empty": "Este aprendiz todavía no tiene auditorías.",
+          "empty": "Este aprendiz todavía no ha revisado ninguna muestra.",
           "evaluate": "Tu evaluación",
           "evaluatedOn": "Evaluada el {date, date, medium}",
-          "intro": "Las preguntas que diseñó cada aprendiz y la muestra que auditó a mano. Solo ves una revisión si puedes abrir su asunto. Tu evaluación no bloquea nada: es evidencia.",
+          "intro": "Las preguntas que diseñó cada aprendiz y la muestra que revisó a mano. Solo ves una revisión si puedes abrir su asunto. Tu evaluación no bloquea nada: es evidencia.",
           "keepMark": "Dejar su marca",
           "noteLabel": "Nota para el aprendiz (opcional)",
           "personMark": "Su marca: {mark}",
@@ -7901,28 +7902,33 @@
           "title": "Revisiones masivas",
           "unmarked": "Sin marcar todavía",
           "untitled": "Revisión sin título",
-          "waiting": "Podrás evaluarla cuando el aprendiz termine la auditoría.",
+          "waiting": "Podrás evaluarla cuando el aprendiz termine de revisar la muestra.",
           "withheld": "No puedes leer los documentos de esta respuesta, así que no se muestra.",
-          "withoutAccess": "{count, plural, one {# auditoría es de una revisión en un asunto que no puedes abrir.} other {# auditorías son de revisiones en asuntos que no puedes abrir.}} El propietario del asunto puede darte acceso.",
+          "withoutAccess": "{count, plural, one {# muestra revisada es de una tabla en un asunto que no puedes abrir.} other {# muestras revisadas son de tablas en asuntos que no puedes abrir.}} El propietario del asunto puede darte acceso.",
           "yourMark": "Tu marca"
         },
-        "menu": "Auditar preguntas",
-        "notApplies": "Esta auditoría es para personas en etapa junior que trabajan en un asunto. No tienes una auditoría que hacer en esta revisión.",
-        "pageTitle": "Audita tu revisión",
+        "menu": "Revisar una muestra",
+        "notApplies": "Esta función es para pasantes y juniors que trabajan en un asunto. No tienes una muestra que revisar en esta tabla.",
+        "offer": {
+          "dismiss": "Ahora no",
+          "start": "Revisar la muestra",
+          "text": "Revisa una muestra de {count, plural, one {# celda} other {# celdas}}: así aprendes a verificar lo que extrajo la IA. Opcional."
+        },
+        "pageTitle": "Revisa una muestra de tu tabla",
         "result": {
           "column": "{column}: marcadas {marked}, incorrectas {incorrect}, incompletas {incomplete}.",
-          "done": "Terminaste esta auditoría el {date, date, medium}.",
+          "done": "Terminaste de revisar esta muestra el {date, date, medium}.",
           "title": "Tu resultado"
         },
         "sample": {
-          "finish": "Terminar la auditoría",
+          "finish": "Terminar la revisión de la muestra",
           "intro": "{count, plural, one {LiTT eligió # respuesta} other {LiTT eligió # respuestas}}, repartidas entre las columnas. Tú no las escoges. Lee el pasaje citado y marca cada una.",
-          "notReady": "Primero genera la revisión: todavía no hay respuestas terminadas que auditar.",
+          "notReady": "Primero genera la tabla: todavía no hay respuestas terminadas de las que sacar una muestra.",
           "progress": "Marcaste {done} de {total}.",
-          "stale": "La revisión se volvió a generar después de que empezaste esta auditoría, así que venció. Elige una muestra nueva para auditar otra vez.",
-          "start": "Empezar la auditoría",
+          "stale": "La tabla se volvió a generar después de que empezaste a revisar esta muestra, así que venció. Elige una muestra nueva para revisarla otra vez.",
+          "start": "Empezar a revisar la muestra",
           "startAnother": "Elegir una muestra nueva",
-          "title": "Auditoría a mano"
+          "title": "Muestra para revisar a mano"
         }
       },
       "authorship": {
@@ -8971,7 +8977,7 @@
         "accept": "aceptar la promoción",
         "load": "cargar la promoción"
       },
-      "audits": "Auditorías de revisiones evaluadas: {count} ({adequate} adecuadas, {needsWork} por mejorar)",
+      "audits": "Muestras revisadas y evaluadas: {count} ({adequate} adecuadas, {needsWork} por mejorar)",
       "blocked": {
         "general_stage_remains": "Seguiría aplicando su etapa para todas las materias, así que quitar esta no lo haría abogado en esta materia.",
         "not_approved_after": "Hubo una defensa no aprobada después de la última aprobada.",
@@ -8997,7 +9003,7 @@
       "proposed": "LiTT propone esta promoción.",
       "readings": "Lecturas completas entregadas: {count}",
       "versions": "Borradores aprobados: {count}",
-      "withoutAccess": "La evidencia en asuntos que no puedes abrir solo se cuenta, no se muestra. Turnos marcados: {turns}. Auditorías: {audits}. Lecturas: {readings}.",
+      "withoutAccess": "La evidencia en asuntos que no puedes abrir solo se cuenta, no se muestra. Turnos marcados: {turns}. Muestras revisadas: {audits}. Lecturas: {readings}.",
       "works": "Trabajos revisados: {count} de {required}",
       "thePupil": "el aprendiz"
     },
@@ -9165,7 +9171,11 @@
       "hidden": "{count, plural, one {# trabajo en un asunto que no puedes abrir: solo se cuenta.} other {# trabajos en asuntos que no puedes abrir: solo se cuentan.}}",
       "actions": {
         "load": "cargar «Por revisar»"
-      }
+      },
+      "metaAudit": "Revisión de una muestra · terminada el {date, date, medium}",
+      "reasonAudit": "Revisión de una muestra terminada: espera tu evaluación",
+      "reasonAuditFlagged": "{count, plural, one {# celda marcada incorrecta o incompleta} other {# celdas marcadas incorrectas o incompletas}}",
+      "reviewAuditAria": "Evaluar la revisión de una muestra de {name}: {title}"
     },
     "route": {
       "chip": "Pasante · Nivel {n}",
