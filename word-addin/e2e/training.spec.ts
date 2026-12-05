@@ -32,6 +32,15 @@ async function givePosition(page: Page) {
   await page.getByRole("button", { name: REVEAL }).click();
 }
 
+/** The optional ways to practise (hint, round) are folded in one line: open it. */
+async function openMore(page: Page) {
+  const summary = page.getByText("More ways to practice", { exact: true });
+  const details = page.getByTestId("word-training-more");
+  if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await summary.click();
+  }
+}
+
 test.beforeEach(async ({ addin }) => {
   addin.seedToken("test-jwt-token");
 });
@@ -681,7 +690,8 @@ test("a counterparty round waits for the position, takes its turns and is closed
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
 
-  // Outside the card: a quiet action next to the composer.
+  // Inside the composer sheet, folded: a quiet action next to the composer.
+  await openMore(page);
   const round = page.getByRole("button", {
     name: "Test it against the counterparty's lawyer",
   });
@@ -700,6 +710,7 @@ test("a counterparty round waits for the position, takes its turns and is closed
   expect(body.confidence).toBe(3);
 
   // A round turn is a whole turn: the next owes its own position.
+  await openMore(page);
   await expect(page.getByText("Turn 2 of 3 in this round.")).toBeVisible();
   await expect(positionField(page)).toHaveCount(0);
   const close = page.getByRole("button", { name: "Close the round" });
@@ -731,6 +742,7 @@ test("a chat kept on this device only is offered no hint and no round", async ({
   await addin.mockChatStream(["Answer."]);
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
+  await openMore(page);
   await expect(page.getByRole("button", { name: "Test it against the counterparty's lawyer" })).toBeVisible();
 
   await page.getByRole("button", { name: "Open menu" }).click();
@@ -742,6 +754,7 @@ test("a chat kept on this device only is offered no hint and no round", async ({
   await sendQuestion(page);
   await expect(page.getByRole("button", { name: "Ask for a hint" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Test it against the counterparty's lawyer" })).toHaveCount(0);
+  await expect(page.getByText("More ways to practice", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Help for this turn" })).toHaveCount(0);
   expect(urls.at(-1)).toContain("storage=local");
   expect(urls.at(-1)).not.toContain("chat_id=");
@@ -910,4 +923,118 @@ test("level 2: the chat's second question opens no block, says why, and the pasa
   await page.getByRole("button", { name: "State my position anyway" }).click();
   await expect(positionField(page)).toBeVisible();
   await expect(page.getByText(/^Level 2: you already stated your position/)).toHaveCount(0);
+});
+
+// --- The training lines live inside the composer sheet (audit t_7782b41f, row 4) ---
+
+const PANE = { width: 350, height: 720 };
+
+test("at 350 px the training lines sit inside the composer sheet, one at a time, with the extras folded", async ({
+  addin,
+  page,
+}) => {
+  await page.setViewportSize(PANE);
+  await mockModesStage(page, () => ({
+    verification_allowed: true,
+    modes: ["hint", "counterpart"],
+    next_hint_level: 1,
+    counterpart_next_step: 1,
+  }));
+  await addin.mockChatStream(["Answer."]);
+  await addin.gotoTaskpane();
+  await addin.expectAuthedShell();
+
+  const sheet = page.getByTestId("chat-input");
+  const lines = page.getByTestId("word-training-lines");
+  // Empty composer: the one line says what sending does; the round is folded.
+  await expect(lines.getByText("When you send, LiTT will ask for your position before it answers.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Test it against the counterparty's lawyer" })).toBeHidden();
+  await expect(page.getByText("Turn 1 of 3 in this round.")).toBeHidden();
+
+  // Everything the pane says about training is inside the sheet.
+  const sheetBox = (await sheet.boundingBox())!;
+  const linesBox = (await lines.boundingBox())!;
+  expect(linesBox.y).toBeGreaterThanOrEqual(sheetBox.y - 1);
+  expect(linesBox.y + linesBox.height).toBeLessThanOrEqual(sheetBox.y + sheetBox.height + 1);
+  expect(linesBox.x).toBeGreaterThanOrEqual(sheetBox.x - 1);
+  expect(linesBox.x + linesBox.width).toBeLessThanOrEqual(sheetBox.x + sheetBox.width + 1);
+
+  // The folded round opens on demand and stays inside the sheet.
+  await openMore(page);
+  await expect(page.getByRole("button", { name: "Test it against the counterparty's lawyer" })).toBeVisible();
+  const round = (await page.getByRole("button", { name: "Test it against the counterparty's lawyer" }).boundingBox())!;
+  const after = (await sheet.boundingBox())!;
+  expect(round.y).toBeGreaterThanOrEqual(after.y - 1);
+  expect(round.y + round.height).toBeLessThanOrEqual(after.y + after.height + 1);
+
+  // Writing a question: the kind line replaces the heads-up, never joins it.
+  await page.getByPlaceholder("How can I help?").fill("Check the spelling and the typos in the lease");
+  await expect(lines.getByRole("status").filter({ hasText: "Review task: no position needed" })).toBeVisible();
+  await expect(page.getByText("When you send, LiTT will ask for your position before it answers.")).toHaveCount(0);
+});
+
+test("at 350 px the stance card opens with its title in view", async ({ addin, page }) => {
+  await page.setViewportSize(PANE);
+  await mockModesStage(page, () => ({
+    modes: ["hint", "counterpart"],
+    next_hint_level: 1,
+    counterpart_next_step: 1,
+  }));
+  await addin.mockChatStream(["Answer."]);
+  await addin.gotoTaskpane();
+  await addin.expectAuthedShell();
+
+  await sendQuestion(page);
+  const card = page.getByTestId("word-training-stance");
+  const title = card.getByRole("heading", { name: "Before you see the answer: what would you say?" });
+  await expect(title).toBeInViewport({ ratio: 1 });
+  // Bounded: the card scrolls inside itself and never grows past the pane.
+  const box = (await card.boundingBox())!;
+  expect(box.height).toBeLessThanOrEqual(PANE.height * 0.6 + 1);
+  expect(await card.evaluate((el) => el.scrollTop)).toBe(0);
+});
+
+// --- A chat kept on this device compares nothing, and says so (audit row 5) ---
+
+test("a chat kept on this device says the position is not compared, and says it again under the answer", async ({
+  addin,
+  page,
+}) => {
+  await page.setViewportSize(PANE);
+  await mockModesStage(page, () => ({ modes: ["hint", "counterpart"], next_hint_level: 1, counterpart_next_step: 1 }));
+  await addin.mockChatStream(["Procede la rescisión."]);
+  await addin.gotoTaskpane();
+  await addin.expectAuthedShell();
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.getByRole("switch", { name: "Save chats in the cloud" }).click();
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("menuitem", { name: "Assistant" }).click();
+
+  await sendQuestion(page);
+  const card = page.getByTestId("word-training-stance");
+  await expect(card).toContainText("This chat is kept only on this device: there will be no comparison and your mentor won't see it.");
+  await expect(card).not.toContainText("you'll see where you matched");
+
+  await givePosition(page);
+  await expect(page.getByText("Procede la rescisión.")).toBeVisible();
+  await expect(page.getByTestId("training-no-comparison")).toHaveText(
+    "No comparison: this chat is only on this device. To get one, save chats in the cloud in Settings.",
+  );
+});
+
+test("a cloud chat keeps promising the comparison and shows no «no comparison» line", async ({ addin, page }) => {
+  await addin.mockApiJson("GET", "**/training/stage**", {
+    stage: "pasante",
+    attempt_required: true,
+    confidence_required: true,
+  });
+  await addin.mockChatStream(["Procede la rescisión."], { chatId: "cloud-chat" });
+  await addin.gotoTaskpane();
+  await addin.expectAuthedShell();
+  await sendQuestion(page);
+  await expect(page.getByTestId("word-training-stance")).toContainText("you'll see where you matched");
+  await givePosition(page);
+  await expect(page.getByText("Procede la rescisión.")).toBeVisible();
+  await expect(page.getByTestId("training-no-comparison")).toHaveCount(0);
 });

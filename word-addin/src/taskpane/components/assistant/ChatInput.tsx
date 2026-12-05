@@ -808,6 +808,27 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       );
     };
 
+    // A chat kept on this device has no comparison and no mentor to read it.
+    const localChat = !trainingModesAllowed;
+    const hasTrainingLines =
+      showKindLine ||
+      showLevelLine ||
+      (needsAttempt && !stanceOpen) ||
+      modesState !== null ||
+      (questionMissingAt !== null && questionMissingAt === input);
+    const stanceCardRef = useRef<HTMLDivElement>(null);
+    // The fold of the optional modes keeps what the person chose across turns.
+    const [moreOpen, setMoreOpen] = useState(false);
+    // The card opens at its title: the field takes the cursor, and that must
+    // not leave the card scrolled past what it says.
+    useEffect(() => {
+      if (!stanceOpen) return;
+      const frame = requestAnimationFrame(() =>
+        requestAnimationFrame(() => stanceCardRef.current?.scrollTo({ top: 0 })),
+      );
+      return () => cancelAnimationFrame(frame);
+    }, [stanceOpen]);
+
     const composerError =
       requestError ?? documentUploadError ?? modelError?.message ?? null;
     const composerErrorAction =
@@ -869,29 +890,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               </button>
             </div>
           )}
-          {showKindLine && (
-            <TrainingKindLineUI
-              className="mb-2"
-              kind={messageKind}
-              signals={kindProposal.signals}
-              message={input}
-              text={trainingText.kindLine}
-              onSwitch={setKindChoice}
-            />
-          )}
-          {showLevelLine && (
-            <TrainingLevelLineUI
-              className="mb-2"
-              text={trainingText.levelLine}
-              onOptIn={() => {
-                setVoluntaryAttempt(true);
-                setStanceOpen(true);
-                focusTrainingAttempt(`${TRAINING_ATTEMPT_ID}-field`);
-              }}
-            />
-          )}
           {needsAttempt && stanceOpen ? (
-            <>
+            <div ref={stanceCardRef} data-testid="word-training-stance" className="mb-2 max-h-[min(60vh,26rem)] overflow-y-auto rounded-lg bg-background">
               <TrainingBetCardUI
                 id={TRAINING_ATTEMPT_ID}
                 className="mb-2"
@@ -925,38 +925,19 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                   setStanceMode(null);
                   setHoldKind(null);
                 }}
-                text={trainingText.bet}
+                text={
+                  localChat
+                    ? { ...trainingText.bet, why: trainingText.bet.whyLocal }
+                    : trainingText.bet
+                }
               />
               {modeErrorAt !== null && modeErrorAt === input && (
                 <p role="alert" className="mb-2 text-xs text-destructive">
                   {trainingText.needsQuestion}
                 </p>
               )}
-            </>
-          ) : needsAttempt && !showKindLine && !showLevelLine ? (
-            <p className="mb-2 text-xs text-muted-foreground">{trainingText.bet.sendNote}</p>
+            </div>
           ) : null}
-          {modesState && (
-            <TrainingModesUI
-              id="word-training-modes"
-              className="mb-2"
-              state={modesState}
-              text={trainingText.modes}
-              hideHint
-              onPick={(mode) => sendTurn(mode)}
-              disabled={isResponseLoading}
-              error={
-                !stanceOpen && modeErrorAt !== null && modeErrorAt === input
-                  ? trainingText.needsQuestion
-                  : null
-              }
-            />
-          )}
-          {questionMissingAt !== null && questionMissingAt === input && (
-            <p role="alert" className="mb-2 text-sm text-foreground">
-              {trainingText.questionRequired}
-            </p>
-          )}
           <div ref={composerRef} className="relative">
             {slashMenuOpen && (
               <WorkflowSlashMenu
@@ -1023,6 +1004,73 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               canSubmitEmpty={hasAnnotatedExcerpt}
               sendBlocked={model === "" && !chatSettingsLoading && !keyStatusLoading}
               attachments={
+                <>
+                  {hasTrainingLines && (
+                    <div
+                      data-testid="word-training-lines"
+                      className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-xs"
+                    >
+                  {showKindLine && (
+                    <TrainingKindLineUI
+                      className="m-0"
+                      kind={messageKind}
+                      signals={kindProposal.signals}
+                      message={input}
+                      text={trainingText.kindLine}
+                      onSwitch={setKindChoice}
+                    />
+                  )}
+
+                  {showLevelLine && (
+                    <TrainingLevelLineUI
+                      className="m-0"
+                      text={trainingText.levelLine}
+                      onOptIn={() => {
+                        setVoluntaryAttempt(true);
+                        setStanceOpen(true);
+                        focusTrainingAttempt(`${TRAINING_ATTEMPT_ID}-field`);
+                      }}
+                    />
+                  )}
+
+                  {needsAttempt && !stanceOpen && !showKindLine && !showLevelLine ? (
+                    <p className="text-xs text-muted-foreground">{trainingText.bet.sendNote}</p>
+                  ) : null}
+
+                  {modesState && (
+                    <details
+                      data-testid="word-training-more"
+                      className="text-xs text-muted-foreground"
+                      open={moreOpen || (!stanceOpen && modeErrorAt !== null && modeErrorAt === input)}
+                      onToggle={(event) => setMoreOpen(event.currentTarget.open)}
+                    >
+                      <summary className="cursor-pointer select-none rounded py-0.5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                        {trainingText.more}
+                      </summary>
+                    <TrainingModesUI
+                      id="word-training-modes"
+                      className="mt-1"
+                      state={modesState}
+                      text={trainingText.modes}
+                      hideHint
+                      onPick={(mode) => sendTurn(mode)}
+                      disabled={isResponseLoading}
+                      error={
+                        !stanceOpen && modeErrorAt !== null && modeErrorAt === input
+                          ? trainingText.needsQuestion
+                          : null
+                      }
+                    />
+                    </details>
+                  )}
+
+                  {questionMissingAt !== null && questionMissingAt === input && (
+                    <p role="alert" className="text-sm text-foreground">
+                      {trainingText.questionRequired}
+                    </p>
+                  )}
+                    </div>
+                  )}
                 <ComposerChipsUI
                   announce
                   className="px-2 pt-2"
@@ -1084,6 +1132,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                     })),
                   ]}
                 />
+                </>
               }
               leftSlot={
                 <div className="flex min-w-0 items-center gap-1">

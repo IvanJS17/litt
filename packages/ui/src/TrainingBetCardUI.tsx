@@ -40,6 +40,8 @@ export interface TrainingBetText {
   titleVoluntary: string;
   /** Why they are asked and what they will get. */
   why: string;
+  /** The same, for a chat kept on this device: there is no comparison and the mentor does not see it. */
+  whyLocal: string;
   /** The label of the position field. */
   label: string;
   placeholder: string;

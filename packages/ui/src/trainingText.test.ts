@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { fakeTranslate, noteText, modesText } from "./trainingTestText";
 import {
+  trainingBetText,
   trainingCloseMessage,
+  trainingMoreText,
+  trainingNoComparisonText,
   trainingNeedsQuestionText,
   trainingUrgencyPassText,
 } from "./trainingText";
@@ -25,6 +28,16 @@ describe("trainingText", () => {
     expect(noteText.closeHeading).toBe("How the round went");
     expect(trainingCloseMessage(fakeTranslate)).toBe("I'm closing the round.");
     expect(trainingNeedsQuestionText(fakeTranslate)).toBe("Write your question first.");
+  });
+
+  it("says the truth of a chat kept on this device: no comparison, and the mentor does not see it", () => {
+    const bet = trainingBetText(fakeTranslate);
+    expect(bet.why).toContain("you'll see where you matched");
+    expect(bet.whyLocal).toContain("no comparison");
+    expect(bet.whyLocal).toContain("your mentor won't see it");
+    expect(bet.whyLocal).not.toContain("you'll see where you matched");
+    expect(trainingNoComparisonText(fakeTranslate)).toMatch(/^No comparison: this chat is only on this device/);
+    expect(trainingMoreText(fakeTranslate)).toBe("More ways to practice");
   });
 
   it("says only the time when an urgency pass ends today, and the date as well otherwise", () => {

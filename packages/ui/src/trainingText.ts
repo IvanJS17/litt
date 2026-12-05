@@ -78,6 +78,7 @@ export type TrainingTurnKey =
   | `${Bet}.title`
   | `${Bet}.titleVoluntary`
   | `${Bet}.why`
+  | `${Bet}.whyLocal`
   | `${Level}.l2Line`
   | `${Level}.l2OptIn`
   | `${Kind}.criterionTitle`
@@ -99,6 +100,7 @@ export type TrainingTurnKey =
   | `${Modes}.hintExplain`
   | `${Modes}.hintNext`
   | `${Modes}.hintsDone`
+  | `${Modes}.more`
   | `${Modes}.needsQuestion`
   | `${Modes}.region`
   | `${Modes}.rungState.next`
@@ -115,6 +117,7 @@ export type TrainingTurnKey =
   | `${Turn}.foundations.solid`
   | `${Turn}.foundations.weak`
   | `${Turn}.foundations.wrong`
+  | `${Turn}.noComparison`
   | `${Turn}.noteAttemptHeading`
   | `${Turn}.noteConfidence`
   | `${Turn}.noteCloseHeading`
@@ -371,6 +374,7 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     title: b("title"),
     titleVoluntary: b("titleVoluntary"),
     why: b("why"),
+    whyLocal: b("whyLocal"),
     label: b("label"),
     placeholder: b("placeholder"),
     reveal: b("reveal"),
@@ -390,6 +394,16 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     back: b("back"),
     sendNote: b("headsUp"),
   };
+}
+
+/** Under the answer of a chat kept on this device: why there is no comparison. */
+export function trainingNoComparisonText(t: TrainingTranslate): string {
+  return t("training.criterion.turn.noComparison" as TrainingTurnKey);
+}
+
+/** The folded line that holds the optional ways to practise (hint, round). */
+export function trainingMoreText(t: TrainingTranslate): string {
+  return t("training.criterion.modes.more" as TrainingTurnKey);
 }
 
 /** The card of findings under a verification turn's answer. */
