@@ -60,7 +60,6 @@ import { createServerSupabase, type Db } from "../../lib/supabase";
 import { ExtractionBusyError, ExtractionLimitError, withBackgroundExtraction } from "../../lib/extraction/isolated";
 import { isAllocationFailure } from "../../lib/extraction/limits";
 import { PersonalWorkspaceDisabledError } from "../../lib/managedAccounts";
-import { ensureUnclassifiedFolder } from "../projects/projects.service";
 import { sessionDestinationWritable } from "./uploads.access";
 import { MAX_UPLOAD_SIZE_BYTES, UPLOAD_VERIFICATION_LEASE_SECONDS } from "./uploads.manifest";
 
@@ -569,18 +568,12 @@ async function processCreatedDocument(
     | "workflow";
   const projectId =
     scope === "project" ? (destination.project_id as string) : null;
-  // A new document nobody filed lands in the matter's «Por clasificar» folder,
-  // where the assistant offers to sort it; it is never moved from there by itself.
-  const chosenFolderId =
+  const folderId =
     scope === "project"
       ? (file.target_folder_id ??
         (destination.folder_id as string | null | undefined) ??
         null)
       : null;
-  const folderId =
-    scope === "project" && !chosenFolderId
-      ? await ensureUnclassifiedFolder(db, { projectId: projectId!, userId: session.user_id })
-      : chosenFolderId;
   const libraryFolderId =
     scope === "library"
       ? (file.target_folder_id ??
