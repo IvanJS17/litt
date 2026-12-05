@@ -433,7 +433,9 @@ export function ChatView({
         // browser scroll it into view. That scroll is the person's, so it
         // must not be undone as an engine scroll; and the composer floats
         // over the bottom of the thread, so the control is brought above it
-        // when the browser left it underneath.
+        // when the browser left it underneath. A control inside a block that
+        // asks for it (`data-clear-of-composer`, e.g. the answer box of a
+        // note, whose buttons sit under its field) brings the whole block.
         const onFocusIn = (event: FocusEvent): void => {
             const target = event.target;
             if (!(target instanceof HTMLElement)) return;
@@ -441,7 +443,10 @@ export function ChatView({
             requestAnimationFrame(() => {
                 if (messagesContainerRef.current !== container) return;
                 if (!container.contains(target)) return;
-                const box = target.getBoundingClientRect();
+                const box = (
+                    target.closest<HTMLElement>("[data-clear-of-composer]") ??
+                    target
+                ).getBoundingClientRect();
                 const frame = container.getBoundingClientRect();
                 const visibleBottom =
                     frame.bottom -

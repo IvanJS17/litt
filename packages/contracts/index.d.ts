@@ -1168,6 +1168,9 @@ export interface TrainingTurnNote {
   foundation?: "solid" | "weak" | "wrong" | null;
   /** One question about the basis of an approach whose conclusion matched. */
   foundation_question?: string | null;
+  /** The pasante's answer to that question, written in the note (10 to 2000 characters); null until they answer. */
+  foundation_answer?: string | null;
+  foundation_answered_at?: string | null;
   topics?: string[] | null;
   /** The answer carried a citation that could not be verified: the turn does not count as evidence. */
   answer_unverified?: boolean;
@@ -1194,6 +1197,15 @@ export type TrainingTurnMode =
 /** GET /training-notes/chats/:chatId (404 when the caller may read none). */
 export interface TrainingTurnNotes {
   notes: TrainingTurnNote[];
+}
+/** PUT /training-notes/:noteId/foundation-answer (the note's author). 409 `training_note_no_question`, 409 `training_answer_locked`. */
+export interface TrainingFoundationAnswerBody {
+  answer: string;
+}
+export interface TrainingFoundationAnswer {
+  id: string;
+  foundation_answer: string;
+  foundation_answered_at: string;
 }
 // Request bodies and queries of the training routes. `user_id` and
 // `mentor_user_id` are user uuids of members of the organization.

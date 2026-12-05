@@ -107,6 +107,30 @@ describe("account export: every training_* table has a decision", () => {
         }
     });
 
+    it("carries the answer to the basis question with the note it answers, and every other column of the note but the other person's", async () => {
+        const holder = "holder";
+        const row: Row = {};
+        for (const column of tables.get("training_turn_notes") ?? []) row[column] = `x-${column}`;
+        Object.assign(row, { org_id: "org-a", trainee_user_id: holder, chat_id: "x-chat_id", word_chat_id: null, tabular_chat_id: null });
+        const { db } = makeExportDb({
+            organizations: [{ id: "org-a", kind: "team" }],
+            org_members: [{ org_id: "org-a", user_id: holder, role: "member" }],
+            chats: [{ id: "x-chat_id", user_id: holder, org_id: "org-a", project_id: null }],
+            training_turn_notes: [row],
+        });
+        const out = (await buildUserAccountExport(db, holder, "h@example.test", null)) as any;
+        const exported = Object.keys(out.training.turn_notes[0]);
+        expect(exported).toEqual(expect.arrayContaining(["foundation_answer", "foundation_answered_at"]));
+        expect(out.training.turn_notes[0]).toMatchObject({
+            foundation_answer: "x-foundation_answer",
+            foundation_answered_at: "x-foundation_answered_at",
+        });
+        const left = (tables.get("training_turn_notes") ?? []).filter(
+            (column) => column !== "trainee_user_id" && !isOtherPersonColumn(column) && !exported.includes(column),
+        );
+        expect(left, "columns of the note the export leaves out").toEqual([]);
+    });
+
     it("every learning table goes with the membership (cascade from org_members, directly or through the pupil)", () => {
         const viaMembership = (table: string, seen = new Set<string>()): boolean => {
             if (seen.has(table)) return false;

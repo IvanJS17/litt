@@ -50,10 +50,22 @@ const WORDS: Record<string, string> = {
   noteContrastPending: "Generating contrast…",
   noteNotDelivered: "Not delivered",
   notePrivacy: "Private: only you and your mentor see this",
-  noteQuestionHeading: "A question about your basis",
+  noteQuestionHeading: "To sharpen your judgement · optional",
+  noteQuestionExplain: "This is not a new query. If you answer it, your answer is saved with this note and your mentor reads it. You don't have to answer it to keep using the chat.",
+  "noteFoundationWhy.weak": "Your conclusion matches, but the reason you gave isn't enough to support it. The question below helps you review it.",
+  "noteFoundationWhy.wrong": "Your conclusion matches, but you rested it on something that doesn't support it. The question below helps you find it.",
+  answerOpen: "Answer here",
+  answerOpenLabel: "Answer the question about your basis here",
+  answerLabel: "Your answer to this question",
+  answerHelp: "A few lines are enough.",
+  answerSave: "Save answer",
+  answerSaving: "Saving…",
+  answerCancel: "Cancel",
+  answerEmpty: "Write your answer to save it, or press Cancel.",
+  answerSaved: "Answer saved. Your mentor will see it in your review.",
+  answerEdit: "Edit",
+  answerEditLabel: "Edit your answer to the question about your basis",
   noteRegion: "Private training notes",
-  noteReply: "Reply",
-  noteReplyLabel: "Reply to the question about your basis",
   noteRightForWrongReason: "Right for the wrong reason.",
   noteVerdictHeading: "Match with the answer, per the AI contrast:",
   noteVerdictHeadingByMentor: "Match with the answer, per your mentor:",
@@ -79,6 +91,8 @@ export const fakeTranslate: TrainingTranslate = (key, values) => {
       return `${values?.length}/${values?.max} caracteres: sobran ${values?.excess}.`;
     case "noteConfidence":
       return `Your mark: ${values?.level}`;
+    case "answerTooShort":
+      return `Write at least ${values?.min} characters to save your answer, or press Cancel.`;
     case "noteFoundation":
       return `Basis: ${values?.basis}`;
     case "passToday":
@@ -94,3 +108,4 @@ export const attemptText = trainingAttemptText(fakeTranslate);
 export const confidenceText = trainingConfidenceText(fakeTranslate);
 export const modesText = trainingModesText(fakeTranslate);
 export const noteText = trainingNoteText(fakeTranslate);
+export const answerText = noteText.answer;

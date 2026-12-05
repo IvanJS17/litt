@@ -21,12 +21,17 @@ import {
     type TrainingVerdict,
     type TrainingVerdictSource,
 } from "../../lib/trainingVerdict";
+import { recordAudit } from "../../lib/audit";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import { judgeWork } from "../../lib/trainingWork";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 
 const NOT_FOUND = "Training notes not found";
+export const NOTE_NO_QUESTION_CODE = "training_note_no_question";
+export const ANSWER_LOCKED_CODE = "training_answer_locked";
+export const FOUNDATION_ANSWER_MIN = 10;
+export const FOUNDATION_ANSWER_MAX = 2000;
 
 type NoteRow = {
     id: string;
@@ -43,6 +48,8 @@ type NoteRow = {
     verdict_source?: TrainingVerdictSource | null;
     foundation?: TrainingFoundation | null;
     foundation_question?: string | null;
+    foundation_answer?: string | null;
+    foundation_answered_at?: string | null;
     topics?: string[] | null;
     answer_unverified?: boolean | null;
     mode?: string | null;
@@ -118,7 +125,9 @@ export async function getChatTurnNotes(
             contrast_status: effectiveContrastStatus(row.contrast_status, row.created_at, now),
             created_at: row.created_at,
             ...criterionFields(row),
-            ...(matterOpen ? {} : { foundation_question: null, topics: null }),
+            ...(matterOpen
+                ? {}
+                : { foundation_question: null, foundation_answer: null, foundation_answered_at: null, topics: null }),
         }));
     if (notes.length === 0) return failure("not_found", NOT_FOUND);
     return ok({ notes });
@@ -132,6 +141,7 @@ function criterionFields(row: NoteRow): Partial<TrainingTurnNote> {
     if (
         row.confidence == null &&
         row.verdict == null &&
+        row.foundation_answer == null &&
         row.foundation == null &&
         !row.answer_unverified &&
         !row.topics &&
@@ -149,10 +159,95 @@ function criterionFields(row: NoteRow): Partial<TrainingTurnNote> {
         effective_verdict: effectiveVerdict(judged),
         right_for_wrong_reason: rightForTheWrongReason(judged),
         foundation_question: row.foundation_question ?? null,
+        foundation_answer: row.foundation_answer ?? null,
+        foundation_answered_at: row.foundation_answered_at ?? null,
         topics: row.topics ?? null,
         answer_unverified: row.answer_unverified === true,
         // Hints and counterpart turns (card 6).
         mode: (row.mode as TrainingTurnNote["mode"]) ?? null,
         step: (row.step as TrainingTurnNote["step"]) ?? null,
     };
+}
+
+/**
+ * PUT /training-notes/:noteId/foundation-answer: the author answers, in the
+ * note, the question about their basis. Nothing is asked of a model and no
+ * turn is made. Editable until the mentor marks the work reviewed. Anyone
+ * who is not the author, and any id that is not a note they may open, gets
+ * the same 404 as an unknown note.
+ */
+export async function putFoundationAnswer(
+    db: Db,
+    args: { actorId: string; actorEmail?: string | null; noteId: unknown; body: unknown },
+): Promise<ServiceResult<{ id: string; foundation_answer: string; foundation_answered_at: string }>> {
+    const notFound = () => failure("not_found", NOT_FOUND);
+    if (typeof args.noteId !== "string" || !isUuid(args.noteId)) return notFound();
+
+    const { data, error } = await db.from("training_turn_notes").select("*").eq("id", args.noteId).maybeSingle();
+    if (error) return internalFailure(error);
+    const note = data as unknown as (NoteRow & Record<string, unknown>) | null;
+    if (!note || note.trainee_user_id !== args.actorId) return notFound();
+
+    const surface = (Object.keys(TURN_NOTE_CHAT_COLUMN) as TurnNoteSurface[]).find(
+        (candidate) => note[TURN_NOTE_CHAT_COLUMN[candidate]] != null,
+    );
+    const chatId = surface ? (note[TURN_NOTE_CHAT_COLUMN[surface]] as string) : null;
+    if (!surface || !chatId) return notFound();
+    // The question is computed from the matter's documents: it is answered
+    // only while the matter can be opened, as it is read.
+    try {
+        if (!(await judgeWork(db, { surface, chatId }, { actorId: args.actorId, actorEmail: args.actorEmail ?? null })).open)
+            return notFound();
+    } catch (cause) {
+        return internalFailure(cause);
+    }
+
+    if (!note.foundation_question?.trim())
+        return failure("conflict", "This note has no question to answer.", NOTE_NO_QUESTION_CODE);
+
+    const { data: reviews, error: reviewError } = await db
+        .from("training_work_reviews")
+        .select("reviewed_at, covered_through")
+        .eq(TURN_NOTE_CHAT_COLUMN[surface], chatId)
+        .eq("trainee_user_id", args.actorId);
+    if (reviewError) return internalFailure(reviewError);
+    // A reviewed review locks the notes it covers. A review without a cut-off
+    // covers everything (it never reports new work); a note made after the
+    // cut-off is new work and stays answerable.
+    const noteAt = Date.parse(String(note.created_at));
+    const covers = (review: { reviewed_at: string | null; covered_through: string | null }) =>
+        !!review.reviewed_at &&
+        (!review.covered_through || !Number.isFinite(noteAt) || noteAt <= Date.parse(review.covered_through));
+    if (((reviews ?? []) as { reviewed_at: string | null; covered_through: string | null }[]).some(covers))
+        return failure("conflict", "Your mentor already reviewed this work.", ANSWER_LOCKED_CODE);
+
+    const raw = (args.body as { answer?: unknown } | null | undefined)?.answer;
+    const answer = typeof raw === "string" ? raw.trim() : "";
+    if (answer.length < FOUNDATION_ANSWER_MIN || answer.length > FOUNDATION_ANSWER_MAX)
+        return failure(
+            "validation",
+            `answer must be between ${FOUNDATION_ANSWER_MIN} and ${FOUNDATION_ANSWER_MAX} characters.`,
+        );
+
+    const answeredAt = new Date().toISOString();
+    const { data: updated, error: updateError } = await db
+        .from("training_turn_notes")
+        .update({ foundation_answer: answer, foundation_answered_at: answeredAt })
+        .eq("id", note.id)
+        .eq("trainee_user_id", args.actorId)
+        .select("id");
+    if (updateError) return internalFailure(updateError);
+    if (((updated ?? []) as unknown[]).length === 0) return notFound();
+
+    // Identifiers only: the answer is learning data and stays in the note.
+    await recordAudit(db, {
+        userId: args.actorId,
+        userEmail: args.actorEmail ?? null,
+        orgId: note.org_id,
+        action: "training.foundation_answered",
+        surface: "organization",
+        chatId,
+        detail: { org_id: note.org_id, note_id: note.id },
+    });
+    return ok({ id: note.id, foundation_answer: answer, foundation_answered_at: answeredAt });
 }

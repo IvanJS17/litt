@@ -58,14 +58,29 @@ export type TrainingTurnKey =
   | `${Turn}.noteContrastPending`
   | `${Turn}.noteNotDelivered`
   | `${Turn}.noteFoundation`
+  | `${Turn}.noteFoundationWhy.weak`
+  | `${Turn}.noteFoundationWhy.wrong`
+  | `${Turn}.noteQuestionExplain`
+  | `${Turn}.answerAction`
+  | `${Turn}.answerCancel`
+  | `${Turn}.answerEdit`
+  | `${Turn}.answerEditLabel`
+  | `${Turn}.answerEmpty`
+  | `${Turn}.answerHelp`
+  | `${Turn}.answerLabel`
+  | `${Turn}.answerOpen`
+  | `${Turn}.answerOpenLabel`
+  | `${Turn}.answerSave`
+  | `${Turn}.answerSaved`
+  | `${Turn}.answerSaving`
+  | `${Turn}.answerTooShort`
+  | `${Turn}.questionRequired`
   | `${Turn}.noteModeCounterpart`
   | `${Turn}.noteModeCounterpartClose`
   | `${Turn}.noteModeHint`
   | `${Turn}.notePrivacy`
   | `${Turn}.noteQuestionHeading`
   | `${Turn}.noteRegion`
-  | `${Turn}.noteReply`
-  | `${Turn}.noteReplyLabel`
   | `${Turn}.noteRightForWrongReason`
   | `${Turn}.noteVerdictHeading`
   | `${Turn}.noteVerdictHeadingByMentor`
@@ -156,10 +171,37 @@ export function trainingNoteText(t: TrainingTranslate): TrainingNoteText {
       weak: t("training.criterion.turn.foundations.weak"),
       wrong: t("training.criterion.turn.foundations.wrong"),
     },
+    foundationWhy: {
+      weak: t("training.criterion.turn.noteFoundationWhy.weak"),
+      wrong: t("training.criterion.turn.noteFoundationWhy.wrong"),
+    },
     questionHeading: t("training.criterion.turn.noteQuestionHeading"),
-    reply: t("training.criterion.turn.noteReply"),
-    replyLabel: t("training.criterion.turn.noteReplyLabel"),
+    questionExplain: t("training.criterion.turn.noteQuestionExplain"),
+    answer: {
+      open: t("training.criterion.turn.answerOpen"),
+      openLabel: t("training.criterion.turn.answerOpenLabel"),
+      label: t("training.criterion.turn.answerLabel"),
+      help: t("training.criterion.turn.answerHelp"),
+      save: t("training.criterion.turn.answerSave"),
+      saving: t("training.criterion.turn.answerSaving"),
+      cancel: t("training.criterion.turn.answerCancel"),
+      empty: t("training.criterion.turn.answerEmpty"),
+      tooShort: (min) => t("training.criterion.turn.answerTooShort", { min }),
+      saved: t("training.criterion.turn.answerSaved"),
+      edit: t("training.criterion.turn.answerEdit"),
+      editLabel: t("training.criterion.turn.answerEditLabel"),
+    },
   };
+}
+
+/** The words a host says when saving the answer fails: «could not {action}». */
+export function trainingAnswerActionText(t: TrainingTranslate): string {
+  return t("training.criterion.turn.answerAction");
+}
+
+/** Said, in line, when a send is refused because the question is missing. */
+export function trainingQuestionRequiredText(t: TrainingTranslate): string {
+  return t("training.criterion.turn.questionRequired");
 }
 
 export function trainingModesText(t: TrainingTranslate): TrainingModesText {

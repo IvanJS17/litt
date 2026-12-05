@@ -55,9 +55,7 @@ import {
     TrainingConfidenceUI,
     TrainingModesUI,
     focusTrainingAttempt,
-    useTrainingReply,
     useTrainingStageStale,
-    withTrainingReply,
     TrainingUrgencyPassLineUI,
 } from "@mike/ui";
 import { useModelApiKeys } from "@/app/hooks/useModelApiKeys";
@@ -383,6 +381,10 @@ function ChatInputForChatImpl(
     // composer held then. It is said until the person types.
     const [modeErrorAt, setModeErrorAt] = useState<string | null>(null);
     const modeError = modeErrorAt !== null && modeErrorAt === value;
+    // A plain send was refused for want of a question while an approach is
+    // already written: said under the input until the person types.
+    const [questionMissingAt, setQuestionMissingAt] = useState<string | null>(null);
+    const questionMissing = questionMissingAt !== null && questionMissingAt === value;
     // The approach block is folded once the chat has a message. It opens when
     // the person starts another message (a click in the input, typing, the
     // line), when it holds text or a mark, when a send is refused, and when
@@ -403,18 +405,6 @@ function ChatInputForChatImpl(
     // before (or because) the stage was stale must find it open once the
     // stage is read again.
     useTrainingStageStale(openTraining, trainingTurns);
-    // «Responder» on a basis question brings it, quoted, to the approach.
-    useTrainingReply({
-        enabled: needsAttempt && trainingTurns,
-        // A note asks for its own chat's composer, not the one beside it.
-        chatId,
-        chatScoped: true,
-        onReply: (question) => {
-            setAttempt((current) => withTrainingReply(current, question));
-            setAttemptError(false);
-            focusTrainingAttempt(trainingAttemptId);
-        },
-    });
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const softKeyboard = useSoftKeyboard();
     const controlsRef = useRef<HTMLDivElement>(null);
@@ -828,6 +818,7 @@ function ChatInputForChatImpl(
         if (isLoading) return;
         if (!query && !hasAnnotatedExcerpt) {
             if (mode) setModeErrorAt(typed);
+            else if (needsAttempt && attempt.trim()) setQuestionMissingAt(typed);
             return;
         }
         if (!model) {
@@ -1208,6 +1199,11 @@ function ChatInputForChatImpl(
                             }
                             className="w-full resize-none overflow-x-hidden overflow-y-auto border-0 text-base p-0 bg-transparent outline-none placeholder:text-gray-400 leading-6 max-h-48"
                         />
+                        {questionMissing ? (
+                            <p role="alert" className="mt-1 text-sm text-foreground">
+                                {trainingText.questionRequired}
+                            </p>
+                        ) : null}
                     </div>
 
                     {/* Controls */}
