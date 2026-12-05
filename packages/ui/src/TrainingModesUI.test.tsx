@@ -101,3 +101,17 @@ describe("TrainingModesUI", () => {
     );
   });
 });
+
+describe("TrainingModesUI without the hint (it lives in the stance card)", () => {
+  it("draws only the round, and no «hints used up» line", () => {
+    modes({ modes: ["counterpart"], nextHintLevel: null, counterpartNextStep: 1 }, { hideHint: true });
+    expect(screen.queryByRole("button", { name: "Ask for a hint" })).toBeNull();
+    expect(screen.queryByText(modesText.hintsDone)).toBeNull();
+    expect(screen.getByRole("button", { name: "Test it against the counterparty's lawyer" })).toBeInTheDocument();
+  });
+
+  it("draws nothing when only a hint is open", () => {
+    const { container } = modes({ modes: ["hint"], nextHintLevel: 1, counterpartNextStep: null }, { hideHint: true });
+    expect(container).toBeEmptyDOMElement();
+  });
+});

@@ -1,13 +1,36 @@
 /**
- * LiTT training ("Tu turno primero", docs/training.md) in the Word add-in: a
- * pasante writes their own approach before each turn; anybody else sees the
- * composer of today. The stage and the turn are mocked; no backend is used.
+ * LiTT training («Tu postura», docs/training.md) in the Word add-in: the composer
+ * is a normal composer; sending a question from a pasante holds the send and
+ * opens ONE card where they state their position; anybody else sees the composer
+ * of today. The stage and the turn are mocked; no backend is used.
  */
 import { test, expect } from "./support/fixtures";
+import type { Page } from "@playwright/test";
 
 const QUESTION = "¿En qué precepto se apoya la cláusula quinta?";
 const ATTEMPT =
   "Creo que procede la rescisión por incumplimiento de la cláusula quinta.";
+
+const POSITION = "Your position";
+const STARTER = "Pretty sure…";
+const REVEAL = "See the answer";
+// The starter is written at the start of the position when it is chosen.
+const WITH_STARTER = `Pretty sure ${ATTEMPT}`;
+const positionField = (page: Page) => page.getByRole("textbox", { name: POSITION });
+
+/** Sends the question: the card opens and the send is held. */
+async function sendQuestion(page: Page, question = "¿Procede la rescisión?") {
+  await page.getByPlaceholder("How can I help?").fill(question);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(positionField(page)).toBeVisible();
+}
+
+/** Gives the position in the card, starter first, and asks for the answer. */
+async function givePosition(page: Page) {
+  await page.getByRole("radio", { name: STARTER }).click();
+  await positionField(page).fill(ATTEMPT);
+  await page.getByRole("button", { name: REVEAL }).click();
+}
 
 test.beforeEach(async ({ addin }) => {
   addin.seedToken("test-jwt-token");
@@ -33,7 +56,8 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
         trainee_user_id: "test-user-id",
         chat_id: "training-chat",
         message_id: "user-message-1",
-        attempt: ATTEMPT,
+        // The note keeps what was sent: the starter is part of the position.
+        attempt: WITH_STARTER,
         contrast: "Coincide: la cláusula quinta sostiene la rescisión.",
         contrast_status: "ready",
         created_at: "2026-11-06T12:00:00Z",
@@ -55,29 +79,30 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
 
-  const field = page.getByLabel("Your approach (2–3 lines)");
-  await expect(field).toBeVisible();
-  const group = page.getByRole("radiogroup", {
-    name: "How sure are you of your approach?",
-  });
+  // A normal composer: no field, no thermometer and no counter until the question is sent.
+  await expect(positionField(page)).toHaveCount(0);
+  await expect(page.getByRole("radiogroup")).toHaveCount(0);
+  await expect(page.getByText("When you send, LiTT will ask for your position before it answers.")).toBeVisible();
+  await sendQuestion(page);
+  const field = positionField(page);
+  const group = page.getByRole("radiogroup", { name: "How you say it (how sure you are)" });
   await expect(group.getByRole("radio")).toHaveCount(4);
-  await page.getByPlaceholder("How can I help?").fill("¿Procede la rescisión?");
-  await field.fill("Muy corto");
-  await page.getByRole("button", { name: "Send" }).click();
+
+  // «See the answer» never fails in silence: it says what is missing.
+  await page.getByRole("button", { name: REVEAL }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "write your full position" })).toBeVisible();
   await expect(field).toHaveAttribute("aria-invalid", "true");
-
-  // A long enough approach is not a send without the mark.
+  // A long enough position is not a send without the starter.
   await field.fill(ATTEMPT);
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Mark how sure you are" })).toBeVisible();
-  await expect(group).toHaveAttribute("aria-invalid", "true");
+  await page.getByRole("button", { name: REVEAL }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Pick how you say it" })).toBeVisible();
 
-  await group.getByRole("radio", { name: "Fairly sure" }).click();
-  await expect(group.getByRole("radio", { name: "Fairly sure" })).toBeChecked();
+  await group.getByRole("radio", { name: STARTER }).click();
+  await expect(group.getByRole("radio", { name: STARTER })).toBeChecked();
   const request = page.waitForRequest("**/word-chat");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: REVEAL }).click();
   const body = (await request).postDataJSON();
-  expect(body.attempt).toBe(ATTEMPT);
+  expect(body.attempt).toBe(WITH_STARTER);
   expect(body.confidence).toBe(3);
   // «La respuesta primero»: the result is one folded line AFTER the answer,
   // never between the question and the answer.
@@ -96,7 +121,7 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   await strip.getByRole("button", { name: "See where" }).click();
   const note = page.getByRole("region", { name: "Private training notes" });
   await expect(note.getByText("The approach you sent", { exact: true })).toBeVisible();
-  await expect(note.getByText(ATTEMPT, { exact: true })).toBeVisible();
+  await expect(note.getByText(WITH_STARTER, { exact: true })).toBeVisible();
   await expect(note.getByText("Your mark: Fairly sure")).toBeVisible();
   await expect(
     note.getByText("Coincide: la cláusula quinta sostiene la rescisión."),
@@ -107,9 +132,9 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   await expect(note.getByText("Right for the wrong reason.")).toHaveCount(0);
   await expect(note.getByText(QUESTION)).toBeVisible();
   // Only the note carries the approach; the thread shows it once.
-  await expect(page.getByText(ATTEMPT, { exact: true })).toHaveCount(1);
-  // One mark per approach: the next one starts without it.
-  await expect(group.getByRole("radio", { name: "Fairly sure" })).not.toBeChecked();
+  await expect(page.getByText(WITH_STARTER, { exact: true })).toHaveCount(1);
+  // The card goes with the send: the next position starts afresh.
+  await expect(positionField(page)).toHaveCount(0);
 
   // «Answer here» answers in the note: the composer is not touched and no turn is made.
   const reply = note.getByRole("button", { name: "Answer the question about your basis here" });
@@ -133,8 +158,8 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   await reply.click();
   const answerBox = note.getByRole("textbox", { name: "Your answer to this question" });
   await expect(answerBox).toBeFocused();
-  await expect(field).toHaveValue("");
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveCount(1);
+  // No card, no starters: the answer has its own box and no turn is made.
+  await expect(positionField(page)).toHaveCount(0);
   // The floating composer must not cover the box's buttons either.
   const save = note.getByRole("button", { name: "Save answer" });
   await expect.poll(() => isClear(save)).toBe(true);
@@ -152,7 +177,7 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   await expect(
     note.getByText("Answer saved. Your mentor will see it in your review."),
   ).toBeVisible();
-  await expect(field).toHaveValue("");
+  await expect(positionField(page)).toHaveCount(0);
 });
 
 test("the thermometer is asked only when the server asks for it", async ({
@@ -165,12 +190,11 @@ test("the thermometer is asked only when the server asks for it", async ({
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
 
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toBeVisible();
+  await sendQuestion(page);
   await expect(page.getByRole("radiogroup")).toHaveCount(0);
-  await page.getByLabel("Your approach (2–3 lines)").fill(ATTEMPT);
-  await page.getByPlaceholder("How can I help?").fill("¿Procede la rescisión?");
+  await positionField(page).fill(ATTEMPT);
   const request = page.waitForRequest("**/word-chat");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: REVEAL }).click();
   const body = (await request).postDataJSON();
   expect(body.attempt).toBe(ATTEMPT);
   expect(body).not.toHaveProperty("confidence");
@@ -184,10 +208,11 @@ test("anybody without a pasante stage sees the composer of today", async ({
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
 
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveCount(0);
+  await expect(positionField(page)).toHaveCount(0);
   await page.getByPlaceholder("How can I help?").fill("¿Procede la rescisión?");
   const request = page.waitForRequest("**/word-chat");
   await page.getByRole("button", { name: "Send" }).click();
+  await expect(positionField(page)).toHaveCount(0);
   const sent = (await request).postDataJSON();
   expect(sent).not.toHaveProperty("attempt");
   expect(sent).not.toHaveProperty("confidence");
@@ -236,28 +261,25 @@ test("a refused turn brings the thermometer and keeps what the pasante wrote", a
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
 
-  const field = page.getByLabel("Your approach (2–3 lines)");
   const prompt = page.getByPlaceholder("How can I help?");
-  await expect(field).toBeVisible();
+  await sendQuestion(page);
+  const field = positionField(page);
   await expect(page.getByRole("radiogroup")).toHaveCount(0);
-  await prompt.fill("¿Procede la rescisión?");
   await field.fill(ATTEMPT);
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: REVEAL }).click();
 
-  // The thermometer appears and nothing the person wrote is lost.
-  const group = page.getByRole("radiogroup", {
-    name: "How sure are you of your approach?",
-  });
+  // The starters appear and nothing the person wrote is lost.
+  const group = page.getByRole("radiogroup", { name: "How you say it (how sure you are)" });
   await expect(group.getByRole("radio")).toHaveCount(4);
   await expect(prompt).toHaveValue("¿Procede la rescisión?");
   await expect(field).toHaveValue(ATTEMPT);
   expect(refusals).toBe(1);
 
-  // And the next send, with the mark, goes through.
-  await group.getByRole("radio", { name: "Fairly sure" }).click();
-  await page.getByRole("button", { name: "Send" }).click();
+  // And the next send, with the starter, goes through.
+  await group.getByRole("radio", { name: STARTER }).click();
+  await page.getByRole("button", { name: REVEAL }).click();
   await expect.poll(() => bodies.length).toBe(2);
-  expect(bodies[1]?.attempt).toBe(ATTEMPT);
+  expect(bodies[1]?.attempt).toBe(WITH_STARTER);
   expect(bodies[1]?.confidence).toBe(3);
   await expect(prompt).toHaveValue("");
 });
@@ -348,18 +370,18 @@ test("a refused turn puts back the attached document (once) and the playbook", a
   await expect(document).toHaveCount(1);
   await expect(playbook).toHaveCount(1);
 
-  await page.getByPlaceholder("How can I help?").fill("¿Procede la rescisión?");
-  await page.getByLabel("Your approach (2–3 lines)").fill(ATTEMPT);
-  await page.getByRole("button", { name: "Send" }).click();
+  await sendQuestion(page);
+  await positionField(page).fill(ATTEMPT);
+  await page.getByRole("button", { name: REVEAL }).click();
 
-  // The thermometer appears; the document is back once, and so is the playbook.
-  const group = page.getByRole("radiogroup", { name: "How sure are you of your approach?" });
+  // The starters appear; the document is back once, and so is the playbook.
+  const group = page.getByRole("radiogroup", { name: "How you say it (how sure you are)" });
   await expect(group.getByRole("radio")).toHaveCount(4);
   await expect(document).toHaveCount(1);
   await expect(playbook).toHaveCount(1);
 
-  await group.getByRole("radio", { name: "Fairly sure" }).click();
-  await page.getByRole("button", { name: "Send" }).click();
+  await group.getByRole("radio", { name: STARTER }).click();
+  await page.getByRole("button", { name: REVEAL }).click();
   await expect.poll(() => bodies.length).toBe(2);
   const last = bodies[1]!.messages.at(-1) as { files?: unknown; playbook?: unknown };
   expect(last.files).toEqual([{ filename: "NDA template.docx", document_id: "template-1" }]);
@@ -367,7 +389,7 @@ test("a refused turn puts back the attached document (once) and the playbook", a
 });
 
 // ── The note and the floating composer ───────────────────────────────────
-// A short pane: the composer (approach + thermometer) covers most of it, so a
+// A short pane: the composer (with the card while it is open) covers most of it, so a
 // tall note's «Answer here» only clears the composer if the thread is scrolled for it.
 
 const LONG_ANSWER = Array.from(
@@ -423,13 +445,8 @@ async function openNotedTurn(
   });
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
-  await page.getByPlaceholder("How can I help?").fill("¿Procede la rescisión?");
-  await page.getByLabel("Your approach (2–3 lines)").fill(ATTEMPT);
-  await page
-    .getByRole("radiogroup", { name: "How sure are you of your approach?" })
-    .getByRole("radio", { name: "Fairly sure" })
-    .click();
-  await page.getByRole("button", { name: "Send" }).click();
+  await sendQuestion(page);
+  await givePosition(page);
   await expect(page.getByText("Paragraph 30:")).toBeAttached();
 }
 
@@ -597,7 +614,7 @@ async function mockModesStage(
   return urls;
 }
 
-test("a hint is asked unrated, the rung moves when the turn ends, and the approach stays", async ({
+test("a hint is asked from the card, unrated; the rung moves when the turn ends, and the position stays", async ({
   addin,
   page,
 }) => {
@@ -611,18 +628,18 @@ test("a hint is asked unrated, the rung moves when the turn ends, and the approa
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
 
+  // The composer holds no hint: it is offered inside the card once the question is sent.
+  await expect(page.getByRole("button", { name: "Ask for a hint" })).toHaveCount(0);
+  await sendQuestion(page);
   const hint = page.getByRole("button", { name: "Ask for a hint" });
   await expect(hint).toBeVisible();
   await expect(hint).toHaveAttribute("type", "button");
-  await expect(page.getByText("Next: hint 1 of 3, Focus.")).toBeVisible();
-  const rungs = page.getByRole("list", { name: "Rungs of the hint ladder" });
-  await expect(rungs.getByRole("listitem").nth(0)).toHaveAttribute("aria-current", "step");
+  await expect(page.getByText("If you don't know where to start, there's a hint.")).toBeVisible();
 
-  const field = page.getByLabel("Your approach (2–3 lines)");
-  await page.getByPlaceholder("How can I help?").fill("¿Procede la rescisión?");
-  // A hint needs the approach and no mark.
+  // A hint needs the position, and no mark: said, not failed in silence.
   await hint.click();
-  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByRole("alert").filter({ hasText: "To ask for a hint" })).toBeVisible();
+  const field = positionField(page);
   await field.fill(ATTEMPT);
   rung = 2;
   const request = page.waitForRequest("**/word-chat");
@@ -633,24 +650,21 @@ test("a hint is asked unrated, the rung moves when the turn ends, and the approa
   expect(body).not.toHaveProperty("confidence");
   expect(body.chat_id).toBeUndefined();
 
-  // The turn ended: the stage is read again, for this chat, and the next rung is two.
-  await expect(page.getByText("Next: hint 2 of 3, Where to look.")).toBeVisible();
+  // The turn ended: the stage is read again, for this chat, and the next hint is two.
+  await expect(page.getByRole("button", { name: "Show hint 2 of 3" })).toBeVisible();
+  await expect(page.getByText("Want another one?")).toBeVisible();
   expect(urls.some((url) => url.includes("chat_id=hint-chat"))).toBe(true);
-  await expect(
-    rungs.getByRole("listitem").nth(0),
-  ).toContainText("used");
-  await expect(rungs.getByRole("listitem").nth(1)).toHaveAttribute("aria-current", "step");
   await expect(field).toHaveValue(ATTEMPT);
 
-  // The ladder used up: the button goes and the composer says so.
+  // The ladder used up: the button goes and the card says so.
   rung = null;
   await page.getByPlaceholder("How can I help?").fill("Otra duda");
-  await hint.click();
-  await expect(page.getByRole("button", { name: "Ask for a hint" })).toHaveCount(0);
-  await expect(page.getByText(/asked for all three hints/)).toBeVisible();
+  await page.getByRole("button", { name: "Show hint 2 of 3" }).click();
+  await expect(page.getByRole("button", { name: /Show hint|Ask for a hint/ })).toHaveCount(0);
+  await expect(page.getByText("You've used all 3 hints.")).toBeVisible();
 });
 
-test("a counterparty round owes the mark, takes its turns and is closed with a line of its own", async ({
+test("a counterparty round waits for the position, takes its turns and is closed with a line of its own", async ({
   addin,
   page,
 }) => {
@@ -667,42 +681,39 @@ test("a counterparty round owes the mark, takes its turns and is closed with a l
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
 
+  // Outside the card: a quiet action next to the composer.
   const round = page.getByRole("button", {
     name: "Test it against the counterparty's lawyer",
   });
   await expect(page.getByText("Turn 1 of 3 in this round.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Close the round" })).toHaveCount(0);
   await page.getByPlaceholder("How can I help?").fill("Procede por el impago.");
-  await page.getByLabel("Your approach (2–3 lines)").fill(ATTEMPT);
   await round.click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Mark how sure you are" }),
-  ).toBeVisible();
-  await page
-    .getByRole("radiogroup", { name: "How sure are you of your approach?" })
-    .getByRole("radio", { name: "Fairly sure" })
-    .click();
+  // The round is held until the position is given; the card opens.
+  await expect(positionField(page)).toBeVisible();
+  await expect(page.getByRole("region", { name: /Before you see the answer/ }).getByRole("button", { name: "Test it against the counterparty's lawyer" })).toHaveCount(0);
   turns = 1;
   let request = page.waitForRequest("**/word-chat");
-  await round.click();
+  await givePosition(page);
   let body = (await request).postDataJSON();
   expect(body.training_mode).toBe("counterpart");
   expect(body.confidence).toBe(3);
 
-  // A round turn is a whole turn: the next owes its own approach and mark.
+  // A round turn is a whole turn: the next owes its own position.
   await expect(page.getByText("Turn 2 of 3 in this round.")).toBeVisible();
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveValue("");
+  await expect(positionField(page)).toHaveCount(0);
   const close = page.getByRole("button", { name: "Close the round" });
   await expect(close).toBeVisible();
-  await page.getByLabel("Your approach (2–3 lines)").fill(ATTEMPT);
-  await page
-    .getByRole("radiogroup", { name: "How sure are you of your approach?" })
-    .getByRole("radio", { name: "Sure", exact: true })
-    .click();
-  request = page.waitForRequest("**/word-chat");
   await close.click();
+  await expect(positionField(page)).toBeVisible();
+  await expect(positionField(page)).toHaveValue("");
+  await page.getByRole("radio", { name: "No doubt," }).click();
+  await positionField(page).fill(ATTEMPT);
+  request = page.waitForRequest("**/word-chat");
+  await page.getByRole("button", { name: REVEAL }).click();
   body = (await request).postDataJSON();
   expect(body.training_mode).toBe("counterpart_close");
+  expect(body.confidence).toBe(4);
   expect(body.messages.at(-1).content).toBe(
     "I'm closing the round with the counterparty's lawyer.",
   );
@@ -720,7 +731,7 @@ test("a chat kept on this device only is offered no hint and no round", async ({
   await addin.mockChatStream(["Answer."]);
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
-  await expect(page.getByRole("button", { name: "Ask for a hint" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Test it against the counterparty's lawyer" })).toBeVisible();
 
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
@@ -728,8 +739,9 @@ test("a chat kept on this device only is offered no hint and no round", async ({
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("menuitem", { name: "Assistant" }).click();
 
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toBeVisible();
+  await sendQuestion(page);
   await expect(page.getByRole("button", { name: "Ask for a hint" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Test it against the counterparty's lawyer" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Help for this turn" })).toHaveCount(0);
   expect(urls.at(-1)).toContain("storage=local");
   expect(urls.at(-1)).not.toContain("chat_id=");
@@ -801,6 +813,12 @@ test("the consulted criteria read in Spanish and say so when the firm wrote none
   await expect(panel.getByText("Tu despacho no ha escrito un criterio sobre este tema.")).toBeVisible();
 });
 
+/** Leaves the card and goes back to the question. */
+async function fixtureBack(page: Page) {
+  await page.getByRole("button", { name: "Change my question" }).click();
+  await expect(positionField(page)).toHaveCount(0);
+}
+
 test("a review task is proposed from the text and sent without a position, and one click turns it into a judgment question", async ({
   addin,
   page,
@@ -820,13 +838,14 @@ test("a review task is proposed from the text and sent without a position, and o
   const line = page.getByRole("status").filter({ hasText: "Review task: no position needed" });
   await expect(line).toBeVisible();
   await expect(line).toContainText("LiTT suggests it because of");
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveCount(0);
 
-  // One click and the position is asked again.
+  // One click and the position is asked again, when the question is sent.
   await line.getByRole("button", { name: "It's a judgment question" }).click();
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toBeVisible();
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(positionField(page)).toBeVisible();
+  await fixtureBack(page);
   await page.getByRole("status").getByRole("button", { name: "It's a review task" }).click();
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveCount(0);
+  await expect(positionField(page)).toHaveCount(0);
 
   const request = page.waitForRequest("**/word-chat");
   await page.getByRole("button", { name: "Send" }).click();
@@ -836,7 +855,7 @@ test("a review task is proposed from the text and sent without a position, and o
   expect(body).not.toHaveProperty("confidence");
 });
 
-test("without the option there is no line and the approach is asked as before", async ({
+test("without the option there is no line and the position is asked as before", async ({
   addin,
   page,
 }) => {
@@ -850,8 +869,7 @@ test("without the option there is no line and the approach is asked as before", 
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
 
-  await page.getByPlaceholder("How can I help?").fill("Check the spelling and the typos in the lease");
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toBeVisible();
+  await sendQuestion(page, "Check the spelling and the typos in the lease");
   await expect(page.getByRole("status").filter({ hasText: "Review task" })).toHaveCount(0);
 });
 
@@ -879,21 +897,17 @@ test("level 2: the chat's second question opens no block, says why, and the pasa
   await addin.expectAuthedShell();
 
   // First question: the position is owed, as at level 1.
-  const field = page.getByLabel("Your approach (2–3 lines)");
-  await expect(field).toBeVisible();
-  await field.fill(ATTEMPT);
-  await page.getByRole("radio", { name: "Fairly sure" }).click();
-  await page.getByPlaceholder("How can I help?").fill("¿Procede la rescisión?");
+  await sendQuestion(page);
   const first = page.waitForRequest("**/word-chat");
-  await page.getByRole("button", { name: "Send" }).click();
+  await givePosition(page);
   expect((await first).postDataJSON().attempt).toBe(ATTEMPT);
 
   // The chat now holds one: the server stops owing it.
   owed = false;
   await page.getByPlaceholder("How can I help?").fill("¿Y si subarrendó?");
   await expect(page.getByText(/^Level 2: you already stated your position/)).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveCount(0);
+  await expect(positionField(page)).toHaveCount(0);
   await page.getByRole("button", { name: "State my position anyway" }).click();
-  await expect(page.getByLabel("Your approach (2–3 lines)")).toBeVisible();
+  await expect(positionField(page)).toBeVisible();
   await expect(page.getByText(/^Level 2: you already stated your position/)).toHaveCount(0);
 });

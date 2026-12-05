@@ -38,8 +38,7 @@ import {
   isTrainingAttemptReady,
   focusTrainingAttempt,
   useTrainingStageStale,
-  TrainingAttemptFieldUI,
-  TrainingConfidenceUI,
+  TrainingBetCardUI,
   TrainingModesUI,
   TrainingKindLineUI,
   TrainingLevelLineUI,
@@ -302,7 +301,13 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const needsAttempt =
       stageOwesAttempt && !verification && (!attemptSkipped || voluntaryAttempt);
     const [attempt, setAttempt] = useState("");
-    const [attemptError, setAttemptError] = useState(false);
+    // «Tu postura»: the composer stays a normal composer. Sending a question
+    // that owes a position holds the send and opens one card until the
+    // position is given. A round asked for before it goes out in its mode
+    // after; a refusal (a send or a hint) names what the position lacks.
+    const [stanceOpen, setStanceOpen] = useState(false);
+    const [stanceMode, setStanceMode] = useState<TrainingTurnMode | null>(null);
+    const [holdKind, setHoldKind] = useState<"reveal" | "hint" | null>(null);
     const sentDraftRef = useRef<{
       input: string;
       attempt: string;
@@ -314,12 +319,14 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const [confidence, setConfidence] = useState<TrainingConfidenceLevel | null>(
       null,
     );
-    const [confidenceError, setConfidenceError] = useState(false);
     // The stage is read when the pane opens and again whenever the server
     // refuses a turn for a missing approach or mark (an urgency pass ended,
     // the thermometer was switched on): what this composer showed is stale.
     const [stageGeneration, setStageGeneration] = useState(0);
-    useTrainingStageStale(() => setStageGeneration((value) => value + 1));
+    useTrainingStageStale(() => {
+      setStageGeneration((value) => value + 1);
+      setStanceOpen(true);
+    });
     useEffect(() => {
       let cancelled = false;
       getWordTrainingTurn(
@@ -669,9 +676,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     // turn in that mode; the server picks the rung and checks it again.
     const sendTurn = (mode?: TrainingTurnMode): void => {
       const typed = input.trim();
+      const turnMode = mode ?? stanceMode ?? undefined;
       // Closing a round needs no question of its own.
       const content =
-        !typed && mode === "counterpart_close"
+        !typed && turnMode === "counterpart_close"
           ? trainingText.closeMessage
           : typed;
       if (slashCommandsLoading) return;
@@ -688,7 +696,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       }
       if (isResponseLoading) return;
       if (!content && !hasAnnotatedExcerpt) {
-        if (mode) setModeErrorAt(typed);
+        if (turnMode) setModeErrorAt(typed);
         else if (needsAttempt && attempt.trim()) setQuestionMissingAt(typed);
         return;
       }
@@ -708,16 +716,26 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         setModelError({ message: unavailableModelMessage(model, keyStatus) });
         return;
       }
-      if (needsAttempt && !isTrainingAttemptReady(attempt)) {
-        setAttemptError(true);
-        return;
+      if (needsAttempt) {
+        // The send is held until the position is given: the first send opens
+        // the card, after that what the position still lacks is said.
+        if (!stanceOpen) {
+          setStanceMode(mode && mode !== "hint" ? mode : null);
+          setStanceOpen(true);
+          focusTrainingAttempt(`${TRAINING_ATTEMPT_ID}-field`);
+          return;
+        }
+        if (!isTrainingAttemptReady(attempt)) {
+          setHoldKind(turnMode === "hint" ? "hint" : "reveal");
+          return;
+        }
+        if (needsConfidence && turnMode !== "hint" && confidence === null) {
+          setHoldKind("reveal");
+          return;
+        }
       }
       // A hint is not rated: it has no answer for the mark to be compared with.
-      const rated = needsAttempt && needsConfidence && mode !== "hint";
-      if (rated && confidence === null) {
-        setConfidenceError(true);
-        return;
-      }
+      const rated = needsAttempt && needsConfidence && turnMode !== "hint";
       setModelError(null);
       const files = attachedDocuments.map((document) => ({
         filename: document.filename,
@@ -733,7 +751,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           reasoning: resolvedReasoningLevel,
           ...(needsAttempt ? { attempt: attempt.trim() } : {}),
           ...(rated && confidence !== null ? { confidence } : {}),
-          ...(mode ? { training_mode: mode } : {}),
+          ...(turnMode ? { training_mode: turnMode } : {}),
           ...(verification ? { message_kind: "verification" as const } : {}),
         },
         {
@@ -752,14 +770,15 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             setKindChoice(null);
             setVoluntaryAttempt(false);
             setModeErrorAt(null);
-            // A hint is asked from an approach that may be rewritten with it
-            // in view, and asked unrated: both stay for the turn after it.
-            if (mode !== "hint") {
+            setHoldKind(null);
+            // A hint is asked from a position that may be rewritten with it
+            // in view, and asked unrated: both stay, and so does the card.
+            if (turnMode !== "hint") {
               setAttempt("");
               setConfidence(null);
+              setStanceOpen(false);
+              setStanceMode(null);
             }
-            setAttemptError(false);
-            setConfidenceError(false);
             setAttachedDocuments([]);
             setExcerpts([]);
             onSelectedWorkflowChange(null);
@@ -781,6 +800,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             );
             if (draft.workflow) onSelectedWorkflowChange(draft.workflow);
             setSelectedPlaybook((current) => current ?? draft.playbook);
+            // The card is where the position is given again.
+            setStanceOpen(true);
           },
           onTurnReady,
         },
@@ -864,43 +885,68 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               text={trainingText.levelLine}
               onOptIn={() => {
                 setVoluntaryAttempt(true);
-                focusTrainingAttempt(TRAINING_ATTEMPT_ID);
+                setStanceOpen(true);
+                focusTrainingAttempt(`${TRAINING_ATTEMPT_ID}-field`);
               }}
             />
           )}
-          {needsAttempt && (
-            <TrainingAttemptFieldUI
-              id={TRAINING_ATTEMPT_ID}
-              className="mb-2"
-              value={attempt}
-              onChange={setAttempt}
-              text={trainingText.attempt}
-              showError={attemptError}
-            />
-          )}
-          {needsAttempt && needsConfidence && (
-            <TrainingConfidenceUI
-              id="word-training-confidence"
-              className="mb-2"
-              value={confidence}
-              onChange={(level) => {
-                setConfidence(level);
-                setConfidenceError(false);
-              }}
-              text={trainingText.confidence}
-              showError={confidenceError}
-            />
-          )}
+          {needsAttempt && stanceOpen ? (
+            <>
+              <TrainingBetCardUI
+                id={TRAINING_ATTEMPT_ID}
+                className="mb-2"
+                attempt={attempt}
+                onAttemptChange={(next) => {
+                  setAttempt(next);
+                  setHoldKind(null);
+                }}
+                confidence={confidence}
+                onConfidenceChange={(level) => {
+                  setConfidence(level);
+                  setHoldKind(null);
+                }}
+                needsConfidence={needsConfidence}
+                voluntary={voluntaryAttempt && attemptSkipped}
+                hint={
+                  modesState
+                    ? {
+                        level: trainingLevel === 2 ? 2 : 1,
+                        next: modesState.modes.includes("hint") ? modesState.nextHintLevel : null,
+                        onAsk: () => sendTurn("hint"),
+                      }
+                    : null
+                }
+                showHold={holdKind !== null}
+                holdKind={holdKind ?? undefined}
+                disabled={isResponseLoading}
+                onReveal={() => sendTurn()}
+                onBack={() => {
+                  setStanceOpen(false);
+                  setStanceMode(null);
+                  setHoldKind(null);
+                }}
+                text={trainingText.bet}
+              />
+              {modeErrorAt !== null && modeErrorAt === input && (
+                <p role="alert" className="mb-2 text-xs text-destructive">
+                  {trainingText.needsQuestion}
+                </p>
+              )}
+            </>
+          ) : needsAttempt && !showKindLine && !showLevelLine ? (
+            <p className="mb-2 text-xs text-muted-foreground">{trainingText.bet.sendNote}</p>
+          ) : null}
           {modesState && (
             <TrainingModesUI
               id="word-training-modes"
               className="mb-2"
               state={modesState}
               text={trainingText.modes}
+              hideHint
               onPick={(mode) => sendTurn(mode)}
               disabled={isResponseLoading}
               error={
-                modeErrorAt !== null && modeErrorAt === input
+                !stanceOpen && modeErrorAt !== null && modeErrorAt === input
                   ? trainingText.needsQuestion
                   : null
               }

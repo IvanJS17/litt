@@ -1,7 +1,7 @@
 /**
- * LiTT training in the Word composer: the review-task line, and the approach
- * block that does not open for it. The web composer has the same cases in
- * ChatInput.training.test.tsx.
+ * LiTT training in the Word composer: the review-task line, «Tu postura» (the
+ * composer stays normal; sending holds the send and opens one card) and the
+ * level-2 line. The web composer has the same cases in ChatInput.training.test.tsx.
  */
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -72,7 +72,7 @@ beforeAll(async () => {
     ChatInput = ((await import(/* @vite-ignore */ CHAT_INPUT_PATH)) as { ChatInput: ChatInputComponent }).ChatInput;
 });
 
-const ATTEMPT = "Creo que procede la rescisión por incumplimiento de la cláusula quinta.";
+const ATTEMPT = "Procede la rescisión por incumplimiento de la cláusula quinta del contrato.";
 const REVIEW_TEXT = "Check the spelling and the typos in the lease";
 
 const stage = (over: Record<string, unknown> = {}) => ({
@@ -126,14 +126,21 @@ const send = async (text: string) => {
     await act(async () => {});
     fireEvent.keyDown(box(), { key: "Enter" });
 };
-const ATTEMPT_LABEL = "Your approach (2–3 lines)";
+const POSITION = "Your position";
+const positionField = () => screen.queryByRole("textbox", { name: POSITION });
+const card = () => screen.queryByRole("region", { name: /Before you see the answer|Your position, because/ });
+const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+const reveal = () => fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
+const writePosition = (text: string) => fireEvent.change(screen.getByRole("textbox", { name: POSITION }), { target: { value: text } });
+const QUESTION = "¿Procede la rescisión?";
+const NOTE = "When you send, LiTT will ask for your position before it answers.";
 
 describe("Word composer — tarea de revisión", () => {
     beforeEach(() => {
         turn.mockReset().mockResolvedValue(stage());
     });
 
-    it("proposes a review task from the text: says why, opens no attempt block and sends message_kind", async () => {
+    it("proposes a review task from the text: says why, opens no card and sends message_kind", async () => {
         const onSubmit = await composer();
         expect(screen.queryByRole("status")).toBeNull();
         type(REVIEW_TEXT);
@@ -141,9 +148,9 @@ describe("Word composer — tarea de revisión", () => {
         expect(line).toHaveTextContent("Review task: no position needed");
         // The open document counts as one, besides the words.
         expect(line).toHaveTextContent("LiTT suggests it because of 1 document and “check”, “spelling”, “typos”.");
-        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
-        expect(screen.queryByRole("radiogroup")).toBeNull();
+        expect(screen.queryByText(NOTE)).toBeNull();
         await send(REVIEW_TEXT);
+        expect(card()).toBeNull();
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
         const sent = (onSubmit.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
         expect(sent).toHaveProperty("message_kind", "verification");
@@ -158,36 +165,38 @@ describe("Word composer — tarea de revisión", () => {
         fireEvent.click(screen.getByRole("button", { name: "Attach test files" }));
         expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
         expect(screen.getByRole("status")).toHaveTextContent("3 documents and “verify”");
-        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
         await send("Please verify");
+        expect(card()).toBeNull();
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
         expect((onSubmit.mock.calls[0] as unknown[])[0]).toHaveProperty("message_kind", "verification");
     });
 
-    it("switches to a judgment question with one button and the attempt block opens again", async () => {
+    it("switches to a judgment question with one button and the card opens when it is sent", async () => {
         const onSubmit = await composer();
         type(REVIEW_TEXT);
         fireEvent.click(screen.getByRole("button", { name: "It's a judgment question" }));
-        const field = screen.getByLabelText(ATTEMPT_LABEL);
         await send(REVIEW_TEXT);
         expect(onSubmit).not.toHaveBeenCalled();
-        fireEvent.change(field, { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
-        await send(REVIEW_TEXT);
+        expect(card()).toBeInTheDocument();
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        reveal();
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
         const sent = (onSubmit.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
         expect(sent).toHaveProperty("attempt", ATTEMPT);
         expect(sent).not.toHaveProperty("message_kind");
     });
 
-    it("shows no line and keeps today's block where the mentor removed the option", async () => {
+    it("shows no line and keeps the card where the mentor removed the option", async () => {
         turn.mockResolvedValue(stage({ verificationAllowed: false }));
         const onSubmit = await composer();
         type(REVIEW_TEXT);
         expect(screen.queryByRole("status")).toBeNull();
-        fireEvent.change(screen.getByLabelText(ATTEMPT_LABEL), { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
         await send(REVIEW_TEXT);
+        expect(card()).toBeInTheDocument();
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        reveal();
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
         expect((onSubmit.mock.calls[0] as unknown[])[0]).not.toHaveProperty("message_kind");
     });
@@ -209,6 +218,123 @@ describe("Word composer — tarea de revisión", () => {
     });
 });
 
+describe("Word composer — «Tu postura»", () => {
+    beforeEach(() => {
+        turn.mockReset().mockResolvedValue(stage({ verificationAllowed: false }));
+    });
+
+    it("is a normal composer until the question is sent, with one plain line", async () => {
+        await composer();
+        expect(positionField()).toBeNull();
+        expect(screen.queryByRole("radiogroup")).toBeNull();
+        expect(screen.queryByRole("progressbar")).toBeNull();
+        expect(screen.getByText(NOTE)).toBeInTheDocument();
+        expect(document.body.textContent).not.toMatch(/\d+\/60|characters to go/);
+    });
+
+    it("holds the send, opens the card, and sends the position with the mark when it is given", async () => {
+        const onSubmit = await composer();
+        await send(QUESTION);
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(card()).toBeInTheDocument();
+        reveal();
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByRole("alert")).toHaveTextContent("write your full position");
+        writePosition(ATTEMPT);
+        reveal();
+        expect(screen.getByRole("alert")).toHaveTextContent("Pick how you say it");
+        choose("Pretty sure…");
+        reveal();
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect((onSubmit.mock.calls[0] as unknown[])[0]).toMatchObject({
+            content: QUESTION,
+            attempt: `Pretty sure ${ATTEMPT}`,
+            confidence: 3,
+        });
+    });
+
+    it("closes the card once the server accepts the turn", async () => {
+        const onSubmit = vi.fn(async (_m: unknown, hooks?: { onAccepted?: () => void }) => hooks?.onAccepted?.());
+        await composer("en-US", { onSubmit });
+        await send(QUESTION);
+        choose("No doubt,");
+        writePosition(ATTEMPT);
+        reveal();
+        await waitFor(() => expect(card()).toBeNull());
+        expect(screen.getByText(NOTE)).toBeInTheDocument();
+    });
+
+    it("can go back to the question without sending", async () => {
+        const onSubmit = await composer();
+        await send(QUESTION);
+        fireEvent.click(screen.getByRole("button", { name: "Change my question" }));
+        expect(card()).toBeNull();
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("asks for the position alone from a server that asks for no mark", async () => {
+        turn.mockResolvedValue(stage({ confidenceRequired: false, verificationAllowed: false }));
+        const onSubmit = await composer();
+        await send(QUESTION);
+        expect(screen.queryByRole("radiogroup")).toBeNull();
+        writePosition(ATTEMPT);
+        reveal();
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        const sent = (onSubmit.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+        expect(sent).toHaveProperty("attempt", ATTEMPT);
+        expect(sent).not.toHaveProperty("confidence");
+    });
+
+    it("level 1 offers the hint in the card, level 2 only on request; a hint needs the position first", async () => {
+        turn.mockResolvedValue(
+            stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
+        );
+        const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
+        await send(QUESTION);
+        expect(screen.getByText("If you don't know where to start, there's a hint.")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByRole("alert")).toHaveTextContent("To ask for a hint, first write your position");
+        writePosition(ATTEMPT);
+        fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        const sent = (onSubmit.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+        expect(sent).toMatchObject({ attempt: ATTEMPT, training_mode: "hint" });
+        expect(sent).not.toHaveProperty("confidence");
+    });
+
+    it("keeps the round with the counterparty's lawyer outside the card, and sends it once the position is given", async () => {
+        turn.mockResolvedValue(
+            stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false }),
+        );
+        const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
+        type("Procede por el impago.");
+        const round = screen.getByRole("button", { name: "Test it against the counterparty's lawyer" });
+        expect(card()).toBeNull();
+        fireEvent.click(round);
+        expect(card()).toBeInTheDocument();
+        expect(card()?.contains(screen.getByRole("button", { name: "Test it against the counterparty's lawyer" }))).toBe(false);
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        reveal();
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect((onSubmit.mock.calls[0] as unknown[])[0]).toMatchObject({
+            content: "Procede por el impago.",
+            confidence: 3,
+            training_mode: "counterpart",
+        });
+    });
+
+    it("says it in Spanish: the line, the card and the starters", async () => {
+        await composer("es-MX");
+        expect(screen.getByText("Al enviar, LiTT te pedirá tu postura antes de responder.")).toBeInTheDocument();
+        await send("¿Procede la rescisión?");
+        expect(screen.getByRole("region", { name: "Antes de ver la respuesta: ¿tú qué dirías?" })).toBeInTheDocument();
+        expect(screen.getByRole("radio", { name: "Sin duda," })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Ver la respuesta" })).toBeInTheDocument();
+    });
+});
+
 describe("Word composer — nivel 2", () => {
     beforeEach(() => {
         turn.mockReset();
@@ -217,29 +343,30 @@ describe("Word composer — nivel 2", () => {
     const level2 = (over: Record<string, unknown> = {}) =>
         stage({ level: 2, criterionAttemptOwed: false, ...over });
 
-    it("opens no block and says why when the chat already holds a position, and sends direct", async () => {
+    it("opens no card and says why when the chat already holds a position, and sends direct", async () => {
         turn.mockResolvedValue(level2());
         const onSubmit = await composer();
         expect(screen.getByRole("status")).toHaveTextContent(LINE);
-        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
         await send("¿Y si subarrendó?");
+        expect(card()).toBeNull();
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
         const sent = (onSubmit.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
         expect(sent).not.toHaveProperty("attempt");
         expect(sent).not.toHaveProperty("confidence");
     });
 
-    it("«State my position anyway» opens the block and the voluntary position goes with the turn", async () => {
+    it("«State my position anyway» opens the card and the voluntary position goes with the turn", async () => {
         turn.mockResolvedValue(level2());
         const onSubmit = await composer();
         fireEvent.click(screen.getByRole("button", { name: "State my position anyway" }));
-        const field = screen.getByLabelText(ATTEMPT_LABEL);
+        expect(screen.getByRole("region", { name: "Your position, because you chose to state it" })).toBeInTheDocument();
         expect(screen.queryByText(LINE)).toBeNull();
-        await send("¿Y si subarrendó?");
+        type("¿Y si subarrendó?");
+        reveal();
         expect(onSubmit).not.toHaveBeenCalled();
-        fireEvent.change(field, { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
-        await send("¿Y si subarrendó?");
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        reveal();
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
         expect((onSubmit.mock.calls[0] as unknown[])[0]).toMatchObject({ attempt: ATTEMPT, confidence: 3 });
     });
@@ -248,14 +375,16 @@ describe("Word composer — nivel 2", () => {
         turn.mockResolvedValue(level2({ criterionAttemptOwed: true }));
         await composer();
         expect(screen.queryByText(LINE)).toBeNull();
-        expect(screen.getByLabelText(ATTEMPT_LABEL)).toBeInTheDocument();
+        await send(QUESTION);
+        expect(card()).toBeInTheDocument();
     });
 
     it("keeps level 1 asking every time", async () => {
         turn.mockResolvedValue(stage({ level: 1, criterionAttemptOwed: true }));
         await composer("en-US", { trainingEarlierTurn: true });
         expect(screen.queryByText(LINE)).toBeNull();
-        expect(screen.getByLabelText(ATTEMPT_LABEL)).toBeInTheDocument();
+        await send(QUESTION);
+        expect(card()).toBeInTheDocument();
     });
 
     it("lowers a device-only chat's level-2 question from its own transcript", async () => {
@@ -263,7 +392,7 @@ describe("Word composer — nivel 2", () => {
         turn.mockResolvedValue(level2({ criterionAttemptOwed: true }));
         await composer("en-US", { trainingEarlierTurn: true });
         expect(screen.getByRole("status")).toHaveTextContent(LINE);
-        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
+        expect(positionField()).toBeNull();
     });
 
     it("says it in Spanish", async () => {

@@ -1,3 +1,4 @@
+import type { TrainingBetText } from "./TrainingBetCardUI";
 import type { TrainingAttemptFieldText } from "./TrainingAttemptFieldUI";
 import type { TrainingConfidenceText } from "./TrainingConfidenceUI";
 import type { TrainingModesText, TrainingRung } from "./TrainingModesUI";
@@ -17,6 +18,7 @@ type Turn = "training.criterion.turn";
 type Modes = "training.criterion.modes";
 type Kind = "training.criterion.kind";
 type Level = "training.criterion.level";
+type Bet = "training.criterion.bet";
 type Review = "training.criterion.review";
 
 /** Every catalog key the training components read. */
@@ -50,6 +52,34 @@ export type TrainingTurnKey =
   | `${Review}.title`
   | `${Review}.unparsed`
   | `${Review}.why`
+  | `${Bet}.back`
+  | `${Bet}.headsUp`
+  | `${Bet}.hedge1`
+  | `${Bet}.hedge2`
+  | `${Bet}.hedge3`
+  | `${Bet}.hedge4`
+  | `${Bet}.hedgeGroup`
+  | `${Bet}.holdHedge`
+  | `${Bet}.holdHint`
+  | `${Bet}.holdText`
+  | `${Bet}.hintAsk`
+  | `${Bet}.hintMore`
+  | `${Bet}.hintOffer`
+  | `${Bet}.hintShow`
+  | `${Bet}.hintsUsed`
+  | `${Bet}.label`
+  | `${Bet}.meter0`
+  | `${Bet}.meter1`
+  | `${Bet}.meter2`
+  | `${Bet}.meter3`
+  | `${Bet}.meter4`
+  | `${Bet}.placeholder`
+  | `${Bet}.private`
+  | `${Bet}.progress`
+  | `${Bet}.reveal`
+  | `${Bet}.title`
+  | `${Bet}.titleVoluntary`
+  | `${Bet}.why`
   | `${Level}.l2Line`
   | `${Level}.l2OptIn`
   | `${Kind}.criterionTitle`
@@ -377,6 +407,35 @@ export function trainingLevelLineText(t: TrainingTranslate): TrainingLevelLineTe
   return {
     line: t("training.criterion.level.l2Line"),
     optIn: t("training.criterion.level.l2OptIn"),
+  };
+}
+
+/** The words of «Tu postura»: the one card where the position is stated before the answer. */
+export function trainingBetText(t: TrainingTranslate): TrainingBetText {
+  const b = (name: string, values?: Record<string, string | number>) =>
+    t(`training.criterion.bet.${name}` as TrainingTurnKey, values);
+  return {
+    title: b("title"),
+    titleVoluntary: b("titleVoluntary"),
+    why: b("why"),
+    label: b("label"),
+    placeholder: b("placeholder"),
+    reveal: b("reveal"),
+    hedgeGroup: b("hedgeGroup"),
+    hedges: { 1: b("hedge1"), 2: b("hedge2"), 3: b("hedge3"), 4: b("hedge4") },
+    progress: b("progress"),
+    meter: { 0: b("meter0"), 1: b("meter1"), 2: b("meter2"), 3: b("meter3"), 4: b("meter4") },
+    holdText: b("holdText"),
+    holdHedge: b("holdHedge"),
+    holdHint: b("holdHint"),
+    hintOffer: b("hintOffer"),
+    hintAsk: b("hintAsk"),
+    hintShow: (n) => b("hintShow", { n }),
+    hintMore: b("hintMore"),
+    hintsUsed: b("hintsUsed"),
+    private: b("private"),
+    back: b("back"),
+    sendNote: b("headsUp"),
   };
 }
 

@@ -549,48 +549,71 @@ add-in, whose local chats keep their own ids) adopting it mid-turn, a change to
 three separate stream pipelines that this narrow, read-only case does not
 justify.
 
-The composers (web and Word) show the required field
-«Tu planteamiento (2–3 líneas)» with a counter when `GET /training/stage` says
-`attempt_required` (a pasante without an urgency pass there), and under it the
-thermometer when it says `confidence_required` (layer 3): a radio group of four
-named levels («Casi adivino» to «Seguro», chosen level `aria-checked` plus a
-check mark), one mark per approach, cleared once the turn is sent. A send
-without the mark is held in the composer; if the server still answers
-`training_confidence_required` the composer reads the stage again. The mark
-travels as `confidence` in the body of the four surfaces. Neither the approach
-nor the mark survive in the composer draft of the side chat. The words come
-from the host (`training.criterion.turn` in the catalog, one set for web and
-Word; `useTrainingText` in each app builds them for the components in
-`packages/ui`). The private note, drawn under the answer (see «The result
-under the answer»), adds the mark, the verdict
-(«según el contraste de la IA», «corregido por tu mentor» when the mentor wrote
-it), the basis and, when there is one, the optional basis question with
-«Contestar aquí», which answers inside the note (see «The basis question»). It
-no longer quotes the question in the approach field: an earlier «Responder» did,
-and it read as the start of a new query. The server decides either way. A composer in a project chat,
-including one opened from the assistant's chat list, asks with that project
-(`project_id`), so it shows the stage for the project's practice area.
+### «Tu postura»: the composer is a normal composer
 
-**The block folds once a chat has a message.** The rule is the same, the
-server still asks for the approach and the mark on every turn, and what is
-sent does not change. But the web composer does not keep the block
-(approach, counter, thermometer, hint and counterparty controls) open over the
-conversation while the trainee reads the answer: in a chat that already has a
-message (so also right after one is sent), the composer is its ordinary single input
-plus one plain line, a button («Antes de tu siguiente pregunta se te pedirá un
-planteamiento.», `aria-expanded`), saying an approach will be asked for. The
-block opens again when the trainee clicks in the input, types, or activates
-the line (focus then goes to the approach field). Focus alone does not open
-it, because the input is focused again each time the window comes back; the
-line folds an open, empty block again. The block is never folded over content: an approach or a mark already given (after «Pedir una
-pista»), a refused send, or the server's
-`training_attempt_required` / `training_confidence_required` keep or put it
-open. A new chat with no message shows it open. Once the chat has a message the
-field reads «Tu planteamiento para la siguiente pregunta (2–3 líneas)» (the
-first message keeps «Tu planteamiento (2–3 líneas)»), and the private note
-of a sent message (folded under its answer) is headed «Planteamiento que enviaste». One
-implementation in `ChatInput` serves the assistant, project and tabular chats;
-the Word add-in keeps the open block and the first label.
+The composers (web and Word) used to carry, over the question, a block with the
+approach field and its counter, the thermometer, the hint and the counterparty
+controls. A pupil found the assistant almost unusable because every message
+opened a screen asking for many things at once. Now the composer is the plain
+question box, and what is owed is **one card with one decision**.
+
+- **Before sending.** Nothing but the question box and one plain line, when the
+  stage says `attempt_required` and no kind or level line is shown: «Al enviar,
+  LiTT te pedirá tu postura antes de responder.» Typing or clicking opens
+  nothing; the kind line (review tasks) and the level-2 line behave as before.
+- **Sending holds the send.** Sending a question that owes a position (the
+  server's `attempt_required`, unchanged) does not send it: it opens
+  `TrainingBetCardUI` (`packages/ui`) with the question still in the box, and the
+  send is held until the position is given. The card is above the field, in the
+  composer, not in the thread: until the server accepts a question first and the
+  position later (phase 3 of the redesign), the question cannot be in the thread
+  yet. The hold lives in `ChatInput` (web and Word), which already owned the send
+  and the stage; `useAssistantChat` is unchanged.
+- **The card.** «Antes de ver la respuesta: ¿tú qué dirías?» with one line that
+  says why, four **sentence starters** that are the thermometer («Ni idea,
+  pero…» 1, «Creo que…» 2, «Casi seguro que…» 3, «Sin duda,» 4: a native radio
+  group of 44 px chips, a check mark besides the fill), the position field, a
+  **bar with no number** (a `progressbar` whose value text is the guiding line:
+  «Una o dos líneas…», «Sigue…», «Ya casi: agrega el porqué.», «Bien. Falta elegir
+  cómo lo dices.», «Lista.») and «Ver la respuesta». Choosing a starter writes it at the
+  start of the position and sets `confidence`; writing it by hand chooses it. The
+  server's contract does not change: `attempt` (60 to 4000 characters, the starter
+  included) and `confidence` are owed together; a server that asks for no mark
+  draws no starters.
+- **It never fails in silence.** «Ver la respuesta» looks unavailable
+  (`data-complete="false"`, still an enabled button: a disabled one cannot be
+  pressed to be told why) while the position is incomplete, and pressing it (or Enter in the composer) says what is
+  missing: «Para ver la respuesta, escribe tu postura completa…», then «Elige
+  cómo lo dices…». The card has no counter and no «0/60».
+- **The hint, inside the card.** Level 1 offers it with a line («Si no sabes por
+  dónde empezar, hay una pista.») and a button; level 2 has only the button, on
+  request. It is still the same `hint` turn the server counts (it needs the
+  position and no mark, and the position stays after it), so asking before the
+  position is written says what to do. After one, «¿Te sirve otra?» and «Ver pista
+  2 de 3»; «Ya usaste las 3 pistas.» at the end. The hint's reply is still a turn
+  in the thread until phase 4.
+- **The counterparty's lawyer** is out of the card: `TrainingModesUI` (now
+  `hideHint`) draws only the round, as a quiet action beside the composer. Asking
+  for it before the position opens the card and the round goes out in its mode once
+  the position is given; the round's turns owe a position and a mark like any
+  turn.
+- **Leaving and returning.** «Cambiar mi pregunta» closes the card and keeps
+  everything; a sent turn (but not a hint) closes it and the next question opens a
+  fresh one. The server's `training_attempt_required` /
+  `training_confidence_required` put the card open (`markTrainingStageStale`); in
+  Word a refused turn restores what was typed and opens it again. Level 2's
+  «Fijar mi postura de todos modos» opens it at once, titled «Tu postura, porque
+  quisiste fijarla».
+- **Words.** `training.criterion.bet.*` in es-MX and en-US (`trainingBetText`);
+  `useTrainingText` in each app builds them. The private note, drawn under the
+  answer (see «The result under the answer»), adds the mark, the verdict
+  («según el contraste de la IA», «corregido por tu mentor» when the mentor wrote
+  it), the basis and, when there is one, the optional basis question with
+  «Contestar aquí», which answers inside the note (see «The basis question»). The
+  server decides either way. A composer in a project chat, including one opened
+  from the assistant's chat list, asks with that project (`project_id`), so it
+  shows the stage for the project's practice area. Neither the position nor the
+  mark survive in the composer draft of the side chat.
 
 ### The result under the answer («La respuesta primero»)
 
@@ -642,13 +665,14 @@ the note's buttons clear of the composer was removed: it moved the answer.
 ### Hints and the counterparty's lawyer on screen (layer 3)
 
 The composers (web chat, project and tabular chat, and Word) show the modes
-the server opened, under the approach field and the thermometer, when `GET
-/training/stage?chat_id=` says `modes` (`TrainingModesUI` in `packages/ui`; the
-words are `training.criterion.modes`). They never decide anything: the rung of
-a hint (`next_hint_level`) and the turn of a round (`counterpart_next_step`)
-are the server's, shown in words («Sigue: pista 2 de 3, Dónde buscar.»), with
-the three rungs listed (a used one carries a check mark and «usada», the next
-one is `aria-current="step"`), never by colour alone.
+the server opened when `GET /training/stage?chat_id=` says `modes`: the hint
+inside the «Tu postura» card, and the round with the counterparty's lawyer beside
+the composer (`TrainingModesUI` with `hideHint`; the words are
+`training.criterion.modes` and `training.criterion.bet`). They never decide
+anything: the rung of a hint (`next_hint_level`) and the turn of a round
+(`counterpart_next_step`) are the server's, shown in words («Ver pista 2 de 3»,
+«Turno 2 de 3»), never by colour alone. (`TrainingModesUI` still draws the hint
+and its three-rung ladder when `hideHint` is off.)
 
 - **«Pedir una pista»** sends the turn in mode `hint`: it needs the question and
   the approach, not the thermometer mark (a hint is not rated, and the client
@@ -2419,7 +2443,7 @@ it shows, and what it does not:
 
 | Surface | In Word | Notes |
 |---|---|---|
-| Approach field and thermometer | yes | for a pasante with an approach owed; the Word stage is the most junior one with practice «all» (see «Concepts»); the urgency pass is never honored there |
+| «Tu postura» card (starters, position, bar) | yes | for a pasante with an approach owed; the Word stage is the most junior one with practice «all» (see «Concepts»); the urgency pass is never honored there |
 | Hints and the counterparty's lawyer | yes, for a chat saved in the cloud | a chat with `storage: "local"` has no notes the server can count: no mode is offered and the stage is read with `storage=local` and no `chat_id` |
 | Result under the answer (one folded line; mark, verdict, basis, hint rung inside) | yes, for a cloud chat | read from `/training-notes/chats/:chatId`; a local chat keeps none; the same `TrainingResultStripUI` as the web |
 | «Criterios consultados» | yes | the same panel and the server's `firm_criteria` event; a local chat keeps the event on the device with the message |

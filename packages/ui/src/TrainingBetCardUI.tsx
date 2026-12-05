@@ -1,0 +1,380 @@
+"use client";
+
+import { useId } from "react";
+import { clsx } from "clsx";
+import { Check, Eye, Lightbulb, Lock } from "lucide-react";
+import { twMerge } from "tailwind-merge";
+import type { TrainingConfidenceLevel } from "@mike/contracts";
+import {
+  isTrainingAttemptReady,
+  TRAINING_ATTEMPT_MIN_CHARS,
+  trainingAttemptOwnLength,
+} from "./TrainingAttemptFieldUI";
+import { TRAINING_CONFIDENCE_LEVELS } from "./TrainingConfidenceUI";
+
+// LiTT training (docs/training.md, «Tu postura»): the one card where a pasante
+// states their position before the answer. It replaces the block of fields
+// the composer used to carry (the approach, the thermometer, the hint and the
+// round). One decision per step: write what you think and why. How sure you are
+// is the way the sentence begins («Creo que…», «Sin duda,»): the four starters
+// are the thermometer's four levels, so there is no separate mark to give. A
+// bar, with no number, says how complete the position is and a line says what
+// is missing; «Ver la respuesta» never fails in silence (it stays an enabled button
+// that looks unavailable and says what is missing when pressed: a disabled one
+// cannot be pressed to be told why). The hint is inside the
+// card, in a line of its own. Rendered by the web composers and the Word
+// add-in; the host passes the words and keeps the stance and the sending.
+//
+// Accessibility: the starters are a native radio group (arrow keys, a name, a
+// check mark besides the fill), the position field has a visible label, the
+// bar is a `progressbar` whose value text is the guiding sentence, and the
+// refusal is a `role="alert"` that names what is missing. Status is carried by
+// words and icons, never by colour alone.
+
+/** The words of the card, in the host's language. */
+export interface TrainingBetText {
+  /** «Antes de ver la respuesta: ¿tú qué dirías?» */
+  title: string;
+  /** The title when the person chose to state a position at level 2. */
+  titleVoluntary: string;
+  /** Why they are asked and what they will get. */
+  why: string;
+  /** The label of the position field. */
+  label: string;
+  placeholder: string;
+  /** «Ver la respuesta» */
+  reveal: string;
+  /** The name of the group of starters. */
+  hedgeGroup: string;
+  /** The four starters, with their ending dots: «Ni idea, pero…». */
+  hedges: Record<TrainingConfidenceLevel, string>;
+  /** The accessible name of the bar. */
+  progress: string;
+  /** What guides the person, from empty (0) to ready (4). */
+  meter: Record<0 | 1 | 2 | 3 | 4, string>;
+  /** A refusal to send for a position that is too short. */
+  holdText: string;
+  /** A refusal to send for a missing starter. */
+  holdHedge: string;
+  /** A refusal to give a hint before the position is written. */
+  holdHint: string;
+  /** Level 1: the line that offers the hint. */
+  hintOffer: string;
+  /** Level 2 (and the button's name after the first): «Pedir una pista». */
+  hintAsk: string;
+  /** «Ver pista {n} de 3» */
+  hintShow: (n: number) => string;
+  /** After a hint was given. */
+  hintMore: string;
+  hintsUsed: string;
+  /** «Solo tú y tu mentora» */
+  private: string;
+  /** Back to the question, to change it. */
+  back: string;
+  /** The line above the composer that says what sending will do: «LiTT te pedirá tu postura…». */
+  sendNote: string;
+}
+
+/** The text a starter writes: «Creo que…» is written «Creo que » (the person goes on from there). */
+export function trainingHedgeStart(hedge: string): string {
+  // By index, not by pattern: the words come from the catalog but a pattern over them is not needed.
+  let end = hedge.length;
+  while (end > 0 && (hedge[end - 1] === "…" || hedge[end - 1] === ".")) end -= 1;
+  return `${hedge.slice(0, end).trimEnd()} `;
+}
+
+/** The level whose starter the text begins with, without regard to case; null for none. */
+export function trainingHedgeOf(
+  value: string,
+  hedges: Record<TrainingConfidenceLevel, string>,
+): TrainingConfidenceLevel | null {
+  const head = value.trimStart().toLowerCase();
+  let found: TrainingConfidenceLevel | null = null;
+  let longest = 0;
+  for (const level of TRAINING_CONFIDENCE_LEVELS) {
+    const start = trainingHedgeStart(hedges[level]).trimEnd().toLowerCase();
+    if (head.startsWith(start) && start.length > longest) {
+      found = level;
+      longest = start.length;
+    }
+  }
+  return found;
+}
+
+/** The text with the starter of `level` at its start, in place of any other starter. */
+export function withTrainingHedge(
+  value: string,
+  level: TrainingConfidenceLevel,
+  hedges: Record<TrainingConfidenceLevel, string>,
+): string {
+  const current = trainingHedgeOf(value, hedges);
+  const body = current
+    ? value.trimStart().slice(trainingHedgeStart(hedges[current]).trimEnd().length).trimStart()
+    : value.trimStart();
+  return `${trainingHedgeStart(hedges[level])}${body}`;
+}
+
+/** How far the position is from what the server accepts: 0 to 1, never a number on screen. */
+export function trainingBetProgress(attempt: string): number {
+  return Math.min(1, trainingAttemptOwnLength(attempt) / TRAINING_ATTEMPT_MIN_CHARS);
+}
+
+/** Which guiding sentence applies: 0 empty, 1 begun, 2 almost, 3 long enough but no starter, 4 ready. */
+export function trainingBetMeter(
+  attempt: string,
+  confidence: TrainingConfidenceLevel | null,
+  needsConfidence: boolean,
+): 0 | 1 | 2 | 3 | 4 {
+  const length = trainingAttemptOwnLength(attempt);
+  if (length === 0) return 0;
+  if (!isTrainingAttemptReady(attempt)) return length < TRAINING_ATTEMPT_MIN_CHARS / 2 ? 1 : 2;
+  return needsConfidence && confidence === null ? 3 : 4;
+}
+
+export interface TrainingBetHint {
+  /** Level 1 offers the hint inside the card; level 2 only has it on request. */
+  level: 1 | 2;
+  /** The rung the next hint would be; null when the ladder is used up. */
+  next: 1 | 2 | 3 | null;
+  onAsk: () => void;
+}
+
+export function TrainingBetCardUI({
+  id,
+  attempt,
+  onAttemptChange,
+  confidence,
+  onConfidenceChange,
+  needsConfidence = true,
+  onReveal,
+  onBack,
+  voluntary = false,
+  hint,
+  showHold = false,
+  holdKind,
+  disabled = false,
+  text,
+  className,
+}: {
+  /** Unique within the page: the field, the group and the descriptions are named after it. */
+  id: string;
+  attempt: string;
+  onAttemptChange: (value: string) => void;
+  confidence: TrainingConfidenceLevel | null;
+  onConfidenceChange: (level: TrainingConfidenceLevel) => void;
+  /** False from a server that predates the thermometer: no starters are drawn and none is needed. */
+  needsConfidence?: boolean;
+  /** «Ver la respuesta». The host runs the checks and sends. */
+  onReveal: () => void;
+  /** Leave the card and go back to the question. */
+  onBack?: () => void;
+  /** The person asked to state a position at level 2: the title says so. */
+  voluntary?: boolean;
+  hint?: TrainingBetHint | null;
+  /** A send (or a hint) was refused for what the position still lacks: says which. */
+  showHold?: boolean;
+  /** What was refused: the send, or a hint. */
+  holdKind?: "reveal" | "hint";
+  disabled?: boolean;
+  text: TrainingBetText;
+  className?: string;
+}) {
+  const reactId = useId();
+  const titleId = `${id}-title`;
+  const fieldId = `${id}-field`;
+  const groupId = `${id}-group`;
+  const meterId = `${id}-meter`;
+  const holdId = `${id}-hold`;
+  const radioName = `${id}-${reactId}`;
+  const ready = isTrainingAttemptReady(attempt);
+  const starterMissing = needsConfidence && confidence === null;
+  const meter = trainingBetMeter(attempt, confidence, needsConfidence);
+  const progress = Math.round(trainingBetProgress(attempt) * 100);
+  const complete = ready && !starterMissing;
+  const hold =
+    showHold && !complete
+      ? !ready
+        ? holdKind === "hint"
+          ? text.holdHint
+          : text.holdText
+        : text.holdHedge
+      : null;
+  const change = (value: string) => {
+    onAttemptChange(value);
+    // Writing the starter by hand is choosing it.
+    const written = trainingHedgeOf(value, text.hedges);
+    if (written !== null && written !== confidence) onConfidenceChange(written);
+  };
+  return (
+    <section
+      aria-labelledby={titleId}
+      data-slot="training-bet-card"
+      className={twMerge(
+        clsx(
+          "flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background/70 px-4 py-4 text-left",
+          className,
+        ),
+      )}
+    >
+      <h3 id={titleId} className="min-w-0 break-words text-sm font-semibold text-foreground">
+        {voluntary ? text.titleVoluntary : text.title}
+      </h3>
+      <p className="min-w-0 break-words text-sm text-muted-foreground">{text.why}</p>
+
+      {needsConfidence ? (
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span id={groupId} className="sr-only">
+          {text.hedgeGroup}
+        </span>
+        <div
+          role="radiogroup"
+          aria-labelledby={groupId}
+          aria-required="true"
+          className="flex min-w-0 flex-wrap gap-2"
+        >
+          {TRAINING_CONFIDENCE_LEVELS.map((level) => {
+            const checked = confidence === level;
+            return (
+              <label
+                key={level}
+                className={clsx(
+                  "relative inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-center text-sm transition-[color,background-color,box-shadow]",
+                  checked
+                    ? "border-interactive-border bg-interactive-soft-strong font-medium text-interactive"
+                    : "border-border bg-background text-foreground hover:bg-interactive-soft",
+                  "has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-focus/50",
+                  disabled && "cursor-not-allowed opacity-50 hover:bg-background",
+                )}
+              >
+                <input
+                  type="radio"
+                  name={radioName}
+                  value={level}
+                  checked={checked}
+                  disabled={disabled}
+                  onChange={() => {
+                    onConfidenceChange(level);
+                    onAttemptChange(withTrainingHedge(attempt, level, text.hedges));
+                  }}
+                  className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+                />
+                {checked ? <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : null}
+                <span className="min-w-0 break-words">{text.hedges[level]}</span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+      ) : null}
+
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <label htmlFor={fieldId} className="text-sm font-medium text-foreground">
+          {text.label}
+        </label>
+        <textarea
+          id={fieldId}
+          value={attempt}
+          rows={3}
+          required
+          disabled={disabled}
+          aria-invalid={hold ? true : undefined}
+          aria-describedby={clsx(meterId, hold && holdId)}
+          placeholder={text.placeholder}
+          onChange={(event) => change(event.target.value)}
+          className={clsx(
+            "w-full min-w-0 resize-y rounded-md border border-border bg-background px-3 py-2 text-base text-foreground outline-none transition-[color,box-shadow] placeholder:text-muted-foreground",
+            "focus-visible:border-focus focus-visible:ring-[3px] focus-visible:ring-focus/30",
+            "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
+            "disabled:cursor-not-allowed disabled:opacity-50",
+          )}
+        />
+        <div className="flex min-w-0 items-center gap-3">
+          <div
+            role="progressbar"
+            aria-label={text.progress}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+            aria-valuetext={text.meter[meter]}
+            className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-border"
+          >
+            <div
+              aria-hidden="true"
+              className="h-full rounded-full bg-foreground transition-[width]"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <p id={meterId} aria-live="polite" className="min-w-0 break-words text-xs text-muted-foreground">
+            {text.meter[meter]}
+          </p>
+        </div>
+        {hold ? (
+          <p id={holdId} role="alert" className="min-w-0 break-words text-sm text-foreground">
+            {hold}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+        <button
+          type="button"
+          disabled={disabled}
+          data-complete={complete ? "true" : "false"}
+          aria-describedby={meterId}
+          onClick={onReveal}
+          className={clsx(
+            "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-[color,background-color,box-shadow]",
+            "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50",
+            complete
+              ? "bg-foreground text-background hover:opacity-90"
+              : "border border-border bg-muted text-muted-foreground",
+          )}
+        >
+          <Eye aria-hidden="true" className="h-4 w-4" />
+          {text.reveal}
+        </button>
+        {onBack ? (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onBack}
+            className="min-h-11 rounded-md px-1 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50"
+          >
+            {text.back}
+          </button>
+        ) : null}
+        <span className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <Lock aria-hidden="true" className="h-3 w-3" />
+          {text.private}
+        </span>
+      </div>
+
+      {hint ? (
+        <div data-slot="training-bet-hint" className="flex min-w-0 flex-col items-start gap-1 border-t border-border pt-3">
+          {hint.next === null ? (
+            <p className="text-xs text-muted-foreground">{text.hintsUsed}</p>
+          ) : (
+            <>
+              {hint.level === 1 ? (
+                <p className="min-w-0 break-words text-xs text-muted-foreground">
+                  {hint.next > 1 ? text.hintMore : text.hintOffer}
+                </p>
+              ) : hint.next > 1 ? (
+                <p className="min-w-0 break-words text-xs text-muted-foreground">{text.hintMore}</p>
+              ) : null}
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={hint.onAsk}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Lightbulb aria-hidden="true" className="h-4 w-4" />
+                {hint.next === 1 ? text.hintAsk : text.hintShow(hint.next)}
+              </button>
+            </>
+          )}
+        </div>
+      ) : null}
+    </section>
+  );
+}
