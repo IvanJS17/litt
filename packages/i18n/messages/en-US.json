@@ -6617,7 +6617,10 @@
         "read_scanned_document": "Read a document's scanned pages",
         "get_case_file_split_state": "See what splitting a case file would do",
         "propose_case_file_split": "Propose how to split a case file",
-        "create_split_documents": "Create the documents of a split"
+        "create_split_documents": "Create the documents of a split",
+        "edit_document": "Edit a document with tracked changes",
+        "list_document_changes": "See a document's pending changes",
+        "resolve_document_changes": "Accept or reject tracked changes"
       }
     },
     "storage": {

@@ -87,6 +87,45 @@ export async function recordMcpAuditEvent(
     });
 }
 
+/**
+ * A decision on tracked changes was applied through a connected application:
+ * who, which grant, which document, the version it was made on and the one it
+ * made, and the ids of the changes (never their text). Insert-only, like the
+ * rest. The tool writes it after the decision; the strict row written before
+ * the call already names the person and the document.
+ */
+export async function recordMcpResolution(
+    db: Db,
+    args: {
+        principal: McpPrincipal;
+        workspace: string | null;
+        documentId: string;
+        action: "accept" | "reject";
+        fromVersionId: string;
+        versionId: string;
+        editIds: readonly string[];
+    },
+): Promise<void> {
+    await insertAuditEvent(db, {
+        userId: args.principal.userId,
+        orgId: args.workspace && args.workspace !== "personal" ? args.workspace : null,
+        action: "mcp.document_changes_resolved",
+        surface: MCP_AUDIT_SURFACE,
+        documentId: args.documentId,
+        detail: {
+            grant_id: args.principal.grantId,
+            client_id: args.principal.clientId,
+            workspace: args.workspace,
+            resolved_via: "mcp",
+            decision: args.action,
+            from_version_id: args.fromVersionId,
+            version_id: args.versionId,
+            edit_ids: [...args.editIds],
+            count: args.editIds.length,
+        },
+    });
+}
+
 /** What a strict call refers to: ids only. */
 export type McpAuditRefs = {
     projectId?: string | null;

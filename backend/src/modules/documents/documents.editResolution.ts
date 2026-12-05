@@ -1,0 +1,230 @@
+// Tracked changes LiTT proposed in a stored .docx, read and decided as a set:
+// the pending list of the current version, and accepting or rejecting several
+// changes at once as ONE new version (documents.edits.ts decides one at a time
+// from the web card). Only changes recorded in document_edits count, never the
+// revisions another author left in the file (a counterparty's redline).
+//
+// The result is a new version on top of the one that carried the changes; that
+// version keeps its tracked changes. Each decided row records who decided and
+// from where (resolved_by, resolved_via) and the version the decision made.
+
+import { ensureDocAccess } from "../../lib/access";
+import { resolveTrackedChange } from "../../lib/docxTrackedChanges";
+import { loadActiveVersion } from "../../lib/documentVersions";
+import { downloadFile } from "../../lib/storage";
+import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
+import { failure, type ServiceResult } from "../../lib/serviceResult";
+import { isVersionHeld } from "../../lib/trainingRelease";
+import type { Db } from "../../lib/supabase";
+import { writeResolvedVersion, type ResolveVia } from "./documents.edits";
+
+/** The most changes one decision covers: each one is looked up in the file. */
+export const MAX_CHANGES_PER_DECISION = 100;
+
+export const VERSION_CHANGED_CODE = "document_version_conflict";
+export const CHANGES_CHANGED_CODE = "changes_changed";
+
+const DOCX_TYPES = new Set(["docx"]);
+
+export type PendingChange = {
+    edit_id: string;
+    change_id: string;
+    deleted_text: string;
+    inserted_text: string;
+    context_before: string;
+    context_after: string;
+};
+
+type DocRow = {
+    id: string;
+    current_version_id: string | null;
+    user_id: string | null;
+    project_id: string | null;
+    org_id: string | null;
+    workflow_id: string | null;
+};
+
+type Opened =
+    | { ok: true; doc: DocRow; canEdit: boolean }
+    | { ok: false; failure: ReturnType<typeof failure> | { ok: false; kind: "error"; error: unknown } };
+
+async function openDocument(
+    db: Db,
+    documentId: string,
+    userId: string,
+    userEmail: string | null | undefined,
+): Promise<Opened> {
+    const { data: doc, error } = await db
+        .from("documents")
+        .select("id, current_version_id, user_id, project_id, org_id, workflow_id")
+        .eq("id", documentId)
+        .maybeSingle();
+    if (error) return { ok: false, failure: { ok: false, kind: "error", error } };
+    if (!doc) return { ok: false, failure: failure("not_found", "Document not found") };
+    const access = await ensureDocAccess(doc as DocRow, userId, userEmail, db);
+    // A stranger gets "not found", like the web.
+    if (!access.ok) return { ok: false, failure: failure("not_found", "Document not found") };
+    return { ok: true, doc: doc as DocRow, canEdit: can(access.projectRole, "content.edit") };
+}
+
+/**
+ * The pending changes of a document, oldest first, with the current version
+ * they are decided on. `can_resolve` says whether this person may decide them.
+ */
+export async function listPendingChanges(
+    db: Db,
+    params: { documentId: string; userId: string; userEmail?: string | null },
+): Promise<
+    ServiceResult<{
+        version_id: string;
+        version_number: number | null;
+        filename: string | null;
+        file_type: string | null;
+        can_edit: boolean;
+        can_resolve: boolean;
+        changes: PendingChange[];
+    }>
+> {
+    const opened = await openDocument(db, params.documentId, params.userId, params.userEmail);
+    if (!opened.ok) return opened.failure;
+    const active = await loadActiveVersion(params.documentId, db);
+    if (!active) return failure("not_found", "No file to read");
+    const { data, error } = await db
+        .from("document_edits")
+        .select("id, change_id, deleted_text, inserted_text, context_before, context_after")
+        .eq("document_id", params.documentId)
+        .eq("status", "pending")
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(MAX_CHANGES_PER_DECISION + 1);
+    if (error) return { ok: false, kind: "error", error };
+    const changes = ((data ?? []) as Record<string, string | null>[]).map((r) => ({
+        edit_id: r.id as string,
+        change_id: r.change_id as string,
+        deleted_text: r.deleted_text ?? "",
+        inserted_text: r.inserted_text ?? "",
+        context_before: r.context_before ?? "",
+        context_after: r.context_after ?? "",
+    }));
+    return {
+        ok: true,
+        data: {
+            version_id: active.id,
+            version_number: active.version_number,
+            filename: active.filename,
+            file_type: active.file_type,
+            can_edit: opened.canEdit,
+            can_resolve: opened.canEdit && DOCX_TYPES.has((active.file_type ?? "").toLowerCase()),
+            changes,
+        },
+    };
+}
+
+export type ResolvedChanges = {
+    /** The version the changes were decided on; it keeps them. */
+    from_version_id: string;
+    version_id: string;
+    version_number: number;
+    resolved_edit_ids: string[];
+    remaining_pending: number;
+    training_held: boolean;
+};
+
+/**
+ * Accepts or rejects exactly `editIds` on the document's current version,
+ * which must still be `expectedVersionId`, as one new version. Nothing is
+ * written when the document changed, an id is no longer pending, or a change
+ * is no longer in the file.
+ */
+export async function resolveChanges(
+    db: Db,
+    params: {
+        mode: "accept" | "reject";
+        documentId: string;
+        editIds: string[];
+        expectedVersionId: string;
+        userId: string;
+        userEmail?: string | null;
+        via: ResolveVia;
+    },
+): Promise<ServiceResult<ResolvedChanges>> {
+    const { documentId, userId, mode, via } = params;
+    const editIds = [...new Set(params.editIds)];
+    if (editIds.length === 0) return failure("validation", "No changes to decide");
+    if (editIds.length > MAX_CHANGES_PER_DECISION)
+        return failure("validation", `At most ${MAX_CHANGES_PER_DECISION} changes can be decided at once`);
+
+    const opened = await openDocument(db, documentId, userId, params.userEmail);
+    if (!opened.ok) return opened.failure;
+    // Deciding writes a new version: read access is not enough.
+    if (!opened.canEdit) return failure("forbidden", DOCUMENT_EDIT_FORBIDDEN);
+
+    const active = await loadActiveVersion(documentId, db);
+    if (!active) return failure("not_found", "No file to edit");
+    if (active.id !== params.expectedVersionId)
+        return failure("conflict", "This document changed. List its changes again.", VERSION_CHANGED_CODE);
+
+    const { data: rows, error: rowsError } = await db
+        .from("document_edits")
+        .select("id, del_w_id, ins_w_id, status")
+        .eq("document_id", documentId)
+        .in("id", editIds);
+    if (rowsError) return { ok: false, kind: "error", error: rowsError };
+    const found = (rows ?? []) as { id: string; del_w_id: string | null; ins_w_id: string | null; status: string }[];
+    if (found.length !== editIds.length || found.some((r) => r.status !== "pending"))
+        return failure("conflict", "Some of these changes were already decided or no longer exist.", CHANGES_CHANGED_CODE);
+
+    const raw = await downloadFile(active.storage_path);
+    if (!raw) return failure("unavailable", "The document could not be loaded");
+    let bytes: Buffer = Buffer.from(raw);
+    for (const row of found) {
+        const wIds = [row.del_w_id, row.ins_w_id].filter((v): v is string => typeof v === "string" && v.length > 0);
+        const step = await resolveTrackedChange(bytes, wIds, mode);
+        if (step.tooLarge) return failure("unprocessable", "The document is too large to edit here.", "document_too_large");
+        // A change that is not in the file cannot be decided the way it was shown.
+        if (!step.found)
+            return failure("conflict", "Some of these changes are no longer in the document.", CHANGES_CHANGED_CODE);
+        bytes = Buffer.from(step.bytes);
+    }
+    const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+
+    const written = await writeResolvedVersion(db, { documentId, userId, active, bytes: ab });
+    if (written === "retry")
+        return failure("conflict", "This document changed. List its changes again.", VERSION_CHANGED_CODE);
+    if (!written.ok) {
+        const { result } = written;
+        // The storage limit: refused with its own code and wording.
+        if (result.status === 413) return failure("unprocessable", result.detail, result.code);
+        return { ok: false, kind: "error", error: result.error ?? new Error(result.detail) };
+    }
+
+    const { error: statusError } = await db
+        .from("document_edits")
+        .update({
+            status: mode === "accept" ? "accepted" : "rejected",
+            resolved_at: new Date().toISOString(),
+            resolved_by: userId,
+            resolved_via: via,
+            resolved_version_id: written.version.id,
+        })
+        .eq("document_id", documentId)
+        .eq("status", "pending")
+        .in("id", editIds);
+    if (statusError) return { ok: false, kind: "error", error: statusError };
+    const { count } = await db
+        .from("document_edits")
+        .select("id", { count: "exact", head: true })
+        .eq("document_id", documentId)
+        .eq("status", "pending");
+    return {
+        ok: true,
+        data: {
+            from_version_id: active.id,
+            version_id: written.version.id,
+            version_number: written.version.version_number,
+            resolved_edit_ids: editIds,
+            remaining_pending: count ?? 0,
+            training_held: await isVersionHeld(db, written.version.id),
+        },
+    };
+}

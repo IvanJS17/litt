@@ -16,7 +16,7 @@ import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
 import { ensureDocAccess } from "../../lib/access";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { downloadFilenameForVersion, type Db } from "./documents.shared";
-import { createDocumentVersion, updateDocumentVersion } from "./documents.lifecycle";
+import { createDocumentVersion } from "./documents.lifecycle";
 import { isVersionConflict } from "./documents.markdown";
 // devLog comes from lib/chat/types (a leaf file — importing the whole chat
 // barrel here just for a logger would be a heavy dependency edge).
@@ -25,6 +25,9 @@ import { devLog } from "../../lib/log";
 // ---------------------------------------------------------------------------
 // Accept / reject a tracked-change edit
 // ---------------------------------------------------------------------------
+
+/** Where a decision was made: recorded with it (document_edits.resolved_via). */
+export type ResolveVia = "web" | "word" | "mcp";
 
 type ResolveEditResult =
     | { ok: true; body: Record<string, unknown> }
@@ -49,12 +52,13 @@ export async function resolveEdit(
     userId: string,
     userEmail: string | undefined,
     db: Db,
+    via: ResolveVia = "web",
 ): Promise<ResolveEditResult> {
     // Another card may have won the byte swap. Re-read the edit and bytes,
     // but only redo a change that still exists: a competing accept/reject
     // can remove it before its separate status write becomes visible.
     for (let attempt = 1; attempt <= RESOLVE_ATTEMPTS; attempt++) {
-        const result = await resolveEditOnce(mode, documentId, editId, userId, userEmail, db, attempt > 1);
+        const result = await resolveEditOnce(mode, documentId, editId, userId, userEmail, db, attempt > 1, via);
         if (result !== "retry") return result;
         if (attempt < RESOLVE_ATTEMPTS) {
             await new Promise((resolve) =>
@@ -73,6 +77,7 @@ async function resolveEditOnce(
     userEmail: string | undefined,
     db: Db,
     retrying: boolean,
+    via: ResolveVia,
 ): Promise<ResolveEditResult | "retry"> {
     devLog(`[edit-resolution] incoming ${mode}`, {
         userId,
@@ -196,7 +201,12 @@ async function resolveEditOnce(
         // may have been auto-consumed by a previous accept/reject pass.
         const { error: updErr } = await db
             .from("document_edits")
-            .update({ status: mode === "accept" ? "accepted" : "rejected", resolved_at: new Date().toISOString() })
+            .update({
+                status: mode === "accept" ? "accepted" : "rejected",
+                resolved_at: new Date().toISOString(),
+                resolved_by: userId,
+                resolved_via: via,
+            })
             .eq("id", editId);
         devLog(`[edit-resolution] status-only update`, { updErr });
         const payload = {
@@ -220,104 +230,28 @@ async function resolveEditOnce(
         return { ok: true, body: payload };
     }
 
-    // Write immutable bytes first, then atomically swap the path/hash. An
-    // editor save or another review action can win the same comparison, but
-    // cannot overwrite an object already referenced by the winning update.
+    // The decision never rewrites a version: it is written as the next one, on
+    // top of the version that carried the change, which stays as it was (with
+    // its tracked changes) so the two can be compared and the decision undone.
     const ab = resolvedBytes.buffer.slice(
         resolvedBytes.byteOffset,
         resolvedBytes.byteOffset + resolvedBytes.byteLength,
     ) as ArrayBuffer;
-    try {
-        await requireStorageRoom(
-            db,
-            { purpose: "document_version_create", destination: { document_id: documentId }, userId },
-            // The version's bytes are replaced: only the growth is added.
-            Math.max(0, ab.byteLength - (active.size_bytes ?? 0)),
-        );
-    } catch (error) {
-        if (error instanceof StorageQuotaExceededError)
-            return {
-                ok: false,
-                status: 413,
-                code: STORAGE_QUOTA_EXCEEDED_CODE,
-                detail: STORAGE_QUOTA_EXCEEDED_DETAIL,
-            };
-        return { ok: false, detail: "Failed to resolve edit", error };
-    }
-    const nextPath = versionStorageKey(userId, documentId, randomUUID(), active?.filename || "document.docx");
-    await uploadFile(nextPath, ab, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    const contentPatch = {
-        storage_path: nextPath,
-        content_sha256: contentSha256(ab),
-        pdf_storage_path: null,
-        size_bytes: ab.byteLength,
-    };
-    let resultVersionId = doc.current_version_id;
-    let resultVersionNumber = active?.version_number ?? null;
-    const written = await updateDocumentVersion(
-        db,
-        documentId,
-        active.id,
-        contentPatch,
-        { actorUserId: userId, expectedStoragePath: latestPath },
-    );
-    let updated: unknown = written.data;
-    let versionErr: unknown = written.error;
-    if ("sealed" in written && written.sealed) {
-        // A sealed version keeps its content: the result is a new version
-        // with its own approval, on top of the one it came from.
-        try {
-            await requireStorageRoom(
-                db,
-                { purpose: "document_version_create", destination: { document_id: documentId }, userId },
-                ab.byteLength,
-            );
-        } catch (error) {
-            // Either way nothing references the uploaded object.
-            await deleteFileBestEffort(nextPath, "edit-resolution-conflict");
-            if (!(error instanceof StorageQuotaExceededError))
-                return { ok: false, detail: "Failed to resolve edit", error };
-            return { ok: false, status: 413, code: STORAGE_QUOTA_EXCEEDED_CODE, detail: STORAGE_QUOTA_EXCEEDED_DETAIL };
-        }
-        const created = await createDocumentVersion(db, {
-            // Whoever resolves the change, the result stays held under the
-            // sealed version's own training author.
-            authorship: { kind: "copy", sourceVersionId: active.id },
-            document_id: documentId,
-            storage_path: nextPath,
-            source: "user_edit",
-            filename: active.filename || "document.docx",
-            file_type: active.file_type,
-            size_bytes: contentPatch.size_bytes,
-            content_sha256: contentPatch.content_sha256,
-            base_version_id: active.id,
-        });
-        versionErr = created.error;
-        updated = created.data;
-        if (created.data) {
-            resultVersionId = created.data.id;
-            resultVersionNumber = created.data.version_number;
-        }
-        // The document moved on: nothing was written, so retry on the new state.
-        if (isVersionConflict(created.error)) {
-            await deleteFileBestEffort(nextPath, "edit-resolution-conflict");
-            return "retry";
-        }
-    }
-    if (versionErr || !updated) {
-        // A definite comparison miss left the new object unreferenced. On a
-        // database error the commit outcome may be unknown, so retain it.
-        if (!versionErr) await deleteFileBestEffort(nextPath, "edit-resolution-conflict");
-        return versionErr
-            ? { ok: false, detail: "Failed to resolve edit", error: versionErr }
-            : "retry";
-    }
+    const written = await writeResolvedVersion(db, { documentId, userId, active, bytes: ab });
+    if (written === "retry") return "retry";
+    if (!written.ok) return written.result;
+    const resultVersionId = written.version.id;
+    const resultVersionNumber = written.version.version_number;
+    const nextPath = written.storagePath;
 
     const { error: statusErr } = await db
         .from("document_edits")
         .update({
             status: mode === "accept" ? "accepted" : "rejected",
             resolved_at: new Date().toISOString(),
+            resolved_by: userId,
+            resolved_via: via,
+            resolved_version_id: resultVersionId,
         })
         .eq("id", editId);
     devLog(`[edit-resolution] updated document_edits status`, {
@@ -351,4 +285,76 @@ async function resolveEditOnce(
     };
     devLog(`[edit-resolution] returning success payload`, payload);
     return { ok: true, body: payload };
+}
+
+type ActiveForWrite = NonNullable<Awaited<ReturnType<typeof loadActiveVersion>>>;
+
+/**
+ * Stores `bytes` as the next version of the document, made from `active`, and
+ * makes it current. Shared by the one-change decision above and the batch in
+ * documents.editResolution.ts, so both write the same way: the version that
+ * carried the changes is never rewritten.
+ *
+ * `"retry"`: the document moved on after `active` was read; nothing was
+ * written and the caller reads again.
+ */
+export async function writeResolvedVersion(
+    db: Db,
+    params: { documentId: string; userId: string; active: ActiveForWrite; bytes: ArrayBuffer },
+): Promise<
+    | { ok: true; version: { id: string; version_number: number }; storagePath: string }
+    | { ok: false; result: Extract<ResolveEditResult, { ok: false }> }
+    | "retry"
+> {
+    const { documentId, userId, active, bytes } = params;
+    try {
+        await requireStorageRoom(
+            db,
+            { purpose: "document_version_create", destination: { document_id: documentId }, userId },
+            bytes.byteLength,
+        );
+    } catch (error) {
+        if (error instanceof StorageQuotaExceededError)
+            return {
+                ok: false,
+                result: {
+                    ok: false,
+                    status: 413,
+                    code: STORAGE_QUOTA_EXCEEDED_CODE,
+                    detail: STORAGE_QUOTA_EXCEEDED_DETAIL,
+                },
+            };
+        return { ok: false, result: { ok: false, detail: "Failed to resolve edit", error } };
+    }
+    const nextPath = versionStorageKey(userId, documentId, randomUUID(), active.filename || "document.docx");
+    await uploadFile(nextPath, bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    const created = await createDocumentVersion(db, {
+        // A sealed version's result keeps its seal and author, whoever decides;
+        // otherwise the result is the deciding person's own work on the
+        // version they read (a held base keeps its hold either way).
+        authorship: active.training_stage
+            ? { kind: "copy", sourceVersionId: active.id }
+            : { kind: "author", userId },
+        document_id: documentId,
+        storage_path: nextPath,
+        source: "user_edit",
+        filename: active.filename || "document.docx",
+        file_type: active.file_type,
+        size_bytes: bytes.byteLength,
+        content_sha256: contentSha256(bytes),
+        base_version_id: active.id,
+    });
+    // The document moved on: nothing was written, so retry on the new state.
+    if (isVersionConflict(created.error)) {
+        await deleteFileBestEffort(nextPath, "edit-resolution-conflict");
+        return "retry";
+    }
+    if (created.error || !created.data)
+        // On a database error the commit outcome may be unknown: keep the object.
+        return { ok: false, result: { ok: false, detail: "Failed to resolve edit", error: created.error ?? undefined } };
+    return {
+        ok: true,
+        version: { id: created.data.id, version_number: created.data.version_number },
+        storagePath: nextPath,
+    };
 }

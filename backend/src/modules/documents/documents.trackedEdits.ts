@@ -58,6 +58,11 @@ export async function applyTrackedEditsToDocument(params: {
   /** A long-running review must not apply suggestions to a newer document. */
   expectedVersion?: { id: string; storagePath: string };
   /**
+   * The version the caller read (a connected application names it): when the
+   * document's current version is another one, nothing is written.
+   */
+  expectedVersionId?: string;
+  /**
    * If provided, append these edits to the existing turn-scoped version
    * (overwrites the file at storagePath and reuses the document_versions
    * row) instead of creating a new version. Used to collapse multiple
@@ -116,10 +121,11 @@ export async function applyTrackedEditsToDocument(params: {
     userEmail,
     db,
   );
-  if (!access.ok) return { ok: false, error: "Document not found." };
+  if (!access.ok) return { ok: false, code: "not_found", error: "Document not found." };
   if (!can(access.projectRole, "content.edit"))
     return {
       ok: false,
+      code: "forbidden",
       error:
         "You do not have permission to edit this document. Use replicate_document to make an editable copy instead.",
     };
@@ -130,6 +136,9 @@ export async function applyTrackedEditsToDocument(params: {
     activeVersion.storage_path !== params.expectedVersion.storagePath
   )) {
     return { ok: false, error: "This document changed. Run the review again before applying its suggestions." };
+  }
+  if (params.expectedVersionId && activeVersion?.id !== params.expectedVersionId) {
+    return { ok: false, code: "document_version_conflict", error: "This document changed after it was read. Read the latest version and try again." };
   }
   let versionFilename =
     activeVersion?.filename?.trim() || "Untitled document";
@@ -294,7 +303,7 @@ export async function applyTrackedEditsToDocument(params: {
       // refused and nothing references the uploaded object.
       if (isVersionConflict(verErr)) {
         await deleteFileBestEffort(newPath, "assistant-edit-conflict");
-        return { ok: false, error: "The document changed while it was being edited. Read the latest version and try again." };
+        return { ok: false, code: "document_version_conflict", error: "The document changed while it was being edited. Read the latest version and try again." };
       }
       return { ok: false, error: "Failed to record document version." };
     }
@@ -336,7 +345,7 @@ export async function applyTrackedEditsToDocument(params: {
       // creation leaves nothing. A reused version is the document's own
       // earlier version, never removed.
       if (!reused) await discardUnactivatedDocumentVersion(db, documentId, versionRowId);
-      return { ok: false, error: "The document changed while it was being edited. Read the latest version and try again." };
+      return { ok: false, code: "document_version_conflict", error: "The document changed while it was being edited. Read the latest version and try again." };
     }
     return { ok: false, error: "Failed to activate document version." };
   }
