@@ -567,6 +567,9 @@ wordChatRouter.patch(
       patch.resolution_status = body.resolution_status;
       patch.apply_status = "applied";
       patch.resolved_at = new Date().toISOString();
+      // Decided in Word by this person: recorded with the decision.
+      patch.resolved_by = userId;
+      patch.resolved_via = "word";
     }
     for (const field of [
       "matched_occurrences",

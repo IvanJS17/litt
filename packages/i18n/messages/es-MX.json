@@ -6705,7 +6705,10 @@
         "read_scanned_document": "Leer las páginas escaneadas de un documento",
         "get_case_file_split_state": "Ver qué haría separar un expediente",
         "propose_case_file_split": "Proponer cómo separar un expediente",
-        "create_split_documents": "Crear los documentos de una separación"
+        "create_split_documents": "Crear los documentos de una separación",
+        "edit_document": "Editar un documento con cambios marcados",
+        "list_document_changes": "Ver los cambios pendientes de un documento",
+        "resolve_document_changes": "Aceptar o rechazar cambios marcados"
       }
     },
     "storage": {

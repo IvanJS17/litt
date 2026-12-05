@@ -1,0 +1,212 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { scriptedDb } from "../../../__tests__/helpers/scriptedDb";
+
+const storage = vi.hoisted(() => ({
+  downloadFile: vi.fn(),
+  uploadFile: vi.fn(),
+  deleteFile: vi.fn(),
+  deleteFileBestEffort: vi.fn(),
+  versionStorageKey: (_user: string, _doc: string, slug: string) => `new/${slug}.docx`,
+  assertStorageConfigured: vi.fn(),
+}));
+const docx = vi.hoisted(() => ({ resolveTrackedChange: vi.fn() }));
+const access = vi.hoisted(() => ({ ensureDocAccess: vi.fn() }));
+const perm = vi.hoisted(() => ({ can: vi.fn(() => true) }));
+vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),
+  requireStorageRoom: vi.fn(),
+}));
+vi.mock("../../../lib/storage", () => ({ ...storage, extractedTextKey: (id: string) => `extracted-text/${id}.txt` }));
+vi.mock("../../../lib/dbq/enqueue", () => ({ enqueueStorageCleanup: vi.fn(), requestDocumentCleanupDelivery: vi.fn() }));
+vi.mock("../../../lib/docxTrackedChanges", () => docx);
+vi.mock("../../../lib/access", () => access);
+vi.mock("../../../lib/permissions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/permissions")>()),
+  can: perm.can,
+}));
+vi.mock("../../../lib/downloadTokens", () => ({ buildDownloadUrl: () => "https://example.test/download" }));
+vi.mock("../../../lib/documentVersions", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  loadActiveVersion: vi.fn(async () => ({
+    id: "v1",
+    storage_path: "docs/v1.docx",
+    filename: "Contrato.docx",
+    file_type: "docx",
+    version_number: 4,
+    source: "assistant_edit",
+  })),
+}));
+
+import { listPendingChanges, resolveChanges, MAX_CHANGES_PER_DECISION } from "../documents.editResolution";
+
+const DOC = { id: "doc-1", current_version_id: "v1", user_id: "user-1", project_id: null, org_id: null, workflow_id: null };
+const ROWS = [
+  { id: "e1", del_w_id: "d1", ins_w_id: "i1", status: "pending" },
+  { id: "e2", del_w_id: null, ins_w_id: "i2", status: "pending" },
+];
+const base = { documentId: "doc-1", userId: "user-1", userEmail: "u@example.test", expectedVersionId: "v1", via: "mcp" as const };
+
+afterEach(() => vi.clearAllMocks());
+
+function arrange() {
+  storage.downloadFile.mockResolvedValue(new Uint8Array([1, 2, 3]).buffer);
+  storage.uploadFile.mockResolvedValue(undefined);
+  // Each change is decided on the bytes the previous one left.
+  docx.resolveTrackedChange.mockReset();
+  docx.resolveTrackedChange
+    .mockResolvedValueOnce({ bytes: new Uint8Array([4, 4]), found: true })
+    .mockResolvedValue({ bytes: new Uint8Array([5, 5, 5, 5]), found: true });
+  access.ensureDocAccess.mockResolvedValue({ ok: true, projectRole: "editor" });
+  perm.can.mockReturnValue(true);
+}
+const readTarget = [
+  { table: "documents", data: DOC },
+  { table: "document_edits", data: ROWS },
+] as const;
+const newVersion = (error?: unknown) => [
+  { table: "document_versions", data: [{ id: "v1", training_stage: null, training_author_user_id: null, content_sha256: "h0" }] },
+  { table: "documents", data: { org_id: null, project_id: null } },
+  { rpc: "create_document_version", data: error ? null : { id: "v2", version_number: 5 }, ...(error ? { error } : {}) },
+] as const;
+const recorded = [
+  { table: "document_edits", op: "update" },
+  { table: "document_edits", data: [] },
+  { table: "document_versions", data: { training_stage: null, content_sha256: "h" } },
+] as const;
+
+describe("listing the pending changes", () => {
+  it("returns them oldest first with the version they are on and whether the person may decide them", async () => {
+    arrange();
+    const fake = scriptedDb([
+      { table: "documents", data: DOC },
+      { table: "document_edits", data: [{ id: "e1", change_id: "c1", deleted_text: "a", inserted_text: "b", context_before: null, context_after: "x" }] },
+    ]);
+    const result = await listPendingChanges(fake.db, { documentId: "doc-1", userId: "user-1" });
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        version_id: "v1",
+        version_number: 4,
+        filename: "Contrato.docx",
+        file_type: "docx",
+        can_edit: true,
+        can_resolve: true,
+        changes: [{ edit_id: "e1", change_id: "c1", deleted_text: "a", inserted_text: "b", context_before: "", context_after: "x" }],
+      },
+    });
+    const query = fake.calls.find((c) => c.table === "document_edits")!;
+    expect(query.filters).toEqual(expect.arrayContaining([["eq", "document_id", "doc-1"], ["eq", "status", "pending"]]));
+    fake.done();
+  });
+
+  it("tells a viewer they cannot decide, and a stranger that the document does not exist", async () => {
+    arrange();
+    perm.can.mockReturnValue(false);
+    const viewer = scriptedDb([{ table: "documents", data: DOC }, { table: "document_edits", data: [] }]);
+    expect(await listPendingChanges(viewer.db, { documentId: "doc-1", userId: "user-2" })).toMatchObject({ ok: true, data: { can_edit: false, can_resolve: false } });
+    access.ensureDocAccess.mockResolvedValue({ ok: false });
+    const stranger = scriptedDb([{ table: "documents", data: DOC }]);
+    expect(await listPendingChanges(stranger.db, { documentId: "doc-1", userId: "user-3" })).toMatchObject({ ok: false, kind: "not_found" });
+  });
+});
+
+describe("deciding several changes at once", () => {
+  it("makes ONE new version from the current one with every change decided, records who and how on each, and keeps the old version", async () => {
+    arrange();
+    const fake = scriptedDb([...readTarget, ...newVersion(), ...recorded]);
+    const result = await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] });
+    expect(result).toEqual({
+      ok: true,
+      data: { from_version_id: "v1", version_id: "v2", version_number: 5, resolved_edit_ids: ["e1", "e2"], remaining_pending: 0, training_held: false },
+    });
+    // Both changes were decided, the second on the bytes the first produced.
+    expect(docx.resolveTrackedChange).toHaveBeenCalledTimes(2);
+    expect([...docx.resolveTrackedChange.mock.calls[0][0]]).toEqual([1, 2, 3]);
+    expect(docx.resolveTrackedChange.mock.calls[0].slice(1)).toEqual([["d1", "i1"], "accept"]);
+    expect([...docx.resolveTrackedChange.mock.calls[1][0]]).toEqual([4, 4]);
+    expect(docx.resolveTrackedChange.mock.calls[1].slice(1)).toEqual([["i2"], "accept"]);
+    // One object, one version on top of v1; no version row rewritten.
+    expect(storage.uploadFile).toHaveBeenCalledOnce();
+    expect([...new Uint8Array(storage.uploadFile.mock.calls[0][1])]).toEqual([5, 5, 5, 5]);
+    const rpc = fake.calls.filter((c) => c.op === "rpc");
+    expect(rpc).toHaveLength(1);
+    expect(rpc[0].args).toMatchObject({ p_activate: true, p_version: expect.objectContaining({ base_version_id: "v1", source: "user_edit" }) });
+    expect(fake.calls.filter((c) => c.table === "document_versions" && c.op === "update")).toHaveLength(0);
+    // Every decided row records the person, the channel and the version made.
+    const update = fake.calls.find((c) => c.table === "document_edits" && c.op === "update")!;
+    expect(update.payload).toEqual({ status: "accepted", resolved_at: expect.any(String), resolved_by: "user-1", resolved_via: "mcp", resolved_version_id: "v2" });
+    expect(update.filters).toEqual(expect.arrayContaining([["eq", "document_id", "doc-1"], ["eq", "status", "pending"], ["in", "id", ["e1", "e2"]]]));
+    fake.done();
+  });
+
+  it("rejecting restores the original text the same way", async () => {
+    arrange();
+    const fake = scriptedDb([...readTarget, ...newVersion(), ...recorded]);
+    expect((await resolveChanges(fake.db, { ...base, mode: "reject", via: "web", editIds: ["e1", "e2"] })).ok).toBe(true);
+    expect(docx.resolveTrackedChange.mock.calls.map((c) => c[2])).toEqual(["reject", "reject"]);
+    expect(fake.calls.find((c) => c.table === "document_edits" && c.op === "update")!.payload).toMatchObject({ status: "rejected", resolved_via: "web" });
+    fake.done();
+  });
+
+  it("writes nothing when the document is no longer on the version the person was shown", async () => {
+    arrange();
+    const fake = scriptedDb([{ table: "documents", data: DOC }]);
+    expect(await resolveChanges(fake.db, { ...base, expectedVersionId: "v0", mode: "accept", editIds: ["e1"] }))
+      .toMatchObject({ ok: false, kind: "conflict", code: "document_version_conflict" });
+    expect(storage.downloadFile).not.toHaveBeenCalled();
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+    fake.done();
+  });
+
+  it("writes nothing when a change was already decided or does not exist", async () => {
+    arrange();
+    const fake = scriptedDb([
+      { table: "documents", data: DOC },
+      { table: "document_edits", data: [ROWS[0], { ...ROWS[1], status: "accepted" }] },
+    ]);
+    expect(await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] })).toMatchObject({ ok: false, kind: "conflict", code: "changes_changed" });
+    const missing = scriptedDb([{ table: "documents", data: DOC }, { table: "document_edits", data: [ROWS[0]] }]);
+    expect(await resolveChanges(missing.db, { ...base, mode: "accept", editIds: ["e1", "e2"] })).toMatchObject({ ok: false, code: "changes_changed" });
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing when one of the changes is no longer in the file (it is not decided the way it was shown)", async () => {
+    arrange();
+    docx.resolveTrackedChange.mockReset();
+    docx.resolveTrackedChange
+      .mockResolvedValueOnce({ bytes: new Uint8Array([4]), found: true })
+      .mockResolvedValueOnce({ bytes: new Uint8Array([4]), found: false });
+    const fake = scriptedDb([...readTarget]);
+    expect(await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] })).toMatchObject({ ok: false, code: "changes_changed" });
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+    expect(fake.calls.some((c) => c.op === "update" || c.op === "rpc")).toBe(false);
+    fake.done();
+  });
+
+  it("removes the object it stored, and records nothing, when the document moved on while it wrote", async () => {
+    arrange();
+    const fake = scriptedDb([...readTarget, ...newVersion({ message: "document_version_conflict" })]);
+    expect(await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] })).toMatchObject({ ok: false, kind: "conflict", code: "document_version_conflict" });
+    expect(storage.deleteFileBestEffort).toHaveBeenCalledWith(storage.uploadFile.mock.calls[0][0], "edit-resolution-conflict");
+    expect(fake.calls.some((c) => c.table === "document_edits" && c.op === "update")).toBe(false);
+    fake.done();
+  });
+
+  it("is refused to a viewer, and does not exist for someone who cannot open the document", async () => {
+    arrange();
+    perm.can.mockReturnValue(false);
+    const viewer = scriptedDb([{ table: "documents", data: DOC }]);
+    expect(await resolveChanges(viewer.db, { ...base, mode: "accept", editIds: ["e1"] })).toMatchObject({ ok: false, kind: "forbidden" });
+    access.ensureDocAccess.mockResolvedValue({ ok: false });
+    const stranger = scriptedDb([{ table: "documents", data: DOC }]);
+    expect(await resolveChanges(stranger.db, { ...base, mode: "accept", editIds: ["e1"] })).toMatchObject({ ok: false, kind: "not_found" });
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+  });
+
+  it("decides at least one and at most MAX_CHANGES_PER_DECISION changes", async () => {
+    const fake = scriptedDb([]);
+    expect(await resolveChanges(fake.db, { ...base, mode: "accept", editIds: [] })).toMatchObject({ ok: false, kind: "validation" });
+    const many = Array.from({ length: MAX_CHANGES_PER_DECISION + 1 }, (_, i) => `e${i}`);
+    expect(await resolveChanges(fake.db, { ...base, mode: "accept", editIds: many })).toMatchObject({ ok: false, kind: "validation" });
+  });
+});

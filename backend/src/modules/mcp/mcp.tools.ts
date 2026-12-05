@@ -99,6 +99,11 @@ export type McpToolSpec<S extends z.ZodObject = z.ZodObject> = {
      */
     destructive?: boolean;
     /**
+     * Repeating the same call changes nothing more than the first did (the
+     * client may retry it safely). Only a tool that writes needs to say so.
+     */
+    idempotent?: boolean;
+    /**
      * `strict` for a call that writes, spends or takes document text out: an
      * audit_events row (surface 'mcp') is written first and the call does
      * not run without it. `call` records mcp_tool_calls only.
@@ -325,6 +330,7 @@ export function registerMcpTools(
                 annotations: {
                     readOnlyHint: tool.readOnly,
                     destructiveHint: tool.destructive ?? false,
+                    ...(tool.idempotent === undefined ? {} : { idempotentHint: tool.idempotent }),
                     // LiTT only talks to the person's own data.
                     openWorldHint: false,
                 },

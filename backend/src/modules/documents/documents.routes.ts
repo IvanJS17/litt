@@ -726,6 +726,8 @@ async function handleEditResolution(
         userId,
         userEmail,
         db,
+        // The decision records that it was made on the web.
+        "web",
     );
     if (!result.ok) {
         if (result.error) return void sendInternalError(res, result.error);

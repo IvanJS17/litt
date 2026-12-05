@@ -112,6 +112,8 @@ describe("MCP catalog", () => {
             "stop_chat_turn",
             "stop_tabular_chat_turn",
             "stop_tabular_run",
+            "edit_document", // the same in-process engine as the chat's edit_document; writes one version
+            "resolve_document_changes", // up to 20 changes of one Word file, as one version
         ]);
         const actual: Record<string, "sync" | "background"> = {};
         for (const tool of MCP_TOOLS) {
@@ -124,8 +126,25 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 57 tools: 50 up to layer 2b and the seven of layer 2c", () => {
-        expect(MCP_TOOLS).toHaveLength(57);
+    it("offers 60 tools: 57 up to layer 2c and the three that edit and decide tracked changes", () => {
+        expect(MCP_TOOLS).toHaveLength(60);
+    });
+
+    it("classifies the tracked-changes tools: the edit adds a version (not destructive), listing is a strict read, deciding is destructive and asks for a confirmation token, none in mode B", () => {
+        const byName = (name: string) => MCP_TOOLS.find((t) => t.name === name)!;
+        expect(byName("edit_document")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
+        expect(byName("list_document_changes")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true, audit: "strict" });
+        expect(byName("resolve_document_changes")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: true, idempotent: true, audit: "strict" });
+        // The decision cannot be applied without the token a first call returned.
+        expect(Object.keys(byName("resolve_document_changes").inputSchema.shape)).toContain("confirm");
+        // An edit names the version it was made on.
+        expect(Object.keys(byName("edit_document").inputSchema.shape)).toContain("base_version_id");
+        for (const name of ["edit_document", "list_document_changes", "resolve_document_changes"]) expect(byName(name).mode ?? "A", name).toBe("A");
+    });
+
+    it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk", () => {
+        const names = MCP_TOOLS.map((t) => t.name);
+        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export)(_|$)/.test(n))).toEqual([]);
     });
 
     it("classifies the layer 2c tools: chats on litt.chat, the firm profile a strict read, all mode A, none destructive", () => {

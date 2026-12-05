@@ -204,7 +204,7 @@ new write tool that is neither heavy nor listed as a light write):
 | --- | --- |
 | `background` (the work outlives the call; the slot stays until it ends) | `run_playbook_review`, `run_tabular_review`, `start_chat`, `send_chat_message`, `start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`, `run_workflow`, `run_quick_action`, `read_scanned_document` |
 | `sync` (the work is the call; the slot is released when the handler settles, whether it succeeds, fails or aborts) | `compare_documents`, `convert_document`, `propose_case_file_split`, `create_split_documents` |
-| light (no slot) | every read, and `create_matter`, `create_note_document`, `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
+| light (no slot) | every read, and `create_matter`, `create_note_document`, `edit_document`, `resolve_document_changes`, `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
 
 A background tool tells the wrapper its job is running with
 `call.heavy.hold(probe)`; the probe reads state that already exists: the chat,
@@ -304,6 +304,9 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `get_case_file_split_state` | `litt.read` | read-only | `getSplitState` (`GET …/split`): pages, characters, **estimated cost**, unread scanned pages, `too_large`, `key_available`, the document types (names). Computed inside LiTT: nothing is sent to LandingAI. A held pasante version is `training_approval_required`, as on the web. |
 | `propose_case_file_split` | `litt.write` | additive, strict audit | `proposeSplit` (`POST …/split`): **sends the document's text to LandingAI** with the person's key and returns the proposed groups `{pages, type, identifier}` (identifier as untrusted data). Stores and creates nothing. **Needs `acknowledge_cost: true`.** `split_needs_scan_reading` while scanned pages are unread; LandingAI's refusals as `ocr_key_invalid` / `ocr_no_credits` / `ocr_unavailable`. One synchronous call (≈9 s for 34 pages, 120 s timeout). |
 | `create_split_documents` | `litt.write` | additive, strict audit | `createSplitDocuments` (`POST …/split/create`, 201): one NEW PDF per confirmed group `{pages, name, type}` in the original's folder (`source = 'split'`, version 1); the original does not change; any reading already paid for is copied at no cost. `version_id` must be the one proposed on: otherwise `document_version_conflict`. `split_invalid_groups` for bad pages, names or types. Nothing is sent. |
+| `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`): minimal substitutions `{find, replace, context_before, context_after, reason?}` (≤ 50) become tracked changes in a NEW version of a Word document; the previous version stays and the text is not final until the changes are accepted. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`, nothing written. Edit rights (`forbidden`), a stranger or another firm `not_found`, an apprentice `training_stage_refused`. Returns the new `version_id`, one `edit_id` per change, the edits that could not be located, a summary; no document text. |
+| `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the deleted and inserted text (clipped to 200 characters) as one untrusted block, with `can_resolve`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
+| `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps inside the chat; see «Accepting and rejecting changes». |
 
 **Workflows, quick actions, compare and convert** (`mcp.tools.workflows.ts`, `mcp.tools.documentOps.ts`; design §4.6, layer 2a). Same permission rules as the web, through the same facades: `workflows.service`, `quickActions.service`, `documents.service` (`compareDocuments`, `previewDocumentConversion`, `convertDocument`), `chat.turn` (via the chat tools' `runTurn`) and the tabular tools' `createReviewFor` / `runReviewFor`. `modules/mcp` queries no table. Only the connection's fence is added: a workflow, document or matter outside the workspaces the connection covers is `not_found`. Scopes: running is `litt.run`, like the playbook and tabular runs; because a run also does what a chat or a review creation does, an assistant workflow also needs `litt.chat` and a tabular one `litt.write`, so `run_workflow` never reaches what `start_chat` or `create_tabular_review` could not (`insufficient_scope` as a tool error, nothing created). Compare and convert write a new document: `litt.write`, write lane, strict audit before running. None of the eight has a mode B, so apprentices may use them: the runs go through "Tu turno primero" (`attempt`, `confidence`) and the sealed-draft rules like any chat. None sits on a route with `requireMfaIfEnrolled` (checked in the catalog test), so no tool of this slice is withheld for MFA. OCR and split are layer 2b, below.
 
@@ -579,6 +582,57 @@ websiteUrl: <LITT_MCP_PUBLIC_URL>, icons }` so Claude shows the LiTT mark instea
 LiTT's small-size mark, the 16 px variant (`#u16`, the one the SVG shows below 32 px) of `frontend/src/app/icon.svg`. It lives in
 `backend/src/modules/mcp/mcp.icon.ts` (a module, so the build needs no extra file; how to regenerate
 it is in the file's header; `assets/litt-icon-128.png` is the same image). No other mechanism is used.
+
+### Accepting and rejecting changes (`mcp.tools.documentChanges.ts`)
+
+`edit_document`, `list_document_changes` and `resolve_document_changes` let the person work on a Word
+document from the connected application as they do in LiTT: propose changes as tracked changes, see them,
+accept or reject them. All three work on the changes LiTT recorded in `document_edits` and nothing else: the
+revisions another author left inside the file (a counterparty's redline) are never listed or decided here, and
+"all" means all the pending changes of LiTT in the current version.
+
+* **Nothing is deleted or overwritten.** `edit_document` and every decision write a NEW version (source
+  `user_edit`, `base_version_id` = the version they were made on). The version that carried the tracked changes
+  keeps its bytes and its changes, so the two can be compared and a decision undone. No tool of the catalog
+  deletes a document, a version or a folder (catalog test).
+* **Two steps, inside the chat.** `resolve_document_changes` called without `confirm` changes nothing: it
+  returns the changes it would decide (text clipped to 200 characters, as an untrusted block, up to 20: more are
+  refused as `too_many_changes` so that the person is shown every one) and a `confirm_token`. The tool's
+  description and `next_step` tell the client's AI to show the changes and ask the person; the second call
+  carries the token. The token is signed (`mcp.tickets.ts`, kind `edit_resolution`), valid 10 minutes, and bound to
+  the person, the connection (grant), the document, the version it was current on, the decision (accept or
+  reject) and the exact set of change ids. A different person, connection, document or decision is
+  `confirmation_invalid`; an old one `confirmation_expired`; another set of changes `changes_changed`; a document
+  that has a new current version `document_version_conflict` (the HTTP-409 case). In each, nothing is written and
+  the client is told to list the changes again. Once applied, the same token is stale (the document moved on), so
+  a repeat is refused; hence `idempotentHint: true`.
+* **Limit, stated plainly.** `confirm` can be written by the model, not only by a person, and a person may
+  be able to tell the client not to ask again. The server's own guarantees are what hold in that case: the exact set
+  is fixed by the token, the version that carried the changes is kept, and every decision is attributed.
+  `destructiveHint: true` on the deciding tool makes the client ask for its own confirmation as well.
+* **Who.** Editors of the document only (the facade checks `content.edit`: a viewer is `forbidden`, a person who
+  cannot open the document or whose connection does not cover its workspace gets `not_found`, which includes a
+  private matter they are not a member of). In a workspace where the person is a pasante (mode A) both writing
+  tools are refused as `training_stage_refused` before the audit row; listing is allowed. A version sealed for
+  training keeps its seal in the result, whoever decides, and its text is not listed until approved
+  (`training_approval_required`).
+* **Who decided, and from where.** Each decided `document_edits` row records `resolved_by`, `resolved_via`
+  (`web`, `word` or `mcp`), `resolved_at` and `resolved_version_id` (migration
+  `20261204_08_litt_edit_resolution_record.sql`; `word_document_edits` records `resolved_by` and `resolved_via`).
+  The web card's accept and reject now do the same and also write a new version, as the connected tools do (they
+  used to rewrite the version in place). A decision through `/mcp` also inserts an `audit_events` row
+  (`mcp.document_changes_resolved`, `surface = 'mcp'`): grant, client, decision, the version it was made on and
+  the one it made, the change ids and their count; never text. The strict row of the call itself is written
+  before, as for every writing tool.
+* **MFA.** None of the three is on a route that asks for the second factor, and none calls a service behind
+  one (catalog test); accepting a change is not a change of who can reach something (AGENTS rule 1). `keepReadableDerived`
+  does not apply: these tools read the document's own tracked changes at the moment of the call, not content
+  computed from documents.
+* **Tests.** `mcp.tools.documentChanges.test.ts` (the tools: confirmation, binding, expiry, stale version, roles,
+  apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
+  changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
+  version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
+  where), `mcp.catalog.test.ts` (classification, 60 tools, no delete or download tool).
 
 ## Tables
 
