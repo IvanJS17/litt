@@ -40,6 +40,7 @@ const ALLOWLIST: { label: string; reason: string }[] = [
     { label: "POST /invitations/:invitationId/accept (user/user.routes.ts userRouter)", reason: "the invited person answers their own invitation; it changes nothing for the firm's other members" },
     { label: "POST /invitations/:invitationId/decline (user/user.routes.ts userRouter)", reason: "the invited person answers their own invitation; it changes nothing for the firm's other members" },
     { label: "PUT /pupils/:userId/stages (training/training.routes.ts orgTrainingRouter)", reason: "sets a pupil's stage in one practice area; changes neither who mentors them nor who is a pupil" },
+    { label: "PUT /pupils/:userId/stages/level (training/training.routes.ts orgTrainingRouter)", reason: "sets a pupil's level (1 or 2) in one practice area, like the stage; changes neither who mentors them nor who is a pupil, and only eases what a turn asks of them" },
     { label: "DELETE /pupils/:userId/stages (training/training.routes.ts orgTrainingRouter)", reason: "clears a pupil's stage in a practice area; changes neither who mentors them nor who is a pupil" },
 ];
 

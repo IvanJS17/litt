@@ -190,9 +190,11 @@ export type ResolvedTurn = {
     surface: TrainingSurface;
     body: TrainingBody;
     /** What the new message says, for the fixed rules of the kind: its text and how many documents it carries. */
-    message: { text: string; fileCount: number };
+    message: { text: string; fileCount: number; /** User turns that came before this one in the body; only a chat the server keeps no notes of reads it. */ priorUserTurns?: number };
     stage: TrainingTurnPlan["stage"];
     passActive: boolean;
+    /** The pasante's level in the practice area of the turn (1 for anybody else). */
+    level: 1 | 2;
     orgId: string | null;
 };
 
