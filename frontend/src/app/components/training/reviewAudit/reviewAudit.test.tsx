@@ -5,6 +5,7 @@ import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import * as api from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
 import { MentorReviewAudits } from "./MentorReviewAudits";
+import { ReviewAuditOffer } from "./ReviewAuditOffer";
 import { ReviewAuditPage } from "./ReviewAuditPage";
 import { splitReasoning } from "./reviewAuditShared";
 import { useReviewAuditEntry } from "./useReviewAuditEntry";
@@ -18,6 +19,7 @@ vi.mock("@/app/lib/mikeApi", () => ({
     evaluateReviewAudit: vi.fn(),
 }));
 vi.mock("@/app/lib/userFacingError", () => ({ notifyError: vi.fn() }));
+vi.mock("@/app/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "user-1" } }) }));
 
 const LONG = "Cláusula décima-primera-con-un-texto-largo-sin-espacios-que-no-cabe-en-320px-".repeat(4);
 const columns: api.TrainingAuditColumn[] = [
@@ -59,7 +61,7 @@ function audit(overrides: Partial<api.TrainingReviewAudit> = {}): api.TrainingRe
 }
 
 function state(overrides: Partial<api.TrainingReviewAuditState> = {}): api.TrainingReviewAuditState {
-    return { applies: true, ready: true, columns, lint: [{ code: "no_format", column_index: 0 }], audit: null, ...overrides };
+    return { applies: true, stage: "junior", sample_size: null, ready: true, columns, lint: [{ code: "no_format", column_index: 0 }], audit: null, ...overrides };
 }
 
 const renderEs = (ui: React.ReactElement) =>
@@ -73,12 +75,12 @@ beforeEach(() => {
     vi.resetAllMocks();
 });
 
-describe("the junior's page", () => {
+describe("the pupil's page", () => {
     it("shows a skeleton, then says the audit does not apply", async () => {
         vi.mocked(api.getReviewAudit).mockResolvedValue({ applies: false, ready: false, columns: [], lint: [], audit: null });
         renderEs(<ReviewAuditPage reviewId="r1" />);
         expect(screen.getByLabelText("Cargando…")).toHaveAttribute("aria-busy", "true");
-        expect(await screen.findByText(/Esta auditoría es para personas en etapa junior/)).toBeInTheDocument();
+        expect(await screen.findByText(/Esta auditoría es para pasantes y juniors/)).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Volver a la revisión" })).toHaveAttribute("href", "/tabular-reviews/r1");
         expect(screen.queryByRole("button", { name: "Empezar la auditoría" })).toBeNull();
     });
@@ -357,22 +359,64 @@ describe("splitReasoning", () => {
 });
 
 describe("useReviewAuditEntry", () => {
-    it("is true only for a review the caller audits, and quiet when it cannot know", async () => {
-        vi.mocked(api.getReviewAudit).mockResolvedValue(state());
+    it("says what the caller audits and offers, and is quiet when it cannot know", async () => {
+        vi.mocked(api.getReviewAudit).mockResolvedValue(state({ stage: "pasante", sample_size: 5 }));
         const yes = renderHook(() => useReviewAuditEntry("r1"));
-        await waitFor(() => expect(yes.result.current).toBe(true));
+        await waitFor(() => expect(yes.result.current).toEqual({ applies: true, stage: "pasante", sampleSize: 5 }));
         vi.mocked(api.getReviewAudit).mockResolvedValue(state({ applies: false }));
         const no = renderHook(() => useReviewAuditEntry("r2"));
         await waitFor(() => expect(api.getReviewAudit).toHaveBeenCalledWith("r2"));
-        expect(no.result.current).toBe(false);
+        expect(no.result.current).toEqual(NONE);
         vi.mocked(api.getReviewAudit).mockRejectedValue(new Error("x"));
         const failed = renderHook(() => useReviewAuditEntry("r3"));
         await waitFor(() => expect(api.getReviewAudit).toHaveBeenCalledWith("r3"));
-        expect(failed.result.current).toBe(false);
+        expect(failed.result.current).toEqual(NONE);
         const off = renderHook(() => useReviewAuditEntry("r4", false));
-        expect(off.result.current).toBe(false);
+        expect(off.result.current).toEqual(NONE);
         expect(api.getReviewAudit).not.toHaveBeenCalledWith("r4");
-        // The answer belongs to its review: another id is false until it answers.
-        yes.rerender();
+    });
+
+    it("asks again when the review finishes generating, so the offer counts the finished cells", async () => {
+        vi.mocked(api.getReviewAudit).mockResolvedValueOnce(state({ stage: "pasante", sample_size: null }));
+        const hook = renderHook(({ key }) => useReviewAuditEntry("r1", true, key), { initialProps: { key: true } });
+        await waitFor(() => expect(hook.result.current.applies).toBe(true));
+        expect(hook.result.current.sampleSize).toBeNull();
+        vi.mocked(api.getReviewAudit).mockResolvedValueOnce(state({ stage: "pasante", sample_size: 7 }));
+        hook.rerender({ key: false });
+        await waitFor(() => expect(hook.result.current.sampleSize).toBe(7));
+        expect(api.getReviewAudit).toHaveBeenCalledTimes(2);
+    });
+});
+
+const NONE = { applies: false, stage: null, sampleSize: null };
+
+describe("the audit offer on the review", () => {
+    beforeEach(() => window.localStorage.clear());
+
+    it("says what is asked, why, and that it is optional, with one way in and one way out", () => {
+        renderEs(<ReviewAuditOffer reviewId="r1" sampleSize={8} />);
+        const note = screen.getByRole("note");
+        expect(note).toHaveTextContent(
+            "Revisa una muestra de 8 celdas: así aprendes a verificar lo que extrajo la IA. Opcional.",
+        );
+        expect(within(note).getByRole("link", { name: "Revisar la muestra" })).toHaveAttribute("href", "/tabular-reviews/r1/audit");
+        expect(within(note).getAllByRole("button")).toHaveLength(1);
+        expect(within(note).getAllByRole("link")).toHaveLength(1);
+    });
+
+    it("counts one cell in the singular", () => {
+        renderEs(<ReviewAuditOffer reviewId="r1" sampleSize={1} />);
+        expect(screen.getByRole("note")).toHaveTextContent("Revisa una muestra de 1 celda:");
+    });
+
+    it("goes away with «Ahora no» and stays away on this device, per review", () => {
+        const first = renderEs(<ReviewAuditOffer reviewId="r1" sampleSize={8} />);
+        fireEvent.click(screen.getByRole("button", { name: "Ahora no" }));
+        expect(screen.queryByRole("note")).toBeNull();
+        first.unmount();
+        renderEs(<ReviewAuditOffer reviewId="r1" sampleSize={8} />);
+        expect(screen.queryByRole("note")).toBeNull();
+        renderEs(<ReviewAuditOffer reviewId="r2" sampleSize={8} />);
+        expect(screen.getByRole("note")).toBeInTheDocument();
     });
 });

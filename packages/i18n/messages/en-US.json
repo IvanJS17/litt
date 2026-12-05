@@ -2493,11 +2493,11 @@
       "tabs": {
         "pasante": {
           "label": "Intern",
-          "body": "Before LiTT answers a judgment question, you state your position in one or two lines. A review task asks for no position: you check LiTT’s findings instead. You have level 1 or 2 in each practice area, hints and the counterparty’s lawyer, and what you draft stays sealed until it is approved."
+          "body": "Before LiTT answers a judgment question, you state your position in one or two lines. A review task asks for no position: you check LiTT’s findings instead. You have level 1 or 2 in each practice area, hints and the counterparty’s lawyer, and what you draft stays sealed until it is approved. In a tabular review you can audit a sample of cells to learn to verify what the AI extracted (optional)."
         },
         "junior": {
           "label": "Junior",
-          "body": "Direct AI responses, unsealed documents, Gym practice challenges, conclusion accountability panel, methodology calculator, monthly independent reading, and tabular auditing."
+          "body": "Direct AI responses, unsealed documents, Gym practice challenges, conclusion accountability panel, methodology calculator, monthly independent reading, and the cell audit of tables."
         }
       },
       "sections": {
@@ -2627,8 +2627,8 @@
         "s3": {
           "heading": "What changes at each stage",
           "items": {
-            "i1": "Pasante: before seeing the answer to a judgment question, states a position in one or two lines and says how sure they are (“No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”). A review task asks for no position: they check LiTT’s findings. All created or edited documents are sealed and require approval before export or download.",
-            "i2": "Junior: Direct AI answers, with no position asked. Activates Accountability mode (breakdown of up to 12 conclusions to verify citations and justify unbacked points), methodology calculator, monthly independent full reading, tabular question auditing, and subagent contrast."
+            "i1": "Pasante: before seeing the answer to a judgment question, states a position in one or two lines and says how sure they are (“No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”). A review task asks for no position: they check LiTT’s findings. All created or edited documents are sealed and require approval before export or download. In a tabular review they can also audit a sample of cells (optional).",
+            "i2": "Junior: Direct AI answers, with no position asked. Activates Accountability mode (breakdown of up to 12 conclusions to verify citations and justify unbacked points), methodology calculator, monthly independent full reading, the cell audit of tables (a pasante does it too), and subagent contrast."
           }
         },
         "s4": {
@@ -7854,7 +7854,7 @@
           "needs_work": "To improve",
           "title": "What your mentor said"
         },
-        "intro": "Check this review's questions, then audit a sample of its answers by hand. It is for your learning: nothing is blocked and no model is used here.",
+        "intro": "Audit by hand a sample of this table’s answers: that is how you learn to verify what the AI extracted. You also see notes on the review’s questions. It is optional, nothing is blocked and no model is used here.",
         "lint": {
           "duplicate_name": "{column} has the same name as {other}.",
           "empty_instruction": "{column} has no instruction.",
@@ -7904,7 +7904,12 @@
           "yourMark": "Your mark"
         },
         "menu": "Audit questions",
-        "notApplies": "This audit is for people at the junior stage who work in a matter. You have no audit to do on this review.",
+        "notApplies": "This audit is for interns and juniors who work in a matter. You have no audit to do on this review.",
+        "offer": {
+          "dismiss": "Not now",
+          "start": "Review the sample",
+          "text": "Review a sample of {count, plural, one {# cell} other {# cells}}: that is how you learn to verify what the AI extracted. Optional."
+        },
         "pageTitle": "Audit your review",
         "result": {
           "column": "{column}: {marked} marked, {incorrect} incorrect, {incomplete} incomplete.",
@@ -9157,7 +9162,11 @@
       "hidden": "{count, plural, one {# piece of work in a matter you can't open: only counted.} other {# pieces of work in matters you can't open: only counted.}}",
       "actions": {
         "load": "load “To review”"
-      }
+      },
+      "metaAudit": "Cell audit · finished {date, date, medium}",
+      "reasonAudit": "Cell audit finished: waiting for your evaluation",
+      "reasonAuditFlagged": "{count, plural, one {# cell marked incorrect or incomplete} other {# cells marked incorrect or incomplete}}",
+      "reviewAuditAria": "Review {name}'s cell audit: {title}"
     },
     "route": {
       "chip": "Pasante · Level {n}",

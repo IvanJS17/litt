@@ -1529,8 +1529,15 @@ export interface TrainingReviewAudit {
 }
 /** GET /tabular-review/:reviewId/training-audit */
 export interface TrainingReviewAuditState {
-    /** The review is one the caller audits as a junior. */
+    /** The review is one the caller audits, as a pasante or as a junior. */
     applies: boolean;
+    /** The stage the caller audits as; absent when it does not apply. */
+    stage?: "pasante" | "junior";
+    /**
+     * How many cells a new sample would hold (the offer on the review page);
+     * null when no sample can be drawn or a live audit already shows. Absent when it does not apply.
+     */
+    sample_size?: number | null;
     /** Done cells enough to draw a sample. */
     ready: boolean;
     /** The review's questions now (names and instructions). */

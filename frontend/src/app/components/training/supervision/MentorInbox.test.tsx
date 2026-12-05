@@ -23,7 +23,16 @@ const work = (over: Partial<api.TrainingPupilWork> = {}): api.TrainingPupilWork 
     surface: "chat", chat_id: "c1", project_id: null, title: "Contrato de arrendamiento", notes: 2,
     last_note_at: "2026-12-01T10:00:00Z", review: null, has_new_work: false, verification: null, ...over,
 });
-const pupil = (over: Partial<InboxEntry> = {}): InboxEntry => ({ userId: "p1", name: "Luis Pasante", works: [], hidden: 0, levels: [], ...over });
+const pupil = (over: Partial<InboxEntry> = {}): InboxEntry => ({ userId: "p1", name: "Luis Pasante", works: [], hidden: 0, levels: [], audits: [], ...over });
+const audit = (over: Partial<api.TrainingPupilReviewAudits["audits"][number]> = {}): api.TrainingPupilReviewAudits["audits"][number] => ({
+    id: "au1", tabular_review_id: "r1", status: "complete", columns: [], lint: [], cells: [], withheld: 0,
+    created_at: "2026-12-01T09:00:00Z", completed_at: "2026-12-04T10:00:00Z", evaluation: null, review_title: "Contratos de arrendamiento",
+    tally: [
+        { column_index: 0, column_name: "Plazo", marked: 3, incorrect: 1, incomplete: 1 },
+        { column_index: 1, column_name: "Renta", marked: 2, incorrect: 0, incomplete: 1 },
+    ],
+    ...over,
+});
 
 const renderInbox = (pupils: InboxEntry[], over: Partial<Parameters<typeof MentorInbox>[0]> = {}) => {
     const onOpen = vi.fn();
@@ -68,6 +77,37 @@ describe("«Por revisar»", () => {
         expect(onOpen).toHaveBeenLastCalledWith("p1", "works");
         fireEvent.click(screen.getByRole("button", { name: "See their path" }));
         expect(onOpen).toHaveBeenLastCalledWith("p1", "promotion");
+    });
+});
+
+describe("a finished cell audit in «Por revisar»", () => {
+    it("is listed with its reason, and «Review» opens the Criterio tab where it is evaluated", () => {
+        const { onOpen } = renderInbox([pupil({ audits: [audit()] })]);
+        const list = screen.getByRole("list", { name: "Work to review" });
+        expect(within(list).getByRole("heading", { level: 3, name: "Contratos de arrendamiento" })).toBeInTheDocument();
+        expect(screen.getByText("Cell audit finished: waiting for your evaluation")).toBeInTheDocument();
+        expect(screen.getByText("3 cells marked incorrect or incomplete")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /Review Luis Pasante's cell audit: Contratos de arrendamiento/ }));
+        expect(onOpen).toHaveBeenLastCalledWith("p1", "criterion");
+    });
+
+    it("is not listed while open, expired or already evaluated", () => {
+        renderInbox([
+            pupil({
+                audits: [
+                    audit({ id: "a-open", status: "open", completed_at: null }),
+                    audit({ id: "a-stale", status: "stale" }),
+                    audit({ id: "a-done", evaluation: { outcome: "adequate", note: null, evaluated_at: "2026-12-05T00:00:00Z" } }),
+                ],
+            }),
+        ]);
+        expect(screen.getByText("Nothing to review right now.")).toBeInTheDocument();
+    });
+
+    it("names no marks-count reason when everything was marked correct", () => {
+        renderInbox([pupil({ audits: [audit({ tally: [{ column_index: 0, column_name: "Plazo", marked: 5, incorrect: 0, incomplete: 0 }] })] })]);
+        expect(screen.queryByText(/marked incorrect or incomplete/)).toBeNull();
+        expect(screen.getByText("Cell audit finished: waiting for your evaluation")).toBeInTheDocument();
     });
 });
 

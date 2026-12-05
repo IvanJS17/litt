@@ -2493,11 +2493,11 @@
       "tabs": {
         "pasante": {
           "label": "Pasante",
-          "body": "Antes de que LiTT responda una pregunta de criterio, das tu postura en una o dos líneas. En una tarea de revisión no hay postura: revisas los hallazgos de LiTT. Tienes nivel 1 o 2 en cada materia, pistas y el abogado de la contraparte, y lo que redactas sale sellado hasta que lo aprueben."
+          "body": "Antes de que LiTT responda una pregunta de criterio, das tu postura en una o dos líneas. En una tarea de revisión no hay postura: revisas los hallazgos de LiTT. Tienes nivel 1 o 2 en cada materia, pistas y el abogado de la contraparte, y lo que redactas sale sellado hasta que lo aprueben. En una tabla de revisión puedes auditar una muestra de celdas para aprender a verificar lo que extrajo la IA (opcional)."
         },
         "junior": {
           "label": "Junior",
-          "body": "Respuesta directa de la IA, documentos sin sello, retos en el Gimnasio, panel de rendición de cuentas de conclusiones, anexo metodológico de cálculo, lectura mensual sin asistente y auditoría tabular."
+          "body": "Respuesta directa de la IA, documentos sin sello, retos en el Gimnasio, panel de rendición de cuentas de conclusiones, anexo metodológico de cálculo, lectura mensual sin asistente y auditoría de celdas de las tablas."
         }
       },
       "sections": {
@@ -2627,8 +2627,8 @@
         "s3": {
           "heading": "Qué cambia en cada etapa",
           "items": {
-            "i1": "Pasante: antes de ver la respuesta a una pregunta de criterio, da su postura en una o dos líneas y dice qué tan seguro está («Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,»). En una tarea de revisión no da postura: revisa los hallazgos de LiTT. Todo lo que genera o edita sale sellado y necesita aprobación para descargarse o publicarse.",
-            "i2": "Junior: Recibe respuesta directa de la IA. Se activa el Modo de rendición de cuentas (desglose de hasta 12 conclusiones para verificar citas y fundamentar lo no respaldado), anexo metodológico de cálculo, lectura mensual sin asistente, auditoría tabular y contraste de subagentes."
+            "i1": "Pasante: antes de ver la respuesta a una pregunta de criterio, da su postura en una o dos líneas y dice qué tan seguro está («Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,»). En una tarea de revisión no da postura: revisa los hallazgos de LiTT. Todo lo que genera o edita sale sellado y necesita aprobación para descargarse o publicarse. En una tabla de revisión también puede auditar una muestra de celdas (opcional).",
+            "i2": "Junior: Recibe respuesta directa de la IA. Se activa el Modo de rendición de cuentas (desglose de hasta 12 conclusiones para verificar citas y fundamentar lo no respaldado), anexo metodológico de cálculo, lectura mensual sin asistente, auditoría de celdas de las tablas (también la hace el pasante) y contraste de subagentes."
           }
         },
         "s4": {
@@ -7854,7 +7854,7 @@
           "needs_work": "Por mejorar",
           "title": "Lo que dijo tu mentor"
         },
-        "intro": "Revisa las preguntas de esta revisión y luego audita a mano una muestra de sus respuestas. Es para tu aprendizaje: no bloquea nada y aquí no se usa ningún modelo.",
+        "intro": "Audita a mano una muestra de las respuestas de esta tabla: así aprendes a verificar lo que extrajo la IA. También ves observaciones sobre las preguntas de la revisión. Es opcional, no bloquea nada y aquí no se usa ningún modelo.",
         "lint": {
           "duplicate_name": "{column} tiene el mismo nombre que {other}.",
           "empty_instruction": "{column} no tiene instrucción.",
@@ -7904,7 +7904,12 @@
           "yourMark": "Tu marca"
         },
         "menu": "Auditar preguntas",
-        "notApplies": "Esta auditoría es para personas en etapa junior que trabajan en un asunto. No tienes una auditoría que hacer en esta revisión.",
+        "notApplies": "Esta auditoría es para pasantes y juniors que trabajan en un asunto. No tienes una auditoría que hacer en esta revisión.",
+        "offer": {
+          "dismiss": "Ahora no",
+          "start": "Revisar la muestra",
+          "text": "Revisa una muestra de {count, plural, one {# celda} other {# celdas}}: así aprendes a verificar lo que extrajo la IA. Opcional."
+        },
         "pageTitle": "Audita tu revisión",
         "result": {
           "column": "{column}: marcadas {marked}, incorrectas {incorrect}, incompletas {incomplete}.",
@@ -9157,7 +9162,11 @@
       "hidden": "{count, plural, one {# trabajo en un asunto que no puedes abrir: solo se cuenta.} other {# trabajos en asuntos que no puedes abrir: solo se cuentan.}}",
       "actions": {
         "load": "cargar «Por revisar»"
-      }
+      },
+      "metaAudit": "Auditoría de celdas · terminada el {date, date, medium}",
+      "reasonAudit": "Auditoría de celdas terminada: espera tu evaluación",
+      "reasonAuditFlagged": "{count, plural, one {# celda marcada incorrecta o incompleta} other {# celdas marcadas incorrectas o incompletas}}",
+      "reviewAuditAria": "Revisar la auditoría de celdas de {name}: {title}"
     },
     "route": {
       "chip": "Pasante · Nivel {n}",

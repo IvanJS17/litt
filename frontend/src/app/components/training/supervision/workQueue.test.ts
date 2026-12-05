@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrainingLevelEntry, TrainingPupilWork } from "@/app/lib/mikeApi";
-import { inboxItems, type InboxPupil } from "./workQueue";
+import { auditNeedsMentor, inboxItems, type InboxPupil } from "./workQueue";
+import type { TrainingPupilReviewAudits } from "@/app/lib/mikeApi";
 
 // M1, «Por revisar»: works (not messages), each with its reason, the most
 // recent first; a level suggestion is one more item, dated by its last
@@ -30,7 +31,7 @@ describe("inboxItems", () => {
             pupil("ana", [work({ chat_id: "a1", last_note_at: "2026-12-01T00:00:00Z" })], [entry("2026-12-02T00:00:00Z")]),
             pupil("beto", [work({ chat_id: "b1", last_note_at: "2026-11-25T00:00:00Z" })]),
         ]);
-        expect(items.map((item) => (item.kind === "level" ? "level" : item.work.chat_id))).toEqual(["level", "a1", "b1"]);
+        expect(items.map((item) => (item.kind === "work" ? item.work.chat_id : item.kind))).toEqual(["level", "a1", "b1"]);
     });
 
     it("does not order by how well a pupil does: more solid coincidences never moves an item up", () => {
@@ -51,5 +52,34 @@ describe("inboxItems", () => {
         const a = work({ chat_id: "x", last_note_at: "2026-12-01T00:00:00Z" });
         const items = inboxItems([pupil("zoe", [a]), pupil("ana", [a])]);
         expect(items.map((item) => item.pupilId)).toEqual(["ana", "zoe"]);
+    });
+
+});
+
+type ReviewAudit = TrainingPupilReviewAudits["audits"][number];
+const audit = (over: Partial<ReviewAudit> = {}): ReviewAudit => ({
+    id: "au1", tabular_review_id: "r1", status: "complete", columns: [], lint: [], cells: [], withheld: 0,
+    created_at: "2026-12-01T09:00:00Z", completed_at: "2026-12-04T10:00:00Z", tally: [], evaluation: null,
+    review_title: "Contratos", ...over,
+});
+
+describe("a finished cell audit waits for the mentor (a pasante's or a junior's)", () => {
+    it("only a complete audit with no evaluation yet", () => {
+        expect(auditNeedsMentor(audit())).toBe(true);
+        expect(auditNeedsMentor(audit({ status: "open", completed_at: null }))).toBe(false);
+        expect(auditNeedsMentor(audit({ status: "stale" }))).toBe(false);
+        expect(auditNeedsMentor(audit({ evaluation: { outcome: "adequate", note: null, evaluated_at: "2026-12-05T00:00:00Z" } }))).toBe(false);
+    });
+
+    it("sits in the same line of dates, by when it was finished", () => {
+        const items = inboxItems([
+            { ...pupil("ana", [work({ chat_id: "a1", last_note_at: "2026-12-03T00:00:00Z" })]), audits: [audit({ completed_at: "2026-12-04T10:00:00Z" })] },
+            { ...pupil("beto", [work({ chat_id: "b1", last_note_at: "2026-12-05T00:00:00Z" })]), audits: [audit({ id: "au2", status: "open", completed_at: null })] },
+        ]);
+        expect(items.map((item) => (item.kind === "audit" ? `audit:${item.audit.id}` : item.kind === "work" ? item.work.chat_id : "level"))).toEqual([
+            "b1",
+            "audit:au1",
+            "a1",
+        ]);
     });
 });

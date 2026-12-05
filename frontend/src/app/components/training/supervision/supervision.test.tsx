@@ -193,6 +193,7 @@ const questions: api.TrainingDefenseQuestion[] = [
 
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.getPupilReviewAudits).mockResolvedValue({ audits: [], without_access: 0 });
     vi.mocked(api.listOrgMembers).mockResolvedValue(members);
     vi.mocked(api.listProjects).mockResolvedValue([
         { id: "proj-1", name: "Arrendamiento Ruiz", org_id: "org-1" },
@@ -302,6 +303,32 @@ describe("Mentor panel", () => {
         expect(window.localStorage.getItem(hintStorageKey("mentor-1", "mentor:inbox"))).toBe("1");
         window.localStorage.removeItem(hintStorageKey("mentor-1", "role:mentor"));
         window.localStorage.removeItem(hintStorageKey("mentor-1", "mentor:inbox"));
+    });
+
+    it("lists a pupil's finished cell audit in «To review» and opens the Criterion tab", async () => {
+        vi.mocked(api.getMyTraining).mockResolvedValue([{ org_id: "org-1", is_mentor: true, mentor_user_id: null, stages: [] }]);
+        vi.mocked(api.getMyPupils).mockResolvedValue({ pupils: [{ user_id: "pupil-1", stages: [] }], candidates: [] });
+        vi.mocked(api.getPupilWorks).mockResolvedValue(works({ works: [] }));
+        vi.mocked(api.getPupilPasses).mockResolvedValue({ passes: [] });
+        vi.mocked(api.getPupilReviewAudits).mockResolvedValue({
+            audits: [{ id: "au1", tabular_review_id: "r1", status: "complete", columns: [], lint: [], cells: [], withheld: 0, created_at: iso(-2 * HOUR), completed_at: iso(-HOUR), tally: [], evaluation: null, review_title: "Contratos" }],
+            without_access: 0,
+        });
+        render(<MentorPanel />);
+        expect(await screen.findByText("Cell audit finished: waiting for your evaluation")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /Review .*cell audit: Contratos/ }));
+        const tabs = await screen.findByRole("group", { name: "Supervision sections" });
+        expect(within(tabs).getByRole("button", { name: "Criterion" })).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("still lists the pupils when the cell audits cannot be read", async () => {
+        vi.mocked(api.getMyTraining).mockResolvedValue([{ org_id: "org-1", is_mentor: true, mentor_user_id: null, stages: [] }]);
+        vi.mocked(api.getMyPupils).mockResolvedValue({ pupils: [{ user_id: "pupil-1", stages: [] }], candidates: [] });
+        vi.mocked(api.getPupilWorks).mockResolvedValue(works({ works: [] }));
+        vi.mocked(api.getPupilPasses).mockResolvedValue({ passes: [] });
+        vi.mocked(api.getPupilReviewAudits).mockRejectedValue(new Error("down"));
+        render(<MentorPanel />);
+        expect(await screen.findByRole("button", { name: "Supervise Luis Pasante" })).toBeInTheDocument();
     });
 
     it("still lists the pupils when the levels cannot be read", async () => {
