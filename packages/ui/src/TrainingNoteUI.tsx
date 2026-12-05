@@ -48,6 +48,12 @@ export interface TrainingNoteView {
   foundation_question?: string | null;
   /** What the pasante answered to it, written in the note. */
   foundation_answer?: string | null;
+  /** «Te faltó»: one short sentence from the same contrast; absent on older notes. */
+  missing?: string | null;
+  /** «Qué hacer»: one short sentence from the same contrast; absent on older notes. */
+  next_step?: string | null;
+  /** The level (1 or 2) the pasante had when the turn ran; absent on older notes. */
+  level?: 1 | 2 | null;
   /** A hint or a turn of a round with the counterparty's lawyer (card 6); absent on plain turns. */
   mode?: TrainingTurnMode | null;
   /** The rung of the hint, or the turn of the round. */

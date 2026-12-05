@@ -33,6 +33,10 @@ export interface TrainingResultStripText {
   failed: string;
   /** A ready contrast with no verdict to put in words. */
   ready: string;
+  /** «Te faltó:» */
+  missing: string;
+  /** «Qué hacer:» */
+  nextStep: string;
   lines: {
     coincide: string;
     coincideSolid: string;
@@ -83,10 +87,46 @@ export function trainingStripLine(
   return { text: text.ready, status: false };
 }
 
+/**
+ * «Te faltó» and «Qué hacer», when the ready contrast carried them. A note
+ * written before them, or a model that gave none, has neither: nothing drawn.
+ */
+export function trainingStripSteps(
+  note: TrainingNoteView,
+  text: TrainingResultStripText,
+): { label: string; text: string }[] {
+  if (note.contrast_status !== "ready" || note.mode) return [];
+  const missing = note.missing?.trim();
+  const next = note.next_step?.trim();
+  return [
+    ...(missing ? [{ label: text.missing, text: missing }] : []),
+    ...(next ? [{ label: text.nextStep, text: next }] : []),
+  ];
+}
+
+function StepLines({
+  steps,
+  className,
+}: {
+  steps: { label: string; text: string }[];
+  className?: string;
+}) {
+  return (
+    <div data-slot="training-result-strip-steps" className={twMerge(clsx("flex min-w-0 flex-col gap-1", className))}>
+      {steps.map((step) => (
+        <p key={step.label} className="min-w-0 break-words text-sm text-foreground">
+          <span className="font-medium text-muted-foreground">{step.label}</span> {step.text}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export function TrainingResultStripUI({
   note,
   text,
   onAnswer,
+  level,
   revealInset = 192,
   className,
 }: {
@@ -94,6 +134,12 @@ export function TrainingResultStripUI({
   text: TrainingResultStripText;
   /** Saves the answer to the basis question, for the note (only the author's host passes it). */
   onAnswer?: (noteId: string, answer: string) => Promise<void>;
+  /**
+   * The pasante's level: at level 1 «Te faltó» and «Qué hacer» are in the strip,
+   * at level 2 the strip is its line alone and they are folded. Defaults to the
+   * level the note carries, and to level 1 when neither is known.
+   */
+  level?: 1 | 2 | null;
   /**
    * Pixels at the bottom of the thread that a floating composer covers: opening
    * the detail scrolls it clear of them. The Word pane passes its composer's height.
@@ -115,6 +161,8 @@ export function TrainingResultStripUI({
     }
   };
   const line = trainingStripLine(note, text);
+  const steps = trainingStripSteps(note, text);
+  const stepsFolded = (level ?? note.level ?? 1) === 2;
   return (
     <section
       ref={stripRef}
@@ -149,8 +197,14 @@ export function TrainingResultStripUI({
           <ChevronDown aria-hidden className={clsx("h-4 w-4 transition-transform", open && "rotate-180")} />
         </button>
       </div>
+      {steps.length > 0 && !stepsFolded ? (
+        <StepLines steps={steps} className="border-t border-border px-4 py-3" />
+      ) : null}
       {/* Mounted while closed so a half-written answer survives closing the fold. */}
       <div id={detailId} hidden={!open}>
+        {steps.length > 0 && stepsFolded ? (
+          <StepLines steps={steps} className="border-t border-border px-4 py-3" />
+        ) : null}
         <TrainingNoteUI
           note={note}
           text={text.note}

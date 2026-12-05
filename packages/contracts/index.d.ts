@@ -1193,6 +1193,12 @@ export interface TrainingTurnNote {
   /** The pasante's answer to that question, written in the note (10 to 2000 characters); null until they answer. */
   foundation_answer?: string | null;
   foundation_answered_at?: string | null;
+  /** What the pasante's approach lacked: one short sentence (up to 160 characters) from the same contrast; absent on older notes. */
+  missing?: string | null;
+  /** What to do next: one short sentence (up to 160 characters); absent on older notes. */
+  next_step?: string | null;
+  /** The pasante's level (1 or 2) when the turn ran; decides whether the strip shows the lines open. Absent on older notes. */
+  level?: 1 | 2 | null;
   topics?: string[] | null;
   /** The answer carried a citation that could not be verified: the turn does not count as evidence. */
   answer_unverified?: boolean;

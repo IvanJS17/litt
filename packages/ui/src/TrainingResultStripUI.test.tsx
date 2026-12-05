@@ -142,6 +142,68 @@ describe("TrainingResultStripUI", () => {
   });
 });
 
+describe("«te faltó» and «qué hacer» in the strip", () => {
+  const withSteps = {
+    ...ready,
+    effective_verdict: "coincide" as const,
+    foundation: "weak" as const,
+    missing: "cuántos meses pide el contrato.",
+    next_step: "lee la cláusula quinta.",
+  };
+
+  it("level 1: both lines are in the strip, visible, with no click", () => {
+    strip({ ...withSteps, level: 1 });
+    const region = screen.getByRole("region", { name: "Your position against the answer" });
+    expect(within(region).getByText("What you missed:")).toBeVisible();
+    expect(within(region).getByText("cuántos meses pide el contrato.")).toBeVisible();
+    expect(within(region).getByText("What to do:")).toBeVisible();
+    expect(within(region).getByText("lee la cláusula quinta.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "See where" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("with no level known they are visible too (an older server)", () => {
+    strip(withSteps);
+    expect(screen.getByText("cuántos meses pide el contrato.")).toBeVisible();
+  });
+
+  it("level 2: the strip is the line alone; both lines are folded until the person opens it", () => {
+    strip({ ...withSteps, level: 2 });
+    expect(screen.getByText("You matched, with weak support.")).toBeVisible();
+    expect(screen.getByText("cuántos meses pide el contrato.")).not.toBeVisible();
+    expect(screen.getByText("lee la cláusula quinta.")).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "See where" }));
+    expect(screen.getByText("cuántos meses pide el contrato.")).toBeVisible();
+    expect(screen.getByText("What to do:")).toBeVisible();
+    // Said once: never in the strip and in the fold.
+    expect(screen.getAllByText("cuántos meses pide el contrato.")).toHaveLength(1);
+  });
+
+  it("the level prop wins over the note's", () => {
+    strip({ ...withSteps, level: 1 }, { level: 2 });
+    expect(screen.getByText("lee la cláusula quinta.")).not.toBeVisible();
+  });
+
+  it("draws only the line a note has", () => {
+    strip({ ...withSteps, next_step: null });
+    expect(screen.getByText("What you missed:")).toBeVisible();
+    expect(screen.queryByText("What to do:")).toBeNull();
+  });
+
+  it("an older note, without the fields, reads exactly as today", () => {
+    strip({ ...ready, effective_verdict: "coincide", foundation: "weak" });
+    expect(screen.queryByText("What you missed:")).toBeNull();
+    expect(screen.queryByText("What to do:")).toBeNull();
+  });
+
+  it("says nothing of them while the contrast is pending or failed", () => {
+    const { unmount } = strip({ ...withSteps, contrast: null, contrast_status: "pending" });
+    expect(screen.queryByText("What you missed:")).toBeNull();
+    unmount();
+    strip({ ...withSteps, contrast: null, contrast_status: "failed" });
+    expect(screen.queryByText("What you missed:")).toBeNull();
+  });
+});
+
 describe("trainingStripLine", () => {
   it.each([
     [{ effective_verdict: "coincide", foundation: "solid" }, "You matched, with solid support."],

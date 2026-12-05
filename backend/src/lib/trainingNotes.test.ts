@@ -160,6 +160,49 @@ describe("generateTurnContrast", () => {
             });
         });
 
+        describe("«te faltó» and «qué hacer» (same call, no extra request)", () => {
+            const STEPS =
+                "\nTe faltó: cuántos meses pide el contrato y cómo se notifica.\nQué hacer: lee la cláusula quinta y la décima.";
+
+            it("stores both short lines with the note and keeps them out of the contrast", async () => {
+                completeText.mockResolvedValue(CONTRAST + TRAILER + STEPS);
+                const { db, tables } = setup();
+                expect(await generateTurnContrast(db, args)).toBe("ready");
+                expect(completeText).toHaveBeenCalledTimes(1);
+                expect(tables.training_turn_notes[0]).toMatchObject({
+                    contrast: CONTRAST,
+                    verdict: "coincide",
+                    missing: "cuántos meses pide el contrato y cómo se notifica.",
+                    next_step: "lee la cláusula quinta y la décima.",
+                });
+            });
+
+            it("stores null when the model skipped them, over the bound, or empty", async () => {
+                completeText.mockResolvedValue(`${CONTRAST}${TRAILER}\nTe faltó: ${"x".repeat(161)}\nQué hacer: Nada`);
+                const { db, tables } = setup();
+                expect(await generateTurnContrast(db, args)).toBe("ready");
+                expect(tables.training_turn_notes[0]).toMatchObject({ verdict: "coincide" });
+                expect(tables.training_turn_notes[0].missing ?? null).toBeNull();
+                expect(tables.training_turn_notes[0].next_step ?? null).toBeNull();
+            });
+
+            it("drops a line that names a legal reference neither text names", async () => {
+                completeText.mockResolvedValue(
+                    `${CONTRAST}${TRAILER}\nTe faltó: el artículo 2000 del Código Civil.\nQué hacer: lee la cláusula quinta.`,
+                );
+                const { db, tables } = setup();
+                await generateTurnContrast(db, args);
+                expect(tables.training_turn_notes[0].missing ?? null).toBeNull();
+                expect(tables.training_turn_notes[0].next_step).toBe("lee la cláusula quinta.");
+            });
+
+            it("asks the model for them, short, without a score and without the answer", () => {
+                expect(CONTRAST_SYSTEM_PROMPT).toContain("Te faltó:");
+                expect(CONTRAST_SYSTEM_PROMPT).toContain("Qué hacer:");
+                expect(CONTRAST_SYSTEM_PROMPT).toContain("160");
+            });
+        });
+
         it("asks the model for the trailer in the format the parser reads", () => {
             for (const label of ["Veredicto:", "Fundamento:", "Temas:", "Pregunta:"])
                 expect(CONTRAST_SYSTEM_PROMPT).toContain(label);

@@ -140,6 +140,8 @@ export type TrainingTurnKey =
   | `${Turn}.strip.lineNoCoincide`
   | `${Turn}.strip.lineParcial`
   | `${Turn}.strip.lineParcialBasis`
+  | `${Turn}.strip.missing`
+  | `${Turn}.strip.nextStep`
   | `${Turn}.strip.pending`
   | `${Turn}.strip.ready`
   | `${Turn}.strip.region`
@@ -256,7 +258,7 @@ export function trainingNoteText(t: TrainingTranslate): TrainingNoteText {
 
 const STRIP_KEYS = [
   "failed", "hide", "lineCoincide", "lineCoincideSolid", "lineCoincideWeak", "lineCoincideWrong",
-  "lineNoCoincide", "lineParcial", "lineParcialBasis", "pending", "ready", "region", "show",
+  "lineNoCoincide", "lineParcial", "lineParcialBasis", "missing", "nextStep", "pending", "ready", "region", "show",
 ] as const;
 
 export function trainingResultStripText(t: TrainingTranslate): TrainingResultStripText {
@@ -268,6 +270,8 @@ export function trainingResultStripText(t: TrainingTranslate): TrainingResultStr
     pending: k("pending"),
     failed: k("failed"),
     ready: k("ready"),
+    missing: k("missing"),
+    nextStep: k("nextStep"),
     lines: {
       coincide: k("lineCoincide"),
       coincideSolid: k("lineCoincideSolid"),

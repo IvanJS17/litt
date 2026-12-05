@@ -1015,7 +1015,7 @@ export async function buildUserAccountExport(
         selectAll(db, "training_turn_notes", {
             filter: (query) => trainingScope(query.eq("trainee_user_id", userId)),
             columns:
-                "id, org_id, chat_id, word_chat_id, tabular_chat_id, message_id, attempt, contrast, contrast_status, created_at, confidence, verdict, verdict_source, foundation, foundation_question, foundation_answer, foundation_answered_at, topics, answer_unverified, mode, step",
+                "id, org_id, chat_id, word_chat_id, tabular_chat_id, message_id, attempt, contrast, contrast_status, created_at, confidence, verdict, verdict_source, foundation, foundation_question, foundation_answer, foundation_answered_at, missing, next_step, topics, answer_unverified, mode, step",
             order: ["created_at"],
         }),
         // The kind of each of the holder's turns as a pasante (docs/training.md,

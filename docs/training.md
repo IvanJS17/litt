@@ -301,6 +301,18 @@ wrong. The verdict that counts (`effective_verdict`) is `parcial` when the
 contrast says `coincide` with a `wrong` basis («acertaste por la razón
 equivocada»); a mentor's verdict counts as written.
 
+**«Te faltó» and «qué hacer».** The same call adds two more trailer lines,
+`Te faltó:` and `Qué hacer:`: one sentence each, at most 160 characters
+(`TRAINING_STEP_TEXT_MAX_CHARS`), stored in `training_turn_notes.missing` and
+`next_step` (migration `20261205_15`; a column check holds the same bound). A
+value over the bound, empty, «Nada» or bulleted is null, never cut; one that
+names a legal reference neither the approach nor the answer names is dropped
+(`acceptStepText`, like the basis question). They are computed from the matter's
+documents, so they are read behind the same open-matter rule as the contrast.
+Notes without them read as before and the model is asked nothing extra: no new
+call. The note read model adds `level` (the level the turn ran at, from
+`training_turn_kinds`) so the strip can fold them.
+
 **The basis question.** When the verdict is `coincide` and the basis `weak` or
 `wrong`, the contrast may add one question about what the conclusion rests on.
 The server drops it (and keeps the verdict) if it names a legal reference
@@ -606,6 +618,10 @@ result is `TrainingResultStripUI` (`packages/ui`), drawn **after the answer**:
   tu planteamiento con la respuesta…» (a `role="status"` line); a failed one,
   a hint or a round turn, say so in one line as well (`trainingStripLine`). The
   words are `training.criterion.turn.strip.*`, es-MX and en-US.
+- **«Te faltó: …» and «Qué hacer: …».** At level 1 (and where the level is not
+  known) both sentences sit in the strip, under the line and outside the fold.
+  At level 2 the strip is its line alone and they are the first thing inside
+  the fold. A note without them draws nothing (`trainingStripSteps`).
 - **A native disclosure.** A `<button type="button">` («Ver en qué» / «Ocultar»)
   with `aria-expanded` and `aria-controls`, a visible focus ring and a 36 px
   touch height. Closed by default. The detail is the unchanged

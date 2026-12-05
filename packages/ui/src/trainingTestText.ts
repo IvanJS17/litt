@@ -25,6 +25,8 @@ const WORDS: Record<string, string> = {
   "strip.lineCoincideWrong": "You matched, but on something that doesn't support it.",
   "strip.lineParcial": "You matched in part.",
   "strip.lineParcialBasis": "You matched in the conclusion, not in the support.",
+  "strip.missing": "What you missed:",
+  "strip.nextStep": "What to do:",
   "strip.lineNoCoincide": "You didn't match this time.",
   "level.l2Line": "Level 2: you already stated your position in this chat, so LiTT answers right away.",
   "level.l2OptIn": "State my position anyway",
