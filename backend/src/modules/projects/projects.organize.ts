@@ -519,6 +519,18 @@ export async function ensureUnclassifiedFolder(db: Db, args: { projectId: string
 }
 
 /**
+ * Where a connected application's upload with no folder chosen goes: the matter's
+ * «Por clasificar», made on demand, but only for a person who may add files to
+ * the matter (a viewer or a stranger makes nothing: the upload itself refuses
+ * them). Null means "no landing folder": the upload keeps its own destination.
+ */
+export async function landingFolderForUpload(db: Db, actor: Actor): Promise<string | null> {
+  const access = await checkProjectAccess(actor.projectId, actor.userId, actor.userEmail, db);
+  if (!access.ok || !can(access.projectRole, "content.edit")) return null;
+  return ensureUnclassifiedFolder(db, { projectId: actor.projectId, userId: actor.userId });
+}
+
+/**
  * Write the matter's index when the tree changed since it was last written.
  * Names, types and dates only; no model. A failure never undoes the change that
  * asked for it: it is reported and the next change tries again.

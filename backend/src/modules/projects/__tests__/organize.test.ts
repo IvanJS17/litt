@@ -23,6 +23,7 @@ import {
   applyOrganization,
   createOrganizedFolder,
   ensureUnclassifiedFolder,
+  landingFolderForUpload,
   organizeDirectly,
   proposeOrganization,
   refreshMatterIndex,
@@ -335,5 +336,24 @@ describe("«Por clasificar»", () => {
     const w = world();
     await ensureUnclassifiedFolder(w.db, { projectId: P, userId: U });
     expect(w.tables.documents.every((d) => d.folder_id === null || d.folder_id === id(1))).toBe(true);
+  });
+});
+
+describe("the landing folder for a connected application's upload", () => {
+  it("is «Por clasificar» for a person who may add files, made on demand and reused", async () => {
+    const w = world();
+    const first = await landingFolderForUpload(w.db, actor);
+    expect(first).toEqual(expect.any(String));
+    expect(await landingFolderForUpload(w.db, actor)).toBe(first);
+    expect(w.tables.project_subfolders.filter((f) => f.system_kind === "unclassified")).toHaveLength(1);
+  });
+
+  it("makes nothing for a viewer or a stranger: the upload itself refuses them", async () => {
+    const w = world();
+    h.access.mockResolvedValueOnce({ ok: true, projectRole: "viewer", project: { org_id: null } });
+    expect(await landingFolderForUpload(w.db, actor)).toBeNull();
+    h.access.mockResolvedValueOnce({ ok: false });
+    expect(await landingFolderForUpload(w.db, actor)).toBeNull();
+    expect(w.tables.project_subfolders.filter((f) => f.system_kind === "unclassified")).toHaveLength(0);
   });
 });
