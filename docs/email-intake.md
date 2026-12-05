@@ -1,6 +1,6 @@
 # Requests mailbox over IMAP (Donna, layer 5, slice 1)
 
-**Status:** Built, not deployed. No flag: it does nothing until an owner or admin connects a mailbox.
+**Status:** In production since 2026-12-04. No flag: it does nothing until an owner or admin connects a mailbox.
 
 A firm connects **one dedicated mailbox** (for example `solicitudes@firm.mx`, never a
 lawyer's personal email). LiTT reads the new mail of its **inbox only** and holds

@@ -1,6 +1,6 @@
 # Retainer panel
 
-**Status:** In development (Donna, layer 4, slice 2). No flag: it only reads.
+**Status:** In production since 2026-12-04 (Donna, layer 4, slice 2). No flag: it only reads.
 
 The panel is the firm's own reading of one retainer matter: how many requests it
 brings by quarter, of what type and complexity, and how fast they close. It is
