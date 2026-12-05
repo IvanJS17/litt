@@ -7529,3 +7529,77 @@ export async function markReportSent(
         throw new Error("Malformed report record response");
     return sent;
 }
+
+// ---------------------------------------------------------------------------
+// The firm's requests mailbox over IMAP (docs/email-intake.md): owners and admins only
+// ---------------------------------------------------------------------------
+
+const emailIntakePath = (orgId: string) => `/orgs/${encodeURIComponent(orgId)}/email-intake`;
+
+export type EmailIntakeMailboxInput = {
+    host: string;
+    port: number;
+    security: "tls" | "starttls";
+    username: string;
+    password: string;
+    folder: string;
+};
+
+export async function getEmailIntakeSettings(orgId: string): Promise<import("@mike/contracts").EmailIntakeSettings> {
+    const settings = await apiRequest<import("@mike/contracts").EmailIntakeSettings>("organizations.manage", emailIntakePath(orgId));
+    if (!Array.isArray(settings?.rules) || !("mailbox" in settings)) throw new Error("Malformed email intake response");
+    return settings;
+}
+
+export async function listEmailIntakeMatters(orgId: string): Promise<import("@mike/contracts").EmailIntakeMatter[]> {
+    const matters = await apiRequest<import("@mike/contracts").EmailIntakeMatter[]>("organizations.manage", `${emailIntakePath(orgId)}/matters`);
+    if (!Array.isArray(matters)) throw new Error("Malformed email intake matters response");
+    return matters;
+}
+
+export async function testEmailIntakeMailbox(orgId: string, input: EmailIntakeMailboxInput): Promise<import("@mike/contracts").EmailIntakeTestResult> {
+    const result = await apiRequest<import("@mike/contracts").EmailIntakeTestResult>(
+        "organizations.manage",
+        `${emailIntakePath(orgId)}/mailbox/test`,
+        jsonInit("POST", input),
+    );
+    if (!Array.isArray(result?.folders)) throw new Error("Malformed email intake test response");
+    return result;
+}
+
+export async function connectEmailIntakeMailbox(orgId: string, input: EmailIntakeMailboxInput): Promise<import("@mike/contracts").EmailIntakeMailbox> {
+    return apiRequest("organizations.manage", `${emailIntakePath(orgId)}/mailbox`, jsonInit("PUT", input));
+}
+
+export async function disconnectEmailIntakeMailbox(orgId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${emailIntakePath(orgId)}/mailbox`, { method: "DELETE" });
+}
+
+export async function addEmailIntakeRule(
+    orgId: string,
+    input: { kind: import("@mike/contracts").EmailIntakeRuleKind; pattern: string; project_id: string; matter_id: string },
+): Promise<import("@mike/contracts").EmailIntakeRule> {
+    return apiRequest("organizations.manage", `${emailIntakePath(orgId)}/rules`, jsonInit("POST", input));
+}
+
+export async function deleteEmailIntakeRule(orgId: string, ruleId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${emailIntakePath(orgId)}/rules/${encodeURIComponent(ruleId)}`, { method: "DELETE" });
+}
+
+export async function getEmailIntakeInbox(orgId: string): Promise<import("@mike/contracts").EmailIntakeInbox> {
+    const inbox = await apiRequest<import("@mike/contracts").EmailIntakeInbox>("organizations.manage", `${emailIntakePath(orgId)}/messages`);
+    if (!Array.isArray(inbox?.messages)) throw new Error("Malformed email intake inbox response");
+    return inbox;
+}
+
+export async function assignEmailIntakeMessage(orgId: string, messageId: string, target: { project_id: string; matter_id: string }): Promise<void> {
+    await apiRequest(
+        "organizations.manage",
+        `${emailIntakePath(orgId)}/messages/${encodeURIComponent(messageId)}/assign`,
+        jsonInit("POST", target),
+    );
+}
+
+export async function discardEmailIntakeMessage(orgId: string, messageId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${emailIntakePath(orgId)}/messages/${encodeURIComponent(messageId)}/discard`, { method: "POST" });
+}

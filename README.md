@@ -170,6 +170,11 @@ LiTT adds the changes for Mexican legal practice and firm use, and is maintained
 by Iván Juárez Soria. LiTT is not an official MikeOSS release. Third-party
 projects used by LiTT are listed in [CREDITS.md](CREDITS.md).
 
+LiTT also includes code ported from **MikeGC** (`open-legal-products/mikegc`,
+<https://github.com/open-legal-products/mikegc>), distributed under the GNU Affero
+General Public License v3.0 only. Each ported file says so in its header, with the
+source commit and the date it was modified for LiTT.
+
 ## License
 
 LiTT is licensed under the [GNU Affero General Public License v3.0 only](LICENSE)

@@ -21,6 +21,7 @@ import {
     MCP_TOKEN_REFRESH_WINDOW_MS,
 } from "./jobs/registry";
 import { enqueueDbJob } from "./lib/dbq/enqueue";
+import { enqueueDueEmailIntakePolls, purgeExpiredIntake } from "./modules/email-intake/emailIntake.service";
 import { runStaleWorkSweep } from "./jobs/maintenance";
 import { startUploadProcessingWorkers } from "./modules/uploads/uploads.service";
 import { uploadProcessingConfiguration } from "./lib/runtimeConfig";
@@ -56,6 +57,16 @@ const mcpRefreshFailures = createPollFailureGate({
     baseDelayMs: MCP_REFRESH_SWEEP_INTERVAL_MS,
     maxDelayMs: MCP_REFRESH_SWEEP_INTERVAL_MS,
 });
+
+/** How often to look for firm mailboxes that are due for a poll (docs/email-intake.md). */
+const EMAIL_INTAKE_SWEEP_INTERVAL_MS = 60_000;
+const emailIntakeFailures = createPollFailureGate({
+    label: "[email-intake-sweep]",
+    baseDelayMs: EMAIL_INTAKE_SWEEP_INTERVAL_MS,
+    maxDelayMs: EMAIL_INTAKE_SWEEP_INTERVAL_MS,
+});
+let emailIntakeTimer: ReturnType<typeof setInterval> | null = null;
+let emailIntakeTicks = 0;
 
 let sweepTimer: ReturnType<typeof setInterval> | null = null;
 let initialSweep: ReturnType<typeof setTimeout> | null = null;
@@ -168,6 +179,25 @@ export function startAllWorkers(
             });
     mcpRefreshTimer = setInterval(runMcpRefresh, MCP_REFRESH_SWEEP_INTERVAL_MS);
     mcpRefreshTimer.unref();
+
+    // Firm mailboxes: queue a poll for each one that is due; once an hour, delete what nobody accepted in 30 days.
+    const runEmailIntakeSweep = () =>
+        void (async () => {
+            const db = createServerSupabase();
+            await enqueueDueEmailIntakePolls(db);
+            emailIntakeTicks += 1;
+            if (emailIntakeTicks % 60 === 1) await purgeExpiredIntake(db);
+        })()
+            .then(() => emailIntakeFailures.success())
+            .catch((thrown) => {
+                const error = asReportableError(thrown);
+                if (emailIntakeFailures.failure(error).report) {
+                    reportError(error, { tags: { component: "email-intake-sweep" } });
+                    console.error("[email-intake-sweep] failed", error);
+                }
+            });
+    emailIntakeTimer = setInterval(runEmailIntakeSweep, EMAIL_INTAKE_SWEEP_INTERVAL_MS);
+    emailIntakeTimer.unref();
 }
 
 /** Stop everything gracefully; safe to call more than once. */
@@ -175,6 +205,8 @@ export async function stopAllWorkers(): Promise<void> {
     if (initialSweep) clearTimeout(initialSweep);
     if (sweepTimer) clearInterval(sweepTimer);
     if (mcpRefreshTimer) clearInterval(mcpRefreshTimer);
+    if (emailIntakeTimer) clearInterval(emailIntakeTimer);
+    emailIntakeTimer = null;
     initialSweep = null;
     sweepTimer = null;
     mcpRefreshTimer = null;

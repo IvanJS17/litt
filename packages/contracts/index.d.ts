@@ -3476,3 +3476,70 @@ export type PersonTeamLoadRow = {
 };
 
 export type PersonTeamLoad = { people: PersonTeamLoadRow[] };
+
+// ---- Email intake (docs/email-intake.md) -------------------------------------
+
+export type EmailIntakeRuleKind = "sender" | "domain";
+
+/** Why a mailbox is not working. Never the mail server's own words. */
+export type EmailIntakeMailboxError = "auth" | "connect" | "tls" | "folder" | "limit" | "other";
+
+/** The firm's one mailbox as an owner or admin reads it. The password is never sent. */
+export type EmailIntakeMailbox = {
+  host: string;
+  port: number;
+  security: "tls" | "starttls";
+  username: string;
+  folder: string;
+  status: "active" | "error";
+  last_error: EmailIntakeMailboxError | null;
+  last_polled_at: string | null;
+  connected_at: string;
+};
+
+export type EmailIntakeRule = {
+  id: string;
+  kind: EmailIntakeRuleKind;
+  pattern: string;
+  project_id: string | null;
+  matter_id: string;
+  /** The matter's name as the reader (who can open it) sees it. */
+  matter_name: string | null;
+  created_at: string;
+};
+
+export type EmailIntakeSettings = {
+  mailbox: EmailIntakeMailbox | null;
+  rules: EmailIntakeRule[];
+};
+
+/** A matter that may receive intake: a private retainer the reader can write in. */
+export type EmailIntakeMatter = { matter_id: string; project_id: string; name: string };
+
+export type EmailIntakeMessageFailure =
+  | "matter_unavailable"
+  | "access_denied"
+  | "source_unavailable"
+  | "too_large"
+  | "unreadable"
+  | "storage_full"
+  | "other";
+
+/** One message waiting in the unassigned inbox: who, what about, when. Never the body. */
+export type EmailIntakeInboxMessage = {
+  id: string;
+  from_address: string | null;
+  subject: string | null;
+  received_at: string;
+  /** The receiving mail system vouched for the sender. */
+  sender_verified: boolean;
+  failure_code: EmailIntakeMessageFailure | null;
+};
+
+export type EmailIntakeInbox = {
+  messages: EmailIntakeInboxMessage[];
+  /** Messages being delivered to a matter right now. */
+  delivering: number;
+};
+
+export type EmailIntakeTestResult = { folders: string[] };

@@ -1,0 +1,192 @@
+/**
+ * Shared types, limits and small pure rules of the email intake
+ * (docs/email-intake.md). Nothing here reads the database or a mailbox.
+ */
+
+import type { EmailIntakeRuleKind } from "@mike/contracts";
+
+// ---- Limits -----------------------------------------------------------------
+
+/** A mailbox is polled this often when it works, and this often when it does not. */
+export const POLL_INTERVAL_MS = 2 * 60_000;
+export const POLL_RETRY_INTERVAL_MS = 15 * 60_000;
+/** Most new messages one poll records; the rest wait for the next poll. */
+export const MAX_NEW_PER_POLL = 100;
+/** Most messages one poll sends to a matter by rule; the rest wait in the inbox. */
+export const MAX_RULE_DELIVERIES_PER_POLL = 20;
+/** A message bigger than this is recorded but never read. */
+export const MAX_MESSAGE_BYTES = 20 * 1024 * 1024;
+export const MAX_ATTACHMENTS = 10;
+export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+/** The most of a message's text that is kept. */
+export const MAX_BODY_CHARS = 50_000;
+export const MAX_SUBJECT_CHARS = 300;
+export const MAX_TITLE_CHARS = 160;
+export const MAX_RULES_PER_ORG = 100;
+export const MAX_INBOX_LISTED = 200;
+/** A message nobody accepts is deleted after this many days. */
+export const PENDING_RETENTION_DAYS = 30;
+export const MAX_FOLDERS_LISTED = 200;
+
+// ---- Codes ------------------------------------------------------------------
+
+export const INVALID_MAILBOX_CODE = "email_intake_invalid";
+export const MAILBOX_AUTH_CODE = "email_intake_auth_failed";
+export const MAILBOX_CONNECT_CODE = "email_intake_unreachable";
+export const MAILBOX_TLS_CODE = "email_intake_tls_failed";
+export const MAILBOX_FOLDER_CODE = "email_intake_folder_missing";
+export const MAILBOX_BLOCKED_CODE = "email_intake_host_blocked";
+export const MAILBOX_NOT_CONNECTED_CODE = "email_intake_not_connected";
+export const MAILBOX_UNAVAILABLE_CODE = "email_intake_unavailable";
+export const RULE_LIMIT_CODE = "email_intake_rule_limit";
+export const RULE_EXISTS_CODE = "email_intake_rule_exists";
+export const MATTER_NOT_ELIGIBLE_CODE = "email_intake_matter_not_eligible";
+export const MESSAGE_NOT_PENDING_CODE = "email_intake_message_not_pending";
+export const ORG_ADMIN_REQUIRED_CODE = "org_admin_required";
+export const TEST_TOO_SOON_CODE = "email_intake_test_too_soon";
+
+/** Why a mailbox is not working, as stored (never the server's own words). */
+export type MailboxErrorCode = "auth" | "connect" | "tls" | "folder" | "limit" | "other";
+export type MessageFailureCode =
+  | "matter_unavailable"
+  | "access_denied"
+  | "source_unavailable"
+  | "too_large"
+  | "unreadable"
+  | "storage_full"
+  | "other";
+
+// ---- Connection settings ------------------------------------------------------
+
+export type MailboxSettings = {
+  host: string;
+  port: number;
+  security: "tls" | "starttls";
+  username: string;
+  password: string;
+  folder: string;
+};
+
+const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+
+export type Parsed<T> = { ok: true; value: T } | { ok: false; detail: string };
+
+function text(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length >= 1 && trimmed.length <= max ? trimmed : null;
+}
+
+/** The settings a person types: host, port, security, user, app password and the folder. */
+export function parseMailboxSettings(body: unknown): Parsed<MailboxSettings> {
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return { ok: false, detail: "A request body is required." };
+  const record = body as Record<string, unknown>;
+  const host = text(record.host, 253)?.toLowerCase() ?? null;
+  if (!host || !HOST.test(host)) return { ok: false, detail: "host must be a server name." };
+  const port = record.port;
+  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65_535)
+    return { ok: false, detail: "port must be a whole number from 1 to 65535." };
+  const security = record.security ?? "tls";
+  if (security !== "tls" && security !== "starttls")
+    return { ok: false, detail: "security must be tls or starttls: a mailbox is never read without encryption." };
+  const username = text(record.username, 320);
+  if (!username) return { ok: false, detail: "username is required." };
+  // A password is kept exactly as typed: spaces inside an app password are part of it.
+  const password = typeof record.password === "string" && record.password.length >= 1 && record.password.length <= 512 ? record.password : null;
+  if (!password) return { ok: false, detail: "password is required." };
+  const folder = record.folder == null ? "INBOX" : text(record.folder, 255);
+  if (!folder) return { ok: false, detail: "folder must be a folder name." };
+  return { ok: true, value: { host, port, security, username, password, folder } };
+}
+
+// ---- Routing rules --------------------------------------------------------------
+
+const ADDRESS = /^[^\s@<>()[\]\\,;:"]{1,64}@[a-z0-9.-]{1,253}$/;
+const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+/** An address as it is compared: lowercase, without a display name. */
+export function normalizeAddress(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const address = value.trim().toLowerCase();
+  return address.length <= 320 && ADDRESS.test(address) ? address : null;
+}
+
+/** The pattern of a rule: a whole address for `sender`, a domain (no `@`) for `domain`. */
+export function normalizePattern(kind: EmailIntakeRuleKind, value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  if (kind === "sender") return normalizeAddress(value);
+  const domain = value.trim().toLowerCase().replace(/^@/, "");
+  return domain.length <= 253 && DOMAIN.test(domain) ? domain : null;
+}
+
+export type RuleRow = { id: string; kind: EmailIntakeRuleKind; pattern: string; matter_id: string; created_by: string };
+
+/**
+ * The rule that sends this sender's mail to a matter. A rule for the exact
+ * address wins over a rule for its domain; a domain rule covers its
+ * subdomains, the most specific domain first. No rule, no matter: the message
+ * waits in the unassigned inbox.
+ */
+export function matchRule(rules: RuleRow[], sender: string | null): RuleRow | null {
+  const address = sender ? normalizeAddress(sender) : null;
+  if (!address) return null;
+  const exact = rules.find((rule) => rule.kind === "sender" && rule.pattern === address);
+  if (exact) return exact;
+  const domain = address.split("@")[1]!;
+  const candidates = rules
+    .filter((rule) => rule.kind === "domain" && (domain === rule.pattern || domain.endsWith(`.${rule.pattern}`)))
+    .sort((a, b) => b.pattern.length - a.pattern.length);
+  return candidates[0] ?? null;
+}
+
+// ---- What the mailbox gives back -------------------------------------------------
+
+/** One new message as the poll sees it: headers only, never the body. */
+export type NewMessage = {
+  uid: number;
+  messageId: string | null;
+  from: string | null;
+  subject: string | null;
+  receivedAt: Date;
+  size: number | null;
+  headers: { name: string; value: string }[];
+};
+
+export type PollResult = {
+  uidValidity: number;
+  /** Set on the first poll of a folder: where "new" starts. Nothing is read. */
+  baseline: number | null;
+  messages: NewMessage[];
+  /** The highest UID looked at; the next poll starts after it. */
+  highestUid: number;
+};
+
+export type MailboxCredentials = Omit<MailboxSettings, "folder">;
+
+/** The boundary to the mail server: the real one speaks IMAP, a test brings its own. */
+export interface MailboxPort {
+  /** Connects, opens the folder read-only and lists the folders: used by "test connection". */
+  probe(credentials: MailboxCredentials, folder: string): Promise<{ folders: string[] }>;
+  /** The new messages of the folder after `afterUid`, or the starting point on the first poll. */
+  poll(
+    credentials: MailboxCredentials,
+    folder: string,
+    state: { uidValidity: number | null; lastUid: number | null; limit: number },
+  ): Promise<PollResult>;
+  /** One message's full source, or null when it is gone or bigger than `maxBytes`. */
+  fetchSource(
+    credentials: MailboxCredentials,
+    folder: string,
+    message: { uid: number; uidValidity: number },
+    maxBytes: number,
+  ): Promise<{ source: Buffer } | { tooLarge: true } | null>;
+}
+
+/** A failure of the mailbox with a code a person can act on. */
+export class MailboxError extends Error {
+  constructor(readonly code: MailboxErrorCode, options?: ErrorOptions) {
+    super(`mailbox_${code}`, options);
+    this.name = "MailboxError";
+  }
+}

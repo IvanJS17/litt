@@ -24,6 +24,8 @@ infrastructure, and development workflow, including optional local integrations.
 | [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) | Parsing document XML. |
 | [Defuddle](https://github.com/kepano/defuddle) | Extracting the main content of web pages the assistant reads. |
 | [linkedom](https://github.com/WebReflection/linkedom) | Parsing web pages on the backend. |
+| [ImapFlow](https://github.com/postalsys/imapflow) | Reading the new mail of a firm's requests mailbox over IMAP (MIT). |
+| [mailparser](https://github.com/nodemailer/mailparser) | Decoding an email into its text and attachments, in the isolated parser process (MIT). |
 
 ## Application and interface
 
