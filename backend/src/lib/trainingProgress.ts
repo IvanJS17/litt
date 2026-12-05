@@ -65,8 +65,6 @@ export function summarizeProgress(args: {
     const levels = args.levels
         .filter((row) => row.stage === "pasante")
         .map(({ practice, level }) => ({ practice, level }))
-        .sort((a, b) =>
-            a.practice === b.practice ? 0 : a.practice === null ? -1 : b.practice === null ? 1 : a.practice.localeCompare(b.practice),
-        );
+        .sort((a, b) => (a.practice ?? "").localeCompare(b.practice ?? ""));
     return { has_mentor: hasMentor, levels, stages };
 }

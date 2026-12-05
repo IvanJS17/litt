@@ -62,7 +62,7 @@ function world(extra: Record<string, Row[]> = {}, mentor: string | null = MENTOR
             ],
             ...extra,
         },
-        { training_can_read_learning: (args: { p_actor: string }) => args.p_actor === PUPIL || args.p_actor === MENTOR },
+        { training_can_read_learning: (args: Record<string, unknown>) => args.p_actor === PUPIL || args.p_actor === MENTOR },
     );
 }
 const read = async (w: ReturnType<typeof world>, userId = PUPIL) => {

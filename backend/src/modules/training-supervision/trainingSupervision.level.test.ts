@@ -55,7 +55,7 @@ function world(rows: { stages?: Row[]; notes?: Row[] }) {
                 { id: CLOSED_CHAT, project_id: CLOSED_MATTER, title: "cerrado" },
             ],
         },
-        { training_can_read_learning: (args: { p_actor: string }) => args.p_actor === MENTOR },
+        { training_can_read_learning: (args: Record<string, unknown>) => args.p_actor === MENTOR },
     );
 }
 const actor = (actorId = MENTOR) => ({ actorId, actorEmail: "mentor@example.test", orgId: ORG, traineeId: PUPIL });
