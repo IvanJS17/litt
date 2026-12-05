@@ -5,10 +5,10 @@ import type { Page, Route } from "@playwright/test";
 // one folded line AFTER the answer, so it never pushes the answer off screen and
 // never moves it when it arrives.
 //
-// A person in training writes an approach and a confidence mark before every
-// chat message. Once the chat holds a message, that block must not cover the
-// answer: it folds into one line, and opens again when they start the next
-// question. The server is answered from here; layout is the real browser's.
+// «Tu postura»: the composer of a person in training is a normal composer. Sending
+// a question holds the send and opens ONE card (sentence starters, the position,
+// a bar, «See the answer»); it never covers the answer, and it is gone once the
+// answer is on screen. The server is answered from here; layout is the real browser's.
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -17,9 +17,8 @@ const CHAT_ID = "training-chat";
 const APPROACH =
     "I would first check whether the fifth clause allows termination for breach, then whether notice was given in writing.";
 const QUESTION = "Is termination of the lease justified?";
-const NEXT_LABEL = "Your approach for the next question (2–3 lines)";
-const FIRST_LABEL = "Your approach (2–3 lines)";
-const NEXT_LINE = /approach will be asked for/i;
+const POSITION = "Your position";
+const HEADS_UP = "When you send, LiTT will ask for your position before it answers.";
 
 const PARAGRAPHS = [
     "Termination is available only if the breach is substantial and the tenant was given written notice with a reasonable time to cure it. Here the fifth clause lists late payment as a ground, so the first question is whether any rent was in fact unpaid when the notice was served.",
@@ -46,6 +45,22 @@ const json = (route: Route, body: unknown, status = 200) =>
 
 const BASIS_QUESTION = "Which provision of the lease makes late payment a ground for termination?";
 const BASIS_ANSWER = "Clause five of the lease, because it lists late payment as a ground.";
+
+/** Sends the question and gives the position in the card that opens: one decision per step. */
+async function sendWithPosition(page: Page, question = QUESTION, shot?: (name: string) => Promise<unknown>) {
+    const input = page.getByPlaceholder("How can I help?");
+    await input.fill(question);
+    await input.press("Enter");
+    const position = page.getByRole("textbox", { name: POSITION });
+    await expect(position).toBeVisible();
+    // The send is held: nothing went out and the question is still in the composer.
+    await expect(input).toHaveValue(question);
+    await shot?.("card-open");
+    await page.getByRole("radio", { name: "Pretty sure…" }).click();
+    await position.fill(APPROACH);
+    await shot?.("card-ready");
+    await page.getByRole("button", { name: "See the answer" }).click();
+}
 
 async function answerServer(page: Page, options: { basisQuestion?: boolean; holdNotes?: boolean } = {}) {
     // `holdNotes`: the notes request waits until `release()`, as a contrast that
@@ -187,22 +202,17 @@ for (const size of SIZES) {
         const input = page.getByPlaceholder("How can I help?");
         await expect(input).toBeVisible();
 
-        // 1. A new chat asks for the approach and the mark.
-        const approach = page.getByRole("textbox", { name: FIRST_LABEL });
-        const marks = page.getByRole("radiogroup");
-        await expect(approach).toBeVisible();
-        await expect(marks).toBeVisible();
+        // 1. A new chat is a normal composer: no field, no thermometer, no counter.
+        await expect(page.getByRole("textbox", { name: POSITION })).toHaveCount(0);
+        await expect(page.getByRole("radiogroup")).toHaveCount(0);
+        await expect(page.getByText(HEADS_UP)).toBeVisible();
         await shot("1-new-chat");
-        await approach.fill(APPROACH);
-        await page.getByRole("radio", { name: /Fairly sure/ }).click();
-        await input.fill(QUESTION);
-        await input.press("Enter");
+        await sendWithPosition(page, QUESTION, (name) => shot(`1-${name}`));
 
         // 2-3. The answer has ended: the last paragraph is in the page.
         const last = page.getByText("In short: termination is defensible", { exact: false });
         await expect(last).toBeVisible();
         await expect(page.getByRole("button", { name: "Stop response", exact: true })).toBeHidden();
-        const line = page.getByRole("button", { name: NEXT_LINE });
         await shot("2-after-answer");
 
         const composer = page.locator('[data-slot="chat-composer"]');
@@ -218,7 +228,6 @@ for (const size of SIZES) {
         const panelRect = await rect(panel);
         const composerRect = await rect(composer);
         const firstRect = await rect(first);
-        const lineRect = (await line.count()) ? await rect(line) : null;
         // Where the thread starts: the first user message sits just under the header.
         const question = page.getByText(QUESTION, { exact: true }).first();
         const questionRect = await rect(question);
@@ -229,7 +238,6 @@ for (const size of SIZES) {
             panel: { width: panelRect.width, height: panelRect.height },
             composerHeight: composerRect.height,
             composerTop: composerRect.top,
-            foldedLineHeight: lineRect?.height ?? null,
             conversationAboveComposer: visibleConversation,
             conversationShare: visibleConversation / panelRect.height,
             questionTop: questionRect.top,
@@ -257,37 +265,16 @@ for (const size of SIZES) {
             firstLines.bottom > composerRect.top;
         expect(overlaps).toBe(false);
 
-        // The approach field and the marks are gone; one line announces the next approach.
-        await expect(line).toHaveAttribute("aria-expanded", "false");
-        await expect(page.getByRole("textbox", { name: NEXT_LABEL })).toHaveCount(0);
-        await expect(page.getByRole("textbox", { name: FIRST_LABEL })).toHaveCount(0);
+        // The card is gone with the send; the composer is a normal one and says what sending will do.
+        await expect(page.getByRole("textbox", { name: POSITION })).toHaveCount(0);
         await expect(page.getByRole("radiogroup")).toHaveCount(0);
-
-        // 4. A click in the input opens the block; the line folds it again.
+        await expect(page.getByText(HEADS_UP)).toBeVisible();
+        // Typing or clicking in the composer opens nothing: only sending does.
         await input.click();
-        await expect(page.getByRole("textbox", { name: NEXT_LABEL })).toBeVisible();
-        await expect(page.getByRole("radiogroup")).toBeVisible();
-        await expect(line).toHaveAttribute("aria-expanded", "true");
-        await shot("3-input-clicked");
-        // How much of the panel the open block leaves to the conversation,
-        // empty and with the next approach being typed. Recorded, not asserted.
-        const openMeasure = async (state: string) => {
-            const c = await rect(composer);
-            const m = { size: size.name, state, composerHeight: c.height, composerTop: c.top,
-                conversationAboveComposer: c.top - panelRect.top,
-                conversationShare: (c.top - panelRect.top) / panelRect.height };
-            await testInfo.attach(`open block, ${state}`, { body: JSON.stringify(m), contentType: "application/json" });
-            console.log(`OPEN ${JSON.stringify(m)}`);
-        };
-        await openMeasure("empty");
-        await page.getByRole("textbox", { name: NEXT_LABEL }).fill(APPROACH + " " + APPROACH);
-        await expect(page.getByRole("textbox", { name: NEXT_LABEL })).toHaveValue(APPROACH + " " + APPROACH);
-        await openMeasure("typing");
-        await shot("4-typing-next-approach");
-        await page.getByRole("textbox", { name: NEXT_LABEL }).fill("");
-        await line.click();
-        await expect(line).toHaveAttribute("aria-expanded", "false");
-        await expect(page.getByRole("textbox", { name: NEXT_LABEL })).toHaveCount(0);
+        await input.fill("¿");
+        await expect(page.getByRole("textbox", { name: POSITION })).toHaveCount(0);
+        await shot("3-composer-after-answer");
+        await input.fill("");
 
         // 5. The send carried the approach and the mark.
         expect(server.sent).toHaveLength(1);
@@ -296,6 +283,62 @@ for (const size of SIZES) {
         expect(errors).toEqual([]);
     });
 }
+
+// «Tu postura» in the user's language, on a laptop and on a phone: one card, a
+// decision per step, 44 px targets, nothing covering the question.
+test.describe("the stance card in es-MX", () => {
+    test.use({ locale: "es-MX" });
+    for (const size of [
+        { name: "1440x900", width: 1440, height: 900 },
+        { name: "390x844", width: 390, height: 844 },
+    ]) {
+        test(`one card, one decision per step, at ${size.name}`, async ({ page }) => {
+            const errors: string[] = [];
+            page.on("pageerror", (error) => errors.push(error.message));
+            await page.setViewportSize({ width: size.width, height: size.height });
+            const server = await answerServer(page);
+            const shot = (name: string) => process.env.TRAINING_SHOTS
+                ? page.screenshot({ path: `${process.env.TRAINING_SHOTS}-es-MX-${size.name}-${name}.png`, fullPage: false })
+                : Promise.resolve(undefined);
+
+            await page.goto(`/projects/${PROJECT_ID}/assistant/chat`);
+            const input = page.getByPlaceholder("¿En qué te ayudo?");
+            // A normal composer: the question box, one line that says what sending does.
+            await expect(input).toBeVisible();
+            await expect(page.getByText("Al enviar, LiTT te pedirá tu postura antes de responder.")).toBeVisible();
+            await expect(page.getByRole("textbox", { name: "Tu postura" })).toHaveCount(0);
+            await expect(page.getByRole("radiogroup")).toHaveCount(0);
+            await shot("1-composer");
+
+            await input.fill("¿Procede la rescisión del contrato de arrendamiento?");
+            await input.press("Enter");
+            const card = page.getByRole("region", { name: "Antes de ver la respuesta: ¿tú qué dirías?" });
+            await expect(card).toBeVisible();
+            expect(server.sent).toHaveLength(0);
+            // The whole card is on screen, and the four starters are 44 px targets.
+            const box = await card.boundingBox();
+            expect(box!.y).toBeGreaterThanOrEqual(0);
+            expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
+            for (const name of ["Ni idea, pero…", "Creo que…", "Casi seguro que…", "Sin duda,"]) {
+                const chip = card.getByRole("radio", { name }).locator("xpath=..");
+                const rect = await chip.boundingBox();
+                expect(rect!.height).toBeGreaterThanOrEqual(44);
+            }
+            await expect(page.getByText(/\d+\/60|Faltan \d+ caracteres/)).toHaveCount(0);
+            await shot("2-card-empty");
+
+            await card.getByRole("radio", { name: "Creo que…" }).click();
+            await card.getByRole("textbox", { name: "Tu postura" }).fill("Creo que sí procede, porque la cláusula quinta permite rescindir si no se paga.");
+            await shot("3-card-ready");
+            await card.getByRole("button", { name: "Ver la respuesta" }).click();
+            await expect(page.getByText("In short: termination is defensible", { exact: false })).toBeVisible();
+            await expect(card).toHaveCount(0);
+            expect(server.sent[0]).toMatchObject({ confidence: 2 });
+            await shot("4-answer");
+            expect(errors).toEqual([]);
+        });
+    }
+});
 
 // «Contestar aquí» (docs/training.md): the optional basis question is answered
 // inside the note. It never reaches the composer, makes no turn and asks for
@@ -315,10 +358,7 @@ for (const size of [
 
         await page.goto(`/projects/${PROJECT_ID}/assistant/chat`);
         const input = page.getByPlaceholder("How can I help?");
-        await page.getByRole("textbox", { name: FIRST_LABEL }).fill(APPROACH);
-        await page.getByRole("radio", { name: /Fairly sure/ }).click();
-        await input.fill(QUESTION);
-        await input.press("Enter");
+        await sendWithPosition(page);
 
         // The result is one folded line after the answer; the basis question is in its detail.
         const strip = page.getByRole("region", { name: "Your position against the answer" });
@@ -334,8 +374,7 @@ for (const size of [
         // «Contestar aquí» opens a box in the note: the composer does not change.
         await note.getByRole("button", { name: "Answer the question about your basis here" }).click();
         await expect(note.getByRole("textbox", { name: "Your answer to this question" })).toBeFocused();
-        await expect(page.getByRole("textbox", { name: NEXT_LABEL })).toHaveCount(0);
-        await expect(page.getByRole("textbox", { name: FIRST_LABEL })).toHaveCount(0);
+        await expect(page.getByRole("textbox", { name: POSITION })).toHaveCount(0);
         await expect(page.getByRole("radiogroup")).toHaveCount(0);
         await expect(input).toHaveValue("");
 
@@ -355,7 +394,7 @@ for (const size of [
         expect(server.basisAnswers).toEqual([{ answer: BASIS_ANSWER }]);
         expect(server.sent).toHaveLength(1);
         await expect(input).toHaveValue("");
-        await expect(page.getByRole("textbox", { name: NEXT_LABEL })).toHaveCount(0);
+        await expect(page.getByRole("textbox", { name: POSITION })).toHaveCount(0);
         expect(errors).toEqual([]);
     });
 }
@@ -377,11 +416,7 @@ for (const size of [
             : Promise.resolve(undefined);
 
         await page.goto(`/projects/${PROJECT_ID}/assistant/chat`);
-        await page.getByRole("textbox", { name: FIRST_LABEL }).fill(APPROACH);
-        await page.getByRole("radio", { name: /Fairly sure/ }).click();
-        const input = page.getByPlaceholder("How can I help?");
-        await input.fill(QUESTION);
-        await input.press("Enter");
+        await sendWithPosition(page);
 
         const first = page.getByText("Termination is available only if the breach", { exact: false });
         const last = page.getByText("In short: termination is defensible", { exact: false });

@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import esMX from "../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useState } from "react";
 import { useUserProfile } from "@/app/contexts/UserProfileContext";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
 import { putFoundationAnswer } from "@/app/lib/mikeApi";
@@ -66,24 +65,20 @@ class ResizeObserverMock {
     disconnect() {}
 }
 
-const ATTEMPT = "Creo que procede la rescisión por incumplimiento de la cláusula quinta.";
+const ATTEMPT = "Procede la rescisión por incumplimiento de la cláusula quinta del contrato.";
+const QUESTION = "¿Procede la rescisión?";
+const POSITION = "Your position";
+const REVEAL = "See the answer";
 
-// As on every chat surface, the parent holds the messages: a chat has one
-// from the moment the first is sent.
 function Composer({ onSubmit }: { onSubmit: (message: unknown) => void }) {
-    const [hasMessages, setHasMessages] = useState(false);
     return (
         <ChatInput
             trainingTurns
-            hasMessages={hasMessages}
             projectId="p1"
             chatKey="chat-1"
             chatId="chat-1"
             chatModel="gpt-6-luna"
-            onSubmit={(message) => {
-                setHasMessages(true);
-                onSubmit(message);
-            }}
+            onSubmit={(message) => onSubmit(message)}
             onCancel={vi.fn()}
             isLoading={false}
         />
@@ -101,81 +96,180 @@ function send(text: string) {
     fireEvent.keyDown(box, { key: "Enter" });
 }
 
-describe("ChatInput — «Tu turno primero»", () => {
+// «Tu postura»: the card that opens when a question is sent. The send is held
+// there until the position is given.
+const positionField = () => screen.getByRole("textbox", { name: POSITION });
+const writePosition = (text: string) => fireEvent.change(positionField(), { target: { value: text } });
+const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+const reveal = () => fireEvent.click(screen.getByRole("button", { name: REVEAL }));
+const card = () => screen.queryByRole("region", { name: /Before you see the answer|Your position, because/ });
+/** Types the question, sends it, and gives a complete position with its starter. */
+function sendWithPosition(question = QUESTION, starter = "Pretty sure…") {
+    send(question);
+    choose(starter);
+    writePosition(ATTEMPT);
+    reveal();
+}
+
+const profile = () =>
+    vi.mocked(useUserProfile).mockReturnValue({
+        profile: {
+            openRouterModels: [],
+            vercelModels: [],
+            openCodeGoModels: [],
+            lastSelectedChatModel: "gpt-6-luna",
+            apiKeys: {},
+        },
+        loading: false,
+        apiKeysDegraded: false,
+        persistChatModelSelection: vi.fn(async () => true),
+        persistChatReasoningSelection: vi.fn(async () => true),
+    } as unknown as ReturnType<typeof useUserProfile>);
+
+type Modes = import("@mike/contracts").TrainingTurnMode[];
+
+describe("ChatInput — «Tu postura»", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.stubGlobal("ResizeObserver", ResizeObserverMock);
-        vi.mocked(useUserProfile).mockReturnValue({
-            profile: {
-                openRouterModels: [],
-                vercelModels: [],
-                openCodeGoModels: [],
-                lastSelectedChatModel: "gpt-6-luna",
-                apiKeys: {},
-            },
-            loading: false,
-            apiKeysDegraded: false,
-            persistChatModelSelection: vi.fn(async () => true),
-            persistChatReasoningSelection: vi.fn(async () => true),
-        } as unknown as ReturnType<typeof useUserProfile>);
+        profile();
     });
 
     const owed = { attemptRequired: true, confidenceRequired: true, urgencyPassExpiresAt: null, ...NO_MODES };
 
-    it("asks a pasante for their approach and their mark, and holds the send until both are there", () => {
+    it("is a normal composer until the question is sent: no field, no thermometer, no counter, one plain line", () => {
         vi.mocked(useTrainingStage).mockReturnValue(owed);
-        const onSubmit = renderComposer();
+        renderComposer();
         expect(vi.mocked(useTrainingStage)).toHaveBeenCalledWith(
             expect.objectContaining({ projectId: "p1", enabled: true }),
         );
-        const field = screen.getByLabelText("Your approach (2–3 lines)");
-        expect(field).toBeRequired();
-        const group = screen.getByRole("radiogroup", { name: "How sure are you of your approach?" });
-        expect(within(group).getAllByRole("radio")).toHaveLength(4);
-
-        fireEvent.change(field, { target: { value: "Muy corto" } });
-        send("¿Procede la rescisión?");
-        expect(onSubmit).not.toHaveBeenCalled();
-        expect(field).toHaveAttribute("aria-invalid", "true");
-        expect(screen.getByText(/51 characters to go/)).toBeInTheDocument();
-
-        // A long enough approach is still not a send without the mark.
-        fireEvent.change(field, { target: { value: `  ${ATTEMPT}  ` } });
-        send("¿Procede la rescisión?");
-        expect(onSubmit).not.toHaveBeenCalled();
-        expect(screen.getByRole("alert")).toHaveTextContent("Mark how sure you are before sending.");
-        expect(group).toHaveAttribute("aria-invalid", "true");
-
-        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
-        expect(screen.queryByRole("alert")).toBeNull();
-        send("¿Procede la rescisión?");
-        expect(onSubmit).toHaveBeenCalledWith(
-            expect.objectContaining({
-                content: "¿Procede la rescisión?",
-                attempt: ATTEMPT,
-                confidence: 3,
-            }),
-        );
-        // The block folds away while the answer is read; the next approach
-        // starts empty and without a mark when it opens again.
-        expect(screen.queryByRole("radio", { name: "Fairly sure" })).toBeNull();
-        expect(screen.queryByLabelText("Your approach for the next question (2–3 lines)")).toBeNull();
-        const line = screen.getByRole("button", { name: /approach will be asked for/ });
-        expect(line).toHaveAttribute("aria-expanded", "false");
-        fireEvent.click(line);
-        expect(screen.getByRole("radio", { name: "Fairly sure" })).not.toBeChecked();
-        expect(screen.getByLabelText("Your approach for the next question (2–3 lines)")).toHaveValue("");
+        expect(screen.queryByRole("textbox", { name: POSITION })).toBeNull();
+        expect(screen.queryByLabelText(/Your approach/)).toBeNull();
+        expect(screen.queryByRole("radiogroup")).toBeNull();
+        expect(screen.queryByRole("progressbar")).toBeNull();
+        expect(document.body.textContent).not.toMatch(/\d+\/60|characters to go/);
+        expect(screen.getByText("When you send, LiTT will ask for your position before it answers.")).toBeInTheDocument();
+        expect(card()).toBeNull();
     });
 
-    it("asks for the approach alone from a server that does not ask for a mark", () => {
+    it("holds the send when the question is sent: the card opens, the question stays and nothing is sent", async () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        const onSubmit = renderComposer();
+        send(QUESTION);
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(card()).toBeInTheDocument();
+        expect(screen.getByPlaceholderText("How can I help?")).toHaveValue(QUESTION);
+        await waitFor(() => expect(positionField()).toHaveFocus());
+        // One decision: the starters, the field, one bar and one button. No counter.
+        expect(within(screen.getByRole("radiogroup")).getAllByRole("radio")).toHaveLength(4);
+        expect(screen.getByRole("progressbar")).toBeInTheDocument();
+        expect(screen.queryByText(/characters to go/)).toBeNull();
+    });
+
+    it("holds the send until the position is complete, and says what is missing instead of failing in silence", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        const onSubmit = renderComposer();
+        send(QUESTION);
+        reveal();
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByRole("alert")).toHaveTextContent("To see the answer, write your full position");
+        writePosition(`  ${ATTEMPT}  `);
+        reveal();
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByRole("alert")).toHaveTextContent("Pick how you say it");
+        choose("Pretty sure…");
+        expect(screen.queryByRole("alert")).toBeNull();
+        reveal();
+        expect(onSubmit).toHaveBeenCalledWith(
+            // Choosing the starter wrote it at the start of the position.
+            expect.objectContaining({ content: QUESTION, attempt: `Pretty sure ${ATTEMPT}`, confidence: 3 }),
+        );
+        expect(card()).toBeNull();
+        expect(screen.getByPlaceholderText("How can I help?")).toHaveValue("");
+    });
+
+    it("the starters are the confidence: «Sin duda,» sends 4, and the starter is part of the position", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        const onSubmit = renderComposer();
+        send(QUESTION);
+        choose("No doubt,");
+        expect(positionField()).toHaveValue("No doubt, ");
+        writePosition("No doubt, la rescisión procede porque la cláusula quinta lo prevé y la renta no se pagó.");
+        reveal();
+        expect(onSubmit.mock.calls[0][0]).toMatchObject({
+            confidence: 4,
+            attempt: "No doubt, la rescisión procede porque la cláusula quinta lo prevé y la renta no se pagó.",
+        });
+    });
+
+    it("sends from the composer's own Enter once the position is complete, and holds it before", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        const onSubmit = renderComposer();
+        send(QUESTION);
+        fireEvent.keyDown(screen.getByPlaceholderText("How can I help?"), { key: "Enter" });
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByRole("alert")).toBeInTheDocument();
+        choose("I think…");
+        writePosition(ATTEMPT);
+        fireEvent.keyDown(screen.getByPlaceholderText("How can I help?"), { key: "Enter" });
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        expect(onSubmit.mock.calls[0][0]).toMatchObject({ attempt: ATTEMPT, confidence: 2 });
+    });
+
+    it("asks for the position alone from a server that does not ask for a mark", () => {
         vi.mocked(useTrainingStage).mockReturnValue({ ...owed, confidenceRequired: false });
         const onSubmit = renderComposer();
+        send(QUESTION);
         expect(screen.queryByRole("radiogroup")).toBeNull();
-        fireEvent.change(screen.getByLabelText("Your approach (2–3 lines)"), { target: { value: ATTEMPT } });
-        send("¿Procede la rescisión?");
+        writePosition(ATTEMPT);
+        reveal();
         expect(onSubmit).toHaveBeenCalledTimes(1);
         expect(onSubmit.mock.calls[0][0]).toHaveProperty("attempt", ATTEMPT);
         expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("confidence");
+    });
+
+    it("can go back to the question: the card closes and nothing is sent", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        const onSubmit = renderComposer();
+        send(QUESTION);
+        fireEvent.click(screen.getByRole("button", { name: "Change my question" }));
+        expect(card()).toBeNull();
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByPlaceholderText("How can I help?")).toHaveValue(QUESTION);
+    });
+
+    it("says nothing and opens no card when Enter is pressed on an empty question", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        renderComposer();
+        fireEvent.keyDown(screen.getByPlaceholderText("How can I help?"), { key: "Enter" });
+        expect(card()).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("says in line that the question is missing when the position is written and the question was cleared", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        const onSubmit = renderComposer();
+        send(QUESTION);
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: "" } });
+        reveal();
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByRole("alert")).toHaveTextContent("Write your question in “How can I help?”");
+        fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: QUESTION } });
+        expect(screen.queryByText(/Write your question in/)).toBeNull();
+    });
+
+    it("asks again at the next question: a fresh, empty card each time", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        const onSubmit = renderComposer();
+        sendWithPosition();
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        expect(card()).toBeNull();
+        send("¿Y si hay subarrendamiento?");
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        expect(positionField()).toHaveValue("");
+        expect(screen.getByRole("radio", { name: "Pretty sure…" })).not.toBeChecked();
     });
 
     // The pupil's words: «al picarle en responder, me sale como si fuera a
@@ -203,50 +297,24 @@ describe("ChatInput — «Tu turno primero»", () => {
         );
         // The basis question is in the folded detail of the strip under the answer.
         fireEvent.click(screen.getByRole("button", { name: "See where" }));
-        const approach = screen.getByLabelText("Your approach (2–3 lines)");
         const question = screen.getByPlaceholderText("How can I help?");
-        fireEvent.change(approach, { target: { value: "Mi idea." } });
-
         fireEvent.click(screen.getByRole("button", { name: "Answer the question about your basis here" }));
-        // No approach field, no mark and no question are added or filled: the answer has its own box.
-        expect(screen.getAllByLabelText("Your approach (2–3 lines)")).toHaveLength(1);
-        expect(approach).toHaveValue("Mi idea.");
+        // No card, no starters and no question are added or filled: the answer has its own box.
+        expect(card()).toBeNull();
+        expect(screen.queryByRole("radiogroup")).toBeNull();
         expect(question).toHaveValue("");
-        expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
         const box = screen.getByRole("textbox", { name: "Your answer to this question" });
         await waitFor(() => expect(box).toHaveFocus());
 
         fireEvent.change(box, { target: { value: "En el artículo 47 de la ley." } });
         fireEvent.click(screen.getByRole("button", { name: "Save answer" }));
         await screen.findByText("Answer saved. Your mentor will see it in your review.");
-        // Only the answer was saved: no turn, nothing in the composer.
         expect(putFoundationAnswer).toHaveBeenCalledWith("note-1", "En el artículo 47 de la ley.");
         expect(onSubmit).not.toHaveBeenCalled();
-        expect(approach).toHaveValue("Mi idea.");
         expect(question).toHaveValue("");
     });
 
-    it("says in line, instead of nothing, that the question is missing when an approach is written", () => {
-        vi.mocked(useTrainingStage).mockReturnValue(owed);
-        const onSubmit = renderComposer();
-        fireEvent.change(screen.getByLabelText("Your approach (2–3 lines)"), { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: "Sure" }));
-        fireEvent.keyDown(screen.getByPlaceholderText("How can I help?"), { key: "Enter" });
-        expect(onSubmit).not.toHaveBeenCalled();
-        expect(screen.getByRole("alert")).toHaveTextContent("Write your question in “How can I help?”");
-        // It goes away when the person types.
-        fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: "¿Procede?" } });
-        expect(screen.queryByText(/Write your question in/)).toBeNull();
-    });
-
-    it("says nothing about a missing question while no approach is written", () => {
-        vi.mocked(useTrainingStage).mockReturnValue(owed);
-        renderComposer();
-        fireEvent.keyDown(screen.getByPlaceholderText("How can I help?"), { key: "Enter" });
-        expect(screen.queryByText(/Write your question in/)).toBeNull();
-    });
-
-    it("speaks the user's language: the field, the thermometer and the pass line in es-MX", () => {
+    it("speaks the user's language: the line, the card, the starters and the bar in es-MX", () => {
         vi.mocked(useTrainingStage).mockReturnValue(owed);
         render(
             <IntlClientProvider locale="es-MX" messages={esMX}>
@@ -261,43 +329,25 @@ describe("ChatInput — «Tu turno primero»", () => {
                 />
             </IntlClientProvider>,
         );
-        expect(screen.getByLabelText("Tu planteamiento (2–3 líneas)")).toBeRequired();
-        const group = screen.getByRole("radiogroup", { name: "¿Qué tan seguro estás de tu planteamiento?" });
+        expect(screen.getByText("Al enviar, LiTT te pedirá tu postura antes de responder.")).toBeInTheDocument();
+        const box = screen.getByPlaceholderText("¿En qué te ayudo?");
+        fireEvent.change(box, { target: { value: "¿Procede la rescisión?" } });
+        fireEvent.keyDown(box, { key: "Enter" });
+        expect(screen.getByRole("region", { name: "Antes de ver la respuesta: ¿tú qué dirías?" })).toBeInTheDocument();
+        const group = screen.getByRole("radiogroup", { name: "Cómo lo dices (qué tan seguro estás)" });
         expect(within(group).getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual([
-            "Casi adivino",
-            "Dudo",
-            "Bastante seguro",
-            "Seguro",
+            "Ni idea, pero…",
+            "Creo que…",
+            "Casi seguro que…",
+            "Sin duda,",
         ]);
-        expect(screen.getByText(/Faltan 60 caracteres/)).toBeInTheDocument();
+        expect(screen.getByRole("textbox", { name: "Tu postura" })).toBeRequired();
+        expect(screen.getByRole("progressbar", { name: "Qué tan completa está tu postura" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Ver la respuesta" })).toBeInTheDocument();
+        expect(screen.queryByText(/Faltan 60 caracteres|0\/60/)).toBeNull();
     });
 
-    it("in es-MX, a chat with messages folds the block into a line, and opens it with the next-question label", () => {
-        vi.mocked(useTrainingStage).mockReturnValue(owed);
-        render(
-            <IntlClientProvider locale="es-MX" messages={esMX}>
-                <ChatInput
-                    trainingTurns
-                    hasMessages
-                    projectId="p1"
-                    chatKey="chat-1"
-                    chatModel="gpt-6-luna"
-                    onSubmit={vi.fn()}
-                    onCancel={vi.fn()}
-                    isLoading={false}
-                />
-            </IntlClientProvider>,
-        );
-        expect(screen.queryByRole("radiogroup")).toBeNull();
-        const line = screen.getByRole("button", {
-            name: "Antes de tu siguiente pregunta se te pedirá un planteamiento.",
-        });
-        expect(line).toHaveAttribute("aria-expanded", "false");
-        fireEvent.click(screen.getByPlaceholderText("¿En qué te ayudo?"));
-        expect(screen.getByLabelText("Tu planteamiento para la siguiente pregunta (2–3 líneas)")).toBeRequired();
-    });
-
-    it("shows a pasante with an urgency pass a line instead of the field, and sends without an attempt", () => {
+    it("shows a pasante with an urgency pass a line instead of the card, and sends without an attempt", () => {
         const end = new Date(Date.now() + 3_600_000);
         vi.mocked(useTrainingStage).mockReturnValue({
             attemptRequired: false,
@@ -306,9 +356,9 @@ describe("ChatInput — «Tu turno primero»", () => {
             ...NO_MODES,
         });
         const onSubmit = renderComposer();
-        expect(screen.queryByLabelText("Your approach (2–3 lines)")).toBeNull();
         expect(screen.getByText(/^Urgency pass in force until /)).toBeInTheDocument();
-        send("¿Procede la rescisión?");
+        send(QUESTION);
+        expect(card()).toBeNull();
         expect(onSubmit).toHaveBeenCalledTimes(1);
         expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("attempt");
     });
@@ -321,9 +371,8 @@ describe("ChatInput — «Tu turno primero»", () => {
             ...NO_MODES,
         });
         const onSubmit = renderComposer();
-        expect(screen.queryByLabelText("Your approach (2–3 lines)")).toBeNull();
-        expect(screen.queryByText(/Urgency pass/)).toBeNull();
-        send("¿Procede la rescisión?");
+        expect(screen.queryByText(/Urgency pass|ask for your position/)).toBeNull();
+        send(QUESTION);
         expect(onSubmit).toHaveBeenCalledTimes(1);
         expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("attempt");
     });
@@ -338,9 +387,7 @@ describe("ChatInput — «Tu turno primero»", () => {
                 isLoading={false}
             />,
         );
-        expect(vi.mocked(useTrainingStage)).toHaveBeenCalledWith(
-            expect.objectContaining({ enabled: false }),
-        );
+        expect(vi.mocked(useTrainingStage)).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
     });
 
     it("keeps two mounted composers apart: own ids and own marks", () => {
@@ -363,30 +410,29 @@ describe("ChatInput — «Tu turno primero»", () => {
                 ))}
             </>,
         );
-        const fields = screen.getAllByLabelText("Your approach (2–3 lines)");
+        for (const box of screen.getAllByPlaceholderText("How can I help?")) {
+            fireEvent.change(box, { target: { value: QUESTION } });
+            fireEvent.keyDown(box, { key: "Enter" });
+        }
+        const fields = screen.getAllByRole("textbox", { name: POSITION });
         expect(fields).toHaveLength(2);
         expect(new Set(fields.map((field) => field.id)).size).toBe(2);
-        // One radio group per composer: marking one must not unmark the other.
         const names = screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).name);
         expect(new Set(names).size).toBe(2);
     });
 
-    describe("hints and the counterparty's lawyer", () => {
+    describe("the hint, inside the card", () => {
         const open = {
             ...owed,
-            modes: ["hint", "counterpart"] as import("@mike/contracts").TrainingTurnMode[],
+            modes: ["hint", "counterpart"] as Modes,
             nextHintLevel: 1 as 1 | 2 | 3 | null,
             counterpartNextStep: 1 as 1 | 2 | 3 | null,
         };
         const withClose = {
             ...open,
-            modes: ["hint", "counterpart", "counterpart_close"] as import("@mike/contracts").TrainingTurnMode[],
+            modes: ["hint", "counterpart", "counterpart_close"] as Modes,
             counterpartNextStep: 2 as 1 | 2 | 3 | null,
         };
-        const writeApproach = () =>
-            fireEvent.change(screen.getByLabelText("Your approach (2–3 lines)"), {
-                target: { value: ATTEMPT },
-            });
 
         it("asks the stage for this chat and reads it again when a turn ends", () => {
             vi.mocked(useTrainingStage).mockReturnValue(open);
@@ -396,118 +442,87 @@ describe("ChatInput — «Tu turno primero»", () => {
             );
         });
 
-        it("offers no help where the server opened no mode", () => {
+        it("offers no hint where the server opened none", () => {
             vi.mocked(useTrainingStage).mockReturnValue(owed);
             renderComposer();
-            expect(screen.queryByRole("region", { name: "Help for this turn" })).toBeNull();
+            send(QUESTION);
             expect(screen.queryByRole("button", { name: "Ask for a hint" })).toBeNull();
+            expect(screen.queryByRole("region", { name: "Help for this turn" })).toBeNull();
         });
 
-        it("sends a hint unrated: the approach is required, the mark is not, and the approach stays for the next turn", () => {
+        it("the composer no longer holds the hint or the ladder", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(open);
+            renderComposer();
+            expect(screen.queryByRole("button", { name: "Ask for a hint" })).toBeNull();
+            expect(screen.queryByRole("list", { name: "Rungs of the hint ladder" })).toBeNull();
+        });
+
+        it("level 1 offers it in the card with a sentence; asked before the position is written it says what to do", () => {
+            vi.mocked(useTrainingStage).mockReturnValue({ ...open, level: 1 as const });
+            const onSubmit = renderComposer();
+            send(QUESTION);
+            expect(screen.getByText("If you don't know where to start, there's a hint.")).toBeInTheDocument();
+            fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
+            expect(onSubmit).not.toHaveBeenCalled();
+            expect(screen.getByRole("alert")).toHaveTextContent("To ask for a hint, first write your position");
+        });
+
+        it("level 2 has it on request only: no offer sentence, the same button", () => {
+            vi.mocked(useTrainingStage).mockReturnValue({ ...open, level: 2 as const, criterionAttemptOwed: true });
+            renderComposer();
+            send(QUESTION);
+            expect(screen.queryByText("If you don't know where to start, there's a hint.")).toBeNull();
+            expect(screen.getByRole("button", { name: "Ask for a hint" })).toBeInTheDocument();
+        });
+
+        it("sends a hint unrated: the position is required, the mark is not, and the position stays for the next turn", () => {
             vi.mocked(useTrainingStage).mockReturnValue(open);
             const onSubmit = renderComposer();
-            const hint = screen.getByRole("button", { name: "Ask for a hint" });
-            const box = screen.getByPlaceholderText("How can I help?");
-            fireEvent.change(box, { target: { value: "¿Procede la rescisión?" } });
-            fireEvent.click(hint);
-            expect(onSubmit).not.toHaveBeenCalled();
-            expect(screen.getByLabelText("Your approach (2–3 lines)")).toHaveAttribute("aria-invalid", "true");
-
-            writeApproach();
-            fireEvent.click(hint);
+            send(QUESTION);
+            writePosition(ATTEMPT);
+            fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
             expect(onSubmit).toHaveBeenCalledTimes(1);
             const sent = onSubmit.mock.calls[0][0];
-            expect(sent).toMatchObject({
-                content: "¿Procede la rescisión?",
-                attempt: ATTEMPT,
-                training_mode: "hint",
-            });
+            expect(sent).toMatchObject({ content: QUESTION, attempt: ATTEMPT, training_mode: "hint" });
             expect(sent).not.toHaveProperty("confidence");
-            expect(box).toHaveValue("");
-            expect(screen.getByLabelText("Your approach for the next question (2–3 lines)")).toHaveValue(ATTEMPT);
+            expect(screen.getByPlaceholderText("How can I help?")).toHaveValue("");
+            // The card stays, with the position it had.
+            expect(positionField()).toHaveValue(ATTEMPT);
+        });
+
+        it("names the next rung once one was given", () => {
+            vi.mocked(useTrainingStage).mockReturnValue({ ...open, nextHintLevel: 2 });
+            renderComposer();
+            send(QUESTION);
+            expect(screen.getByText("Want another one?")).toBeInTheDocument();
+            expect(screen.getByRole("button", { name: "Show hint 2 of 3" })).toBeInTheDocument();
         });
 
         it("keeps a mark already given through a hint, and sends it with the full answer", () => {
             vi.mocked(useTrainingStage).mockReturnValue(open);
             const onSubmit = renderComposer();
-            writeApproach();
-            fireEvent.click(screen.getByRole("radio", { name: "Sure" }));
-            send("¿Procede la rescisión?");
-            expect(onSubmit.mock.calls[0][0]).toMatchObject({ confidence: 4 });
-            expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("training_mode");
+            send(QUESTION);
+            writePosition(ATTEMPT);
+            choose("No doubt,");
+            fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
+            expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("confidence");
+            fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: QUESTION } });
+            reveal();
+            expect(onSubmit.mock.calls[1][0]).toMatchObject({ confidence: 4 });
+            expect(onSubmit.mock.calls[1][0]).not.toHaveProperty("training_mode");
         });
 
-        it("holds a counterpart turn for the mark, like any turn, and sends it in its mode", () => {
+        it("says a question is needed when a hint is asked for with nothing written", () => {
             vi.mocked(useTrainingStage).mockReturnValue(open);
             const onSubmit = renderComposer();
-            writeApproach();
-            fireEvent.change(screen.getByPlaceholderText("How can I help?"), {
-                target: { value: "Procede por el impago." },
-            });
-            const round = screen.getByRole("button", {
-                name: "Test it against the counterparty's lawyer",
-            });
-            fireEvent.click(round);
-            expect(onSubmit).not.toHaveBeenCalled();
-            expect(screen.getByRole("alert")).toHaveTextContent("Mark how sure you are before sending.");
-            fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
-            fireEvent.click(round);
-            expect(onSubmit).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    content: "Procede por el impago.",
-                    attempt: ATTEMPT,
-                    confidence: 3,
-                    training_mode: "counterpart",
-                }),
-            );
-            // A turn of the round is a whole turn: the approach and the mark start over.
-            // Nothing is left in the block, so it folds; opened again it is empty.
-            expect(screen.queryByRole("radiogroup")).toBeNull();
-            fireEvent.click(screen.getByRole("button", { name: /approach will be asked for/ }));
-            expect(screen.getByLabelText("Your approach for the next question (2–3 lines)")).toHaveValue("");
-            expect(screen.getByRole("radio", { name: "Fairly sure" })).not.toBeChecked();
-        });
-
-        it("says a question is needed when a mode is asked for with nothing written", () => {
-            vi.mocked(useTrainingStage).mockReturnValue(open);
-            const onSubmit = renderComposer();
-            writeApproach();
+            send(QUESTION);
+            writePosition(ATTEMPT);
+            fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: "" } });
             fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
             expect(onSubmit).not.toHaveBeenCalled();
             expect(screen.getByRole("alert")).toHaveTextContent("Write your question first.");
             fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: "x" } });
-            expect(screen.queryByRole("alert")).toBeNull();
-        });
-
-        it("closes the round with its own line when nothing is written, and still owes the approach and the mark", () => {
-            vi.mocked(useTrainingStage).mockReturnValue(withClose);
-            const onSubmit = renderComposer();
-            const close = screen.getByRole("button", { name: "Close the round" });
-            fireEvent.click(close);
-            expect(onSubmit).not.toHaveBeenCalled();
-            writeApproach();
-            fireEvent.click(screen.getByRole("radio", { name: "Sure" }));
-            fireEvent.click(close);
-            expect(onSubmit).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    content: "I'm closing the round with the counterparty's lawyer.",
-                    attempt: ATTEMPT,
-                    confidence: 4,
-                    training_mode: "counterpart_close",
-                }),
-            );
-        });
-
-        it("keeps what the person wrote when they close the round with their own words", () => {
-            vi.mocked(useTrainingStage).mockReturnValue(withClose);
-            const onSubmit = renderComposer();
-            writeApproach();
-            fireEvent.click(screen.getByRole("radio", { name: "Sure" }));
-            fireEvent.change(screen.getByPlaceholderText("How can I help?"), {
-                target: { value: "Cierro, defendí la primera." },
-            });
-            fireEvent.click(screen.getByRole("button", { name: "Close the round" }));
-            expect(onSubmit.mock.calls[0][0]).toMatchObject({ content: "Cierro, defendí la primera." });
+            expect(screen.queryByText("Write your question first.")).toBeNull();
         });
 
         it("does nothing while an answer is arriving", () => {
@@ -525,12 +540,12 @@ describe("ChatInput — «Tu turno primero»", () => {
                     isLoading
                 />,
             );
-            expect(screen.getByRole("button", { name: "Ask for a hint" })).toBeDisabled();
-            fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
+            expect(screen.getByRole("button", { name: "Test it against the counterparty's lawyer" })).toBeDisabled();
+            fireEvent.click(screen.getByRole("button", { name: "Test it against the counterparty's lawyer" }));
             expect(onSubmit).not.toHaveBeenCalled();
         });
 
-        it("speaks es-MX, and the rung is said in words", () => {
+        it("speaks es-MX, and says the rung in words", () => {
             vi.mocked(useTrainingStage).mockReturnValue({ ...open, nextHintLevel: 2 as 1 | 2 | 3 | null });
             render(
                 <IntlClientProvider locale="es-MX" messages={esMX}>
@@ -546,9 +561,79 @@ describe("ChatInput — «Tu turno primero»", () => {
                     />
                 </IntlClientProvider>,
             );
-            expect(screen.getByRole("button", { name: "Pedir una pista" })).toBeInTheDocument();
-            expect(screen.getByText("Sigue: pista 2 de 3, Dónde buscar.")).toBeInTheDocument();
-            expect(screen.getByRole("list", { name: "Escalones de la pista" })).toBeInTheDocument();
+            const box = screen.getByPlaceholderText("¿En qué te ayudo?");
+            fireEvent.change(box, { target: { value: "¿Procede?" } });
+            fireEvent.keyDown(box, { key: "Enter" });
+            expect(screen.getByText("¿Te sirve otra?")).toBeInTheDocument();
+            expect(screen.getByRole("button", { name: "Ver pista 2 de 3" })).toBeInTheDocument();
+        });
+
+        describe("the counterparty's lawyer: reachable, outside the card", () => {
+            it("is a quiet action next to the composer, not inside the card", () => {
+                vi.mocked(useTrainingStage).mockReturnValue(open);
+                renderComposer();
+                const round = screen.getByRole("button", { name: "Test it against the counterparty's lawyer" });
+                send(QUESTION);
+                expect(card()?.contains(round)).toBe(false);
+            });
+
+            it("holds a round turn for the position, then sends it in its mode with the mark", () => {
+                vi.mocked(useTrainingStage).mockReturnValue(open);
+                const onSubmit = renderComposer();
+                fireEvent.change(screen.getByPlaceholderText("How can I help?"), {
+                    target: { value: "Procede por el impago." },
+                });
+                fireEvent.click(screen.getByRole("button", { name: "Test it against the counterparty's lawyer" }));
+                expect(onSubmit).not.toHaveBeenCalled();
+                expect(card()).toBeInTheDocument();
+                choose("Pretty sure…");
+                writePosition(ATTEMPT);
+                reveal();
+                expect(onSubmit).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        content: "Procede por el impago.",
+                        attempt: ATTEMPT,
+                        confidence: 3,
+                        training_mode: "counterpart",
+                    }),
+                );
+                // A turn of the round is a whole turn: the position and the mark start over.
+                expect(card()).toBeNull();
+                send("Siguiente");
+                expect(positionField()).toHaveValue("");
+                expect(screen.getByRole("radio", { name: "Pretty sure…" })).not.toBeChecked();
+            });
+
+            it("closes the round with its own line when nothing is written, and still owes the position and the mark", () => {
+                vi.mocked(useTrainingStage).mockReturnValue(withClose);
+                const onSubmit = renderComposer();
+                fireEvent.click(screen.getByRole("button", { name: "Close the round" }));
+                expect(onSubmit).not.toHaveBeenCalled();
+                choose("No doubt,");
+                writePosition(ATTEMPT);
+                reveal();
+                expect(onSubmit).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        content: "I'm closing the round with the counterparty's lawyer.",
+                        attempt: ATTEMPT,
+                        confidence: 4,
+                        training_mode: "counterpart_close",
+                    }),
+                );
+            });
+
+            it("keeps what the person wrote when they close the round with their own words", () => {
+                vi.mocked(useTrainingStage).mockReturnValue(withClose);
+                const onSubmit = renderComposer();
+                fireEvent.change(screen.getByPlaceholderText("How can I help?"), {
+                    target: { value: "Cierro, defendí la primera." },
+                });
+                fireEvent.click(screen.getByRole("button", { name: "Close the round" }));
+                choose("No doubt,");
+                writePosition(ATTEMPT);
+                reveal();
+                expect(onSubmit.mock.calls[0][0]).toMatchObject({ content: "Cierro, defendí la primera." });
+            });
         });
     });
 });
@@ -557,19 +642,7 @@ describe("ChatInput — tarea de revisión", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.stubGlobal("ResizeObserver", ResizeObserverMock);
-        vi.mocked(useUserProfile).mockReturnValue({
-            profile: {
-                openRouterModels: [],
-                vercelModels: [],
-                openCodeGoModels: [],
-                lastSelectedChatModel: "gpt-6-luna",
-                apiKeys: {},
-            },
-            loading: false,
-            apiKeysDegraded: false,
-            persistChatModelSelection: vi.fn(async () => true),
-            persistChatReasoningSelection: vi.fn(async () => true),
-        } as unknown as ReturnType<typeof useUserProfile>);
+        profile();
         vi.mocked(useTrainingStage).mockReturnValue(pasante());
     });
 
@@ -585,18 +658,17 @@ describe("ChatInput — tarea de revisión", () => {
     const REVIEW_TEXT = "Check the spelling and the typos in the lease";
     const type = (text: string) =>
         fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: text } });
-    const ATTEMPT_LABEL = "Your approach (2–3 lines)";
 
-    it("proposes a review task from the text: says why, opens no attempt block and sends message_kind", () => {
+    it("proposes a review task from the text: says why, opens no card and sends message_kind", () => {
         const onSubmit = renderComposer();
         expect(screen.queryByRole("status")).toBeNull();
         type(REVIEW_TEXT);
         const line = screen.getByRole("status");
         expect(line).toHaveTextContent("Review task: no position needed");
         expect(line).toHaveTextContent("LiTT suggests it because of “check”, “spelling”, “typos”.");
-        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
-        expect(screen.queryByRole("radiogroup")).toBeNull();
+        expect(screen.queryByText(/ask for your position before/)).toBeNull();
         send(REVIEW_TEXT);
+        expect(card()).toBeNull();
         expect(onSubmit).toHaveBeenCalledTimes(1);
         const sent = onSubmit.mock.calls[0][0];
         expect(sent).toHaveProperty("message_kind", "verification");
@@ -608,27 +680,26 @@ describe("ChatInput — tarea de revisión", () => {
         const onSubmit = renderComposer();
         type("Please verify");
         expect(screen.getByRole("status")).toHaveTextContent("Judgment question: LiTT will ask for your position");
-        expect(screen.getByLabelText(ATTEMPT_LABEL)).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: "Attach test files" }));
         expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
         expect(screen.getByRole("status")).toHaveTextContent("LiTT suggests it because of 2 documents and “verify”.");
-        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
         send("Please verify");
+        expect(card()).toBeNull();
         expect(onSubmit.mock.calls[0][0]).toHaveProperty("message_kind", "verification");
         expect(onSubmit.mock.calls[0][0].files).toHaveLength(2);
     });
 
-    it("switches to a judgment question with one button and the attempt block opens again", () => {
+    it("switches to a judgment question with one button and the card opens when it is sent", () => {
         const onSubmit = renderComposer();
         type(REVIEW_TEXT);
         fireEvent.click(screen.getByRole("button", { name: "It's a judgment question" }));
         expect(screen.getByRole("status")).toHaveTextContent("Judgment question: LiTT will ask for your position");
-        const field = screen.getByLabelText(ATTEMPT_LABEL);
         send(REVIEW_TEXT);
         expect(onSubmit).not.toHaveBeenCalled();
-        fireEvent.change(field, { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
-        send(REVIEW_TEXT);
+        expect(card()).toBeInTheDocument();
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        reveal();
         const sent = onSubmit.mock.calls[0][0];
         expect(sent).toHaveProperty("attempt", ATTEMPT);
         expect(sent).not.toHaveProperty("message_kind");
@@ -639,8 +710,8 @@ describe("ChatInput — tarea de revisión", () => {
         type("Please look at this contract");
         fireEvent.click(screen.getByRole("button", { name: "It's a review task" }));
         expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
-        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
         send("Please look at this contract");
+        expect(card()).toBeNull();
         expect(onSubmit.mock.calls[0][0]).toHaveProperty("message_kind", "verification");
     });
 
@@ -653,15 +724,16 @@ describe("ChatInput — tarea de revisión", () => {
         expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
     });
 
-    it("shows no line and keeps today's block where the mentor removed the option", () => {
+    it("shows no line and keeps the card where the mentor removed the option", () => {
         vi.mocked(useTrainingStage).mockReturnValue(pasante({ verificationAllowed: false }));
         const onSubmit = renderComposer();
         type(REVIEW_TEXT);
         expect(screen.queryByRole("status")).toBeNull();
-        expect(screen.getByLabelText(ATTEMPT_LABEL)).toBeInTheDocument();
-        fireEvent.change(screen.getByLabelText(ATTEMPT_LABEL), { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
         send(REVIEW_TEXT);
+        expect(card()).toBeInTheDocument();
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        reveal();
         expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("message_kind");
     });
 
@@ -694,15 +766,13 @@ describe("ChatInput — tarea de revisión", () => {
         expect(screen.getByRole("button", { name: "Es pregunta de criterio" })).toBeInTheDocument();
     });
 
-    it("asks level 1 for the approach on every criterion question", () => {
+    it("asks level 1 for the position on every criterion question", () => {
         vi.mocked(useTrainingStage).mockReturnValue(pasante({ level: 1, criterionAttemptOwed: true }));
         const onSubmit = renderComposer();
-        fireEvent.change(screen.getByLabelText(ATTEMPT_LABEL), { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
-        send("¿Procede la rescisión?");
+        sendWithPosition();
         expect(onSubmit).toHaveBeenCalledTimes(1);
-        fireEvent.click(screen.getByRole("button", { name: /approach will be asked for/ }));
-        expect(screen.getByLabelText("Your approach for the next question (2–3 lines)")).toBeInTheDocument();
+        send("Otra pregunta");
+        expect(card()).toBeInTheDocument();
         expect(screen.queryByText(/Level 2/)).toBeNull();
     });
 });
@@ -711,19 +781,7 @@ describe("ChatInput — nivel 2", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.stubGlobal("ResizeObserver", ResizeObserverMock);
-        vi.mocked(useUserProfile).mockReturnValue({
-            profile: {
-                openRouterModels: [],
-                vercelModels: [],
-                openCodeGoModels: [],
-                lastSelectedChatModel: "gpt-6-luna",
-                apiKeys: {},
-            },
-            loading: false,
-            apiKeysDegraded: false,
-            persistChatModelSelection: vi.fn(async () => true),
-            persistChatReasoningSelection: vi.fn(async () => true),
-        } as unknown as ReturnType<typeof useUserProfile>);
+        profile();
     });
 
     const level2 = (over: Record<string, unknown> = {}) => ({
@@ -741,31 +799,32 @@ describe("ChatInput — nivel 2", () => {
     const type = (text: string) =>
         fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: text } });
 
-    it("opens no block and says why when level 2 already holds a position in this chat", () => {
+    it("opens no card and says why when level 2 already holds a position in this chat", () => {
         vi.mocked(useTrainingStage).mockReturnValue(level2());
         const onSubmit = renderComposer();
         expect(screen.getByRole("status")).toHaveTextContent(LINE);
-        expect(screen.queryByLabelText("Your approach (2–3 lines)")).toBeNull();
-        expect(screen.queryByRole("radiogroup")).toBeNull();
+        expect(screen.queryByText(/ask for your position before/)).toBeNull();
         send("¿Y si el arrendatario subarrendó?");
+        expect(card()).toBeNull();
         expect(onSubmit).toHaveBeenCalledTimes(1);
         const sent = onSubmit.mock.calls[0][0];
         expect(sent).not.toHaveProperty("attempt");
         expect(sent).not.toHaveProperty("confidence");
     });
 
-    it("«Fijar mi postura de todos modos» opens the block, and the voluntary position goes with the turn", async () => {
+    it("«Fijar mi postura de todos modos» opens the card, and the voluntary position goes with the turn", async () => {
         vi.mocked(useTrainingStage).mockReturnValue(level2());
         const onSubmit = renderComposer();
         fireEvent.click(screen.getByRole("button", { name: "State my position anyway" }));
-        const field = screen.getByLabelText("Your approach (2–3 lines)");
-        await waitFor(() => expect(field).toHaveFocus());
+        expect(screen.getByRole("region", { name: "Your position, because you chose to state it" })).toBeInTheDocument();
+        await waitFor(() => expect(positionField()).toHaveFocus());
         expect(screen.queryByText(LINE)).toBeNull();
-        send("¿Y si el arrendatario subarrendó?");
+        type("¿Y si el arrendatario subarrendó?");
+        reveal();
         expect(onSubmit).not.toHaveBeenCalled();
-        fireEvent.change(field, { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
-        send("¿Y si el arrendatario subarrendó?");
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        reveal();
         expect(onSubmit.mock.calls[0][0]).toMatchObject({ attempt: ATTEMPT, confidence: 3 });
     });
 
@@ -773,33 +832,38 @@ describe("ChatInput — nivel 2", () => {
         vi.mocked(useTrainingStage).mockReturnValue(level2());
         const onSubmit = renderComposer();
         fireEvent.click(screen.getByRole("button", { name: "State my position anyway" }));
-        fireEvent.change(screen.getByLabelText("Your approach (2–3 lines)"), { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
-        send("Primera");
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        type("Primera");
+        reveal();
         expect(onSubmit).toHaveBeenCalledTimes(1);
         expect(screen.getByRole("status")).toHaveTextContent(LINE);
-        expect(screen.queryByRole("radiogroup")).toBeNull();
+        expect(card()).toBeNull();
     });
 
     it("asks level 2 for the position on the chat's first criterion question", () => {
         vi.mocked(useTrainingStage).mockReturnValue(level2({ criterionAttemptOwed: true }));
-        renderComposer();
+        const onSubmit = renderComposer();
         expect(screen.queryByText(LINE)).toBeNull();
-        expect(screen.getByLabelText("Your approach (2–3 lines)")).toBeInTheDocument();
+        send(QUESTION);
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(card()).toBeInTheDocument();
     });
 
     it("asks level 1 for it on every question and says nothing about level 2", () => {
         vi.mocked(useTrainingStage).mockReturnValue(level2({ level: 1, criterionAttemptOwed: true }));
         renderComposer();
         expect(screen.queryByText(LINE)).toBeNull();
-        expect(screen.getByLabelText("Your approach (2–3 lines)")).toBeInTheDocument();
+        send(QUESTION);
+        expect(card()).toBeInTheDocument();
     });
 
     it("reads a server older than the levels as owed: today's behaviour", () => {
         vi.mocked(useTrainingStage).mockReturnValue(level2({ level: undefined, criterionAttemptOwed: undefined }));
         renderComposer();
         expect(screen.queryByText(LINE)).toBeNull();
-        expect(screen.getByLabelText("Your approach (2–3 lines)")).toBeInTheDocument();
+        send(QUESTION);
+        expect(card()).toBeInTheDocument();
     });
 
     it("lets a review task through at level 2 without the level line", () => {
@@ -822,6 +886,9 @@ describe("ChatInput — nivel 2", () => {
         expect(screen.getByRole("status")).toHaveTextContent(
             "Nivel 2: ya fijaste tu postura en este chat, así que LiTT responde directo.",
         );
-        expect(screen.getByRole("button", { name: "Fijar mi postura de todos modos" })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Fijar mi postura de todos modos" }));
+        expect(
+            screen.getByRole("region", { name: "Tu postura, porque quisiste fijarla" }),
+        ).toBeInTheDocument();
     });
 });

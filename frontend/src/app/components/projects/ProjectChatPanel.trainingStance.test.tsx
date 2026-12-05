@@ -10,12 +10,12 @@ import { loadAssistantChat } from "@/app/lib/assistantTurns";
 import { isTrainingRefusalCode, markTrainingStageStale } from "@mike/ui";
 import { ProjectChatPanel } from "./ProjectChatPanel";
 
-// «Tu turno primero» in a project chat: once a chat has a message, the
-// training block of the composer (approach, thermometer, hint controls) is
-// folded into one line so the conversation has the room; it opens again when
-// the person starts another message.
+// «Tu postura» in a project chat: the composer stays a normal composer, even
+// in a chat that already holds an answer and its result strip. Sending a
+// question holds the send and opens the card; the server's refusal for a
+// missing position opens it too.
 
-const ATTEMPT = "Creo que procede la rescisión por incumplimiento de la cláusula quinta del contrato.";
+const ATTEMPT = "Procede la rescisión por incumplimiento de la cláusula quinta del contrato.";
 const QUESTION = "¿Procede la rescisión del contrato de arrendamiento?";
 
 const chatState = vi.hoisted(() => ({
@@ -213,38 +213,26 @@ function Panel({ chatId, draftStore }: { chatId: string; draftStore?: ComposerDr
     );
 }
 
-const FIRST_LABEL = "Your approach (2–3 lines)";
-const NEXT_LABEL = "Your approach for the next question (2–3 lines)";
-const NEXT_LINE = /approach will be asked for/i;
+const POSITION = "Your position";
 
-function approachField(label = NEXT_LABEL) {
-    return screen.queryByRole("textbox", { name: label });
-}
-function nextLine() {
-    return screen.queryByRole("button", { name: NEXT_LINE });
-}
-function thermometer() {
-    return screen.queryByRole("radiogroup");
-}
+const positionField = () => screen.queryByRole("textbox", { name: POSITION });
+const card = () => screen.queryByRole("region", { name: /Before you see the answer/ });
 function box() {
     return screen.getByPlaceholderText("How can I help?");
+}
+function privateNote() {
+    // The note is the folded detail of the strip under the answer: hidden until opened.
+    return screen.queryByRole("region", { name: "Private training notes", hidden: true });
 }
 async function openedChat() {
     render(<Panel chatId="chat-1" />);
     await screen.findByText(QUESTION);
     await waitFor(() => expect(privateNote()).not.toBeNull());
-    // The notes and the stage are two reads: wait for the folded line, which
-    // the stage draws, before the test acts on the block.
-    await waitFor(() => expect(nextLine()).not.toBeNull());
-    return nextLine();
+    // The notes and the stage are two reads: wait for the line the stage draws.
+    await screen.findByText("When you send, LiTT will ask for your position before it answers.");
 }
 
-function privateNote() {
-    // The note is the folded detail of the strip under the answer: hidden until opened.
-    return screen.queryByRole("region", { name: "Private training notes", hidden: true });
-}
-
-describe("ProjectChatPanel — the training block folds after a message", () => {
+describe("ProjectChatPanel — the stance card", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         chatState.sent = [];
@@ -274,65 +262,35 @@ describe("ProjectChatPanel — the training block folds after a message", () => 
         } as unknown as Awaited<ReturnType<typeof loadAssistantChat>>);
     });
 
-    it("a chat with messages and nothing typed: no field, no thermometer, one line that announces the next approach", async () => {
-        const line = await openedChat();
-        expect(line).not.toBeNull();
-        expect(line).toHaveAttribute("aria-expanded", "false");
-        expect(approachField()).toBeNull();
-        expect(approachField(FIRST_LABEL)).toBeNull();
-        expect(thermometer()).toBeNull();
+    it("a chat with messages and nothing typed: a normal composer, one plain line, no field and no thermometer", async () => {
+        await openedChat();
+        expect(positionField()).toBeNull();
+        expect(screen.queryByRole("radiogroup")).toBeNull();
+        expect(card()).toBeNull();
         // The earlier approach is shown once, in the note, under the history heading.
         expect(within(privateNote()!).getByText("The approach you sent")).toBeInTheDocument();
         expect(screen.getAllByText(ATTEMPT)).toHaveLength(1);
         expect(box()).toBeEnabled();
     });
 
-    it.each([
-        ["a click in the input", () => fireEvent.click(box())],
-        ["typing a character", () => fireEvent.change(box(), { target: { value: "¿" } })],
-        ["activating the line", () => fireEvent.click(nextLine()!)],
-    ])("%s opens the block with the next-question label", async (_how, act_) => {
-        await openedChat();
-        act_();
-        const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        expect(field).toHaveValue("");
-        expect(thermometer()).not.toBeNull();
-        expect(screen.getByRole("button", { name: NEXT_LINE })).toHaveAttribute("aria-expanded", "true");
-    });
-
-    it("focus alone leaves the block folded: the input is focused again each time the window comes back", async () => {
-        await openedChat();
-        fireEvent.focus(box());
-        expect(nextLine()).toHaveAttribute("aria-expanded", "false");
-        expect(approachField()).toBeNull();
-        expect(thermometer()).toBeNull();
-    });
-
-    it("the line folds an open, empty block again, and leads to the approach once something is written", async () => {
+    it("typing or clicking in the composer opens nothing: only sending does", async () => {
         await openedChat();
         fireEvent.click(box());
-        const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        fireEvent.click(nextLine()!);
-        expect(nextLine()).toHaveAttribute("aria-expanded", "false");
-        expect(approachField()).toBeNull();
-
-        fireEvent.click(nextLine()!);
-        const again = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        fireEvent.change(again, { target: { value: "Borrador del planteamiento" } });
-        fireEvent.click(nextLine()!);
-        expect(nextLine()).toHaveAttribute("aria-expanded", "true");
-        expect(screen.getByRole("textbox", { name: NEXT_LABEL })).toHaveValue("Borrador del planteamiento");
-        expect(field).not.toBeNull();
+        fireEvent.change(box(), { target: { value: QUESTION } });
+        expect(card()).toBeNull();
+        expect(positionField()).toBeNull();
     });
 
-    it("activating the line puts the cursor in the approach field", async () => {
+    it("a send is held: the card opens, nothing goes out, and the question stays", async () => {
         await openedChat();
-        fireEvent.click(nextLine()!);
-        const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        await waitFor(() => expect(document.activeElement).toBe(field));
+        fireEvent.change(box(), { target: { value: QUESTION } });
+        fireEvent.keyDown(box(), { key: "Enter" });
+        expect(chatState.sent).toHaveLength(0);
+        expect(await screen.findByRole("textbox", { name: POSITION })).toHaveValue("");
+        expect(box()).toHaveValue(QUESTION);
     });
 
-    it("send, answer arrives: the block folds again and the sent approach shows once under the history heading", async () => {
+    it("«Ver la respuesta» sends the question with the position and the mark, and the card goes away", async () => {
         chatState.reply = {
             role: "assistant",
             content: "Sí procede.",
@@ -340,167 +298,82 @@ describe("ProjectChatPanel — the training block folds after a message", () => 
         } as Message;
         // The server stores the turn's note; it is read when the chat is open.
         vi.mocked(getTrainingTurnNotes).mockResolvedValue([note({ message_id: "m-user-2" })]);
-        await openedChatWithoutNote();
-        fireEvent.click(box());
-        const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        fireEvent.change(field, { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: /Fairly sure/ }));
+        render(<Panel chatId="chat-1" />);
+        await screen.findByText("When you send, LiTT will ask for your position before it answers.");
         fireEvent.change(box(), { target: { value: QUESTION } });
         fireEvent.keyDown(box(), { key: "Enter" });
-        // What is sent is exactly what it was.
+        const field = await screen.findByRole("textbox", { name: POSITION });
+        fireEvent.click(screen.getByRole("radio", { name: "Pretty sure…" }));
+        fireEvent.change(field, { target: { value: ATTEMPT } });
+        fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
         expect(chatState.sent).toHaveLength(1);
-        expect(chatState.sent[0]).toMatchObject({ attempt: ATTEMPT, confidence: 3 });
-        await waitFor(() => expect(nextLine()).toHaveAttribute("aria-expanded", "false"));
-        expect(approachField()).toBeNull();
-        expect(thermometer()).toBeNull();
+        expect(chatState.sent[0]).toMatchObject({ content: QUESTION, attempt: ATTEMPT, confidence: 3 });
+        await waitFor(() => expect(card()).toBeNull());
         expect(screen.getAllByTestId("assistant-message").length).toBeGreaterThan(0);
-        // The approach just sent is read once, in the note, as history.
         await waitFor(() => expect(privateNote()).not.toBeNull());
-        const region = privateNote()!;
-        expect(within(region).getByText("The approach you sent")).toBeInTheDocument();
         expect(screen.getAllByText(ATTEMPT)).toHaveLength(1);
     });
 
-    it("a brand-new chat with no message asks for the first approach, expanded", async () => {
-        vi.mocked(getTrainingTurnNotes).mockResolvedValue([]);
-        render(<Panel chatId="" />);
-        expect(await screen.findByRole("textbox", { name: FIRST_LABEL })).toBeInTheDocument();
-        expect(thermometer()).not.toBeNull();
-        expect(nextLine()).toBeNull();
-    });
-
-    it("a brand-new chat folds after its first message is sent", async () => {
-        vi.mocked(getTrainingTurnNotes).mockResolvedValue([]);
-        render(<Panel chatId="" />);
-        fireEvent.change(await screen.findByRole("textbox", { name: FIRST_LABEL }), { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("radio", { name: /Fairly sure/ }));
-        fireEvent.change(box(), { target: { value: QUESTION } });
-        fireEvent.keyDown(box(), { key: "Enter" });
-        expect(chatState.sent[0]).toMatchObject({ attempt: ATTEMPT, confidence: 3 });
-        await waitFor(() => expect(nextLine()).toHaveAttribute("aria-expanded", "false"));
-        expect(approachField(FIRST_LABEL)).toBeNull();
-        expect(approachField()).toBeNull();
-    });
-
-    it("an approach already written is never folded away", async () => {
-        await openedChat();
-        fireEvent.click(box());
-        const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        fireEvent.change(field, { target: { value: "Borrador del planteamiento" } });
-        // Leaving the input does not fold what holds text.
-        fireEvent.blur(box());
-        expect(screen.getByRole("textbox", { name: NEXT_LABEL })).toHaveValue("Borrador del planteamiento");
-    });
-
-    it("a mark already chosen keeps the block open", async () => {
-        await openedChat();
-        fireEvent.click(nextLine()!);
-        await screen.findByRole("textbox", { name: NEXT_LABEL });
-        fireEvent.click(screen.getByRole("radio", { name: /Sure$/ }));
-        fireEvent.blur(box());
-        expect(thermometer()).not.toBeNull();
-        expect(approachField()).not.toBeNull();
-    });
-
-    it("a hint keeps the approach and the mark, so the block stays open", async () => {
-        await openedChat();
-        fireEvent.click(nextLine()!);
-        const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        fireEvent.change(field, { target: { value: ATTEMPT } });
-        fireEvent.change(box(), { target: { value: QUESTION } });
-        fireEvent.click(screen.getByRole("button", { name: /Ask for a hint/ }));
-        expect(chatState.sent[0]).toMatchObject({ attempt: ATTEMPT, training_mode: "hint" });
-        expect(screen.getByRole("textbox", { name: NEXT_LABEL })).toHaveValue(ATTEMPT);
-        expect(thermometer()).not.toBeNull();
-    });
-
-    it("after a hint, emptying the approach field does not fold the block while the person edits", async () => {
-        await openedChat();
-        fireEvent.click(nextLine()!);
-        const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        fireEvent.change(field, { target: { value: ATTEMPT } });
-        fireEvent.change(box(), { target: { value: QUESTION } });
-        fireEvent.click(screen.getByRole("button", { name: /Ask for a hint/ }));
-        fireEvent.change(screen.getByRole("textbox", { name: NEXT_LABEL }), { target: { value: "" } });
-        expect(screen.getByRole("textbox", { name: NEXT_LABEL })).toHaveValue("");
-        expect(thermometer()).not.toBeNull();
-    });
-
-    it("a refused send from a restored draft (nothing focused, nothing typed) opens the block with the error", async () => {
+    it("a send from a restored draft opens the card and sends nothing", async () => {
         const draftStore: ComposerDraftStore = new Map([["chat-1", { value: QUESTION, attachedDocs: [] }]]);
         render(<Panel chatId="chat-1" draftStore={draftStore} />);
-        await waitFor(() => expect(nextLine()).not.toBeNull());
-        expect(approachField()).toBeNull();
+        await screen.findByText("When you send, LiTT will ask for your position before it answers.");
         fireEvent.click(screen.getByRole("button", { name: "Send message" }));
         expect(chatState.sent).toHaveLength(0);
-        const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        expect(field).toHaveAttribute("aria-invalid", "true");
+        expect(await screen.findByRole("textbox", { name: POSITION })).toBeInTheDocument();
     });
 
-    it("a refused send (approach too short) opens the block and shows the error", async () => {
+    it("says what is missing when the card is asked to send too early", async () => {
         await openedChat();
-        fireEvent.click(box());
         fireEvent.change(box(), { target: { value: QUESTION } });
         fireEvent.keyDown(box(), { key: "Enter" });
+        await screen.findByRole("textbox", { name: POSITION });
+        fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
         expect(chatState.sent).toHaveLength(0);
-        const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        expect(field).toHaveAttribute("aria-invalid", "true");
-    });
-
-    it("a refused send (no mark) shows the mark error", async () => {
-        await openedChat();
-        fireEvent.click(box());
-        const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        fireEvent.change(field, { target: { value: ATTEMPT } });
-        fireEvent.change(box(), { target: { value: QUESTION } });
-        fireEvent.keyDown(box(), { key: "Enter" });
-        expect(chatState.sent).toHaveLength(0);
-        expect(screen.getByRole("alert")).toHaveTextContent("Mark how sure you are before sending.");
+        expect(screen.getByRole("alert")).toHaveTextContent("write your full position");
     });
 
     it.each(["training_attempt_required", "training_confidence_required"])(
-        "the server's %s opens the block again",
+        "the server's %s opens the card again",
         async (code) => {
             await openedChat();
-            expect(approachField()).toBeNull();
+            expect(positionField()).toBeNull();
             // The chat hook announces a refusal with this window event
             // (useAssistantChat.ts, for exactly these two codes).
             expect(isTrainingRefusalCode(code)).toBe(true);
             act(() => markTrainingStageStale());
-            expect(await screen.findByRole("textbox", { name: NEXT_LABEL })).toBeInTheDocument();
-            expect(thermometer()).not.toBeNull();
+            expect(await screen.findByRole("textbox", { name: POSITION })).toBeInTheDocument();
+            expect(screen.getByRole("radiogroup")).toBeInTheDocument();
         },
     );
 
-    it("control: a lawyer sees no field, no line and the composer unchanged", async () => {
+    it("control: a lawyer sees no card, no line and the composer unchanged", async () => {
         vi.mocked(getTrainingStage).mockResolvedValue(LAWYER);
         vi.mocked(getTrainingTurnNotes).mockRejectedValue(new Error("404"));
         render(<Panel chatId="chat-1" />);
         await screen.findByText(QUESTION);
         await waitFor(() => expect(vi.mocked(getTrainingStage)).toHaveBeenCalled());
         await act(async () => {});
-        expect(nextLine()).toBeNull();
-        expect(approachField()).toBeNull();
-        expect(approachField(FIRST_LABEL)).toBeNull();
-        expect(thermometer()).toBeNull();
-        expect(box()).toBeEnabled();
+        expect(screen.queryByText(/ask for your position/)).toBeNull();
+        fireEvent.change(box(), { target: { value: QUESTION } });
+        fireEvent.keyDown(box(), { key: "Enter" });
+        expect(card()).toBeNull();
+        expect(chatState.sent).toHaveLength(1);
+        expect(chatState.sent[0]).not.toHaveProperty("attempt");
     });
 
-    it("a stale stage that was read as 'no attempt needed' opens the block once it is read again", async () => {
+    it("a stale stage that was read as 'no attempt needed' shows the card once it is read again", async () => {
         // The browser's stage said nothing is asked; the server then refuses
-        // the send. The stage is read again and the block must come back open.
+        // the send. The stage is read again and the card must come back open.
         vi.mocked(getTrainingStage).mockResolvedValue(LAWYER);
         render(<Panel chatId="chat-1" />);
         await screen.findByText(QUESTION);
         await waitFor(() => expect(vi.mocked(getTrainingStage)).toHaveBeenCalledTimes(1));
         await act(async () => {});
-        expect(nextLine()).toBeNull();
-        expect(approachField()).toBeNull();
+        expect(positionField()).toBeNull();
         vi.mocked(getTrainingStage).mockResolvedValue(PASANTE);
         act(() => markTrainingStageStale());
-        const line = await screen.findByRole("button", { name: NEXT_LINE });
-        expect(line).toHaveAttribute("aria-expanded", "true");
-        expect(await screen.findByRole("textbox", { name: NEXT_LABEL })).toBeInTheDocument();
+        expect(await screen.findByRole("textbox", { name: POSITION })).toBeInTheDocument();
     });
 
     it("nothing is drawn when the stage is stale and no attempt is needed", async () => {
@@ -512,16 +385,9 @@ describe("ProjectChatPanel — the training block folds after a message", () => 
         act(() => markTrainingStageStale());
         await waitFor(() => expect(vi.mocked(getTrainingStage)).toHaveBeenCalledTimes(2));
         await act(async () => {});
-        expect(nextLine()).toBeNull();
-        expect(approachField()).toBeNull();
-        expect(thermometer()).toBeNull();
+        expect(positionField()).toBeNull();
+        expect(screen.queryByRole("radiogroup")).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
         expect(box()).toBeEnabled();
     });
 });
-
-async function openedChatWithoutNote() {
-    render(<Panel chatId="chat-1" />);
-    await screen.findByText(QUESTION);
-    await waitFor(() => expect(nextLine()).not.toBeNull());
-}

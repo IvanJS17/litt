@@ -94,6 +94,7 @@ export function TrainingModesUI({
   onPick,
   disabled = false,
   error,
+  hideHint = false,
   className,
 }: {
   /** Unique within the page; the descriptions are named after it. */
@@ -105,13 +106,19 @@ export function TrainingModesUI({
   disabled?: boolean;
   /** Said after a mode was asked for without what it needs. */
   error?: string | null;
+  /**
+   * The hint lives in the stance card («Tu postura»), not here: only the round
+   * with the counterparty's lawyer is drawn, and nothing at all when none is open.
+   */
+  hideHint?: boolean;
   className?: string;
 }) {
-  const hint = state.modes.includes("hint") && state.nextHintLevel !== null;
+  const hint = !hideHint && state.modes.includes("hint") && state.nextHintLevel !== null;
   const counterpart =
     state.modes.includes("counterpart") && state.counterpartNextStep !== null;
   const close = state.modes.includes("counterpart_close");
   if (state.modes.length === 0) return null;
+  if (hideHint && !state.modes.some((mode) => mode === "counterpart" || mode === "counterpart_close")) return null;
 
   const hintId = `${id}-hint`;
   const counterpartId = `${id}-counterpart`;
@@ -150,7 +157,7 @@ export function TrainingModesUI({
               ))}
             </ol>
           </div>
-        ) : (
+        ) : hideHint ? null : (
           <p className="text-xs text-muted-foreground">{text.hintsDone}</p>
         )}
         {counterpart && state.counterpartNextStep !== null ? (

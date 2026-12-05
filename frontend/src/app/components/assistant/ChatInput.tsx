@@ -51,8 +51,7 @@ import { useTrainingStage } from "@/app/hooks/useTrainingStage";
 import { useTrainingText } from "@/app/hooks/useTrainingText";
 import {
     isTrainingAttemptReady,
-    TrainingAttemptFieldUI,
-    TrainingConfidenceUI,
+    TrainingBetCardUI,
     TrainingModesUI,
     focusTrainingAttempt,
     useTrainingStageStale,
@@ -193,12 +192,6 @@ interface Props {
      * ("Tu turno primero"). A pasante's turn there needs their approach.
      */
     trainingTurns?: boolean;
-    /**
-     * The chat already holds a message. A trainee's approach block is then
-     * folded into one line until they start another message, so the
-     * conversation has the room. Without it (a new chat) the block is open.
-     */
-    hasMessages?: boolean;
 }
 
 /**
@@ -260,7 +253,6 @@ function ChatInputForChatImpl(
         draftStore,
         offerCredentialChoice = true,
         trainingTurns = false,
-        hasMessages = false,
     }: Props,
     ref: ForwardedRef<ChatInputHandle>,
 ) {
@@ -419,42 +411,34 @@ function ChatInputForChatImpl(
     const needsConfidence = needsAttempt && trainingTurn.confidenceRequired;
     const trainingInstanceId = useId();
     const trainingAttemptId = `${TRAINING_ATTEMPT_ID}-${trainingInstanceId}`;
-    const trainingConfidenceId = `chat-training-confidence-${trainingInstanceId}`;
     const trainingModesId = `chat-training-modes-${trainingInstanceId}`;
     const [attempt, setAttempt] = useState("");
-    const [attemptError, setAttemptError] = useState(false);
     const [confidence, setConfidence] = useState<TrainingConfidenceLevel | null>(
         null,
     );
-    const [confidenceError, setConfidenceError] = useState(false);
+    // «Tu postura»: the composer stays a normal composer. Sending a question
+    // that owes a position holds the send and opens one card (the starters,
+    // the field, one bar, one button) until the position is given.
+    const [stanceOpen, setStanceOpen] = useState(false);
+    // The round with the counterparty's lawyer was asked for before the
+    // position: it is sent in that mode once the position is given.
+    const [stanceMode, setStanceMode] = useState<TrainingTurnMode | null>(null);
+    // A send (or a hint) was refused for what the position still lacks: the
+    // card says which, until the person writes again.
+    const [holdKind, setHoldKind] = useState<"reveal" | "hint" | null>(null);
     // A hint or a round was asked for with no question written: the text the
     // composer held then. It is said until the person types.
     const [modeErrorAt, setModeErrorAt] = useState<string | null>(null);
     const modeError = modeErrorAt !== null && modeErrorAt === value;
-    // A plain send was refused for want of a question while an approach is
+    // A plain send was refused for want of a question while a position is
     // already written: said under the input until the person types.
     const [questionMissingAt, setQuestionMissingAt] = useState<string | null>(null);
     const questionMissing = questionMissingAt !== null && questionMissingAt === value;
-    // The approach block is folded once the chat has a message. It opens when
-    // the person starts another message (a click in the input, typing, the
-    // line), when it holds text or a mark, when a send is refused, and when
-    // the server says the stage is out of date. Focus alone does not open it:
-    // the input is focused again each time the window comes back.
-    const [trainingOpened, setTrainingOpened] = useState(false);
-    const laterTurn = hasMessages;
-    const trainingEmpty =
-        attempt === "" &&
-        confidence === null &&
-        !attemptError &&
-        !confidenceError &&
-        !modeError;
-    const trainingFolded = laterTurn && !trainingOpened && trainingEmpty;
-    const openTraining = () => setTrainingOpened(true);
-    // Listened for whether or not the stage asks for an approach yet: the
-    // block is drawn only when one is needed, and a refusal that arrives
-    // before (or because) the stage was stale must find it open once the
-    // stage is read again.
-    useTrainingStageStale(openTraining, trainingTurns);
+    const openStance = () => setStanceOpen(true);
+    // Listened for whether or not the stage asks for a position yet: a
+    // refusal that arrives before (or because) the stage was stale must find
+    // the card open once the stage is read again.
+    useTrainingStageStale(openStance, trainingTurns);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const softKeyboard = useSoftKeyboard();
     const controlsRef = useRef<HTMLDivElement>(null);
@@ -859,31 +843,24 @@ function ChatInputForChatImpl(
         workflow: { id: string; title: string } | null,
         mode?: TrainingTurnMode,
     ) => {
+        // A round asked for before the position goes out in its mode once the
+        // position is given.
+        const turnMode = mode ?? stanceMode ?? undefined;
         // Closing a round needs no question of its own.
         const query =
-            !typed && mode === "counterpart_close"
+            !typed && turnMode === "counterpart_close"
                 ? trainingText.closeMessage
                 : typed;
         // An annotated excerpt already says what is being asked about it.
         if (isLoading) return;
         if (!query && !hasAnnotatedExcerpt) {
-            if (mode) setModeErrorAt(typed);
+            if (turnMode) setModeErrorAt(typed);
             else if (needsAttempt && attempt.trim()) setQuestionMissingAt(typed);
             return;
         }
         if (!model) {
             // The picker opens with the reason; what was typed stays.
             if (!chatSettingsLoading) setModelChoiceRequest({});
-            return;
-        }
-        if (needsAttempt && !isTrainingAttemptReady(attempt)) {
-            setAttemptError(true);
-            return;
-        }
-        // A hint is not rated: it has no answer for the mark to be compared with.
-        const rated = needsConfidence && mode !== "hint";
-        if (rated && confidence === null) {
-            setConfidenceError(true);
             return;
         }
         if (
@@ -893,6 +870,27 @@ function ChatInputForChatImpl(
             setApiKeyModalProvider(getModelProvider(model));
             return;
         }
+        if (needsAttempt) {
+            // The send is held until the position is given. The first send
+            // opens the card; after that, what the position still lacks is said.
+            if (!stanceOpen) {
+                setStanceMode(mode && mode !== "hint" ? mode : null);
+                setStanceOpen(true);
+                focusTrainingAttempt(`${trainingAttemptId}-field`);
+                return;
+            }
+            if (!isTrainingAttemptReady(attempt)) {
+                setHoldKind(turnMode === "hint" ? "hint" : "reveal");
+                return;
+            }
+            // A hint is not rated: it has no answer for the mark to be compared with.
+            if (needsConfidence && turnMode !== "hint" && confidence === null) {
+                setHoldKind("reveal");
+                return;
+            }
+        }
+        // A hint is not rated: it has no answer for the mark to be compared with.
+        const rated = needsConfidence && needsAttempt && turnMode !== "hint";
         setValue("");
         draftStore?.delete(draftKey);
         if (textareaRef.current) {
@@ -919,17 +917,16 @@ function ChatInputForChatImpl(
         setSelectedPlaybook(null);
         setExcerpts([]);
         setModeErrorAt(null);
-        // A hint is asked from an approach that may be rewritten with it in
-        // view, and asked unrated: both stay for the turn that follows.
-        if (mode !== "hint") {
+        setHoldKind(null);
+        // A hint is asked from a position that may be rewritten with it in
+        // view, and asked unrated: both stay, and so does the card, for the
+        // turn that follows. Any other turn starts the next position afresh.
+        if (turnMode !== "hint") {
             setAttempt("");
             setConfidence(null);
+            setStanceOpen(false);
+            setStanceMode(null);
         }
-        setAttemptError(false);
-        setConfidenceError(false);
-        // A hint keeps the approach for the next turn: the block stays open,
-        // so emptying the field does not fold it away mid-edit.
-        if (needsAttempt && mode !== "hint") setTrainingOpened(false);
 
         onSubmit?.({
             role: "user",
@@ -944,7 +941,7 @@ function ChatInputForChatImpl(
             reasoning: reasoningLevel,
             ...(needsAttempt ? { attempt: attempt.trim() } : {}),
             ...(rated && confidence !== null ? { confidence } : {}),
-            ...(mode ? { training_mode: mode } : {}),
+            ...(turnMode ? { training_mode: turnMode } : {}),
             ...(verification ? { message_kind: "verification" as const } : {}),
         });
     };
@@ -1153,86 +1150,82 @@ function ChatInputForChatImpl(
                             disabled={!composerOpen}
                             onOptIn={() => {
                                 setVoluntaryAttempt(true);
-                                openTraining();
-                                focusTrainingAttempt(trainingAttemptId);
+                                openStance();
+                                focusTrainingAttempt(`${trainingAttemptId}-field`);
                             }}
                         />
                     ) : null}
 
                     {needsAttempt ? (
-                        <>
-                            {laterTurn ? (
-                                <button
-                                    type="button"
-                                    disabled={!composerOpen}
-                                    aria-expanded={!trainingFolded}
-                                    aria-controls={
-                                        trainingFolded
-                                            ? undefined
-                                            : trainingAttemptId
-                                    }
-                                    onClick={() => {
-                                        // Open and empty: the line folds it
-                                        // again. Otherwise it leads to the
-                                        // approach.
-                                        if (trainingOpened && trainingEmpty) {
-                                            setTrainingOpened(false);
-                                            return;
-                                        }
-                                        openTraining();
-                                        focusTrainingAttempt(trainingAttemptId);
-                                    }}
-                                    className="mx-4 mt-4 block w-[calc(100%-2rem)] rounded-md text-left text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/30 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    {trainingText.attemptNextLine}
-                                </button>
-                            ) : null}
-                            {trainingFolded ? null : (
-                                <TrainingAttemptFieldUI
+                        stanceOpen ? (
+                            <>
+                                <TrainingBetCardUI
                                     id={trainingAttemptId}
-                                    className="px-4 pt-3"
-                                    value={attempt}
-                                    onChange={setAttempt}
-                                    text={
-                                        laterTurn
-                                            ? trainingText.attemptNext
-                                            : trainingText.attempt
-                                    }
-                                    disabled={!composerOpen}
-                                    showError={attemptError}
-                                />
-                            )}
-                            {!trainingFolded && needsConfidence ? (
-                                <TrainingConfidenceUI
-                                    id={trainingConfidenceId}
-                                    className="px-4 pt-3"
-                                    value={confidence}
-                                    onChange={(level) => {
-                                        setConfidence(level);
-                                        setConfidenceError(false);
+                                    className="mx-3.5 mt-3.5"
+                                    attempt={attempt}
+                                    onAttemptChange={(next) => {
+                                        setAttempt(next);
+                                        setHoldKind(null);
                                     }}
-                                    text={trainingText.confidence}
-                                    disabled={!composerOpen}
-                                    showError={confidenceError}
-                                />
-                            ) : null}
-                            {!trainingFolded && trainingTurn.modes.length > 0 ? (
-                                <TrainingModesUI
-                                    id={trainingModesId}
-                                    className="px-4 pt-3"
-                                    state={trainingTurn}
-                                    text={trainingText.modes}
-                                    onPick={handleMode}
-                                    disabled={!composerOpen || isLoading}
-                                    error={
-                                        modeError
-                                            ? trainingText.needsQuestion
+                                    confidence={confidence}
+                                    onConfidenceChange={(level) => {
+                                        setConfidence(level);
+                                        setHoldKind(null);
+                                    }}
+                                    needsConfidence={needsConfidence}
+                                    voluntary={voluntaryAttempt && attemptSkipped}
+                                    hint={
+                                        trainingTurn.modes.includes("hint")
+                                            ? {
+                                                  level:
+                                                      trainingTurn.level === 2
+                                                          ? 2
+                                                          : 1,
+                                                  next: trainingTurn.nextHintLevel,
+                                                  onAsk: () =>
+                                                      handleMode("hint"),
+                                              }
                                             : null
                                     }
+                                    showHold={holdKind !== null}
+                                    holdKind={holdKind ?? undefined}
+                                    disabled={!composerOpen || isLoading}
+                                    onReveal={handleSubmit}
+                                    onBack={() => {
+                                        setStanceOpen(false);
+                                        setStanceMode(null);
+                                        setHoldKind(null);
+                                    }}
+                                    text={trainingText.bet}
                                 />
-                            ) : null}
-                        </>
-                    ) : trainingTurn.urgencyPassExpiresAt ? (
+                                {modeError ? (
+                                    <p
+                                        role="alert"
+                                        className="mx-4 mt-2 text-xs text-destructive"
+                                    >
+                                        {trainingText.needsQuestion}
+                                    </p>
+                                ) : null}
+                            </>
+                        ) : !showKindLine && !showLevelLine ? (
+                            <p className="mx-4 mt-4 text-xs text-muted-foreground">
+                                {trainingText.bet.sendNote}
+                            </p>
+                        ) : null
+                    ) : null}
+                    {needsAttempt && trainingTurn.modes.length > 0 ? (
+                        <TrainingModesUI
+                            id={trainingModesId}
+                            className="px-4 pt-3"
+                            state={trainingTurn}
+                            text={trainingText.modes}
+                            hideHint
+                            onPick={handleMode}
+                            disabled={!composerOpen || isLoading}
+                            error={modeError && !stanceOpen ? trainingText.needsQuestion : null}
+                        />
+                    ) : null}
+                    {needsAttempt ? null : trainingTurn.urgencyPassExpiresAt ? (
                         <TrainingUrgencyPassLineUI
                             className="px-4 pt-4"
                             text={trainingText.urgencyPass(
@@ -1255,10 +1248,8 @@ function ChatInputForChatImpl(
                             })}
                             value={value}
                             onChange={(event) => {
-                                openTraining();
                                 updateInput(event.target);
                             }}
-                            onClick={openTraining}
                             onPaste={handlePaste}
                             onKeyDown={handleKeyDown}
                             enterKeyHint={softKeyboard ? "enter" : "send"}

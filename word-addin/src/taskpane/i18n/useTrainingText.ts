@@ -3,6 +3,7 @@ import { useTranslations } from "use-intl";
 import {
   trainingAnswerActionText,
   trainingAttemptText,
+  trainingBetText,
   trainingCloseMessage,
   trainingConfidenceText,
   trainingKindLineText,
@@ -27,6 +28,7 @@ export function useTrainingText() {
     return {
       attempt: trainingAttemptText(translate),
       confidence: trainingConfidenceText(translate),
+      bet: trainingBetText(translate),
       modes: trainingModesText(translate),
       kindLine: trainingKindLineText(translate),
       levelLine: trainingLevelLineText(translate),

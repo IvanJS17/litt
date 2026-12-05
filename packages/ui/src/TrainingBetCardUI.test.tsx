@@ -1,0 +1,277 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { TrainingConfidenceLevel } from "@mike/contracts";
+import {
+  TrainingBetCardUI,
+  trainingBetMeter,
+  trainingBetProgress,
+  trainingHedgeOf,
+  trainingHedgeStart,
+  withTrainingHedge,
+  type TrainingBetHint,
+} from "./TrainingBetCardUI";
+import { betText } from "./trainingTestText";
+
+afterEach(() => vi.clearAllMocks());
+
+const LONG = "sí procede la rescisión, porque la cláusula quinta lo permite y la renta no se pagó.";
+
+function Harness({
+  start = "",
+  startConfidence = null,
+  onReveal = () => {},
+  hint = null,
+  showHold,
+  holdKind,
+  needsConfidence,
+  voluntary,
+  onBack,
+}: {
+  start?: string;
+  startConfidence?: TrainingConfidenceLevel | null;
+  onReveal?: () => void;
+  hint?: TrainingBetHint | null;
+  showHold?: boolean;
+  holdKind?: "reveal" | "hint";
+  needsConfidence?: boolean;
+  voluntary?: boolean;
+  onBack?: () => void;
+}) {
+  const [attempt, setAttempt] = useState(start);
+  const [confidence, setConfidence] = useState<TrainingConfidenceLevel | null>(startConfidence);
+  return (
+    <>
+      <TrainingBetCardUI
+        id="bet"
+        attempt={attempt}
+        onAttemptChange={setAttempt}
+        confidence={confidence}
+        onConfidenceChange={setConfidence}
+        onReveal={onReveal}
+        hint={hint}
+        showHold={showHold}
+        holdKind={holdKind}
+        needsConfidence={needsConfidence}
+        voluntary={voluntary}
+        onBack={onBack}
+        text={betText}
+      />
+      <output data-testid="state">{JSON.stringify({ attempt, confidence })}</output>
+    </>
+  );
+}
+const state = () => JSON.parse(screen.getByTestId("state").textContent ?? "{}") as { attempt: string; confidence: number | null };
+
+describe("the sentence starters", () => {
+  it("are the thermometer's four levels, in order, as a native radio group with a name", () => {
+    render(<Harness />);
+    const group = screen.getByRole("radiogroup", { name: "How you say it (how sure you are)" });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios.map((r) => r.parentElement?.textContent)).toEqual([
+      "No idea, but…",
+      "I think…",
+      "Pretty sure…",
+      "No doubt,",
+    ]);
+    expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual(["1", "2", "3", "4"]);
+    for (const radio of radios) expect(radio.tagName).toBe("INPUT");
+  });
+
+  it("choosing one sets the confidence and begins the sentence with it", () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("radio", { name: "I think…" }));
+    expect(state()).toEqual({ attempt: "I think ", confidence: 2 });
+    expect(screen.getByRole("radio", { name: "I think…" })).toBeChecked();
+  });
+
+  it("changing the starter replaces the old one and keeps what was written", () => {
+    render(<Harness start="I think it does, because" startConfidence={2} />);
+    fireEvent.click(screen.getByRole("radio", { name: "No doubt," }));
+    expect(state()).toEqual({ attempt: "No doubt, it does, because", confidence: 4 });
+  });
+
+  it("writing a starter by hand is choosing it", () => {
+    render(<Harness />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Your position" }), {
+      target: { value: "Pretty sure it does" },
+    });
+    expect(state().confidence).toBe(3);
+    expect(screen.getByRole("radio", { name: "Pretty sure…" })).toBeChecked();
+  });
+
+  it("text that begins with no starter leaves the choice alone", () => {
+    render(<Harness startConfidence={4} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Your position" }), { target: { value: "It does" } });
+    expect(state().confidence).toBe(4);
+  });
+
+  it("each has a check mark besides its fill and a 44 px touch height", () => {
+    render(<Harness startConfidence={3} />);
+    const chip = screen.getByRole("radio", { name: "Pretty sure…" }).parentElement as HTMLElement;
+    expect(chip.querySelector("svg")).not.toBeNull();
+    expect(chip.className).toMatch(/min-h-11/);
+    expect((screen.getByRole("radio", { name: "I think…" }).parentElement as HTMLElement).querySelector("svg")).toBeNull();
+  });
+});
+
+describe("the helpers", () => {
+  const hedges = betText.hedges;
+  it("write a starter without its dots, ready to go on from", () => {
+    expect(trainingHedgeStart("Creo que…")).toBe("Creo que ");
+    expect(trainingHedgeStart("Sin duda,")).toBe("Sin duda, ");
+  });
+  it("read the longest starter the text begins with, in any case", () => {
+    expect(trainingHedgeOf("  PRETTY SURE it does", hedges)).toBe(3);
+    expect(trainingHedgeOf("I think so", hedges)).toBe(2);
+    expect(trainingHedgeOf("Probably", hedges)).toBeNull();
+  });
+  it("put a starter in place of another", () => {
+    expect(withTrainingHedge("I think it does", 4, hedges)).toBe("No doubt, it does");
+    expect(withTrainingHedge("", 1, hedges)).toBe("No idea, but ");
+    expect(withTrainingHedge("It does", 2, hedges)).toBe("I think It does");
+  });
+});
+
+describe("the bar and the guiding line", () => {
+  it("is a progressbar named by its purpose whose value text is the sentence, with no number on screen", () => {
+    render(<Harness />);
+    const bar = screen.getByRole("progressbar", { name: "How complete your position is" });
+    expect(bar).toHaveAttribute("aria-valuetext", "One or two lines: what follows and why.");
+    expect(bar).toHaveAttribute("aria-valuenow", "0");
+    expect(document.body.textContent).not.toMatch(/\d+\s*\/\s*60|60 /);
+  });
+
+  it("goes from empty to ready with a different sentence at each step", () => {
+    render(<Harness />);
+    const field = screen.getByRole("textbox", { name: "Your position" });
+    const bar = () => screen.getByRole("progressbar");
+    fireEvent.change(field, { target: { value: "x".repeat(10) } });
+    expect(bar()).toHaveAttribute("aria-valuetext", "Keep going: say what follows and why.");
+    fireEvent.change(field, { target: { value: "x".repeat(40) } });
+    expect(bar()).toHaveAttribute("aria-valuetext", "Almost: add the why.");
+    fireEvent.change(field, { target: { value: "x".repeat(70) } });
+    expect(bar()).toHaveAttribute("aria-valuetext", "Good. Pick how you say it (above).");
+    expect(bar()).toHaveAttribute("aria-valuenow", "100");
+    fireEvent.click(screen.getByRole("radio", { name: "I think…" }));
+    expect(bar()).toHaveAttribute("aria-valuetext", "Ready.");
+  });
+
+  it("computes progress and meter as pure functions", () => {
+    expect(trainingBetProgress("")).toBe(0);
+    expect(trainingBetProgress("x".repeat(30))).toBe(0.5);
+    expect(trainingBetProgress("x".repeat(500))).toBe(1);
+    expect(trainingBetMeter("", null, true)).toBe(0);
+    expect(trainingBetMeter("x".repeat(70), null, false)).toBe(4);
+    expect(trainingBetMeter("x".repeat(70), null, true)).toBe(3);
+    // quoted lines are not the person's own words
+    expect(trainingBetMeter(`> ${"x".repeat(80)}`, 2, true)).toBe(0);
+  });
+});
+
+describe("«Ver la respuesta»", () => {
+  it("asks the host to send, always: it never fails in silence", () => {
+    const onReveal = vi.fn();
+    render(<Harness onReveal={onReveal} />);
+    fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
+    expect(onReveal).toHaveBeenCalledTimes(1);
+  });
+
+  it("is marked unavailable, and points at the guiding line, until the position is complete", () => {
+    render(<Harness />);
+    const reveal = screen.getByRole("button", { name: "See the answer" });
+    expect(reveal).toHaveAttribute("aria-disabled", "true");
+    expect(reveal).not.toBeDisabled();
+    expect(document.getElementById(reveal.getAttribute("aria-describedby") as string)).toHaveTextContent(
+      "One or two lines",
+    );
+  });
+
+  it("is available once the position is long enough and has a starter", () => {
+    render(<Harness start={`I think ${LONG}`} startConfidence={2} />);
+    expect(screen.getByRole("button", { name: "See the answer" })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("draws no starters and needs none from a server that asks for no mark", () => {
+    render(<Harness start={LONG} needsConfidence={false} />);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.getByRole("button", { name: "See the answer" })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("says what is missing, once refused: the text first, then the starter", () => {
+    const { unmount } = render(<Harness showHold start="corto" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("write your full position");
+    expect(screen.getByRole("textbox", { name: "Your position" })).toHaveAttribute("aria-invalid", "true");
+    unmount();
+    render(<Harness showHold start={LONG} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Pick how you say it");
+  });
+
+  it("says why a hint was refused, and says nothing when nothing is missing", () => {
+    const { unmount } = render(<Harness showHold holdKind="hint" start="corto" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("To ask for a hint");
+    unmount();
+    render(<Harness showHold start={`I think ${LONG}`} startConfidence={2} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("the hint, inside the card", () => {
+  const ask = () => vi.fn();
+  it("level 1 offers it with a sentence and a button", () => {
+    const onAsk = ask();
+    render(<Harness hint={{ level: 1, next: 1, onAsk }} />);
+    expect(screen.getByText("If you don't know where to start, there's a hint.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
+    expect(onAsk).toHaveBeenCalledTimes(1);
+  });
+
+  it("level 2 has it on request only: the button, with no offer sentence", () => {
+    render(<Harness hint={{ level: 2, next: 1, onAsk: ask() }} />);
+    expect(screen.getByRole("button", { name: "Ask for a hint" })).toBeInTheDocument();
+    expect(screen.queryByText("If you don't know where to start, there's a hint.")).toBeNull();
+  });
+
+  it("names the next rung after the first and says when they are used up", () => {
+    const { unmount } = render(<Harness hint={{ level: 1, next: 2, onAsk: ask() }} />);
+    expect(screen.getByText("Want another one?")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show hint 2 of 3" })).toBeInTheDocument();
+    unmount();
+    render(<Harness hint={{ level: 1, next: null, onAsk: ask() }} />);
+    expect(screen.getByText("You've used all 3 hints.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /hint/i })).toBeNull();
+  });
+
+  it("is absent when the host offers none", () => {
+    render(<Harness />);
+    expect(screen.queryByRole("button", { name: /hint/i })).toBeNull();
+  });
+});
+
+describe("the card as a whole", () => {
+  it("is one named region with the title, the reason and a privacy line", () => {
+    render(<Harness />);
+    const card = screen.getByRole("region", { name: "Before you see the answer: what would you say?" });
+    expect(within(card).getByText(/When you send it, LiTT answers/)).toBeInTheDocument();
+    expect(within(card).getByText("Only you and your mentor")).toBeInTheDocument();
+  });
+
+  it("says when the person chose to state a position at level 2", () => {
+    render(<Harness voluntary />);
+    expect(screen.getByRole("region", { name: "Your position, because you chose to state it" })).toBeInTheDocument();
+  });
+
+  it("can go back to the question", () => {
+    const onBack = vi.fn();
+    render(<Harness onBack={onBack} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change my question" }));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it("gives every control a visible focus ring", () => {
+    render(<Harness onBack={() => {}} hint={{ level: 1, next: 1, onAsk: () => {} }} />);
+    for (const name of ["See the answer", "Change my question", "Ask for a hint"])
+      expect(screen.getByRole("button", { name }).className).toMatch(/focus-visible:ring/);
+    expect(screen.getByRole("textbox", { name: "Your position" }).className).toMatch(/focus-visible:ring/);
+  });
+});

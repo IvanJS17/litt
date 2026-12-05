@@ -1,5 +1,6 @@
 import {
   trainingAttemptText,
+  trainingBetText,
   trainingConfidenceText,
   trainingFindingsLabels,
   trainingKindLineText,
@@ -13,6 +14,34 @@ import {
 // Test support: a translator that answers with the English words the catalog
 // has, so component tests read like the screen without a provider.
 const WORDS: Record<string, string> = {
+  "bet.back": "Change my question",
+  "bet.headsUp": "When you send, LiTT will ask for your position before it answers.",
+  "bet.hedge1": "No idea, but…",
+  "bet.hedge2": "I think…",
+  "bet.hedge3": "Pretty sure…",
+  "bet.hedge4": "No doubt,",
+  "bet.hedgeGroup": "How you say it (how sure you are)",
+  "bet.hintAsk": "Ask for a hint",
+  "bet.hintMore": "Want another one?",
+  "bet.hintOffer": "If you don't know where to start, there's a hint.",
+  "bet.hintShow": "Show hint {n} of 3",
+  "bet.hintsUsed": "You've used all 3 hints.",
+  "bet.holdHedge": "Pick how you say it: “No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”.",
+  "bet.holdHint": "To ask for a hint, first write your position, even with doubt: “No idea, but…”.",
+  "bet.holdText": "To see the answer, write your full position: what you think follows and why.",
+  "bet.label": "Your position",
+  "bet.meter0": "One or two lines: what follows and why.",
+  "bet.meter1": "Keep going: say what follows and why.",
+  "bet.meter2": "Almost: add the why.",
+  "bet.meter3": "Good. Pick how you say it (above).",
+  "bet.meter4": "Ready.",
+  "bet.placeholder": "E.g.: I think it does, because…",
+  "bet.private": "Only you and your mentor",
+  "bet.progress": "How complete your position is",
+  "bet.reveal": "See the answer",
+  "bet.title": "Before you see the answer: what would you say?",
+  "bet.titleVoluntary": "Your position, because you chose to state it",
+  "bet.why": "Write what you think follows and why. When you send it, LiTT answers and then you'll see where you matched and what you missed.",
   "strip.region": "Your position against the answer",
   "strip.show": "See where",
   "strip.hide": "Hide",
@@ -123,6 +152,8 @@ const WORDS: Record<string, string> = {
 export const fakeTranslate: TrainingTranslate = (key, values) => {
   const name = key.replace("training.criterion.turn.", "").replace("training.criterion.", "");
   switch (name) {
+    case "bet.hintShow":
+      return `Show hint ${values?.n} of 3`;
     case "modes.hintNext":
       return `Next: hint ${values?.level} of 3, ${values?.name}.`;
     case "modes.counterpartStatus":
@@ -178,4 +209,5 @@ export const answerText = noteText.answer;
 export const kindLineText = trainingKindLineText(fakeTranslate);
 export const levelLineText = trainingLevelLineText(fakeTranslate);
 export const findingsLabels = trainingFindingsLabels(fakeTranslate);
+export const betText = trainingBetText(fakeTranslate);
 export const stripText = trainingResultStripText(fakeTranslate);
