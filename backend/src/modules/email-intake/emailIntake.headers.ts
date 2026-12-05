@@ -6,6 +6,7 @@
 // LiTT is distributed under AGPL-3.0-only.
 
 import { createHash } from "node:crypto";
+import { UNVERIFIABLE_AUTHSERV_ID } from "./emailIntake.shared";
 
 /**
  * What the intake reads from a message's headers without reading its body:
@@ -86,11 +87,15 @@ function sameSystem(named: string, believed: string): boolean {
  * mailbox is read, and only the topmost such header (the one that system added
  * last). A header that names another system, or none, is the sender's to write
  * and is never believed: no trusted id, or none found, means not verified.
+ * A mailbox whose provider has no authserv-id of its own (Microsoft 365)
+ * stores `UNVERIFIABLE_AUTHSERV_ID`, checked here before any header is read:
+ * a sender who copies that exact string into a header they write still gets
+ * `false`, because no header is ever compared against it.
  * The result is a hint for the person who reviews the message, not a gate.
  */
 export function senderAuthenticated(headers: MailHeader[], fromEmail: string | null, trustedAuthservId: string | null): boolean {
   const fromDomain = fromEmail?.split("@").pop() ?? null;
-  if (!fromDomain || !trustedAuthservId) return false;
+  if (!fromDomain || !trustedAuthservId || trustedAuthservId === UNVERIFIABLE_AUTHSERV_ID) return false;
   const results = headerValues(headers, "Authentication-Results").find((value) => {
     const named = authservIdOf(value);
     return named !== null && sameSystem(named, trustedAuthservId);

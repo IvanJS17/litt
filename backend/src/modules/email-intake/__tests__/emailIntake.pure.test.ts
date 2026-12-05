@@ -7,7 +7,7 @@ import {
   parseHeaderBlock,
   senderAuthenticated,
 } from "../emailIntake.headers";
-import { defaultAuthservId, knownAuthservId, matchRule, normalizeAddress, normalizePattern, parseMailboxSettings, type RuleRow } from "../emailIntake.shared";
+import { defaultAuthservId, knownAuthservId, matchRule, normalizeAddress, normalizePattern, parseMailboxSettings, UNVERIFIABLE_AUTHSERV_ID, type RuleRow } from "../emailIntake.shared";
 
 const rule = (kind: "sender" | "domain", pattern: string, matter = "m-" + pattern): RuleRow => ({
   id: "r-" + pattern,
@@ -172,10 +172,15 @@ describe("the trusted authserv-id of a known provider (E4)", () => {
     expect(parsed.ok && parsed.value.authservId).toBe(expected);
   });
 
-  it("Microsoft 365 has none: its Authentication-Results header carries no authserv-id, so nothing is invented", () => {
+  it("Microsoft 365 has none: its Authentication-Results header carries no authserv-id, so its mailbox is marked unverifiable, never office365.com", () => {
     expect(knownAuthservId("outlook.office365.com")).toBeNull();
     const parsed = parseMailboxSettings({ host: "outlook.office365.com", port: 993, username: "a@b.mx", password: "x" });
-    expect(parsed.ok && parsed.value.authservId).toBe("office365.com");
+    expect(parsed.ok && parsed.value.authservId).toBe(UNVERIFIABLE_AUTHSERV_ID);
+  });
+
+  it("outlook.office.com is unverifiable the same way", () => {
+    const parsed = parseMailboxSettings({ host: "outlook.office.com", port: 993, username: "a@b.mx", password: "x" });
+    expect(parsed.ok && parsed.value.authservId).toBe(UNVERIFIABLE_AUTHSERV_ID);
   });
 
   it("a host that is not a known provider keeps the host-domain default", () => {
@@ -192,5 +197,36 @@ describe("the trusted authserv-id of a known provider (E4)", () => {
   it("the owner can still override it in the advanced field", () => {
     const parsed = parseMailboxSettings({ host: "imap.gmail.com", port: 993, username: "a@b.mx", password: "x", authserv_id: "MX.Other.Test" });
     expect(parsed.ok && parsed.value.authservId).toBe("mx.other.test");
+  });
+});
+
+describe("Microsoft 365 mail is never sender_verified (E4, B1)", () => {
+  it("a sender-written Authentication-Results naming office365.com is not believed, even with Exchange Online's own unnamed header present", () => {
+    const parsed = parseMailboxSettings({ host: "outlook.office365.com", port: 993, username: "a@b.mx", password: "x" });
+    expect(parsed.ok && parsed.value.authservId).toBe(UNVERIFIABLE_AUTHSERV_ID);
+    const headers = [
+      // Exchange Online's own header: no authserv-id, so it names nobody.
+      { name: "Authentication-Results", value: "spf=pass (sender IP is 40.1.2.3) smtp.mailfrom=ana@client.com" },
+      // The sender's own forged header, naming the host-domain default a buggy implementation would trust.
+      { name: "Authentication-Results", value: "office365.com; dmarc=pass header.from=client.com" },
+    ];
+    expect(senderAuthenticated(headers, "ana@client.com", parsed.ok ? parsed.value.authservId : null)).toBe(false);
+  });
+
+  it("outlook.com mail through outlook.office.com is not believed either", () => {
+    const parsed = parseMailboxSettings({ host: "outlook.office.com", port: 993, username: "a@b.mx", password: "x" });
+    const headers = [{ name: "Authentication-Results", value: "office.com; dmarc=pass header.from=client.com" }];
+    expect(senderAuthenticated(headers, "ana@client.com", parsed.ok ? parsed.value.authservId : null)).toBe(false);
+  });
+
+  it("a sender who copies the sentinel itself into their own header still gets false: the check happens before any header is read", () => {
+    const headers = [{ name: "Authentication-Results", value: `${UNVERIFIABLE_AUTHSERV_ID}; dmarc=pass header.from=client.com` }];
+    expect(senderAuthenticated(headers, "ana@client.com", UNVERIFIABLE_AUTHSERV_ID)).toBe(false);
+  });
+
+  it("the equivalent Gmail mailbox is unaffected: it still verifies a genuine pass", () => {
+    const parsed = parseMailboxSettings({ host: "imap.gmail.com", port: 993, username: "a@b.mx", password: "x" });
+    const headers = [{ name: "Authentication-Results", value: "mx.google.com; dmarc=pass header.from=client.com" }];
+    expect(senderAuthenticated(headers, "ana@client.com", parsed.ok ? parsed.value.authservId : null)).toBe(true);
   });
 });

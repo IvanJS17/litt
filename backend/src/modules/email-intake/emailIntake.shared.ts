@@ -95,7 +95,9 @@ export function defaultAuthservId(host: string): string {
  * `mx.google.com`; Zoho stamps `mx.zohomail.com`. Microsoft 365 is absent on
  * purpose: Exchange Online's Authentication-Results header carries no
  * authserv-id (Microsoft Learn, "Anti-spam message headers"), so there is
- * nothing to believe, and none is invented: its mail is simply not verified.
+ * nothing to believe. It is not simply left out of this list, because that
+ * alone would let `defaultAuthservId` invent `office365.com` from the IMAP
+ * host and believe a header the sender wrote; see `UNVERIFIABLE_HOSTS` below.
  */
 const KNOWN_PROVIDERS: { hosts: string[]; authservId: string }[] = [
   { hosts: ["imap.gmail.com", "imap.googlemail.com"], authservId: "mx.google.com" },
@@ -106,6 +108,25 @@ const KNOWN_PROVIDERS: { hosts: string[]; authservId: string }[] = [
 export function knownAuthservId(host: string): string | null {
   const name = host.trim().toLowerCase();
   return KNOWN_PROVIDERS.find((provider) => provider.hosts.includes(name))?.authservId ?? null;
+}
+
+/**
+ * A trusted authserv-id that names a mail system able to add it. Stored for a
+ * mailbox whose provider's Authentication-Results carries no authserv-id of
+ * its own (Microsoft 365), so there is no name to default to and none is
+ * invented. `senderAuthenticated` checks for this exact value before it reads
+ * any header, not by matching it against the header's own text: a sender who
+ * copies this very string into a header they write still gets `false`,
+ * because that comparison never happens for this value.
+ */
+export const UNVERIFIABLE_AUTHSERV_ID = "unverifiable.invalid";
+
+/** IMAP hosts of providers whose Authentication-Results header carries no authserv-id (exact host, never a suffix). */
+const UNVERIFIABLE_HOSTS = ["outlook.office365.com", "outlook.office.com"];
+
+/** Whether `host` is a provider with no authserv-id of its own to default to. */
+export function isUnverifiableHost(host: string): boolean {
+  return UNVERIFIABLE_HOSTS.includes(host.trim().toLowerCase());
 }
 
 /** The settings a person types: host, port, security, user, app password and the trusted authserv-id. */
@@ -126,7 +147,10 @@ export function parseMailboxSettings(body: unknown): Parsed<MailboxSettings> {
   // A password is kept exactly as typed: spaces inside an app password are part of it.
   const password = typeof record.password === "string" && record.password.length >= 1 && record.password.length <= 512 ? record.password : null;
   if (!password) return { ok: false, detail: "password is required." };
-  const authservId = record.authserv_id == null || record.authserv_id === "" ? (knownAuthservId(host) ?? defaultAuthservId(host)) : (text(record.authserv_id, 253)?.toLowerCase() ?? null);
+  const authservId =
+    record.authserv_id == null || record.authserv_id === ""
+      ? (knownAuthservId(host) ?? (isUnverifiableHost(host) ? UNVERIFIABLE_AUTHSERV_ID : defaultAuthservId(host)))
+      : (text(record.authserv_id, 253)?.toLowerCase() ?? null);
   if (!authservId || !HOST.test(authservId)) return { ok: false, detail: "authserv_id must be a server name." };
   return { ok: true, value: { host, port, security, username, password, authservId } };
 }
