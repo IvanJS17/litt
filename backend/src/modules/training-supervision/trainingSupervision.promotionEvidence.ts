@@ -53,6 +53,7 @@ async function loadTurns(db: Db, viewer: Viewer, lens: Lens): Promise<ServiceRes
             at: turn.at,
             confidence: turn.confidence,
             verdict: turn.verdict,
+            foundation: turn.foundation,
         });
     }
     return ok({ turns, without });

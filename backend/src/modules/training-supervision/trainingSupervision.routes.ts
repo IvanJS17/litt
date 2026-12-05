@@ -37,6 +37,7 @@ import {
     generateWorkReview,
     getMySupervision,
     getPromotion,
+    snoozeLevelSuggestion,
     listDefenses,
     recordDefenseOutcome,
     grantUrgencyPass,
@@ -200,6 +201,11 @@ pupilPromotionRouter.get("/", requireAuth, asyncRoute(async (req, res) => {
 
 pupilPromotionRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
     send(res, await acceptPromotion(createServerSupabase(), { ...mentorOf(req, res), body: req.body }));
+}));
+
+// «Ahora no» on a level suggestion: hides it until 5 new attempts.
+pupilPromotionRouter.post("/level-snooze", requireAuth, asyncRoute(async (req, res) => {
+    send(res, await snoozeLevelSuggestion(createServerSupabase(), { ...mentorOf(req, res), body: req.body }));
 }));
 
 pupilPromotionRouter.use(routerErrorHandler("[training-supervision]"));

@@ -9,6 +9,7 @@ const turn = (confidence: number | null, verdict: TrainingVerdict): CountedTurn 
     at: new Date(1_800_000_000_000 + n * 1000).toISOString(),
     confidence,
     verdict,
+    foundation: null,
     topics: [],
 });
 const many = (count: number, confidence: number | null, verdict: TrainingVerdict) =>

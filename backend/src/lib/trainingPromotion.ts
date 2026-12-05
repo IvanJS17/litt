@@ -70,6 +70,8 @@ export type PromotionTurn = {
     /** The thermometer level 1 to 4 the person marked; null: no mark. */
     confidence: number | null;
     verdict: "coincide" | "parcial" | "no_coincide";
+    /** How solid the person's reasoning was; read by the level suggestion (lib/trainingLevel.ts). */
+    foundation?: "solid" | "weak" | "wrong" | null;
 };
 /** A gym attempt submitted: counts only (layer 4). */
 export type PromotionGym = { id: string; practice: string | null; at: string; errors: number; found: number; hints: number };

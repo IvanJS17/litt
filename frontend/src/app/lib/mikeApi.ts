@@ -2963,6 +2963,8 @@ export type {
     TrainingFindingVerdictBody,
     TrainingGrantUrgencyPassBody,
     TrainingMentorFinding,
+    TrainingLevelEntry,
+    TrainingLevelSuggestion,
     TrainingPromotion,
     TrainingPromotionProposal,
     TrainingPromotionTarget,
@@ -3155,6 +3157,23 @@ export async function acceptPromotion(
         `${pupilPath(orgId, userId)}/promotion`,
         "POST",
         body,
+    );
+}
+
+/** The mentor sets a pasante's level (1 or 2) in one practice area; `practice` null is the stage for every area. */
+export async function setPupilLevel(orgId: string, userId: string, practice: string | null, level: 1 | 2) {
+    return supervisionWrite<{ practice: string | null; level: 1 | 2 }>(`${pupilPath(orgId, userId)}/stages/level`, "PUT", {
+        practice,
+        level,
+    });
+}
+
+/** «Ahora no» on a level suggestion: hidden until 5 new attempts. */
+export async function snoozeLevelSuggestion(orgId: string, userId: string, practice: string | null) {
+    return supervisionWrite<import("@mike/contracts").TrainingPromotion>(
+        `${pupilPath(orgId, userId)}/promotion/level-snooze`,
+        "POST",
+        { practice },
     );
 }
 

@@ -1996,9 +1996,40 @@ export interface TrainingPromotionCalibration {
     min_sure_marked: number;
     enough: boolean;
 }
+/**
+ * LiTT's evidence that a pasante could move from level 1 to level 2 in a
+ * practice area (P11): counts of their own attempts, never a score. The mentor
+ * decides; there is no suggestion to go down.
+ */
+export interface TrainingLevelSuggestion {
+    to: 2;
+    /** Criterion attempts in that area since the level (or stage) last changed. */
+    attempts: number;
+    /** The last `window` attempts are the ones weighed. */
+    window: number;
+    /** Of them, how many coincided with the AI's answer on a solid foundation. */
+    solid_coincided: number;
+    /** The attempts weighed, oldest first. */
+    evidence: TrainingPromotionEvidence[];
+}
+/** One pasante stage's level, with the suggestion when there is one. `snoozed`: «Ahora no» hides it until 5 new attempts. */
+export interface TrainingLevelEntry {
+    practice: string | null;
+    level: 1 | 2;
+    /** Criterion attempts in that area since the level (or stage) last changed; 0 at level 2. */
+    attempts: number;
+    suggestion: TrainingLevelSuggestion | null;
+    snoozed: boolean;
+}
+/** POST …/promotion/level-snooze: «Ahora no» on a level suggestion. */
+export interface TrainingSnoozeLevelBody {
+    practice: string | null;
+}
 /** GET /orgs/:orgId/training/pupils/:userId/promotion (the pupil's current mentor). */
 export interface TrainingPromotion {
     proposals: TrainingPromotionProposal[];
+    /** The level of each of the pupil's pasante stages and LiTT's suggestion to move up (N3). */
+    levels: TrainingLevelEntry[];
     /**
      * Evidence in matters the mentor cannot open: counted, never used or
      * described (no practice area, no date, no id).

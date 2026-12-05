@@ -659,7 +659,7 @@ export async function setStage(
         ? await db
               .from("training_stages")
               // A new stage starts at level 1 (the level is per stage).
-              .update({ stage, updated_by: actor.actorId, updated_at: now, level: 1, level_updated_at: null, level_updated_by: null })
+              .update({ stage, updated_by: actor.actorId, updated_at: now, level: 1, level_updated_at: null, level_updated_by: null, level_suggestion_snoozed_at: null })
               .eq("id", previous.id)
         : await db.from("training_stages").insert({
               org_id: actor.orgId,
@@ -711,7 +711,7 @@ export async function setStageLevel(
     if (row.level === level) return ok({ practice: practice.data, level });
     const { error } = await db
         .from("training_stages")
-        .update({ level, level_updated_at: new Date().toISOString(), level_updated_by: actor.actorId })
+        .update({ level, level_updated_at: new Date().toISOString(), level_updated_by: actor.actorId, level_suggestion_snoozed_at: null })
         .eq("id", row.id);
     if (error) return error.code === "23514" ? failure("validation", "Choose level 1 or 2.") : internalFailure(error);
     await audit(db, actor, "training.level_set", actor.userId);
