@@ -35,6 +35,7 @@ import {
     useWorkspaceParam,
 } from "@/app/contexts/WorkspaceContext";
 import { TodayRadar } from "@/app/components/radar/TodayRadar";
+import { MyRetainersList } from "@/app/components/report/MyRetainers";
 import type { Project } from "@/app/components/shared/types";
 import { can, roleFrom } from "@/app/lib/permissions";
 import { NewProjectModal } from "./NewProjectModal";
@@ -670,6 +671,8 @@ export function ProjectsOverview() {
 
             {/* Today: the deadlines of the matters where I am a member (firm workspaces only). */}
             {workspaceOrgId ? <TodayRadar orgId={workspaceOrgId} /> : null}
+            {/* My retainers: those where I am the owner or an editor, with the last quarter's figures. */}
+            {workspaceOrgId ? <MyRetainersList orgId={workspaceOrgId} /> : null}
 
             {nothingYet ? null : (
                 <TableToolbar

@@ -7538,6 +7538,22 @@ export async function getRetainerPanel(
     return panel;
 }
 
+/**
+ * "Mis igualas": the retainers where the caller is the matter owner or an
+ * editor, with the last full quarter's figures and observations. Counts of the
+ * retainer only; a person in training is refused (`report_trainee`).
+ */
+export async function getMyRetainers(orgId: string): Promise<import("@mike/contracts").MyRetainers> {
+    const list = await apiRequest<import("@mike/contracts").MyRetainers>(
+        "matter.report",
+        `/orgs/${encodeURIComponent(orgId)}/my-retainers`,
+    );
+    // A reply without its list is a failed load, not an empty one.
+    if (!isPlainObject(list) || !Array.isArray(list.retainers) || typeof list.truncated !== "boolean")
+        throw new Error("Malformed my retainers response");
+    return list;
+}
+
 export async function getReportSentHistory(
     projectId: string,
     matterId: string,

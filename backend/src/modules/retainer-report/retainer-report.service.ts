@@ -8,3 +8,4 @@ export { reportDocx, reportFilename, reportMarkdown } from "./retainer-report.do
 export { getRetainerReport } from "./retainer-report.read";
 export { listReportsSent, markReportSent } from "./retainer-report.sent";
 export { getRetainerPanel } from "./retainer-report.panel.read";
+export { getMyRetainers } from "./retainer-report.mine";
