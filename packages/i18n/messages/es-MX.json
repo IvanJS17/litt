@@ -8222,7 +8222,7 @@
           "actions": {
             "load": "cargar el mapa del aprendiz"
           },
-          "intro": "Con qué frecuencia el postura de este aprendiz coincidió con la respuesta de la IA, por tema, cómo coincidió su seguridad, las pistas que pidió y sus retomas. Son conteos de este aprendiz: sin puntajes, rankings ni comparaciones.",
+          "intro": "Con qué frecuencia la postura de este aprendiz coincidió con la respuesta de la IA, por tema, cómo coincidió su seguridad, las pistas que pidió y sus retomas. Son conteos de este aprendiz: sin puntajes, rankings ni comparaciones.",
           "retakesWithoutAccess": "{count, plural, one {# retoma es de un trabajo en un asunto que no puedes abrir, por eso no se lista aquí.} other {# retomas son de trabajos en asuntos que no puedes abrir, por eso no se listan aquí.}}",
           "title": "Mapa y calibración",
           "withoutAccess": "{count, plural, one {# nota es de un trabajo en un asunto que no puedes abrir, por eso no se cuenta aquí.} other {# notas son de trabajos en asuntos que no puedes abrir, por eso no se cuentan aquí.}}"
@@ -8575,7 +8575,7 @@
           "weak": "débil",
           "wrong": "equivocado"
         },
-        "noteAttemptHeading": "Planteamiento que enviaste",
+        "noteAttemptHeading": "La postura que enviaste",
         "noteCloseHeading": "Cómo salió la ronda",
         "noteConfidence": "Cómo lo dijiste: {level}",
         "noteContrastFailed": "No se pudo generar el contraste",
