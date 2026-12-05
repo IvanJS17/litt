@@ -37,6 +37,12 @@ describe("reading an email", () => {
     expect(result.leftOut).toEqual({ type: 0, size: 1, count: 1 });
   });
 
+  it("leaves out a Word file that is not a Word package, as an upload of it would be refused", async () => {
+    const result = await parseMail(buffer(mail([part("falso.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "not a zip")])));
+    expect(result.attachments).toEqual([]);
+    expect(result.leftOut).toEqual({ type: 1, size: 0, count: 0 });
+  });
+
   it("does not keep a picture shown inside the message (a logo, a signature)", async () => {
     const result = await parseMail(buffer(mail([part("logo.png", "image/png", "PNG", "inline")])));
     expect(result.attachments).toEqual([]);

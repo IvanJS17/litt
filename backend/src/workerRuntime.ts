@@ -21,7 +21,6 @@ import {
     MCP_TOKEN_REFRESH_WINDOW_MS,
 } from "./jobs/registry";
 import { enqueueDbJob } from "./lib/dbq/enqueue";
-import { enqueueDueEmailIntakePolls, purgeExpiredIntake } from "./modules/email-intake/emailIntake.service";
 import { runStaleWorkSweep } from "./jobs/maintenance";
 import { startUploadProcessingWorkers } from "./modules/uploads/uploads.service";
 import { uploadProcessingConfiguration } from "./lib/runtimeConfig";
@@ -183,6 +182,8 @@ export function startAllWorkers(
     // Firm mailboxes: queue a poll for each one that is due; once an hour, delete what nobody accepted in 30 days.
     const runEmailIntakeSweep = () =>
         void (async () => {
+            // Loaded on the first tick: the intake pulls in documents and requests, which a thread that never polls mailboxes need not load at boot.
+            const { enqueueDueEmailIntakePolls, purgeExpiredIntake } = await import("./modules/email-intake/emailIntake.service.js");
             const db = createServerSupabase();
             await enqueueDueEmailIntakePolls(db);
             emailIntakeTicks += 1;

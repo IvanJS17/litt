@@ -101,6 +101,28 @@ async function sendBack(db: Db, row: MessageRow, code: MessageFailureCode): Prom
   return { returned: code };
 }
 
+/**
+ * The job ran out of tries (a busy parser, a mailbox that stayed down, a database
+ * that failed): the message is not left "being delivered" for ever; it goes back to the inbox.
+ */
+export async function markEmailIntakeDeliverFailed(db: Db, job: DbJob): Promise<void> {
+  const messageId = typeof job.payload.messageId === "string" ? job.payload.messageId : null;
+  if (!messageId) return;
+  await db
+    .from("email_intake_messages")
+    .update({
+      status: "pending",
+      matter_id: null,
+      routed_by: null,
+      rule_id: null,
+      acted_by: null,
+      failure_code: "other",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", messageId)
+    .eq("status", "delivering");
+}
+
 export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: DeliverDeps = {}): Promise<Record<string, unknown>> {
   const messageId = typeof job.payload.messageId === "string" ? job.payload.messageId : null;
   if (!messageId) return { skipped: "no_message" };

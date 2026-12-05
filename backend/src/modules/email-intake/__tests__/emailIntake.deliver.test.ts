@@ -46,7 +46,7 @@ vi.mock("../../requests/requests.service", () => ({
 
 import { ExtractionBusyError } from "../../../lib/extraction/isolated";
 import type { MailParseResult } from "../../../lib/extraction/mailParse";
-import { handleEmailIntakeDeliver, emailNote } from "../emailIntake.deliver";
+import { handleEmailIntakeDeliver, emailNote, markEmailIntakeDeliverFailed } from "../emailIntake.deliver";
 import { sealPassword } from "../emailIntake.secrets";
 import { MailboxError, MAX_MESSAGE_BYTES } from "../emailIntake.shared";
 import { GOOD, MATTER, ORG, OWNER, PROJECT, fakeServer, id, job, world } from "./world";
@@ -258,6 +258,19 @@ describe("a job that runs twice or fails halfway", () => {
     await expect(run()).rejects.toBeInstanceOf(ExtractionBusyError);
     expect(row().status).toBe("delivering");
     expect(h.created).toEqual([]);
+  });
+});
+
+describe("a delivery that runs out of tries", () => {
+  it("sends the message back to the inbox instead of leaving it being delivered for ever", async () => {
+    await markEmailIntakeDeliverFailed(db.db, job({ messageId: id(700) }));
+    expect(row()).toMatchObject({ status: "pending", matter_id: null, acted_by: null, failure_code: "other", from_address: "ana@client.com" });
+  });
+
+  it("does not touch a message that was delivered meanwhile", async () => {
+    row().status = "delivered";
+    await markEmailIntakeDeliverFailed(db.db, job({ messageId: id(700) }));
+    expect(row().status).toBe("delivered");
   });
 });
 

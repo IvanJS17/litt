@@ -95,7 +95,8 @@ than seven days before they were added. `imapflow` is created with
      assigned, titled with the subject; event `created` with `channel: email`);
    - the text as a Markdown note (`source: email_intake`) and each attachment of
      an allowed type (`ALLOWED_DOCUMENT_TYPES`; at most 10 of 15 MB; names made
-     safe) as documents of the matter, each asking the firm's storage limit
+     safe; a `.docx` that is not a Word package is left out, as an upload of it
+     would be refused) as documents of the matter, each asking the firm's storage limit
      (`requireStorageRoom`, inside `storeDerivedDocument`); a file that does not
      fit is counted as left out and the rest are kept;
    - all linked to the request as **round 1** (the email is one round, so the

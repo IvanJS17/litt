@@ -14,5 +14,5 @@ export {
 } from "./emailIntake.settings";
 export { assignMessage, discardMessage, listInbox } from "./emailIntake.inbox";
 export { enqueueDueEmailIntakePolls, handleEmailIntakePoll, purgeExpiredIntake } from "./emailIntake.poll";
-export { handleEmailIntakeDeliver } from "./emailIntake.deliver";
+export { handleEmailIntakeDeliver, markEmailIntakeDeliverFailed } from "./emailIntake.deliver";
 export { TEST_TOO_SOON_CODE } from "./emailIntake.shared";

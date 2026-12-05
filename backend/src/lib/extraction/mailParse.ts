@@ -3,6 +3,7 @@
 // (see ops.ts): a message comes from outside, and decoding its MIME structure,
 // character sets and HTML is heavy work on untrusted bytes.
 
+import { validateDocxPackage } from "../docxpackagevalidation";
 import { ALLOWED_DOCUMENT_TYPES, documentSuffix } from "../documentTypes";
 
 export type MailParseArgs = {
@@ -54,28 +55,36 @@ export async function parseMail(bytes: ArrayBuffer, args?: Partial<MailParseArgs
   });
   const attachments: MailAttachment[] = [];
   const leftOut = { type: 0, size: 0, count: 0 };
-  (parsed.attachments ?? []).forEach((attachment, index) => {
+  let index = -1;
+  for (const attachment of parsed.attachments ?? []) {
+    index += 1;
     // A picture shown inside the message (a logo, a signature) is part of its look, not a document.
     if (attachment.related === true || attachment.contentDisposition === "inline") {
-      if (!attachment.filename || /^image\//i.test(attachment.contentType ?? "")) return;
+      if (!attachment.filename || /^image\//i.test(attachment.contentType ?? "")) continue;
     }
     const filename = safeAttachmentName(attachment.filename, index);
     const fileType = documentSuffix(filename);
     if (!ALLOWED_DOCUMENT_TYPES.has(fileType)) {
       leftOut.type += 1;
-      return;
+      continue;
     }
     const content = attachment.content;
     if (!content || content.length === 0 || content.length > limits.maxAttachmentBytes) {
       leftOut.size += 1;
-      return;
+      continue;
     }
     if (attachments.length >= limits.maxAttachments) {
       leftOut.count += 1;
-      return;
+      continue;
     }
-    attachments.push({ filename, fileType, bytes: new Uint8Array(content) });
-  });
+    const bytes = new Uint8Array(content);
+    // The same check an uploaded Word file passes before it is stored.
+    if (fileType === "docx" && !(await validateDocxPackage(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer))) {
+      leftOut.type += 1;
+      continue;
+    }
+    attachments.push({ filename, fileType, bytes });
+  }
   const text = (parsed.text ?? "").replace(/\r\n?/g, "\n").trim();
   return {
     subject: parsed.subject?.trim() || null,
