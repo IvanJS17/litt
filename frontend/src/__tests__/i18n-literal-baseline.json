@@ -298,8 +298,6 @@
     "packages/ui/src/TextSlabUI.tsx",
     "packages/ui/src/ToastUI.tsx",
     "packages/ui/src/ToggleSwitchUI.tsx",
-    "packages/ui/src/TrainingAttemptFieldUI.tsx",
-    "packages/ui/src/TrainingConfidenceUI.tsx",
     "packages/ui/src/TrainingHeldNoteUI.tsx",
     "packages/ui/src/TrainingModesUI.tsx",
     "packages/ui/src/TrainingNoteUI.tsx",

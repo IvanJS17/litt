@@ -9,8 +9,9 @@ import {
   isTrainingAttemptReady,
   TRAINING_ATTEMPT_MIN_CHARS,
   trainingAttemptOwnLength,
-} from "./TrainingAttemptFieldUI";
-import { TRAINING_CONFIDENCE_LEVELS } from "./TrainingConfidenceUI";
+} from "./trainingAttempt";
+
+const TRAINING_CONFIDENCE_LEVELS: readonly TrainingConfidenceLevel[] = [1, 2, 3, 4];
 
 // LiTT training (docs/training.md, «Tu postura»): the one card where a pasante
 // states their position before the answer. It replaces the block of fields

@@ -2,10 +2,8 @@ import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 import {
   trainingAnswerActionText,
-  trainingAttemptText,
   trainingBetText,
   trainingCloseMessage,
-  trainingConfidenceText,
   trainingKindLineText,
   trainingLevelLineText,
   trainingModesText,
@@ -26,8 +24,6 @@ export function useTrainingText() {
   return useMemo(() => {
     const translate: TrainingTranslate = t;
     return {
-      attempt: trainingAttemptText(translate),
-      confidence: trainingConfidenceText(translate),
       bet: trainingBetText(translate),
       modes: trainingModesText(translate),
       kindLine: trainingKindLineText(translate),
