@@ -47,9 +47,15 @@ updates:
       priority-3-development:
         applies-to: version-updates
         dependency-type: "development"
+      # docxodus (the document comparison engine) arrives as its own pull
+      # request: a new version changes the tracked-change counts that
+      # src/lib/__tests__/docxCompare.test.ts holds, so a person compares the
+      # redlines before it moves (docs/document-compare.md, "Moving the engine").
+      # Inside the group it held back every other production update.
       priority-2-production:
         applies-to: version-updates
         dependency-type: "production"
+        exclude-patterns: ["docxodus"]
 
   # Frontend workspace
   - package-ecosystem: "npm"
