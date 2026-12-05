@@ -580,8 +580,9 @@ question box, and what is owed is **one card with one decision**.
   server's contract does not change: `attempt` (60 to 4000 characters, the starter
   included) and `confidence` are owed together; a server that asks for no mark
   draws no starters.
-- **It never fails in silence.** «Ver la respuesta» is `aria-disabled` while the
-  position is incomplete, but pressing it (or Enter in the composer) says what is
+- **It never fails in silence.** «Ver la respuesta» looks unavailable
+  (`data-complete="false"`, still an enabled button: a disabled one cannot be
+  pressed to be told why) while the position is incomplete, and pressing it (or Enter in the composer) says what is
   missing: «Para ver la respuesta, escribe tu postura completa…», then «Elige
   cómo lo dices…». The card has no counter and no «0/60».
 - **The hint, inside the card.** Level 1 offers it with a line («Si no sabes por

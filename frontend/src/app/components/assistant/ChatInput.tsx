@@ -1175,13 +1175,13 @@ function ChatInputForChatImpl(
                                     needsConfidence={needsConfidence}
                                     voluntary={voluntaryAttempt && attemptSkipped}
                                     hint={
-                                        trainingTurn.modes.includes("hint")
+                                        trainingTurn.modes.length > 0
                                             ? {
                                                   level:
                                                       trainingTurn.level === 2
                                                           ? 2
                                                           : 1,
-                                                  next: trainingTurn.nextHintLevel,
+                                                  next: trainingTurn.modes.includes("hint") ? trainingTurn.nextHintLevel : null,
                                                   onAsk: () =>
                                                       handleMode("hint"),
                                               }

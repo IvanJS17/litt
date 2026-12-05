@@ -899,7 +899,7 @@ test("level 2: the chat's second question opens no block, says why, and the pasa
   await sendQuestion(page);
   const first = page.waitForRequest("**/word-chat");
   await givePosition(page);
-  expect((await first).postDataJSON().attempt).toBe(WITH_STARTER);
+  expect((await first).postDataJSON().attempt).toBe(ATTEMPT);
 
   // The chat now holds one: the server stops owing it.
   owed = false;

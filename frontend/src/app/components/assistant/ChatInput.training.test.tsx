@@ -490,6 +490,14 @@ describe("ChatInput — «Tu postura»", () => {
             expect(positionField()).toHaveValue(ATTEMPT);
         });
 
+        it("says the three hints are used when the server keeps the round open but no longer offers a hint", () => {
+            vi.mocked(useTrainingStage).mockReturnValue({ ...open, modes: ["counterpart"] as Modes, nextHintLevel: null });
+            renderComposer();
+            send(QUESTION);
+            expect(screen.getByText("You've used all 3 hints.")).toBeInTheDocument();
+            expect(screen.queryByRole("button", { name: /hint/i })).toBeNull();
+        });
+
         it("names the next rung once one was given", () => {
             vi.mocked(useTrainingStage).mockReturnValue({ ...open, nextHintLevel: 2 });
             renderComposer();

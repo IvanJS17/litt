@@ -908,10 +908,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 needsConfidence={needsConfidence}
                 voluntary={voluntaryAttempt && attemptSkipped}
                 hint={
-                  modesState?.modes.includes("hint")
+                  modesState
                     ? {
                         level: trainingLevel === 2 ? 2 : 1,
-                        next: modesState.nextHintLevel,
+                        next: modesState.modes.includes("hint") ? modesState.nextHintLevel : null,
                         onAsk: () => sendTurn("hint"),
                       }
                     : null

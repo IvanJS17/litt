@@ -19,7 +19,9 @@ import { TRAINING_CONFIDENCE_LEVELS } from "./TrainingConfidenceUI";
 // is the way the sentence begins («Creo que…», «Sin duda,»): the four starters
 // are the thermometer's four levels, so there is no separate mark to give. A
 // bar, with no number, says how complete the position is and a line says what
-// is missing; «Ver la respuesta» never fails in silence. The hint is inside the
+// is missing; «Ver la respuesta» never fails in silence (it stays an enabled button
+// that looks unavailable and says what is missing when pressed: a disabled one
+// cannot be pressed to be told why). The hint is inside the
 // card, in a line of its own. Rendered by the web composers and the Word
 // add-in; the host passes the words and keeps the stance and the sending.
 //
@@ -317,7 +319,7 @@ export function TrainingBetCardUI({
         <button
           type="button"
           disabled={disabled}
-          aria-disabled={complete ? undefined : true}
+          data-complete={complete ? "true" : "false"}
           aria-describedby={meterId}
           onClick={onReveal}
           className={clsx(

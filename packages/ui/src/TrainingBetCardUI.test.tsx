@@ -179,11 +179,12 @@ describe("«Ver la respuesta»", () => {
     expect(onReveal).toHaveBeenCalledTimes(1);
   });
 
-  it("is marked unavailable, and points at the guiding line, until the position is complete", () => {
+  it("looks unavailable but stays pressable, and points at the guiding line, until the position is complete", () => {
     render(<Harness />);
     const reveal = screen.getByRole("button", { name: "See the answer" });
-    expect(reveal).toHaveAttribute("aria-disabled", "true");
+    expect(reveal).toHaveAttribute("data-complete", "false");
     expect(reveal).not.toBeDisabled();
+    expect(reveal).not.toHaveAttribute("aria-disabled");
     expect(document.getElementById(reveal.getAttribute("aria-describedby") as string)).toHaveTextContent(
       "One or two lines",
     );
@@ -191,13 +192,13 @@ describe("«Ver la respuesta»", () => {
 
   it("is available once the position is long enough and has a starter", () => {
     render(<Harness start={`I think ${LONG}`} startConfidence={2} />);
-    expect(screen.getByRole("button", { name: "See the answer" })).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("button", { name: "See the answer" })).toHaveAttribute("data-complete", "true");
   });
 
   it("draws no starters and needs none from a server that asks for no mark", () => {
     render(<Harness start={LONG} needsConfidence={false} />);
     expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(screen.getByRole("button", { name: "See the answer" })).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("button", { name: "See the answer" })).toHaveAttribute("data-complete", "true");
   });
 
   it("says what is missing, once refused: the text first, then the starter", () => {
