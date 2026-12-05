@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { downloadRetainerReport, getReportSentHistory, getRetainerReport, markReportSent } from "./mikeApi";
+import { downloadRetainerReport, getReportSentHistory, getRetainerPanel, getRetainerReport, markReportSent } from "./mikeApi";
 
 // The retainer report calls: route, method and body, identifiers encoded, the
 // language sent, the Word file read as bytes, and a malformed reply is a
@@ -15,7 +15,7 @@ const reply = (body: unknown, status = 200) => {
 const goodReport = {
     locale: "es-MX",
     matter_name: "Iguala",
-    period: { days: 90, start: "2026-08-20", end: "2026-11-17", time_zone: "America/Mexico_City" },
+    period: { kind: "days", days: 90, start: "2026-08-20", end: "2026-11-17", time_zone: "America/Mexico_City" },
     horizon: { start: "2026-11-17", end: "2027-02-15" },
     requests: { total: 0, by_type: [], closed: [], open: [] },
     profile: { confirmed_total: 0, confirmed_in_period: [] },
@@ -36,6 +36,9 @@ describe("retainer report API", () => {
     it.each([
         ["report", () => getRetainerReport("p 1", "m 1", 90, "es-MX"), `${M}/90d?locale=es-MX`, "GET", undefined, goodReport],
         ["report in English, 30 days", () => getRetainerReport("p 1", "m 1", 30, "en-US"), `${M}/30d?locale=en-US`, "GET", undefined, goodReport],
+        ["last full quarter", () => getRetainerReport("p 1", "m 1", "quarter", "es-MX"), `${M}/quarter?locale=es-MX`, "GET", undefined, goodReport],
+        ["current quarter", () => getRetainerReport("p 1", "m 1", "current-quarter", "en-US"), `${M}/current-quarter?locale=en-US`, "GET", undefined, goodReport],
+        ["mark a quarter as sent", () => markReportSent("p 1", "m 1", "quarter"), `${M}/quarter/sent`, "POST", {}, goodSent],
         ["history", () => getReportSentHistory("p 1", "m 1"), `${M}/sent`, "GET", undefined, goodList],
         ["mark sent without a note", () => markReportSent("p 1", "m 1", 60), `${M}/60d/sent`, "POST", {}, goodSent],
         ["mark sent with a note", () => markReportSent("p 1", "m 1", 90, { note: "por correo" }), `${M}/90d/sent`, "POST", { note: "por correo" }, goodSent],
@@ -70,6 +73,18 @@ describe("retainer report API", () => {
         expect(fetchMock.mock.calls[0][0]).toBe(`${M}/90d/docx?locale=es-MX`);
         expect(file.filename).toBe("reporte-iguala-2026-11-17.docx");
         expect(file.blob.size).toBe(4);
+    });
+
+    it("sends the partner's sentence in the body of a POST, never in the URL, and only when there is one", async () => {
+        fetchMock.mockImplementation(async () => new Response(new Uint8Array([80, 75]), { status: 200 }));
+        await downloadRetainerReport("p 1", "m 1", "quarter", "es-MX", "  Una frase  ");
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe(`${M}/quarter/docx?locale=es-MX`);
+        expect(url).not.toContain("frase");
+        expect(init.method).toBe("POST");
+        expect(JSON.parse(init.body as string)).toEqual({ sentence: "Una frase" });
+        await downloadRetainerReport("p 1", "m 1", "quarter", "es-MX", "   ");
+        expect((fetchMock.mock.calls[1] as [string, RequestInit])[1].method ?? "GET").toBe("GET");
     });
 
     it("fails the download when the server refuses", async () => {
@@ -118,6 +133,36 @@ describe("retainer report API", () => {
         async (body) => {
             reply(body);
             await expect(markReportSent("p", "m", 90)).rejects.toThrow("Malformed");
+        },
+    );
+});
+
+describe("retainer panel API", () => {
+    const goodPanel = {
+        matter_name: "Iguala",
+        series: [],
+        selected: { quarter: { year: 2026, number: 3 }, by_type: [] },
+        watch: { confirmed_facts: 0, upcoming_90_days: 0 },
+        observations: [],
+        min_requests: 5,
+    };
+
+    it("reads the panel of the last full quarter, or of the quarter asked for, with the ids encoded", async () => {
+        reply(goodPanel);
+        expect(await getRetainerPanel("p 1", "m 1")).toEqual(goodPanel);
+        expect(fetchMock.mock.calls[0][0]).toBe(`${M}/panel`);
+        await getRetainerPanel("p 1", "m 1", "2026-Q2");
+        expect(fetchMock.mock.calls[1][0]).toBe(`${M}/panel?quarter=2026-Q2`);
+        await getRetainerPanel("p 1", "m 1", "current");
+        expect(fetchMock.mock.calls[2][0]).toBe(`${M}/panel?quarter=current`);
+        for (const call of fetchMock.mock.calls) expect((call[1] as RequestInit | undefined)?.method ?? "GET").toBe("GET");
+    });
+
+    it.each([[{}], [[]], [null], [{ ...goodPanel, series: {} }], [{ ...goodPanel, selected: null }], [{ ...goodPanel, watch: undefined }], [{ ...goodPanel, min_requests: "5" }]])(
+        "treats %j as a failed load",
+        async (body) => {
+            reply(body);
+            await expect(getRetainerPanel("p", "m")).rejects.toThrow("Malformed");
         },
     );
 });

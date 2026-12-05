@@ -6,7 +6,8 @@ import Link from "next/link";
 import { FileText } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { PillButtonUI } from "@mike/ui";
-import type { RetainerReport, RetainerReportDays, RetainerReportLocale, RetainerReportSentList } from "@mike/contracts";
+import type { RetainerReport, RetainerReportLocale, RetainerReportSentList } from "@mike/contracts";
+import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { MatterSectionNav } from "@/app/components/profile/MatterSectionNav";
 import { useRadarWords } from "@/app/components/radar/radarText";
 import { SELECT_CLASS } from "@/app/components/requests/requestFields";
@@ -17,7 +18,7 @@ import { downloadBlob } from "@/app/lib/downloadDocument";
 import { downloadRetainerReport, getReportSentHistory, getRetainerReport, markReportSent } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
 import { ReportPreview } from "./ReportPreview";
-import { DEFAULT_REPORT_DAYS, isReportDays, NOTE_MAX, REPORT_DAYS } from "./reportOptions";
+import { DEFAULT_REPORT_DAYS, NOTE_MAX, parsePeriodChoice, REPORT_DAYS, SENTENCE_MAX, type ReportPeriodChoice } from "./reportOptions";
 
 /**
  * The retainer report of a matter (docs/retainer-report.md): the document a
@@ -32,7 +33,11 @@ export function MatterReport({ projectId, matterId }: { projectId: string; matte
   const locale = useLocale() as RetainerReportLocale;
   const periodId = useId();
   const noteId = useId();
-  const [days, setDays] = useState<RetainerReportDays>(DEFAULT_REPORT_DAYS);
+  const sentenceId = useId();
+  const mfa = useMfaStepUp();
+  const [days, setDays] = useState<ReportPeriodChoice>(DEFAULT_REPORT_DAYS);
+  // The partner's own sentence: kept only in this page's memory and sent with the download.
+  const [sentence, setSentence] = useState("");
   const [history, setHistory] = useState<RetainerReportSentList | null>(null);
   const [report, setReport] = useState<RetainerReport | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -98,8 +103,8 @@ export function MatterReport({ projectId, matterId }: { projectId: string; matte
   async function download() {
     setDownloading(true);
     try {
-      const file = await downloadRetainerReport(projectId, matterId, days, locale);
-      downloadBlob(file.blob, file.filename ?? `report-${days}d.docx`);
+      const file = await downloadRetainerReport(projectId, matterId, days, locale, sentence.trim() || undefined);
+      downloadBlob(file.blob, file.filename ?? (typeof days === "number" ? `report-${days}d.docx` : `report-${days}.docx`));
     } catch (error) {
       notifyError(error, { action: t("retainerReport.actions.couldNotDownload") });
     } finally {
@@ -110,7 +115,7 @@ export function MatterReport({ projectId, matterId }: { projectId: string; matte
   async function mark() {
     setSending(true);
     try {
-      await markReportSent(projectId, matterId, days, note.trim() ? { note: note.trim() } : {});
+      await mfa.run(() => markReportSent(projectId, matterId, days, note.trim() ? { note: note.trim() } : {}));
       setMarking(false);
       setNote("");
       setJustMarked(true);
@@ -188,10 +193,10 @@ export function MatterReport({ projectId, matterId }: { projectId: string; matte
                     <select
                       id={periodId}
                       className={SELECT_CLASS}
-                      value={days}
+                      value={String(days)}
                       onChange={(event) => {
-                        const next = Number(event.target.value);
-                        if (isReportDays(next)) {
+                        const next = parsePeriodChoice(event.target.value);
+                        if (next !== null) {
                           setDays(next);
                           setJustMarked(false);
                         }
@@ -202,6 +207,8 @@ export function MatterReport({ projectId, matterId }: { projectId: string; matte
                           {t("retainerReport.period.option", { days: option })}
                         </option>
                       ))}
+                      <option value="quarter">{t("retainerReport.period.quarter")}</option>
+                      <option value="current-quarter">{t("retainerReport.period.currentQuarter")}</option>
                     </select>
                   </div>
                   <div className="flex flex-wrap justify-end gap-2">
@@ -212,6 +219,22 @@ export function MatterReport({ projectId, matterId }: { projectId: string; matte
                       {t("retainerReport.actions.markSent")}
                     </PillButtonUI>
                   </div>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor={sentenceId} className="block text-xs font-medium text-gray-900">
+                    {t("retainerReport.sentence.label")}
+                  </label>
+                  <FormTextInput
+                    id={sentenceId}
+                    value={sentence}
+                    maxLength={SENTENCE_MAX}
+                    autoComplete="off"
+                    aria-describedby={`${sentenceId}-help`}
+                    onChange={(event) => setSentence(event.target.value)}
+                  />
+                  <p id={`${sentenceId}-help`} className="text-xs text-gray-500">
+                    {t("retainerReport.sentence.help")}
+                  </p>
                 </div>
                 <p className="text-xs text-gray-500">{t("retainerReport.sendsNothing")}</p>
                 {marking ? (
@@ -264,7 +287,7 @@ export function MatterReport({ projectId, matterId }: { projectId: string; matte
                 )}
               </section>
             ) : (
-              <p className="text-sm text-gray-600">{t("retainerReport.readOnly")}</p>
+              <p className="text-sm text-gray-600">{history.in_training ? t("retainerReport.inTraining") : t("retainerReport.readOnly")}</p>
             )}
 
             <section aria-labelledby="report-sent" className={`${LIQUID_SUBTLE_PANEL_SURFACE_CLASS} space-y-3 p-5`}>
@@ -295,6 +318,7 @@ export function MatterReport({ projectId, matterId }: { projectId: string; matte
           </div>
         )}
       </div>
+      {mfa.popup}
     </main>
   );
 }

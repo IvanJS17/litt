@@ -339,8 +339,8 @@ const EXPECTED: Record<PersonName, { web: Want; tool: Want }> = {
     editor: { web: ALL, tool: ALL },
     // A viewer reads requests, profile and radar; the report is for owners and editors.
     viewer: { web: { ...ALL, report: false }, tool: { ...ALL, report: false } },
-    // A pasante with an editor membership reads like any editor.
-    apprentice: { web: ALL, tool: ALL },
+    // A pasante with an editor membership reads like any editor, except the report, which people in training do not generate.
+    apprentice: { web: { ...ALL, report: false }, tool: { ...ALL, report: false } },
     // An org admin is not on the private matter's team.
     admin: { web: NONE, tool: NONE },
     outsider: { web: NONE, tool: NONE },
@@ -376,7 +376,7 @@ describe("parity: each tool allows and denies what the web route does (M1, a pri
                 expect(tools[key].ok, `tool ${key}`).toBe(want.tool[key]);
                 if (!want.tool[key]) {
                     // Never a hint that the matter exists, unless the person is a reader refused the report.
-                    expect(tools[key].code, `${key} code`).toBe(person !== "narrow" && rest[key].status === 403 ? "matter_write_required" : "not_found");
+                    expect(tools[key].code, `${key} code`).toBe(person !== "narrow" && rest[key].status === 403 ? (person === "apprentice" ? "report_trainee" : "matter_write_required") : "not_found");
                 }
             }
             if (want.tool.requests) expect(tools.requests.data.total).toBe(3);
