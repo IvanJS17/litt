@@ -119,6 +119,30 @@ describe("putFoundationAnswer", () => {
         expect(tables.training_turn_notes[0].foundation_answer).toBeUndefined();
     });
 
+    it("stays locked for a note a reviewed review covers, and for a reviewed review with no cut-off", async () => {
+        const { db, tables } = setup();
+        const noteAt = tables.training_turn_notes[0].created_at as string;
+        tables.training_work_reviews.push({
+            org_id: ORG, trainee_user_id: AUTHOR, chat_id: CHAT,
+            reviewed_at: new Date().toISOString(), covered_through: noteAt,
+        });
+        expect(await put(db, AUTHOR, WITH_QUESTION, ANSWER)).toMatchObject({ ok: false, code: "training_answer_locked" });
+        tables.training_work_reviews[0].covered_through = null;
+        expect(await put(db, AUTHOR, WITH_QUESTION, ANSWER)).toMatchObject({ ok: false, code: "training_answer_locked" });
+    });
+
+    it("saves the answer of a note made after the reviewed review's cut-off: it is new work", async () => {
+        const { db, tables } = setup();
+        const noteAt = Date.parse(tables.training_turn_notes[0].created_at as string);
+        tables.training_work_reviews.push({
+            org_id: ORG, trainee_user_id: AUTHOR, chat_id: CHAT,
+            reviewed_at: new Date(noteAt + 5000).toISOString(),
+            covered_through: new Date(noteAt - 60_000).toISOString(),
+        });
+        expect(await put(db, AUTHOR, WITH_QUESTION, ANSWER)).toMatchObject({ ok: true });
+        expect(tables.training_turn_notes[0].foundation_answer).toBe(ANSWER);
+    });
+
     it("is not locked by a review that is generated but not yet marked reviewed", async () => {
         const { db, tables } = setup();
         tables.training_work_reviews.push({ org_id: ORG, trainee_user_id: AUTHOR, chat_id: CHAT, reviewed_at: null });

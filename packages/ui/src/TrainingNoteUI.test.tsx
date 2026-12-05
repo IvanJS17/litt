@@ -207,6 +207,17 @@ describe("TrainingNoteUI", () => {
     expect(screen.getByText(line)).toBeInTheDocument();
   });
 
+  it("explains nothing about the question when there is no question to point to", () => {
+    note({ ...ready, effective_verdict: "coincide", foundation: "weak", foundation_question: null });
+    expect(screen.getByText("Basis: weak")).toBeInTheDocument();
+    expect(screen.queryByText(/The question below helps you/)).toBeNull();
+  });
+
+  it("says «your conclusion matches» only when the verdict is that it matches", () => {
+    note({ ...ready, effective_verdict: "no_coincide", foundation: "weak", foundation_question: "¿Por qué?" });
+    expect(screen.queryByText(/Your conclusion matches/)).toBeNull();
+  });
+
   it("adds no line to a solid basis", () => {
     note({ ...ready, effective_verdict: "coincide", foundation: "solid" });
     expect(screen.getByText("Basis: solid")).toBeInTheDocument();

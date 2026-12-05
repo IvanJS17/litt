@@ -117,6 +117,23 @@ const UNVERIFIED_MAX = 20;
 const clip = (text: string, max: number) =>
     text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 
+// `proposed` is checked at 20000 octets of its jsonb text; this leaves room for
+// the spaces jsonb adds after each colon and comma.
+const PROPOSED_BYTES_BUDGET = 19_000;
+const PROPOSED_ITEM_OVERHEAD = 12;
+const PROPOSED_MIN_ANSWER_BYTES = 60;
+
+const utf8Bytes = (text: string) => Buffer.byteLength(text, "utf8");
+const itemBytes = (item: TrainingReviewItem) => utf8Bytes(JSON.stringify(item)) + PROPOSED_ITEM_OVERHEAD;
+
+/** `text` cut at a character boundary to at most `maxBytes` UTF-8 octets, ending in «…». */
+const clipBytes = (text: string, maxBytes: number) => {
+    if (utf8Bytes(text) <= maxBytes) return text;
+    const chars = Array.from(text);
+    while (chars.length > 0 && utf8Bytes(`${chars.join("").trimEnd()}…`) > maxBytes) chars.pop();
+    return `${chars.join("").trimEnd()}…`;
+};
+
 /** Rows whose `column` is one of `ids`, read in chunks. */
 export async function selectIn<T>(
     db: Db,
@@ -284,11 +301,17 @@ export function computeWorkLines(args: {
         const answer = note.foundation_answer?.trim();
         if (!answer) continue;
         const question = note.foundation_question?.trim();
-        proposed.push({
+        const item: TrainingReviewItem = {
             source: "foundation_answer",
             text: `Contestó: ${clip(answer, PROPOSED_MAX_CHARS)}${question ? ` (a la pregunta «${clip(question, 200)}»)` : ""}`,
             ref: note.id,
-        });
+        };
+        // The attempts come first and always stay; answers fill what is left.
+        const room = PROPOSED_BYTES_BUDGET - proposed.reduce((sum, line) => sum + itemBytes(line), 0);
+        const fixed = itemBytes({ ...item, text: "" });
+        const textBytes = room - fixed;
+        if (textBytes < PROPOSED_MIN_ANSWER_BYTES) continue;
+        proposed.push({ ...item, text: clipBytes(item.text, textBytes) });
     }
 
     const unverified: TrainingReviewItem[] = [];

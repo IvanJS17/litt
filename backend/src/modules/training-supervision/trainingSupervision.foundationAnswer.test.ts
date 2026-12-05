@@ -33,6 +33,21 @@ describe("the two-minute review and the answer to the basis question", () => {
         expect(proposed[1].text.length).toBeLessThan(700);
     });
 
+    it("keeps the whole proposed list under the column's 20,000 octets with 12 maximal accented answers", () => {
+        const notes = Array.from({ length: 12 }, (_, i) =>
+            note({
+                id: `n${i}`, attempt: "ñ".repeat(700),
+                foundation_question: "¿Qué precepto aplicación cláusula? ".repeat(10),
+                foundation_answer: "é".repeat(2000),
+            }),
+        );
+        const { proposed } = lines(notes);
+        const bytes = Buffer.byteLength(JSON.stringify(proposed), "utf8");
+        expect(bytes).toBeLessThanOrEqual(20_000);
+        expect(proposed.filter((item) => item.source === "attempt")).toHaveLength(12);
+        expect(proposed.some((item) => item.source === "foundation_answer")).toBe(true);
+    });
+
     it("reads the question and the answer from the pupil's notes", async () => {
         const { db } = memoryDb({
             training_turn_notes: [{

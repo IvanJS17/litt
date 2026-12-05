@@ -205,7 +205,7 @@ export function TrainingNoteUI({
                   {text.foundation(text.foundations[foundation])}
                 </p>
               ) : null}
-              {foundation && foundation !== "solid" ? (
+              {foundation && foundation !== "solid" && verdict === "coincide" && question ? (
                 <p className="mt-1 break-words text-sm text-foreground">
                   {text.foundationWhy[foundation]}
                 </p>

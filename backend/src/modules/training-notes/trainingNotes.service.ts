@@ -207,11 +207,18 @@ export async function putFoundationAnswer(
 
     const { data: reviews, error: reviewError } = await db
         .from("training_work_reviews")
-        .select("reviewed_at")
+        .select("reviewed_at, covered_through")
         .eq(TURN_NOTE_CHAT_COLUMN[surface], chatId)
         .eq("trainee_user_id", args.actorId);
     if (reviewError) return internalFailure(reviewError);
-    if (((reviews ?? []) as { reviewed_at: string | null }[]).some((review) => review.reviewed_at))
+    // A reviewed review locks the notes it covers. A review without a cut-off
+    // covers everything (it never reports new work); a note made after the
+    // cut-off is new work and stays answerable.
+    const noteAt = Date.parse(String(note.created_at));
+    const covers = (review: { reviewed_at: string | null; covered_through: string | null }) =>
+        !!review.reviewed_at &&
+        (!review.covered_through || !Number.isFinite(noteAt) || noteAt <= Date.parse(review.covered_through));
+    if (((reviews ?? []) as { reviewed_at: string | null; covered_through: string | null }[]).some(covers))
         return failure("conflict", "Your mentor already reviewed this work.", ANSWER_LOCKED_CODE);
 
     const raw = (args.body as { answer?: unknown } | null | undefined)?.answer;

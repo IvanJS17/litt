@@ -57,6 +57,17 @@ describe("TrainingFoundationAnswerUI", () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
+  it("Escape closes it from the Save and Cancel buttons too, without saving", () => {
+    const onAnswer = draw();
+    for (const name of ["Save answer", "Cancel"]) {
+      open();
+      screen.getByRole("button", { name }).focus();
+      fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Escape" });
+      expect(screen.queryByRole("textbox")).toBeNull();
+    }
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
   it("says in line, never silently, that an empty answer can't be saved", () => {
     const onAnswer = draw();
     open();

@@ -149,7 +149,16 @@ export function TrainingFoundationAnswerUI({
   return (
     // The whole box (field and buttons) is what a host that floats a composer
     // over the thread keeps clear of it when the field takes the focus.
-    <div data-clear-of-composer className={twMerge(clsx("flex min-w-0 flex-col gap-1", className))}>
+    <div
+      data-clear-of-composer
+      className={twMerge(clsx("flex min-w-0 flex-col gap-1", className))}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !saving) {
+          event.stopPropagation();
+          cancel();
+        }
+      }}
+    >
       <label htmlFor={`${messageId}-field`} className="text-xs font-medium text-foreground">
         {text.label}
       </label>
@@ -165,12 +174,6 @@ export function TrainingFoundationAnswerUI({
         onChange={(event) => {
           setDraft(event.target.value);
           if (message) setMessage(null);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && !saving) {
-            event.stopPropagation();
-            cancel();
-          }
         }}
         className="w-full min-w-0 resize-y rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       />
