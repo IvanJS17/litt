@@ -47,7 +47,7 @@ export function memoryDb(
                     ...r,
                 }));
                 const unique = options.unique?.[table];
-                if (unique && inserted.some((row) => rows.some((existing) => unique.every((column) => existing[column] === row[column]))))
+                if (unique && inserted.some((row) => rows.some((existing) => unique.every((column) => existing[column] === (row as Row)[column]))))
                     return { data: null, error: { code: "23505", message: `duplicate key value violates unique constraint on ${table}` } };
                 rows.push(...inserted);
                 return { data: inserted.map(project), error: null };

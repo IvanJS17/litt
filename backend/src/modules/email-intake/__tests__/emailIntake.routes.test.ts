@@ -7,7 +7,7 @@ import { routers } from "../../../__tests__/helpers/routeRegistry";
 const h = vi.hoisted(() => ({ caller: { id: "" }, state: null as unknown, port: null as unknown }));
 vi.mock("../../../lib/supabase", () => ({ createServerSupabase: vi.fn(() => (h.state as { db: unknown }).db) }));
 vi.mock("../../../middleware/auth", async () => {
-  const { authMock } = await import("../../../__tests__/helpers/authMock");
+  const { authMock } = await import("../../../__tests__/helpers/authMock.js");
   const mock = authMock();
   return {
     ...mock,
@@ -28,6 +28,7 @@ vi.mock("../emailIntake.imap", async (importOriginal) => ({
 }));
 
 import { emailIntakeRouter } from "../emailIntake.routes";
+import { MailboxError } from "../emailIntake.shared";
 import { GOOD, ORG, OWNER, PUPIL, fakeServer, world } from "./world";
 
 const app = express().use(express.json()).use("/orgs/:orgId/email-intake", emailIntakeRouter);
@@ -83,7 +84,6 @@ describe("the routes of the mailbox", () => {
   it("answers a connection that fails with its code and no server text", async () => {
     as(OWNER);
     const server = h.port as ReturnType<typeof fakeServer>;
-    const { MailboxError } = await import("../emailIntake.shared");
     server.probeError = new MailboxError("auth");
     const failed = await request(app).put(`/orgs/${ORG}/email-intake/mailbox`).send(GOOD);
     expect(failed.status).toBe(422);

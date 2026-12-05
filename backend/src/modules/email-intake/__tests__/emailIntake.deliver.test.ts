@@ -44,7 +44,10 @@ vi.mock("../../requests/requests.service", () => ({
   startIntakeTriage: vi.fn(),
 }));
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ExtractionBusyError } from "../../../lib/extraction/isolated";
+import { storeEmailIntakeDocument } from "../../documents/documents.service";
 import type { MailParseResult } from "../../../lib/extraction/mailParse";
 import { handleEmailIntakeDeliver, emailNote, markEmailIntakeDeliverFailed } from "../emailIntake.deliver";
 import { sealPassword } from "../emailIntake.secrets";
@@ -152,7 +155,7 @@ describe("delivering a message to a matter", () => {
     await run();
     expect(server.calls.map((c) => c.op)).toEqual(["fetch"]);
     expect(parse).toHaveBeenCalledWith(Buffer.from("raw message"));
-    const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("../emailIntake.deliver.ts", import.meta.url), "utf8"));
+    const source = readFileSync(join(__dirname, "../emailIntake.deliver.ts"), "utf8");
     expect(source).toMatch(/withBackgroundExtraction/);
     expect(source).toMatch(/"mailParse"/);
     expect(source).not.toMatch(/from "mailparser"/);
@@ -169,10 +172,9 @@ describe("delivering a message to a matter", () => {
         ],
       }),
     );
-    const { storeEmailIntakeDocument } = await import("../../documents/documents.service");
     const real = vi.mocked(storeEmailIntakeDocument).getMockImplementation()!;
     let calls = 0;
-    vi.mocked(storeEmailIntakeDocument).mockImplementation(async (...args) => {
+    vi.mocked(storeEmailIntakeDocument).mockImplementation(async (...args: Parameters<typeof storeEmailIntakeDocument>) => {
       calls += 1;
       // The text and the first attachment fit; the second one does not.
       return calls === 3 ? ({ ok: false, kind: "unprocessable", detail: "full", code: "storage_quota_exceeded" } as never) : real(...args);
