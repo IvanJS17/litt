@@ -45,10 +45,12 @@ The tree hash leaves out the index document, so rewriting it never makes a plan 
 
 ## «Por clasificar»
 
-A new upload to a matter with no folder chosen lands in the matter's «Por clasificar» folder (created the first
-time; `project_subfolders.system_kind = 'unclassified'`, one per matter by a unique index). Documents that already
-exist stay where they are. Nothing moves out of it on its own: the assistant offers the plan in the next chat and
-the person confirms it.
+A file a connected application uploads to a matter with no folder named (`request_document_upload`) lands in the
+matter's «Por clasificar» folder (created the first time, only for a person who may add files;
+`project_subfolders.system_kind = 'unclassified'`, one per matter by a unique index). Documents that already exist
+stay where they are, and a folder the client chose is respected. Uploads made in the web app keep their own
+destination: a person who drops a file at a matter's top level still finds it there. Nothing moves out of
+«Por clasificar» on its own: the assistant offers the plan in the next chat and the person confirms it.
 
 ## The matter's index
 
@@ -70,6 +72,8 @@ No second factor: moving a folder is outside AGENTS rule 1.
 
 ## Not done yet
 
+* Uploads made in the web app do not go to «Por clasificar» (they would hide new files inside a folder for everyone
+  who uses the matter); extending it there is an owner decision and one call.
 * The index is not rewritten when a document is only uploaded or generated; it follows the next organize action.
   A debounced job for those events is the follow-up.
 * The assistant offers the plan when asked; a reminder when «Por clasificar» is not empty is a prompt change.

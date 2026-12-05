@@ -64,6 +64,7 @@ export {
   refreshMatterIndex,
   createOrganizedFolder,
   ensureUnclassifiedFolder,
+  landingFolderForUpload,
   PLAN_STALE_CODE,
   PLAN_CHANGED_CODE,
   type OrganizeSource,
