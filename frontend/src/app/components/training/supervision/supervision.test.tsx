@@ -131,6 +131,7 @@ function works(overrides: Partial<api.TrainingPupilWorks> = {}): api.TrainingPup
                 last_note_at: iso(-HOUR),
                 review: readyReview,
                 has_new_work: true,
+                verification: null,
             },
             {
                 surface: "tabular",
@@ -141,10 +142,12 @@ function works(overrides: Partial<api.TrainingPupilWorks> = {}): api.TrainingPup
                 last_note_at: iso(-2 * HOUR),
                 review: null,
                 has_new_work: false,
+                verification: null,
             },
         ],
         works_without_access: 1,
         generation,
+        verification_allowed: true,
         ...overrides,
     };
 }

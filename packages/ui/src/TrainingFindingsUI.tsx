@@ -27,7 +27,13 @@ import type { TrainingVerificationDecision } from "@mike/contracts";
 /** The longest note the server takes with a decision. */
 export const TRAINING_FINDING_NOTE_MAX_CHARS = 500;
 
-export type TrainingFindingDecision = { decision: TrainingVerificationDecision; note: string | null };
+/** The current mentor's answer on a dismissed finding; it closes the pupil's decision on that finding. */
+export type TrainingFindingMentorVerdict = { verdict: "agree" | "disagree"; note: string | null };
+export type TrainingFindingDecision = {
+  decision: TrainingVerificationDecision;
+  note: string | null;
+  mentor?: TrainingFindingMentorVerdict;
+};
 export type TrainingFindingDecisions = ReadonlyMap<number, TrainingFindingDecision>;
 
 /** Everything the card says; the host fills it from the catalog. */
@@ -45,6 +51,12 @@ export interface TrainingFindingsLabels {
   noteLabel: string;
   notePlaceholder: string;
   noteMax: (max: number) => string;
+  /** «Tu mentora: bien descartado.» */
+  mentorAgree: string;
+  /** «Tu mentora: sí era error.» */
+  mentorWasError: string;
+  /** «Nota de tu mentora» */
+  mentorNote: string;
   saveNote: string;
   cancel: string;
   addNote: string;
@@ -214,6 +226,8 @@ export function TrainingFindingsUI({
 
   const decide = (ordinal: number, decision: TrainingVerificationDecision) => {
     const current = decisions.get(ordinal);
+    // The mentor answered: that decision is closed.
+    if (current?.mentor) return;
     if (current?.decision !== decision) void onDecide(ordinal, { decision, note: current?.note ?? null });
     // «Otro» is the one that asks for a word: the note opens at once.
     if (decision === "other") setEditing({ ordinal, decision });
@@ -290,12 +304,14 @@ export function TrainingFindingsUI({
                           key={option}
                           type="button"
                           aria-pressed={pressed}
+                          disabled={!!made?.mentor}
                           onClick={() => decide(ordinal, option)}
                           className={clsx(
                             "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
                             pressed
                               ? "border-gray-900 bg-gray-900 text-white"
                               : "border-gray-300 bg-surface-sheet text-gray-900 hover:bg-interactive-soft",
+                            "disabled:cursor-default disabled:opacity-70 disabled:hover:bg-surface-sheet",
                             FOCUS_RING,
                           )}
                         >
@@ -327,17 +343,42 @@ export function TrainingFindingsUI({
                           {made.note}
                         </p>
                       ) : null}
-                      <button
-                        type="button"
-                        onClick={() => setEditing({ ordinal, decision: made.decision })}
-                        className={clsx(
-                          "inline-flex min-h-6 items-center gap-1 rounded-md text-xs text-gray-900 underline underline-offset-2",
-                          FOCUS_RING,
+                      {!made.mentor ? (
+                        <button
+                          type="button"
+                          onClick={() => setEditing({ ordinal, decision: made.decision })}
+                          className={clsx(
+                            "inline-flex min-h-6 items-center gap-1 rounded-md text-xs text-gray-900 underline underline-offset-2",
+                            FOCUS_RING,
+                          )}
+                        >
+                          {!made.note ? <PenLine aria-hidden="true" className="h-3 w-3 shrink-0" /> : null}
+                          {made.note ? labels.editNote : labels.addNote}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {made?.mentor ? (
+                    <div
+                      data-mentor-verdict={made.mentor.verdict}
+                      className="mt-2 flex min-w-0 flex-col gap-1 rounded-md border border-gray-200 bg-surface-field px-2.5 py-1.5 text-xs text-gray-900"
+                    >
+                      <p className="flex min-w-0 items-start gap-1.5 font-medium">
+                        {made.mentor.verdict === "disagree" ? (
+                          <TriangleAlert aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
+                        ) : (
+                          <Check aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
                         )}
-                      >
-                        {!made.note ? <PenLine aria-hidden="true" className="h-3 w-3 shrink-0" /> : null}
-                        {made.note ? labels.editNote : labels.addNote}
-                      </button>
+                        <span className="min-w-0 break-words">
+                          {made.mentor.verdict === "disagree" ? labels.mentorWasError : labels.mentorAgree}
+                        </span>
+                      </p>
+                      {made.mentor.note ? (
+                        <p className="min-w-0 whitespace-pre-wrap break-words text-gray-700">
+                          <span className="sr-only">{labels.mentorNote}: </span>
+                          {made.mentor.note}
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>

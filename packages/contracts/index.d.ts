@@ -1622,6 +1622,36 @@ export interface TrainingPupilWork {
     review: TrainingWorkReview | null;
     /** A turn note newer than what the review covers. */
     has_new_work: boolean;
+    /** The work's verification turns, counted; null when it has none. */
+    verification: TrainingWorkVerification | null;
+}
+/**
+ * What the mentor needs to know of a work's verification turns, counted from
+ * the pupil's decisions (never ranked). `notes` of the work may be 0: a chat
+ * with verification turns is a work too, and then `last_note_at` is the date of
+ * its last verification turn.
+ */
+export interface TrainingWorkVerification {
+    /** Verification turns in the chat. */
+    tasks: number;
+    findings: number;
+    decided: number;
+    correct: number;
+    /** «Descartó»: decided as not an error. */
+    dismissed: number;
+    other: number;
+    /** Dismissed findings still without the mentor's verdict. */
+    dismissed_pending: number;
+    /** Dismissed findings the mentor answered «Sí era error». */
+    mistakes: number;
+    /** A turn whose findings are all «Correcto», decided under 3 s apart. */
+    quick_confirm: boolean;
+    /** The pupil marked the turn as a review task although LiTT proposed a judgment question. */
+    self_marked: boolean;
+    /** When the mentor marked every verification turn reviewed; null while any is not. */
+    reviewed_at: string | null;
+    /** Whether the work belongs in «Por revisar» for its verification turns. */
+    needs_mentor: boolean;
 }
 /** Whether the mentor can generate reviews, and on which of their keys. */
 export type TrainingReviewGeneration =
@@ -1641,6 +1671,34 @@ export interface TrainingPupilWorks {
     /** Works in matters the mentor cannot open: counted, never shown. */
     works_without_access: number;
     generation: TrainingReviewGeneration;
+    /** «Puede marcar tareas de revisión» (training_pupils.verification_allowed). */
+    verification_allowed: boolean;
+}
+
+/** A finding as the pupil's current mentor reads it; `id` is what the verdict route takes. */
+export interface TrainingMentorFinding extends TrainingVerificationFinding {
+    id: string;
+}
+/** GET /orgs/:orgId/training/pupils/:userId/works/:surface/:chatId/findings (the current mentor's). */
+export interface TrainingWorkFindings {
+    tasks: {
+        turn_kind_id: string;
+        created_at: string;
+        /** LiTT proposed a judgment question and the pupil marked a review task. */
+        self_marked: boolean;
+        reviewed_at: string | null;
+        findings: TrainingMentorFinding[];
+    }[];
+}
+/** PUT /orgs/:orgId/training/pupils/:userId/findings/:findingId/verdict. A note rides with the verdict; leaving it out clears it. */
+export interface TrainingFindingVerdictBody {
+    verdict: "agree" | "disagree";
+    /** At most 1000 characters. */
+    note?: string | null;
+}
+/** PUT /orgs/:orgId/training/pupils/:userId/verification-allowed. */
+export interface TrainingVerificationAllowedBody {
+    allowed: boolean;
 }
 
 // --- Training layer 3, card 10: periodic full reading (begin) ---
