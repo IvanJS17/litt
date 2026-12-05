@@ -1,6 +1,6 @@
 # Requests mailbox over IMAP (Donna, layer 5, slices 1 and 2)
 
-**Status:** Deployed 2026-12-04 (slice 1, PR #464, in production at 21:04). Slice 2
+**Status:** In production since 2026-12-04 (slice 1, PR #464). Slice 2
 (the owner's decisions E1, E3 and E4 below: direct rules, authorized personal
 mailboxes, automatic trusted authserv-id) is built in a later pull request and is
 not deployed until that one is. No flag: it does nothing until an owner or admin
@@ -294,7 +294,8 @@ delivery, routes with step-up and roles, the migration texts),
 `backend/src/modules/documents/__tests__/documents.emailIntake.test.ts` (repeated
 names, the storage limit), `backend/src/lib/extraction/__tests__/mailParse.test.ts`
 (a real MIME through `mailparser`), and
-`frontend/src/app/components/requests/EmailIntakeSettings.test.tsx`.
+`frontend/src/app/components/requests/EmailIntakeSettings.test.tsx` (including the
+«¿Qué es esto?» that opens the guide `donna_email_intake`).
 
 ## Not here
 

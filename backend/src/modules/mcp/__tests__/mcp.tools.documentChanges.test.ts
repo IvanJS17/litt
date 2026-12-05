@@ -331,6 +331,21 @@ describe("who may", () => {
         expect(strictRows()).toEqual([]);
     });
 
+    it.each([
+        ["edit_document", { document_id: DOC_ID, base_version_id: V1, edits: [{ find: "a", replace: "b", context_before: "", context_after: "" }] }],
+        ["resolve_document_changes", { document_id: DOC_ID, action: "accept", all: true }],
+    ])("%s is refused to a person in the junior stage too (any training stage is mode A)", async (name, args) => {
+        // A junior's workspace is mode A exactly like a pasante's (see mcp.principal.trainingStage.test.ts).
+        const junior = principal({ workspaces: [{ id: "org-1", kind: "organization", mode: "A", authorizationEpoch: 1 }], defaultWorkspace: "org-1" }, "A");
+        h.doc = { ok: true, kind: "not_found", data: { ...h.doc.data, org_id: "org-1" } };
+        const { error, body } = await call(name, args, junior);
+        expect(error).toBe(true);
+        expect(body.code).toBe("training_stage_refused");
+        expect(h.apply).not.toHaveBeenCalled();
+        expect(h.resolve).not.toHaveBeenCalled();
+        expect(strictRows()).toEqual([]);
+    });
+
     it("a connection without the write permission cannot edit or decide, and sees neither tool", async () => {
         const readOnly = principal({ scopes: ["litt.read"] });
         for (const name of ["edit_document", "resolve_document_changes"]) {

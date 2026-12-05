@@ -9,6 +9,7 @@ import type {
   EmailIntakeRuleKind,
   EmailIntakeSettings as Settings,
 } from "@mike/contracts";
+import { GuideTrigger } from "@/app/components/guides/GuideTrigger";
 import { FieldLabel, FormTextInput, FORM_CONTROL_GLASS_CLASS } from "@/app/components/ui/form-field";
 import { SettingsHeading } from "@/app/components/settings/SettingsHeading";
 import { SettingsRow } from "@/app/components/settings/SettingsRow";
@@ -255,7 +256,14 @@ export function EmailIntakeSettings({ orgId, personal = false }: { orgId: string
   return (
     <section aria-labelledby={headingId} className="space-y-3">
       {mfa.popup}
-      <SettingsHeading id={headingId}>{t(`${prefix}title`)}</SettingsHeading>
+      {personal ? (
+        <SettingsHeading id={headingId}>{t(`${prefix}title`)}</SettingsHeading>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-3">
+          <SettingsHeading id={headingId}>{t(`${prefix}title`)}</SettingsHeading>
+          <GuideTrigger id="donna_email_intake" />
+        </div>
+      )}
       <GlassCardUI>
         <SettingsRow layout="stacked">
           <div className="min-w-0 space-y-1">

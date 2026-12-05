@@ -1017,7 +1017,7 @@
       "run": "Run reviews and other tasks that use AI keys or credits.",
       "runKeyNote": "The work LiTT's own assistant does runs on a key of the workspace you choose: in a firm's workspace the firm's key first, then your own key where the firm allows it.",
       "title": "What it can do",
-      "write": "Save results and create or upload documents."
+      "write": "Save results; create, upload and edit documents, and accept or reject their tracked changes."
     },
     "unknownFirm": "Firm",
     "workspaces": {
@@ -2150,7 +2150,8 @@
       "helpRoles": "Training",
       "openGuide": "Open the guide",
       "navLabel": "Help",
-      "hintLegalSources": "Your firm turned on ContextLex MX. Connect your account so the assistant can cite laws and case law."
+      "hintLegalSources": "Your firm turned on ContextLex MX. Connect your account so the assistant can cite laws and case law.",
+      "hintRetainerReport": "The client’s Word file carries results only. The internal counts by type, complexity and level are in Panel."
     },
     "chat": {
       "title": "Assistant",
@@ -2192,7 +2193,8 @@
           "items": {
             "i1": "Create a project, assign its practice area, and add team members with edit or view access.",
             "i2": "Upload matter documents for text extraction and search indexing.",
-            "i3": "Open the document viewer to compare versions, edit online with the assistant, or run reviews."
+            "i3": "Open the document viewer to compare versions, edit online with the assistant, or run reviews.",
+            "i4": "When you accept or reject tracked changes, LiTT creates a new version and keeps the one that carried them, so you can compare the two."
           }
         }
       }
@@ -2258,7 +2260,8 @@
           "items": {
             "i1": "Open the Requests section in a retainer matter and create a request with its type and complexity.",
             "i2": "Check “Who could take it” on the request’s card and assign it with “Assign to…” to someone on the matter. Link document versions as the rounds go by.",
-            "i3": "Update request status (received, in review, with client, with counterparty) until marked closed."
+            "i3": "Update request status (received, in review, with client, with counterparty) until marked closed.",
+            "i4": "If the firm connected a mailbox, requests also arrive by email: a lawyer accepts each message into its matter. The “Donna: requests mailbox” guide explains how."
           }
         },
         "s4": {
@@ -2334,23 +2337,54 @@
       }
     },
     "donna_retainer_report": {
-      "title": "Donna: retainer report",
-      "summary": "Generates executive Word and JSON reports covering 30, 60, or 90 days: requests handled, rounds, average calendar days to close, confirmed facts, and upcoming dates.",
+      "title": "Donna: retainer report and panel",
+      "summary": "The report is the Word file you send to the retainer client: what was handled, in how many days and what is coming. It covers the last 30, 60 or 90 days or a quarter, compared with the one before. The panel is for the firm: the retainer’s internal figures, to decide what it is worth.",
       "sections": {
         "s1": {
           "heading": "Use it when",
-          "body": "At month-end or quarter-end to deliver a transparent summary of work performed under a fixed-fee retainer."
+          "body": "A quarter closes and you want to send the client what their retainer resolved. And before renewing the retainer or changing its price, to see in the panel how it has behaved."
         },
         "s2": {
           "heading": "What it does not do",
-          "body": "It does not email clients directly (lawyers download and send via their own channels) and never contains hours or rates."
+          "body": "It sends nothing to the client: you download the Word file and send it yourself. It does not calculate procedural deadlines. The panel rates nobody and cannot be downloaded."
         },
         "s3": {
           "heading": "How to start",
           "items": {
-            "i1": "Open the Report tab in a retainer matter and choose the reporting window (30, 60, or 90 days).",
-            "i2": "Review the preview summarizing requests, negotiation rounds, and radar milestones.",
-            "i3": "Download the Word document (.docx), deliver it to the client, and click “Mark as sent”."
+            "i1": "In the retainer matter, open Report and choose the period: the last 30, 60 or 90 days, the last full quarter or the current quarter.",
+            "i2": "Check the preview. If you like, write a sentence of your own for the client; it goes into the Word file only.",
+            "i3": "Download the Word file, send it yourself and record it with “Mark as sent”. You can add a note, such as who you sent it to."
+          }
+        },
+        "s4": {
+          "heading": "The quarterly report",
+          "items": {
+            "i1": "It is compared with the previous quarter of the same matter: received, closed, open at the end of the period and calendar days to close. Never with other retainers or a firm average.",
+            "i2": "Each request appears as it stood on the last day of the quarter. If it was still open that day, it counts as open at the end of the period, even if it closed later.",
+            "i3": "If either quarter has fewer than 5 requests, they are not compared and only this quarter’s figures are shown. A quarter before the first recorded request says “No data”, not zero.",
+            "i4": "Your sentence goes into the Word file only. LiTT does not save it, record it or send it to any model."
+          }
+        },
+        "s5": {
+          "heading": "What the client sees",
+          "body": "A retainer is worth what it resolves, not the effort it takes. So the Word file carries results only: what was handled, what was closed and in how many days, which facts of the profile were confirmed and what is coming due. It carries no levels, complexity, rounds or the name of whoever handled each request. LiTT does not track hours, so none appear."
+        },
+        "s6": {
+          "heading": "The retainer panel",
+          "body": "It is under Panel, next to Report. It is the firm’s own reading of the retainer, for pricing it. It is not part of the report and cannot be downloaded.",
+          "items": {
+            "i1": "The last four quarters: received, closed, open at the end, and median and average days to close.",
+            "i2": "“What changed”: a fixed sentence when something rose or fell 40 % or more compared with the previous quarter, with both numbers. It only compares full quarters with 5 requests or more.",
+            "i3": "For the quarter you choose: counts by type and by complexity, negotiation rounds, routine types that repeat and counts by level.",
+            "i4": "Level is only a count for the quarter. It is never placed next to days or rounds, never compared with other quarters and carries no names. These are the retainer’s figures, not a performance review."
+          }
+        },
+        "s7": {
+          "heading": "Who uses it",
+          "items": {
+            "i1": "The matter’s owners and editors generate the report, mark it as sent and see the panel.",
+            "i2": "A person in training (pasante or junior) does not generate the report or see the panel; they do see when it was marked as sent.",
+            "i3": "Other members of the matter see only the history of sent reports. A firm administrator who is not on the matter sees none of this."
           }
         }
       }
@@ -2380,23 +2414,35 @@
     },
     "connected_apps_mcp": {
       "title": "Connected apps (MCP)",
-      "summary": "Connects LiTT to AI apps such as Claude or ChatGPT through MCP, an open standard, so they can look up matters, documents and playbooks with your account and your permissions. Every action is recorded in LiTT.",
+      "summary": "Connects LiTT to AI apps such as Claude or ChatGPT through MCP, an open standard. From there you look up matters, documents and playbooks, and edit documents with tracked changes that you then accept or reject, with your account and your permissions. Every action is recorded in LiTT.",
       "sections": {
         "s1": {
           "heading": "Use it when",
-          "body": "When working from desktop AI clients or local coding agents that require access to firm documents and tools stored in LiTT."
+          "body": "Your firm already works in Claude or ChatGPT and you want to use the matters, documents and playbooks you keep in LiTT from there."
         },
         "s2": {
           "heading": "What it does not do",
-          "body": "It does not share data with firms you did not authorize, does not let a trainee skip their training rules and does not hand over sealed drafts that are not approved."
+          "body": "It does not share data with firms you did not authorize, does not let a trainee skip their training rules and does not hand over sealed drafts that are not approved. No tool deletes documents, versions or folders."
         },
         "s3": {
           "heading": "How to start",
           "items": {
             "i1": "Start the connection from your AI app and authorize the permissions and the firm on LiTT’s consent screen.",
-            "i2": "Ask your app to search a matter, read a document or run a playbook or a table.",
+            "i2": "Ask your app to search a matter, read a document, run a playbook or a table, or edit a document with tracked changes.",
             "i3": "To upload a file, the app asks LiTT for an upload session with a one-time link: the conversation does not carry the file.",
             "i4": "Manage active connections and revoke access under Settings › Connected apps."
+          }
+        },
+        "s4": {
+          "heading": "Editing and accepting changes from the chat",
+          "items": {
+            "i1": "Ask it to edit a document: the changes are tracked in a new version, and the previous one is not touched.",
+            "i2": "To decide, ask it to show you the pending changes and tell it which ones to accept or reject, or all of them. Up to 20 at a time.",
+            "i3": "It takes two steps. First LiTT tells your app which changes would be decided, without applying anything, and your app shows them to you and asks. They are applied when you confirm. The confirmation expires after 10 minutes.",
+            "i4": "Accepting or rejecting creates a new version and keeps the one that carried the changes, so you can compare the two. LiTT records who decided and from where: the web, Word or the connected app.",
+            "i5": "If you tell your app not to ask again, LiTT still applies only the changes it showed you, keeps the previous version and records who decided.",
+            "i6": "It only decides on the changes LiTT made. Changes by another author inside the file, such as the counterparty’s, do not appear here.",
+            "i7": "You need edit rights on the document, and the connection needs the “Save, upload and edit” permission. If you are a pasante or junior in that workspace, you can see the pending changes but not edit or decide."
           }
         }
       }
@@ -2463,7 +2509,8 @@
             "i1": "Pasantes: Cannot receive AI answers without entering an initial approach and confidence rating. Why: To exercise independent legal reasoning before seeing machine suggestions, avoiding passive illusions of competence.",
             "i2": "Pasantes: Cannot download zip archives or export sealed drafts without lawyer sign-off. Why: For firm governance and quality control, ensuring client deliverables are reviewed by qualified practitioners.",
             "i3": "Trainees: Cannot author Firm Criteria while in training. Why: Firm criteria and dissenting opinions represent formal institutional doctrine and are set by stage-free lawyers.",
-            "i4": "Trainees: Cannot assign Donna requests or add people to a matter. Why: Sharing out the firm’s work is a lawyer’s call; you receive the work and your mentor reviews it."
+            "i4": "Trainees: Cannot assign Donna requests or add people to a matter. Why: Sharing out the firm’s work is a lawyer’s call; you receive the work and your mentor reviews it.",
+            "i5": "Trainees: Do not generate the retainer report or see its panel; they do see when it was sent. Why: What the client receives and what the retainer is worth are decided by a responsible lawyer."
           }
         },
         "s3": {
@@ -2496,7 +2543,8 @@
           "items": {
             "i1": "Pasantes send their own approach and confidence from the AI app too.",
             "i2": "Playbook and table reviews run on LiTT’s own engine, which applies your rules; the external mode is not available.",
-            "i3": "Pasante drafts that are not approved cannot be downloaded or read from outside."
+            "i3": "Pasante drafts that are not approved cannot be downloaded or read from outside.",
+            "i4": "From the connected app, neither as a pasante nor as a junior can you edit a document with changes or accept or reject them; you can see them. In LiTT itself you work as usual."
           }
         },
         "s7": {
@@ -2638,6 +2686,65 @@
         "s5": {
           "heading": "What it does not do",
           "body": "It is not legal advice: it is support for review. It does not query ContextLex MX if your firm has not turned it on or you have not connected your account. If ContextLex MX fails, the answer carries the label “not verified: ContextLex MX failed”, and the model cannot remove it."
+        }
+      }
+    },
+    "donna_email_intake": {
+      "title": "Donna: requests mailbox",
+      "summary": "The firm connects a dedicated mailbox, such as requests@yourfirm.com, and every new email waits “To review”. When a lawyer accepts it into a matter, it becomes a request with its text and attachments, and Donna triages it like any other.",
+      "sections": {
+        "s1": {
+          "heading": "Use it when",
+          "body": "Your retainer clients send their requests by email and you want them to reach their matter without copying them by hand."
+        },
+        "s2": {
+          "heading": "What it does not do",
+          "body": "It does not reply or send receipts. It does not move, flag or delete anything in the mailbox. It reads only the inbox, and only email that arrives after you connect the mailbox. Until a lawyer accepts an email, nobody reads it: not Donna and not an AI provider."
+        },
+        "s3": {
+          "heading": "Connecting the mailbox",
+          "items": {
+            "i1": "Under Firm settings › General › Requests mailbox, enter the IMAP server, the port, the encryption, the user and an app password for this mailbox only.",
+            "i2": "Use “Test connection” before saving. A mailbox that does not work is not saved.",
+            "i3": "Use a mailbox dedicated to requests, never a lawyer’s personal email. LiTT checks it every two minutes.",
+            "i4": "“Trusted mail system” is what marks senders as verified. If your provider signs with another name, such as mx.google.com, type it there.",
+            "i5": "If you disconnect it, the stored password and the email waiting for review are deleted. Nothing in the mailbox is touched."
+          }
+        },
+        "s4": {
+          "heading": "Rules by sender",
+          "items": {
+            "i1": "A rule ties one address or one domain to a retainer. A rule for the exact sender wins over the one for its domain.",
+            "i2": "The rule only suggests the matter, and only when the mail system verified the sender. The email stays “To review”.",
+            "i3": "To create a rule you need a private retainer where you are owner or editor."
+          }
+        },
+        "s5": {
+          "heading": "Reviewing the email",
+          "body": "Under “Email to review” you see who wrote, the subject, the date and the names of the attachments. The message itself is not shown.",
+          "items": {
+            "i1": "“Accept into…” sends it to the retainer the rule suggested. You can also choose another one and use “Accept into the chosen matter”.",
+            "i2": "“Discard” removes it from the list. In the mailbox it stays as it was.",
+            "i3": "An email that nobody accepts or discards stays “To review”. LiTT does not delete it on its own.",
+            "i4": "If it says “The mail system did not verify this sender”, make sure who sent it before you accept it."
+          }
+        },
+        "s6": {
+          "heading": "What happens when you accept",
+          "items": {
+            "i1": "A new request is created in the matter, in the Received state, titled with the email’s subject, of type “Other”, with Standard complexity and nobody assigned.",
+            "i2": "The email’s text and its attachments of allowed types (up to 10, of 15 MB each) are saved as documents of the matter and become round 1 of the request.",
+            "i3": "Donna reads it like any new request and proposes its type, complexity, urgency and who could take it. You decide.",
+            "i4": "If moving it to the matter fails, the email goes back to the list with the reason."
+          }
+        },
+        "s7": {
+          "heading": "Who can",
+          "items": {
+            "i1": "Only the firm’s owners and administrators connect the mailbox, create rules and review the email. If your account has two-step verification, LiTT asks for it when you make changes.",
+            "i2": "To accept an email into a matter you must be an owner or editor of that private retainer.",
+            "i3": "Other members, trainees included, do not see the mailbox."
+          }
         }
       }
     }
@@ -2928,7 +3035,7 @@
         "title": "No third-party telemetry"
       },
       "i3": {
-        "body": "The audit log and the evidence of what the AI did only accept new entries.",
+        "body": "The audit log and the evidence of what the AI did only accept new entries. Accepting or rejecting a change, in LiTT or from Claude or ChatGPT, creates a new version and leaves the previous one intact.",
         "title": "A record that can’t be rewritten"
       },
       "intro": "How LiTT is built, with no fine print. You can check all of it in the code.",
@@ -3002,22 +3109,24 @@
       "title": "Also, for the client and from your AI.",
       "donna": {
         "title": "Donna, for retainer clients",
-        "body": "Every client request stays in its matter: what they asked, who has it and how many rounds it has taken. Donna suggests who could take it, with its reasons, and you assign it. The profile keeps every fact with the document it came from, and the Radar tells you what is coming due. Each quarter, the client report comes out in Word.",
+        "body": "Every client request stays in its matter: what they asked, who has it and how many rounds it has taken. If it arrives by email at the firm’s mailbox, no one reads it, not Donna and not the AI, until a lawyer accepts it into its matter. Donna suggests who could take it, with its reasons, and you assign it. The profile keeps every fact with the document it came from, and the Radar tells you what is coming due. Each quarter, the client report comes out in Word, compared with the previous quarter.",
         "caps": {
           "i1": "Requests per retainer",
-          "i2": "Profile with cited facts",
-          "i3": "Radar and “Today”",
-          "i4": "Obligation rules",
-          "i5": "Assisted extraction",
-          "i6": "30, 60 or 90-day report",
+          "i2": "Requests by email",
+          "i3": "Profile with cited facts",
+          "i4": "Radar and “Today”",
+          "i5": "Obligation rules",
+          "i6": "Assisted extraction",
           "i7": "Who could take it, and why",
-          "i8": "Requests good for training"
+          "i8": "Requests good for training",
+          "i9": "Quarterly client report",
+          "i10": "Retainer panel"
         },
-        "note": "No date is calculated by the AI: they come from facts a lawyer confirmed. The Radar helps you plan and does not calculate procedural deadlines. Routing suggestions come from fixed rules with no AI; they count requests and rate nobody."
+        "note": "No date is calculated by the AI: they come from facts a lawyer confirmed. The Radar helps you plan and does not calculate procedural deadlines. Routing suggestions come from fixed rules with no AI; they count requests and rate nobody. A retainer is worth what it resolves: the client report shows what was handled and in how many days, and the internal figures stay in the panel, with no names."
       },
       "claude": {
         "title": "LiTT from Claude or ChatGPT",
-        "body": "If your firm already works in Claude or ChatGPT, connect LiTT and ask it from there to search a matter, read a document or run a playbook or a table. It signs in with your account and your permissions, every action is recorded in LiTT and, with a trainee, the same training rules apply.",
+        "body": "If your firm already works in Claude or ChatGPT, connect LiTT and ask it from there to search a matter, read a document or run a playbook or a table. It can also edit a document with tracked changes, and you accept or reject them in the same chat: first you see which ones, then you confirm. It signs in with your account and your permissions, every action is recorded in LiTT and, with a trainee, the same training rules apply.",
         "note": "How to connect it: Settings › Connected apps."
       }
     },
@@ -6643,7 +6752,7 @@
       "firmTab": {
         "general": {
           "title": "General",
-          "help": "The firm’s name and profile, legal sources, request types and team capacity."
+          "help": "The firm’s name and profile, legal sources, request types, team capacity and the requests mailbox."
         },
         "members": {
           "title": "Members",
@@ -6755,7 +6864,7 @@
       "scope": {
         "read": "Read",
         "run": "Run tasks",
-        "write": "Save and upload",
+        "write": "Save, upload and edit",
         "chat": "Assistant"
       },
       "unknownFirm": "Firm",

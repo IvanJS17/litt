@@ -223,6 +223,25 @@ describe("the public start page without a session", () => {
         expect(donna.textContent).not.toMatch(/\bhours?\b/i);
     });
 
+    it("says in Donna's card that email waits for a lawyer, and the panel, and in Claude's card the tracked changes", () => {
+        render(<LandingPage signedIn={false} />);
+        const donna = screen.getByRole("article", { name: "Donna, for retainer clients" });
+        expect(donna).toHaveTextContent("Requests by email");
+        expect(donna).toHaveTextContent("Retainer panel");
+        expect(donna).toHaveTextContent("until a lawyer accepts it");
+        expect(donna.textContent).not.toMatch(/\bhours?\b/i);
+        expect(screen.getByRole("article", { name: /Claude or ChatGPT/ })).toHaveTextContent("tracked changes");
+    });
+
+    it("announces neither IMAP in the planned list nor what is not built: straight to Donna, personal mailboxes", () => {
+        render(<LandingPage signedIn={false} />);
+        const soon = screen.getByRole("region", { name: "What we’re working on." });
+        expect(soon.textContent).not.toMatch(/IMAP|mailbox/i);
+        for (const messages of [esMX, enUS]) {
+            expect(JSON.stringify(messages.landing)).not.toMatch(/directo a Donna|straight to Donna|personal mailbox|buzón personal/i);
+        }
+    });
+
     it("keeps the quoted contract and law in Spanish, marked as such", () => {
         render(<LandingPage signedIn={false} />);
         const quote = document.querySelector("#landing-source blockquote");
