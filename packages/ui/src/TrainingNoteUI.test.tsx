@@ -26,7 +26,7 @@ describe("TrainingNoteUI", () => {
       expect(screen.queryByText("Generating contrast…")).toBeNull();
       expect(screen.queryByText("The contrast couldn't be generated")).toBeNull();
       expect(screen.queryByRole("status")).toBeNull();
-      expect(screen.queryByRole("heading", { name: "Contrast with your approach" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Contrast with your position" })).toBeNull();
     },
   );
 
@@ -42,9 +42,9 @@ describe("TrainingNoteUI", () => {
   it("shows the approach, the contrast and the privacy legend", () => {
     note(ready, { className: "extra" });
     expect(screen.getByRole("region", { name: "Private training notes" })).toHaveClass("extra");
-    expect(screen.getByRole("heading", { name: "The approach you sent" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "The position you sent" })).toBeInTheDocument();
     expect(screen.getByText(base.attempt)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Contrast with your approach" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Contrast with your position" })).toBeInTheDocument();
     expect(screen.getByText("Coincide: la cláusula quinta aplica.")).toBeInTheDocument();
     expect(screen.getByText("Private: only you and your mentor see this")).toBeInTheDocument();
     // A note of layers 1 and 2 has no mark, no verdict and no question.
@@ -83,7 +83,7 @@ describe("TrainingNoteUI", () => {
       foundation_question: "¿Por qué?",
     });
     expect(screen.getByText(base.attempt)).toBeInTheDocument();
-    expect(screen.queryByText("Contrast with your approach")).toBeNull();
+    expect(screen.queryByText("Contrast with your position")).toBeNull();
     expect(screen.queryByText(/Match with the answer/)).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -108,7 +108,7 @@ describe("TrainingNoteUI", () => {
       step: 2,
     });
     expect(screen.getByText("Hint 2 of 3")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Contrast with your approach" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Contrast with your position" })).toBeNull();
     unmount();
     note({ ...base, contrast: null, contrast_status: "skipped", mode: "counterpart", step: 1 });
     expect(screen.getByText("Round, turn 1 of 3")).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe("TrainingNoteUI", () => {
     });
     expect(screen.getByText("Close of the round")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "How the round went" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Contrast with your approach" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Contrast with your position" })).toBeNull();
     expect(screen.getByText("Sostuviste: la primera.")).toBeInTheDocument();
   });
 
