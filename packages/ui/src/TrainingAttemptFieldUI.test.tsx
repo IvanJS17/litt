@@ -43,7 +43,7 @@ describe("TrainingAttemptFieldUI", () => {
   it("labels the field and reports what is missing, flagging it once an error is shown", () => {
     const onChange = vi.fn();
     field("😀".repeat(10), true, onChange);
-    expect(screen.getByLabelText("Your approach (2–3 lines)")).toBeRequired();
+    expect(screen.getByLabelText("Your position (2–3 lines)")).toBeRequired();
     expect(screen.getByPlaceholderText("Before asking, write how you would solve it.")).toBeInTheDocument();
     expect(screen.getByText("10/60 caracteres: faltan 50.")).toBeInTheDocument();
     const input = screen.getByRole("textbox");

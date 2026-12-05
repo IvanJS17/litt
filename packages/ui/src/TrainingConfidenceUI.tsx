@@ -19,7 +19,7 @@ export const TRAINING_CONFIDENCE_LEVELS: readonly TrainingConfidenceLevel[] = [
 
 /** The words of the thermometer, in the host's language. */
 export interface TrainingConfidenceText {
-  /** The question that names the group, e.g. "How sure are you of your approach?". */
+  /** The question that names the group, e.g. "How sure are you of your position?". */
   legend: string;
   /** One line under the options; omitted when empty. */
   help?: string;

@@ -19,13 +19,13 @@ describe("useTrainingText", () => {
     it("gives the shared training components their words in es-MX, addressing the user as tú", () => {
         const { result } = renderHook(() => useTrainingText(), { wrapper: inLocale("es-MX", esMX as typeof enUS) });
         const { attempt, confidence, note } = result.current;
-        expect(attempt.label).toBe("Tu planteamiento (2–3 líneas)");
+        expect(attempt.label).toBe("Tu postura (2–3 líneas)");
         expect(attempt.tooShort({ length: 10, min: 60, missing: 50 })).toContain("Faltan 50 caracteres");
         expect(attempt.tooShort({ length: 59, min: 60, missing: 1 })).toContain("Falta 1 carácter");
         expect(attempt.tooLong({ length: 4001, max: 4000, excess: 1 })).toBe(
             "4001/4000 caracteres. Sobra 1 carácter.",
         );
-        expect(confidence.legend).toBe("¿Qué tan seguro estás de tu planteamiento?");
+        expect(confidence.legend).toBe("¿Qué tan seguro estás de tu postura?");
         expect(Object.values(confidence.levels)).toEqual(["Ni idea, pero…", "Creo que…", "Casi seguro que…", "Sin duda"]);
         expect(note.verdicts).toEqual({
             coincide: "Coincide",

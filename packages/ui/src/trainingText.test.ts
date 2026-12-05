@@ -10,7 +10,7 @@ import {
 
 describe("trainingText", () => {
   it("builds the words of each component from the host's translator", () => {
-    expect(attemptText.label).toBe("Your approach (2–3 lines)");
+    expect(attemptText.label).toBe("Your position (2–3 lines)");
     expect(attemptText.tooShort({ length: 5, min: 60, missing: 55 })).toBe(
       "5/60 caracteres: faltan 55.",
     );
@@ -30,13 +30,13 @@ describe("trainingText", () => {
   });
 
   it("keeps the first label by default and asks for the next question's approach on request", () => {
-    expect(trainingAttemptText(fakeTranslate).label).toBe("Your approach (2–3 lines)");
-    expect(trainingAttemptText(fakeTranslate, { next: false }).label).toBe("Your approach (2–3 lines)");
+    expect(trainingAttemptText(fakeTranslate).label).toBe("Your position (2–3 lines)");
+    expect(trainingAttemptText(fakeTranslate, { next: false }).label).toBe("Your position (2–3 lines)");
     expect(trainingAttemptText(fakeTranslate, { next: true }).label).toBe(
-      "Your approach for the next question (2–3 lines)",
+      "Your position for the next question (2–3 lines)",
     );
     expect(trainingAttemptNextLine(fakeTranslate)).toBe(
-      "An approach will be asked for before your next question.",
+      "Your position will be asked for before your next question.",
     );
   });
 

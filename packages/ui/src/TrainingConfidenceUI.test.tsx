@@ -20,10 +20,10 @@ describe("TrainingConfidenceUI", () => {
   it("is a named radio group with the four levels in order and none chosen", () => {
     thermometer();
     const group = screen.getByRole("radiogroup", {
-      name: "How sure are you of your approach?",
+      name: "How sure are you of your position?",
     });
     expect(group).toHaveAttribute("aria-required", "true");
-    expect(group).toHaveAccessibleDescription("One mark for the whole approach.");
+    expect(group).toHaveAccessibleDescription("One mark for the whole position.");
     const radios = screen.getAllByRole("radio");
     expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual(["1", "2", "3", "4"]);
     expect(radios.map((r) => r.closest("label")?.textContent)).toEqual([
@@ -70,7 +70,7 @@ describe("TrainingConfidenceUI", () => {
     expect(group).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("alert")).toHaveTextContent("Mark how sure you are before sending.");
     expect(group).toHaveAccessibleDescription(
-      "One mark for the whole approach. Mark how sure you are before sending.",
+      "One mark for the whole position. Mark how sure you are before sending.",
     );
     rerender(
       <TrainingConfidenceUI id="t" value={4} onChange={vi.fn()} text={confidenceText} showError />,

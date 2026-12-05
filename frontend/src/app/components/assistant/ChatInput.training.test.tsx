@@ -144,7 +144,7 @@ describe("ChatInput — «Tu postura»", () => {
             expect.objectContaining({ projectId: "p1", enabled: true }),
         );
         expect(screen.queryByRole("textbox", { name: POSITION })).toBeNull();
-        expect(screen.queryByLabelText(/Your approach/)).toBeNull();
+        expect(screen.queryByLabelText(/Your position \(2/)).toBeNull();
         expect(screen.queryByRole("radiogroup")).toBeNull();
         expect(screen.queryByRole("progressbar")).toBeNull();
         expect(document.body.textContent).not.toMatch(/\d+\/60|characters to go/);
