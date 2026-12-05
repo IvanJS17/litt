@@ -705,3 +705,122 @@ describe("ChatInput — tarea de revisión", () => {
         expect(screen.queryByText(/Level 2/)).toBeNull();
     });
 });
+
+describe("ChatInput — nivel 2", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+        vi.mocked(useUserProfile).mockReturnValue({
+            profile: {
+                openRouterModels: [],
+                vercelModels: [],
+                openCodeGoModels: [],
+                lastSelectedChatModel: "gpt-6-luna",
+                apiKeys: {},
+            },
+            loading: false,
+            apiKeysDegraded: false,
+            persistChatModelSelection: vi.fn(async () => true),
+            persistChatReasoningSelection: vi.fn(async () => true),
+        } as unknown as ReturnType<typeof useUserProfile>);
+    });
+
+    const level2 = (over: Record<string, unknown> = {}) => ({
+        attemptRequired: true,
+        confidenceRequired: true,
+        urgencyPassExpiresAt: null,
+        stage: "pasante" as const,
+        verificationAllowed: true,
+        level: 2 as const,
+        criterionAttemptOwed: false,
+        ...NO_MODES,
+        ...over,
+    });
+    const LINE = "Level 2: you already stated your position in this chat, so LiTT answers right away.";
+    const type = (text: string) =>
+        fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: text } });
+
+    it("opens no block and says why when level 2 already holds a position in this chat", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(level2());
+        const onSubmit = renderComposer();
+        expect(screen.getByRole("status")).toHaveTextContent(LINE);
+        expect(screen.queryByLabelText("Your approach (2–3 lines)")).toBeNull();
+        expect(screen.queryByRole("radiogroup")).toBeNull();
+        send("¿Y si el arrendatario subarrendó?");
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        const sent = onSubmit.mock.calls[0][0];
+        expect(sent).not.toHaveProperty("attempt");
+        expect(sent).not.toHaveProperty("confidence");
+    });
+
+    it("«Fijar mi postura de todos modos» opens the block, and the voluntary position goes with the turn", async () => {
+        vi.mocked(useTrainingStage).mockReturnValue(level2());
+        const onSubmit = renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "State my position anyway" }));
+        const field = screen.getByLabelText("Your approach (2–3 lines)");
+        await waitFor(() => expect(field).toHaveFocus());
+        expect(screen.queryByText(LINE)).toBeNull();
+        send("¿Y si el arrendatario subarrendó?");
+        expect(onSubmit).not.toHaveBeenCalled();
+        fireEvent.change(field, { target: { value: ATTEMPT } });
+        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
+        send("¿Y si el arrendatario subarrendó?");
+        expect(onSubmit.mock.calls[0][0]).toMatchObject({ attempt: ATTEMPT, confidence: 3 });
+    });
+
+    it("is voluntary once: the next question after a voluntary position is direct again", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(level2());
+        const onSubmit = renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "State my position anyway" }));
+        fireEvent.change(screen.getByLabelText("Your approach (2–3 lines)"), { target: { value: ATTEMPT } });
+        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
+        send("Primera");
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole("status")).toHaveTextContent(LINE);
+        expect(screen.queryByRole("radiogroup")).toBeNull();
+    });
+
+    it("asks level 2 for the position on the chat's first criterion question", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(level2({ criterionAttemptOwed: true }));
+        renderComposer();
+        expect(screen.queryByText(LINE)).toBeNull();
+        expect(screen.getByLabelText("Your approach (2–3 lines)")).toBeInTheDocument();
+    });
+
+    it("asks level 1 for it on every question and says nothing about level 2", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(level2({ level: 1, criterionAttemptOwed: true }));
+        renderComposer();
+        expect(screen.queryByText(LINE)).toBeNull();
+        expect(screen.getByLabelText("Your approach (2–3 lines)")).toBeInTheDocument();
+    });
+
+    it("reads a server older than the levels as owed: today's behaviour", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(level2({ level: undefined, criterionAttemptOwed: undefined }));
+        renderComposer();
+        expect(screen.queryByText(LINE)).toBeNull();
+        expect(screen.getByLabelText("Your approach (2–3 lines)")).toBeInTheDocument();
+    });
+
+    it("lets a review task through at level 2 without the level line", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(level2());
+        const onSubmit = renderComposer();
+        type("Check the spelling and the typos in the lease");
+        expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
+        expect(screen.queryByText(LINE)).toBeNull();
+        send("Check the spelling and the typos in the lease");
+        expect(onSubmit.mock.calls[0][0]).toHaveProperty("message_kind", "verification");
+    });
+
+    it("says it in es-MX", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(level2());
+        render(
+            <IntlClientProvider locale="es-MX" messages={esMX as never}>
+                <Composer onSubmit={vi.fn()} />
+            </IntlClientProvider>,
+        );
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Nivel 2: ya fijaste tu postura en este chat, así que LiTT responde directo.",
+        );
+        expect(screen.getByRole("button", { name: "Fijar mi postura de todos modos" })).toBeInTheDocument();
+    });
+});

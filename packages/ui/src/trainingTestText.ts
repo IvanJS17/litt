@@ -2,6 +2,7 @@ import {
   trainingAttemptText,
   trainingConfidenceText,
   trainingKindLineText,
+  trainingLevelLineText,
   trainingModesText,
   trainingNoteText,
   type TrainingTranslate,
@@ -10,6 +11,8 @@ import {
 // Test support: a translator that answers with the English words the catalog
 // has, so component tests read like the screen without a provider.
 const WORDS: Record<string, string> = {
+  "level.l2Line": "Level 2: you already stated your position in this chat, so LiTT answers right away.",
+  "level.l2OptIn": "State my position anyway",
   "kind.criterionTitle": "Judgment question: LiTT will ask for your position",
   "kind.reviewTitle": "Review task: no position needed",
   "kind.toCriterion": "It's a judgment question",
@@ -123,3 +126,4 @@ export const modesText = trainingModesText(fakeTranslate);
 export const noteText = trainingNoteText(fakeTranslate);
 export const answerText = noteText.answer;
 export const kindLineText = trainingKindLineText(fakeTranslate);
+export const levelLineText = trainingLevelLineText(fakeTranslate);

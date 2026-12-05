@@ -8057,6 +8057,10 @@
         "toCriterion": "Es pregunta de criterio",
         "toReview": "Es tarea de revisión"
       },
+      "level": {
+        "l2Line": "Nivel 2: ya fijaste tu postura en este chat, así que LiTT responde directo.",
+        "l2OptIn": "Fijar mi postura de todos modos"
+      },
       "map": {
         "actions": {
           "answer": "enviar tu respuesta",

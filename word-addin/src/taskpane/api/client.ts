@@ -531,6 +531,10 @@ export async function getWordTrainingTurn(
   counterpartNextStep: 1 | 2 | 3 | null;
   /** A pasante may mark a message as a review task (the mentor can remove the option). */
   verificationAllowed: boolean;
+  /** A pasante's level (1 or 2); undefined from a server older than the levels. */
+  level?: 1 | 2 | null;
+  /** Whether a criterion question in this chat owes the approach; undefined from an older server. */
+  criterionAttemptOwed?: boolean;
 }> {
   // The server offers no mode for a chat kept on the device (`storage=local`).
   const query = new URLSearchParams({ surface: "word", storage });
@@ -542,6 +546,8 @@ export async function getWordTrainingTurn(
     next_hint_level?: 1 | 2 | 3 | null;
     counterpart_next_step?: 1 | 2 | 3 | null;
     verification_allowed?: boolean;
+    level?: 1 | 2 | null;
+    criterion_attempt_owed?: boolean;
   }>("word_chat.turn", `/training/stage?${query}`);
   const attemptRequired = result.stage === "pasante";
   return {
@@ -551,6 +557,10 @@ export async function getWordTrainingTurn(
     nextHintLevel: result.next_hint_level ?? null,
     counterpartNextStep: result.counterpart_next_step ?? null,
     verificationAllowed: attemptRequired && result.verification_allowed === true,
+    ...(result.level !== undefined ? { level: result.level } : {}),
+    ...(result.criterion_attempt_owed !== undefined
+      ? { criterionAttemptOwed: result.criterion_attempt_owed }
+      : {}),
   };
 }
 

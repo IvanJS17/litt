@@ -811,3 +811,46 @@ test("without the option there is no line and the approach is asked as before", 
   await expect(page.getByLabel("Your approach (2–3 lines)")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Review task" })).toHaveCount(0);
 });
+
+test("level 2: the chat's second question opens no block, says why, and the pasante can state a position anyway", async ({
+  addin,
+  page,
+}) => {
+  let owed = true;
+  await page.route("**/training/stage**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        stage: "pasante",
+        attempt_required: true,
+        confidence_required: true,
+        verification_allowed: true,
+        level: 2,
+        criterion_attempt_owed: owed,
+      }),
+    }),
+  );
+  await addin.mockChatStream(["Procede."], { chatId: "level-chat" });
+  await addin.gotoTaskpane();
+  await addin.expectAuthedShell();
+
+  // First question: the position is owed, as at level 1.
+  const field = page.getByLabel("Your approach (2–3 lines)");
+  await expect(field).toBeVisible();
+  await field.fill(ATTEMPT);
+  await page.getByRole("radio", { name: "Fairly sure" }).click();
+  await page.getByPlaceholder("How can I help?").fill("¿Procede la rescisión?");
+  const first = page.waitForRequest("**/word-chat");
+  await page.getByRole("button", { name: "Send" }).click();
+  expect((await first).postDataJSON().attempt).toBe(ATTEMPT);
+
+  // The chat now holds one: the server stops owing it.
+  owed = false;
+  await page.getByPlaceholder("How can I help?").fill("¿Y si subarrendó?");
+  await expect(page.getByText(/^Level 2: you already stated your position/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveCount(0);
+  await page.getByRole("button", { name: "State my position anyway" }).click();
+  await expect(page.getByLabel("Your approach (2–3 lines)")).toBeVisible();
+  await expect(page.getByText(/^Level 2: you already stated your position/)).toHaveCount(0);
+});

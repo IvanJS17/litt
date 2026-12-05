@@ -68,6 +68,7 @@ export * from "./TrainingAttemptFieldUI";
 export * from "./TrainingConfidenceUI";
 export * from "./TrainingModesUI";
 export * from "./TrainingKindLineUI";
+export * from "./TrainingLevelLineUI";
 export * from "./trainingStageStale";
 export * from "./trainingFocus";
 export * from "./trainingText";

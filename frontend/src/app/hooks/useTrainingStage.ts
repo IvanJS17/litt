@@ -36,6 +36,14 @@ export type TrainingTurnState = {
      * kinds, and false for anybody who is not a pasante.
      */
     verificationAllowed?: boolean;
+    /** A pasante's level where the turn runs (1 or 2); absent from a server older than the levels. */
+    level?: 1 | 2 | null;
+    /**
+     * Whether a criterion question in this chat owes the approach: always at
+     * level 1, at level 2 only before the chat holds one. Absent from an older
+     * server, which owes it always.
+     */
+    criterionAttemptOwed?: boolean;
 };
 
 const NOTHING_REQUIRED: TrainingTurnState = {
@@ -109,6 +117,10 @@ export function useTrainingStage({
                             nextHintLevel: stage.next_hint_level ?? null,
                             counterpartNextStep: stage.counterpart_next_step ?? null,
                             verificationAllowed: stage.verification_allowed === true,
+                            ...(stage.level !== undefined ? { level: stage.level } : {}),
+                            ...(stage.criterion_attempt_owed !== undefined
+                                ? { criterionAttemptOwed: stage.criterion_attempt_owed }
+                                : {}),
                         },
                     });
             },

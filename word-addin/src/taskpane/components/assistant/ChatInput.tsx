@@ -36,11 +36,13 @@ import type {
 } from "@mike/contracts";
 import {
   isTrainingAttemptReady,
+  focusTrainingAttempt,
   useTrainingStageStale,
   TrainingAttemptFieldUI,
   TrainingConfidenceUI,
   TrainingModesUI,
   TrainingKindLineUI,
+  TrainingLevelLineUI,
   type TrainingModesState,
 } from "@mike/ui";
 import { useTrainingText } from "../../i18n/useTrainingText";
@@ -161,6 +163,12 @@ interface ChatInputProps {
   trainingChatId?: string | null;
   /** LiTT training: false where the server cannot count rungs (device-only chats). */
   trainingModesAllowed?: boolean;
+  /**
+   * LiTT training: a chat kept on this device already holds an earlier user
+   * turn. The server cannot count it (no notes), so at level 2 the pane lowers
+   * the approach owed from its own transcript.
+   */
+  trainingEarlierTurn?: boolean;
 }
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
@@ -186,6 +194,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       onEditApplyModeChange,
       trainingChatId = null,
       trainingModesAllowed = false,
+      trainingEarlierTurn = false,
     },
     ref,
   ): React.ReactElement {
@@ -243,6 +252,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const [stageOwesAttempt, setStageOwesAttempt] = useState(false);
     const [needsConfidence, setNeedsConfidence] = useState(false);
     const [verificationAllowed, setVerificationAllowed] = useState(false);
+    const [trainingLevel, setTrainingLevel] = useState<1 | 2 | null>(null);
+    const [criterionOwed, setCriterionOwed] = useState(true);
     const [trainingModes, setTrainingModes] = useState<{
       chatId: string | null;
       state: TrainingModesState;
@@ -278,7 +289,18 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       ? (kindChoice ?? kindProposal.kind)
       : "criterion";
     const verification = messageKind === "verification";
-    const needsAttempt = stageOwesAttempt && !verification;
+    // Level 2: after the chat's first criterion approach the block does not
+    // open and a line says why; «Fijar mi postura de todos modos» opens it
+    // and the approach is then voluntary (validated and contrasted by the
+    // server). A device-only chat is lowered from the pane's own transcript.
+    const [voluntaryAttempt, setVoluntaryAttempt] = useState(false);
+    const attemptSkipped =
+      stageOwesAttempt &&
+      trainingLevel === 2 &&
+      (!criterionOwed || trainingEarlierTurn);
+    const showLevelLine = attemptSkipped && !verification && !voluntaryAttempt;
+    const needsAttempt =
+      stageOwesAttempt && !verification && (!attemptSkipped || voluntaryAttempt);
     const [attempt, setAttempt] = useState("");
     const [attemptError, setAttemptError] = useState(false);
     const sentDraftRef = useRef<{
@@ -308,6 +330,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           if (cancelled) return;
           setStageOwesAttempt(turn.attemptRequired);
           setVerificationAllowed(turn.verificationAllowed);
+          setTrainingLevel(turn.level ?? null);
+          setCriterionOwed(turn.criterionAttemptOwed ?? true);
           setNeedsConfidence(turn.confidenceRequired);
           setTrainingModes({
             chatId: trainingChatId,
@@ -726,6 +750,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             };
             setInput("");
             setKindChoice(null);
+            setVoluntaryAttempt(false);
             setModeErrorAt(null);
             // A hint is asked from an approach that may be rewritten with it
             // in view, and asked unrated: both stay for the turn after it.
@@ -830,6 +855,16 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               signals={kindProposal.signals}
               text={trainingText.kindLine}
               onSwitch={setKindChoice}
+            />
+          )}
+          {showLevelLine && (
+            <TrainingLevelLineUI
+              className="mb-2"
+              text={trainingText.levelLine}
+              onOptIn={() => {
+                setVoluntaryAttempt(true);
+                focusTrainingAttempt(TRAINING_ATTEMPT_ID);
+              }}
             />
           )}
           {needsAttempt && (

@@ -8057,6 +8057,10 @@
         "toCriterion": "It's a judgment question",
         "toReview": "It's a review task"
       },
+      "level": {
+        "l2Line": "Level 2: you already stated your position in this chat, so LiTT answers right away.",
+        "l2OptIn": "State my position anyway"
+      },
       "map": {
         "actions": {
           "answer": "send your answer",
