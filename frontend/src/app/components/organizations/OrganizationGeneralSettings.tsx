@@ -46,6 +46,7 @@ import { GlassCardUI, LittMonogramPixel, PillButtonUI } from "@mike/ui";
 import { ManagedAccountsSetting } from "./ManagedAccountsSetting";
 import { LegalSourcesSwitch } from "@/app/components/settings/LegalSourcesSwitch";
 import { DonnaUsageSettings } from "@/app/components/requests/DonnaUsageSettings";
+import { EmailIntakeSettings } from "@/app/components/requests/EmailIntakeSettings";
 import { RequestCountsSettings } from "@/app/components/requests/RequestCountsSettings";
 import { PersonCapacitySettings } from "@/app/components/requests/PersonCapacitySettings";
 import { PersonTeamLoadSettings } from "@/app/components/requests/PersonTeamLoadSettings";
@@ -375,6 +376,7 @@ export function OrganizationGeneralSettings() {
       {org && canRename ? <PersonTeamLoadSettings orgId={org.id} /> : null}
       {org && canRename ? <RequestCountsSettings orgId={org.id} /> : null}
       {org && canRename ? <DonnaUsageSettings orgId={org.id} /> : null}
+      {org && canRename ? <EmailIntakeSettings orgId={org.id} /> : null}
 
       <section aria-labelledby="org-general-membership" className="space-y-3">
         <SettingsHeading id="org-general-membership">

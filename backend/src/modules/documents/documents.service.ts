@@ -76,6 +76,7 @@ export {
 export { compareDocuments } from "./documents.compare";
 export { createNoteDocument, NOTE_MAX_MARKDOWN_CHARS, NOTE_MAX_TITLE_CHARS } from "./documents.note";
 
+export { storeEmailIntakeDocument, type EmailIntakeDocument } from "./documents.emailIntake";
 export { renameDocument } from "./documents.rename";
 export { deleteCollectionDocuments } from "./documents.cleanup";
 

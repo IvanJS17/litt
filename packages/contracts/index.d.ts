@@ -3580,3 +3580,77 @@ export type PersonTeamLoadRow = {
 };
 
 export type PersonTeamLoad = { people: PersonTeamLoadRow[] };
+
+// ---- Email intake (docs/email-intake.md) -------------------------------------
+
+export type EmailIntakeRuleKind = "sender" | "domain";
+
+/** Why a mailbox is not working. Never the mail server's own words. */
+export type EmailIntakeMailboxError = "auth" | "connect" | "tls" | "folder" | "limit" | "other";
+
+/** The firm's one mailbox as an owner or admin reads it. The password is never sent. */
+export type EmailIntakeMailbox = {
+  host: string;
+  port: number;
+  security: "tls" | "starttls";
+  username: string;
+  /** The mail system whose Authentication-Results header is believed (set by the firm, not learned). */
+  authserv_id: string;
+  status: "active" | "error";
+  last_error: EmailIntakeMailboxError | null;
+  last_polled_at: string | null;
+  connected_at: string;
+};
+
+export type EmailIntakeRule = {
+  id: string;
+  kind: EmailIntakeRuleKind;
+  pattern: string;
+  project_id: string | null;
+  matter_id: string;
+  /** The matter's name as the reader (who can open it) sees it. */
+  matter_name: string | null;
+  created_at: string;
+};
+
+export type EmailIntakeSettings = {
+  mailbox: EmailIntakeMailbox | null;
+  rules: EmailIntakeRule[];
+};
+
+/** A matter that may receive intake: a private retainer the reader can write in. */
+export type EmailIntakeMatter = { matter_id: string; project_id: string; name: string };
+
+export type EmailIntakeMessageFailure =
+  | "matter_unavailable"
+  | "access_denied"
+  | "source_unavailable"
+  | "too_large"
+  | "unreadable"
+  | "storage_full"
+  | "parser_busy"
+  | "queue_failed"
+  | "other";
+
+/** One message «Por revisar»: who, what about, when, attachment names. Never the body. */
+export type EmailIntakeInboxMessage = {
+  id: string;
+  from_address: string | null;
+  subject: string | null;
+  received_at: string;
+  /** The receiving mail system vouched for the sender. */
+  sender_verified: boolean;
+  failure_code: EmailIntakeMessageFailure | null;
+  /** File names only, never the files. */
+  attachment_names: string[];
+  /** The matter a rule pre-selected, when the reader can write in it. A person still accepts. */
+  suggested: EmailIntakeMatter | null;
+};
+
+export type EmailIntakeInbox = {
+  messages: EmailIntakeInboxMessage[];
+  /** Messages being delivered to a matter right now. */
+  delivering: number;
+};
+
+export type EmailIntakeTestResult = { ok: true };

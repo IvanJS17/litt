@@ -18,7 +18,7 @@ export function memoryDb(
     tables: Record<string, Row[]>,
     rpcs: Record<string, RpcHandler> = {},
     /** PostgREST's `max_rows`: a select returns at most this many rows, silently. */
-    options: { maxRows?: number } = {},
+    options: { maxRows?: number; /** Columns that are unique together, by table: an insert that repeats them fails with 23505. */ unique?: Record<string, string[]> } = {},
 ) {
     const failures: { table: string; op: string; error: unknown }[] = [];
     const from = (table: string) => {
@@ -46,6 +46,9 @@ export function memoryDb(
                     id: randomUUID(),
                     ...r,
                 }));
+                const unique = options.unique?.[table];
+                if (unique && inserted.some((row) => rows.some((existing) => unique.every((column) => existing[column] === (row as Row)[column]))))
+                    return { data: null, error: { code: "23505", message: `duplicate key value violates unique constraint on ${table}` } };
                 rows.push(...inserted);
                 return { data: inserted.map(project), error: null };
             }

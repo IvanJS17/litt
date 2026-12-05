@@ -14,6 +14,7 @@ import { spreadsheetToLLMText } from "../spreadsheet";
 import { decodeMarkdownBytes } from "../documentTypes";
 import { extractDocumentMarkdown } from "./documentMarkdown";
 import { extractDocumentText } from "./documentText";
+import { parseMail, type MailParseArgs } from "./mailParse";
 import type { OcrFill } from "../ocr/pages";
 
 /** A fetched HTML page's main content as Markdown (the page's own address resolves its links). */
@@ -66,6 +67,8 @@ export const EXTRACTION_OPS = {
   markdownText: (bytes: ArrayBuffer) => decodeMarkdownBytes(bytes),
   legacyOfficeText: (bytes: ArrayBuffer) => extractLegacyOfficeText(bytes),
   rawText: (bytes: ArrayBuffer) => mammothRawText(bytes),
+  /** An email's subject, text and the attachments LiTT may keep (email intake): the message comes from outside, so it is decoded here. */
+  mailParse: (bytes: ArrayBuffer, _fileType: string, _ocr?: OcrFill, args?: unknown) => parseMail(bytes, args as Partial<MailParseArgs> | undefined),
   /** read_webpage: untrusted HTML is parsed here, never in the API process. */
   webPageMarkdown: (bytes: ArrayBuffer, _fileType: string, _ocr?: OcrFill, args?: unknown) => webPageMarkdown(bytes, args as { url: string } | undefined),
 };

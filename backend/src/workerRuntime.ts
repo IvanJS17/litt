@@ -57,6 +57,15 @@ const mcpRefreshFailures = createPollFailureGate({
     maxDelayMs: MCP_REFRESH_SWEEP_INTERVAL_MS,
 });
 
+/** How often to look for firm mailboxes that are due for a poll (docs/email-intake.md). */
+const EMAIL_INTAKE_SWEEP_INTERVAL_MS = 60_000;
+const emailIntakeFailures = createPollFailureGate({
+    label: "[email-intake-sweep]",
+    baseDelayMs: EMAIL_INTAKE_SWEEP_INTERVAL_MS,
+    maxDelayMs: EMAIL_INTAKE_SWEEP_INTERVAL_MS,
+});
+let emailIntakeTimer: ReturnType<typeof setInterval> | null = null;
+
 let sweepTimer: ReturnType<typeof setInterval> | null = null;
 let initialSweep: ReturnType<typeof setTimeout> | null = null;
 let mcpRefreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -168,6 +177,25 @@ export function startAllWorkers(
             });
     mcpRefreshTimer = setInterval(runMcpRefresh, MCP_REFRESH_SWEEP_INTERVAL_MS);
     mcpRefreshTimer.unref();
+
+    // Firm mailboxes: queue a poll for each one that is due. Nothing is deleted by time (TD-008).
+    const runEmailIntakeSweep = () =>
+        void (async () => {
+            // Loaded on the first tick: the intake pulls in documents and requests, which a thread that never polls mailboxes need not load at boot.
+            const { enqueueDueEmailIntakePolls } = await import("./modules/email-intake/emailIntake.service.js");
+            const db = createServerSupabase();
+            await enqueueDueEmailIntakePolls(db);
+        })()
+            .then(() => emailIntakeFailures.success())
+            .catch((thrown) => {
+                const error = asReportableError(thrown);
+                if (emailIntakeFailures.failure(error).report) {
+                    reportError(error, { tags: { component: "email-intake-sweep" } });
+                    console.error("[email-intake-sweep] failed", error);
+                }
+            });
+    emailIntakeTimer = setInterval(runEmailIntakeSweep, EMAIL_INTAKE_SWEEP_INTERVAL_MS);
+    emailIntakeTimer.unref();
 }
 
 /** Stop everything gracefully; safe to call more than once. */
@@ -175,6 +203,8 @@ export async function stopAllWorkers(): Promise<void> {
     if (initialSweep) clearTimeout(initialSweep);
     if (sweepTimer) clearInterval(sweepTimer);
     if (mcpRefreshTimer) clearInterval(mcpRefreshTimer);
+    if (emailIntakeTimer) clearInterval(emailIntakeTimer);
+    emailIntakeTimer = null;
     initialSweep = null;
     sweepTimer = null;
     mcpRefreshTimer = null;

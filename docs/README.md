@@ -32,6 +32,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 - [Matter requests](matter-requests.md) — a retainer client's requests: type, state, rounds. Shipped.
 - [Capacity of a person](person-capacity.md) — open-request capacity and practice areas per person, who sets them. Donna layer 3, slice 1.
 - [Request triage](request-triage.md) — Donna proposes type, urgency, candidate lawyer and a starting strategy for each new request. Shipped.
+- [Requests mailbox over IMAP](email-intake.md) — a firm's dedicated mailbox read into draft requests for a lawyer to review; nothing is sent back. Donna layer 5, slice 1.
 - [Deadline radar](deadline-radar.md) — dates computed in code from confirmed profile facts. Shipped.
 - [Obligation rules](obligation-rules.md) — catalog of 20 verified legal obligations counted in code from a confirmed date; the lawyer turns each on per matter. Shipped.
 - [Retainer report](retainer-report.md) — Word report (last 30/60/90 days, or a calendar quarter compared with the one before) for the retainer client; results only, never effort; LiTT sends nothing, the lawyer records the send by hand.

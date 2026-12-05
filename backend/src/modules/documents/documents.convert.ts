@@ -463,15 +463,16 @@ export async function storeDerivedDocument(
         userId: string;
         filename: string;
         bytes: Buffer;
-        fileType: DocumentConversionType;
-        source: "converted" | "compared" | "split" | "generated" | "mcp_client";
+        /** A type the product stores (`ALLOWED_DOCUMENT_TYPES`); the conversions pass md, docx or pdf. */
+        fileType: string;
+        source: "converted" | "compared" | "split" | "generated" | "mcp_client" | "email_intake";
         /** A PDF that is made from known pages (a split): its page count. */
         pageCount?: number;
     },
 ): Promise<ServiceResult<DocumentConversionResult>> {
     const { doc, filename, bytes: output, fileType, source } = args;
     const label =
-        source === "compared" ? "compare" : source === "split" ? "split" : source === "generated" || source === "mcp_client" ? "note" : "convert";
+        source === "compared" ? "compare" : source === "split" ? "split" : source === "generated" || source === "mcp_client" ? "note" : source === "email_intake" ? "email-intake" : "convert";
     const documentId = randomUUID();
     const key = versionStorageKey(args.userId, documentId, randomUUID().replace(/-/g, ""), filename);
     try {
@@ -549,7 +550,7 @@ export async function storeDerivedDocument(
         document_id: documentId,
         version_id: created.id,
         filename,
-        file_type: fileType,
+        file_type: fileType as DocumentConversionType,
         size_bytes: output.byteLength,
         project_id: doc.project_id,
         folder_id: doc.project_id ? (doc.folder_id ?? null) : (doc.library_folder_id ?? null),
