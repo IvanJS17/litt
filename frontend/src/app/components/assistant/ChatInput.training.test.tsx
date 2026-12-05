@@ -1,12 +1,13 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { requestTrainingReply } from "@mike/ui";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import esMX from "../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { useUserProfile } from "@/app/contexts/UserProfileContext";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
+import { putFoundationAnswer } from "@/app/lib/mikeApi";
 import { ChatInput } from "./ChatInput";
+import { UserMessage } from "./UserMessage";
 
 const NO_MODES = vi.hoisted(() => ({
     modes: [] as import("@mike/contracts").TrainingTurnMode[],
@@ -19,6 +20,7 @@ vi.mock("@/app/lib/mikeApi", () => ({
     getChatCredentialOptions: vi.fn(async () => ({ provider: "openai", options: [], default: null })),
     uploadProjectDocument: vi.fn(),
     uploadStandaloneDocument: vi.fn(),
+    putFoundationAnswer: vi.fn(async () => ({})),
 }));
 vi.mock("@/app/hooks/useTrainingStage", () => ({
     useTrainingStage: vi.fn(() => ({
@@ -162,41 +164,71 @@ describe("ChatInput — «Tu turno primero»", () => {
         expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("confidence");
     });
 
-    it("takes a basis question to the approach field when the note's «Responder» is pressed", async () => {
+    // The pupil's words: «al picarle en responder, me sale como si fuera a
+    // iniciar otra consulta (con lo del planteamiento y demás)» and «solo
+    // quería contestar».
+    it("answers the basis question in its note without touching the composer or sending a turn", async () => {
         vi.mocked(useTrainingStage).mockReturnValue(owed);
-        const onSubmit = renderComposer();
-        const field = screen.getByLabelText("Your approach (2–3 lines)");
-        fireEvent.change(field, { target: { value: "Mi idea." } });
-        fireEvent.change(field, { target: { value: "Short" } });
-        send("x");
-        expect(field).toHaveAttribute("aria-invalid", "true");
-        act(() => requestTrainingReply("¿En qué precepto se apoya?"));
-        expect(field).toHaveValue("> ¿En qué precepto se apoya?\n\nShort");
-        expect(field).not.toHaveAttribute("aria-invalid");
-        await waitFor(() => expect(document.activeElement).toBe(field));
-
-        // The quotation is not an approach: the person still owes 60 of their own.
-        fireEvent.change(field, { target: { value: `> ${"¿En qué precepto se apoya? ".repeat(4)}\n\nCorto` } });
-        fireEvent.click(screen.getByRole("radio", { name: "Sure" }));
-        send("x");
-        expect(onSubmit).not.toHaveBeenCalled();
-        fireEvent.change(field, { target: { value: `> ¿En qué precepto?\n\n${ATTEMPT}` } });
-        send("x");
-        expect(onSubmit).toHaveBeenCalledWith(
-            expect.objectContaining({ attempt: `> ¿En qué precepto?\n\n${ATTEMPT}`, confidence: 4 }),
+        const onSubmit = vi.fn();
+        render(
+            <>
+                <Composer onSubmit={onSubmit} />
+                <UserMessage
+                    content="¿Procede la rescisión?"
+                    trainingNote={{
+                        id: "note-1",
+                        chat_id: "chat-1",
+                        attempt: ATTEMPT,
+                        contrast: "Coincide.",
+                        contrast_status: "ready",
+                        foundation: "weak",
+                        effective_verdict: "coincide",
+                        foundation_question: "¿En qué precepto se apoya?",
+                    }}
+                />
+            </>,
         );
+        const approach = screen.getByLabelText("Your approach (2–3 lines)");
+        const question = screen.getByPlaceholderText("How can I help?");
+        fireEvent.change(approach, { target: { value: "Mi idea." } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Answer the question about your basis here" }));
+        // No approach field, no mark and no question are added or filled: the answer has its own box.
+        expect(screen.getAllByLabelText("Your approach (2–3 lines)")).toHaveLength(1);
+        expect(approach).toHaveValue("Mi idea.");
+        expect(question).toHaveValue("");
+        expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
+        const box = screen.getByRole("textbox", { name: "Your answer to this question" });
+        await waitFor(() => expect(box).toHaveFocus());
+
+        fireEvent.change(box, { target: { value: "En el artículo 47 de la ley." } });
+        fireEvent.click(screen.getByRole("button", { name: "Save answer" }));
+        await screen.findByText("Answer saved. Your mentor will see it in your review.");
+        // Only the answer was saved: no turn, nothing in the composer.
+        expect(putFoundationAnswer).toHaveBeenCalledWith("note-1", "En el artículo 47 de la ley.");
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(approach).toHaveValue("Mi idea.");
+        expect(question).toHaveValue("");
     });
 
-    it("does not listen for «Responder» where no approach is owed", () => {
-        vi.mocked(useTrainingStage).mockReturnValue({
-            attemptRequired: false,
-            confidenceRequired: false,
-            urgencyPassExpiresAt: null,
-            ...NO_MODES,
-        });
+    it("says in line, instead of nothing, that the question is missing when an approach is written", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        const onSubmit = renderComposer();
+        fireEvent.change(screen.getByLabelText("Your approach (2–3 lines)"), { target: { value: ATTEMPT } });
+        fireEvent.click(screen.getByRole("radio", { name: "Sure" }));
+        fireEvent.keyDown(screen.getByPlaceholderText("How can I help?"), { key: "Enter" });
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByRole("alert")).toHaveTextContent("Write your question in “How can I help?”");
+        // It goes away when the person types.
+        fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: "¿Procede?" } });
+        expect(screen.queryByText(/Write your question in/)).toBeNull();
+    });
+
+    it("says nothing about a missing question while no approach is written", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
         renderComposer();
-        act(() => requestTrainingReply("¿Por qué?"));
-        expect(screen.queryByLabelText("Your approach (2–3 lines)")).toBeNull();
+        fireEvent.keyDown(screen.getByPlaceholderText("How can I help?"), { key: "Enter" });
+        expect(screen.queryByText(/Write your question in/)).toBeNull();
     });
 
     it("speaks the user's language: the field, the thermometer and the pass line in es-MX", () => {
@@ -296,7 +328,7 @@ describe("ChatInput — «Tu turno primero»", () => {
         );
     });
 
-    it("keeps two mounted composers apart: own ids, and «Reply» lands only in its chat's", async () => {
+    it("keeps two mounted composers apart: own ids and own marks", () => {
         vi.mocked(useTrainingStage).mockReturnValue(owed);
         render(
             <>
@@ -322,55 +354,6 @@ describe("ChatInput — «Tu turno primero»", () => {
         // One radio group per composer: marking one must not unmark the other.
         const names = screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).name);
         expect(new Set(names).size).toBe(2);
-
-        act(() => requestTrainingReply("¿Qué precepto?", "chat-2"));
-        const first = within(screen.getByTestId("chat-1")).getByLabelText("Your approach (2–3 lines)");
-        const second = within(screen.getByTestId("chat-2")).getByLabelText("Your approach (2–3 lines)");
-        expect(first).toHaveValue("");
-        expect(second).toHaveValue("> ¿Qué precepto?\n\n");
-        await waitFor(() => expect(second).toHaveFocus());
-    });
-
-    it("takes «Responder» in a tabular chat, whose draft key is namespaced but whose note carries the raw chat id", async () => {
-        vi.mocked(useTrainingStage).mockReturnValue(owed);
-        render(
-            <ChatInput
-                trainingTurns
-                projectId="p1"
-                chatKey="tabular-review-chat:review-1:chat-9"
-                chatId="chat-9"
-                chatModel="gpt-6-luna"
-                onSubmit={vi.fn()}
-                onCancel={vi.fn()}
-                isLoading={false}
-            />,
-        );
-        const field = screen.getByLabelText("Your approach (2–3 lines)");
-        act(() => requestTrainingReply("¿Qué precepto?", "chat-9"));
-        expect(field).toHaveValue("> ¿Qué precepto?\n\n");
-        await waitFor(() => expect(field).toHaveFocus());
-        // A request for another chat is still turned away.
-        act(() => requestTrainingReply("Otra", "chat-1"));
-        expect(field).toHaveValue("> ¿Qué precepto?\n\n");
-    });
-
-    it("leaves a new-chat composer (no chat yet) deaf to a request aimed at a chat", () => {
-        vi.mocked(useTrainingStage).mockReturnValue(owed);
-        render(
-            <ChatInput
-                trainingTurns
-                projectId="p1"
-                chatModel="gpt-6-luna"
-                onSubmit={vi.fn()}
-                onCancel={vi.fn()}
-                isLoading={false}
-            />,
-        );
-        const field = screen.getByLabelText("Your approach (2–3 lines)");
-        act(() => requestTrainingReply("De otro chat", "chat-2"));
-        expect(field).toHaveValue("");
-        act(() => requestTrainingReply("Sin chat"));
-        expect(field).toHaveValue("> Sin chat\n\n");
     });
 
     describe("hints and the counterparty's lawyer", () => {

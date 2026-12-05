@@ -2724,6 +2724,18 @@ export async function getTrainingStage(scope: {
 }
 
 /**
+ * LiTT training: the author's answer to the question about their basis,
+ * saved in the note («Contestar aquí»). No model runs and no turn is made.
+ */
+export async function putFoundationAnswer(noteId: string, answer: string) {
+    return supervisionWrite<import("@mike/contracts").TrainingFoundationAnswer>(
+        `/training-notes/${encodeURIComponent(noteId)}/foundation-answer`,
+        "PUT",
+        { answer } satisfies import("@mike/contracts").TrainingFoundationAnswerBody,
+    );
+}
+
+/**
  * A pasante's private notes on a chat's turns (planteamiento + contraste).
  * Only the author and their current mentor can read them; anyone else, and a
  * chat with nothing to read, gets a uniform 404, which is "no notes" here.
