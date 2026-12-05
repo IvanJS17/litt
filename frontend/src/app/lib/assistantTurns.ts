@@ -179,6 +179,22 @@ export function withLiveTurn(
 ): Message[] {
   if (!turn) return messages;
   const { assistant, userMessage } = turn;
+  // The sender's own copy of the question has no id until the server names
+  // it (`identifyUserMessage`). A question whose stance follows carries no
+  // attempt, so that id is the only way its training note is matched: the
+  // bare row right before the answer, with the turn's words, takes it.
+  const named = (next: Message[], index: number): Message[] => {
+    const question = next[index - 1];
+    if (
+      userMessage?.id &&
+      question?.role === "user" &&
+      !question.id &&
+      question.content === userMessage.content
+    ) {
+      next[index - 1] = { ...question, id: userMessage.id };
+    }
+    return next;
+  };
   if (assistant.id) {
     // This runs once per streamed token, and the live row is the last or
     // nearly the last message, so search from the end: a forward search
@@ -190,12 +206,12 @@ export function withLiveTurn(
     if (index >= 0) {
       const next = [...messages];
       next[index] = assistant;
-      return next;
+      return named(next, index);
     }
   }
   const last = messages[messages.length - 1];
   if (last?.role === "assistant" && !last.id) {
-    return [...messages.slice(0, -1), assistant];
+    return named([...messages.slice(0, -1), assistant], messages.length - 1);
   }
   const userShown =
     !!userMessage &&

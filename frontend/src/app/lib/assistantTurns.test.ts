@@ -231,6 +231,32 @@ describe("withLiveTurn", () => {
     const transcript = [user("hello"), assistant("")];
     expect(withLiveTurn(transcript, live)).toEqual([transcript[0], live.assistant]);
   });
+  it("gives the sender's own question the id the server named, so its training note is found", () => {
+    // «Mientras LiTT trabaja»: a question sent with its stance to follow
+    // carries no attempt, so only the id can match its note. The sender's
+    // list holds its own copy of the question; the turn learns the id.
+    const handle = beginAssistantTurn(undefined, {
+      userMessage: user("hello"),
+      assistant: assistant("", "answer-1"),
+      cancel: vi.fn(),
+    });
+    handle.identifyUserMessage("u1");
+    const live = handle.turn;
+    const earlier = [user("earlier", "u0"), assistant("Earlier", "answer-0")];
+    expect(withLiveTurn([...earlier, user("hello"), assistant("")], live)).toEqual([
+      ...earlier,
+      user("hello", "u1"),
+      live.assistant,
+    ]);
+    expect(withLiveTurn([user("hello"), assistant("", "answer-1")], live)).toEqual([
+      user("hello", "u1"),
+      live.assistant,
+    ]);
+    // Another question, or one that already has its id, is left as it is.
+    expect(withLiveTurn([user("other"), assistant("")], live)).toEqual([user("other"), live.assistant]);
+    expect(withLiveTurn([user("hello", "u9"), assistant("")], live)).toEqual([user("hello", "u9"), live.assistant]);
+    handle.finish();
+  });
   it("appends the answer after the user row the server already stored", () => {
     // History hides the reserved assistant row until it has content, so the
     // loaded transcript ends with the user's question.
