@@ -13,6 +13,8 @@ export type TrainingBody = {
     attempt: unknown;
     /** The raw `confidence`; checked by the confidence behavior. */
     confidence: unknown;
+    /** The raw `attempt_later`: the question is sent first and the stance follows (PUT /training-notes/turns/:messageId/attempt). */
+    attemptLater: unknown;
     /** The raw `message_kind`: the pasante's own choice of «criterion» or «verification»; checked by the kind behavior. */
     messageKind: unknown;
     /** The raw `training_mode`; checked against the stage by the modes behavior. */
@@ -152,8 +154,15 @@ export type TrainingTurnPlan = {
     attemptOwed: boolean;
     /** What the server proposed for a pasante's message; null for anybody else. */
     kindProposal: TrainingKindProposal | null;
-    /** The pupil's own approach, trimmed; null when the turn needs none. */
+    /** The pupil's own approach, trimmed; null when the turn needs none (or owes it and sends it later, see holdAnswer). */
     attempt: string | null;
+    /**
+     * The turn owes the stance and was sent without it: the server makes the
+     * answer but lets none of it out, streamed or stored, until the stance is
+     * stored (./hold.ts). Only a pasante's plain criterion turn on a chat the
+     * server keeps, and never in Word.
+     */
+    holdAnswer: boolean;
     /** The thermometer mark, when the turn owes an attempt; otherwise null. */
     confidence: TrainingConfidence | null;
     /** The mode of this turn, decided by the server (modes.ts); null for an ordinary turn. */

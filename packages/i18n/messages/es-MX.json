@@ -502,6 +502,7 @@
       "rateLimitedWait": "Esta fuente tiene un límite temporal de solicitudes. Inténtalo de nuevo en aproximadamente {seconds, plural, one {# segundo} other {# segundos}}."
     },
     "userMessage": {
+      "answerLost": "La respuesta se perdió antes de que dieras tu postura. Vuelve a preguntar.",
       "fromUnnamedApp": "Desde una app conectada",
       "openFilename": "Abrir {filename}",
       "openPlaybookTitle": "Abrir playbook {title}",
@@ -1647,6 +1648,8 @@
       "training_note_not_judgeable": "Este turno no tiene nada que juzgar: una pista no tiene respuesta con la cual comparar.",
       "training_note_no_question": "Esta nota no tiene una pregunta que contestar.",
       "training_answer_locked": "Tu mentor ya revisó este trabajo, así que la respuesta ya no se puede cambiar.",
+      "training_attempt_given": "Ya fijaste tu postura en este turno.",
+      "training_attempt_not_owed": "Este turno no pedía tu postura.",
       "training_pass_duplicate": "Ese pase ya está concedido.",
       "training_pass_pupil_no_access": "Tu aprendiz no puede abrir este asunto; dale acceso antes de concederle el pase.",
       "training_promotion_not_proposed": "LiTT ya no propone esta promoción. Recarga para ver la evidencia actual.",
@@ -8027,9 +8030,14 @@
         "private": "Solo tú y tu mentor",
         "progress": "Qué tan completa está tu postura",
         "reveal": "Ver la respuesta",
+        "saveFailed": "No se pudo guardar tu postura. Revisa que esté completa e inténtalo de nuevo.",
+        "sendNoteHeld": "Al enviar, LiTT empieza a preparar la respuesta y, mientras, te pide tu postura. La verás cuando la fijes.",
         "title": "Antes de ver la respuesta: ¿tú qué dirías?",
         "titleVoluntary": "Tu postura, porque quisiste fijarla",
-        "why": "Escribe qué crees que resulta y por qué. Al enviarla, LiTT responde y después verás en qué coincidiste y qué te faltó."
+        "why": "Escribe qué crees que resulta y por qué. Al enviarla, LiTT responde y después verás en qué coincidiste y qué te faltó.",
+        "workingPreparing": "LiTT ya está trabajando en tu pregunta. Escribe qué crees que resulta y por qué; al fijarla verás la respuesta y en qué coincidiste.",
+        "workingReady": "La respuesta ya está lista. Fija tu postura y la verás de inmediato.",
+        "workingSaved": "Postura guardada. Mostrando la respuesta…"
       },
       "contrast": {
         "actions": {

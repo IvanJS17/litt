@@ -4483,7 +4483,7 @@ describe("LiTT training: «Tu turno primero» on POST /chat", () => {
         const res = await send({ attempt: "a".repeat(4001) });
         expect(res.status).toBe(400);
         expect(res.body.code).toBe("training_attempt_required");
-        expect(res.body.detail).toContain("demasiado largo");
+        expect(res.body.detail).toContain("demasiado larga");
         expect(runLLMStream).not.toHaveBeenCalled();
     });
 

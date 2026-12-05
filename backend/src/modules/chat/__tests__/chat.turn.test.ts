@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
     releaseMemoryConversationTurn: vi.fn(),
     scheduleMemoryConsolidation: vi.fn(),
     enqueueChatTurnAudit: vi.fn(),
+    updateReserved: vi.fn(),
+    finishTrainingTurn: vi.fn(),
 }));
 
 vi.mock("../chat.prepare", () => ({
@@ -36,7 +38,7 @@ vi.mock("../engine/index", async (importOriginal) => ({
     runLLMStream: (...args: unknown[]) => mocks.runLLMStream(...args),
     reserveAssistantMessage: (...args: unknown[]) =>
         mocks.reserveAssistantMessage(...args),
-    createReservedAssistantMessageUpdater: () => async () => null,
+    createReservedAssistantMessageUpdater: () => (...args: unknown[]) => mocks.updateReserved(...args),
     createSubagentRunStore: () => ({ flush: async () => {} }),
     appendAssistantEventsToMessage: vi.fn(async () => true),
 }));
@@ -56,7 +58,7 @@ vi.mock("../../../lib/citationSupport", () => ({
 }));
 vi.mock("../../../lib/trainingTurn", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../lib/trainingTurn")>()),
-    finishTrainingTurn: vi.fn(),
+    finishTrainingTurn: (...args: unknown[]) => mocks.finishTrainingTurn(...args),
 }));
 
 import {
@@ -64,8 +66,10 @@ import {
     resetAssistantTurnRunsForTests,
 } from "../../../lib/assistantTurnRuns";
 import { MAX_LIVE_RUNS_PER_USER, startStreamRun } from "../../../lib/streamRuns";
-import { AssistantStreamAbortError } from "../engine/index";
+import { AssistantStreamAbortError, AssistantStreamError } from "../engine/index";
 import type { Db } from "../../../lib/supabase";
+import { memoryDb } from "../../../__tests__/helpers/memoryDb";
+import { setHoldPollMsForTests } from "../../../lib/trainingTurn/hold";
 import {
     abandonChatTurn,
     parseChatTurnRequest,
@@ -170,6 +174,7 @@ beforeEach(() => {
         prepared: prepared(),
     });
     mocks.reserveAssistantMessage.mockResolvedValue(null);
+    mocks.updateReserved.mockResolvedValue(null);
     mocks.discardRejectedChatInput.mockResolvedValue({ ok: true });
     mocks.releaseMemoryConversationTurn.mockResolvedValue(undefined);
     mocks.scheduleMemoryConsolidation.mockResolvedValue({ job_id: "job-1" });
@@ -542,5 +547,135 @@ describe("runChatTurn against a sink that is not HTTP", () => {
         expect(seen.join("")).toContain('"type":"chat_id"');
         expect(seen.join("")).toContain("data: [DONE]");
         expect(started.run.finished).toBe(true);
+    });
+});
+
+
+// «Mientras LiTT trabaja» (docs/training.md): a pasante who owes a stance sent
+// the question alone. The answer is made, and not one word of it reaches them,
+// streamed or stored, until the stance is stored.
+describe("a held training turn", () => {
+    const ANSWER = "LA RESPUESTA SECRETA";
+    const STANCE = "Creo que procede la rescisión porque la renta no se pagó y la cláusula quinta lo permite.";
+    const heldPlan = { holdAnswer: true, attemptOwed: true, attempt: null, toolPolicy: {}, afterTurn: [] };
+
+    const answering = (events: unknown[] = [{ type: "content", text: ANSWER }]) =>
+        mocks.runLLMStream.mockImplementation(async (params) => {
+            (params as { write: (frame: string) => void }).write(
+                `data: ${JSON.stringify({ type: "content_delta", text: ANSWER })}\n\n`,
+            );
+            return { fullText: ANSWER, events, citations: [] };
+        });
+
+    async function startHeld() {
+        mocks.prepareChatStream.mockResolvedValue({ ok: true, prepared: prepared({ trainingPlan: heldPlan }) });
+        return start();
+    }
+
+    const settle = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    it("streams no word of the answer and saves nothing while the stance is missing", async () => {
+        setHoldPollMsForTests(5);
+        answering();
+        const started = await startHeld();
+        const { db: heldDb } = memoryDb({ training_turn_notes: [] });
+        const { sink, frames, controller } = memorySink(started);
+
+        const turn = runChatTurn(heldDb, started, sink);
+        await settle();
+
+        expect(frames.join("")).not.toContain(ANSWER);
+        expect(types(frames)).toEqual(["chat_id", "training_hold", "training_hold"]);
+        expect(JSON.parse(frames[1].replace(/^data: /, ""))).toMatchObject({ state: "preparing", messageId: started.inputMessageId });
+        expect(JSON.parse(frames[2].replace(/^data: /, ""))).toMatchObject({ state: "ready" });
+        expect(mocks.updateReserved).not.toHaveBeenCalled();
+        expect(mocks.finishTrainingTurn).not.toHaveBeenCalled();
+        expect(mocks.scheduleMemoryConsolidation).not.toHaveBeenCalled();
+
+        controller.abort();
+        await turn;
+        setHoldPollMsForTests(null);
+    });
+
+    it("lets the answer out, saves it and settles the contrast with the stance once the stance is stored", async () => {
+        setHoldPollMsForTests(5);
+        answering();
+        const started = await startHeld();
+        const { db: heldDb, tables } = memoryDb({ training_turn_notes: [] });
+        const { sink, frames } = memorySink(started);
+
+        const turn = runChatTurn(heldDb, started, sink);
+        await settle();
+        expect(frames.join("")).not.toContain(ANSWER);
+
+        tables.training_turn_notes.push({ id: "note-1", message_id: started.inputMessageId, attempt: STANCE });
+        await turn;
+
+        expect(types(frames)).toEqual(["chat_id", "training_hold", "training_hold", "training_hold", "content_delta", "[DONE]"]);
+        expect(frames.join("")).toContain(ANSWER);
+        expect(mocks.updateReserved).toHaveBeenCalledTimes(1);
+        expect(mocks.finishTrainingTurn).toHaveBeenCalledWith(
+            heldDb,
+            expect.objectContaining({ note: { id: "note-1", attempt: STANCE }, completed: true, answer: ANSWER }),
+        );
+        setHoldPollMsForTests(null);
+    });
+
+    it("keeps the held text out of what a stop saves", async () => {
+        setHoldPollMsForTests(5);
+        answering();
+        const started = await startHeld();
+        const { db: heldDb } = memoryDb({ training_turn_notes: [] });
+        const { sink, frames, controller } = memorySink(started);
+
+        const turn = runChatTurn(heldDb, started, sink);
+        await settle();
+        controller.abort();
+        await turn;
+
+        expect(frames.join("")).not.toContain(ANSWER);
+        expect(JSON.stringify(mocks.updateReserved.mock.calls)).not.toContain(ANSWER);
+        expect(mocks.finishTrainingTurn).not.toHaveBeenCalled();
+        expect(types(frames).at(-1)).toBe("[DONE]");
+        setHoldPollMsForTests(null);
+    });
+
+    it("keeps the held text out of what a failed generation saves", async () => {
+        setHoldPollMsForTests(5);
+        mocks.runLLMStream.mockImplementation(async (params) => {
+            (params as { write: (frame: string) => void }).write(
+                `data: ${JSON.stringify({ type: "content_delta", text: ANSWER })}\n\n`,
+            );
+            throw new AssistantStreamError("boom", ANSWER, [{ type: "content", text: ANSWER } as never]);
+        });
+        const started = await startHeld();
+        const { db: heldDb } = memoryDb({ training_turn_notes: [] });
+        const { sink, frames } = memorySink(started);
+
+        await runChatTurn(heldDb, started, sink);
+
+        expect(frames.join("")).not.toContain(ANSWER);
+        expect(JSON.stringify(mocks.updateReserved.mock.calls)).not.toContain(ANSWER);
+        setHoldPollMsForTests(null);
+    });
+
+    it("streams a turn that holds nothing as before", async () => {
+        answering();
+        const started = await start();
+        const { sink, frames } = memorySink(started);
+        await runChatTurn(db, started, sink);
+        expect(types(frames)).toEqual(["chat_id", "content_delta", "[DONE]"]);
+        expect(mocks.finishTrainingTurn).toHaveBeenCalledTimes(1);
+    });
+
+    it("hands the engine the writer of the hold, not the run's", async () => {
+        answering();
+        const started = await startHeld();
+        const { db: heldDb, tables } = memoryDb({ training_turn_notes: [{ id: "n", message_id: started.inputMessageId, attempt: STANCE }] });
+        void tables;
+        const { sink } = memorySink(started);
+        await runChatTurn(heldDb, started, sink);
+        const engineWrite = (mocks.runLLMStream.mock.calls[0][0] as { write: unknown }).write;
+        expect(engineWrite).not.toBe(sink.write);
     });
 });

@@ -229,7 +229,7 @@ async function openedChat() {
     await screen.findByText(QUESTION);
     await waitFor(() => expect(privateNote()).not.toBeNull());
     // The notes and the stage are two reads: wait for the line the stage draws.
-    await screen.findByText("When you send, LiTT will ask for your position before it answers.");
+    await screen.findByText(/starts preparing the answer and, meanwhile, asks for your position/);
 }
 
 describe("ProjectChatPanel — the stance card", () => {
@@ -281,56 +281,27 @@ describe("ProjectChatPanel — the stance card", () => {
         expect(positionField()).toBeNull();
     });
 
-    it("a send is held: the card opens, nothing goes out, and the question stays", async () => {
+    it("a send goes at once, with no position: the question is sent for the server to hold the answer, and no card opens by itself", async () => {
         await openedChat();
         fireEvent.change(box(), { target: { value: QUESTION } });
         fireEvent.keyDown(box(), { key: "Enter" });
-        expect(chatState.sent).toHaveLength(0);
-        expect(await screen.findByRole("textbox", { name: POSITION })).toHaveValue("");
-        expect(box()).toHaveValue(QUESTION);
-    });
-
-    it("«Ver la respuesta» sends the question with the position and the mark, and the card goes away", async () => {
-        chatState.reply = {
-            role: "assistant",
-            content: "Sí procede.",
-            events: [{ type: "content", text: "Sí procede." }],
-        } as Message;
-        // The server stores the turn's note; it is read when the chat is open.
-        vi.mocked(getTrainingTurnNotes).mockResolvedValue([note({ message_id: "m-user-2" })]);
-        render(<Panel chatId="chat-1" />);
-        await screen.findByText("When you send, LiTT will ask for your position before it answers.");
-        fireEvent.change(box(), { target: { value: QUESTION } });
-        fireEvent.keyDown(box(), { key: "Enter" });
-        const field = await screen.findByRole("textbox", { name: POSITION });
-        fireEvent.click(screen.getByRole("radio", { name: "Pretty sure…" }));
-        fireEvent.change(field, { target: { value: ATTEMPT } });
-        fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
         expect(chatState.sent).toHaveLength(1);
-        expect(chatState.sent[0]).toMatchObject({ content: QUESTION, attempt: ATTEMPT, confidence: 3 });
-        await waitFor(() => expect(card()).toBeNull());
-        expect(screen.getAllByTestId("assistant-message").length).toBeGreaterThan(0);
-        await waitFor(() => expect(privateNote()).not.toBeNull());
-        expect(screen.getAllByText(ATTEMPT)).toHaveLength(1);
+        expect(chatState.sent[0]).toMatchObject({ content: QUESTION, attempt_later: true });
+        expect(chatState.sent[0]).not.toHaveProperty("attempt");
+        expect(chatState.sent[0]).not.toHaveProperty("confidence");
+        expect(box()).toHaveValue("");
+        // Nothing says LiTT is working until the server says so.
+        expect(card()).toBeNull();
+        expect(positionField()).toBeNull();
     });
 
-    it("a send from a restored draft opens the card and sends nothing", async () => {
+    it("a send from a restored draft goes at once too", async () => {
         const draftStore: ComposerDraftStore = new Map([["chat-1", { value: QUESTION, attachedDocs: [] }]]);
         render(<Panel chatId="chat-1" draftStore={draftStore} />);
-        await screen.findByText("When you send, LiTT will ask for your position before it answers.");
+        await screen.findByText(/starts preparing the answer and, meanwhile, asks for your position/);
         fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-        expect(chatState.sent).toHaveLength(0);
-        expect(await screen.findByRole("textbox", { name: POSITION })).toBeInTheDocument();
-    });
-
-    it("says what is missing when the card is asked to send too early", async () => {
-        await openedChat();
-        fireEvent.change(box(), { target: { value: QUESTION } });
-        fireEvent.keyDown(box(), { key: "Enter" });
-        await screen.findByRole("textbox", { name: POSITION });
-        fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
-        expect(chatState.sent).toHaveLength(0);
-        expect(screen.getByRole("alert")).toHaveTextContent("write your full position");
+        expect(chatState.sent).toHaveLength(1);
+        expect(chatState.sent[0]).toMatchObject({ content: QUESTION, attempt_later: true });
     });
 
     it.each(["training_attempt_required", "training_confidence_required"])(

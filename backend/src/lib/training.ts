@@ -205,7 +205,7 @@ function readFailure(cause: unknown): AppError {
     return new AppError("db.query_failed", "Failed to read the training stage", { cause });
 }
 
-export const TRAINING_ATTEMPT_TOO_LONG_DETAIL = `Tu planteamiento es demasiado largo (máximo ${TRAINING_ATTEMPT_MAX_CHARS} caracteres).`;
+export const TRAINING_ATTEMPT_TOO_LONG_DETAIL = `Tu postura es demasiado larga (máximo ${TRAINING_ATTEMPT_MAX_CHARS} caracteres).`;
 
 export type TrainingTurnCheck =
     | { ok: true; attempt: string | null }
@@ -235,7 +235,7 @@ export function checkTrainingTurn(
             ok: false,
             status: 400,
             code: TRAINING_ATTEMPT_REQUIRED_CODE,
-            detail: `Escribe tu planteamiento antes de preguntar (mínimo ${TRAINING_ATTEMPT_MIN_CHARS} caracteres).`,
+            detail: `Escribe tu postura antes de preguntar (mínimo ${TRAINING_ATTEMPT_MIN_CHARS} caracteres).`,
         };
     return { ok: true, attempt: text };
 }
