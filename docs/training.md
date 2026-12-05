@@ -1082,6 +1082,52 @@ sellados esperan tu aprobación». «Revisar» opens that pupil's Trabajos. Work
 matters the mentor cannot open are only counted. If the levels cannot be read
 the list still loads, without suggestions.
 
+### «Tu ruta»: the pupil's level and progress toward junior (N4)
+
+`GET /training/me/supervision?org_id=` adds `progress` (D2: the pupil sees their
+progress toward junior as counts of their own evidence, with «Lo decide tu
+mentora»):
+
+```json
+{ "has_mentor": true,
+  "levels": [{ "practice": "corporativo", "level": 1 }],
+  "stages": [{ "practice": null, "stage": "pasante", "to": "junior",
+    "reviewed_works": 2, "approved_defenses": 0,
+    "required": { "reviewed_works": 3, "approved_defenses": 2 },
+    "also_seen": { "solid_last": { "count": 8, "of": 10 },
+                   "sure": { "coincided": 3, "marked": 4 },
+                   "findings_reviewed": 5, "discards_marked_error": 1 } }] }
+```
+
+- **Required** (`reviewed_works`, `approved_defenses`, with `required`): what
+  `proposePromotions` counts since the stage last changed, so the pupil reads the
+  same numbers the mentor's Promoción tab shows. **Without a minimum** (`also_seen`):
+  how many of the last 10 attempts coincided on a solid foundation, how many of the
+  «Sin duda» marks coincided, the findings of review tasks the pupil decided and the
+  dismissals the mentor marked as an error (`lib/trainingProgress.ts`, pure).
+- **Never in what the pupil reads:** `blocked_by`, the proposal, a level suggestion
+  or the snooze. Those are the mentor's. There is no percentage and no comparison.
+- **Through the eyes of the current mentor** (`trainingSupervision.progress.ts`):
+  what the mentor cannot open does not count. **Without a mentor** nobody reads the
+  defenses and reviews, so `has_mentor` is `false` and nothing of the mentor's is
+  counted (`reviewed_works`, `approved_defenses`, `findings_reviewed`,
+  `discards_marked_error` are 0); the pupil's own attempts still are. Only the pupil
+  reads this route; anybody else gets the uniform `404` of the learning gate.
+- A junior or a pupil with no stage has no entry in `stages` (progress toward
+  junior is a pasante's); `levels` lists the pasante stages only.
+
+**On screen** (`components/training/route/`). The chat header carries
+«Pasante · Nivel N» (`TrainingRouteChip`, one `<TrainingRouteChip>` line in
+`ChatView.tsx`'s header group; nothing for a junior, a lawyer or outside an
+organization). One click opens «Tu ruta» (`TrainingRouteSheet`, the web `Modal`,
+a sheet on a phone), which reads `progress` when it opens, never before: what is
+expected in this chat now (level 1: in every judgment question; level 2: in the
+first of each chat), what changes at each level, the level of each practice area,
+«Tu avance hacia junior» as bars with `n de m` and what the mentor also sees,
+«Lo decide tu mentora. También cuándo cambias de nivel.», the next step (the first
+required count still missing, in plain words) and who sees it. It has no button
+but «Cerrar»: no decision and no suggestion. Without a mentor it says so.
+
 ### What is recorded
 
 Every turn of a pasante in a chat the server keeps leaves a row in

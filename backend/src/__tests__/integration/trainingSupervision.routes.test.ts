@@ -39,7 +39,10 @@ describe("GET /training/me/supervision", () => {
     it("returns the caller's supervision in an organization they belong to", async () => {
         const res = await request(app).get(`/training/me/supervision?org_id=${ORG}`);
         expect(res.status).toBe(200);
-        expect(res.body).toEqual({ org_id: ORG, work_reviews: [], defenses: [], urgency_passes: [] });
+        expect(res.body).toEqual({
+            org_id: ORG, work_reviews: [], defenses: [], urgency_passes: [],
+            progress: { has_mentor: false, levels: [], stages: [] },
+        });
         expect(rpc).toHaveBeenCalledWith("training_can_read_learning", {
             p_actor: USER, p_org: ORG, p_trainee: USER,
         });

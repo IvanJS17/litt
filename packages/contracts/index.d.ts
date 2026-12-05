@@ -2131,6 +2131,42 @@ export interface TrainingSupervision {
     work_reviews: TrainingWorkReview[];
     defenses: TrainingDefense[];
     urgency_passes: TrainingUrgencyPass[];
+    /** «Tu ruta»: the pupil's level and progress toward junior, as counts of their own evidence (N4). */
+    progress: TrainingMyProgress;
+}
+/**
+ * What «Tu ruta» shows (D2): counts of the pupil's own evidence toward junior
+ * and the level of each practice area. There is no `blocked_by`, no proposal and
+ * no level suggestion: those are the mentor's. Counted through the eyes of the
+ * pupil's current mentor, so «Tu mentora también ve esto» is true.
+ */
+export interface TrainingMyProgress {
+    /** False while the pupil has no mentor: nothing of the mentor's is counted then. */
+    has_mentor: boolean;
+    /** The level (1 or 2) of each pasante stage, the general stage first. */
+    levels: { practice: string | null; level: 1 | 2 }[];
+    /** One entry per pasante stage: what counts toward junior. */
+    stages: TrainingMyProgressStage[];
+}
+export interface TrainingMyProgressStage {
+    practice: string | null;
+    stage: TrainingStage;
+    to: "junior";
+    /** The required counts, since the stage last changed. */
+    reviewed_works: number;
+    approved_defenses: number;
+    required: { reviewed_works: number; approved_defenses: number };
+    /** What the mentor also sees, with no minimum. */
+    also_seen: {
+        /** Of the last `of` attempts (at most 10), how many coincided with the AI's answer on a solid foundation. */
+        solid_last: { count: number; of: number };
+        /** «Sin duda» marks, and how many of them coincided. */
+        sure: { coincided: number; marked: number };
+        /** Findings of LiTT's review tasks the pupil decided. */
+        findings_reviewed: number;
+        /** Dismissals the mentor marked as an error. */
+        discards_marked_error: number;
+    };
 }
 
 // --- Training layer 3, card 16: promotion by evidence v2 (begin) ---

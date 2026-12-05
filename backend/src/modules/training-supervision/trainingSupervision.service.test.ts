@@ -74,7 +74,10 @@ describe("getMySupervision", () => {
         const { db, rpc } = fakeDb({ data: true });
         await expect(getMySupervision(db, { userId: PUPIL, orgId: ORG })).resolves.toEqual({
             ok: true,
-            data: { org_id: ORG, work_reviews: [], defenses: [], urgency_passes: [] },
+            data: {
+                org_id: ORG, work_reviews: [], defenses: [], urgency_passes: [],
+                progress: { has_mentor: false, levels: [], stages: [] },
+            },
         });
         expect(rpc).toHaveBeenCalledWith("training_can_read_learning", {
             p_actor: PUPIL, p_org: ORG, p_trainee: PUPIL,

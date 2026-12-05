@@ -63,7 +63,7 @@ function levelsOf(loaded: Loaded): TrainingPromotion["levels"] {
     return proposeLevelChange({ stages: loaded.levelStages, turns });
 }
 
-async function loadPromotionInput(db: Db, viewer: Viewer): Promise<ServiceResult<Loaded>> {
+export async function loadPromotionInput(db: Db, viewer: Viewer): Promise<ServiceResult<Loaded>> {
     const { orgId, traineeId } = viewer;
     const lens = projectLens(db, viewer);
     try {
