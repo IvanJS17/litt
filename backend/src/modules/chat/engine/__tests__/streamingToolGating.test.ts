@@ -231,6 +231,43 @@ describe("runLLMStream document-mutation gating", () => {
     );
     expect(dispatched).toEqual(["edit_document"]);
   });
+
+  const ORGANIZE_WRITERS = [
+    "create_folder",
+    "move_documents",
+    "rename_document",
+    "propose_organization",
+    "apply_organization",
+    "undo_last_organization",
+  ];
+
+  it("offers the seven organize tools to a person who is not in training", async () => {
+    await runLLMStream(baseParams());
+    const names = advertisedToolNames();
+    for (const name of [...ORGANIZE_WRITERS, "list_matter_tree"]) expect(names).toContain(name);
+  });
+
+  it("offers a person in training the tree only, and keeps their other writers", async () => {
+    await runLLMStream({ ...baseParams(), allowOrganizeWrites: false });
+    const names = advertisedToolNames();
+    for (const name of ORGANIZE_WRITERS) expect(names).not.toContain(name);
+    expect(names).toContain("list_matter_tree");
+    for (const writer of WRITERS) expect(names).toContain(writer);
+  });
+
+  it("never dispatches an organize writer a person in training asks for anyway", async () => {
+    streamChatWithTools.mockImplementation(
+      async (params: { runTools?: RunToolsFn }) => {
+        await params.runTools?.([
+          ...ORGANIZE_WRITERS.map((name, n) => ({ id: `w${n}`, name, input: {} })),
+          { id: "tree", name: "list_matter_tree", input: {} },
+        ]);
+        return { fullText: "" };
+      },
+    );
+    await runLLMStream({ ...baseParams(), allowOrganizeWrites: false });
+    expect(runToolCalls.mock.calls[0]![0].map((c) => c.function.name)).toEqual(["list_matter_tree"]);
+  });
 });
 
 it.each([

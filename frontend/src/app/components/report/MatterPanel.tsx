@@ -13,6 +13,7 @@ import { LIQUID_SUBTLE_PANEL_SURFACE_CLASS } from "@/app/components/ui/liquid-su
 import { getReportSentHistory, getRetainerPanel } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
 import { usePanelObservation } from "./panelObservation";
+import { RetainerCap } from "./RetainerCap";
 import { panelQuarterOptions } from "./panelQuarters";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -293,6 +294,10 @@ export function MatterPanel({ projectId, matterId }: { projectId: string; matter
                       </div>
                     </div>
                   )}
+                </Section>
+
+                <Section id="panel-cap" title={t("retainerPanel.cap.title")}>
+                  <RetainerCap projectId={projectId} matterId={matterId} cap={panel.cap} onChanged={() => setReload((value) => value + 1)} />
                 </Section>
 
                 <Section id="panel-watch" title={t("retainerPanel.watch.title")}>

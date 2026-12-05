@@ -1,8 +1,7 @@
 # Organizing a matter's files
 
 A person can ask LiTT's project chat, or Claude (or another connected application), to put a matter's files in
-order (connected applications first; the project chat's tools and the «Por clasificar» landing arrive in the stacked
-change `feat/mcp-s2-organize-chat`, and this page describes both): create folders and subfolders, move and rename documents, put a generated document in the right folder,
+order: create folders and subfolders, move and rename documents, put a generated document in the right folder,
 sort a messy uploaded case file and keep a README-like index. Both go through the same service
 (`backend/src/modules/projects/projects.organize.ts`), the web's own folder and document services, and the same
 permission, so the web, the chat and Claude cannot disagree.
@@ -66,8 +65,8 @@ undone, and the next change tries again.
 ## Permissions
 
 `docs.organize`: editor and above. A viewer is refused (403 on the web, `forbidden` in tools), a person who cannot
-open the matter gets `not_found`, a private matter is only its members'. A pasante gets no writing tool in the
-chat (`allowDocumentMutation`) or by MCP (`training_stage_refused`). A subagent is never given the writing tools.
+open the matter gets `not_found`, a private matter is only its members'. A person in training (any stage) gets no writing tool in the
+chat (`allowOrganizeWrites`, from the project's training stage; the tree is still offered) or by MCP (`training_stage_refused`). A subagent is never given the writing tools.
 No second factor: moving a folder is outside AGENTS rule 1.
 
 ## Not done yet

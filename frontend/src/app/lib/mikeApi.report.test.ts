@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { downloadRetainerReport, getMyRetainers, getReportSentHistory, getRetainerPanel, getRetainerReport, markReportSent } from "./mikeApi";
+import { downloadRetainerReport, getMyRetainers, getReportSentHistory, setRetainerCap, getRetainerPanel, getRetainerReport, markReportSent } from "./mikeApi";
 
 // The retainer report calls: route, method and body, identifiers encoded, the
 // language sent, the Word file read as bytes, and a malformed reply is a
@@ -143,6 +143,7 @@ describe("retainer panel API", () => {
         series: [],
         selected: { quarter: { year: 2026, number: 3 }, by_type: [] },
         watch: { confirmed_facts: 0, upcoming_90_days: 0 },
+        cap: { included_requests: null, used_requests: null, can_set: false },
         observations: [],
         min_requests: 5,
     };
@@ -158,7 +159,7 @@ describe("retainer panel API", () => {
         for (const call of fetchMock.mock.calls) expect((call[1] as RequestInit | undefined)?.method ?? "GET").toBe("GET");
     });
 
-    it.each([[{}], [[]], [null], [{ ...goodPanel, series: {} }], [{ ...goodPanel, selected: null }], [{ ...goodPanel, watch: undefined }], [{ ...goodPanel, min_requests: "5" }]])(
+    it.each([[{}], [[]], [null], [{ ...goodPanel, series: {} }], [{ ...goodPanel, selected: null }], [{ ...goodPanel, watch: undefined }], [{ ...goodPanel, cap: undefined }], [{ ...goodPanel, cap: { included_requests: "40", used_requests: 1, can_set: true } }], [{ ...goodPanel, min_requests: "5" }]])(
         "treats %j as a failed load",
         async (body) => {
             reply(body);
@@ -180,5 +181,25 @@ describe("getMyRetainers", () => {
     it.each([[{}], [[]], [null], [{ ...good, retainers: {} }], [{ ...good, truncated: "no" }]])("treats %j as a failed load", async (body) => {
         reply(body);
         await expect(getMyRetainers("o")).rejects.toThrow("Malformed");
+    });
+});
+
+describe("setRetainerCap", () => {
+    const result = { included_requests: 40, previous_requests: null, changed: true };
+
+    it("sends the cap, or null to clear it, with a PUT and the ids encoded", async () => {
+        reply(result);
+        expect(await setRetainerCap("p 1", "m 1", 40)).toEqual(result);
+        expect(fetchMock.mock.calls[0][0]).toBe(`${M}/cap`);
+        const init = fetchMock.mock.calls[0][1] as RequestInit;
+        expect(init.method).toBe("PUT");
+        expect(JSON.parse(String(init.body))).toEqual({ included_requests: 40 });
+        await setRetainerCap("p 1", "m 1", null);
+        expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({ included_requests: null });
+    });
+
+    it.each([[{}], [null], [{ ...result, changed: "yes" }], [{ ...result, included_requests: "40" }]])("treats %j as a failed save", async (body) => {
+        reply(body);
+        await expect(setRetainerCap("p", "m", 40)).rejects.toThrow("Malformed");
     });
 });
