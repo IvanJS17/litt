@@ -5336,6 +5336,20 @@
       "title": "Lo que se vigila",
       "facts": "Datos confirmados en la ficha del cliente: {count}.",
       "upcoming": "Vencimientos con fecha confirmada en los próximos 90 días: {count}."
+    },
+    "cap": {
+      "title": "Solicitudes incluidas",
+      "used": "{used} de {included} solicitudes incluidas este trimestre",
+      "none": "Sin tope. El trimestre recibió {used, plural, one {# solicitud} other {# solicitudes}}.",
+      "noneNoData": "Sin tope y sin dato de este trimestre.",
+      "noUsed": "Sin dato de solicitudes usadas en este trimestre, para un tope de {included}.",
+      "internal": "Es una cifra del propio despacho para renegociar la iguala; nunca forma parte del reporte que recibe el cliente.",
+      "label": "Solicitudes incluidas por trimestre",
+      "save": "Guardar tope",
+      "remove": "Quitar tope",
+      "invalid": "Escribe un número entero de {min} a {max}.",
+      "ownerOnly": "Solo quien es propietario del asunto cambia el tope.",
+      "couldNotSave": "No se pudo guardar el tope."
     }
   },
   "recovery": {

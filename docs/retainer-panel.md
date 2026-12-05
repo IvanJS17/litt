@@ -92,7 +92,37 @@ counts, and a member who is not an owner or admin gets 403 `org_admin_required`.
 The chart shows only the requests received by each "Retainer N" per quarter: no
 matter name, title, person, level, rounds or days, and no way to open a matter.
 
+## Cap of included requests
+
+A retainer may carry an optional **cap of requests per quarter** (a whole number
+from 1 to 500). The panel shows it under "Included requests" as *used of
+included* for the quarter shown (`used_requests` is the quarter's received
+count, or no data before the retainer's first request); without a cap it says
+so and compares the retainer only with its own history.
+
+- `PUT /projects/:projectId/matters/:matterId/report/cap` with
+  `{ "included_requests": 40 }`, or `null` to clear it. Only the **matter owner**
+  (an editor gets 403 `matter_owner_required`, a viewer 403
+  `matter_write_required`, a person in training 403 `report_trainee`, a firm
+  admin who is not on the matter 404). Anything but a whole number from 1 to 500
+  or `null` is 400 `invalid_report`. Sending the value already in force changes
+  and records nothing (`changed: false`).
+- The panel (`cap` in `RetainerPanel`) carries it to owners and editors only;
+  `can_set` is true for the owner. A viewer never reads it, and the firm's
+  admins do not either (row-level security allows owner and editors only).
+- **Never in the client's report**: neither the JSON, the Word file nor the sent
+  history carries it (tests cover both languages and every period).
+- **Record.** `matter_retainer_cap_events` (`20261204_10_litt_retainer_cap.sql`)
+  is insert-only: each change is one row with the previous and the new value and
+  who made it; the cap in force is the newest row (`seq`). There is no column to
+  update, so no change exists without its event. The change also writes
+  `matter.retainer_cap_changed` to the firm's audit log. Nothing holds hours.
+- **Second factor.** The route does not use `requireMfaIfEnrolled`: setting the
+  cap changes no one's access, membership, role, sharing or visibility and is no
+  firm-wide setting, so it is outside rule 1 (a route named `/cap` is not
+  matched by `membershipStepUp`). The owner is signed in, only the owner can
+  change it, and the change is recorded twice.
+
 ## Not in this slice
 
-The cap of requests included in the retainer (used/included) comes in a later
-slice.
+Nothing else is planned for the panel.

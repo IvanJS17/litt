@@ -18,7 +18,7 @@ export function memoryDb(
     tables: Record<string, Row[]>,
     rpcs: Record<string, RpcHandler> = {},
     /** PostgREST's `max_rows`: a select returns at most this many rows, silently. */
-    options: { maxRows?: number; /** Columns that are unique together, by table: an insert that repeats them fails with 23505. */ unique?: Record<string, string[]> } = {},
+    options: { maxRows?: number; /** Columns that are unique together, by table: an insert that repeats them fails with 23505. */ unique?: Record<string, string[]>; /** An identity column by table: an insert numbers it, 1, 2, 3 ... as `generated always as identity` does. */ identity?: Record<string, string> } = {},
 ) {
     const failures: { table: string; op: string; error: unknown }[] = [];
     const from = (table: string) => {
@@ -42,9 +42,11 @@ export function memoryDb(
             }
             const matches = rows.filter((row) => filters.every((f) => f(row)));
             if (op === "insert") {
+                const identity = options.identity?.[table];
                 const inserted = (Array.isArray(payload) ? payload : [payload!]).map((r) => ({
                     id: randomUUID(),
                     ...r,
+                    ...(identity ? { [identity]: Math.max(0, ...rows.map((existing) => Number(existing[identity]) || 0)) + 1 } : {}),
                 }));
                 const unique = options.unique?.[table];
                 if (unique && inserted.some((row) => rows.some((existing) => unique.every((column) => existing[column] === (row as Row)[column]))))
@@ -63,6 +65,10 @@ export function memoryDb(
             const sorted = orders.length
                 ? [...matches].sort((a, b) => {
                       for (const [column, ascending] of orders) {
+                          if (typeof a[column] === "number" && typeof b[column] === "number") {
+                              if (a[column] !== b[column]) return ((a[column] as number) < (b[column] as number) ? -1 : 1) * (ascending ? 1 : -1);
+                              continue;
+                          }
                           const x = String(a[column] ?? ""), y = String(b[column] ?? "");
                           if (x !== y) return (x < y ? -1 : 1) * (ascending ? 1 : -1);
                       }

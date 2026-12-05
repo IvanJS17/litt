@@ -5336,6 +5336,20 @@
       "title": "What is watched",
       "facts": "Confirmed facts in the client profile: {count}.",
       "upcoming": "Deadlines with a confirmed date in the next 90 days: {count}."
+    },
+    "cap": {
+      "title": "Included requests",
+      "used": "{used} of {included} requests included this quarter",
+      "none": "No cap set. The quarter received {used, plural, one {# request} other {# requests}}.",
+      "noneNoData": "No cap set and no data for this quarter.",
+      "noUsed": "No data of used requests in this quarter, for a cap of {included}.",
+      "internal": "It is the firm's own figure for renegotiating the retainer; it is never part of the report the client receives.",
+      "label": "Requests included per quarter",
+      "save": "Save cap",
+      "remove": "Remove cap",
+      "invalid": "Enter a whole number from {min} to {max}.",
+      "ownerOnly": "Only the matter owner changes the cap.",
+      "couldNotSave": "The cap could not be saved."
     }
   },
   "recovery": {
