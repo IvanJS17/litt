@@ -3,6 +3,7 @@ import React, {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -23,6 +24,8 @@ import {
   isOrganizationNoModelsReason,
   routerSelections as routerSelectionsFromProfile,
   type RouterSelections,
+  proposeMessageKind,
+  type TrainingMessageKind,
 } from "@mike/client";
 import { WorkflowModal } from "../workflows/WorkflowModal";
 import { PlaybookModal, playbookTitle } from "../playbooks/PlaybookModal";
@@ -37,6 +40,7 @@ import {
   TrainingAttemptFieldUI,
   TrainingConfidenceUI,
   TrainingModesUI,
+  TrainingKindLineUI,
   type TrainingModesState,
 } from "@mike/ui";
 import { useTrainingText } from "../../i18n/useTrainingText";
@@ -84,7 +88,7 @@ import {
   WORD_WORKFLOW_SLASH_MENU_ID,
   WorkflowSlashMenu,
 } from "./WorkflowSlashMenu";
-import { useTranslations } from "use-intl";
+import { useLocale, useTranslations } from "use-intl";
 
 /** The approach field of the training composer. */
 const TRAINING_ATTEMPT_ID = "word-training-attempt";
@@ -236,8 +240,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const [hasModels, setHasModels] = useState<boolean | null>(null);
     // LiTT training ("Tu turno primero"): a pasante writes their own
     // approach before each turn. The server decides; this only shows it.
-    const [needsAttempt, setNeedsAttempt] = useState(false);
+    const [stageOwesAttempt, setStageOwesAttempt] = useState(false);
     const [needsConfidence, setNeedsConfidence] = useState(false);
+    const [verificationAllowed, setVerificationAllowed] = useState(false);
     const [trainingModes, setTrainingModes] = useState<{
       chatId: string | null;
       state: TrainingModesState;
@@ -249,6 +254,31 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     // already written: said under the input until the person types.
     const [questionMissingAt, setQuestionMissingAt] = useState<string | null>(null);
     const trainingText = useTrainingText();
+    const locale = useLocale();
+    // A review task (verification) is sent with no position: «Tu turno
+    // primero» does not open. LiTT proposes it from the text and the
+    // documents (the open document counts as one) as they change; the
+    // pasante can switch it with one button when the mentor has left them
+    // the option. The server decides again on every turn.
+    const [kindChoice, setKindChoice] = useState<TrainingMessageKind | null>(null);
+    const kindComposerEmpty = input.trim() === "" && attachedDocuments.length === 0;
+    // A switch belongs to the message being written: an emptied composer starts from the rule again.
+    if (kindComposerEmpty && kindChoice !== null) setKindChoice(null);
+    const kindProposal = useMemo(
+      () =>
+        proposeMessageKind({
+          text: input,
+          fileCount: attachedDocuments.length + 1,
+          locale,
+        }),
+      [input, attachedDocuments.length, locale],
+    );
+    const showKindLine = stageOwesAttempt && verificationAllowed && !kindComposerEmpty;
+    const messageKind: TrainingMessageKind = showKindLine
+      ? (kindChoice ?? kindProposal.kind)
+      : "criterion";
+    const verification = messageKind === "verification";
+    const needsAttempt = stageOwesAttempt && !verification;
     const [attempt, setAttempt] = useState("");
     const [attemptError, setAttemptError] = useState(false);
     const sentDraftRef = useRef<{
@@ -276,7 +306,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       ).then(
         (turn) => {
           if (cancelled) return;
-          setNeedsAttempt(turn.attemptRequired);
+          setStageOwesAttempt(turn.attemptRequired);
+          setVerificationAllowed(turn.verificationAllowed);
           setNeedsConfidence(turn.confidenceRequired);
           setTrainingModes({
             chatId: trainingChatId,
@@ -658,7 +689,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         return;
       }
       // A hint is not rated: it has no answer for the mark to be compared with.
-      const rated = needsConfidence && mode !== "hint";
+      const rated = needsAttempt && needsConfidence && mode !== "hint";
       if (rated && confidence === null) {
         setConfidenceError(true);
         return;
@@ -679,6 +710,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           ...(needsAttempt ? { attempt: attempt.trim() } : {}),
           ...(rated && confidence !== null ? { confidence } : {}),
           ...(mode ? { training_mode: mode } : {}),
+          ...(verification ? { message_kind: "verification" as const } : {}),
         },
         {
           onAccepted: () => {
@@ -693,6 +725,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               playbook: selectedPlaybook,
             };
             setInput("");
+            setKindChoice(null);
             setModeErrorAt(null);
             // A hint is asked from an approach that may be rewritten with it
             // in view, and asked unrated: both stay for the turn after it.
@@ -789,6 +822,16 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
+          )}
+          {showKindLine && (
+            <TrainingKindLineUI
+              className="mb-2"
+              kind={messageKind}
+              signals={kindProposal.signals}
+              message={input}
+              text={trainingText.kindLine}
+              onSwitch={setKindChoice}
+            />
           )}
           {needsAttempt && (
             <TrainingAttemptFieldUI

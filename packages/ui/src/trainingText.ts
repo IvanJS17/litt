@@ -2,6 +2,8 @@ import type { TrainingAttemptFieldText } from "./TrainingAttemptFieldUI";
 import type { TrainingConfidenceText } from "./TrainingConfidenceUI";
 import type { TrainingModesText, TrainingRung } from "./TrainingModesUI";
 import type { TrainingNoteText } from "./TrainingNoteUI";
+import type { TrainingKindLineText } from "./TrainingKindLineUI";
+import type { TrainingKindSignals } from "@mike/client";
 
 // LiTT training (docs/training.md): the words of the shared training
 // components. The web app (next-intl) and the Word add-in (use-intl) each
@@ -10,9 +12,18 @@ import type { TrainingNoteText } from "./TrainingNoteUI";
 
 type Turn = "training.criterion.turn";
 type Modes = "training.criterion.modes";
+type Kind = "training.criterion.kind";
 
 /** Every catalog key the training components read. */
 export type TrainingTurnKey =
+  | `${Kind}.criterionTitle`
+  | `${Kind}.reviewTitle`
+  | `${Kind}.reviewWhyRules`
+  | `${Kind}.signalFiles`
+  | `${Kind}.signalWord`
+  | `${Kind}.signalsAnd`
+  | `${Kind}.toCriterion`
+  | `${Kind}.toReview`
   | `${Modes}.closeButton`
   | `${Modes}.closeExplain`
   | `${Modes}.closeMessage`
@@ -257,4 +268,30 @@ export function trainingUrgencyPassText(
   return end.toDateString() === now.toDateString()
     ? t("training.criterion.turn.passToday", { end })
     : t("training.criterion.turn.passLater", { end });
+}
+
+/** The most signal words the line names; the rest are counted by the rule but not listed. */
+export const TRAINING_KIND_MAX_SIGNAL_WORDS = 4;
+
+/**
+ * The words of the line that says what kind of message this is: the verbs
+ * first, then the objects (the order the rule reads them), at most four, and
+ * the number of documents. Only list words and a count: never the message.
+ */
+export function trainingKindLineText(t: TrainingTranslate): TrainingKindLineText {
+  return {
+    criterionTitle: t("training.criterion.kind.criterionTitle"),
+    reviewTitle: t("training.criterion.kind.reviewTitle"),
+    toReview: t("training.criterion.kind.toReview"),
+    toCriterion: t("training.criterion.kind.toCriterion"),
+    reviewWhy: (signals: TrainingKindSignals) => {
+      const words = [...signals.verbs, ...signals.objects]
+        .slice(0, TRAINING_KIND_MAX_SIGNAL_WORDS)
+        .map((word) => t("training.criterion.kind.signalWord", { word }))
+        .join(", ");
+      const files = signals.files > 0 ? t("training.criterion.kind.signalFiles", { n: signals.files }) : "";
+      const list = files && words ? t("training.criterion.kind.signalsAnd", { files, words }) : files || words;
+      return list ? t("training.criterion.kind.reviewWhyRules", { signals: list }) : "";
+    },
+  };
 }

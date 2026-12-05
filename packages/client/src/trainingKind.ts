@@ -58,3 +58,31 @@ export function proposeMessageKind(args: { text: string; fileCount: number; loca
         judgment.length === 0 && verbs.length >= 1 && (objects.length >= 1 || files >= 2);
     return { kind: verification ? "verification" : "criterion", signals: { files, verbs, objects, judgment } };
 }
+
+const foldWord = (word: string): string => word.toLowerCase().normalize("NFD").replace(/\p{M}+/gu, "");
+
+/**
+ * The signal words as the person wrote them (lower case, accents kept), for
+ * display: each normalised list entry is looked up as whole words in the
+ * message, with the same normalisation as the rule. An entry that is not found
+ * (it never came from this text) stays as it is.
+ */
+export function originalSignalWords(text: string, words: readonly string[]): string[] {
+    const tokens = [...text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)].map((m) => ({
+        start: m.index ?? 0,
+        end: (m.index ?? 0) + m[0].length,
+        plain: foldWord(m[0]),
+    }));
+    return words.map((word) => {
+        const parts = word.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+        if (parts.length === 0) return word;
+        for (let i = 0; i + parts.length <= tokens.length; i += 1) {
+            const first = tokens[i];
+            const last = tokens[i + parts.length - 1];
+            if (first && last && parts.every((part, j) => tokens[i + j]?.plain === part)) {
+                return text.slice(first.start, last.end).toLowerCase();
+            }
+        }
+        return word;
+    });
+}

@@ -1,6 +1,7 @@
 import {
   trainingAttemptText,
   trainingConfidenceText,
+  trainingKindLineText,
   trainingModesText,
   trainingNoteText,
   type TrainingTranslate,
@@ -9,6 +10,10 @@ import {
 // Test support: a translator that answers with the English words the catalog
 // has, so component tests read like the screen without a provider.
 const WORDS: Record<string, string> = {
+  "kind.criterionTitle": "Judgment question: LiTT will ask for your position",
+  "kind.reviewTitle": "Review task: no position needed",
+  "kind.toCriterion": "It's a judgment question",
+  "kind.toReview": "It's a review task",
   "modes.closeButton": "Close the round",
   "modes.closeExplain": "See which objections you held.",
   "modes.closeMessage": "I'm closing the round.",
@@ -95,6 +100,14 @@ export const fakeTranslate: TrainingTranslate = (key, values) => {
       return `Write at least ${values?.min} characters to save your answer, or press Cancel.`;
     case "noteFoundation":
       return `Basis: ${values?.basis}`;
+    case "kind.signalFiles":
+      return `${values?.n} ${values?.n === 1 ? "document" : "documents"}`;
+    case "kind.signalWord":
+      return `“${values?.word}”`;
+    case "kind.signalsAnd":
+      return `${values?.files} and ${values?.words}`;
+    case "kind.reviewWhyRules":
+      return `LiTT suggests it because of ${values?.signals}.`;
     case "passToday":
       return `today until ${(values?.end as Date).toISOString()}`;
     case "passLater":
@@ -109,3 +122,4 @@ export const confidenceText = trainingConfidenceText(fakeTranslate);
 export const modesText = trainingModesText(fakeTranslate);
 export const noteText = trainingNoteText(fakeTranslate);
 export const answerText = noteText.answer;
+export const kindLineText = trainingKindLineText(fakeTranslate);

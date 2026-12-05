@@ -868,6 +868,7 @@ export function useWordAssistantChat({
                     attempt: submission.attempt,
                     confidence: submission.confidence,
                     trainingMode: submission.training_mode,
+                    messageKind: submission.message_kind,
                   },
                   onStreamText,
                 );

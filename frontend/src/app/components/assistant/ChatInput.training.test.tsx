@@ -43,7 +43,21 @@ vi.mock("./ModelToggle", async (importOriginal) => ({
 vi.mock("./AddDocButton", () => ({ AddDocButton: () => null }));
 vi.mock("./UploadOverlay", () => ({ UploadOverlay: () => null }));
 vi.mock("../shared/FileTypeIcon", () => ({ FileTypeIcon: () => null }));
-vi.mock("../modals/AddDocumentsModal", () => ({ AddDocumentsModal: () => null }));
+vi.mock("../modals/AddDocumentsModal", () => ({
+    AddDocumentsModal: ({ onSelect }: { onSelect: (docs: unknown[]) => void }) => (
+        <button
+            type="button"
+            onClick={() =>
+                onSelect([
+                    { id: "d1", filename: "Estatutos.pdf" },
+                    { id: "d2", filename: "Titulos.pdf" },
+                ])
+            }
+        >
+            Attach test files
+        </button>
+    ),
+}));
 vi.mock("./AssistantWorkflowModal", () => ({ AssistantWorkflowModal: () => null }));
 vi.mock("../popups/ApiKeyMissingPopup", () => ({ ApiKeyMissingPopup: () => null }));
 
@@ -535,5 +549,159 @@ describe("ChatInput — «Tu turno primero»", () => {
             expect(screen.getByText("Sigue: pista 2 de 3, Dónde buscar.")).toBeInTheDocument();
             expect(screen.getByRole("list", { name: "Escalones de la pista" })).toBeInTheDocument();
         });
+    });
+});
+
+describe("ChatInput — tarea de revisión", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+        vi.mocked(useUserProfile).mockReturnValue({
+            profile: {
+                openRouterModels: [],
+                vercelModels: [],
+                openCodeGoModels: [],
+                lastSelectedChatModel: "gpt-6-luna",
+                apiKeys: {},
+            },
+            loading: false,
+            apiKeysDegraded: false,
+            persistChatModelSelection: vi.fn(async () => true),
+            persistChatReasoningSelection: vi.fn(async () => true),
+        } as unknown as ReturnType<typeof useUserProfile>);
+        vi.mocked(useTrainingStage).mockReturnValue(pasante());
+    });
+
+    const pasante = (over: Record<string, unknown> = {}) => ({
+        attemptRequired: true,
+        confidenceRequired: true,
+        urgencyPassExpiresAt: null,
+        stage: "pasante" as const,
+        verificationAllowed: true,
+        ...NO_MODES,
+        ...over,
+    });
+    const REVIEW_TEXT = "Check the spelling and the typos in the lease";
+    const type = (text: string) =>
+        fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: text } });
+    const ATTEMPT_LABEL = "Your approach (2–3 lines)";
+
+    it("proposes a review task from the text: says why, opens no attempt block and sends message_kind", () => {
+        const onSubmit = renderComposer();
+        expect(screen.queryByRole("status")).toBeNull();
+        type(REVIEW_TEXT);
+        const line = screen.getByRole("status");
+        expect(line).toHaveTextContent("Review task: no position needed");
+        expect(line).toHaveTextContent("LiTT suggests it because of “check”, “spelling”, “typos”.");
+        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
+        expect(screen.queryByRole("radiogroup")).toBeNull();
+        send(REVIEW_TEXT);
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        const sent = onSubmit.mock.calls[0][0];
+        expect(sent).toHaveProperty("message_kind", "verification");
+        expect(sent).not.toHaveProperty("attempt");
+        expect(sent).not.toHaveProperty("confidence");
+    });
+
+    it("recomputes when documents are attached: a verb and two documents propose a review task", () => {
+        const onSubmit = renderComposer();
+        type("Please verify");
+        expect(screen.getByRole("status")).toHaveTextContent("Judgment question: LiTT will ask for your position");
+        expect(screen.getByLabelText(ATTEMPT_LABEL)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Attach test files" }));
+        expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
+        expect(screen.getByRole("status")).toHaveTextContent("LiTT suggests it because of 2 documents and “verify”.");
+        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
+        send("Please verify");
+        expect(onSubmit.mock.calls[0][0]).toHaveProperty("message_kind", "verification");
+        expect(onSubmit.mock.calls[0][0].files).toHaveLength(2);
+    });
+
+    it("switches to a judgment question with one button and the attempt block opens again", () => {
+        const onSubmit = renderComposer();
+        type(REVIEW_TEXT);
+        fireEvent.click(screen.getByRole("button", { name: "It's a judgment question" }));
+        expect(screen.getByRole("status")).toHaveTextContent("Judgment question: LiTT will ask for your position");
+        const field = screen.getByLabelText(ATTEMPT_LABEL);
+        send(REVIEW_TEXT);
+        expect(onSubmit).not.toHaveBeenCalled();
+        fireEvent.change(field, { target: { value: ATTEMPT } });
+        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
+        send(REVIEW_TEXT);
+        const sent = onSubmit.mock.calls[0][0];
+        expect(sent).toHaveProperty("attempt", ATTEMPT);
+        expect(sent).not.toHaveProperty("message_kind");
+    });
+
+    it("switches a judgment question to a review task the rule did not propose", () => {
+        const onSubmit = renderComposer();
+        type("Please look at this contract");
+        fireEvent.click(screen.getByRole("button", { name: "It's a review task" }));
+        expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
+        expect(screen.queryByLabelText(ATTEMPT_LABEL)).toBeNull();
+        send("Please look at this contract");
+        expect(onSubmit.mock.calls[0][0]).toHaveProperty("message_kind", "verification");
+    });
+
+    it("starts the next message from the rule again, and forgets the switch when the composer is emptied", () => {
+        renderComposer();
+        type(REVIEW_TEXT);
+        fireEvent.click(screen.getByRole("button", { name: "It's a judgment question" }));
+        type("");
+        type(REVIEW_TEXT);
+        expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
+    });
+
+    it("shows no line and keeps today's block where the mentor removed the option", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(pasante({ verificationAllowed: false }));
+        const onSubmit = renderComposer();
+        type(REVIEW_TEXT);
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(screen.getByLabelText(ATTEMPT_LABEL)).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText(ATTEMPT_LABEL), { target: { value: ATTEMPT } });
+        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
+        send(REVIEW_TEXT);
+        expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("message_kind");
+    });
+
+    it("shows no line from a server older than the message kinds, or for anybody who is not a pasante", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(pasante({ verificationAllowed: undefined }));
+        const { unmount } = render(<Composer onSubmit={vi.fn()} />);
+        type(REVIEW_TEXT);
+        expect(screen.queryByRole("status")).toBeNull();
+        unmount();
+        vi.mocked(useTrainingStage).mockReturnValue(
+            pasante({ attemptRequired: false, confidenceRequired: false, stage: "junior" }),
+        );
+        render(<Composer onSubmit={vi.fn()} />);
+        type(REVIEW_TEXT);
+        expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("names the kind in the user's language in es-MX", () => {
+        render(
+            <IntlClientProvider locale="es-MX" messages={esMX as never}>
+                <Composer onSubmit={vi.fn()} />
+            </IntlClientProvider>,
+        );
+        fireEvent.change(screen.getByPlaceholderText("¿En qué te ayudo?"), {
+            target: { value: "Revisa las faltas de ortografía y el RFC" },
+        });
+        const line = screen.getByRole("status");
+        expect(line).toHaveTextContent("Tarea de revisión: sin postura");
+        expect(line).toHaveTextContent("LiTT lo propone por «revisa», «ortografía», «faltas», «rfc».");
+        expect(screen.getByRole("button", { name: "Es pregunta de criterio" })).toBeInTheDocument();
+    });
+
+    it("asks level 1 for the approach on every criterion question", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(pasante({ level: 1, criterionAttemptOwed: true }));
+        const onSubmit = renderComposer();
+        fireEvent.change(screen.getByLabelText(ATTEMPT_LABEL), { target: { value: ATTEMPT } });
+        fireEvent.click(screen.getByRole("radio", { name: "Fairly sure" }));
+        send("¿Procede la rescisión?");
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByRole("button", { name: /approach will be asked for/ }));
+        expect(screen.getByLabelText("Your approach for the next question (2–3 lines)")).toBeInTheDocument();
+        expect(screen.queryByText(/Level 2/)).toBeNull();
     });
 });

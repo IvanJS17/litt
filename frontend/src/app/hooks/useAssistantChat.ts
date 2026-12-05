@@ -597,6 +597,7 @@ export function useAssistantChat({
               attempt: message.attempt,
               confidence: message.confidence,
               training_mode: message.training_mode,
+              message_kind: message.message_kind,
               signal: controller.signal,
             })
           : streamChat({
@@ -611,6 +612,7 @@ export function useAssistantChat({
               attempt: message.attempt,
               confidence: message.confidence,
               training_mode: message.training_mode,
+              message_kind: message.message_kind,
               signal: controller.signal,
             });
       // The frames go to the turn record (lib/assistantTurnStream), which

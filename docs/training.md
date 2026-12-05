@@ -737,6 +737,30 @@ cases, and both test suites walk it, so the copies cannot drift. The server does
 not know the person's language: it proposes verification when either locale's
 lists do.
 
+### On screen: the line above the composer
+
+A pasante who has the option (`verification_allowed`) sees a status line above
+the composer, in the web chat composers and in the Word pane (`TrainingKindLineUI`),
+once the composer holds text or a document. The client runs the same fixed rule
+as the server (`proposeMessageKind`) every time the text or the documents change,
+without calling anything; in Word the open document counts as one.
+
+- **Review task** («Tarea de revisión: sin postura»): the line says why («LiTT lo
+  propone por 3 documentos y «revisa», «rfc»…»; at most four words of the lists,
+  verbs first, and the document count, never text of the message). «Tu turno
+  primero» does not open, no `attempt` or `confidence` is sent, and the request
+  carries `message_kind: "verification"`.
+- **Judgment question**: the line says the position will be asked, and offers
+  «Es tarea de revisión» (the rule is deliberately cautious: «Revisa este
+  contrato» stays a judgment question until the pasante says otherwise).
+- **One button** switches in either direction; its name is the kind it switches
+  to. The switch belongs to the message being written: it is forgotten when the
+  message is sent or the composer is emptied. A judgment question is sent
+  without `message_kind` (absent means criterion).
+- **No line** without the option (the mentor removed it, an older server, a
+  junior or a lawyer): the composer behaves as before. If the server refuses
+  `training_verification_not_allowed` the stage is read again and the line goes.
+
 ### Levels (per practice area)
 
 A pasante has a **level**, 1 or 2, in each practice area where they hold a stage

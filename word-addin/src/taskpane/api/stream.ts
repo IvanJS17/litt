@@ -20,6 +20,7 @@ import {
   terminalErrorFromFrame,
 } from "../lib/wordChatTerminalError";
 import type { ReasoningLevel } from "../lib/wordChatTypes";
+import type { TrainingMessageKind } from "@mike/client";
 import type {
   FirmCriteriaEvent,
   TextCardEvent,
@@ -278,6 +279,8 @@ export async function streamAssistant(
     confidence?: TrainingConfidenceLevel;
     /** LiTT training: a hint or a round with the counterparty's lawyer. */
     trainingMode?: TrainingTurnMode;
+    /** LiTT training: a review task (`verification`), sent without a position. */
+    messageKind?: TrainingMessageKind;
     signal?: AbortSignal;
   },
   onText: (text: string) => void,
@@ -298,6 +301,7 @@ export async function streamAssistant(
     attempt: params.attempt,
     confidence: params.confidence,
     training_mode: params.trainingMode,
+    message_kind: params.messageKind,
     signal: params.signal,
   });
   await consumeTurnStream(res, params, onText, { path: "/word-chat", method: "POST" });

@@ -30,7 +30,7 @@ describe("useTrainingStage", () => {
         vi.mocked(getTrainingStage).mockResolvedValue(answer(false, end));
         const { result } = renderHook(() => useTrainingStage({ orgId: "o1", projectId: "p1" }));
         await waitFor(() =>
-            expect(result.current).toEqual({ attemptRequired: false, confidenceRequired: false, urgencyPassExpiresAt: end, stage: "pasante", ...NO_MODES }),
+            expect(result.current).toEqual({ attemptRequired: false, confidenceRequired: false, urgencyPassExpiresAt: end, stage: "pasante", verificationAllowed: false, ...NO_MODES }),
         );
         expect(getTrainingStage).toHaveBeenCalledWith({ orgId: "o1", projectId: "p1", chatId: null });
     });
@@ -43,6 +43,20 @@ describe("useTrainingStage", () => {
         vi.mocked(getTrainingStage).mockResolvedValueOnce(answer(true, null, true));
         act(() => markTrainingStageStale());
         await waitFor(() => expect(result.current.confidenceRequired).toBe(true));
+    });
+
+    it("follows verification_allowed: only a pasante whom the mentor left the option may mark a review task", async () => {
+        vi.mocked(getTrainingStage).mockResolvedValueOnce({ ...answer(true), verification_allowed: true });
+        const { result } = renderHook(() => useTrainingStage({ orgId: "o1", projectId: "p1" }));
+        await waitFor(() => expect(result.current.verificationAllowed).toBe(true));
+        vi.mocked(getTrainingStage).mockResolvedValueOnce({ ...answer(true), verification_allowed: false });
+        act(() => markTrainingStageStale());
+        await waitFor(() => expect(result.current.verificationAllowed).toBe(false));
+        // A server older than the message kinds says nothing: no option.
+        vi.mocked(getTrainingStage).mockResolvedValueOnce(answer(true));
+        act(() => markTrainingStageStale());
+        await waitFor(() => expect(getTrainingStage).toHaveBeenCalledTimes(3));
+        expect(result.current.verificationAllowed).toBe(false);
     });
 
     it("asks nothing while disabled or outside an organization", () => {
@@ -71,7 +85,7 @@ describe("useTrainingStage", () => {
         vi.mocked(getTrainingStage).mockResolvedValueOnce(answer(true));
         act(() => markTrainingStageStale());
         await waitFor(() =>
-            expect(result.current).toEqual({ attemptRequired: true, confidenceRequired: true, urgencyPassExpiresAt: null, stage: "pasante", ...NO_MODES }),
+            expect(result.current).toEqual({ attemptRequired: true, confidenceRequired: true, urgencyPassExpiresAt: null, stage: "pasante", verificationAllowed: false, ...NO_MODES }),
         );
     });
 

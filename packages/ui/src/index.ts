@@ -67,6 +67,7 @@ export * from "./FirmCriteriaConsultedUI";
 export * from "./TrainingAttemptFieldUI";
 export * from "./TrainingConfidenceUI";
 export * from "./TrainingModesUI";
+export * from "./TrainingKindLineUI";
 export * from "./trainingStageStale";
 export * from "./trainingFocus";
 export * from "./trainingText";

@@ -8067,6 +8067,16 @@
         "title": "Convierte correcciones en reglas",
         "why": "Por qué"
       },
+      "kind": {
+        "criterionTitle": "Pregunta de criterio: LiTT te pedirá tu postura",
+        "reviewTitle": "Tarea de revisión: sin postura",
+        "reviewWhyRules": "LiTT lo propone por {signals}.",
+        "signalFiles": "{n, plural, one {# documento} other {# documentos}}",
+        "signalWord": "«{word}»",
+        "signalsAnd": "{files} y {words}",
+        "toCriterion": "Es pregunta de criterio",
+        "toReview": "Es tarea de revisión"
+      },
       "map": {
         "actions": {
           "answer": "enviar tu respuesta",

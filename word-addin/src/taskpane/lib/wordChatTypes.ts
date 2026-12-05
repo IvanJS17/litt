@@ -1,4 +1,5 @@
 import type { TrainingConfidenceLevel, TrainingTurnMode } from "@mike/contracts";
+import type { TrainingMessageKind } from "@mike/client";
 import type { RedlineStreamProjection } from "./redline";
 import type { ReasoningLevel } from "./modelSelectionTypes";
 export type { ReasoningLevel } from "./modelSelectionTypes";
@@ -123,6 +124,8 @@ export interface WordChatSubmission {
   confidence?: TrainingConfidenceLevel;
   /** LiTT training: ask for a hint or a round with the counterparty's lawyer; the server picks the rung. */
   training_mode?: TrainingTurnMode;
+  /** LiTT training: a review task (`verification`) is sent without a position; absent is a judgment question. */
+  message_kind?: TrainingMessageKind;
 }
 
 export interface WordChatSubmitOptions {

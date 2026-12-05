@@ -30,6 +30,12 @@ export type TrainingTurnState = {
     nextHintLevel: 1 | 2 | 3 | null;
     /** The turn of the round the next counterpart turn would be, or null when it is full. */
     counterpartNextStep: 1 | 2 | 3 | null;
+    /**
+     * A pasante may mark a message as a verification task (the mentor can
+     * remove the option). Absent from a server that predates the message
+     * kinds, and false for anybody who is not a pasante.
+     */
+    verificationAllowed?: boolean;
 };
 
 const NOTHING_REQUIRED: TrainingTurnState = {
@@ -102,6 +108,7 @@ export function useTrainingStage({
                             modes: stage.modes ?? [],
                             nextHintLevel: stage.next_hint_level ?? null,
                             counterpartNextStep: stage.counterpart_next_step ?? null,
+                            verificationAllowed: stage.verification_allowed === true,
                         },
                     });
             },

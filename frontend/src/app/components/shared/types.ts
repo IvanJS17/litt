@@ -5,6 +5,7 @@ import type {
   TrainingTurnMode,
 } from "@mike/contracts";
 // Shared TypeScript types for Mike AI legal assistant
+import type { TrainingMessageKind } from "@mike/client";
 
 import type {
   SourceDocument,
@@ -379,6 +380,11 @@ export interface Message {
   confidence?: TrainingConfidenceLevel;
   /** LiTT training: this turn is a hint or a round with the counterparty's lawyer; the server picks the rung. */
   training_mode?: TrainingTurnMode;
+  /**
+   * LiTT training: this turn is a review task (`verification`), sent without a
+   * position. Absent means a judgment question (`criterion`).
+   */
+  message_kind?: TrainingMessageKind;
   citations?: Citation[];
   /**
    * Citation numbers the automatic support check put in the low band, as the
