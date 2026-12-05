@@ -231,3 +231,13 @@ describe("panelQuarterOptions", () => {
     expect(panelQuarterOptions(new Date(2027, 0, 5)).map((option) => option.value)[2]).toBe("2026-Q3");
   });
 });
+
+describe("the guide of the panel", () => {
+  it("opens «Donna: retainer report and panel» from «What is this?» next to the title", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("heading", { name: "The last four quarters" });
+    await user.click(screen.getByRole("button", { name: "What is this?" }));
+    expect(await screen.findByRole("dialog", { name: "Donna: retainer report and panel" })).toBeInTheDocument();
+  });
+});

@@ -1017,7 +1017,7 @@
       "run": "Correr revisiones y otras tareas que usan llaves de IA o créditos.",
       "runKeyNote": "El trabajo que hace el asistente propio de LiTT corre con una llave del espacio de trabajo que elijas: en el espacio de un despacho, primero la del despacho y después la tuya, si el despacho lo permite.",
       "title": "Qué puede hacer",
-      "write": "Guardar resultados y crear o subir documentos."
+      "write": "Guardar resultados; crear, subir y editar documentos, y aceptar o rechazar sus cambios marcados."
     },
     "unknownFirm": "Despacho",
     "workspaces": {
@@ -2131,7 +2131,8 @@
       "helpRoles": "Formación",
       "openGuide": "Ver la guía",
       "navLabel": "Ayuda",
-      "hintLegalSources": "Tu despacho encendió ContextLex MX. Conecta tu cuenta para que el asistente pueda citar leyes y jurisprudencia."
+      "hintLegalSources": "Tu despacho encendió ContextLex MX. Conecta tu cuenta para que el asistente pueda citar leyes y jurisprudencia.",
+      "hintRetainerReport": "El Word para el cliente solo lleva resultados. Los conteos internos por tipo, complejidad y nivel están en Panel."
     },
     "chat": {
       "title": "Asistente",
@@ -2173,7 +2174,8 @@
           "items": {
             "i1": "Crea un proyecto, asigna su materia y define los miembros con permiso de edición o lectura.",
             "i2": "Sube los archivos del asunto para que LiTT extraiga su capa de texto e indexe su contenido.",
-            "i3": "Abre el visor para comparar versiones, editar en línea con el asistente o iniciar revisiones."
+            "i3": "Abre el visor para comparar versiones, editar en línea con el asistente o iniciar revisiones.",
+            "i4": "Al aceptar o rechazar cambios marcados, LiTT crea una versión nueva y conserva la que los tenía, para que puedas comparar las dos."
           }
         }
       }
@@ -2239,7 +2241,8 @@
           "items": {
             "i1": "Abre la sección Solicitudes en el asunto de iguala y crea una petición con su tipo y complejidad.",
             "i2": "Revisa «Quién podría llevarla» en la tarjeta de la solicitud y asígnala con «Asignar a…» a alguien del asunto. Vincula las versiones de los documentos conforme avanzan las rondas.",
-            "i3": "Actualiza el estado (recibida, en revisión, con cliente, con contraparte) hasta marcarla como cerrada."
+            "i3": "Actualiza el estado (recibida, en revisión, con cliente, con contraparte) hasta marcarla como cerrada.",
+            "i4": "Si el despacho conectó un buzón, las solicitudes también llegan por correo: un abogado acepta cada mensaje en su asunto. Lo explica la guía «Donna: buzón de solicitudes»."
           }
         },
         "s4": {
@@ -2315,23 +2318,54 @@
       }
     },
     "donna_retainer_report": {
-      "title": "Donna: reporte de iguala",
-      "summary": "Genera informes ejecutivos en Word y JSON sobre los últimos 30, 60 o 90 días de la iguala: solicitudes atendidas, rondas, promedio de días naturales hasta el cierre, hechos confirmados y vencimientos.",
+      "title": "Donna: reporte y panel de la iguala",
+      "summary": "El reporte es el Word que le mandas al cliente de la iguala: qué se atendió, en cuántos días y qué viene. Cubre los últimos 30, 60 o 90 días o un trimestre, comparado con el anterior. El panel es para el despacho: las cifras internas de la iguala, para decidir cuánto vale.",
       "sections": {
         "s1": {
           "heading": "Úsala cuando",
-          "body": "Al cierre de mes o trimestre para entregar al cliente un balance claro y transparente del trabajo realizado bajo su iguala fija."
+          "body": "Al cerrar un trimestre, para mandarle al cliente lo que resolvió su iguala. Y antes de renovar la iguala o cambiar su precio, para ver en el panel cómo se ha comportado."
         },
         "s2": {
           "heading": "Qué no hace",
-          "body": "No envía correos directamente al cliente (el abogado descarga el archivo y lo entrega por sus canales) y no contiene horas ni tarifas."
+          "body": "No le manda nada al cliente: descargas el Word y lo envías tú. No calcula términos procesales. El panel no evalúa a nadie y no se descarga."
         },
         "s3": {
           "heading": "Cómo empezar",
           "items": {
-            "i1": "Entra a la pestaña Reporte dentro del asunto de iguala y selecciona el periodo (30, 60 o 90 días).",
-            "i2": "Revisa la vista previa con las estadísticas de solicitudes, rondas y vencimientos.",
-            "i3": "Descarga el reporte en Word (.docx), entrégalo al cliente y regístralo con «Marcar como enviado»."
+            "i1": "En el asunto de iguala, abre Reporte y elige el periodo: los últimos 30, 60 o 90 días, el último trimestre completo o el trimestre en curso.",
+            "i2": "Revisa la vista previa. Si quieres, escribe una frase tuya para el cliente; va solo en el Word.",
+            "i3": "Descarga el Word, envíalo por tu cuenta y regístralo con «Marcar como enviado». Puedes agregar una nota, como a quién se lo mandaste."
+          }
+        },
+        "s4": {
+          "heading": "El reporte trimestral",
+          "items": {
+            "i1": "Se compara con el trimestre anterior del mismo asunto: recibidas, cerradas, abiertas al cierre del periodo y días naturales hasta el cierre. Nunca con otras igualas ni con un promedio del despacho.",
+            "i2": "Cada solicitud aparece como estaba el último día del trimestre. Si seguía abierta ese día, cuenta como abierta al cierre del periodo, aunque se haya cerrado después.",
+            "i3": "Si alguno de los dos trimestres tiene menos de 5 solicitudes, no se comparan y solo salen las cifras de este. Un trimestre anterior a la primera solicitud registrada dice «Sin dato», no cero.",
+            "i4": "Tu frase va solo en el Word. LiTT no la guarda, no la registra y no la manda a ningún modelo."
+          }
+        },
+        "s5": {
+          "heading": "Qué ve el cliente",
+          "body": "La iguala vale por lo que resuelve, no por el esfuerzo que cuesta. Por eso el Word solo lleva resultados: qué se atendió, qué se cerró y en cuántos días, qué datos de su ficha se confirmaron y qué vence. No lleva niveles, complejidad, rondas ni el nombre de quien llevó cada solicitud. LiTT no registra horas, así que tampoco aparecen."
+        },
+        "s6": {
+          "heading": "El panel de la iguala",
+          "body": "Está en Panel, junto a Reporte. Es la lectura del propio despacho sobre la iguala, para ponerle precio. No forma parte del reporte y no se descarga.",
+          "items": {
+            "i1": "Los últimos cuatro trimestres: recibidas, cerradas, abiertas al cierre, y mediana y promedio de días hasta el cierre.",
+            "i2": "«Qué cambió»: una frase fija cuando algo subió o bajó 40 % o más frente al trimestre anterior, con los dos números. Solo compara trimestres completos con 5 solicitudes o más.",
+            "i3": "Del trimestre que elijas: conteos por tipo y por complejidad, rondas de negociación, tipos rutinarios que se repiten y conteos por nivel.",
+            "i4": "El nivel es solo un conteo del trimestre. No va junto a días ni rondas, no se compara con otros trimestres y no lleva nombres. Son cifras de la iguala, no una evaluación de desempeño."
+          }
+        },
+        "s7": {
+          "heading": "Quién lo usa",
+          "items": {
+            "i1": "Los propietarios y editores del asunto generan el reporte, lo marcan como enviado y ven el panel.",
+            "i2": "Quien está en formación (pasante o junior) no genera el reporte ni ve el panel; sí ve cuándo se marcó como enviado.",
+            "i3": "Los demás miembros del asunto solo ven el historial de envíos. Un administrador del despacho que no está en el asunto no ve nada de esto."
           }
         }
       }
@@ -2361,23 +2395,35 @@
     },
     "connected_apps_mcp": {
       "title": "Aplicaciones conectadas (MCP)",
-      "summary": "Conecta LiTT con apps de IA como Claude o ChatGPT mediante MCP, un estándar abierto, para consultar asuntos, documentos y playbooks con tu cuenta y tus permisos. Cada acción queda registrada en LiTT.",
+      "summary": "Conecta LiTT con apps de IA como Claude o ChatGPT mediante MCP, un estándar abierto. Desde ahí consultas asuntos, documentos y playbooks, y editas documentos con cambios marcados que luego aceptas o rechazas, con tu cuenta y tus permisos. Cada acción queda registrada en LiTT.",
       "sections": {
         "s1": {
           "heading": "Úsala cuando",
-          "body": "Cuando trabajas desde clientes de IA de escritorio o agentes locales y necesitas acceder a los documentos y herramientas de tu despacho en LiTT."
+          "body": "Si en tu despacho ya trabajan en Claude o ChatGPT y quieres usar desde ahí los asuntos, documentos y playbooks que tienes en LiTT."
         },
         "s2": {
           "heading": "Qué no hace",
-          "body": "No comparte datos con despachos que no autorizaste, no deja que un aprendiz se salte las reglas de su formación y no entrega borradores sellados sin aprobar."
+          "body": "No comparte datos con despachos que no autorizaste, no deja que un aprendiz se salte las reglas de su formación y no entrega borradores sellados sin aprobar. Ninguna herramienta borra documentos, versiones ni carpetas."
         },
         "s3": {
           "heading": "Cómo empezar",
           "items": {
             "i1": "Inicia la conexión desde tu app de IA y autoriza los permisos y el despacho en la pantalla de consentimiento de LiTT.",
-            "i2": "Pide desde tu app que busque en un asunto, lea un documento o corra un playbook o una tabla.",
+            "i2": "Pide desde tu app que busque en un asunto, lea un documento, corra un playbook o una tabla, o edite un documento con cambios marcados.",
             "i3": "Para subir un archivo, la app pide a LiTT una sesión de subida con un enlace de un solo uso: la conversación no lleva el archivo.",
             "i4": "Administra las conexiones activas y revoca accesos en Ajustes › Aplicaciones conectadas."
+          }
+        },
+        "s4": {
+          "heading": "Editar y aceptar cambios desde el chat",
+          "items": {
+            "i1": "Pídele que edite un documento: los cambios quedan marcados en una versión nueva, y la anterior no se toca.",
+            "i2": "Para decidir, pídele que te muestre los cambios pendientes y dile cuáles aceptar o rechazar, o todos. Son hasta 20 por vez.",
+            "i3": "Va en dos pasos. Primero LiTT le dice a tu app qué cambios se decidirían, sin aplicar nada, y tu app te los muestra y te pregunta. Se aplican cuando confirmas. La confirmación vence a los 10 minutos.",
+            "i4": "Aceptar o rechazar crea una versión nueva y conserva la que tenía los cambios, así que puedes comparar las dos. LiTT anota quién decidió y desde dónde: la web, Word o la app conectada.",
+            "i5": "Si le pides a tu app que no vuelva a preguntar, LiTT igual aplica solo los cambios que te mostró, conserva la versión anterior y anota quién decidió.",
+            "i6": "Solo decide sobre los cambios que hizo LiTT. Los de otro autor dentro del archivo, como los de la contraparte, no aparecen aquí.",
+            "i7": "Necesitas permiso de edición en el documento, y la conexión necesita el permiso «Guardar, subir y editar». Si eres pasante o junior en ese espacio, puedes ver los cambios pendientes, pero no editar ni decidir."
           }
         }
       }
@@ -2444,7 +2490,8 @@
             "i1": "Pasantes: No pueden recibir respuestas de la IA sin enviar antes su planteamiento previo y nivel de seguridad. Por qué: Para ejercitar tu propio análisis jurídico antes de ver la solución de la máquina y evitar la ilusión pasiva de dominio.",
             "i2": "Pasantes: No pueden descargar en ZIP ni exportar borradores sellados sin aprobación de un abogado o mentor. Por qué: Por gobernanza y control de calidad del despacho, asegurando que ningún documento salga sin supervisión.",
             "i3": "Aprendices: No pueden redactar Criterios del Despacho mientras tengan etapa de formación. Por qué: Porque los criterios institucionales y votos particulares representan la doctrina oficial del despacho y son fijados por abogados titulados.",
-            "i4": "Aprendices: No asignan solicitudes de Donna ni agregan personas a un asunto. Por qué: Repartir el trabajo del despacho le toca a un abogado; tú recibes el trabajo y tu mentor lo revisa."
+            "i4": "Aprendices: No asignan solicitudes de Donna ni agregan personas a un asunto. Por qué: Repartir el trabajo del despacho le toca a un abogado; tú recibes el trabajo y tu mentor lo revisa.",
+            "i5": "Aprendices: No generan el reporte de la iguala ni ven su panel; sí ven cuándo se envió. Por qué: Lo que recibe el cliente y lo que vale la iguala lo decide un abogado responsable."
           }
         },
         "s3": {
@@ -2477,7 +2524,8 @@
           "items": {
             "i1": "Los pasantes envían su planteamiento previo y su nivel de seguridad también desde la app de IA.",
             "i2": "Las revisiones de playbooks y de tablas corren con el motor de LiTT, que aplica tus reglas; el modo externo no está disponible.",
-            "i3": "Los borradores de pasante sin aprobar no se pueden descargar ni leer desde fuera."
+            "i3": "Los borradores de pasante sin aprobar no se pueden descargar ni leer desde fuera.",
+            "i4": "Desde la app conectada, ni como pasante ni como junior puedes editar un documento con cambios ni aceptarlos o rechazarlos; sí puedes verlos. En LiTT trabajas igual que siempre."
           }
         },
         "s7": {
@@ -2619,6 +2667,65 @@
         "s5": {
           "heading": "Qué no hace",
           "body": "No es asesoría legal: es soporte para revisión. No consulta ContextLex MX si tu despacho no lo encendió o si no conectaste tu cuenta. Si ContextLex MX falla, la respuesta lleva el aviso «no verificado: falla de ContextLex MX», y el modelo no lo puede quitar."
+        }
+      }
+    },
+    "donna_email_intake": {
+      "title": "Donna: buzón de solicitudes",
+      "summary": "El despacho conecta un buzón dedicado, como solicitudes@tudespacho.mx, y cada correo nuevo queda «Por revisar». Cuando un abogado lo acepta en un asunto, se vuelve una solicitud con su texto y sus adjuntos, y Donna la clasifica como cualquier otra.",
+      "sections": {
+        "s1": {
+          "heading": "Úsala cuando",
+          "body": "Tus clientes de iguala mandan sus peticiones por correo y quieres que lleguen a su asunto sin copiarlas a mano."
+        },
+        "s2": {
+          "heading": "Qué no hace",
+          "body": "No responde ni acusa recibo. No mueve, marca ni borra nada del buzón. Solo lee la bandeja de entrada y solo los correos que llegan después de conectar el buzón. Antes de que un abogado acepte un correo, nadie lo lee: ni Donna ni un proveedor de IA."
+        },
+        "s3": {
+          "heading": "Conectar el buzón",
+          "items": {
+            "i1": "En Ajustes del despacho › General › Buzón de solicitudes, escribe el servidor IMAP, el puerto, el cifrado, el usuario y una contraseña de aplicación solo para este buzón.",
+            "i2": "Usa «Probar conexión» antes de guardar. Un buzón que no funciona no se guarda.",
+            "i3": "Usa un buzón dedicado a solicitudes, nunca el correo personal de un abogado. LiTT lo revisa cada dos minutos.",
+            "i4": "«Sistema de correo de confianza» sirve para marcar a los remitentes verificados. Si tu proveedor firma con otro nombre, como mx.google.com, escríbelo ahí.",
+            "i5": "Si lo desconectas, se borran la contraseña guardada y los correos que esperaban revisión. En el buzón no se toca nada."
+          }
+        },
+        "s4": {
+          "heading": "Reglas por remitente",
+          "items": {
+            "i1": "Una regla une una dirección o un dominio con una iguala. Si hay regla para el remitente exacto, gana sobre la de su dominio.",
+            "i2": "La regla solo sugiere el asunto, y solo cuando el sistema de correo verificó al remitente. El correo sigue «Por revisar».",
+            "i3": "Para crear una regla necesitas una iguala privada donde seas propietario o editor."
+          }
+        },
+        "s5": {
+          "heading": "Revisar los correos",
+          "body": "En «Correos por revisar» ves quién escribió, el asunto, la fecha y los nombres de los adjuntos. El mensaje no se muestra.",
+          "items": {
+            "i1": "«Aceptar en…» lo manda a la iguala que sugirió la regla. También puedes elegir otra y usar «Aceptar en el asunto elegido».",
+            "i2": "«Descartar» lo quita de la lista. En el buzón sigue igual.",
+            "i3": "Un correo que nadie acepta ni descarta se queda «Por revisar». LiTT no lo borra solo.",
+            "i4": "Si dice «El sistema de correo no verificó a este remitente», asegúrate de quién lo manda antes de aceptarlo."
+          }
+        },
+        "s6": {
+          "heading": "Qué pasa al aceptar",
+          "items": {
+            "i1": "Se crea una solicitud nueva en el asunto, en estado Recibida, con el asunto del correo como título, tipo «Otra», complejidad Estándar y sin responsable.",
+            "i2": "El texto del correo y los adjuntos de tipos permitidos (hasta 10, de 15 MB cada uno) se guardan como documentos del asunto y quedan como la ronda 1 de la solicitud.",
+            "i3": "Donna la lee como a cualquier solicitud nueva y propone tipo, complejidad, urgencia y quién podría llevarla. Tú decides.",
+            "i4": "Si algo falla al pasarlo al asunto, el correo vuelve a la lista con el motivo."
+          }
+        },
+        "s7": {
+          "heading": "Quién puede",
+          "items": {
+            "i1": "Solo los propietarios y administradores del despacho conectan el buzón, crean reglas y revisan los correos. Si tu cuenta tiene verificación en dos pasos, LiTT te la pide al hacer cambios.",
+            "i2": "Para aceptar un correo en un asunto tienes que ser propietario o editor de esa iguala privada.",
+            "i3": "Los demás miembros, aprendices incluidos, no ven el buzón."
+          }
         }
       }
     }
@@ -2909,7 +3016,7 @@
         "title": "Sin telemetría de terceros"
       },
       "i3": {
-        "body": "La bitácora de auditoría y la evidencia de lo que hizo la IA solo admiten entradas nuevas.",
+        "body": "La bitácora de auditoría y la evidencia de lo que hizo la IA solo admiten entradas nuevas. Aceptar o rechazar un cambio, en LiTT o desde Claude o ChatGPT, crea una versión nueva y deja intacta la anterior.",
         "title": "Un registro que no se reescribe"
       },
       "intro": "Cómo está hecho LiTT, dicho sin letra chiquita. Todo se puede comprobar en el código.",
@@ -2983,22 +3090,24 @@
       "title": "Además, para el cliente y desde tu IA.",
       "donna": {
         "title": "Donna, para los clientes con iguala",
-        "body": "Cada solicitud del cliente queda en su asunto: qué pidió, quién la lleva y cuántas rondas lleva. Donna sugiere quién podría tomarla, con sus razones, y la asignas tú. La ficha guarda cada dato con el documento de donde salió, y el Radar te avisa qué vence. Cada trimestre, el reporte para el cliente sale en Word.",
+        "body": "Cada solicitud del cliente queda en su asunto: qué pidió, quién la lleva y cuántas rondas lleva. Si llega por correo al buzón del despacho, nadie la lee, ni Donna ni la IA, hasta que un abogado la acepta en su asunto. Donna sugiere quién podría tomarla, con sus razones, y la asignas tú. La ficha guarda cada dato con el documento de donde salió, y el Radar te avisa qué vence. Cada trimestre, el reporte para el cliente sale en Word, comparado con el trimestre anterior.",
         "caps": {
           "i1": "Solicitudes por iguala",
-          "i2": "Ficha con datos citados",
-          "i3": "Radar y «Hoy»",
-          "i4": "Reglas de obligaciones",
-          "i5": "Extracción asistida",
-          "i6": "Reporte de 30, 60 o 90 días",
+          "i2": "Solicitudes por correo",
+          "i3": "Ficha con datos citados",
+          "i4": "Radar y «Hoy»",
+          "i5": "Reglas de obligaciones",
+          "i6": "Extracción asistida",
           "i7": "Quién podría llevarla, y por qué",
-          "i8": "Solicitudes buenas para formación"
+          "i8": "Solicitudes buenas para formación",
+          "i9": "Reporte trimestral para el cliente",
+          "i10": "Panel de la iguala"
         },
-        "note": "Ninguna fecha la calcula la IA: salen de datos que confirmó un abogado. El Radar ayuda a planear y no calcula términos procesales. Las sugerencias de reparto salen de reglas fijas, sin IA; cuentan solicitudes y no califican a nadie."
+        "note": "Ninguna fecha la calcula la IA: salen de datos que confirmó un abogado. El Radar ayuda a planear y no calcula términos procesales. Las sugerencias de reparto salen de reglas fijas, sin IA; cuentan solicitudes y no califican a nadie. La iguala vale por lo que resuelve: el reporte al cliente muestra qué se atendió y en cuántos días, y las cifras internas se quedan en el panel, sin nombres."
       },
       "claude": {
         "title": "LiTT desde Claude o ChatGPT",
-        "body": "Si tu despacho ya trabaja en Claude o ChatGPT, conecta LiTT y pídele desde ahí que busque en un asunto, lea un documento o corra un playbook o una tabla. Entra con tu cuenta y tus permisos, cada acción queda registrada en LiTT y, con un pasante, valen las mismas reglas de formación.",
+        "body": "Si tu despacho ya trabaja en Claude o ChatGPT, conecta LiTT y pídele desde ahí que busque en un asunto, lea un documento o corra un playbook o una tabla. También puede editar un documento con cambios marcados, y los aceptas o rechazas en el mismo chat: primero ves cuáles son y luego confirmas. Entra con tu cuenta y tus permisos, cada acción queda registrada en LiTT y, con un pasante, valen las mismas reglas de formación.",
         "note": "Cómo conectarlo: Ajustes › Aplicaciones conectadas."
       }
     },
@@ -6624,7 +6733,7 @@
       "firmTab": {
         "general": {
           "title": "General",
-          "help": "Nombre y perfil del despacho, fuentes legales, tipos de solicitud y capacidad del equipo."
+          "help": "Nombre y perfil del despacho, fuentes legales, tipos de solicitud, capacidad del equipo y buzón de solicitudes."
         },
         "members": {
           "title": "Miembros",
@@ -6736,7 +6845,7 @@
       "scope": {
         "read": "Leer",
         "run": "Correr tareas",
-        "write": "Guardar y subir",
+        "write": "Guardar, subir y editar",
         "chat": "Asistente"
       },
       "unknownFirm": "Despacho",

@@ -61,7 +61,7 @@ describe("ConnectedAppsSection", () => {
         expect(within(claude).getByText("What it can do")).toBeTruthy();
         expect(within(claude).getByText("Read your matters, documents and results.")).toBeTruthy();
         expect(within(claude).getByText("Use the LiTT assistant for you.")).toBeTruthy();
-        expect(within(claude).getByText("Cannot: Run tasks, Save and upload.")).toBeTruthy();
+        expect(within(claude).getByText("Cannot: Run tasks, Save, upload and edit.")).toBeTruthy();
         // One workspace per line, the default marked, no joined list.
         expect(within(claude).getByText("Where it can work")).toBeTruthy();
         expect(within(claude).getByText("Personal").closest("li")!.textContent).toMatch(/default/);

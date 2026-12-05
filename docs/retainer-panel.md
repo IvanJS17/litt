@@ -61,7 +61,8 @@ cache: whoever leaves the matter stops seeing the panel on their next request.
 
 A **Panel** page next to Report (`/projects/:id/matters/:matterId/panel`) with a
 quarter selector. Texts live in `packages/i18n` (`retainerPanel.*`, es-MX and
-en-US).
+en-US). Next to the title there is a «¿Qué es esto?» that opens the guide
+`donna_retainer_report`.
 
 ## My retainers
 

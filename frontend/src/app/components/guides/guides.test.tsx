@@ -62,6 +62,25 @@ describe("the guide catalog", () => {
         expect(all).not.toMatch(/superseded_thesis|mode_not_available|SHA-256|\(ack\)|Harvey|Legora|CoCounsel/);
     });
 
+    it("does not promise a junior can edit or decide tracked changes from a connected app", () => {
+        expect(JSON.stringify(esMX.guides.pupil)).not.toContain("Como junior, sí");
+        expect(JSON.stringify(enUS.guides.pupil)).not.toContain("As a junior, you can");
+        expect(esMX.guides.pupil.sections.s6.items.i4).toMatch(/ni como pasante ni como junior/);
+        expect(enUS.guides.pupil.sections.s6.items.i4).toMatch(/neither as a pasante nor as a junior/);
+    });
+
+    it("does not give hours as a datum of the retainer report, in either language", () => {
+        for (const [locale, messages] of [
+            ["es-MX", esMX],
+            ["en-US", enUS],
+        ] as const) {
+            const text = JSON.stringify(messages.guides.donna_retainer_report)
+                .replace(/LiTT no registra horas, así que tampoco aparecen/g, "")
+                .replace(/LiTT does not track hours, so none appear/gi, "");
+            expect(text, locale).not.toMatch(/\bhoras?\b|\bhours?\b/i);
+        }
+    });
+
     it("opens the pupil guide on the person's stage: pasante wins over junior, none for a lawyer", () => {
         expect(stageFromMemberships([pupil("junior")])).toBe("junior");
         expect(stageFromMemberships([pupil("junior"), pupil("pasante")])).toBe("pasante");
