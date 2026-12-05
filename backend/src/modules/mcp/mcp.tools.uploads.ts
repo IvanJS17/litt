@@ -17,6 +17,7 @@ import {
     type UploadFailure,
 } from "../uploads/uploads.service";
 import { MAX_DOCUMENT_UPLOAD_BYTES } from "../../lib/documentTypes";
+import { landingFolderForUpload } from "../projects/projects.service";
 import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
 import { idSchema, matterWorkspace, notFound, serviceFailure } from "./mcp.toolkit";
 
@@ -82,7 +83,7 @@ export const requestDocumentUpload = defineMcpTool({
         "Opens an upload of one file into a matter and returns a one-time signed URL for it. The file bytes are sent to that URL with an HTTP PUT (not through this tool); then complete_document_upload tells LiTT to process it. Supported types and the 100 MB limit are the same as in the web app.",
     inputSchema: z.object({
         matter_id: idSchema("matter_id"),
-        folder_id: idSchema("folder_id").optional().describe("A folder of the matter. Omit for its top level."),
+        folder_id: idSchema("folder_id").optional().describe("A folder of the matter. Omit and the file lands in the matter's «Por clasificar» folder, where it waits to be filed (see propose_organization); nothing moves it from there without the person's confirmation."),
         filename: z.string().trim().min(1).max(255).describe("Name with extension, e.g. contrato.docx."),
         size_bytes: z.number().int().positive().max(MAX_DOCUMENT_UPLOAD_BYTES).describe("Exact size of the file in bytes."),
     }),
@@ -97,15 +98,19 @@ export const requestDocumentUpload = defineMcpTool({
     handler: async (args, call) => {
         if (!storageEnabled)
             throw new McpToolError("storage_unavailable", "File storage is not available right now.", "Try again later.");
+        const userEmail = await call.userEmail();
+        // No folder chosen: the file waits in «Por clasificar» instead of the top level.
+        const folderId =
+            args.folder_id ?? (await landingFolderForUpload(call.db, { projectId: args.matter_id, userId: call.principal.userId, userEmail }));
         const opened = await openUploadSession(call.db, {
             userId: call.principal.userId,
-            userEmail: await call.userEmail(),
+            userEmail,
             body: {
                 purpose: "document_create",
                 destination: {
                     scope: "project",
                     project_id: args.matter_id,
-                    ...(args.folder_id ? { folder_id: args.folder_id } : {}),
+                    ...(folderId ? { folder_id: folderId } : {}),
                 },
                 files: [{ client_id: "mcp-upload", filename: args.filename, size_bytes: args.size_bytes }],
             },

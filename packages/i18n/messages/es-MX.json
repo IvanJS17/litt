@@ -2422,7 +2422,7 @@
             "i4": "Aceptar o rechazar crea una versión nueva y conserva la que tenía los cambios, así que puedes comparar las dos. LiTT anota quién decidió y desde dónde: la web, Word o la app conectada.",
             "i5": "Si le pides a tu app que no vuelva a preguntar, LiTT igual aplica solo los cambios que te mostró, conserva la versión anterior y anota quién decidió.",
             "i6": "Solo decide sobre los cambios que hizo LiTT. Los de otro autor dentro del archivo, como los de la contraparte, no aparecen aquí.",
-            "i7": "Necesitas permiso de edición en el documento, y la conexión necesita el permiso «Guardar, subir y editar». Si eres pasante en ese espacio, puedes ver los cambios pendientes, pero no editar ni decidir."
+            "i7": "Necesitas permiso de edición en el documento, y la conexión necesita el permiso «Guardar, subir y editar». Si eres pasante o junior en ese espacio, puedes ver los cambios pendientes, pero no editar ni decidir."
           }
         }
       }
@@ -2524,7 +2524,7 @@
             "i1": "Los pasantes envían su planteamiento previo y su nivel de seguridad también desde la app de IA.",
             "i2": "Las revisiones de playbooks y de tablas corren con el motor de LiTT, que aplica tus reglas; el modo externo no está disponible.",
             "i3": "Los borradores de pasante sin aprobar no se pueden descargar ni leer desde fuera.",
-            "i4": "Como pasante, puedes ver desde tu app los cambios marcados de un documento, pero no editarlo con cambios ni aceptarlos o rechazarlos. Como junior, sí."
+            "i4": "Desde la app conectada, ni como pasante ni como junior puedes editar un documento con cambios ni aceptarlos o rechazarlos; sí puedes verlos. En LiTT trabajas igual que siempre."
           }
         },
         "s7": {
@@ -5739,6 +5739,16 @@
       "ownCouldNotLoad": "No se pudieron cargar tus solicitudes abiertas.",
       "empty": "Todavía no hay nadie en el despacho.",
       "ownLabel": "Solicitudes abiertas"
+    },
+    "countsSeries": {
+      "title": "Conteos de los últimos cuatro trimestres",
+      "help": "Solicitudes recibidas por cada iguala del despacho en los últimos cuatro trimestres completos. Solo números: sin nombres de asuntos, títulos ni personas.",
+      "audited": "Cada trimestre que se lee queda registrado en el registro de auditoría del despacho antes de mostrar los números.",
+      "show": "Ver los últimos cuatro trimestres",
+      "loading": "Cargando los cuatro trimestres",
+      "couldNotLoad": "No se pudieron cargar los trimestres.",
+      "table": "Solicitudes recibidas por iguala y trimestre",
+      "retainer": "Iguala"
     }
   },
   "settings": {
@@ -6918,7 +6928,14 @@
         "create_split_documents": "Crear los documentos de una separación",
         "edit_document": "Editar un documento con cambios marcados",
         "list_document_changes": "Ver los cambios pendientes de un documento",
-        "resolve_document_changes": "Aceptar o rechazar cambios marcados"
+        "resolve_document_changes": "Aceptar o rechazar cambios marcados",
+        "list_matter_tree": "Ver las carpetas y documentos de un asunto",
+        "create_folder": "Crear una carpeta en un asunto",
+        "move_documents": "Mover documentos a una carpeta",
+        "rename_document": "Renombrar un documento",
+        "propose_organization": "Proponer cómo ordenar un asunto",
+        "apply_organization": "Aplicar un plan de orden",
+        "undo_last_organization": "Deshacer el último orden"
       }
     },
     "storage": {
@@ -9656,5 +9673,17 @@
     "writeTheAnalysisPromptDescribeWhat": "Escribe la instrucción de análisis: describe qué debe extraer LiTT de cada documento para esta columna…",
     "youAlreadyHaveAPendingSubmission": "Ya tienes un envío pendiente. Esto reemplazará esa versión publicada pendiente.",
     "yourWorkflowSnapshotHasBeenSubmitted": "Tu versión publicada del flujo de trabajo se envió a revisión. Te avisaremos por correo si se acepta."
+  },
+  "myRetainers": {
+    "title": "Mis igualas",
+    "loading": "Cargando mis igualas",
+    "couldNotLoad": "No se pudieron cargar tus igualas.",
+    "retry": "Reintentar",
+    "open": "Abrir el panel de {matter}",
+    "unnamed": "Iguala sin nombre",
+    "figures": "{quarter}: {received, plural, one {# solicitud recibida} other {# solicitudes recibidas}}, mediana de cierre {median} días",
+    "upcoming": "{count, plural, =0 {sin vencimientos} one {# vencimiento en los próximos 90 días} other {# vencimientos en los próximos 90 días}}",
+    "truncated": "Hay igualas que no se muestran aquí. Abre cada asunto para verlas.",
+    "legend": "Son cifras de la iguala, no una evaluación de desempeño de nadie."
   }
 }

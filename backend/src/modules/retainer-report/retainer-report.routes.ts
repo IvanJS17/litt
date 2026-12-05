@@ -9,6 +9,8 @@
 //     POST /:period/docx            the same file with the partner's own sentence; body { sentence? }
 //                                   (a POST so the sentence is never in a URL; it is not stored)
 //     POST /:period/sent            the lawyer says they sent it; body { note? } (owner or editor)
+//   /orgs/:orgId/my-retainers   (myRetainersRouter)
+//     GET  /                        "Mis igualas": the caller's own private retainers (owner or editor)
 //
 // Optional `?locale=es-MX|en-US` (default es-MX). The system sends nothing.
 // Thin handlers: parse, call the facade, map the ServiceResult. Nothing here
@@ -22,6 +24,7 @@ import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import {
+  getMyRetainers,
   getRetainerPanel,
   getRetainerReport,
   listReportsSent,
@@ -107,3 +110,16 @@ retainerReportRouter.post("/:period/sent", requireAuth, requireMfaIfEnrolled, as
 }));
 
 retainerReportRouter.use(routerErrorHandler("[retainer-report]"));
+
+export const myRetainersRouter = Router({ mergeParams: true });
+
+myRetainersRouter.get("/", requireAuth, asyncRoute(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  send(res, await getMyRetainers(createServerSupabase(), {
+    userId: res.locals.userId as string,
+    userEmail: (res.locals.userEmail as string | undefined) ?? null,
+    orgId: req.params.orgId as unknown,
+  }));
+}));
+
+myRetainersRouter.use(routerErrorHandler("[my-retainers]"));

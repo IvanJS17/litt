@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { downloadRetainerReport, getReportSentHistory, getRetainerPanel, getRetainerReport, markReportSent } from "./mikeApi";
+import { downloadRetainerReport, getMyRetainers, getReportSentHistory, getRetainerPanel, getRetainerReport, markReportSent } from "./mikeApi";
 
 // The retainer report calls: route, method and body, identifiers encoded, the
 // language sent, the Word file read as bytes, and a malformed reply is a
@@ -165,4 +165,20 @@ describe("retainer panel API", () => {
             await expect(getRetainerPanel("p", "m")).rejects.toThrow("Malformed");
         },
     );
+});
+
+describe("getMyRetainers", () => {
+    const good = { time_zone: "America/Mexico_City", retainers: [], truncated: false };
+
+    it("reads the caller's own retainers of the organization with the id encoded", async () => {
+        reply(good);
+        expect(await getMyRetainers("o 1")).toEqual(good);
+        expect(fetchMock.mock.calls[0][0]).toBe("/api/orgs/o%201/my-retainers");
+        expect((fetchMock.mock.calls[0][1] as RequestInit | undefined)?.method ?? "GET").toBe("GET");
+    });
+
+    it.each([[{}], [[]], [null], [{ ...good, retainers: {} }], [{ ...good, truncated: "no" }]])("treats %j as a failed load", async (body) => {
+        reply(body);
+        await expect(getMyRetainers("o")).rejects.toThrow("Malformed");
+    });
 });
