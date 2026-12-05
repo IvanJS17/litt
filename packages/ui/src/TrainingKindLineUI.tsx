@@ -1,7 +1,7 @@
 import { ListChecks, Target } from "lucide-react";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { TrainingKindSignals, TrainingMessageKind } from "@mike/client";
+import { originalSignalWords, type TrainingKindSignals, type TrainingMessageKind } from "@mike/client";
 
 // LiTT training (docs/training.md, "Verification tasks"): the line above the
 // composer that says what kind of message a pasante is about to send, and
@@ -33,6 +33,7 @@ export interface TrainingKindLineText {
 export function TrainingKindLineUI({
   kind,
   signals,
+  message,
   text,
   onSwitch,
   disabled = false,
@@ -42,6 +43,8 @@ export function TrainingKindLineUI({
   kind: TrainingMessageKind;
   /** What the rule saw in the message; said as the reason for review. */
   signals: TrainingKindSignals | null;
+  /** The message being written: the signal words are shown as it spells them (with accents). */
+  message?: string;
   text: TrainingKindLineText;
   /** The person picked the other kind. */
   onSwitch: (kind: TrainingMessageKind) => void;
@@ -49,7 +52,15 @@ export function TrainingKindLineUI({
   className?: string;
 }) {
   const review = kind === "verification";
-  const why = review && signals ? text.reviewWhy(signals) : "";
+  const shown =
+    signals && message
+      ? {
+          ...signals,
+          verbs: originalSignalWords(message, signals.verbs),
+          objects: originalSignalWords(message, signals.objects),
+        }
+      : signals;
+  const why = review && shown ? text.reviewWhy(shown) : "";
   const Icon = review ? ListChecks : Target;
   const Other = review ? Target : ListChecks;
   return (

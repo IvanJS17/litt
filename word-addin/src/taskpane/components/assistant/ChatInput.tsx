@@ -828,6 +828,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               className="mb-2"
               kind={messageKind}
               signals={kindProposal.signals}
+              message={input}
               text={trainingText.kindLine}
               onSwitch={setKindChoice}
             />
