@@ -23,7 +23,6 @@ import {
   applyOrganization,
   createOrganizedFolder,
   ensureUnclassifiedFolder,
-  getMatterTree,
   organizeDirectly,
   proposeOrganization,
   refreshMatterIndex,
