@@ -20,7 +20,7 @@ const REQUIRED: TrainingTurnFailure = {
     ok: false,
     status: 400,
     code: TRAINING_CONFIDENCE_REQUIRED_CODE,
-    detail: "Marca qué tan seguro estás de tu planteamiento antes de preguntar. Si no ves la escala, recarga la página.",
+    detail: "Marca qué tan seguro estás de tu postura antes de preguntar. Si no ves la escala, recarga la página.",
 };
 
 export const confidenceBehavior: TrainingBehavior = (resolved, plan) => {

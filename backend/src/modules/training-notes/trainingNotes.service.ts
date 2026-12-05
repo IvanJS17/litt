@@ -345,7 +345,7 @@ export async function putTurnAttempt(
     if (!checked.ok || !checked.attempt) return failure("validation", checked.ok ? "attempt required" : checked.detail, checked.ok ? undefined : checked.code);
     const confidence = readConfidence(body.confidence);
     if (!confidence)
-        return failure("validation", "Marca qué tan seguro estás de tu planteamiento antes de preguntar. Si no ves la escala, recarga la página.", TRAINING_CONFIDENCE_REQUIRED_CODE);
+        return failure("validation", "Marca qué tan seguro estás de tu postura antes de preguntar. Si no ves la escala, recarga la página.", TRAINING_CONFIDENCE_REQUIRED_CODE);
 
     const created = await createPendingTurnNote(db, {
         surface,

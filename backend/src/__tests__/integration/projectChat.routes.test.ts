@@ -1509,7 +1509,7 @@ describe("LiTT training: «Tu turno primero» on POST /projects/:projectId/chat"
         trainingStage.value = "pasante";
         const res = await send({ attempt: "a".repeat(4001) });
         expect(res.status).toBe(400);
-        expect(res.body.detail).toContain("demasiado largo");
+        expect(res.body.detail).toContain("demasiado larga");
         expect(runLLMStream).not.toHaveBeenCalled();
     });
 
