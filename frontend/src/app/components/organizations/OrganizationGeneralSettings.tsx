@@ -47,6 +47,7 @@ import { ManagedAccountsSetting } from "./ManagedAccountsSetting";
 import { LegalSourcesSwitch } from "@/app/components/settings/LegalSourcesSwitch";
 import { DonnaUsageSettings } from "@/app/components/requests/DonnaUsageSettings";
 import { EmailIntakeSettings } from "@/app/components/requests/EmailIntakeSettings";
+import { RequestCountsSeries } from "@/app/components/requests/RequestCountsSeries";
 import { RequestCountsSettings } from "@/app/components/requests/RequestCountsSettings";
 import { PersonCapacitySettings } from "@/app/components/requests/PersonCapacitySettings";
 import { PersonTeamLoadSettings } from "@/app/components/requests/PersonTeamLoadSettings";
@@ -375,6 +376,7 @@ export function OrganizationGeneralSettings() {
       {org ? <PersonCapacitySettings orgId={org.id} /> : null}
       {org && canRename ? <PersonTeamLoadSettings orgId={org.id} /> : null}
       {org && canRename ? <RequestCountsSettings orgId={org.id} /> : null}
+      {org && canRename ? <RequestCountsSeries orgId={org.id} /> : null}
       {org && canRename ? <DonnaUsageSettings orgId={org.id} /> : null}
       {org && canRename ? <EmailIntakeSettings orgId={org.id} /> : null}
       {org ? <EmailIntakeSettings orgId={org.id} personal /> : null}

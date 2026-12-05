@@ -1,7 +1,7 @@
 // A new Markdown note, written from text, in a matter.
 //
-// The result is always a NEW document in the matter's top level, version 1,
-// `source` 'mcp_client' (written by another app, such as Claude, on the person's behalf), stored as a
+// The result is always a NEW document in the matter's top level (or in the folder named), version 1,
+// `source` 'mcp_client' (written by another app, such as Claude, on the person's behalf; 'generated' for the matter's index), stored as a
 // UTF-8 `.md` file exactly as given. Nothing that exists is changed. Who may
 // create one is who may open an upload into the matter on the web: a member
 // with edit rights on it (a viewer is refused, a stranger sees "not found"),
@@ -43,7 +43,17 @@ export function noteFilename(title: string, taken: ReadonlySet<string>): string 
 
 export async function createNoteDocument(
     db: Db,
-    args: { projectId: string; userId: string; userEmail: string | undefined; title: unknown; markdown: unknown },
+    args: {
+        projectId: string;
+        userId: string;
+        userEmail: string | undefined;
+        title: unknown;
+        markdown: unknown;
+        /** A folder of the matter (checked by the caller); the top level when left out. */
+        folderId?: string | null;
+        /** `generated` for a text LiTT wrote itself (the matter's index). */
+        source?: "mcp_client" | "generated";
+    },
 ): Promise<ServiceResult<NoteDocumentResult>> {
     const { title, markdown } = args;
     if (typeof title !== "string" || !title.trim()) return failure("validation", "title is required");
@@ -60,6 +70,16 @@ export async function createNoteDocument(
     if (!can(access.projectRole, "content.edit"))
         return failure("forbidden", "You do not have permission to write in this project.");
     if (!storageEnabled) return failure("unavailable", "File storage is not available right now.");
+    if (args.folderId) {
+        const { data: folder, error: folderError } = await db
+            .from("project_subfolders")
+            .select("id")
+            .eq("id", args.folderId)
+            .eq("project_id", args.projectId)
+            .maybeSingle();
+        if (folderError) return internalFailure(folderError);
+        if (!folder) return failure("not_found", "Folder not found", "folder_not_found");
+    }
 
     const doc = {
         // `namesInContainer` only reads project/folder/org; the row does not exist yet, so it has no id.
@@ -67,7 +87,7 @@ export async function createNoteDocument(
         user_id: args.userId,
         project_id: args.projectId,
         org_id: access.project.org_id ?? null,
-        folder_id: null,
+        folder_id: args.folderId ?? null,
     };
     let filename: string;
     try {
@@ -81,7 +101,7 @@ export async function createNoteDocument(
         filename,
         bytes: Buffer.from(markdown, "utf8"),
         fileType: "md",
-        source: "mcp_client",
+        source: args.source ?? "mcp_client",
     });
     if (!stored.ok) return stored;
     return ok({
