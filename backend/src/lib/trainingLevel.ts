@@ -48,9 +48,8 @@ export function proposeLevelChange(input: {
 }): TrainingLevelEntry[] {
     const ordered = input.stages
         .filter((stage) => stage.stage === "pasante")
-        .sort((a, b) =>
-            a.practice === b.practice ? 0 : a.practice === null ? -1 : b.practice === null ? 1 : a.practice.localeCompare(b.practice),
-        );
+        // The general stage first, then the practice areas in order; one row per practice, so no ties.
+        .sort((a, b) => (a.practice ?? "").localeCompare(b.practice ?? ""));
     return ordered.map((stage) => {
         const base = { practice: stage.practice, level: stage.level, attempts: 0 };
         if (stage.level !== 1) return { ...base, suggestion: null, snoozed: false };
