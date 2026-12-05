@@ -136,7 +136,7 @@ Migration `backend/migrations/20261106_50_litt_training.sql` (also in
 |---|---|---|
 | `training_mentors` | `(org_id, user_id)` | FK to the `org_members` row, `on delete cascade` |
 | `training_pupils` | `(org_id, trainee_user_id)` | FK to the pupil's `org_members` row (cascade); FK `(org_id, mentor_user_id)` to `training_mentors`, `on delete restrict`; `trainee_user_id <> mentor_user_id` |
-| `training_stages` | unique `(org_id, trainee_user_id, coalesce(practice, ''))` | `stage in ('pasante','junior')`; `practice` normalized or null; FK to `training_pupils`, cascade |
+| `training_stages` | unique `(org_id, trainee_user_id, coalesce(practice, ''))` | `stage in ('pasante','junior')`; `level in (1,2)` (own date and author, never `updated_at`); `practice` normalized or null; FK to `training_pupils`, cascade |
 
 RLS is on and there are no policies or browser grants: every read and write
 goes through the backend (`modules/training/`, and `modules/training-notes/` for
@@ -189,7 +189,7 @@ follows the sources of what it was made from. In the export:
 |---|---|---|---|
 | `training_mentors` | 1 | `mentor_designations` | deleted with the membership |
 | `training_pupils` | 1 | `as_pupil` | deleted with the membership |
-| `training_stages` | 1 | `stages` | deleted with the pupil row |
+| `training_stages` | 1 | `stages` (with `level` and its date) | deleted with the pupil row |
 | `training_turn_notes` | 1 | `turn_notes` | deleted with the membership and with the chat |
 | `training_turn_kinds` | 3 | `turn_kinds` | deleted with the membership and with the chat |
 | `training_work_reviews` | 2 | `work_reviews` | deleted with the membership and with the chat |
@@ -268,7 +268,7 @@ assigns and moves, never grades.
 Each change writes one insert-only audit event, with
 ids and labels only: `training.mentor_designated`, `training.mentor_removed`,
 `training.pupil_assigned`, `training.pupil_released`, `training.pupil_ended_by_role`, `training.stage_set`,
-`training.stage_removed`.
+`training.stage_removed`, `training.level_set`.
 
 ## Criterion: verdict, thermometer and basis (layer 3)
 
@@ -454,6 +454,7 @@ counted as the turn counts them. The server decides again on every turn.
 | `GET/POST /orgs/:orgId/training/mentors`, `DELETE …/mentors/:userId` | owners and admins |
 | `GET/POST /orgs/:orgId/training/pupils`, `DELETE …/pupils/:userId` | mentors (and owners or admins to move or release) |
 | `PUT/DELETE /orgs/:orgId/training/pupils/:userId/stages` | the current mentor; `DELETE` takes `?practice=`, none for every practice area |
+| `PUT /orgs/:orgId/training/pupils/:userId/stages/level` | the current mentor; `{ practice, level }`, `level` 1 or 2, for a pasante stage; never touches the stage's own date (see «Levels») |
 
 Payloads are declared in `packages/contracts` (`Training*`); the codes the
 client acts on are in `CODE_KINDS`.
@@ -701,9 +702,8 @@ and a `message_kind` they send is ignored.
   pasante. Without the option the fixed rules stop proposing verification.
 - **What a turn owes** is one pure function, `owesAttempt` in
   `lib/trainingTurn/attempt.ts`: a pasante, no urgency pass in force, a
-  criterion turn, and level 1. (Today every pasante is at level 1; the function
-  already takes the level and whether the chat has a criterion attempt, for the
-  per-practice levels that come in a later slice.) A verification turn reads no `attempt` and no
+  criterion turn, and, at level 1, always; at level 2, only before the chat
+  holds a criterion approach (see «Levels»). A verification turn reads no `attempt` and no
   `confidence` and leaves no note and no contrast. `attempt_required` in
   `GET /training/stage` keeps the meaning clients that predate the kinds know
   («a criterion turn there owes the approach»).
@@ -737,6 +737,58 @@ cases, and both test suites walk it, so the copies cannot drift. The server does
 not know the person's language: it proposes verification when either locale's
 lists do.
 
+### Levels (per practice area)
+
+A pasante has a **level**, 1 or 2, in each practice area where they hold a stage
+(`training_stages.level`, default 1). It decides how much the first step of a
+criterion turn asks:
+
+- **Level 1:** every criterion question owes the approach and the mark.
+- **Level 2:** only the **first criterion question of a chat** owes them. A
+  chat "holds a criterion approach" when the pasante's own notes of it
+  (`training_turn_notes`, any mode) include one; a verification task leaves no
+  note. In a Word chat kept on the device the server has no notes, so the first
+  turn **of the body** (no earlier user turn in it) owes it and the later ones
+  do not.
+- **A voluntary approach (level 2, later questions).** The pasante may still
+  give one: if the body carries a non-blank `attempt`, it is validated like an
+  owed one (60 to 4,000 characters, with its mark, `400` otherwise), kept in a
+  note and contrasted. It counts as evidence like any other. The kind row says
+  `attempt_owed = false`, `attempt_given = true`. A blank `attempt` is none.
+- A verification task, an urgency pass and a junior are as before, at either
+  level.
+
+The level of a turn is the level of the very stage row that gives its stage
+(the practice area of the project first, then the stage that covers every
+practice area; in Word, the stage that covers every practice area of the
+organization whose stage applied): `resolveTrainingLevel` in `lib/training.ts`.
+
+**Who sets it.** The pupil's **current mentor**, through
+`PUT /orgs/:orgId/training/pupils/:userId/stages/level` with
+`{ practice, level }` (`practice: null` is the stage that covers every practice
+area). Anybody else gets the same answers as for a stage (`403` for the
+organization's owners and admins and the pupil, `404` for the rest); a level
+other than 1 or 2 is `400`; a practice area with no stage is `404`; a junior
+has no level (`400`). The route is not behind the second factor, like the
+stage's: a level changes neither who mentors whom nor who is a pupil, and only
+eases what a turn asks. It writes one audit event, `training.level_set`
+(`{ org_id, target_user_id }`, no text), and nothing when the level is already
+the one asked.
+
+**The level is not the stage.** Changing it writes `level`, `level_updated_at`
+and `level_updated_by` and **never touches** `training_stages.updated_at` or
+`updated_by`: the promotion by evidence counts what the pupil did since the
+stage last changed, and moving to level 2 must not erase that evidence. A
+change of stage (`setStage` to another stage) puts the level back to 1 and
+clears its date and author.
+
+`GET /training/stage` tells a pasante their `level` (null for anybody else) and
+`criterion_attempt_owed`: whether a criterion question owes the approach in the
+chat named by `chat_id` (always at level 1; at level 2 only before the chat
+holds one; false under an urgency pass; true for a Word chat with
+`storage=local`, which the client lowers from its own transcript).
+`attempt_required` keeps the meaning clients that predate the kinds know.
+
 ### What is recorded
 
 Every turn of a pasante in a chat the server keeps leaves a row in
@@ -748,7 +800,7 @@ Every turn of a pasante in a chat the server keeps leaves a row in
 | `kind`, `proposed_kind`, `proposed_via` | what was used, what the server proposed, and `rules` or `scope` |
 | `scope_id` | the scope that marked it, once scopes exist; null |
 | `signals` | words of the fixed lists and counts only (`{"files":3,"verbs":["revisa"],"objects":["rfc"],"judgment":[]}`), never text of the message |
-| `level` | 1 or 2 at the time of the turn |
+| `level` | the pasante's level (1 or 2) at the time of the turn |
 | `attempt_owed`, `attempt_given` | to measure approaches asked and given |
 | `findings_status` | `none` today; findings come in a later slice |
 

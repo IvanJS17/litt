@@ -782,7 +782,12 @@ export async function prepareWordChatStream(
         scope: { orgId: null },
         body: { attempt: args.attempt, confidence: args.confidence, training_mode: args.trainingMode, message_kind: args.messageKind },
         // The open document counts as one of the message's documents.
-        message: { text: lastUser.content ?? "", fileCount: (lastUser.files?.length ?? 0) + 1 },
+        message: {
+          text: lastUser.content ?? "",
+          fileCount: (lastUser.files?.length ?? 0) + 1,
+          // A chat kept on the device has no notes: the turns of the body are all there is.
+          priorUserTurns: messages.filter((m) => m.role === "user").length - 1,
+        },
         chatId: persistChat ? chatId : null,
         persisted: persistChat,
       });
