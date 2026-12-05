@@ -926,7 +926,17 @@ for (const device of [
             await expect(page.getByText(/necesita un «Modelo de Donna» y no hay ninguno/)).toBeVisible();
             await expect(page.getByRole("link", { name: "Elegir el modelo" })).toHaveAttribute("href", /models-search/);
             await expect(page.getByText(/el despacho aún no elige el «Modelo de Donna»/)).toBeVisible();
-            await snap(page, "03-correo-directo-sin-modelo");
+            await expectNoHorizontalOverflow(page);
+            if (DONNA_SHOTS) {
+                // The other cards of this page are not mocked here (their error notices would cover it): shoot the two blocks that matter.
+                fs.mkdirSync(DONNA_SHOTS, { recursive: true });
+                const rules = page.getByText(/necesita un «Modelo de Donna»/).locator("xpath=ancestor::div[contains(@class,'space-y-2')][1]");
+                await rules.scrollIntoViewIfNeeded();
+                await rules.screenshot({ path: path.join(DONNA_SHOTS, `03-correo-directo-sin-modelo-reglas-${device.name}.png`) });
+                const inbox = page.getByText(/el despacho aún no elige el «Modelo de Donna»/).locator("xpath=ancestor::li[1]");
+                await inbox.scrollIntoViewIfNeeded();
+                await inbox.screenshot({ path: path.join(DONNA_SHOTS, `04-bandeja-motivo-${device.name}.png`) });
+            }
         });
     });
 }
