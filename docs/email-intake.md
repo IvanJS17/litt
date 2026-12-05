@@ -1,6 +1,6 @@
 # Requests mailbox over IMAP (Donna, layer 5, slice 1)
 
-**Status:** Built, not deployed. No flag: it does nothing until an owner or admin connects a mailbox.
+**Status:** In production since 2026-12-04. No flag: it does nothing until an owner or admin connects a mailbox.
 
 A firm connects **one dedicated mailbox** (for example `solicitudes@firm.mx`, never a
 lawyer's personal email). LiTT reads the new mail of its **inbox only** and holds
@@ -211,7 +211,8 @@ delivery, routes with step-up and roles, the migration text),
 `backend/src/modules/documents/__tests__/documents.emailIntake.test.ts` (repeated
 names, the storage limit), `backend/src/lib/extraction/__tests__/mailParse.test.ts`
 (a real MIME through `mailparser`), and
-`frontend/src/app/components/requests/EmailIntakeSettings.test.tsx`.
+`frontend/src/app/components/requests/EmailIntakeSettings.test.tsx` (including the
+«¿Qué es esto?» that opens the guide `donna_email_intake`).
 
 ## Not here
 

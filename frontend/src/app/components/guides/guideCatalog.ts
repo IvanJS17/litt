@@ -12,6 +12,7 @@ export const FEATURE_GUIDE_IDS = [
     "tabular_review",
     "playbooks_workflows",
     "donna_requests",
+    "donna_email_intake",
     "donna_client_profile",
     "donna_radar",
     "donna_retainer_report",
