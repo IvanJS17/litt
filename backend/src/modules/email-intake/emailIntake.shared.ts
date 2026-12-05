@@ -121,8 +121,16 @@ export function knownAuthservId(host: string): string | null {
  */
 export const UNVERIFIABLE_AUTHSERV_ID = "unverifiable.invalid";
 
-/** IMAP hosts of providers whose Authentication-Results header carries no authserv-id (exact host, never a suffix). */
-const UNVERIFIABLE_HOSTS = ["outlook.office365.com", "outlook.office.com"];
+/**
+ * IMAP hosts of providers whose Authentication-Results header carries no
+ * authserv-id (exact host, never a suffix): the worldwide Exchange Online
+ * hosts and the regional ones Microsoft documents for Germany and the US
+ * government cloud. A host outside this exact list falls back to
+ * `defaultAuthservId`, which is correct for a non-Microsoft provider but
+ * would invent an id for an unlisted Microsoft 365 regional endpoint; add it
+ * here rather than relying on a suffix match.
+ */
+const UNVERIFIABLE_HOSTS = ["outlook.office365.com", "outlook.office.com", "outlook.office.de", "outlook.office365.us"];
 
 /** Whether `host` is a provider with no authserv-id of its own to default to. */
 export function isUnverifiableHost(host: string): boolean {

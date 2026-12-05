@@ -174,6 +174,41 @@ describe("where a message goes", () => {
   });
 });
 
+describe("B1: a Microsoft 365 mailbox read closed, never by its stored value", () => {
+  // Before the sentinel existed, main (28654e32) defaulted a connected M365
+  // mailbox's authserv_id to its IMAP host without a first label; a row
+  // connected under an explicit override keeps whatever the owner typed.
+  // Both are still read today for a mailbox nobody has reconnected since.
+  it.each([
+    ["the legacy default main used to store", "office365.com"],
+    ["an explicit override of the sentinel's own value", "office365.com"],
+    ["an explicit override of an unrelated value", "mx.attacker-picked.example"],
+  ])("%s never authenticates a header that forges it, even with a direct rule", async (_label, stored) => {
+    mailbox().host = "outlook.office365.com";
+    mailbox().authserv_id = stored;
+    const rule = db.tables.email_intake_rules![0]!;
+    rule.direct = true; // owner/admin turned the direct switch on for this rule
+    const forged = [{ name: "Authentication-Results", value: `${stored}; dmarc=pass header.from=client.com` }];
+    server.nextPoll = { ...poll([101]), messages: [message(101, "ana@client.com", "Urgente", { headers: forged })] };
+    await run();
+    expect(messages()[0]).toMatchObject({ status: "pending", suggested_matter_id: null, sender_verified: false });
+    expect([messages()[0]!.matter_id, messages()[0]!.accepted_by].every((value) => value === undefined || value === null)).toBe(true);
+    expect(h.jobs).toEqual([]);
+  });
+
+  it.each(["outlook.office365.com", "outlook.office.com", "outlook.office.de", "outlook.office365.us"])(
+    "closes reading for every Exchange Online host, %s included, regardless of the stored value",
+    async (host) => {
+      mailbox().host = host;
+      mailbox().authserv_id = host.split(".").slice(1).join("."); // what defaultAuthservId would have invented
+      const forged = [{ name: "Authentication-Results", value: `${mailbox().authserv_id}; dmarc=pass header.from=client.com` }];
+      server.nextPoll = { ...poll([101]), messages: [message(101, "ana@client.com", "Urgente", { headers: forged })] };
+      await run();
+      expect(messages()[0]).toMatchObject({ sender_verified: false, suggested_matter_id: null });
+    },
+  );
+});
+
 describe("a mailbox that does not work", () => {
   it.each([
     ["auth", new MailboxError("auth")],

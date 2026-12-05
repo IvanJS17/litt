@@ -92,6 +92,9 @@ const personalApi = {
   discard: discardEmailIntakePersonalMessage,
 };
 const NOT_AUTHORIZED = "email_intake_personal_not_authorized";
+// Mirrors backend/src/modules/email-intake/emailIntake.shared.ts UNVERIFIABLE_AUTHSERV_ID:
+// the sentinel stored for Microsoft 365, which names no authserv-id of its own.
+const UNVERIFIABLE_AUTHSERV_ID = "unverifiable.invalid";
 
 const EMPTY_FORM = { host: "", port: "993", security: "tls" as "tls" | "starttls", username: "", password: "", authservId: "" };
 
@@ -290,7 +293,9 @@ export function EmailIntakeSettings({ orgId, personal = false }: { orgId: string
                     <p className="break-words text-sm text-gray-900">
                       {t("emailIntake.connected", { user: mailbox.username, host: mailbox.host })}
                     </p>
-                    <p className="break-words text-sm text-gray-700">{t("emailIntake.trusted", { id: mailbox.authserv_id })}</p>
+                    <p className="break-words text-sm text-gray-700">
+                      {mailbox.authserv_id === UNVERIFIABLE_AUTHSERV_ID ? t("emailIntake.trustedUnverifiable") : t("emailIntake.trusted", { id: mailbox.authserv_id })}
+                    </p>
                     {mailbox.status === "error" && mailbox.last_error ? (
                       <p role="alert" className="text-sm text-red-700">
                         {t("emailIntake.notWorking", { reason: t(`emailIntake.reasons.${mailbox.last_error}`) })}

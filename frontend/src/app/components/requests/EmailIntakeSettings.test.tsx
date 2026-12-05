@@ -318,6 +318,13 @@ describe("EmailIntakeSettings: the owner's decisions", () => {
     const advanced = screen.getByText("Advanced").closest("details")!;
     expect(within(advanced).getByLabelText("Trusted mail system")).toBeInTheDocument();
   });
+
+  it("shows a human sentence for a Microsoft 365 mailbox, never the raw sentinel it stores", async () => {
+    load({ mailbox: { ...MAILBOX, host: "outlook.office365.com", authserv_id: "unverifiable.invalid" } });
+    render(<EmailIntakeSettings orgId="org-1" />);
+    expect(await screen.findByText("Microsoft 365: no verification name.")).toBeInTheDocument();
+    expect(screen.queryByText(/unverifiable\.invalid/)).not.toBeInTheDocument();
+  });
 });
 
 describe("EmailIntakeSettings: a member's personal mailbox", () => {

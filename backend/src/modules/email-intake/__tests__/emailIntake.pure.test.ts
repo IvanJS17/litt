@@ -183,6 +183,11 @@ describe("the trusted authserv-id of a known provider (E4)", () => {
     expect(parsed.ok && parsed.value.authservId).toBe(UNVERIFIABLE_AUTHSERV_ID);
   });
 
+  it.each(["outlook.office.de", "outlook.office365.us"])("the regional Exchange Online host %s is unverifiable too, never its invented host-domain", (host) => {
+    const parsed = parseMailboxSettings({ host, port: 993, username: "a@b.mx", password: "x" });
+    expect(parsed.ok && parsed.value.authservId).toBe(UNVERIFIABLE_AUTHSERV_ID);
+  });
+
   it("a host that is not a known provider keeps the host-domain default", () => {
     expect(knownAuthservId("imap.firm.mx")).toBeNull();
     const parsed = parseMailboxSettings({ host: "imap.firm.mx", port: 993, username: "a@b.mx", password: "x" });

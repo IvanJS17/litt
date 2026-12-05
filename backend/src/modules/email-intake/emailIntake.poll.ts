@@ -33,6 +33,7 @@ import { BlockedHostError, imapMailbox } from "./emailIntake.imap";
 import { clip, cleanText, isAutomaticMail, messageKey, senderAuthenticated } from "./emailIntake.headers";
 import { openPassword } from "./emailIntake.secrets";
 import {
+  isUnverifiableHost,
   MailboxError,
   matchRule,
   MAX_NEW_PER_POLL,
@@ -170,7 +171,11 @@ export async function handleEmailIntakePoll(db: Db, job: DbJob, deps: PollDeps =
       continue;
     }
     const from = normalizeAddress(message.from);
-    const verified = from !== null && senderAuthenticated(message.headers, from, mailbox.authserv_id);
+    // Failed closed by host, not by the stored value: a mailbox connected before the
+    // sentinel existed (or given an explicit override) still has an M365 host with no
+    // authserv-id of its own, so nothing stored for it is ever passed to the check.
+    const trustedAuthservId = isUnverifiableHost(mailbox.host) ? null : mailbox.authserv_id;
+    const verified = from !== null && senderAuthenticated(message.headers, from, trustedAuthservId);
     // A rule applies only to a sender the mailbox's own mail system vouched for.
     const rule = verified ? matchRule(rules, from) : null;
     // A personal mailbox records only what one of its owner's rules names; the rest is not stored at all (not even its headers).

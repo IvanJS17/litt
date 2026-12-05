@@ -23,6 +23,14 @@ describe("migration 20261204_12 (direct rules and personal mailboxes)", () => {
     expect(migration).not.toMatch(new RegExp(`grant [^;]*public\\.${table}[^;]* to (anon|authenticated)`));
   });
 
+  it("backfills a Microsoft 365 mailbox connected before the sentinel existed to the sentinel, worldwide and regional hosts included", () => {
+    const backfill = migration.slice(migration.indexOf("update public.email_intake_mailboxes"), migration.indexOf("alter table public.email_intake_rules"));
+    expect(backfill).toMatch(/set authserv_id = 'unverifiable\.invalid'/);
+    for (const host of ["outlook.office365.com", "outlook.office.com", "outlook.office.de", "outlook.office365.us"]) {
+      expect(backfill).toContain(`'${host}'`);
+    }
+  });
+
   it("the direct switch is off by default and only a rule of the firm's mailbox can have it on", () => {
     expect(migration).toMatch(/add column if not exists direct boolean not null default false/);
     expect(migration).toMatch(/check \(not direct or mailbox_user_id is null\)/);

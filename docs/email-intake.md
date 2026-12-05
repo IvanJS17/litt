@@ -57,9 +57,10 @@ made by hand.
   and connection ask the second factor when the account has one
   (`requireMfaIfEnrolled`). **Pupils cannot be authorized.**
 - **E4, verification is backend-only for users.** When the IMAP host is a known
-  provider, the trusted authserv-id is filled in automatically (Flow, 3); other
-  hosts keep the host-domain default; the owner can still override it in an
-  advanced field.
+  provider, the trusted authserv-id is filled in automatically (Flow, 3);
+  Microsoft 365's host is filled in with the unverifiable sentinel instead,
+  never a guessed domain; every other host keeps the host-domain default, and
+  the owner can still override it in an advanced field.
 
 ## What MikeGC had (and what was reused)
 
@@ -143,14 +144,17 @@ than seven days before they were added. `imapflow` is created with
      filled in by the backend and nobody types it: `imap.gmail.com` and
      `imap.googlemail.com` (Gmail, Google Workspace) → `mx.google.com`;
      `imap.zoho.com` and `imappro.zoho.com` → `mx.zohomail.com`. Any other host
-     keeps the host-domain default, and the owner can override it in the
-     «Avanzado» field. **Microsoft 365 has no id to fill in:** Microsoft Learn
-     ("Anti-spam message headers") documents Exchange Online's
-     `Authentication-Results` as starting at `spf=…` with no authserv-id, so its
-     header names nobody and is never believed; mail through Microsoft 365 is not
-     marked verified (so no direct rule applies to it) until Microsoft documents a
-     name. Zoho's name comes from the headers Zoho sends (`mx.zohomail.com`), not
-     from a Zoho page that names it; its regional hosts are not filled in.
+     keeps the host-domain default, **except Microsoft 365, which has no id to
+     fill in:** Microsoft Learn ("Anti-spam message headers") documents
+     Exchange Online's `Authentication-Results` as starting at `spf=…` with no
+     authserv-id, so its header names nobody and is never believed; mail
+     through Microsoft 365 (`outlook.office365.com`, `outlook.office.com`, and
+     the regional `outlook.office.de`, `outlook.office365.us`) is not marked
+     verified (so no direct rule applies to it) until Microsoft documents a
+     name, on a connection made today or stored from before this sentinel
+     existed. Zoho's name comes from the headers Zoho sends
+     (`mx.zohomail.com`), not from a Zoho page that names it; its regional
+     hosts are not filled in.
      Verified is a hint for review, and the condition for a direct rule.
 4. **Suggest, or send direct.** A firm rule (`email_intake_rules`: one sender
    address or one domain, subdomains included, the exact sender wins) **pre-selects**

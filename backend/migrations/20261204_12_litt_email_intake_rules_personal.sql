@@ -25,6 +25,18 @@
 -- Every new table has RLS on with no policy: only service_role reads and writes.
 -- Re-runnable.
 
+-- Before this migration, parseMailboxSettings defaulted a Microsoft 365
+-- mailbox's authserv_id to its IMAP host without a first label
+-- (outlook.office365.com -> office365.com, outlook.office.com -> office.com):
+-- Exchange Online's own Authentication-Results carries no authserv-id, so
+-- that stored value is a name the backend invented, not one the mail system
+-- ever vouches for. Any such row connected before this migration still had
+-- that value read on every poll; repoint it at the sentinel so a forged
+-- Authentication-Results header is never believed for it either.
+update public.email_intake_mailboxes
+  set authserv_id = 'unverifiable.invalid'
+  where lower(host) in ('outlook.office365.com', 'outlook.office.com', 'outlook.office.de', 'outlook.office365.us');
+
 alter table public.email_intake_rules
   add column if not exists direct boolean not null default false,
   add column if not exists mailbox_user_id uuid;
