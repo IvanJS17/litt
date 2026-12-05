@@ -115,13 +115,17 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   await expect(answerBox).toBeFocused();
   await expect(field).toHaveValue("");
   await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveCount(1);
-  await note.getByRole("button", { name: "Save answer" }).click();
+  // The floating composer must not cover the box's buttons either.
+  const save = note.getByRole("button", { name: "Save answer" });
+  await expect.poll(() => isClear(save)).toBe(true);
+  await save.click();
   await expect(note.getByRole("alert")).toHaveText("Write your answer to save it, or press Cancel.");
   const saved = page.waitForRequest(
     (request) => request.method() === "PUT" && request.url().includes("/training-notes/note-1/foundation-answer"),
   );
   await answerBox.fill("Por la cláusula quinta, que enumera la mora como causa.");
-  await note.getByRole("button", { name: "Save answer" }).click();
+  await expect.poll(() => isClear(save)).toBe(true);
+  await save.click();
   expect((await saved).postDataJSON()).toEqual({
     answer: "Por la cláusula quinta, que enumera la mora como causa.",
   });

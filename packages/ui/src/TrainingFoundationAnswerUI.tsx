@@ -147,7 +147,9 @@ export function TrainingFoundationAnswerUI({
 
   const saving = mode === "saving";
   return (
-    <div className={twMerge(clsx("flex min-w-0 flex-col gap-1", className))}>
+    // The whole box (field and buttons) is what a host that floats a composer
+    // over the thread keeps clear of it when the field takes the focus.
+    <div data-clear-of-composer className={twMerge(clsx("flex min-w-0 flex-col gap-1", className))}>
       <label htmlFor={`${messageId}-field`} className="text-xs font-medium text-foreground">
         {text.label}
       </label>
