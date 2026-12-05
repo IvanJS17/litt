@@ -306,6 +306,27 @@ The server drops it (and keeps the verdict) if it names a legal reference
 (`legalReferences`) that neither the pupil's attempt nor the answer names, or
 if it is over 500 characters.
 
+**Answering the basis question: «Contestar aquí».** The question is optional and
+is not a new query. Under it the note says so («Para afinar tu criterio ·
+opcional», «No es una consulta nueva…», «No tienes que contestarla para seguir
+usando el chat»), and «Contestar aquí» opens a box inside the note: it never
+reaches the composer, asks for no approach or mark, makes no turn and calls no
+model. `PUT /training-notes/:noteId/foundation-answer` with `{ answer }` (10 to
+2000 characters, trimmed) stores it in `training_turn_notes.foundation_answer`
+with `foundation_answered_at` (migration
+`20261205_01_litt_training_foundation_answer.sql`). Only the note's author may
+write it, and only on a note that has a `foundation_question`
+(`409 training_note_no_question`). It can be edited until the mentor marks the
+work reviewed (`409 training_answer_locked`); anyone else, or a matter the
+author can no longer open, gets the same 404 as an unknown note. The audit event
+`training.foundation_answered` carries ids only (`org_id`, `note_id`), never the
+text. `GET /training-notes/chats/:chatId` returns both fields to the author and to
+the current mentor, as for the rest of the note; the account export carries
+them. The mentor's two-minute review adds a computed line to `proposed` per
+answered note (`source: "foundation_answer"`, «Contestó: …» with the question),
+never generated. A `weak` or `wrong` basis also gets one fixed line in the note
+(`training.criterion.turn.noteFoundationWhy`), text only.
+
 **`answer_unverified`.** Computed when the turn ends from the citations
 persisted with the answer (a citation with `verified: false`, or a quote whose
 verification failed): such a turn is not evidence for the map or for
@@ -541,10 +562,10 @@ from the host (`training.criterion.turn` in the catalog, one set for web and
 Word; `useTrainingText` in each app builds them for the components in
 `packages/ui`). The private note beside the message adds the mark, the verdict
 («según el contraste de la IA», «corregido por tu mentor» when the mentor wrote
-it), the basis and, when there is one, the basis question with «Responder»,
-which quotes the question (`> …`) at the start of the approach field of the
-composer; the quoted lines do not count towards the 60 characters, so the
-person still owes an approach of their own. The server decides either way. A composer in a project chat,
+it), the basis and, when there is one, the optional basis question with
+«Contestar aquí», which answers inside the note (see «The basis question»). It
+no longer quotes the question in the approach field: an earlier «Responder» did,
+and it read as the start of a new query. The server decides either way. A composer in a project chat,
 including one opened from the assistant's chat list, asks with that project
 (`project_id`), so it shows the stage for the project's practice area.
 
@@ -560,7 +581,7 @@ block opens again when the trainee clicks in the input, types, or activates
 the line (focus then goes to the approach field). Focus alone does not open
 it, because the input is focused again each time the window comes back; the
 line folds an open, empty block again. The block is never folded over content: an approach or a mark already given (after «Pedir una
-pista», or a «Responder» prefill), a refused send, or the server's
+pista»), a refused send, or the server's
 `training_attempt_required` / `training_confidence_required` keep or put it
 open. A new chat with no message shows it open. Once the chat has a message the
 field reads «Tu planteamiento para la siguiente pregunta (2–3 líneas)» (the
@@ -596,7 +617,10 @@ one is `aria-current="step"`), never by colour alone.
   button disappears instead of failing again. The modes are counted per chat
   and wait for their own reading when the chat changes; the approach field does
   not flicker while a new chat is given its id.
-- The chat id is the raw one (the side chat's draft key and «Responder» use the
+- A send refused for want of a question, while an approach is already written,
+  says so under the input («Escribe tu pregunta en «¿En qué te ayudo?»»)
+  instead of doing nothing; it goes away when the person types.
+- The chat id is the raw one (the side chat's draft key uses the
   same), and the side chat's draft store keeps only the question, never the
   approach or the mark.
 - **Word.** A chat kept on the device (`storage: "local"`) has no notes the

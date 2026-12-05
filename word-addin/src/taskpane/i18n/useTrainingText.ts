@@ -1,12 +1,14 @@
 import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 import {
+  trainingAnswerActionText,
   trainingAttemptText,
   trainingCloseMessage,
   trainingConfidenceText,
   trainingModesText,
   trainingNeedsQuestionText,
   trainingNoteText,
+  trainingQuestionRequiredText,
   type TrainingTranslate,
 } from "@mike/ui";
 
@@ -26,6 +28,8 @@ export function useTrainingText() {
       closeMessage: trainingCloseMessage(translate),
       needsQuestion: trainingNeedsQuestionText(translate),
       note: trainingNoteText(translate),
+      answerAction: trainingAnswerActionText(translate),
+      questionRequired: trainingQuestionRequiredText(translate),
     };
   }, [t]);
 }

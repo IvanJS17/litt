@@ -32,15 +32,12 @@ import type {
   TrainingTurnMode,
 } from "@mike/contracts";
 import {
-  focusTrainingAttempt,
   isTrainingAttemptReady,
   useTrainingStageStale,
   TrainingAttemptFieldUI,
   TrainingConfidenceUI,
   TrainingModesUI,
   type TrainingModesState,
-  useTrainingReply,
-  withTrainingReply,
 } from "@mike/ui";
 import { useTrainingText } from "../../i18n/useTrainingText";
 import { getWordTrainingTurn } from "../../api/client";
@@ -89,7 +86,7 @@ import {
 } from "./WorkflowSlashMenu";
 import { useTranslations } from "use-intl";
 
-/** The approach field of the training composer; «Responder» focuses it. */
+/** The approach field of the training composer. */
 const TRAINING_ATTEMPT_ID = "word-training-attempt";
 
 const selectModelMessage = (): string => clientTranslator()("word.selectModelBeforeSending");
@@ -248,6 +245,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     // A hint or a round asked for with no question written: the text the
     // composer held then. It is said until the person types.
     const [modeErrorAt, setModeErrorAt] = useState<string | null>(null);
+    // A plain send was refused for want of a question while an approach is
+    // already written: said under the input until the person types.
+    const [questionMissingAt, setQuestionMissingAt] = useState<string | null>(null);
     const trainingText = useTrainingText();
     const [attempt, setAttempt] = useState("");
     const [attemptError, setAttemptError] = useState(false);
@@ -263,15 +263,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       null,
     );
     const [confidenceError, setConfidenceError] = useState(false);
-    // «Responder» on a basis question brings it, quoted, to the approach.
-    useTrainingReply({
-      enabled: needsAttempt,
-      onReply: (question) => {
-        setAttempt((current) => withTrainingReply(current, question));
-        setAttemptError(false);
-        focusTrainingAttempt(TRAINING_ATTEMPT_ID);
-      },
-    });
     // The stage is read when the pane opens and again whenever the server
     // refuses a turn for a missing approach or mark (an urgency pass ended,
     // the thermometer was switched on): what this composer showed is stale.
@@ -643,6 +634,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       if (isResponseLoading) return;
       if (!content && !hasAnnotatedExcerpt) {
         if (mode) setModeErrorAt(typed);
+        else if (needsAttempt && attempt.trim()) setQuestionMissingAt(typed);
         return;
       }
       if (!model) {
@@ -835,6 +827,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                   : null
               }
             />
+          )}
+          {questionMissingAt !== null && questionMissingAt === input && (
+            <p role="alert" className="mb-2 text-sm text-foreground">
+              {trainingText.questionRequired}
+            </p>
           )}
           <div ref={composerRef} className="relative">
             {slashMenuOpen && (

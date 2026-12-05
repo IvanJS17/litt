@@ -18,6 +18,7 @@ import type {
   TrainingBackingMark,
   TrainingChatBacking,
   TrainingConfidenceLevel,
+  TrainingFoundationAnswer,
   TrainingTurnMode,
   TrainingTurnNote,
   TrainingTurnNotes,
@@ -567,6 +568,25 @@ export async function getTrainingTurnNotes(
     if (error instanceof MikeApiError && error.status === 404) return [];
     throw error;
   }
+}
+
+/**
+ * LiTT training: the author's answer to the question about their basis,
+ * saved in the note («Contestar aquí»). No model runs and no turn is made.
+ */
+export async function putFoundationAnswer(
+  noteId: string,
+  answer: string,
+): Promise<TrainingFoundationAnswer> {
+  return apiRequest<TrainingFoundationAnswer>(
+    "training.read",
+    `/training-notes/${encodeURIComponent(noteId)}/foundation-answer`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answer }),
+    },
+  );
 }
 
 /**

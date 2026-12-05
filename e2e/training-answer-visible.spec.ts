@@ -40,8 +40,11 @@ type Rect = { top: number; bottom: number; left: number; right: number; width: n
 const json = (route: Route, body: unknown, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-async function answerServer(page: Page) {
-    const state = { sent: [] as Record<string, unknown>[], answered: false };
+const BASIS_QUESTION = "Which provision of the lease makes late payment a ground for termination?";
+const BASIS_ANSWER = "Clause five of the lease, because it lists late payment as a ground.";
+
+async function answerServer(page: Page, options: { basisQuestion?: boolean } = {}) {
+    const state = { sent: [] as Record<string, unknown>[], answered: false, basisAnswers: [] as Record<string, unknown>[] };
     const chat = {
         id: CHAT_ID,
         title: "Lease termination",
@@ -95,8 +98,26 @@ async function answerServer(page: Page) {
                             contrast_status: "ready",
                             created_at: "2026-11-25T10:00:00.000Z",
                             confidence: body.confidence ?? 3,
+                            ...(options.basisQuestion
+                                ? {
+                                      verdict: "coincide",
+                                      verdict_source: "contrast",
+                                      effective_verdict: "coincide",
+                                      foundation: "weak",
+                                      foundation_question: BASIS_QUESTION,
+                                  }
+                                : {}),
                         },
                     ],
+                });
+            }
+            if (path === "/api/training-notes/note-1/foundation-answer" && method === "PUT") {
+                const body = request.postDataJSON() as { answer: string };
+                state.basisAnswers.push(body);
+                return json(route, {
+                    id: "note-1",
+                    foundation_answer: body.answer,
+                    foundation_answered_at: "2026-12-05T10:00:00.000Z",
                 });
             }
             if (path.startsWith("/api/training-notes/"))
@@ -262,6 +283,64 @@ for (const size of SIZES) {
         expect(server.sent).toHaveLength(1);
         expect(server.sent[0]).toMatchObject({ attempt: APPROACH });
         expect(typeof server.sent[0].confidence).toBe("number");
+        expect(errors).toEqual([]);
+    });
+}
+
+// «Contestar aquí» (docs/training.md): the optional basis question is answered
+// inside the note. It never reaches the composer, makes no turn and asks for
+// no approach or mark.
+for (const size of [
+    { name: "1440x900", width: 1440, height: 900 },
+    { name: "390x844", width: 390, height: 844 },
+]) {
+    test(`a trainee answers the basis question inside the note at ${size.name}`, async ({ page }) => {
+        const errors: string[] = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.setViewportSize({ width: size.width, height: size.height });
+        const server = await answerServer(page, { basisQuestion: true });
+        const shot = (name: string) => process.env.TRAINING_SHOTS
+            ? page.screenshot({ path: `${process.env.TRAINING_SHOTS}-${size.name}-${name}.png`, fullPage: true })
+            : Promise.resolve(undefined);
+
+        await page.goto(`/projects/${PROJECT_ID}/assistant/chat`);
+        const input = page.getByPlaceholder("How can I help?");
+        await page.getByRole("textbox", { name: FIRST_LABEL }).fill(APPROACH);
+        await page.getByRole("radio", { name: /Fairly sure/ }).click();
+        await input.fill(QUESTION);
+        await input.press("Enter");
+
+        const note = page.getByRole("region", { name: "Private training notes" });
+        await expect(note.getByRole("heading", { name: "To sharpen your judgement · optional" })).toBeVisible();
+        await expect(note.getByText("This is not a new query.", { exact: false })).toBeVisible();
+        await expect(note.getByRole("button", { name: /Reply/ })).toHaveCount(0);
+        await shot("5-basis-question");
+
+        // «Contestar aquí» opens a box in the note: the composer does not change.
+        await note.getByRole("button", { name: "Answer the question about your basis here" }).click();
+        await expect(note.getByRole("textbox", { name: "Your answer to this question" })).toBeFocused();
+        await expect(page.getByRole("textbox", { name: NEXT_LABEL })).toHaveCount(0);
+        await expect(page.getByRole("textbox", { name: FIRST_LABEL })).toHaveCount(0);
+        await expect(page.getByRole("radiogroup")).toHaveCount(0);
+        await expect(input).toHaveValue("");
+
+        // An empty answer is said in line; nothing is sent.
+        await note.getByRole("button", { name: "Save answer" }).click();
+        await expect(note.getByRole("alert")).toHaveText("Write your answer to save it, or press Cancel.");
+        expect(server.basisAnswers).toHaveLength(0);
+        await shot("6-answer-box");
+
+        await note.getByRole("textbox", { name: "Your answer to this question" }).fill(BASIS_ANSWER);
+        await note.getByRole("button", { name: "Save answer" }).click();
+        await expect(note.getByText("Answer saved. Your mentor will see it in your review.")).toBeVisible();
+        await expect(note.getByRole("button", { name: "Edit your answer to the question about your basis" })).toBeVisible();
+        await shot("7-answer-saved");
+
+        // Only the answer went to the server: the PUT carries the text, no new turn left, the composer is as it was.
+        expect(server.basisAnswers).toEqual([{ answer: BASIS_ANSWER }]);
+        expect(server.sent).toHaveLength(1);
+        await expect(input).toHaveValue("");
+        await expect(page.getByRole("textbox", { name: NEXT_LABEL })).toHaveCount(0);
         expect(errors).toEqual([]);
     });
 }
