@@ -8554,22 +8554,12 @@
         "answerSaved": "Respuesta guardada. La verá tu mentor en tu revisión.",
         "answerSaving": "Guardando…",
         "answerTooShort": "Escribe al menos {min} caracteres para guardar tu respuesta, o pulsa Cancelar.",
-        "attemptLabel": "Tu planteamiento (2–3 líneas)",
-        "attemptLabelNext": "Tu planteamiento para la siguiente pregunta (2–3 líneas)",
-        "attemptNextLine": "Antes de tu siguiente pregunta se te pedirá un planteamiento.",
-        "attemptPlaceholder": "Antes de preguntar, escribe cómo lo resolverías tú.",
-        "attemptReady": "Listo. Después de la respuesta verás un contraste con tu planteamiento.",
-        "attemptTooLong": "{length}/{max} caracteres. {excess, plural, one {Sobra # carácter} other {Sobran # caracteres}}.",
-        "attemptTooShort": "{length}/{min} caracteres. {missing, plural, one {Falta # carácter} other {Faltan # caracteres}}. Después de la respuesta verás un contraste con tu planteamiento.",
-        "confidenceHelp": "Una marca para todo el planteamiento. Solo tú y tu mentor la ven.",
-        "confidenceLegend": "¿Qué tan seguro estás de tu planteamiento?",
         "confidenceLevels": {
           "guess": "Ni idea, pero…",
           "doubt": "Creo que…",
           "fairlySure": "Casi seguro que…",
           "sure": "Sin duda"
         },
-        "confidenceRequired": "Marca qué tan seguro estás antes de enviar.",
         "foundations": {
           "solid": "sólido",
           "weak": "débil",

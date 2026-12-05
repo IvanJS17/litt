@@ -3,12 +3,9 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
-    trainingAttemptNextLine,
     trainingAnswerActionText,
-    trainingAttemptText,
     trainingBetText,
     trainingCloseMessage,
-    trainingConfidenceText,
     trainingKindLineText,
     trainingLevelLineText,
     trainingModesText,
@@ -31,11 +28,6 @@ export function useTrainingText() {
     return useMemo(() => {
         const translate: TrainingTranslate = t;
         return {
-            attempt: trainingAttemptText(translate),
-            // Once the chat has a message: the approach for the NEXT question.
-            attemptNext: trainingAttemptText(translate, { next: true }),
-            attemptNextLine: trainingAttemptNextLine(translate),
-            confidence: trainingConfidenceText(translate),
             bet: trainingBetText(translate),
             modes: trainingModesText(translate),
             kindLine: trainingKindLineText(translate),
