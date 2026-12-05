@@ -2,14 +2,19 @@
 //
 //   /projects/:projectId/matters/:matterId/report   (retainerReportRouter)
 //     GET  /sent                    who marked a report as sent and when (any member)
-//     GET  /:period                 the report as JSON (owner or editor); period 30d, 60d or 90d
+//     GET  /panel                   the partner's panel (owner or editor); ?quarter=current|2026-Q3
+//     GET  /:period                 the report as JSON (owner or editor); period 30d, 60d, 90d,
+//                                   quarter (the last full calendar quarter) or current-quarter
 //     GET  /:period/docx            the report as a Word file (owner or editor)
+//     POST /:period/docx            the same file with the partner's own sentence; body { sentence? }
+//                                   (a POST so the sentence is never in a URL; it is not stored)
 //     POST /:period/sent            the lawyer says they sent it; body { note? } (owner or editor)
 //
 // Optional `?locale=es-MX|en-US` (default es-MX). The system sends nothing.
 // Thin handlers: parse, call the facade, map the ServiceResult. Nothing here
 // touches the database.
 
+import type { RetainerReport } from "@mike/contracts";
 import { Router, type Request, type Response } from "express";
 import { sendServiceFailure, failure, type ServiceResult } from "../../lib/serviceResult";
 import { buildContentDisposition } from "../../lib/storage";
@@ -17,13 +22,14 @@ import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import {
+  getRetainerPanel,
   getRetainerReport,
   listReportsSent,
   markReportSent,
   reportDocx,
   reportFilename,
 } from "./retainer-report.service";
-import { INVALID_REPORT_CODE, parseLocale, parsePeriod } from "./retainer-report.shared";
+import { INVALID_REPORT_CODE, isRecord, parseLocale, parseReportPeriod, parseSentence } from "./retainer-report.shared";
 
 const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -41,17 +47,32 @@ const matterActor = (req: Request, res: Response) => ({
 
 /** The period and language of a request, or the failure that answers it. */
 function reportParams(req: Request) {
-  const days = parsePeriod(req.params.period);
-  if (!days) return failure("not_found", "Not found");
+  const period = parseReportPeriod(req.params.period);
+  if (!period) return failure("not_found", "Not found");
   const locale = parseLocale(req.query.locale);
   if (!locale) return failure("validation", "locale must be es-MX or en-US.", INVALID_REPORT_CODE);
-  return { ok: true as const, data: { days, locale } };
+  return { ok: true as const, data: { period, locale } };
+}
+
+async function sendDocx(res: Response, report: ServiceResult<RetainerReport>, sentence: string | null) {
+  if (!report.ok) return void sendServiceFailure(res, report);
+  const bytes = await reportDocx(report.data, { sentence });
+  res.setHeader("Content-Type", DOCX_TYPE);
+  res.setHeader("Content-Length", bytes.length);
+  res.setHeader("Content-Disposition", buildContentDisposition("attachment", reportFilename(report.data)));
+  res.setHeader("Cache-Control", "no-store");
+  res.status(200).send(bytes);
 }
 
 export const retainerReportRouter = Router({ mergeParams: true });
 
 retainerReportRouter.get("/sent", requireAuth, asyncRoute(async (req, res) => {
   send(res, await listReportsSent(createServerSupabase(), matterActor(req, res)));
+}));
+
+retainerReportRouter.get("/panel", requireAuth, asyncRoute(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  send(res, await getRetainerPanel(createServerSupabase(), { ...matterActor(req, res), quarter: req.query.quarter }));
 }));
 
 retainerReportRouter.get("/:period", requireAuth, asyncRoute(async (req, res) => {
@@ -63,20 +84,24 @@ retainerReportRouter.get("/:period", requireAuth, asyncRoute(async (req, res) =>
 retainerReportRouter.get("/:period/docx", requireAuth, asyncRoute(async (req, res) => {
   const params = reportParams(req);
   if (!params.ok) return void sendServiceFailure(res, params);
-  const report = await getRetainerReport(createServerSupabase(), { ...matterActor(req, res), ...params.data });
-  if (!report.ok) return void sendServiceFailure(res, report);
-  const bytes = await reportDocx(report.data);
-  res.setHeader("Content-Type", DOCX_TYPE);
-  res.setHeader("Content-Length", bytes.length);
-  res.setHeader("Content-Disposition", buildContentDisposition("attachment", reportFilename(report.data)));
-  res.setHeader("Cache-Control", "no-store");
-  res.status(200).send(bytes);
+  await sendDocx(res, await getRetainerReport(createServerSupabase(), { ...matterActor(req, res), ...params.data }), null);
+}));
+
+retainerReportRouter.post("/:period/docx", requireAuth, asyncRoute(async (req, res) => {
+  const params = reportParams(req);
+  if (!params.ok) return void sendServiceFailure(res, params);
+  if (req.body != null && !isRecord(req.body))
+    return void sendServiceFailure(res, failure("validation", "A request body must be an object.", INVALID_REPORT_CODE));
+  const sentence = parseSentence(isRecord(req.body) ? req.body.sentence : undefined);
+  if (!sentence.ok)
+    return void sendServiceFailure(res, failure("validation", "sentence must be text of at most 500 characters.", INVALID_REPORT_CODE));
+  await sendDocx(res, await getRetainerReport(createServerSupabase(), { ...matterActor(req, res), ...params.data }), sentence.sentence);
 }));
 
 retainerReportRouter.post("/:period/sent", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   send(res, await markReportSent(createServerSupabase(), {
     ...matterActor(req, res),
-    days: parsePeriod(req.params.period) ?? undefined,
+    period: parseReportPeriod(req.params.period) ?? undefined,
     body: req.body,
   }), 201);
 }));

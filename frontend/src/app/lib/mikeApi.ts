@@ -357,19 +357,21 @@ export async function uploadFilesWithSession<T>(args: {
     });
 }
 
-async function apiBlobRequest(operation: Operation, path: string): Promise<{
+async function apiBlobRequest(operation: Operation, path: string, post?: { body: unknown }): Promise<{
     blob: Blob;
     filename: string | null;
 }> {
     const response = await apiFetch(`${API_BASE}${path}`, {
         cache: "no-store",
+        ...(post ? { method: "POST", body: JSON.stringify(post.body) } : {}),
         headers: {
             Accept: "application/json",
+            ...(post ? { "Content-Type": "application/json" } : {}),
         },
     }, operation);
 
     if (!response.ok) {
-        throw await toApiError(response, path, "GET", operation);
+        throw await toApiError(response, path, post ? "POST" : "GET", operation);
     }
 
     const disposition = response.headers.get("content-disposition") ?? "";
@@ -7451,6 +7453,10 @@ const reportPath = (projectId: string, matterId: string) => `${matterRequestsPat
 const reportQuery = (locale: import("@mike/contracts").RetainerReportLocale) =>
     `?locale=${encodeURIComponent(locale)}`;
 
+/** `90d`, or `quarter` / `current-quarter`, as the report routes name a period. */
+const reportPeriodSlug = (period: import("@mike/contracts").RetainerReportDays | "quarter" | "current-quarter") =>
+    typeof period === "number" ? `${period}d` : period;
+
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -7458,12 +7464,12 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 export async function getRetainerReport(
     projectId: string,
     matterId: string,
-    days: import("@mike/contracts").RetainerReportDays,
+    days: import("@mike/contracts").RetainerReportDays | "quarter" | "current-quarter",
     locale: import("@mike/contracts").RetainerReportLocale,
 ): Promise<import("@mike/contracts").RetainerReport> {
     const report = await apiRequest<import("@mike/contracts").RetainerReport>(
         "matter.report",
-        `${reportPath(projectId, matterId)}/${days}d${reportQuery(locale)}`,
+        `${reportPath(projectId, matterId)}/${reportPeriodSlug(days)}${reportQuery(locale)}`,
     );
     // A reply without its parts is a failed load, not an empty report.
     if (
@@ -7487,17 +7493,49 @@ export async function getRetainerReport(
     return report;
 }
 
-/** The report as a Word file, to hand to the browser's download. */
+/**
+ * The report as a Word file, to hand to the browser's download. The partner's
+ * own sentence, if any, travels in the body of a POST (never in a URL) and
+ * only goes into the file: LiTT does not keep it.
+ */
 export async function downloadRetainerReport(
     projectId: string,
     matterId: string,
-    days: import("@mike/contracts").RetainerReportDays,
+    days: import("@mike/contracts").RetainerReportDays | "quarter" | "current-quarter",
     locale: import("@mike/contracts").RetainerReportLocale,
+    sentence?: string,
 ): Promise<{ blob: Blob; filename: string | null }> {
-    return apiBlobRequest(
+    const path = `${reportPath(projectId, matterId)}/${reportPeriodSlug(days)}/docx${reportQuery(locale)}`;
+    return sentence?.trim() ? apiBlobRequest("matter.report", path, { body: { sentence: sentence.trim() } }) : apiBlobRequest("matter.report", path);
+}
+
+/**
+ * The partner's panel of a retainer (owner or editor): the firm's own reading of
+ * the retainer, computed on every read. `quarter` is `current` or a quarter such
+ * as `2026-Q3`; absent is the last full quarter. Nothing is exported or sent.
+ */
+export async function getRetainerPanel(
+    projectId: string,
+    matterId: string,
+    quarter?: string,
+): Promise<import("@mike/contracts").RetainerPanel> {
+    const panel = await apiRequest<import("@mike/contracts").RetainerPanel>(
         "matter.report",
-        `${reportPath(projectId, matterId)}/${days}d/docx${reportQuery(locale)}`,
+        `${reportPath(projectId, matterId)}/panel${quarter ? `?quarter=${encodeURIComponent(quarter)}` : ""}`,
     );
+    // A reply without its parts is a failed load, not an empty panel.
+    if (
+        !isPlainObject(panel) ||
+        !Array.isArray(panel.series) ||
+        !isPlainObject(panel.selected) ||
+        !isPlainObject(panel.selected.quarter) ||
+        !Array.isArray(panel.selected.by_type) ||
+        !isPlainObject(panel.watch) ||
+        !Array.isArray(panel.observations) ||
+        typeof panel.min_requests !== "number"
+    )
+        throw new Error("Malformed panel response");
+    return panel;
 }
 
 export async function getReportSentHistory(
@@ -7513,16 +7551,16 @@ export async function getReportSentHistory(
     return list;
 }
 
-/** The lawyer's record that they sent the report of the last `days` days. LiTT sends nothing. */
+/** The lawyer's record that they sent the report of the last `days` days or of a quarter. LiTT sends nothing. */
 export async function markReportSent(
     projectId: string,
     matterId: string,
-    days: import("@mike/contracts").RetainerReportDays,
+    days: import("@mike/contracts").RetainerReportDays | "quarter" | "current-quarter",
     input: import("@mike/contracts").RetainerReportSentInput = {},
 ): Promise<import("@mike/contracts").RetainerReportSent> {
     const sent = await apiRequest<import("@mike/contracts").RetainerReportSent>(
         "matter.report",
-        `${reportPath(projectId, matterId)}/${days}d/sent`,
+        `${reportPath(projectId, matterId)}/${reportPeriodSlug(days)}/sent`,
         jsonInit("POST", input.note ? { note: input.note } : {}),
     );
     if (!isPlainObject(sent) || typeof sent.id !== "string" || typeof sent.period_end !== "string")

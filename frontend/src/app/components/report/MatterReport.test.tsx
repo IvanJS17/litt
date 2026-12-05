@@ -35,21 +35,18 @@ const SCOPE = "It only includes the facts the firm confirmed in the documents it
 const report = (over: Partial<RetainerReport> = {}): RetainerReport => ({
   locale: "en-US",
   matter_name: "Iguala",
-  period: { days: 90, start: "2026-08-20", end: "2026-11-17", time_zone: "America/Mexico_City" },
+  period: { kind: "days", days: 90, start: "2026-08-20", end: "2026-11-17", time_zone: "America/Mexico_City", has_data: true, quarter: null },
   horizon: { start: "2026-11-17", end: "2027-02-15" },
   requests: {
     total: 3,
     by_type: [{ type_id: "t1", seed_key: "contracts_clients", name: null, count: 2 }, { type_id: "t2", seed_key: null, name: "Poderes", count: 1 }],
-    by_complexity: { routine: 2, standard: 0, complex: 1 },
-    by_level: { apprentice: 0, junior: 0, senior: 1, partner: 0, unassigned: 2 },
     by_status: { received: 0, in_review: 1, with_client: 0, with_counterparty: 0, closed: 2, cancelled: 0 },
     closed: [
-      { id: "r1", title: "Contrato Patito", type_id: "t1", seed_key: "contracts_clients", type_name: null, complexity: "complex", level: "senior", status: "closed", received_on: "2026-10-01", closed_on: "2026-10-11", calendar_days: 10, rounds: 2 },
+      { id: "r1", title: "Contrato Patito", type_id: "t1", seed_key: "contracts_clients", type_name: null, status: "closed", received_on: "2026-10-01", closed_on: "2026-10-11", calendar_days: 10 },
     ],
     open: [
-      { id: "r2", title: "Poder para Ana", type_id: "t2", seed_key: null, type_name: "Poderes", complexity: "routine", level: null, status: "in_review", received_on: "2026-11-10", closed_on: null, calendar_days: 7, rounds: 0 },
+      { id: "r2", title: "Poder para Ana", type_id: "t2", seed_key: null, type_name: "Poderes", status: "in_review", received_on: "2026-11-10", closed_on: null, calendar_days: 7 },
     ],
-    closed_rounds_total: 2,
     closed_average_calendar_days: 10,
   },
   profile: {
@@ -58,6 +55,10 @@ const report = (over: Partial<RetainerReport> = {}): RetainerReport => ({
     confirmed_in_period: [{ id: "f1", kind: "date", label: "Vigencia del arrendamiento", confirmed_on: "2026-10-05" }],
   },
   radar: { upcoming: [{ key: "f1:notice", type: "notice", label: "Vigencia del arrendamiento", due_on: "2026-12-01", days_left: 14, state: "open" }] },
+  figures: {
+    total: 3, received: 3, closed: 2, open_at_end: 1, average_calendar_days: 10, median_calendar_days: 10,
+  },
+  comparison: null,
   disclaimer: DISCLAIMER,
   scope_note: SCOPE,
   ...over,
@@ -65,10 +66,9 @@ const report = (over: Partial<RetainerReport> = {}): RetainerReport => ({
 const emptyReport = () =>
   report({
     requests: {
-      total: 0, by_type: [], by_complexity: { routine: 0, standard: 0, complex: 0 },
-      by_level: { apprentice: 0, junior: 0, senior: 0, partner: 0, unassigned: 0 },
+      total: 0, by_type: [],
       by_status: { received: 0, in_review: 0, with_client: 0, with_counterparty: 0, closed: 0, cancelled: 0 },
-      closed: [], open: [], closed_rounds_total: 0, closed_average_calendar_days: null,
+      closed: [], open: [], closed_average_calendar_days: null,
     },
     profile: { confirmed_total: 0, by_kind: { contract: 0, date: 0, power_of_attorney: 0, obligation: 0, other: 0 }, confirmed_in_period: [] },
     radar: { upcoming: [] },
@@ -76,9 +76,10 @@ const emptyReport = () =>
 const history = (over: Partial<RetainerReportSentList> = {}): RetainerReportSentList => ({
   retainer: true,
   can_write: true,
+  in_training: false,
   sent: [
-    { id: "s1", period_start: "2026-08-20", period_end: "2026-11-17", period_days: 90, note: "Por correo a Patito", sent_by: "u1", sent_by_name: "Elena Editora", created_at: "2026-11-17T18:00:00Z" },
-    { id: "s2", period_start: "2026-07-20", period_end: "2026-10-17", period_days: 90, note: null, sent_by: null, sent_by_name: null, created_at: "2026-10-17T18:00:00Z" },
+    { id: "s1", period_start: "2026-08-20", period_end: "2026-11-17", period_days: 90, period_kind: "days", note: "Por correo a Patito", sent_by: "u1", sent_by_name: "Elena Editora", created_at: "2026-11-17T18:00:00Z" },
+    { id: "s2", period_start: "2026-07-20", period_end: "2026-10-17", period_days: 90, period_kind: "days", note: null, sent_by: null, sent_by_name: null, created_at: "2026-10-17T18:00:00Z" },
   ],
   ...over,
 });
@@ -112,21 +113,18 @@ describe("MatterReport", () => {
     expect(mocks.getRetainerReport).toHaveBeenCalledWith("project-1", "matter-1", 90, "en-US");
   });
 
-  it("states the numbers by type, complexity, level and state, with rounds and calendar days, and names no hours", async () => {
+  it("states the results by type and state, with calendar days, and names no hours", async () => {
     renderPage();
     await screen.findByRole("heading", { name: "Requests handled" });
     expect(screen.getByText("3 requests in the period (received, closed or still open at its end).")).toBeInTheDocument();
     const byType = screen.getByRole("table", { name: "By type" });
     expect(within(byType).getByText("Contracts with clients")).toBeInTheDocument();
     expect(within(byType).getByText("Poderes")).toBeInTheDocument();
-    expect(screen.getByRole("table", { name: "By complexity" })).toBeInTheDocument();
-    expect(within(screen.getByRole("table", { name: "By level of who handled them" })).getByText("Unassigned")).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "By state" })).getByText("In review")).toBeInTheDocument();
     const closed = screen.getAllByRole("table", { name: "Requests closed in the period" })[0];
     expect(within(closed).getByText("Contrato Patito")).toBeInTheDocument();
     expect(within(closed).getByRole("columnheader", { name: "Calendar days" })).toBeInTheDocument();
-    expect(within(closed).getByRole("columnheader", { name: "Rounds" })).toBeInTheDocument();
-    expect(screen.getByText(/Closed: 1\. Negotiation rounds: 2\. Average calendar days to close: 10\./)).toBeInTheDocument();
+    expect(screen.getByText(/Closed: 1\. Average calendar days to close: 10\./)).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "Open requests" })).getByText("Poder para Ana")).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Facts confirmed in the period" })).toHaveTextContent("Vigencia del arrendamiento");
     expect(screen.getByRole("table", { name: "Upcoming deadlines" })).toHaveTextContent("Dec 1, 2026");
@@ -144,11 +142,11 @@ describe("MatterReport", () => {
     expect(screen.getByText("There are no confirmed deadlines in this period.")).toBeInTheDocument();
   });
 
-  it("loads the report again when the period changes, and lists only 30, 60 and 90", async () => {
+  it("loads the report again when the period changes, and lists 30, 60 and 90 days and the quarters", async () => {
     const user = userEvent.setup();
     renderPage();
     const select = await screen.findByLabelText("Report period");
-    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["Last 30 days", "Last 60 days", "Last 90 days"]);
+    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["Last 30 days", "Last 60 days", "Last 90 days", "Last full quarter", "Current quarter (so far)"]);
     await user.selectOptions(select, "30");
     await waitFor(() => expect(mocks.getRetainerReport).toHaveBeenLastCalledWith("project-1", "matter-1", 30, "en-US"));
     expect(isReportDays(45)).toBe(false);
@@ -163,7 +161,7 @@ describe("MatterReport", () => {
     await screen.findByRole("heading", { name: "Requests handled" });
     await user.click(screen.getByRole("button", { name: "Download Word" }));
     await waitFor(() => expect(mocks.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "retainer-report-2026-11-17.docx"));
-    expect(mocks.downloadRetainerReport).toHaveBeenCalledWith("project-1", "matter-1", 60, "en-US");
+    expect(mocks.downloadRetainerReport).toHaveBeenCalledWith("project-1", "matter-1", 60, "en-US", undefined);
   });
 
   it("falls back to a file name when the server names none, and reports a failed download", async () => {
@@ -259,7 +257,7 @@ describe("MatterReport", () => {
   });
 
   it("explains that a matter that is not a retainer has no report", async () => {
-    mocks.getReportSentHistory.mockResolvedValue({ retainer: false, can_write: false, sent: [] });
+    mocks.getReportSentHistory.mockResolvedValue({ retainer: false, can_write: false, in_training: false, sent: [] });
     renderPage();
     await screen.findByText("This matter is not a retainer");
     expect(mocks.getRetainerReport).not.toHaveBeenCalled();
@@ -307,5 +305,106 @@ describe("the report in Spanish", () => {
   it("keeps the two languages' scope notes in step with the server's", () => {
     expect(enUS.retainerReport.scopeNote).toBe(SCOPE);
     expect(enUS.retainerReport.disclaimer).toBe(DISCLAIMER);
+  });
+});
+
+const quarterReport = (over: Partial<RetainerReport> = {}): RetainerReport => {
+  const base = report();
+  const previous = { ...base.figures, total: 6, received: 6, closed: 5, open_at_end: 1, average_calendar_days: 7, median_calendar_days: null };
+  return {
+    ...base,
+    period: { kind: "quarter", days: 92, start: "2026-07-01", end: "2026-09-30", time_zone: "America/Mexico_City", has_data: true, quarter: { year: 2026, number: 3, in_progress: false } },
+    comparison: {
+      previous_period: { year: 2026, number: 2, start: "2026-04-01", end: "2026-06-30" },
+      compared: true,
+      previous_has_data: true,
+      previous,
+      by_type: [{ type_id: "t1", seed_key: "contracts_clients", name: null, current: 2, previous: 5 }],
+    },
+    ...over,
+  };
+};
+
+describe("the quarterly report", () => {
+  it("is offered as a period, asked for by name and shown with the previous quarter", async () => {
+    const user = userEvent.setup();
+    const base = quarterReport();
+    mocks.getRetainerReport.mockResolvedValue(
+      quarterReport({
+        requests: {
+          ...base.requests,
+          by_status: { ...base.requests.by_status, in_review: 0, closed: 1, open_at_end: 2 },
+          open: base.requests.open.map((request) => ({ ...request, status: "open_at_end" as const })),
+        },
+      }),
+    );
+    renderPage();
+    await user.selectOptions(await screen.findByLabelText("Report period"), "quarter");
+    await waitFor(() => expect(mocks.getRetainerReport).toHaveBeenLastCalledWith("project-1", "matter-1", "quarter", "en-US"));
+    await screen.findByRole("heading", { name: "How we responded" });
+    expect(screen.getByText("Quarter Q3 2026: from Jul 1, 2026 to Sep 30, 2026")).toBeInTheDocument();
+    const figures = screen.getByRole("table", { name: "How we responded" });
+    expect(within(figures).getByRole("columnheader", { name: "Previous quarter" })).toBeInTheDocument();
+    expect(within(figures).getByText("Median calendar days to close").closest("tr")).toHaveTextContent("No data");
+    expect(within(screen.getByRole("table", { name: "By type" })).getByRole("columnheader", { name: "This quarter" })).toBeInTheDocument();
+    // By state is as of the last day: what was open then is one fixed row, never today's state.
+    const byState = within(screen.getByRole("table", { name: "By state" }));
+    expect(byState.getByText("Open at the end of the period").closest("tr")).toHaveTextContent("2");
+    expect(byState.queryByText("In review")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\bhours?\b|\bhrs?\b|saving/i);
+  });
+
+  it("says no data, never zero, and does not compare, when there is nothing to compare with", async () => {
+    mocks.getRetainerReport.mockResolvedValue(
+      quarterReport({ comparison: { ...quarterReport().comparison!, compared: false, previous_has_data: false, previous: null, by_type: [] } }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await user.selectOptions(await screen.findByLabelText("Report period"), "quarter");
+    await screen.findByText(/No data for the previous quarter/);
+    expect(screen.queryByRole("columnheader", { name: "Previous quarter" })).not.toBeInTheDocument();
+  });
+
+  it("says no data for a quarter before the first request, and lists nothing", async () => {
+    mocks.getRetainerReport.mockResolvedValue(quarterReport({ period: { ...quarterReport().period, has_data: false } }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.selectOptions(await screen.findByLabelText("Report period"), "quarter");
+    await screen.findByText(/No data: in this quarter/);
+    expect(screen.queryByRole("heading", { name: "How we responded" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Open requests" })).not.toBeInTheDocument();
+  });
+
+  it("downloads with the partner's own sentence, and records the quarter as sent", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.selectOptions(await screen.findByLabelText("Report period"), "current-quarter");
+    await screen.findByRole("heading", { name: "Requests handled" });
+    expect(screen.getByText(/LiTT does not save it, record it or send it to any model/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("A sentence from you for the report (optional)"), "  Proponemos renovar  ");
+    await user.click(screen.getByRole("button", { name: "Download Word" }));
+    await waitFor(() => expect(mocks.downloadRetainerReport).toHaveBeenCalledWith("project-1", "matter-1", "current-quarter", "en-US", "Proponemos renovar"));
+    expect(mocks.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "retainer-report-2026-11-17.docx");
+    await user.click(screen.getByRole("button", { name: "Mark as sent" }));
+    await user.click(screen.getByRole("button", { name: "Record as sent" }));
+    await waitFor(() => expect(mocks.markReportSent).toHaveBeenCalledWith("project-1", "matter-1", "current-quarter", {}));
+    // The sentence is not copied into the note of the record.
+    expect(JSON.stringify(mocks.markReportSent.mock.calls)).not.toContain("Proponemos");
+  });
+
+  it("shows the client no level, complexity or rounds", async () => {
+    renderPage();
+    await screen.findByRole("heading", { name: "Requests handled" });
+    expect(document.body.textContent).not.toMatch(/level|complexity|rounds|apprentice|senior|junior/i);
+    expect(screen.queryByRole("table", { name: /level|complexity/i })).not.toBeInTheDocument();
+  });
+
+  it("tells a person in training why there is no report, and offers no action", async () => {
+    mocks.getReportSentHistory.mockResolvedValue(history({ can_write: false, in_training: true }));
+    renderPage();
+    await screen.findByText(/People in training do not generate the report/);
+    expect(mocks.getRetainerReport).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Download Word" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark as sent" })).not.toBeInTheDocument();
   });
 });
