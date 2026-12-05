@@ -56,7 +56,8 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
         trainee_user_id: "test-user-id",
         chat_id: "training-chat",
         message_id: "user-message-1",
-        attempt: ATTEMPT,
+        // The note keeps what was sent: the starter is part of the position.
+        attempt: WITH_STARTER,
         contrast: "Coincide: la cláusula quinta sostiene la rescisión.",
         contrast_status: "ready",
         created_at: "2026-11-06T12:00:00Z",
@@ -120,7 +121,7 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   await strip.getByRole("button", { name: "See where" }).click();
   const note = page.getByRole("region", { name: "Private training notes" });
   await expect(note.getByText("The approach you sent", { exact: true })).toBeVisible();
-  await expect(note.getByText(ATTEMPT, { exact: true })).toBeVisible();
+  await expect(note.getByText(WITH_STARTER, { exact: true })).toBeVisible();
   await expect(note.getByText("Your mark: Fairly sure")).toBeVisible();
   await expect(
     note.getByText("Coincide: la cláusula quinta sostiene la rescisión."),
@@ -131,7 +132,7 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   await expect(note.getByText("Right for the wrong reason.")).toHaveCount(0);
   await expect(note.getByText(QUESTION)).toBeVisible();
   // Only the note carries the approach; the thread shows it once.
-  await expect(page.getByText(ATTEMPT, { exact: true })).toHaveCount(1);
+  await expect(page.getByText(WITH_STARTER, { exact: true })).toHaveCount(1);
   // The card goes with the send: the next position starts afresh.
   await expect(positionField(page)).toHaveCount(0);
 
