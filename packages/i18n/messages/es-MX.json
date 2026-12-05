@@ -1510,7 +1510,9 @@
       "storage_full": "no queda espacio de almacenamiento.",
       "other": "un error inesperado.",
       "parser_busy": "el lector de correos estaba ocupado.",
-      "queue_failed": "no se pudo iniciar el envío."
+      "queue_failed": "no se pudo iniciar el envío.",
+      "donna_model_missing": "el despacho aún no elige el «Modelo de Donna».",
+      "donna_key_missing": "el despacho no tiene llave propia para su «Modelo de Donna»."
     },
     "sendToMatter": "Aceptar en el asunto elegido",
     "discard": "Descartar",
@@ -1543,7 +1545,9 @@
       "help": "Conecta tu propio buzón, permitido por un propietario o administrador del despacho. LiTT lee solo la bandeja de entrada y solo los correos que lleguen a partir de hoy, y registra solo el correo de un remitente que nombren tus reglas y que el sistema de correo del buzón haya verificado. Todo lo demás nunca se registra ni se lee: ni siquiera se guardan su remitente o su asunto. Lo registrado queda «Por revisar» para ti hasta que lo aceptes en un asunto donde seas propietario o editor. LiTT no responde nada. Si un propietario o administrador te revoca el permiso, el buzón se desconecta y se borra su contraseña.",
       "helpRules": "Sin una regla, de tu buzón no se registra nada.",
       "rulesHelp": "Una regla nombra el correo de un remitente, o de todo un dominio, y el asunto para el que se sugiere. Nunca va directo a Donna: tú lo aceptas. Un remitente exacto gana sobre su dominio."
-    }
+    },
+    "donnaNoModel": "El correo directo a Donna necesita un «Modelo de Donna» y no hay ninguno: vuelve a «Correos por revisar». <link>Elegir el modelo</link>",
+    "donnaNoKey": "El «Modelo de Donna» no tiene una llave propia del despacho: el correo directo vuelve a «Correos por revisar». <link>Revisar el modelo y las llaves</link>"
   },
   "errors": {
     "code": {
@@ -1840,6 +1844,14 @@
       "serviceAdmin": "<b>Tu despacho eligió el servicio de búsqueda</b> de su espacio: {service}. Cámbialo en <link>Modelos y búsqueda del despacho</link>.",
       "serviceMember": "<b>Tu despacho eligió el servicio de búsqueda</b> de su espacio: {service}. Pregunta a un propietario o administrador de {name}.",
       "default": "Por defecto del despacho: {model}"
+    },
+    "donna": {
+      "heading": "Modelo de Donna",
+      "label": "Modelo para el trabajo de canal",
+      "what": "¿Qué es esto? El modelo con el que Donna trabaja lo que llega sin una persona detrás (correo directo, grupos). Se cobra a la llave del despacho.",
+      "none": "Sin modelo de Donna",
+      "needsKey": "Guarda en Llaves del despacho una llave propia del despacho para elegir un modelo: Donna no usa la llave de ninguna persona para este trabajo.",
+      "noModel": "Sin modelo, el correo directo a Donna no se entrega: vuelve a Correos por revisar con el motivo."
     }
   },
   "history": {
@@ -2481,7 +2493,8 @@
           "items": {
             "i1": "En Ajustes › Preferencias de modelos puedes elegir otro, pero solo entre los que ofrece el despacho; si no, se usa el del despacho.",
             "i2": "El despacho decide si el asistente busca en la web en su espacio y con qué servicio. Tu espacio personal no cambia.",
-            "i3": "El modelo de cada conversación lo sigues eligiendo tú, en el selector."
+            "i3": "El modelo de cada conversación lo sigues eligiendo tú, en el selector.",
+            "i4": "El despacho también fija el «Modelo de Donna»: el modelo con el que Donna trabaja lo que llega sin una persona detrás (correo directo, grupos), siempre con la llave del despacho. Sin modelo o sin llave del despacho, ese correo vuelve a «Correos por revisar» con el motivo."
           }
         }
       }

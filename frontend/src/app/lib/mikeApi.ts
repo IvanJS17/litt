@@ -2519,6 +2519,10 @@ export type OrgModelField =
 /** What the firm sets for its workspace: models for internal tasks and web search. */
 export interface OrgModelDefaults {
     models: Record<OrgModelField, string | null>;
+    /** «Modelo de Donna»: the model of her work with no person behind it, or null. */
+    donna_model: string | null;
+    /** Whether that work can run: no model set, no key of the firm's own for it, or ready. */
+    donna_status: "no_model" | "no_key" | "ready";
     web_search: { enabled: boolean; backend: WebSearchBackend | null };
     /** The person may change them (owners and admins). */
     can_manage: boolean;
@@ -2531,6 +2535,7 @@ export interface OrgModelDefaultsPatch {
     title_model?: string | null;
     tabular_model?: string | null;
     memory_curator_model?: string | null;
+    donna_model?: string | null;
     web_search?: { enabled?: boolean; backend?: WebSearchBackend | null };
 }
 
@@ -2546,18 +2551,20 @@ export async function getOrgModelDefaults(
 
 /**
  * The models the firm offers: the list its picker shows and the one a default
- * is checked against when saved (owners and admins).
+ * is checked against when saved (owners and admins), and the ones «Modelo de
+ * Donna» may take (they run on a key the firm saved).
  */
 export async function getOrgOfferedModels(
     orgId: string,
     signal?: AbortSignal,
-): Promise<string[]> {
-    const { models } = await apiRequest<{ models: string[] }>(
+): Promise<{ models: string[]; donnaModels: string[] }> {
+    const { models, donna_models } = await apiRequest<{ models: string[]; donna_models?: string[] }>(
         "organizations.manage",
         `/orgs/${orgId}/model-defaults/offered`,
         { signal },
     );
-    return models;
+    // `donnaModels`: those that run on a key the firm itself saved.
+    return { models, donnaModels: donna_models ?? [] };
 }
 
 /** Change them (owners and admins; asks for the second factor when enrolled). */

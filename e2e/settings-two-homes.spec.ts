@@ -27,6 +27,10 @@ interface Scenario {
     dark?: boolean;
     /** The firm turns off members' own keys for these capabilities. */
     blocked?: { ai?: boolean; web_search?: boolean; scan?: boolean };
+    /** «Modelo de Donna»: the firm's model and whether its own key can run it. */
+    donna?: { model: string | null; status: "no_model" | "no_key" | "ready"; withFirmKey?: boolean };
+    /** A rule sends mail direct to Donna, and a message came back to the inbox for lack of a model. */
+    directRule?: boolean;
 }
 
 const FIRM = "org-socium";
@@ -99,9 +103,31 @@ async function signedIn(page: Page, s: Scenario) {
         if (p === `/orgs/${FIRM}/profile`) {
             return ok({ profile: { hq_state: "Querétaro", hq_city: "Querétaro", other_states: [], size: "11_50", practice_areas: ["Civil", "Mercantil"], client_type: "corporate" }, can_manage: manages });
         }
-        if (p === `/orgs/${FIRM}/model-defaults/offered`) return ok({ models: ["claude-sonnet-5-5"] });
+        if (p === `/orgs/${FIRM}/model-defaults/offered`) {
+            return ok({ models: ["claude-sonnet-5-5"], donna_models: s.donna?.withFirmKey === false ? [] : ["claude-sonnet-5-5"] });
+        }
+        if (p === `/orgs/${FIRM}/email-intake`) {
+            return ok({
+                mailbox: { host: "imap.socium.example", port: 993, security: "tls", username: "solicitudes@socium.example", authserv_id: "socium.example", status: "active", last_error: null, last_polled_at: "2026-12-05T15:00:00Z", connected_at: "2026-12-04T15:00:00Z" },
+                rules: s.directRule
+                    ? [{ id: "r-1", kind: "domain", pattern: "cliente.example", project_id: "p1", matter_id: "m1", matter_name: "Iguala Acme", direct: true, created_at: "2026-12-05T12:00:00Z" }]
+                    : [],
+            });
+        }
+        if (p === `/orgs/${FIRM}/email-intake/matters`) return ok([{ matter_id: "m1", project_id: "p1", name: "Iguala Acme" }]);
+        if (p === `/orgs/${FIRM}/email-intake/messages`) {
+            return ok({
+                messages: s.directRule
+                    ? [{ id: "e-1", from_address: "ana@cliente.example", subject: "Revisión de contrato", received_at: "2026-12-05T14:00:00Z", sender_verified: true, failure_code: "donna_model_missing", attachment_names: ["Contrato.docx"], suggested: { matter_id: "m1", project_id: "p1", name: "Iguala Acme" } }]
+                    : [],
+                delivering: 0,
+            });
+        }
+        if (p === `/orgs/${FIRM}/email-intake/authorizations`) return ok({ user_ids: [] });
         if (p === `/orgs/${FIRM}/model-defaults`) {
             return ok({
+                donna_model: s.donna?.model ?? null,
+                donna_status: s.donna?.status ?? "no_model",
                 models: { title_model: null, tabular_model: null, memory_curator_model: null },
                 web_search: { enabled: true, backend: null },
                 can_manage: manages,
@@ -858,3 +884,49 @@ test.describe("el ámbar es solo del teclado", () => {
         });
     }
 });
+
+
+// «Modelo de Donna»: the firm's one setting for work with no person behind it,
+// and the line in the mailbox settings when a direct rule has no model. Writes
+// the review screenshots into DONNA_SHOTS (es-MX, 1440 and 390 px wide).
+const DONNA_SHOTS = process.env.DONNA_SHOTS;
+for (const device of [
+    { name: "1440", use: { viewport: { width: 1440, height: 1500 } }, phone: false },
+    { name: "390", use: { ...iPhone14, deviceScaleFactor: 2, viewport: { width: 390, height: 1600 } }, phone: true },
+]) {
+    test.describe(`Modelo de Donna en ${device.name}`, () => {
+        test.use(device.use);
+
+        async function snap(page: Page, name: string) {
+            await expectNoHorizontalOverflow(page);
+            if (!DONNA_SHOTS) return;
+            fs.mkdirSync(DONNA_SHOTS, { recursive: true });
+            await page.waitForTimeout(400);
+            await page.screenshot({ path: path.join(DONNA_SHOTS, `${name}-${device.name}.png`) });
+        }
+
+        test("the owner chooses the model, with its one-line explanation", async ({ page }) => {
+            await signedIn(page, { role: "owner", donna: { model: "claude-sonnet-5-5", status: "ready" } });
+            await page.goto(`/organizations/${FIRM}/settings/models-search`);
+            await expect(page.getByText("Modelo para el trabajo de canal")).toBeVisible();
+            await expect(page.getByText(/¿Qué es esto\? El modelo con el que Donna trabaja lo que llega sin una persona detrás/)).toBeVisible();
+            await snap(page, "01-modelo-de-donna-elegido");
+        });
+
+        test("the owner is told when the firm has no model or no key of its own", async ({ page }) => {
+            await signedIn(page, { role: "owner", donna: { model: null, status: "no_model", withFirmKey: false } });
+            await page.goto(`/organizations/${FIRM}/settings/models-search`);
+            await expect(page.getByText(/Guarda en Llaves del despacho una llave propia/)).toBeVisible();
+            await snap(page, "02-modelo-de-donna-sin-llave");
+        });
+
+        test("the mailbox settings say so when a direct rule has no Donna model, and the inbox gives the reason", async ({ page }) => {
+            await signedIn(page, { role: "owner", directRule: true, donna: { model: null, status: "no_model" } });
+            await page.goto(`/organizations/${FIRM}/settings`);
+            await expect(page.getByText(/necesita un «Modelo de Donna» y no hay ninguno/)).toBeVisible();
+            await expect(page.getByRole("link", { name: "Elegir el modelo" })).toHaveAttribute("href", /models-search/);
+            await expect(page.getByText(/el despacho aún no elige el «Modelo de Donna»/)).toBeVisible();
+            await snap(page, "03-correo-directo-sin-modelo");
+        });
+    });
+}

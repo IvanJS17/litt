@@ -1510,7 +1510,9 @@
       "storage_full": "there is no storage space left.",
       "other": "an unexpected error.",
       "parser_busy": "the mail reader was busy.",
-      "queue_failed": "the delivery could not be started."
+      "queue_failed": "the delivery could not be started.",
+      "donna_model_missing": "the firm has not chosen the «Donna model» yet.",
+      "donna_key_missing": "the firm has no key of its own for its «Donna model»."
     },
     "sendToMatter": "Accept into the chosen matter",
     "discard": "Discard",
@@ -1543,7 +1545,9 @@
       "help": "Connect your own mailbox, allowed by an owner or admin of the firm. LiTT reads only the inbox, and only email that arrives from today on, and records only email from a sender your rules name that the mailbox's own mail system verified. Every other email is never recorded or read: not even its sender or subject is kept. What is recorded stays \"To review\" for you until you accept it into a matter where you are owner or editor. LiTT never replies. If an owner or admin revokes your permission, the mailbox is disconnected and its password deleted.",
       "helpRules": "Without a rule, nothing is recorded from your mailbox.",
       "rulesHelp": "A rule names the email of one sender, or of a whole domain, and the matter it is suggested for. It never goes directly to Donna: you accept it. An exact sender wins over its domain."
-    }
+    },
+    "donnaNoModel": "Mail sent direct to Donna needs a «Donna model» and none is set: it goes back to «Por revisar». <link>Choose the model</link>",
+    "donnaNoKey": "The «Donna model» has no key of the firm's own: mail sent direct goes back to «Por revisar». <link>Review the model and keys</link>"
   },
   "errors": {
     "code": {
@@ -1840,6 +1844,14 @@
       "serviceAdmin": "<b>Your firm chose the search service</b> for its space: {service}. Change it in <link>Firm models and search</link>.",
       "serviceMember": "<b>Your firm chose the search service</b> for its space: {service}. Ask an owner or administrator of {name}.",
       "default": "Firm default: {model}"
+    },
+    "donna": {
+      "heading": "Donna model",
+      "label": "Model for channel work",
+      "what": "What is this? The model Donna uses for what arrives with no person behind it (direct email, groups). It is charged to the firm's key.",
+      "none": "No Donna model",
+      "needsKey": "Save a key of the firm's own in Firm keys to choose a model: Donna uses no person's key for this work.",
+      "noModel": "Without a model, mail sent direct to Donna is not delivered: it goes back to the review inbox with the reason."
     }
   },
   "history": {
@@ -2481,7 +2493,8 @@
           "items": {
             "i1": "Under Settings › Model preferences you can choose another one, but only among the ones the firm offers; otherwise the firm’s is used.",
             "i2": "The firm decides whether the assistant searches the web in its space, and with which service. Your personal space does not change.",
-            "i3": "You still choose the model of each conversation yourself, in the selector."
+            "i3": "You still choose the model of each conversation yourself, in the selector.",
+            "i4": "The firm also sets the «Donna model»: the model Donna uses for what arrives with no person behind it (direct email, groups), always on the firm's key. With no model or no firm key, that email goes back to «Por revisar» with the reason."
           }
         }
       }

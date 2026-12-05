@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   connectEmailIntakePersonalMailbox: vi.fn(),
   addEmailIntakePersonalRule: vi.fn(),
   notifyError: vi.fn(),
+  getOrgModelDefaults: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
@@ -47,6 +48,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   getEmailIntakePersonalInbox: mocks.getEmailIntakePersonalInbox,
   connectEmailIntakePersonalMailbox: mocks.connectEmailIntakePersonalMailbox,
   addEmailIntakePersonalRule: mocks.addEmailIntakePersonalRule,
+  getOrgModelDefaults: mocks.getOrgModelDefaults,
 }));
 vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
   MfaVerificationPopup: ({ open, onVerified }: { open: boolean; onVerified: () => void }) =>
@@ -97,6 +99,7 @@ async function fillForm(user: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   vi.clearAllMocks();
   load();
+  mocks.getOrgModelDefaults.mockResolvedValue({ donna_model: "claude-sonnet-5-5", donna_status: "ready" });
 });
 
 describe("EmailIntakeSettings", () => {
@@ -286,6 +289,33 @@ describe("EmailIntakeSettings: the owner's decisions", () => {
     load({ rules: [{ ...RULE, direct: true }] });
     render(<EmailIntakeSettings orgId="org-1" />);
     expect(await screen.findByRole("checkbox", { name: "Send email from client.com directly to Donna" })).toBeChecked();
+  });
+
+  it("tells the owner, in one line with a link, when a direct rule is on and Donna has no model or no firm key", async () => {
+    load({ rules: [{ ...RULE, direct: true }] });
+    mocks.getOrgModelDefaults.mockResolvedValue({ donna_model: null, donna_status: "no_model" });
+    const first = render(<EmailIntakeSettings orgId="org-1" />);
+    expect(await screen.findByText(/needs a «Donna model» and none is set/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Choose the model" })).toHaveAttribute("href", expect.stringContaining("models-search"));
+    first.unmount();
+    mocks.getOrgModelDefaults.mockResolvedValue({ donna_model: "claude-sonnet-5-5", donna_status: "no_key" });
+    render(<EmailIntakeSettings orgId="org-1" />);
+    expect(await screen.findByText(/has no key of the firm's own/)).toBeInTheDocument();
+  });
+
+  it("says nothing about Donna's model when no rule is direct, or when the model and key are set", async () => {
+    mocks.getOrgModelDefaults.mockResolvedValue({ donna_model: null, donna_status: "no_model" });
+    const first = render(<EmailIntakeSettings orgId="org-1" />);
+    await screen.findByText(/Connect a mailbox dedicated to receiving requests/);
+    await waitFor(() => expect(mocks.getOrgModelDefaults).toHaveBeenCalled());
+    expect(screen.queryByText(/Donna model/)).toBeNull();
+    first.unmount();
+    load({ rules: [{ ...RULE, direct: true }] });
+    mocks.getOrgModelDefaults.mockResolvedValue({ donna_model: "claude-sonnet-5-5", donna_status: "ready" });
+    render(<EmailIntakeSettings orgId="org-1" />);
+    await screen.findByRole("checkbox", { name: "Send email from client.com directly to Donna" });
+    await waitFor(() => expect(mocks.getOrgModelDefaults).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/Donna model/)).toBeNull();
   });
 
   it("lists the members, authorizes one and revokes another for a personal mailbox", async () => {

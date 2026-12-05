@@ -62,7 +62,16 @@ describe("migration 20261204_07 (email intake)", () => {
         .map((line) => line.match(/^  ([a-z_]+) [a-z]/)?.[1])
         .filter((name): name is string => !!name && name !== "constraint");
       expect(new Set(columns).size, `${table} repeats a column`).toBe(columns.length);
-      expect(body(schema), `${table} differs between schema.sql and the migration`).toBe(body(migration));
+      // The failure reasons grew in 20261205_16 (the schema has the final list, checked below).
+      const withoutReasons = (text: string) => text.split("\n").filter((line) => !line.includes("failure_code text check")).join("\n");
+      expect(withoutReasons(body(schema)), `${table} differs between schema.sql and the migration`).toBe(withoutReasons(body(migration)));
     }
+  });
+
+  it("keeps in schema.sql the failure reasons 20261205_16 ended with", () => {
+    const later = readFileSync(join(backend, "migrations", "20261205_16_litt_email_intake_donna_failure_codes.sql"), "utf8");
+    const list = (text: string) => text.match(/failure_code in \(([^)]*)\)/)?.[1];
+    expect(list(later)).toContain("donna_key_missing");
+    expect(list(schema.slice(schema.indexOf("create table if not exists public.email_intake_messages")))).toBe(list(later));
   });
 });

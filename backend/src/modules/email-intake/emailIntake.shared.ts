@@ -55,6 +55,8 @@ export type MessageFailureCode =
   | "storage_full"
   | "parser_busy"
   | "queue_failed"
+  | "donna_model_missing"
+  | "donna_key_missing"
   | "other";
 
 // ---- Connection settings ------------------------------------------------------

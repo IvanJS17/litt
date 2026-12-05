@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { GlassCardUI, PillButtonUI, TextButtonUI } from "@mike/ui";
 import type {
@@ -42,6 +43,8 @@ import {
   type EmailIntakeMailboxInput,
   type OrgMember,
 } from "@/app/lib/mikeApi";
+import { useFirmModelDefaults } from "@/app/hooks/useFirmModelDefaults";
+import { firmSettingsHref } from "@/app/lib/settingsMap";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
 import { cn } from "@/app/lib/utils";
 
@@ -121,6 +124,8 @@ export function EmailIntakeSettings({ orgId, personal = false }: { orgId: string
   useEffect(() => {
     tRef.current = t;
   });
+  // «Modelo de Donna»: mail sent direct to Donna needs the firm's model and key.
+  const firmDefaults = useFirmModelDefaults(personal ? null : orgId);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [matters, setMatters] = useState<EmailIntakeMatter[]>([]);
   const [inbox, setInbox] = useState<EmailIntakeInbox | null>(null);
@@ -377,6 +382,17 @@ export function EmailIntakeSettings({ orgId, personal = false }: { orgId: string
               <div className="min-w-0 space-y-2">
                 <h4 className="text-xs font-medium text-gray-900">{t("emailIntake.rulesTitle")}</h4>
                 <SettingsDescription>{t(`${prefix}rulesHelp`)}</SettingsDescription>
+                {!personal && settings.rules.some((entry) => entry.direct) && firmDefaults.settings && firmDefaults.settings.donna_status !== "ready" ? (
+                  <p className="text-sm text-gray-900">
+                    {t.rich(firmDefaults.settings.donna_status === "no_key" ? "emailIntake.donnaNoKey" : "emailIntake.donnaNoModel", {
+                      link: (chunks) => (
+                        <Link href={firmSettingsHref(orgId, "models-search")} className="inline-flex min-h-11 items-center font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:min-h-0">
+                          {chunks}
+                        </Link>
+                      ),
+                    })}
+                  </p>
+                ) : null}
                 {settings.rules.length === 0 ? (
                   <p className="text-sm text-gray-700">{t("emailIntake.rulesNone")}</p>
                 ) : (
