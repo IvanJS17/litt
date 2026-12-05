@@ -382,3 +382,42 @@ describe("resuming a server-owned turn after a reload", () => {
     streamChatTurnMock.mockReset();
   });
 });
+
+describe("«Mientras LiTT trabaja»: the hold on a turn", () => {
+  it("publishes a hold once, and not again for the same hold", () => {
+    const turn = begin("hold-a");
+    const seen: unknown[] = [];
+    turn.turn.subscribe(() => seen.push(turn.turn.trainingHold));
+    turn.setTrainingHold({ state: "preparing", messageId: "m1" });
+    turn.setTrainingHold({ state: "preparing", messageId: "m1" });
+    turn.setTrainingHold({ state: "ready", messageId: "m1" });
+    turn.setTrainingHold(null);
+    turn.setTrainingHold(null);
+    expect(seen).toEqual([
+      { state: "preparing", messageId: "m1" },
+      { state: "ready", messageId: "m1" },
+      null,
+    ]);
+    turn.finish();
+  });
+
+  it("learns the id of the user message from the server, so its note is found by id", () => {
+    const turn = begin("hold-b");
+    turn.identifyUserMessage("user-9");
+    expect(turn.turn.userMessage?.id).toBe("user-9");
+    const published: number[] = [];
+    turn.turn.subscribe(() => published.push(1));
+    turn.identifyUserMessage("user-9");
+    expect(published).toHaveLength(0);
+    turn.finish();
+    turn.identifyUserMessage("user-10");
+    expect(turn.turn.userMessage?.id).toBe("user-9");
+  });
+
+  it("has no user message to name when the turn continues an answer", () => {
+    const turn = beginAssistantTurn("hold-c", { userMessage: null, assistant: assistant(""), cancel: vi.fn() });
+    turn.identifyUserMessage("user-9");
+    expect(turn.turn.userMessage).toBeNull();
+    turn.finish();
+  });
+});

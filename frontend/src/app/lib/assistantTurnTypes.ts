@@ -49,5 +49,7 @@ export interface AssistantTurnHandle {
     update(updater: (message: Message) => Message): void;
     setLoadingCitations(loading: boolean): void;
     setTrainingHold(hold: TrainingHold | null): void;
+    /** The server's id of the user message this turn answers, once it says it (the notes are matched by it). */
+    identifyUserMessage(id: string): void;
     finish(): void;
 }

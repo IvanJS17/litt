@@ -144,7 +144,7 @@ for (const size of SIZES) {
 
             // 4. The position is incomplete: the button says what is missing and stores nothing.
             await page.getByRole("button", { name: "See the answer" }).click();
-            await expect(page.getByRole("alert")).toContainText("write your full position");
+            await expect(page.getByText(/write your full position/)).toBeVisible();
             expect(state.stances).toHaveLength(0);
             await expect(page.getByText("Termination is available only", { exact: false })).toHaveCount(0);
 

@@ -135,6 +135,11 @@ export function beginAssistantTurn(
       record.loadingCitations = loading;
       publish();
     },
+    identifyUserMessage(id: string) {
+      if (record.finished || !record.userMessage || record.userMessage.id === id) return;
+      record.userMessage = { ...record.userMessage, id };
+      publish();
+    },
     setTrainingHold(hold: TrainingHold | null) {
       if (record.finished) return;
       const same =

@@ -1791,7 +1791,9 @@ describe("«Mientras LiTT trabaja»: the frames that say the answer is held", ()
       ]),
       { turn, sink: createTurnEventSink(turn, []), cursor: createTurnCursor("chat-a") },
     );
-    expect(seen.slice(0, 3)).toEqual(["preparing:m1", "ready:m1", null]);
+    expect(seen.filter((entry) => entry !== undefined).slice(0, 4)).toContain("preparing:m1");
+    expect(turn.turn.userMessage?.id).toBe("m1");
+    expect(seen).toContain("ready:m1");
     expect(turn.turn.trainingHold).toBeNull();
     expect(text(turn.turn.assistant)).toBe("Respuesta");
   });

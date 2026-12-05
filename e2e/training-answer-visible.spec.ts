@@ -159,6 +159,8 @@ async function answerServer(page: Page, options: { basisQuestion?: boolean; hold
                 // The whole answer, in a few chunks, as one event stream.
                 const events = [
                     { type: "chat_id", chatId: CHAT_ID, assistantMessageId: "answer-1" },
+                    // What the server says of a turn whose stance follows: it names the user message.
+                    { type: "training_hold", state: "released", messageId: "user-1" },
                     ...PARAGRAPHS.flatMap((text, i) => [
                         { type: "content_delta", text: (i ? "\n\n" : "") + text },
                     ]),

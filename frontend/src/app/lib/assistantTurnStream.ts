@@ -453,6 +453,7 @@ export async function consumeAssistantTurnStream(
         if (data.type === "training_hold") {
           const state = data.state;
           const messageId = data.messageId;
+          if (typeof messageId === "string") turn.identifyUserMessage(messageId);
           turn.setTrainingHold(
             (state === "preparing" || state === "ready") &&
               typeof messageId === "string"
