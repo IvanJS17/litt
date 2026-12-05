@@ -120,6 +120,8 @@ describe("the helpers", () => {
   it("write a starter without its dots, ready to go on from", () => {
     expect(trainingHedgeStart("Creo que…")).toBe("Creo que ");
     expect(trainingHedgeStart("Sin duda,")).toBe("Sin duda, ");
+    expect(trainingHedgeStart("Creo que...")).toBe("Creo que ");
+    expect(trainingHedgeStart("…")).toBe(" ");
   });
   it("read the longest starter the text begins with, in any case", () => {
     expect(trainingHedgeOf("  PRETTY SURE it does", hedges)).toBe(3);

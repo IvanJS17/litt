@@ -75,7 +75,10 @@ export interface TrainingBetText {
 
 /** The text a starter writes: «Creo que…» is written «Creo que » (the person goes on from there). */
 export function trainingHedgeStart(hedge: string): string {
-  return `${hedge.replace(/[….]+$/u, "").trimEnd()} `;
+  // By index, not by pattern: the words come from the catalog but a pattern over them is not needed.
+  let end = hedge.length;
+  while (end > 0 && (hedge[end - 1] === "…" || hedge[end - 1] === ".")) end -= 1;
+  return `${hedge.slice(0, end).trimEnd()} `;
 }
 
 /** The level whose starter the text begins with, without regard to case; null for none. */
