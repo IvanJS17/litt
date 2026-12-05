@@ -87,7 +87,7 @@ beforeEach(() => {
   server.sources.set(101, Buffer.from("raw message"));
   db = world({
     email_intake_mailboxes: [
-      { org_id: ORG, host: GOOD.host, port: 993, security: "tls", username: GOOD.username, ...sealPassword(GOOD.password)!, folder: "INBOX", uid_validity: 7 },
+      { org_id: ORG, host: GOOD.host, port: 993, security: "tls", username: GOOD.username, ...sealPassword(GOOD.password)!, authserv_id: "firm.mx", uid_validity: 7 },
     ],
     email_intake_messages: [
       {
@@ -101,8 +101,7 @@ beforeEach(() => {
         status: "delivering",
         matter_id: MATTER,
         request_id: null,
-        routed_by: "rule",
-        acted_by: OWNER,
+        accepted_by: OWNER,
       },
     ],
   });
@@ -146,7 +145,7 @@ describe("delivering a message to a matter", () => {
       action: "email_intake.message_delivered",
       userId: OWNER,
       projectId: PROJECT,
-      detail: { message_id: id(700), matter_id: MATTER, request_id: "req-1", routed_by: "rule", attachments_kept: 1 },
+      detail: { message_id: id(700), matter_id: MATTER, request_id: "req-1", accepted_by: OWNER, attachments_kept: 1 },
     });
     expect(JSON.stringify(h.audits)).not.toMatch(/Adjunto|ana@client|arrendamiento/);
   });
@@ -185,7 +184,7 @@ describe("delivering a message to a matter", () => {
 });
 
 describe("a message that cannot be delivered goes back to the inbox with a reason, nothing lost", () => {
-  const back = (code: string) => expect(row()).toMatchObject({ status: "pending", matter_id: null, routed_by: null, acted_by: null, failure_code: code, from_address: "ana@client.com" });
+  const back = (code: string) => expect(row()).toMatchObject({ status: "pending", matter_id: null, accepted_by: null, failure_code: code, from_address: "ana@client.com" });
 
   it("when the person can no longer write in the matter", async () => {
     h.access = { ok: false, kind: "forbidden" };
@@ -205,7 +204,7 @@ describe("a message that cannot be delivered goes back to the inbox with a reaso
     server.sources.set(101, "tooLarge");
     expect(await run()).toEqual({ returned: "too_large" });
     back("too_large");
-    Object.assign(row(), { status: "delivering", matter_id: MATTER, acted_by: OWNER });
+    Object.assign(row(), { status: "delivering", matter_id: MATTER, accepted_by: OWNER });
     server.sources.delete(101);
     expect(await run()).toEqual({ returned: "source_unavailable" });
     expect(h.created).toEqual([]);
@@ -233,7 +232,7 @@ describe("a message that cannot be delivered goes back to the inbox with a reaso
     h.quotaFull = false;
     row().status = "delivering";
     row().matter_id = MATTER;
-    row().acted_by = OWNER;
+    row().accepted_by = OWNER;
     expect(await run()).toMatchObject({ delivered: true });
     expect(h.created).toHaveLength(1);
   });
@@ -261,12 +260,44 @@ describe("a job that runs twice or fails halfway", () => {
     expect(row().status).toBe("delivering");
     expect(h.created).toEqual([]);
   });
+
+  it("a parser that stays busy sends the message back with its own reason after the last try", async () => {
+    parse.mockRejectedValueOnce(new ExtractionBusyError());
+    expect(await run(id(700), 3)).toEqual({ returned: "parser_busy" });
+    expect(row()).toMatchObject({ status: "pending", failure_code: "parser_busy", accepted_by: null });
+  });
+
+  it("a retry after a failure halfway does not store the text and the attachments again", async () => {
+    const real = vi.mocked(storeEmailIntakeDocument).getMockImplementation()!;
+    parse.mockResolvedValue(
+      parsed({
+        attachments: [
+          { filename: "Uno.pdf", fileType: "pdf", bytes: new Uint8Array([1]) },
+          { filename: "Dos.pdf", fileType: "pdf", bytes: new Uint8Array([2]) },
+        ],
+      }),
+    );
+    let calls = 0;
+    vi.mocked(storeEmailIntakeDocument).mockImplementation(async (...args) => {
+      calls += 1;
+      if (calls === 3) throw new Error("database dropped");
+      return real(...args);
+    });
+    await expect(run()).rejects.toThrow("database dropped");
+    expect(row()).toMatchObject({ status: "delivering", request_id: "req-1", items_done: 2, attachments_kept: 1 });
+    expect(h.stored.map((entry) => entry.filename)).toEqual(["Correo - Revisión de contrato de arrendamiento.md", "Uno.pdf"]);
+    vi.mocked(storeEmailIntakeDocument).mockImplementation(real);
+    expect(await run()).toEqual({ delivered: true, request_id: "req-1", attachments_kept: 2, attachments_left_out: 0 });
+    expect(h.stored.map((entry) => entry.filename)).toEqual(["Correo - Revisión de contrato de arrendamiento.md", "Uno.pdf", "Dos.pdf"]);
+    expect(h.created).toHaveLength(1);
+    parse.mockImplementation(async () => parsed());
+  });
 });
 
 describe("a delivery that runs out of tries", () => {
   it("sends the message back to the inbox instead of leaving it being delivered for ever", async () => {
     await markEmailIntakeDeliverFailed(db.db, job({ messageId: id(700) }));
-    expect(row()).toMatchObject({ status: "pending", matter_id: null, acted_by: null, failure_code: "other", from_address: "ana@client.com" });
+    expect(row()).toMatchObject({ status: "pending", matter_id: null, accepted_by: null, failure_code: "other", from_address: "ana@client.com" });
   });
 
   it("does not touch a message that was delivered meanwhile", async () => {

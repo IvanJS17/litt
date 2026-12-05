@@ -50,7 +50,7 @@ const NOT_FOUND = "Not found";
 const TEST_COOLDOWN_MS = 5_000;
 const lastTest = new Map<string, number>();
 
-const MAILBOX_COLUMNS = "host, port, security, username, folder, status, last_error, last_polled_at, connected_at";
+const MAILBOX_COLUMNS = "host, port, security, username, authserv_id, status, last_error, last_polled_at, connected_at";
 
 export function toMailbox(row: Record<string, unknown>): EmailIntakeMailbox {
   return {
@@ -58,7 +58,7 @@ export function toMailbox(row: Record<string, unknown>): EmailIntakeMailbox {
     port: Number(row.port),
     security: row.security === "starttls" ? "starttls" : "tls",
     username: String(row.username),
-    folder: String(row.folder),
+    authserv_id: String(row.authserv_id),
     status: row.status === "error" ? "error" : "active",
     last_error: (row.last_error as EmailIntakeMailbox["last_error"]) ?? null,
     last_polled_at: (row.last_polled_at as string | null) ?? null,
@@ -127,7 +127,7 @@ export async function getEmailIntakeSettings(db: Db, actor: Actor): Promise<Serv
   return ok({ mailbox: data ? toMailbox(data as Record<string, unknown>) : null, rules: rules.data });
 }
 
-/** Tries the connection and the folder, saving nothing. Returns the folders to choose from. */
+/** Tries the connection and the inbox, saving nothing. */
 export async function testMailbox(
   db: Db,
   actor: Actor & { body: unknown },
@@ -142,9 +142,10 @@ export async function testMailbox(
   if (last !== undefined && now - last < TEST_COOLDOWN_MS)
     return failure("conflict", "Wait a few seconds before testing the connection again.", TEST_TOO_SOON_CODE);
   lastTest.set(who.data.orgId, now);
-  const { folder, ...credentials } = parsed.value;
+  const { authservId: _authservId, ...credentials } = parsed.value;
   try {
-    return ok(await (deps.port ?? imapMailbox).probe(credentials, folder));
+    await (deps.port ?? imapMailbox).probe(credentials);
+    return ok({ ok: true });
   } catch (error) {
     return mailboxFailure(error);
   }
@@ -152,7 +153,7 @@ export async function testMailbox(
 
 /**
  * Connects (or replaces) the firm's mailbox. The connection is tried first: a
- * mailbox that does not work is not saved. Mail that is already in the folder
+ * mailbox that does not work is not saved. Mail that is already in the inbox
  * is never read: the first poll only marks where "new" starts.
  */
 export async function connectMailbox(
@@ -167,20 +168,13 @@ export async function connectMailbox(
   const settings: MailboxSettings = parsed.value;
   const sealed = sealPassword(settings.password);
   if (!sealed) return failure("unavailable", "The mailbox cannot be saved right now.", MAILBOX_UNAVAILABLE_CODE);
-  const { folder, ...credentials } = settings;
+  const { authservId, ...credentials } = settings;
   try {
-    await (deps.port ?? imapMailbox).probe(credentials, folder);
+    await (deps.port ?? imapMailbox).probe(credentials);
   } catch (error) {
     return mailboxFailure(error);
   }
   try {
-    // A replaced mailbox has other UIDs: what waited for review under the old one cannot be read from the new one.
-    const { error: clearError } = await db
-      .from("email_intake_messages")
-      .delete()
-      .eq("org_id", who.data.orgId)
-      .eq("status", "pending");
-    if (clearError) return internalFailure(clearError);
     const now = new Date().toISOString();
     const row = {
       host: settings.host,
@@ -188,7 +182,7 @@ export async function connectMailbox(
       security: settings.security,
       username: settings.username,
       ...sealed,
-      folder,
+      authserv_id: authservId,
       uid_validity: null,
       last_uid: null,
       status: "active",
@@ -209,13 +203,16 @@ export async function connectMailbox(
       error = created.error;
     }
     if (error || !data) return internalFailure(error ?? new Error("mailbox_not_saved"));
+    // Only after the new mailbox is saved: a replaced mailbox has other UIDs, so what waited for review under the old one cannot be read from the new one.
+    const { error: clearError } = await db.from("email_intake_messages").delete().eq("org_id", who.data.orgId).eq("status", "pending");
+    if (clearError) return internalFailure(clearError);
     await recordAudit(db, {
       userId: actor.userId,
       userEmail: actor.userEmail ?? null,
       orgId: who.data.orgId,
       action: "email_intake.mailbox_connected",
       surface: "organization",
-      detail: { org_id: who.data.orgId, host: settings.host, port: settings.port, security: settings.security, folder },
+      detail: { org_id: who.data.orgId, host: settings.host, port: settings.port, security: settings.security, authserv_id: authservId },
     });
     return ok(toMailbox(data as Record<string, unknown>));
   } catch (error) {

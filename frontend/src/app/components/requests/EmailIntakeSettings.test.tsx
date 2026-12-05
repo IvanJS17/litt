@@ -49,13 +49,13 @@ const MAILBOX = {
   port: 993,
   security: "tls",
   username: "solicitudes@firm.mx",
-  folder: "INBOX",
+  authserv_id: "firm.mx",
   status: "active",
   last_error: null,
   last_polled_at: "2026-12-04T16:00:00Z",
   connected_at: "2026-12-04T15:00:00Z",
 };
-const MESSAGE = { id: "msg-1", from_address: "ana@client.com", subject: "Revisar contrato", received_at: "2026-12-04T15:30:00Z", sender_verified: false, failure_code: null };
+const MESSAGE = { id: "msg-1", from_address: "ana@client.com", subject: "Revisar contrato", received_at: "2026-12-04T15:30:00Z", sender_verified: false, failure_code: null, attachment_names: ["contrato.pdf"], suggested: null };
 
 function load({ mailbox = null as object | null, rules = [] as object[], messages = [] as object[], matters = [MATTER] } = {}) {
   mocks.getEmailIntakeSettings.mockResolvedValue({ mailbox, rules });
@@ -80,7 +80,10 @@ describe("EmailIntakeSettings", () => {
     expect(await screen.findByText(/Connect a mailbox dedicated to receiving requests/)).toBeInTheDocument();
     expect(screen.getByText(/neither Donna nor any AI provider reads it/)).toBeInTheDocument();
     expect(screen.getByText(/LiTT never replies/)).toBeInTheDocument();
-    expect(screen.getByText(/deleted after 30 days/)).toBeInTheDocument();
+    expect(screen.getByText(/reads only the inbox/)).toBeInTheDocument();
+    expect(screen.getByText(/stays "To review" until a person discards it/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/30 days/);
+    expect(screen.queryByLabelText("Folder")).not.toBeInTheDocument();
   });
 
   it("shows the load error in the section when the settings cannot be read", async () => {
@@ -90,23 +93,25 @@ describe("EmailIntakeSettings", () => {
     expect(mocks.notifyError).toHaveBeenCalled();
   });
 
-  it("tests the connection, then offers the folders to choose from", async () => {
-    mocks.testEmailIntakeMailbox.mockResolvedValue({ folders: ["INBOX", "Solicitudes"] });
+  it("tests the connection to the inbox with the trusted mail system the person typed", async () => {
+    mocks.testEmailIntakeMailbox.mockResolvedValue({ ok: true });
     const user = userEvent.setup();
     render(<EmailIntakeSettings orgId="org-1" />);
     await screen.findByLabelText("IMAP server");
     await fillForm(user);
+    await user.type(screen.getByLabelText("Trusted mail system"), "mx.google.com");
     await user.click(screen.getByRole("button", { name: "Test connection" }));
-    const folder = await screen.findByRole("combobox", { name: "Folder" });
-    expect(within(folder).getAllByRole("option").map((option) => option.textContent)).toEqual(["INBOX", "Solicitudes"]);
-    expect(mocks.testEmailIntakeMailbox).toHaveBeenCalledWith("org-1", {
-      host: "imap.firm.mx",
-      port: 993,
-      security: "tls",
-      username: "solicitudes@firm.mx",
-      password: "app pass 1234",
-      folder: "INBOX",
-    });
+    await waitFor(() =>
+      expect(mocks.testEmailIntakeMailbox).toHaveBeenCalledWith("org-1", {
+        host: "imap.firm.mx",
+        port: 993,
+        security: "tls",
+        username: "solicitudes@firm.mx",
+        password: "app pass 1234",
+        authserv_id: "mx.google.com",
+      }),
+    );
+    expect(await screen.findByText("The connection to the inbox works.")).toBeInTheDocument();
   });
 
   it("connects, empties the password field and shows the mailbox without any password", async () => {
@@ -117,7 +122,8 @@ describe("EmailIntakeSettings", () => {
     await fillForm(user);
     load({ mailbox: MAILBOX });
     await user.click(screen.getByRole("button", { name: "Connect mailbox" }));
-    expect(await screen.findByText("Connected: solicitudes@firm.mx at imap.firm.mx, folder INBOX.")).toBeInTheDocument();
+    expect(await screen.findByText("Connected: solicitudes@firm.mx at imap.firm.mx, inbox only.")).toBeInTheDocument();
+    expect(screen.getByText("Trusted mail system: firm.mx.")).toBeInTheDocument();
     expect(screen.getByLabelText("App password")).toHaveValue("");
     expect(document.body.textContent).not.toContain("app pass 1234");
   });
@@ -187,19 +193,31 @@ describe("EmailIntakeSettings", () => {
     expect(screen.queryByRole("button", { name: "Add rule" })).not.toBeInTheDocument();
   });
 
-  it("lists the email waiting for review without any body, sends one to a matter and discards another", async () => {
-    load({ messages: [MESSAGE, { ...MESSAGE, id: "msg-2", subject: "Otro", sender_verified: true }] });
+  it("lists the email waiting for review with attachment names and no body, accepts one in a chosen matter and discards another", async () => {
+    load({ messages: [MESSAGE, { ...MESSAGE, id: "msg-2", subject: "Otro", sender_verified: true, attachment_names: [] }] });
     mocks.assignEmailIntakeMessage.mockResolvedValue(undefined);
     mocks.discardEmailIntakeMessage.mockResolvedValue(undefined);
     const user = userEvent.setup();
     render(<EmailIntakeSettings orgId="org-1" />);
     expect(await screen.findByText("Revisar contrato")).toBeInTheDocument();
+    expect(screen.getByText("Attachments: contrato.pdf")).toBeInTheDocument();
     expect(screen.getAllByText("The mail system did not verify this sender.")).toHaveLength(1);
     await user.selectOptions(screen.getByLabelText('Matter for "Revisar contrato"'), "m-1");
-    await user.click(screen.getAllByRole("button", { name: "Send to the matter" })[0]!);
+    await user.click(screen.getAllByRole("button", { name: "Accept into the chosen matter" })[0]!);
     await waitFor(() => expect(mocks.assignEmailIntakeMessage).toHaveBeenCalledWith("org-1", "msg-1", { project_id: "p-1", matter_id: "m-1" }));
-    await user.click(screen.getAllByRole("button", { name: "Discard" })[1]!);
+    await user.click(screen.getByRole("button", { name: 'Discard "Otro"' }));
     await waitFor(() => expect(mocks.discardEmailIntakeMessage).toHaveBeenCalledWith("org-1", "msg-2"));
+  });
+
+  it("a rule only pre-selects: one click accepts into the suggested matter, and the person may choose another", async () => {
+    load({ messages: [{ ...MESSAGE, sender_verified: true, suggested: MATTER }] });
+    mocks.assignEmailIntakeMessage.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<EmailIntakeSettings orgId="org-1" />);
+    expect(await screen.findByText("Suggested by a rule: Iguala Acme")).toBeInTheDocument();
+    expect(mocks.assignEmailIntakeMessage).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: 'Accept "Revisar contrato" into Iguala Acme' }));
+    await waitFor(() => expect(mocks.assignEmailIntakeMessage).toHaveBeenCalledWith("org-1", "msg-1", { project_id: "p-1", matter_id: "m-1" }));
   });
 
   it("says why a message came back for review", async () => {

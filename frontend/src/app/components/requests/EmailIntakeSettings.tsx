@@ -47,13 +47,15 @@ const CODE_SENTENCES = {
 } as const;
 type SentenceKey = (typeof CODE_SENTENCES)[keyof typeof CODE_SENTENCES];
 
-const EMPTY_FORM = { host: "", port: "993", security: "tls" as "tls" | "starttls", username: "", password: "", folder: "INBOX" };
+const EMPTY_FORM = { host: "", port: "993", security: "tls" as "tls" | "starttls", username: "", password: "", authservId: "" };
 
 /**
  * The firm's requests mailbox (docs/email-intake.md), in Ajustes del despacho >
  * General, for owners and administrators: connect one mailbox over IMAP, say
- * which senders go to which matter, and review what no rule sent anywhere.
- * LiTT reads and never replies; the app password is never shown again.
+ * which matter a sender's mail is suggested for, and review every message
+ * «Por revisar»: a lawyer accepts it (one click into the suggested matter, or
+ * another matter) or discards it. LiTT reads and never replies; the app
+ * password is never shown again.
  */
 export function EmailIntakeSettings({ orgId }: { orgId: string }) {
   const t = useTranslations();
@@ -72,7 +74,6 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
   const [busy, setBusy] = useState(false);
   const [sentence, setSentence] = useState<SentenceKey | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [folders, setFolders] = useState<string[] | null>(null);
   const [rule, setRule] = useState<{ kind: EmailIntakeRuleKind; pattern: string; matterId: string }>({ kind: "domain", pattern: "", matterId: "" });
   const [targets, setTargets] = useState<Record<string, string>>({});
   const [announcement, setAnnouncement] = useState("");
@@ -122,15 +123,13 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
     security: form.security,
     username: form.username.trim(),
     password: form.password,
-    folder: form.folder.trim() || "INBOX",
+    ...(form.authservId.trim() ? { authserv_id: form.authservId.trim() } : {}),
   });
   const complete = form.host.trim() !== "" && form.username.trim() !== "" && form.password !== "" && Number.isInteger(Number(form.port)) && Number(form.port) > 0;
 
   const test = () =>
     run(async () => {
-      const result = await mfa.run(() => testEmailIntakeMailbox(orgId, input()));
-      setFolders(result.folders);
-      if (!result.folders.includes(form.folder)) setForm((current) => ({ ...current, folder: result.folders[0] ?? "INBOX" }));
+      await mfa.run(() => testEmailIntakeMailbox(orgId, input()));
       setAnnouncement(t("emailIntake.tested"));
     }, "emailIntake.couldNotConnect");
   const connect = () =>
@@ -138,7 +137,6 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
       await mfa.run(() => connectEmailIntakeMailbox(orgId, input()));
       // The password is not kept in the page once it was sent.
       setForm(EMPTY_FORM);
-      setFolders(null);
       await reload();
       setAnnouncement(t("emailIntake.connectedAnnouncement"));
     }, "emailIntake.couldNotConnect");
@@ -161,18 +159,19 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
       await mfa.run(() => deleteEmailIntakeRule(orgId, ruleId));
       await reload();
     });
-  const assign = (messageId: string) =>
+  const assign = (messageId: string, chosen: EmailIntakeMatter | undefined) =>
     run(async () => {
-      const matter = matters.find((candidate) => candidate.matter_id === targets[messageId]);
+      const matter = chosen;
       if (!matter) return;
       await mfa.run(() => assignEmailIntakeMessage(orgId, messageId, { project_id: matter.project_id, matter_id: matter.matter_id }));
       await reload();
-      setAnnouncement(t("emailIntake.sentAnnouncement"));
+      setAnnouncement(t("emailIntake.acceptedAnnouncement"));
     });
   const discard = (messageId: string) =>
     run(async () => {
       await mfa.run(() => discardEmailIntakeMessage(orgId, messageId));
       await reload();
+      setAnnouncement(t("emailIntake.discardedAnnouncement"));
     });
 
   const mailbox = settings?.mailbox ?? null;
@@ -206,8 +205,9 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
                 {mailbox ? (
                   <>
                     <p className="break-words text-sm text-gray-900">
-                      {t("emailIntake.connected", { user: mailbox.username, host: mailbox.host, folder: mailbox.folder })}
+                      {t("emailIntake.connected", { user: mailbox.username, host: mailbox.host })}
                     </p>
+                    <p className="break-words text-sm text-gray-700">{t("emailIntake.trusted", { id: mailbox.authserv_id })}</p>
                     {mailbox.status === "error" && mailbox.last_error ? (
                       <p role="alert" className="text-sm text-red-700">
                         {t("emailIntake.notWorking", { reason: t(`emailIntake.reasons.${mailbox.last_error}`) })}
@@ -255,21 +255,12 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
                     <FormTextInput id={`${formId}-password`} type="password" value={form.password} maxLength={512} autoComplete="new-password" disabled={busy} onChange={(e) => setForm({ ...form, password: e.target.value })} />
                   </div>
                   <div className="min-w-0">
-                    <FieldLabel htmlFor={`${formId}-folder`}>{t("emailIntake.folder")}</FieldLabel>
-                    {folders ? (
-                      <select id={`${formId}-folder`} className={SELECT_CLASS} value={form.folder} disabled={busy} onChange={(e) => setForm({ ...form, folder: e.target.value })}>
-                        {folders.map((name) => (
-                          <option key={name} value={name}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <FormTextInput id={`${formId}-folder`} value={form.folder} maxLength={255} disabled={busy} onChange={(e) => setForm({ ...form, folder: e.target.value })} />
-                    )}
+                    <FieldLabel htmlFor={`${formId}-authserv`}>{t("emailIntake.authservId")}</FieldLabel>
+                    <FormTextInput id={`${formId}-authserv`} value={form.authservId} maxLength={253} autoComplete="off" placeholder={t("emailIntake.authservIdPlaceholder")} disabled={busy} onChange={(e) => setForm({ ...form, authservId: e.target.value })} />
                   </div>
                 </div>
                 <SettingsDescription>{t("emailIntake.passwordHelp")}</SettingsDescription>
+                <SettingsDescription>{t("emailIntake.authservIdHelp")}</SettingsDescription>
                 {sentence ? (
                   <p role="alert" className="text-sm text-red-700">
                     {t(sentence)}
@@ -361,9 +352,28 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
                         <p className="break-words text-xs text-gray-700">
                           {message.from_address ?? t("emailIntake.noSender")} · {when(message.received_at)}
                         </p>
+                        {message.attachment_names.length > 0 ? (
+                          <p className="break-words text-xs text-gray-700">{t("emailIntake.attachments", { names: message.attachment_names.join(", ") })}</p>
+                        ) : null}
                         {message.sender_verified ? null : <p className="text-xs text-gray-600">{t("emailIntake.unverified")}</p>}
                         {message.failure_code ? (
                           <p className="text-xs text-red-700">{t("emailIntake.returned", { reason: t(`emailIntake.failures.${message.failure_code}`) })}</p>
+                        ) : null}
+                        {message.suggested ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-xs text-gray-700">{t("emailIntake.suggestedFor", { matter: message.suggested.name })}</p>
+                            <PillButtonUI
+                              type="button"
+                              tone="black"
+                              size="normal"
+                              className="pointer-coarse:min-h-11"
+                              aria-label={t("emailIntake.acceptSuggestedFor", { subject: message.subject ?? t("emailIntake.noSubject"), matter: message.suggested.name })}
+                              disabled={busy}
+                              onClick={() => void assign(message.id, message.suggested ?? undefined)}
+                            >
+                              {t("emailIntake.acceptSuggested", { matter: message.suggested.name })}
+                            </PillButtonUI>
+                          </div>
                         ) : null}
                         <div className="flex flex-wrap items-center gap-2">
                           <select
@@ -380,10 +390,10 @@ export function EmailIntakeSettings({ orgId }: { orgId: string }) {
                               </option>
                             ))}
                           </select>
-                          <TextButtonUI type="button" size="sm" className="pointer-coarse:min-h-11" disabled={busy || !targets[message.id]} onClick={() => void assign(message.id)}>
+                          <TextButtonUI type="button" size="sm" className="pointer-coarse:min-h-11" disabled={busy || !targets[message.id]} onClick={() => void assign(message.id, matters.find((candidate) => candidate.matter_id === targets[message.id]))}>
                             {t("emailIntake.sendToMatter")}
                           </TextButtonUI>
-                          <TextButtonUI type="button" size="sm" className="pointer-coarse:min-h-11" disabled={busy} onClick={() => void discard(message.id)}>
+                          <TextButtonUI type="button" size="sm" className="pointer-coarse:min-h-11" aria-label={t("emailIntake.discardFor", { subject: message.subject ?? t("emailIntake.noSubject") })} disabled={busy} onClick={() => void discard(message.id)}>
                             {t("emailIntake.discard")}
                           </TextButtonUI>
                         </div>

@@ -26,13 +26,13 @@ beforeEach(() => {
 });
 
 const E = "/api/orgs/o%201/email-intake";
-const INPUT = { host: "imap.firm.mx", port: 993, security: "tls", username: "u@firm.mx", password: "pw", folder: "INBOX" } as const;
+const INPUT = { host: "imap.firm.mx", port: 993, security: "tls", username: "u@firm.mx", password: "pw", authserv_id: "firm.mx" } as const;
 
 describe("email intake API", () => {
     it.each([
         ["settings", async () => { reply({ mailbox: null, rules: [] }); return getEmailIntakeSettings("o 1"); }, E, "GET", undefined],
         ["matters", async () => { reply([]); return listEmailIntakeMatters("o 1"); }, `${E}/matters`, "GET", undefined],
-        ["test", async () => { reply({ folders: ["INBOX"] }); return testEmailIntakeMailbox("o 1", INPUT); }, `${E}/mailbox/test`, "POST", INPUT],
+        ["test", async () => { reply({ ok: true }); return testEmailIntakeMailbox("o 1", INPUT); }, `${E}/mailbox/test`, "POST", INPUT],
         ["connect", () => connectEmailIntakeMailbox("o 1", INPUT), `${E}/mailbox`, "PUT", INPUT],
         ["disconnect", async () => { reply(null, 204); return disconnectEmailIntakeMailbox("o 1"); }, `${E}/mailbox`, "DELETE", undefined],
         [
@@ -65,7 +65,7 @@ describe("email intake API", () => {
         ["settings without rules", () => getEmailIntakeSettings("o 1"), { mailbox: null }],
         ["settings without a mailbox field", () => getEmailIntakeSettings("o 1"), { rules: [] }],
         ["matters that are not a list", () => listEmailIntakeMatters("o 1"), {}],
-        ["a test without folders", () => testEmailIntakeMailbox("o 1", INPUT), {}],
+        ["a test answer that is not ok", () => testEmailIntakeMailbox("o 1", INPUT), {}],
         ["an inbox without messages", () => getEmailIntakeInbox("o 1"), { delivering: 0 }],
     ])("treats %s as a failed load", async (_name, call, body) => {
         reply(body);

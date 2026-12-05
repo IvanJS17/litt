@@ -3,10 +3,12 @@
 **Status:** Built, not deployed. No flag: it does nothing until an owner or admin connects a mailbox.
 
 A firm connects **one dedicated mailbox** (for example `solicitudes@firm.mx`, never a
-lawyer's personal email). LiTT reads the new mail of one folder and turns it
-into **draft requests** of a retainer matter for a lawyer to review. **Nothing is
-ever sent back**: no reply, no receipt, no flag, move or deletion in the mailbox.
-Donna only proposes, as she does for a request made by hand.
+lawyer's personal email). LiTT reads the new mail of its **inbox only** and holds
+each message **«Por revisar»** in the firm's intake inbox (owners and admins),
+outside every client matter. **A lawyer accepts it** (one click into the matter a
+rule suggested, or another matter); only then is a **draft request** made in that
+matter. **Nothing is ever sent back**: no reply, no receipt, no flag, move or
+deletion in the mailbox. Donna only proposes, as she does for a request made by hand.
 
 ## Decisions (owner, 2026-12-04)
 
@@ -14,9 +16,27 @@ Donna only proposes, as she does for a request made by hand.
 - Nothing is answered automatically; a lawyer reviews; Donna only proposes.
 - The firm is the controller of the mail and LiTT its processor; the mailbox
   provider is the firm's, not a LiTT sub-processor. The conditions of the legal
-  opinion are kept in the product: a dedicated mailbox (the screen says so), new
-  mail only, minimal retention, no reply, and the credential deleted when the
-  mailbox is disconnected.
+  opinion are kept in the product: a dedicated mailbox (the screen says so), the
+  inbox only, new mail only, every message «Por revisar» until a lawyer accepts
+  it (Donna and AI providers do not read it before), no reply, and the credential
+  deleted when the mailbox is disconnected. The screen shows the legal text U2
+  (private `textos-propuestos.md`) with one change: its 30-day deletion sentence
+  is replaced by «stays «Por revisar» until a person discards it», because
+  retention is not decided (next section).
+
+## Not decided by the owner (safe defaults here)
+
+- **Direct routing by rule is NOT built.** A rule is a *suggestion*: it
+  pre-selects the matter in the «Por revisar» inbox. Whether a rule may send mail
+  straight to a matter, without a lawyer's acceptance, is an open decision of the
+  owner; it conflicts with legal condition R4-3 and with U2. If it is approved, it
+  would be one switch per rule at the poll, as a separate change.
+- **Retention is undecided (TD-008).** There is **no automatic deletion**: a
+  message waits «Por revisar» until a person accepts it or discards it. The legal
+  draft asks for 30 days (R4-4), but `docs/TECHNICAL_DEBT.md` TD-008 forbids adding
+  automatic deletion of real data without a recorded decision, and there is none.
+  Until there is, a waiting message is kept (sender, subject, date, size and
+  attachment names; never a body).
 
 ## What MikeGC had (and what was reused)
 
@@ -36,7 +56,7 @@ MikeGC notice in its header:
 | Function | Use here |
 |---|---|
 | `isAutomaticMail` | skips out-of-office, list and bulk mail |
-| `senderAuthenticated` (and `aligned`) | a rule only speaks for a sender the receiving mail system vouched for |
+| `senderAuthenticated` (and `aligned`) | a hint that the mailbox's own mail system vouched for the sender. **Changed from MikeGC's:** only the header of the mailbox's trusted authserv-id is read (Flow, 3). MikeGC's original reads the first `Authentication-Results` header whatever its authserv-id, so a sender-written header is believed when the provider adds none |
 | `normalizeMessageId` | the key of a message |
 | `headerValue`, `headerValues`, `cleanText`, `clip` | header and text helpers |
 
@@ -56,54 +76,90 @@ than seven days before they were added. `imapflow` is created with
 
 1. **Connect** (`PUT /orgs/:orgId/email-intake/mailbox`, owner or admin, second
    factor when the account has one): host, port, `tls` (implicit TLS) or
-   `starttls` (must succeed), user, app password and the folder. The connection
-   is tried first; a mailbox that does not work is not saved. The password is
-   encrypted with the connectors' key (AES-256-GCM, three columns) and is never
-   returned or logged. **Test connection** (`POST .../mailbox/test`) tries it
-   without saving and returns the folders to choose from, once every five
+   `starttls` (must succeed), user, app password and, optionally, the **trusted
+   authserv-id** (below). **Only the inbox is read**: there is no folder choice
+   (legal R4-2). The connection is tried first; a mailbox that does not work is
+   not saved. The mailbox is saved first and only then are the messages that
+   waited under the old mailbox deleted (their UIDs cannot be read from the new
+   one). The password is encrypted with the connectors' key (AES-256-GCM, three
+   columns) and is never returned or logged. **Test connection**
+   (`POST .../mailbox/test`) tries the inbox without saving, once every five
    seconds per firm (`429` otherwise).
 2. **Poll** (job `email_intake.poll`, queued by a one-minute sweep for each
    mailbox due: every 2 minutes, every 15 when it failed). No IDLE. The mailbox
    is opened **read-only**. The first poll only records where "new" starts
-   (UID of the last message, and the folder's UIDVALIDITY): **mail already in the
-   folder is never read.** Each poll reads **headers only** of at most 100 new
-   messages. A changed UIDVALIDITY starts over the same way.
+   (UID of the last message, and the inbox's UIDVALIDITY): **mail already in the
+   inbox is never read.** Each poll reads the **headers and the attachment names
+   from the message structure** (never a body or an attachment) of at most 100
+   new messages. A changed UIDVALIDITY starts over the same way.
 3. **Record** (table `email_intake_messages`): one row per message, keyed by the
-   hash of its Message-ID (or of its folder position when it has none), unique per
+   hash of its Message-ID (or of its inbox position when it has none), unique per
    firm, so a copy is recorded once. Automatic mail is skipped. A row holds
-   sender, subject, date, size and whether the sender was verified; **never a
-   body or an attachment**.
-4. **Route.** A firm rule (`email_intake_rules`: one sender address or one domain,
-   subdomains included, the exact sender wins) sends the message to its matter,
-   **only when the mail system vouched for the sender** (Authentication-Results
-   DMARC, or SPF/DKIM aligned with From); a forged From never reaches a client's
-   matter. At most 20 messages per poll go to matters by rule. Anything else
-   waits in the **unassigned inbox**, with its sender, subject and date.
-5. **The unassigned inbox** is read by owners and admins (`GET .../messages`). One
-   chooses a matter they own or edit (`POST .../messages/:id/assign`) or discards
-   the message (its sender and subject are deleted). Until then **nobody reads the
-   message body, not Donna or an AI provider**. **A message nobody accepts is
-   deleted after 30 days** (hourly sweep); delivered messages keep only a row
-   with no sender or subject.
-6. **Deliver** (job `email_intake.deliver`). The person the work is done for (the
-   rule's author, or whoever sent it from the inbox) must **still be an owner or
-   editor of a private retainer matter** at that moment, or the message goes
-   back to the inbox with a reason. The message is read from the mailbox (never
-   beyond 20 MB), decoded by the **isolated parser process** (`mailParse`
-   operation; `mailparser` never runs in the API process), and becomes:
+   sender, subject, date, size, attachment names (at most 10) and whether the
+   sender was verified; **never a body or an attachment**. Every row starts
+   `pending`, **«Por revisar»**: no request exists and nothing is queued.
+   - **Verified** is only a hint shown to the reviewer. `senderAuthenticated`
+     reads **only an `Authentication-Results` header whose authserv-id is the
+     mailbox's trusted authserv-id** (the same name, or a name under it:
+     `mx.firm.mx` under `firm.mx`), and only the **topmost** one of those. A
+     header a sender wrote, with another authserv-id or none, is never read, so a
+     sender cannot get a pass by adding their own header. No configured id, no
+     header from that system, or a failed check: not verified.
+   - **The trusted authserv-id** is stored per mailbox and **shown** on the
+     screen. It is **never learned from the provider** on connect or test (a
+     learned value is one the provider's reply, or someone in between, could
+     choose). An owner or admin sets it; if it is left empty it defaults to the
+     IMAP host without its first name (`imap.firm.mx` becomes `firm.mx`).
+     Providers that name themselves otherwise (Gmail uses `mx.google.com`) need
+     it typed; until then their mail is simply not marked verified. Residual
+     risk: if the provider adds no header of its own and a sender guesses the
+     configured id, the sender's header would be read. That is why verified is a
+     hint and never a gate. Changing it means connecting the mailbox again.
+4. **Suggest.** A firm rule (`email_intake_rules`: one sender address or one
+   domain, subdomains included, the exact sender wins) **pre-selects** a matter
+   (`suggested_matter_id`, `suggested_rule_id`), **only when the sender is
+   verified**. It does not move the message, queue anything, or give Donna the
+   message.
+5. **The «Por revisar» inbox** is read by owners and admins (`GET .../messages`):
+   sender, subject, date, attachment names and the suggested matter (shown only
+   to someone who can write in it). No body. One person either
+   - **accepts** it (`POST .../messages/:id/assign`): one click on «Aceptar en
+     <suggested matter>», or choosing another matter they own or edit. The row
+     records `accepted_by` and the matter, the audit records
+     `email_intake.message_accepted`, and the delivery job is queued; or
+   - **discards** it («Descartar», `POST .../messages/:id/discard`): the row (its
+     sender, subject and attachment names) is **deleted** and
+     `email_intake.message_discarded` is recorded in the insert-only audit, with
+     ids only. The mailbox itself is untouched.
+
+   Until accepted, **nobody reads the message body, not Donna or an AI
+   provider.** If the job cannot be queued the message goes back «Por revisar»
+   with the code `queue_failed`. A delivered message keeps only a row with no
+   sender, subject or attachment names.
+6. **Deliver** (job `email_intake.deliver`, only after acceptance). The lawyer who
+   accepted must **still be an owner or editor of a private retainer matter** at
+   that moment, or the message goes back to the inbox with a reason. The message
+   is read from the mailbox (never beyond 20 MB), decoded by the **isolated parser
+   process** (`mailParse` operation; `mailparser` never runs in the API process),
+   and becomes:
    - a **draft request** (type "other", complexity "standard", received, nobody
      assigned, titled with the subject; event `created` with `channel: email`);
    - the text as a Markdown note (`source: email_intake`) and each attachment of
      an allowed type (`ALLOWED_DOCUMENT_TYPES`; at most 10 of 15 MB; names made
      safe; a `.docx` that is not a Word package is left out, as an upload of it
-     would be refused) as documents of the matter, each asking the firm's storage limit
-     (`requireStorageRoom`, inside `storeDerivedDocument`); a file that does not
-     fit is counted as left out and the rest are kept;
+     would be refused) as documents of the matter, each asking the firm's storage
+     limit (`requireStorageRoom`, inside `storeDerivedDocument`); a file that does
+     not fit is counted as left out and the rest are kept;
    - all linked to the request as **round 1** (the email is one round, so the
      round count does not grow);
    - **Donna's triage runs exactly as for a request made by hand**
      (`scheduleAutoTriage`: the project's Donna switch, the month's cap, the
      egress record), after a short bounded wait for the text to be indexed.
+
+   The job is **idempotent**: the request id and the count of documents already
+   stored and linked (`items_done`) are kept on the row, so a retry continues after
+   them and never stores the text or an attachment twice. A busy parser is tried
+   again, and after the last try the message returns with `parser_busy`.
 7. **Disconnect** (`DELETE .../mailbox`): the credential row is deleted at
    once, with the messages waiting for review. The mailbox itself is untouched.
 
@@ -121,20 +177,22 @@ Every write asks `requireMfaIfEnrolled`. Every route authenticates with
 ## Data
 
 Migration `20261204_07_litt_email_intake.sql` (also in `schema.sql` and its
-ledger): `email_intake_mailboxes` (one per firm), `email_intake_rules`,
-`email_intake_messages`, and `'email_intake'` as a `document_versions.source`.
-RLS is on with no policy and the browser has no privilege: only `service_role`
-reads and writes. Every change (connect, disconnect, rule added or removed,
-message assigned, discarded or delivered, a poll that received mail) is one
-`audit_events` row (insert-only) with ids, hosts and counts, never a password,
-sender, subject or text.
+ledger, before `20261204_08`): `email_intake_mailboxes` (one per firm, with
+`authserv_id` and no folder), `email_intake_rules`, `email_intake_messages` (with
+`suggested_matter_id`, `suggested_rule_id`, `accepted_by`, `attachment_names`,
+`items_done`), and `'email_intake'` as a `document_versions.source`. RLS is on
+with no policy and the browser has no privilege: only `service_role` reads and
+writes. Every change (connect, disconnect, rule added or removed, message
+accepted, discarded or delivered, a poll that received mail) is one `audit_events`
+row (insert-only) with ids, hosts and counts, never a password, sender, subject or
+text.
 
 ## Limits
 
-2 minutes between polls; 100 headers per poll; 20 rule deliveries per poll; 20 MB
-per message; 10 attachments of 15 MB; 50,000 characters of text; 100 rules per
-firm; 200 messages listed. Memory is bounded: a poll holds header data only, and
-one message source is held at a time.
+2 minutes between polls; 100 headers per poll; 20 MB per message; 10 attachments
+of 15 MB; 50,000 characters of text; 100 rules per firm; 200 messages listed.
+Memory is bounded: a poll holds header data only, and one message source is held
+at a time.
 
 ## Egress and safety
 
@@ -147,13 +205,16 @@ and bounds document text (`promptFence`).
 
 ## Tests
 
-`backend/src/modules/email-intake/__tests__/` (pure rules, the IMAP adapter
-against a mocked client, settings, polling, inbox, delivery, routes with step-up
-and roles, the migration text), `backend/src/lib/extraction/__tests__/mailParse.test.ts`
+`backend/src/modules/email-intake/__tests__/` (pure rules and the trusted
+authserv-id, the IMAP adapter against a mocked client, settings, polling, inbox,
+delivery, routes with step-up and roles, the migration text),
+`backend/src/modules/documents/__tests__/documents.emailIntake.test.ts` (repeated
+names, the storage limit), `backend/src/lib/extraction/__tests__/mailParse.test.ts`
 (a real MIME through `mailparser`), and
 `frontend/src/app/components/requests/EmailIntakeSettings.test.tsx`.
 
 ## Not here
 
 Gmail and Outlook APIs, IDLE, replies or receipts, reading the inbox history,
-personal mailboxes, an inbox body preview, WhatsApp (another slice).
+personal mailboxes, an inbox body preview, direct delivery by rule (owner
+decision pending), any automatic deletion (TD-008), WhatsApp (another slice).

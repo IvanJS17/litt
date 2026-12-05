@@ -7580,7 +7580,8 @@ export type EmailIntakeMailboxInput = {
     security: "tls" | "starttls";
     username: string;
     password: string;
-    folder: string;
+    /** Optional: the mail system whose Authentication-Results is believed; defaults from the host. */
+    authserv_id?: string;
 };
 
 export async function getEmailIntakeSettings(orgId: string): Promise<import("@mike/contracts").EmailIntakeSettings> {
@@ -7601,7 +7602,7 @@ export async function testEmailIntakeMailbox(orgId: string, input: EmailIntakeMa
         `${emailIntakePath(orgId)}/mailbox/test`,
         jsonInit("POST", input),
     );
-    if (!Array.isArray(result?.folders)) throw new Error("Malformed email intake test response");
+    if (result?.ok !== true) throw new Error("Malformed email intake test response");
     return result;
 }
 

@@ -12,8 +12,6 @@ export const POLL_INTERVAL_MS = 2 * 60_000;
 export const POLL_RETRY_INTERVAL_MS = 15 * 60_000;
 /** Most new messages one poll records; the rest wait for the next poll. */
 export const MAX_NEW_PER_POLL = 100;
-/** Most messages one poll sends to a matter by rule; the rest wait in the inbox. */
-export const MAX_RULE_DELIVERIES_PER_POLL = 20;
 /** A message bigger than this is recorded but never read. */
 export const MAX_MESSAGE_BYTES = 20 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 10;
@@ -24,9 +22,8 @@ export const MAX_SUBJECT_CHARS = 300;
 export const MAX_TITLE_CHARS = 160;
 export const MAX_RULES_PER_ORG = 100;
 export const MAX_INBOX_LISTED = 200;
-/** A message nobody accepts is deleted after this many days. */
-export const PENDING_RETENTION_DAYS = 30;
-export const MAX_FOLDERS_LISTED = 200;
+/** The only folder read: the mailbox's inbox. */
+export const MAILBOX_FOLDER = "INBOX";
 
 // ---- Codes ------------------------------------------------------------------
 
@@ -54,6 +51,8 @@ export type MessageFailureCode =
   | "too_large"
   | "unreadable"
   | "storage_full"
+  | "parser_busy"
+  | "queue_failed"
   | "other";
 
 // ---- Connection settings ------------------------------------------------------
@@ -64,7 +63,8 @@ export type MailboxSettings = {
   security: "tls" | "starttls";
   username: string;
   password: string;
-  folder: string;
+  /** The mail system whose Authentication-Results header is believed. */
+  authservId: string;
 };
 
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i;
@@ -77,7 +77,17 @@ function text(value: unknown, max: number): string | null {
   return trimmed.length >= 1 && trimmed.length <= max ? trimmed : null;
 }
 
-/** The settings a person types: host, port, security, user, app password and the folder. */
+/**
+ * The authserv-id believed by default: the IMAP host without its first label
+ * (imap.firm.mx -> firm.mx). A provider that names itself otherwise (Gmail says
+ * mx.google.com) needs the owner to type it; until then nothing is verified.
+ */
+export function defaultAuthservId(host: string): string {
+  const labels = host.toLowerCase().split(".");
+  return labels.length > 2 ? labels.slice(1).join(".") : labels.join(".");
+}
+
+/** The settings a person types: host, port, security, user, app password and the trusted authserv-id. */
 export function parseMailboxSettings(body: unknown): Parsed<MailboxSettings> {
   if (typeof body !== "object" || body === null || Array.isArray(body))
     return { ok: false, detail: "A request body is required." };
@@ -95,9 +105,9 @@ export function parseMailboxSettings(body: unknown): Parsed<MailboxSettings> {
   // A password is kept exactly as typed: spaces inside an app password are part of it.
   const password = typeof record.password === "string" && record.password.length >= 1 && record.password.length <= 512 ? record.password : null;
   if (!password) return { ok: false, detail: "password is required." };
-  const folder = record.folder == null ? "INBOX" : text(record.folder, 255);
-  if (!folder) return { ok: false, detail: "folder must be a folder name." };
-  return { ok: true, value: { host, port, security, username, password, folder } };
+  const authservId = record.authserv_id == null || record.authserv_id === "" ? defaultAuthservId(host) : (text(record.authserv_id, 253)?.toLowerCase() ?? null);
+  if (!authservId || !HOST.test(authservId)) return { ok: false, detail: "authserv_id must be a server name." };
+  return { ok: true, value: { host, port, security, username, password, authservId } };
 }
 
 // ---- Routing rules --------------------------------------------------------------
@@ -120,7 +130,7 @@ export function normalizePattern(kind: EmailIntakeRuleKind, value: unknown): str
   return domain.length <= 253 && DOMAIN.test(domain) ? domain : null;
 }
 
-export type RuleRow = { id: string; kind: EmailIntakeRuleKind; pattern: string; matter_id: string; created_by: string };
+export type RuleRow = { id: string; kind: EmailIntakeRuleKind; pattern: string; matter_id: string };
 
 /**
  * The rule that sends this sender's mail to a matter. A rule for the exact
@@ -150,34 +160,34 @@ export type NewMessage = {
   subject: string | null;
   receivedAt: Date;
   size: number | null;
+  /** The names of the attachments, from the message's structure. */
+  attachmentNames: string[];
   headers: { name: string; value: string }[];
 };
 
 export type PollResult = {
   uidValidity: number;
-  /** Set on the first poll of a folder: where "new" starts. Nothing is read. */
+  /** Set on the first poll of the inbox: where "new" starts. Nothing is read. */
   baseline: number | null;
   messages: NewMessage[];
   /** The highest UID looked at; the next poll starts after it. */
   highestUid: number;
 };
 
-export type MailboxCredentials = Omit<MailboxSettings, "folder">;
+export type MailboxCredentials = Omit<MailboxSettings, "authservId">;
 
 /** The boundary to the mail server: the real one speaks IMAP, a test brings its own. */
 export interface MailboxPort {
-  /** Connects, opens the folder read-only and lists the folders: used by "test connection". */
-  probe(credentials: MailboxCredentials, folder: string): Promise<{ folders: string[] }>;
-  /** The new messages of the folder after `afterUid`, or the starting point on the first poll. */
+  /** Connects and opens the inbox read-only: used by "test connection". */
+  probe(credentials: MailboxCredentials): Promise<void>;
+  /** The new messages of the inbox after `lastUid`, or the starting point on the first poll. */
   poll(
     credentials: MailboxCredentials,
-    folder: string,
     state: { uidValidity: number | null; lastUid: number | null; limit: number },
   ): Promise<PollResult>;
   /** One message's full source, or null when it is gone or bigger than `maxBytes`. */
   fetchSource(
     credentials: MailboxCredentials,
-    folder: string,
     message: { uid: number; uidValidity: number },
     maxBytes: number,
   ): Promise<{ source: Buffer } | { tooLarge: true } | null>;

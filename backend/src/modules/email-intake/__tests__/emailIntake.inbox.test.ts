@@ -22,6 +22,7 @@ vi.mock("../../requests/requests.service", () => ({
   }),
 }));
 
+import { enqueueDbJob } from "../../../lib/dbq/enqueue";
 import { assignMessage, discardMessage, listInbox } from "../emailIntake.inbox";
 import { ADMIN, MATTER, ORG, OWNER, PROJECT, PUPIL, SECOND_MATTER, SECOND_PROJECT, STRANGER, id, world } from "./world";
 
@@ -36,6 +37,7 @@ const waiting = (n: number, extra: Record<string, unknown> = {}) => ({
   received_at: `2026-12-0${n}T10:00:00Z`,
   sender_verified: n % 2 === 1,
   failure_code: null,
+  attachment_names: [`anexo${n}.pdf`],
   body: "must never be here",
   ...extra,
 });
@@ -47,8 +49,8 @@ beforeEach(() => {
   db = world({ email_intake_messages: [waiting(1), waiting(2), waiting(3, { status: "delivered", from_address: null, subject: null }), waiting(4, { status: "delivering" })] });
 });
 
-describe("the unassigned inbox", () => {
-  it("is read by an owner or admin: who, what about, when, whether the sender was vouched for; never a body", async () => {
+describe("the «Por revisar» inbox", () => {
+  it("is read by an owner or admin: who, what about, when, attachment names, whether the sender was vouched for; never a body", async () => {
     const result = await listInbox(db.db, as(ADMIN));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -60,9 +62,22 @@ describe("the unassigned inbox", () => {
       received_at: "2026-12-02T10:00:00Z",
       sender_verified: false,
       failure_code: null,
+      attachment_names: ["anexo2.pdf"],
+      suggested: null,
     });
     expect(result.data.delivering).toBe(1);
     expect(JSON.stringify(result.data)).not.toContain("must never be here");
+  });
+
+  it("shows a rule's suggested matter only to a reader who can write in it", async () => {
+    db.tables.email_intake_messages![0]!.suggested_matter_id = MATTER;
+    db.tables.email_intake_messages![1]!.suggested_matter_id = SECOND_MATTER;
+    const asOwner = await listInbox(db.db, as(OWNER));
+    const asAdmin = await listInbox(db.db, as(ADMIN));
+    const suggestion = (result: typeof asOwner, message: string) => result.ok && result.data.messages.find((m) => m.id === message)?.suggested?.matter_id;
+    expect(suggestion(asOwner, id(701))).toBe(MATTER);
+    expect(suggestion(asOwner, id(702))).toBeUndefined();
+    expect(suggestion(asAdmin, id(701))).toBe(MATTER);
   });
 
   it("is closed to a pupil (403) and to a stranger (404)", async () => {
@@ -71,15 +86,15 @@ describe("the unassigned inbox", () => {
   });
 });
 
-describe("sending a waiting message to a matter", () => {
+describe("accepting a waiting message into a matter", () => {
   const body = { project_id: PROJECT, matter_id: MATTER };
 
-  it("marks it for delivery for the person who decided, queues the job, and records who and where", async () => {
+  it("marks it for delivery, queues the job, and records who accepted and where", async () => {
     const result = await assignMessage(db.db, { ...as(OWNER), messageId: id(701), body });
     expect(result).toEqual({ ok: true, data: { queued: true } });
-    expect(db.tables.email_intake_messages![0]).toMatchObject({ status: "delivering", matter_id: MATTER, routed_by: "person", acted_by: OWNER, failure_code: null });
+    expect(db.tables.email_intake_messages![0]).toMatchObject({ status: "delivering", matter_id: MATTER, accepted_by: OWNER, failure_code: null });
     expect(h.jobs).toEqual([{ kind: "email_intake.deliver", payload: { messageId: id(701) }, dedupeKey: `email_intake.deliver:${id(701)}`, maxAttempts: 3 }]);
-    expect(h.audits.at(-1)).toMatchObject({ action: "email_intake.message_assigned", detail: { message_id: id(701), matter_id: MATTER } });
+    expect(h.audits.at(-1)).toMatchObject({ action: "email_intake.message_accepted", detail: { message_id: id(701), matter_id: MATTER, accepted_by: OWNER } });
     expect(JSON.stringify(h.audits)).not.toContain("sender1@else.org");
   });
 
@@ -98,6 +113,16 @@ describe("sending a waiting message to a matter", () => {
     expect(h.jobs).toHaveLength(1);
   });
 
+  it("when the delivery cannot be queued the message is back to review with its own reason, not stuck", async () => {
+    vi.mocked(enqueueDbJob).mockRejectedValueOnce(new Error("queue down"));
+    const result = await assignMessage(db.db, { ...as(OWNER), messageId: id(701), body });
+    expect(result).toMatchObject({ ok: false });
+    expect(db.tables.email_intake_messages![0]).toMatchObject({ status: "pending", matter_id: null, accepted_by: null, failure_code: "queue_failed" });
+    expect(h.audits.some((event) => event.action === "email_intake.message_accepted")).toBe(false);
+    const again = await assignMessage(db.db, { ...as(OWNER), messageId: id(701), body });
+    expect(again).toEqual({ ok: true, data: { queued: true } });
+  });
+
   it("is closed to a pupil and does not reach another firm's message", async () => {
     expect(await assignMessage(db.db, { ...as(PUPIL), messageId: id(701), body })).toMatchObject({ ok: false, kind: "forbidden" });
     db.tables.email_intake_messages![0]!.org_id = id(101);
@@ -106,16 +131,19 @@ describe("sending a waiting message to a matter", () => {
 });
 
 describe("discarding", () => {
-  it("deletes the sender and subject and leaves the message out of the inbox", async () => {
+  it("deletes the waiting message with its sender, subject and attachment names, and records it in the audit", async () => {
     expect(await discardMessage(db.db, { ...as(ADMIN), messageId: id(701) })).toEqual({ ok: true, data: { discarded: true } });
-    expect(db.tables.email_intake_messages![0]).toMatchObject({ status: "discarded", from_address: null, subject: null, acted_by: ADMIN });
+    expect(db.tables.email_intake_messages!.map((row) => row.id)).toEqual([id(702), id(703), id(704)]);
     const inbox = await listInbox(db.db, as(OWNER));
     expect(inbox.ok && inbox.data.messages.map((m) => m.id)).toEqual([id(702)]);
-    expect(h.audits.at(-1)).toMatchObject({ action: "email_intake.message_discarded" });
+    expect(h.audits.at(-1)).toMatchObject({ action: "email_intake.message_discarded", userId: ADMIN, detail: { message_id: id(701) } });
+    expect(JSON.stringify(h.audits)).not.toMatch(/sender1|Asunto 1|anexo1/);
   });
 
   it("only discards what waits, for an owner or admin", async () => {
     expect(await discardMessage(db.db, { ...as(OWNER), messageId: id(703) })).toMatchObject({ ok: false, kind: "not_found" });
+    expect(await discardMessage(db.db, { ...as(OWNER), messageId: id(704) })).toMatchObject({ ok: false, kind: "not_found" });
     expect(await discardMessage(db.db, { ...as(PUPIL), messageId: id(701) })).toMatchObject({ ok: false, kind: "forbidden" });
+    expect(db.tables.email_intake_messages).toHaveLength(4);
   });
 });

@@ -7,14 +7,13 @@ import {
   parseHeaderBlock,
   senderAuthenticated,
 } from "../emailIntake.headers";
-import { matchRule, normalizeAddress, normalizePattern, parseMailboxSettings, type RuleRow } from "../emailIntake.shared";
+import { defaultAuthservId, matchRule, normalizeAddress, normalizePattern, parseMailboxSettings, type RuleRow } from "../emailIntake.shared";
 
 const rule = (kind: "sender" | "domain", pattern: string, matter = "m-" + pattern): RuleRow => ({
   id: "r-" + pattern,
   kind,
   pattern,
   matter_id: matter,
-  created_by: "u1",
 });
 
 describe("a message is recorded once", () => {
@@ -51,19 +50,43 @@ describe("automatic mail is not an intake", () => {
   });
 });
 
-describe("the sender must be vouched for by the receiving mail system", () => {
+describe("the sender must be vouched for by the mailbox's own mail system", () => {
+  const TRUSTED = "firm.mx";
   const results = (value: string) => [{ name: "Authentication-Results", value }];
-  it("accepts a DMARC pass aligned with the From domain", () => {
-    expect(senderAuthenticated(results("mx.firm.mx; dmarc=pass header.from=client.com"), "ana@client.com")).toBe(true);
+  it("accepts a DMARC pass written by the trusted mail system, aligned with the From domain", () => {
+    expect(senderAuthenticated(results("mx.firm.mx; dmarc=pass header.from=client.com"), "ana@client.com", TRUSTED)).toBe(true);
+    expect(senderAuthenticated(results("firm.mx; dmarc=pass header.from=client.com"), "ana@client.com", TRUSTED)).toBe(true);
+  });
+  it("does not believe an Authentication-Results the sender wrote with another authserv-id (the provider added none)", () => {
+    const written = results("mx.attacker.example; dmarc=pass header.from=client.com");
+    expect(senderAuthenticated(written, "ana@client.com", TRUSTED)).toBe(false);
+    expect(matchRule([rule("domain", "client.com", "matter-1")], senderAuthenticated(written, "ana@client.com", TRUSTED) ? "ana@client.com" : null)).toBeNull();
+  });
+  it("does not believe a header without an authserv-id, nor a name that only ends like the trusted one", () => {
+    expect(senderAuthenticated(results("dmarc=pass header.from=client.com"), "ana@client.com", TRUSTED)).toBe(false);
+    expect(senderAuthenticated(results("mx.notfirm.mx; dmarc=pass header.from=client.com"), "ana@client.com", TRUSTED)).toBe(false);
+    expect(senderAuthenticated(results("firm.mx.attacker.example; dmarc=pass header.from=client.com"), "ana@client.com", TRUSTED)).toBe(false);
+  });
+  it("reads the topmost header of the trusted system, not a lower one, and ignores the sender's header above or below", () => {
+    const headers = [
+      { name: "Authentication-Results", value: "mx.attacker.example; dmarc=pass header.from=client.com" },
+      { name: "Authentication-Results", value: "mx.firm.mx; dmarc=fail header.from=client.com" },
+      { name: "Authentication-Results", value: "mx.firm.mx; dmarc=pass header.from=client.com" },
+    ];
+    expect(senderAuthenticated(headers, "ana@client.com", TRUSTED)).toBe(false);
+    expect(senderAuthenticated([headers[0]!, headers[2]!], "ana@client.com", TRUSTED)).toBe(true);
+  });
+  it("with no trusted authserv-id nothing is verified", () => {
+    expect(senderAuthenticated(results("mx.firm.mx; dmarc=pass header.from=client.com"), "ana@client.com", null)).toBe(false);
   });
   it("refuses a message without Authentication-Results (anyone can write any From)", () => {
-    expect(senderAuthenticated([], "ana@client.com")).toBe(false);
+    expect(senderAuthenticated([], "ana@client.com", TRUSTED)).toBe(false);
   });
   it("refuses a pass for another domain than the one the message claims", () => {
-    expect(senderAuthenticated(results("mx.firm.mx; spf=pass smtp.mailfrom=other.net"), "ana@client.com")).toBe(false);
+    expect(senderAuthenticated(results("mx.firm.mx; spf=pass smtp.mailfrom=other.net"), "ana@client.com", TRUSTED)).toBe(false);
   });
   it("refuses a failed check", () => {
-    expect(senderAuthenticated(results("mx.firm.mx; dmarc=fail header.from=client.com"), "ana@client.com")).toBe(false);
+    expect(senderAuthenticated(results("mx.firm.mx; dmarc=fail header.from=client.com"), "ana@client.com", TRUSTED)).toBe(false);
   });
 });
 
@@ -108,16 +131,22 @@ describe("routing rules", () => {
 });
 
 describe("mailbox settings", () => {
-  const good = { host: "Imap.Firm.MX", port: 993, security: "tls", username: "solicitudes@firm.mx", password: "abcd efgh", folder: "INBOX" };
+  const good = { host: "Imap.Firm.MX", port: 993, security: "tls", username: "solicitudes@firm.mx", password: "abcd efgh" };
   it("accepts a TLS mailbox and keeps the password exactly as typed", () => {
     const parsed = parseMailboxSettings(good);
-    expect(parsed).toEqual({ ok: true, value: { ...good, host: "imap.firm.mx" } });
+    expect(parsed).toEqual({ ok: true, value: { ...good, host: "imap.firm.mx", authservId: "firm.mx" } });
   });
-  it("defaults to TLS and to the inbox", () => {
-    const { security: _s, folder: _f, ...rest } = good;
+  it("defaults to TLS", () => {
+    const { security: _s, ...rest } = good;
     const parsed = parseMailboxSettings(rest);
     expect(parsed.ok && parsed.value.security).toBe("tls");
-    expect(parsed.ok && parsed.value.folder).toBe("INBOX");
+  });
+  it("derives the trusted authserv-id from the IMAP host unless the owner or admin types one, and never takes a folder", () => {
+    expect(defaultAuthservId("imap.firm.mx")).toBe("firm.mx");
+    expect(defaultAuthservId("firm.mx")).toBe("firm.mx");
+    const typed = parseMailboxSettings({ ...good, authserv_id: "MX.Google.com", folder: "Secret" });
+    expect(typed).toEqual({ ok: true, value: { ...good, host: "imap.firm.mx", authservId: "mx.google.com" } });
+    expect(parseMailboxSettings({ ...good, authserv_id: "http://x/y" }).ok).toBe(false);
   });
   it("never allows an unencrypted connection", () => {
     for (const security of ["none", "plain", false, "ssl3"]) expect(parseMailboxSettings({ ...good, security }).ok).toBe(false);

@@ -16,9 +16,9 @@ vi.mock("../../../lib/dbq/enqueue", () => ({
 }));
 
 import { BlockedHostError } from "../emailIntake.imap";
-import { enqueueDueEmailIntakePolls, handleEmailIntakePoll, purgeExpiredIntake } from "../emailIntake.poll";
+import { enqueueDueEmailIntakePolls, handleEmailIntakePoll } from "../emailIntake.poll";
 import { sealPassword } from "../emailIntake.secrets";
-import { MailboxError, MAX_NEW_PER_POLL, MAX_RULE_DELIVERIES_PER_POLL } from "../emailIntake.shared";
+import { MailboxError, MAX_NEW_PER_POLL } from "../emailIntake.shared";
 import { GOOD, MATTER, ORG, OWNER, fakeServer, id, job, message, world } from "./world";
 
 let db: ReturnType<typeof world>;
@@ -48,7 +48,7 @@ beforeEach(() => {
         security: "tls",
         username: GOOD.username,
         ...sealPassword(GOOD.password)!,
-        folder: "INBOX",
+        authserv_id: "firm.mx",
         uid_validity: 7,
         last_uid: 100,
         status: "active",
@@ -60,7 +60,7 @@ beforeEach(() => {
 });
 
 describe("the first poll", () => {
-  it("only marks where \"new\" starts: mail already in the folder is never read or recorded", async () => {
+  it("only marks where \"new\" starts: mail already in the inbox is never read or recorded", async () => {
     mailbox().last_uid = null;
     mailbox().uid_validity = null;
     server.nextPoll = { uidValidity: 7, baseline: 250, highestUid: 250, messages: [] };
@@ -73,7 +73,7 @@ describe("the first poll", () => {
     server.nextPoll = poll([101]);
     await run();
     expect(server.calls).toEqual([
-      { op: "poll", folder: "INBOX", credentials: { host: GOOD.host, port: 993, security: "tls", username: GOOD.username, password: GOOD.password } },
+      { op: "poll", credentials: { host: GOOD.host, port: 993, security: "tls", username: GOOD.username, password: GOOD.password } },
     ]);
   });
 });
@@ -109,7 +109,7 @@ describe("recording new mail", () => {
 
   it("bounds a poll: it asks for at most MAX_NEW_PER_POLL messages", async () => {
     let asked = 0;
-    server.poll = async (_c, _f, state) => {
+    server.poll = async (_c, state) => {
       asked = state.limit;
       return poll([101]);
     };
@@ -117,50 +117,59 @@ describe("recording new mail", () => {
     expect(asked).toBe(MAX_NEW_PER_POLL);
   });
 
-  it("keeps the sender and subject only, never a body or an attachment", async () => {
+  it("keeps the sender, subject and attachment names only, never a body or an attachment", async () => {
     server.nextPoll = poll([101], "ana@client.com", "Revisar cláusula");
     await run();
     expect(Object.keys(messages()[0]!).sort()).toEqual(
-      ["acted_by", "from_address", "id", "matter_id", "message_key", "org_id", "received_at", "routed_by", "rule_id", "sender_verified", "size_bytes", "status", "subject", "uid", "uid_validity"].sort(),
+      ["attachment_names", "from_address", "id", "message_key", "org_id", "received_at", "sender_verified", "size_bytes", "status", "subject", "suggested_matter_id", "suggested_rule_id", "uid", "uid_validity"].sort(),
     );
   });
 });
 
 describe("where a message goes", () => {
-  it("a verified sender with a rule goes to the rule's matter and a delivery is queued", async () => {
+  it("every message waits «por revisar», outside any matter: no request, no delivery, nobody accepted it", async () => {
+    server.nextPoll = poll([101, 102], "someone@else.org");
+    await run();
+    expect(messages()).toHaveLength(2);
+    for (const row of messages()) {
+      expect(row).toMatchObject({ status: "pending", suggested_matter_id: null });
+      expect([row.matter_id, row.accepted_by, row.request_id].every((value) => value === undefined || value === null)).toBe(true);
+    }
+    expect(h.jobs).toEqual([]);
+  });
+
+  it("a verified sender with a rule gets the rule's matter only as a suggestion: still pending, nothing queued", async () => {
     server.nextPoll = poll([101]);
     await run();
-    expect(messages()[0]).toMatchObject({ status: "delivering", matter_id: MATTER, routed_by: "rule", rule_id: id(800), acted_by: OWNER, sender_verified: true });
-    expect(h.jobs).toEqual([{ kind: "email_intake.deliver", payload: { messageId: messages()[0]!.id }, dedupeKey: `email_intake.deliver:${messages()[0]!.id}`, maxAttempts: 3 }]);
-  });
-
-  it("a sender nobody has a rule for waits in the unassigned inbox, and nothing is queued", async () => {
-    server.nextPoll = poll([101], "someone@else.org");
-    await run();
-    expect(messages()[0]).toMatchObject({ status: "pending", matter_id: null, routed_by: null });
+    expect(messages()[0]).toMatchObject({ status: "pending", suggested_matter_id: MATTER, suggested_rule_id: id(800), sender_verified: true });
+    expect(messages()[0]!.matter_id ?? null).toBeNull();
     expect(h.jobs).toEqual([]);
   });
 
-  it("a forged sender (the mail system did not vouch for it) never reaches a client's matter: it waits, marked unverified", async () => {
+  it("a sender the mail system did not vouch for waits with no suggestion, marked unverified", async () => {
     server.nextPoll = { ...poll([101]), messages: [message(101, "ana@client.com", "Urgente", { headers: [] })] };
     await run();
-    expect(messages()[0]).toMatchObject({ status: "pending", matter_id: null, sender_verified: false });
-    expect(h.jobs).toEqual([]);
+    expect(messages()[0]).toMatchObject({ status: "pending", suggested_matter_id: null, sender_verified: false });
   });
 
-  it("sends at most MAX_RULE_DELIVERIES_PER_POLL messages to matters in one poll; the rest wait in the inbox", async () => {
-    const uids = Array.from({ length: MAX_RULE_DELIVERIES_PER_POLL + 3 }, (_, index) => 101 + index);
-    server.nextPoll = poll(uids);
+  it("a sender-written Authentication-Results (another authserv-id) suggests nothing and is not verified", async () => {
+    const written = [{ name: "Authentication-Results", value: "mx.attacker.example; dmarc=pass header.from=client.com" }];
+    server.nextPoll = { ...poll([101]), messages: [message(101, "ana@client.com", "Urgente", { headers: written })] };
     await run();
-    expect(messages().filter((row) => row.status === "delivering")).toHaveLength(MAX_RULE_DELIVERIES_PER_POLL);
-    expect(messages().filter((row) => row.status === "pending")).toHaveLength(3);
+    expect(messages()[0]).toMatchObject({ status: "pending", suggested_matter_id: null, sender_verified: false });
+  });
+
+  it("keeps the attachment names for the reviewer, not the files", async () => {
+    server.nextPoll = { ...poll([101]), messages: [message(101, "ana@client.com", "Con anexos", { attachmentNames: ["contrato.pdf", "anexo.docx"] })] };
+    await run();
+    expect(messages()[0]!.attachment_names).toEqual(["contrato.pdf", "anexo.docx"]);
   });
 
   it("answers nobody: the summary audit holds counts, never a sender or a subject", async () => {
     server.nextPoll = poll([101, 102], "ana@client.com", "Secreto de Patito SA");
     await run();
     expect(h.audits).toHaveLength(1);
-    expect(h.audits[0]).toMatchObject({ action: "email_intake.polled", orgId: ORG, detail: { received: 2, routed: 2, waiting: 0 } });
+    expect(h.audits[0]).toMatchObject({ action: "email_intake.polled", orgId: ORG, detail: { received: 2, suggested: 2, waiting: 2 } });
     expect(JSON.stringify(h.audits)).not.toMatch(/Patito|ana@client/);
   });
 });
@@ -208,19 +217,5 @@ describe("which mailboxes are polled", () => {
     ];
     expect(await enqueueDueEmailIntakePolls(db.db, NOW)).toBe(3);
     expect(h.jobs.map((entry) => entry.dedupeKey)).toEqual([`email_intake.poll:${id(200)}`, `email_intake.poll:${id(202)}`, `email_intake.poll:${id(204)}`]);
-  });
-});
-
-describe("what nobody accepts is deleted after 30 days", () => {
-  it("deletes old pending and discarded rows, keeps recent ones and delivered ones", async () => {
-    const day = (n: number) => new Date(NOW.getTime() - n * 24 * 60 * 60_000).toISOString();
-    db.tables.email_intake_messages = [
-      { id: id(1), status: "pending", received_at: day(31) },
-      { id: id(2), status: "discarded", received_at: day(40) },
-      { id: id(3), status: "pending", received_at: day(29) },
-      { id: id(4), status: "delivered", received_at: day(90) },
-    ];
-    await purgeExpiredIntake(db.db, NOW);
-    expect(messages().map((row) => row.id).sort()).toEqual([id(3), id(4)]);
   });
 });

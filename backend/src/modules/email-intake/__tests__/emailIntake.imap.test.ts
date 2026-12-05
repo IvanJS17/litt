@@ -85,7 +85,7 @@ beforeEach(() => {
 
 describe("the connection", () => {
   it("is encrypted, verifies the certificate and goes to the address that was checked", async () => {
-    await imapMailbox.probe(credentials, "INBOX");
+    await imapMailbox.probe(credentials);
     expect(h.options[0]).toMatchObject({
       host: "8.8.8.8",
       servername: "imap.firm.mx",
@@ -99,18 +99,14 @@ describe("the connection", () => {
   });
 
   it("with STARTTLS, upgrades or fails: it never stays in clear", async () => {
-    await imapMailbox.probe({ ...credentials, security: "starttls", port: 143 }, "INBOX");
+    await imapMailbox.probe({ ...credentials, security: "starttls", port: 143 });
     expect(h.options[0]).toMatchObject({ secure: false, doSTARTTLS: true, tls: { rejectUnauthorized: true } });
   });
 
-  it("opens the folder read-only and always ends the session", async () => {
-    await imapMailbox.probe(credentials, "INBOX");
+  it("opens only the inbox, read-only and always ends the session", async () => {
+    await imapMailbox.probe(credentials);
     expect(h.locks).toEqual([{ path: "INBOX", options: { readOnly: true } }]);
     expect(h.logout).toBe(1);
-  });
-
-  it("lists the folders a person can choose, without the ones that cannot be opened", async () => {
-    expect(await imapMailbox.probe(credentials, "INBOX")).toEqual({ folders: ["INBOX", "Archivo"] });
   });
 
   it.each([
@@ -120,7 +116,7 @@ describe("the connection", () => {
     ["a private IPv6 address", "fd00::1"],
   ])("refuses a host that resolves to %s before connecting", async (_name, address) => {
     h.addresses = [{ address, family: address.includes(":") ? 6 : 4 }];
-    await expect(imapMailbox.probe({ ...credentials, host: "mail.example.org" }, "INBOX")).rejects.toBeInstanceOf(BlockedHostError);
+    await expect(imapMailbox.probe({ ...credentials, host: "mail.example.org" })).rejects.toBeInstanceOf(BlockedHostError);
     expect(h.options).toEqual([]);
   });
 
@@ -131,7 +127,7 @@ describe("the connection", () => {
 
   it("reports a failed connection as a code, never the server's words", async () => {
     h.connectError = Object.assign(new Error("Invalid credentials for user secret-name@firm.mx"), { authenticationFailed: true });
-    const failure = await imapMailbox.probe(credentials, "INBOX").catch((error) => error);
+    const failure = await imapMailbox.probe(credentials).catch((error) => error);
     expect(failure).toBeInstanceOf(MailboxError);
     expect(failure.code).toBe("auth");
     expect(failure.message).toBe("mailbox_auth");
@@ -148,7 +144,7 @@ describe("the connection", () => {
 });
 
 describe("polling", () => {
-  const ask = (state: { uidValidity: number | null; lastUid: number | null }) => imapMailbox.poll(credentials, "INBOX", { ...state, limit: 100 });
+  const ask = (state: { uidValidity: number | null; lastUid: number | null }) => imapMailbox.poll(credentials, { ...state, limit: 100 });
 
   it("on the first poll it only marks where new mail starts and reads no message", async () => {
     expect(await ask({ uidValidity: null, lastUid: null })).toEqual({ uidValidity: 7, baseline: 200, messages: [], highestUid: 200 });
@@ -195,14 +191,14 @@ describe("polling", () => {
 
   it("stops at the limit it was given", async () => {
     h.messages = Array.from({ length: 5 }, (_, index) => ({ uid: 193 + index, envelope: { messageId: `<${index}@x>`, from: [{ address: "a@b.com" }], subject: "s" }, size: 1 }));
-    const result = await imapMailbox.poll(credentials, "INBOX", { uidValidity: 7, lastUid: 192, limit: 2 });
+    const result = await imapMailbox.poll(credentials, { uidValidity: 7, lastUid: 192, limit: 2 });
     expect(result.messages.map((message) => message.uid)).toEqual([193, 194]);
     expect(result.highestUid).toBe(194);
   });
 });
 
 describe("reading one message", () => {
-  const ask = (maxBytes = 5000) => imapMailbox.fetchSource(credentials, "INBOX", { uid: 195, uidValidity: 7 }, maxBytes);
+  const ask = (maxBytes = 5000) => imapMailbox.fetchSource(credentials, { uid: 195, uidValidity: 7 }, maxBytes);
 
   it("returns the source of a message that fits", async () => {
     expect(await ask()).toEqual({ source: Buffer.from("From: a@b.com\r\n\r\nhola") });
@@ -219,6 +215,6 @@ describe("reading one message", () => {
   });
 
   it("reads nothing from a folder whose validity changed since the message was seen", async () => {
-    expect(await imapMailbox.fetchSource(credentials, "INBOX", { uid: 195, uidValidity: 3 }, 5000)).toBeNull();
+    expect(await imapMailbox.fetchSource(credentials, { uid: 195, uidValidity: 3 }, 5000)).toBeNull();
   });
 });

@@ -58,7 +58,7 @@ describe("the routes of the mailbox", () => {
     as(OWNER);
     const connected = await request(app).put(`/orgs/${ORG}/email-intake/mailbox`).send(GOOD);
     expect(connected.status).toBe(200);
-    expect(connected.body).toMatchObject({ host: "imap.firm.mx", port: 993, security: "tls", folder: "INBOX", status: "active" });
+    expect(connected.body).toMatchObject({ host: "imap.firm.mx", port: 993, security: "tls", authserv_id: "firm.mx", status: "active" });
     const read = await request(app).get(`/orgs/${ORG}/email-intake`);
     expect(read.status).toBe(200);
     for (const body of [connected.text, read.text]) expect(body).not.toMatch(/s3cret|password/i);

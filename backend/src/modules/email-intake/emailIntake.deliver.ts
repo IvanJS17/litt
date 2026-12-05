@@ -1,17 +1,19 @@
 /**
- * Delivering one received email to a matter (docs/email-intake.md): a rule sent
- * it there, or a person did from the unassigned inbox.
+ * Delivering one received email to a matter (docs/email-intake.md): a lawyer
+ * accepted it from the «Por revisar» inbox. No request exists before that.
  *
- * - The person the work is done for must still be able to write in the matter
- *   now. If not, or if anything cannot be done, the message goes back to the
- *   inbox with a reason; nothing is lost.
+ * - The lawyer who accepted must still be able to write in the matter now. If
+ *   not, or if anything cannot be done, the message goes back to review with a
+ *   reason; nothing is lost.
  * - The message is read from the mailbox at this moment, one at a time, never
  *   beyond MAX_MESSAGE_BYTES, and decoded in the isolated parser process.
  * - The text and the allowed attachments become documents of the matter (the
  *   storage limit is asked for each), linked to a draft request. Donna reads it
  *   as she reads one made by hand. Nothing is answered.
  * - The job may run twice: the request is made once (its id is kept on the
- *   message row as soon as it exists).
+ *   message row as soon as it exists), and the stored documents are counted on
+ *   the row (`items_done`) so a retry continues after them instead of storing
+ *   the text and the attachments again.
  */
 
 import { recordAudit } from "../../lib/audit";
@@ -26,6 +28,7 @@ import { storeEmailIntakeDocument } from "../documents/documents.service";
 import { checkIntakeTarget, createIntakeRequest, linkIntakeDocuments, startIntakeTriage } from "../requests/requests.service";
 import { BlockedHostError, imapMailbox } from "./emailIntake.imap";
 import { clip, cleanText } from "./emailIntake.headers";
+import { returnToReview } from "./emailIntake.inbox";
 import { openPassword } from "./emailIntake.secrets";
 import {
   MailboxError,
@@ -63,8 +66,9 @@ type MessageRow = {
   status: string;
   matter_id: string | null;
   request_id: string | null;
-  routed_by: string | null;
-  acted_by: string | null;
+  accepted_by: string | null;
+  items_done: number | null;
+  attachments_kept: number | null;
 };
 
 async function parseIsolated(source: Buffer): Promise<MailParseResult> {
@@ -85,19 +89,7 @@ export function emailNote(input: { subject: string; from: string | null; receive
 }
 
 async function sendBack(db: Db, row: MessageRow, code: MessageFailureCode): Promise<Record<string, unknown>> {
-  await db
-    .from("email_intake_messages")
-    .update({
-      status: "pending",
-      matter_id: null,
-      routed_by: null,
-      rule_id: null,
-      acted_by: null,
-      failure_code: code,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", row.id)
-    .eq("status", "delivering");
+  await returnToReview(db, row.id, code);
   return { returned: code };
 }
 
@@ -108,19 +100,7 @@ async function sendBack(db: Db, row: MessageRow, code: MessageFailureCode): Prom
 export async function markEmailIntakeDeliverFailed(db: Db, job: DbJob): Promise<void> {
   const messageId = typeof job.payload.messageId === "string" ? job.payload.messageId : null;
   if (!messageId) return;
-  await db
-    .from("email_intake_messages")
-    .update({
-      status: "pending",
-      matter_id: null,
-      routed_by: null,
-      rule_id: null,
-      acted_by: null,
-      failure_code: "other",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", messageId)
-    .eq("status", "delivering");
+  await returnToReview(db, messageId, "other");
 }
 
 export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: DeliverDeps = {}): Promise<Record<string, unknown>> {
@@ -128,19 +108,19 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
   if (!messageId) return { skipped: "no_message" };
   const { data, error } = await db
     .from("email_intake_messages")
-    .select("id, org_id, uid, uid_validity, received_at, from_address, subject, status, matter_id, request_id, routed_by, acted_by")
+    .select("id, org_id, uid, uid_validity, received_at, from_address, subject, status, matter_id, request_id, accepted_by, items_done, attachments_kept")
     .eq("id", messageId)
     .maybeSingle();
   if (error) throw new AppError("email_intake.deliver_read_failed", "[email-intake] message read failed", { cause: error });
   const row = data as MessageRow | null;
-  if (!row || row.status !== "delivering" || !row.matter_id || !row.acted_by) return { skipped: "not_delivering" };
+  if (!row || row.status !== "delivering" || !row.matter_id || !row.accepted_by) return { skipped: "not_delivering" };
 
   // The person the work is done for, and the matter, are checked now.
   const { data: matter, error: matterError } = await db.from("matters").select("project_id").eq("id", row.matter_id).maybeSingle();
   if (matterError) throw new AppError("email_intake.deliver_read_failed", "[email-intake] matter read failed", { cause: matterError });
   const projectId = (matter as { project_id: string | null } | null)?.project_id ?? null;
   if (!projectId) return sendBack(db, row, "matter_unavailable");
-  const target = { matterId: row.matter_id, projectId, userId: row.acted_by };
+  const target = { matterId: row.matter_id, projectId, userId: row.accepted_by };
   const access = await checkIntakeTarget(db, target);
   if (!access.ok) {
     if (access.kind === "error") throw access.error;
@@ -151,12 +131,12 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
   // Read the message from the mailbox.
   const { data: mailboxData, error: mailboxError } = await db
     .from("email_intake_mailboxes")
-    .select("host, port, security, username, password_encrypted, password_iv, password_tag, folder, uid_validity")
+    .select("host, port, security, username, password_encrypted, password_iv, password_tag")
     .eq("org_id", row.org_id)
     .maybeSingle();
   if (mailboxError) throw new AppError("email_intake.deliver_read_failed", "[email-intake] mailbox read failed", { cause: mailboxError });
   const mailbox = mailboxData as
-    | { host: string; port: number; security: "tls" | "starttls"; username: string; password_encrypted: string; password_iv: string; password_tag: string; folder: string }
+    | { host: string; port: number; security: "tls" | "starttls"; username: string; password_encrypted: string; password_iv: string; password_tag: string }
     | null;
   const password = mailbox ? openPassword(mailbox) : null;
   if (!mailbox || !password) return sendBack(db, row, "source_unavailable");
@@ -164,7 +144,6 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
   try {
     fetched = await (deps.port ?? imapMailbox).fetchSource(
       { host: mailbox.host, port: mailbox.port, security: mailbox.security, username: mailbox.username, password },
-      mailbox.folder,
       { uid: Number(row.uid), uidValidity: Number(row.uid_validity) },
       MAX_MESSAGE_BYTES,
     );
@@ -182,7 +161,11 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
   try {
     parsed = await (deps.parse ?? parseIsolated)(fetched.source);
   } catch (thrown) {
-    if (thrown instanceof ExtractionBusyError) throw thrown;
+    // A busy parser is tried again; after the last try the message goes back with its own reason.
+    if (thrown instanceof ExtractionBusyError) {
+      if (job.attempts < job.max_attempts) throw thrown;
+      return sendBack(db, row, "parser_busy");
+    }
     if (thrown instanceof ExtractionLimitError) return sendBack(db, row, "too_large");
     reportError(new AppError("email_intake.parse_failed", "[email-intake] message could not be read", { cause: thrown }), {
       tags: { operation: "email_intake.deliver" },
@@ -206,17 +189,26 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
   }
 
   const taken = new Set<string>();
-  let kept = 0;
-  let leftOut = parsed.leftOut.type + parsed.leftOut.size + parsed.leftOut.count;
+  // A retry continues after the documents an earlier run stored and linked.
+  const done = Number(row.items_done ?? 0);
+  let kept = Number(row.attachments_kept ?? 0);
+  let leftOut = parsed.leftOut.type + parsed.leftOut.size + parsed.leftOut.count + Math.max(0, done - 1 - kept);
   let bodyVersion: { documentId: string; versionId: string } | null = null;
+  let position = 0;
+  /** Stores and links the next item (the text, then each attachment) unless an earlier run already did. */
   const store = async (filename: string, bytes: Buffer, fileType: string) => {
-    const stored = await storeEmailIntakeDocument(db, { projectId, orgId: organizationId, userId: row.acted_by!, filename, bytes, fileType, alsoTaken: taken });
+    const index = position;
+    position += 1;
+    if (index < done) return null;
+    const stored = await storeEmailIntakeDocument(db, { projectId, orgId: organizationId, userId: row.accepted_by!, filename, bytes, fileType, alsoTaken: taken });
     if (!stored.ok) return stored;
     taken.add(stored.data.filename.toLowerCase());
     const linked = await linkIntakeDocuments(db, { ...target, requestId: requestId!, documents: [{ documentId: stored.data.document_id, versionId: stored.data.version_id }] });
     if (!linked.ok) return linked;
     return stored;
   };
+  const mark = async (items: number) =>
+    void (await db.from("email_intake_messages").update({ items_done: items, attachments_kept: kept, updated_at: new Date().toISOString() }).eq("id", row.id));
 
   const note = emailNote({
     subject,
@@ -226,23 +218,28 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
   });
   const noteStem = subject.replace(/[^\p{L}\p{M}\p{N} -]/gu, "").replace(/\s+/g, " ").trim().slice(0, 100).trim() || "Correo";
   const body = await store(`Correo - ${noteStem}.md`, Buffer.from(note, "utf8"), "md");
-  if (!body.ok) {
+  if (body && !body.ok) {
     if (body.kind === "error") throw body.error;
     return sendBack(db, row, body.code === STORAGE_FULL ? "storage_full" : "other");
   }
-  bodyVersion = { documentId: body.data.document_id, versionId: body.data.version_id };
+  if (body) {
+    bodyVersion = { documentId: body.data.document_id, versionId: body.data.version_id };
+    await mark(1);
+  }
 
   for (const attachment of parsed.attachments) {
     const stored = await store(attachment.filename, Buffer.from(attachment.bytes), attachment.fileType);
+    if (stored === null) continue;
     if (stored.ok) kept += 1;
     else if (stored.kind === "error") throw stored.error;
     else leftOut += 1;
+    await mark(position);
   }
 
   // Donna reads the request once the email's text is indexed (or after a short wait, with what there is).
   const wait = deps.textWait ?? TEXT_WAIT;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  for (let attempt = 0; attempt < wait.attempts; attempt += 1) {
+  for (let attempt = 0; bodyVersion && attempt < wait.attempts; attempt += 1) {
     const state = await loadVersionTextState(db, bodyVersion.documentId, bodyVersion.versionId);
     if (state?.text) break;
     await sleep(wait.everyMs);
@@ -255,6 +252,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
       status: "delivered",
       from_address: null,
       subject: null,
+      attachment_names: null,
       failure_code: null,
       attachments_kept: kept,
       attachments_left_out: leftOut,
@@ -262,7 +260,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
     })
     .eq("id", row.id);
   await recordAudit(db, {
-    userId: row.acted_by,
+    userId: row.accepted_by,
     orgId: row.org_id,
     action: "email_intake.message_delivered",
     surface: "organization",
@@ -272,7 +270,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
       message_id: row.id,
       matter_id: row.matter_id,
       request_id: requestId,
-      routed_by: row.routed_by,
+      accepted_by: row.accepted_by,
       attachments_kept: kept,
       attachments_left_out: leftOut,
     },

@@ -1,9 +1,10 @@
 /**
  * The polling job of the email intake. Every minute a sweep queues one job for
  * each mailbox that is due; the job reads the headers of the new messages of
- * the chosen folder (never a body), records each message once, and sends the
- * ones a firm rule recognizes to their matter. The rest wait in the unassigned
- * inbox. No IDLE, no reply, nothing is marked, moved or deleted in the mailbox.
+ * the inbox (never a body) and records each message once, "to review", outside
+ * every matter. A firm rule only pre-selects the matter it suggests (for a
+ * sender the mailbox's own mail system vouched for); a lawyer decides. No IDLE,
+ * no reply, nothing is marked, moved or deleted in the mailbox.
  *
  * Bounded by design: at most MAX_NEW_PER_POLL messages per poll, headers only,
  * one connection at a time per mailbox (the job is deduplicated by firm).
@@ -17,16 +18,13 @@ import { AppError } from "../../lib/appError";
 import type { Db } from "../../lib/supabase";
 import { BlockedHostError, imapMailbox } from "./emailIntake.imap";
 import { clip, cleanText, isAutomaticMail, messageKey, senderAuthenticated } from "./emailIntake.headers";
-import { enqueueDelivery } from "./emailIntake.inbox";
 import { openPassword } from "./emailIntake.secrets";
 import {
   MailboxError,
   matchRule,
   MAX_NEW_PER_POLL,
-  MAX_RULE_DELIVERIES_PER_POLL,
   MAX_SUBJECT_CHARS,
   normalizeAddress,
-  PENDING_RETENTION_DAYS,
   POLL_INTERVAL_MS,
   POLL_RETRY_INTERVAL_MS,
   type MailboxErrorCode,
@@ -46,7 +44,7 @@ type MailboxRow = {
   password_encrypted: string;
   password_iv: string;
   password_tag: string;
-  folder: string;
+  authserv_id: string;
   uid_validity: number | string | null;
   last_uid: number | string | null;
   connected_by: string | null;
@@ -56,7 +54,8 @@ const asNumber = (value: number | string | null): number | null => (value === nu
 
 export type PollDeps = { port?: MailboxPort; now?: () => Date };
 
-export type PollSummary = { received: number; routed: number; waiting: number; duplicates: number; automatic: number };
+/** `suggested` counts the waiting messages a rule pre-selected a matter for. */
+export type PollSummary = { received: number; suggested: number; waiting: number; duplicates: number; automatic: number };
 
 async function markError(db: Db, orgId: string, code: MailboxErrorCode, now: Date) {
   await db
@@ -72,7 +71,7 @@ export async function handleEmailIntakePoll(db: Db, job: DbJob, deps: PollDeps =
   const now = (deps.now ?? (() => new Date()))();
   const { data, error } = await db
     .from("email_intake_mailboxes")
-    .select("org_id, host, port, security, username, password_encrypted, password_iv, password_tag, folder, uid_validity, last_uid, connected_by")
+    .select("org_id, host, port, security, username, password_encrypted, password_iv, password_tag, authserv_id, uid_validity, last_uid, connected_by")
     .eq("org_id", orgId)
     .maybeSingle();
   if (error) throw new AppError("email_intake.poll_read_failed", "[email-intake] mailbox read failed", { cause: error });
@@ -88,7 +87,6 @@ export async function handleEmailIntakePoll(db: Db, job: DbJob, deps: PollDeps =
   try {
     result = await (deps.port ?? imapMailbox).poll(
       { host: mailbox.host, port: mailbox.port, security: mailbox.security, username: mailbox.username, password },
-      mailbox.folder,
       { uidValidity: asNumber(mailbox.uid_validity), lastUid: asNumber(mailbox.last_uid), limit: MAX_NEW_PER_POLL },
     );
   } catch (thrown) {
@@ -107,30 +105,29 @@ export async function handleEmailIntakePoll(db: Db, job: DbJob, deps: PollDeps =
     updated_at: now.toISOString(),
   };
   if (result.baseline !== null) {
-    // First poll of this folder: mail already in it is never read.
+    // First poll of the inbox: mail already in it is never read.
     await db.from("email_intake_mailboxes").update(advance).eq("org_id", orgId);
     return { baseline: result.baseline };
   }
 
   const { data: ruleData, error: ruleError } = await db
     .from("email_intake_rules")
-    .select("id, kind, pattern, matter_id, created_by")
+    .select("id, kind, pattern, matter_id")
     .eq("org_id", orgId);
   if (ruleError) throw new AppError("email_intake.poll_read_failed", "[email-intake] rules read failed", { cause: ruleError });
   const rules = (ruleData ?? []) as RuleRow[];
 
-  const summary: PollSummary = { received: 0, routed: 0, waiting: 0, duplicates: 0, automatic: 0 };
-  const queued: string[] = [];
+  const summary: PollSummary = { received: 0, suggested: 0, waiting: 0, duplicates: 0, automatic: 0 };
   for (const message of result.messages) {
     if (isAutomaticMail(message.headers)) {
       summary.automatic += 1;
       continue;
     }
     const from = normalizeAddress(message.from);
-    const verified = from !== null && senderAuthenticated(message.headers, from);
-    // A rule only speaks for a sender the receiving mail system vouched for: a forged From must not reach a client's matter.
-    const rule = verified && summary.routed < MAX_RULE_DELIVERIES_PER_POLL ? matchRule(rules, from) : null;
-    const { data: inserted, error: insertError } = await db
+    const verified = from !== null && senderAuthenticated(message.headers, from, mailbox.authserv_id);
+    // A rule only suggests a matter, and only for a sender the mailbox's own mail system vouched for. Every message waits for a lawyer.
+    const rule = verified ? matchRule(rules, from) : null;
+    const { error: insertError } = await db
       .from("email_intake_messages")
       .insert({
         org_id: orgId,
@@ -142,14 +139,11 @@ export async function handleEmailIntakePoll(db: Db, job: DbJob, deps: PollDeps =
         subject: message.subject ? clip(cleanText(message.subject).trim(), MAX_SUBJECT_CHARS) || null : null,
         sender_verified: verified,
         size_bytes: message.size,
-        status: rule ? "delivering" : "pending",
-        matter_id: rule?.matter_id ?? null,
-        routed_by: rule ? "rule" : null,
-        rule_id: rule?.id ?? null,
-        acted_by: rule?.created_by ?? null,
-      })
-      .select("id")
-      .single();
+        attachment_names: message.attachmentNames,
+        status: "pending",
+        suggested_matter_id: rule?.matter_id ?? null,
+        suggested_rule_id: rule?.id ?? null,
+      });
     if (insertError) {
       if ((insertError as { code?: string }).code === UNIQUE_VIOLATION) {
         summary.duplicates += 1;
@@ -159,14 +153,11 @@ export async function handleEmailIntakePoll(db: Db, job: DbJob, deps: PollDeps =
       throw new AppError("email_intake.record_failed", "[email-intake] message insert failed", { cause: insertError });
     }
     summary.received += 1;
-    if (rule) {
-      summary.routed += 1;
-      queued.push((inserted as { id: string }).id);
-    } else summary.waiting += 1;
+    summary.waiting += 1;
+    if (rule) summary.suggested += 1;
   }
 
   await db.from("email_intake_mailboxes").update(advance).eq("org_id", orgId);
-  for (const id of queued) await enqueueDelivery(db, id);
   if (summary.received > 0 && mailbox.connected_by)
     await recordAudit(db, {
       userId: mailbox.connected_by,
@@ -190,19 +181,4 @@ export async function enqueueDueEmailIntakePolls(db: Db, now: Date = new Date())
     queued += 1;
   }
   return queued;
-}
-
-/**
- * Deletes what nobody accepted: messages that waited in the inbox, or were
- * discarded, for more than PENDING_RETENTION_DAYS. A delivered message keeps its
- * row (the record that it was delivered, with no sender or subject).
- */
-export async function purgeExpiredIntake(db: Db, now: Date = new Date()): Promise<void> {
-  const cutoff = new Date(now.getTime() - PENDING_RETENTION_DAYS * 24 * 60 * 60_000).toISOString();
-  const { error } = await db
-    .from("email_intake_messages")
-    .delete()
-    .in("status", ["pending", "discarded"])
-    .lt("received_at", cutoff);
-  if (error) throw new AppError("email_intake.purge_failed", "[email-intake] purge failed", { cause: error });
 }

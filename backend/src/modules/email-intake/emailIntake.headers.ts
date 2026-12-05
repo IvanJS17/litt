@@ -65,21 +65,38 @@ function aligned(a: string | null | undefined, b: string | null | undefined): bo
   return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`);
 }
 
+/** The authserv-id an Authentication-Results header names: its first token, before the first `;` (RFC 8601). */
+function authservIdOf(value: string): string | null {
+  const head = value.split(";")[0]!.trim().toLowerCase();
+  // Without an id the header starts with a method (`spf=pass`): it names nobody.
+  if (!head || head.includes("=")) return null;
+  return head.split(/\s+/)[0] ?? null;
+}
+
+/** The header names the believed mail system: the same name, or a name under it (mx.firm.mx under firm.mx). */
+function sameSystem(named: string, believed: string): boolean {
+  const x = named.replace(/\.$/, "");
+  const y = believed.toLowerCase().replace(/\.$/, "");
+  return x === y || x.endsWith(`.${y}`);
+}
+
 /**
- * Whether the receiving mail system authenticated the sender: the top
- * Authentication-Results header (the one the mailbox's own servers added)
- * reports dmarc=pass, or an SPF or DKIM pass for a domain aligned with the
- * From address's. A header a sender wrote further down is never read.
+ * Whether the mailbox's own mail system authenticated the sender. Only an
+ * Authentication-Results header whose authserv-id is the one configured for the
+ * mailbox is read, and only the topmost such header (the one that system added
+ * last). A header that names another system, or none, is the sender's to write
+ * and is never believed: no trusted id, or none found, means not verified.
+ * The result is a hint for the person who reviews the message, not a gate.
  */
-export function senderAuthenticated(headers: MailHeader[], fromEmail: string | null): boolean {
+export function senderAuthenticated(headers: MailHeader[], fromEmail: string | null, trustedAuthservId: string | null): boolean {
   const fromDomain = fromEmail?.split("@").pop() ?? null;
-  if (!fromDomain) return false;
-  const results = headerValues(headers, "Authentication-Results")[0];
+  if (!fromDomain || !trustedAuthservId) return false;
+  const results = headerValues(headers, "Authentication-Results").find((value) => {
+    const named = authservIdOf(value);
+    return named !== null && sameSystem(named, trustedAuthservId);
+  });
   if (!results) return false;
   const methods = results.split(";").slice(1).map((m) => m.trim().toLowerCase());
-  // Exchange Online writes no authserv-id, so its first clause is a method.
-  const first = results.split(";")[0]!.trim().toLowerCase();
-  if (/^[a-z]+=/.test(first)) methods.unshift(first);
   const property = (clause: string, name: string) => {
     for (const token of clause.split(/\s+/)) if (token.startsWith(`${name}=`) && token.length > name.length + 1) return token.slice(name.length + 1);
     return null;

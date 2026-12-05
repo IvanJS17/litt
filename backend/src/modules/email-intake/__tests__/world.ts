@@ -17,7 +17,7 @@ export const PROJECT = id(140);
 export const SECOND_MATTER = id(131);
 export const SECOND_PROJECT = id(141);
 
-export const GOOD = { host: "imap.firm.mx", port: 993, security: "tls", username: "solicitudes@firm.mx", password: "s3cret app pass", folder: "INBOX" };
+export const GOOD = { host: "imap.firm.mx", port: 993, security: "tls", username: "solicitudes@firm.mx", password: "s3cret app pass" };
 
 export function world(extra: Record<string, Row[]> = {}) {
   return memoryDb(
@@ -52,12 +52,11 @@ export function world(extra: Record<string, Row[]> = {}) {
 }
 
 export type FakeServer = MailboxPort & {
-  calls: { op: string; credentials: MailboxCredentials; folder: string }[];
+  calls: { op: string; credentials: MailboxCredentials }[];
   /** What the next poll answers (or throws). */
   nextPoll: PollResult | MailboxError | null;
   sources: Map<number, Buffer | "tooLarge">;
   probeError: MailboxError | null;
-  folders: string[];
 };
 
 /** A mailbox that answers from memory, recording who asked and with what. */
@@ -67,21 +66,19 @@ export function fakeServer(): FakeServer {
     nextPoll: null,
     sources: new Map(),
     probeError: null,
-    folders: ["INBOX", "Solicitudes"],
-    async probe(credentials, folder) {
-      server.calls.push({ op: "probe", credentials, folder });
+    async probe(credentials) {
+      server.calls.push({ op: "probe", credentials });
       if (server.probeError) throw server.probeError;
-      return { folders: server.folders };
     },
-    async poll(credentials, folder) {
-      server.calls.push({ op: "poll", credentials, folder });
+    async poll(credentials) {
+      server.calls.push({ op: "poll", credentials });
       const next = server.nextPoll;
       if (next instanceof MailboxError) throw next;
       if (!next) throw new Error("no poll scripted");
       return next;
     },
-    async fetchSource(credentials, folder, message) {
-      server.calls.push({ op: "fetch", credentials, folder });
+    async fetchSource(credentials, message) {
+      server.calls.push({ op: "fetch", credentials });
       const source = server.sources.get(message.uid);
       if (source === undefined) return null;
       return source === "tooLarge" ? { tooLarge: true } : { source };
@@ -101,6 +98,7 @@ export const message = (uid: number, from: string | null, subject: string, extra
   subject,
   receivedAt: new Date("2026-12-04T15:00:00Z"),
   size: 2000,
+  attachmentNames: [],
   headers: from ? authenticated(from) : [],
   ...extra,
 });

@@ -65,7 +65,6 @@ const emailIntakeFailures = createPollFailureGate({
     maxDelayMs: EMAIL_INTAKE_SWEEP_INTERVAL_MS,
 });
 let emailIntakeTimer: ReturnType<typeof setInterval> | null = null;
-let emailIntakeTicks = 0;
 
 let sweepTimer: ReturnType<typeof setInterval> | null = null;
 let initialSweep: ReturnType<typeof setTimeout> | null = null;
@@ -179,15 +178,13 @@ export function startAllWorkers(
     mcpRefreshTimer = setInterval(runMcpRefresh, MCP_REFRESH_SWEEP_INTERVAL_MS);
     mcpRefreshTimer.unref();
 
-    // Firm mailboxes: queue a poll for each one that is due; once an hour, delete what nobody accepted in 30 days.
+    // Firm mailboxes: queue a poll for each one that is due. Nothing is deleted by time (TD-008).
     const runEmailIntakeSweep = () =>
         void (async () => {
             // Loaded on the first tick: the intake pulls in documents and requests, which a thread that never polls mailboxes need not load at boot.
-            const { enqueueDueEmailIntakePolls, purgeExpiredIntake } = await import("./modules/email-intake/emailIntake.service.js");
+            const { enqueueDueEmailIntakePolls } = await import("./modules/email-intake/emailIntake.service.js");
             const db = createServerSupabase();
             await enqueueDueEmailIntakePolls(db);
-            emailIntakeTicks += 1;
-            if (emailIntakeTicks % 60 === 1) await purgeExpiredIntake(db);
         })()
             .then(() => emailIntakeFailures.success())
             .catch((thrown) => {

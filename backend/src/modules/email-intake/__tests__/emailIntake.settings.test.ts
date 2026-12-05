@@ -72,7 +72,7 @@ describe("connecting the mailbox", () => {
     expect(stored.password_encrypted).toEqual(expect.any(String));
     expect(stored.password_iv).toEqual(expect.any(String));
     expect(stored.password_tag).toEqual(expect.any(String));
-    expect(stored).toMatchObject({ org_id: ORG, host: "imap.firm.mx", security: "tls", folder: "INBOX", last_uid: null, connected_by: OWNER });
+    expect(stored).toMatchObject({ org_id: ORG, host: "imap.firm.mx", security: "tls", authserv_id: "firm.mx", last_uid: null, connected_by: OWNER });
     // Nothing the browser reads carries the secret.
     expect(JSON.stringify(result)).not.toContain(PASSWORD);
     expect(JSON.stringify(await getEmailIntakeSettings(db.db, as(OWNER)))).not.toMatch(/password|s3cret/);
@@ -127,17 +127,46 @@ describe("connecting the mailbox", () => {
     await connectMailbox(db.db, { ...as(OWNER), body: GOOD }, deps());
     db.tables.email_intake_mailboxes![0]!.last_uid = 500;
     db.tables.email_intake_messages = [{ id: id(700), org_id: ORG, status: "pending" }, { id: id(701), org_id: ORG, status: "delivered" }];
-    await connectMailbox(db.db, { ...as(ADMIN), body: { ...GOOD, folder: "Solicitudes" } }, deps());
+    await connectMailbox(db.db, { ...as(ADMIN), body: { ...GOOD, authserv_id: "mx.google.com" } }, deps());
     expect(db.tables.email_intake_mailboxes).toHaveLength(1);
-    expect(db.tables.email_intake_mailboxes![0]).toMatchObject({ folder: "Solicitudes", last_uid: null, connected_by: ADMIN });
+    expect(db.tables.email_intake_mailboxes![0]).toMatchObject({ authserv_id: "mx.google.com", last_uid: null, connected_by: ADMIN });
     expect(db.tables.email_intake_messages!.map((row) => row.id)).toEqual([id(701)]);
+  });
+
+  it("saves the mailbox first and only then clears what waited: a failed save loses no message", async () => {
+    await connectMailbox(db.db, { ...as(OWNER), body: GOOD }, deps());
+    db.tables.email_intake_messages = [{ id: id(700), org_id: ORG, status: "pending" }];
+    server.probeError = new MailboxError("connect");
+    await connectMailbox(db.db, { ...as(ADMIN), body: GOOD }, deps());
+    expect(db.tables.email_intake_messages!.map((row) => row.id)).toEqual([id(700)]);
+    server.probeError = null;
+    const realFrom = db.db.from.bind(db.db);
+    const order: string[] = [];
+    (db.db as { from: unknown }).from = (table: string) => {
+      const builder = realFrom(table) as unknown as Record<string, unknown>;
+      return new Proxy(builder, {
+        get(target, key: string) {
+          if (key === "update" || key === "insert" || key === "delete") order.push(`${table}.${key}`);
+          return target[key];
+        },
+      });
+    };
+    await connectMailbox(db.db, { ...as(ADMIN), body: GOOD }, deps());
+    expect(order.findIndex((step) => step === "email_intake_mailboxes.update")).toBeLessThan(order.findIndex((step) => step === "email_intake_messages.delete"));
+  });
+
+  it("shows the trusted authserv-id: derived from the host unless the owner or admin sets it, and no folder is ever chosen", async () => {
+    const result = await connectMailbox(db.db, { ...as(OWNER), body: { ...GOOD, folder: "Secreto" } }, deps());
+    expect(result).toMatchObject({ ok: true, data: { authserv_id: "firm.mx" } });
+    expect(JSON.stringify(db.tables.email_intake_mailboxes)).not.toContain("Secreto");
+    expect(JSON.stringify(await getEmailIntakeSettings(db.db, as(OWNER)))).toContain('"authserv_id":"firm.mx"');
   });
 });
 
 describe("testing the connection", () => {
-  it("lists the folders to choose from and saves nothing", async () => {
+  it("tries the inbox and saves nothing", async () => {
     const result = await testMailbox(db.db, { ...as(OWNER), body: GOOD }, deps());
-    expect(result).toEqual({ ok: true, data: { folders: ["INBOX", "Solicitudes"] } });
+    expect(result).toEqual({ ok: true, data: { ok: true } });
     expect(db.tables.email_intake_mailboxes ?? []).toEqual([]);
     expect(h.audits).toEqual([]);
   });

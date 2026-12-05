@@ -3594,7 +3594,8 @@ export type EmailIntakeMailbox = {
   port: number;
   security: "tls" | "starttls";
   username: string;
-  folder: string;
+  /** The mail system whose Authentication-Results header is believed (set by the firm, not learned). */
+  authserv_id: string;
   status: "active" | "error";
   last_error: EmailIntakeMailboxError | null;
   last_polled_at: string | null;
@@ -3627,9 +3628,11 @@ export type EmailIntakeMessageFailure =
   | "too_large"
   | "unreadable"
   | "storage_full"
+  | "parser_busy"
+  | "queue_failed"
   | "other";
 
-/** One message waiting in the unassigned inbox: who, what about, when. Never the body. */
+/** One message «Por revisar»: who, what about, when, attachment names. Never the body. */
 export type EmailIntakeInboxMessage = {
   id: string;
   from_address: string | null;
@@ -3638,6 +3641,10 @@ export type EmailIntakeInboxMessage = {
   /** The receiving mail system vouched for the sender. */
   sender_verified: boolean;
   failure_code: EmailIntakeMessageFailure | null;
+  /** File names only, never the files. */
+  attachment_names: string[];
+  /** The matter a rule pre-selected, when the reader can write in it. A person still accepts. */
+  suggested: EmailIntakeMatter | null;
 };
 
 export type EmailIntakeInbox = {
@@ -3646,4 +3653,4 @@ export type EmailIntakeInbox = {
   delivering: number;
 };
 
-export type EmailIntakeTestResult = { folders: string[] };
+export type EmailIntakeTestResult = { ok: true };

@@ -8,7 +8,7 @@
  *   it points at a private, loopback or metadata address; the connection goes
  *   to the address that was checked (the name is only used to verify the
  *   certificate), so the answer cannot change between the check and the use.
- * - The mailbox is opened read-only: nothing is marked, moved or deleted.
+ * - Only the inbox is read, and it is opened read-only: nothing is marked, moved or deleted.
  * - The poll reads headers only. A message's source is downloaded one at a
  *   time, after its size is known, and never beyond the limit asked.
  */
@@ -16,10 +16,10 @@
 import dns from "node:dns/promises";
 import { ImapFlow } from "imapflow";
 import { isBlockedIp } from "../../lib/privateIp";
-import { parseHeaderBlock } from "./emailIntake.headers";
+import { cleanText, clip, parseHeaderBlock } from "./emailIntake.headers";
 import {
   MailboxError,
-  MAX_FOLDERS_LISTED,
+  MAILBOX_FOLDER,
   type MailboxCredentials,
   type MailboxPort,
   type NewMessage,
@@ -35,6 +35,22 @@ export class BlockedHostError extends Error {
 }
 
 const TIMEOUTS = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 60_000 } as const;
+type StructureNode = {
+  disposition?: string;
+  parameters?: Record<string, string>;
+  dispositionParameters?: Record<string, string>;
+  childNodes?: StructureNode[];
+};
+
+/** The file names of a message's attachments from its structure (no body is read): at most 10, each cut. */
+export function attachmentNames(node: StructureNode | undefined, found: string[] = []): string[] {
+  if (!node || found.length >= 10) return found;
+  const name = node.dispositionParameters?.filename ?? node.parameters?.name;
+  if (typeof name === "string" && name.trim() !== "") found.push(clip(cleanText(name).trim(), 120));
+  for (const child of node.childNodes ?? []) attachmentNames(child, found);
+  return found.slice(0, 10);
+}
+
 const HEADER_NAMES = ["message-id", "authentication-results", "auto-submitted", "x-auto-submitted", "x-autoreply", "x-autorespond", "list-id", "precedence"];
 
 /** Resolves the host and refuses it when any address it points at is not public. */
@@ -110,22 +126,16 @@ async function withClient<T>(
 const toNumber = (value: bigint | number): number => Number(value);
 
 export const imapMailbox: MailboxPort = {
-  async probe(credentials, folder) {
+  async probe(credentials) {
     return withClient(credentials, async (client) => {
-      const listed = await client.list();
-      const folders = listed
-        .filter((entry) => !entry.flags?.has("\\Noselect"))
-        .map((entry) => entry.path)
-        .slice(0, MAX_FOLDERS_LISTED);
-      const lock = await client.getMailboxLock(folder, { readOnly: true });
+      const lock = await client.getMailboxLock(MAILBOX_FOLDER, { readOnly: true });
       lock.release();
-      return { folders };
     });
   },
 
-  async poll(credentials, folder, state): Promise<PollResult> {
+  async poll(credentials, state): Promise<PollResult> {
     return withClient(credentials, async (client) => {
-      const lock = await client.getMailboxLock(folder, { readOnly: true });
+      const lock = await client.getMailboxLock(MAILBOX_FOLDER, { readOnly: true });
       try {
         const mailbox = client.mailbox;
         if (!mailbox) throw new MailboxError("folder");
@@ -141,7 +151,7 @@ export const imapMailbox: MailboxPort = {
         let highestUid = state.lastUid;
         for await (const message of client.fetch(
           `${state.lastUid + 1}:${newest}`,
-          { uid: true, envelope: true, internalDate: true, size: true, headers: HEADER_NAMES },
+          { uid: true, envelope: true, internalDate: true, size: true, bodyStructure: true, headers: HEADER_NAMES },
           { uid: true },
         )) {
           if (message.uid <= state.lastUid) continue;
@@ -155,6 +165,7 @@ export const imapMailbox: MailboxPort = {
             subject: message.envelope?.subject ?? null,
             receivedAt: Number.isNaN(received.getTime()) ? new Date() : received,
             size: typeof message.size === "number" ? message.size : null,
+            attachmentNames: attachmentNames(message.bodyStructure as StructureNode | undefined),
             headers: message.headers ? parseHeaderBlock(message.headers) : [],
           });
           highestUid = Math.max(highestUid, message.uid);
@@ -166,9 +177,9 @@ export const imapMailbox: MailboxPort = {
     });
   },
 
-  async fetchSource(credentials, folder, message, maxBytes) {
+  async fetchSource(credentials, message, maxBytes) {
     return withClient(credentials, async (client) => {
-      const lock = await client.getMailboxLock(folder, { readOnly: true });
+      const lock = await client.getMailboxLock(MAILBOX_FOLDER, { readOnly: true });
       try {
         if (!client.mailbox || toNumber(client.mailbox.uidValidity) !== message.uidValidity) return null;
         const head = await client.fetchOne(String(message.uid), { uid: true, size: true }, { uid: true });

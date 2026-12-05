@@ -3,14 +3,14 @@
 //   /orgs/:orgId/email-intake   (emailIntakeRouter): owner or admin of the firm
 //     GET    /                       the mailbox (never its password), the routing rules
 //     GET    /matters                the matters the reader may send email to (private retainers they write in)
-//     POST   /mailbox/test           try a connection and list its folders, saving nothing
+//     POST   /mailbox/test           try a connection to the inbox, saving nothing
 //     PUT    /mailbox                connect or replace the mailbox (tried first)
 //     DELETE /mailbox                disconnect: the credential is deleted
 //     POST   /rules                  { kind: sender|domain, pattern, project_id, matter_id }
 //     DELETE /rules/:ruleId
-//     GET    /messages               the unassigned inbox (sender, subject, date)
-//     POST   /messages/:messageId/assign    { project_id, matter_id }
-//     POST   /messages/:messageId/discard
+//     GET    /messages               the «Por revisar» inbox (sender, subject, date, attachment names)
+//     POST   /messages/:messageId/assign    accept into { project_id, matter_id }
+//     POST   /messages/:messageId/discard   deletes the waiting message
 //
 // Thin handlers: parse, call the facade, map the ServiceResult.
 
