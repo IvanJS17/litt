@@ -2695,7 +2695,7 @@
     },
     "donna_email_intake": {
       "title": "Donna: buzón de solicitudes",
-      "summary": "El despacho conecta un buzón dedicado, como solicitudes@tudespacho.mx, y cada correo nuevo queda «Por revisar». Cuando un abogado lo acepta en un asunto, se vuelve una solicitud con su texto y sus adjuntos, y Donna la clasifica como cualquier otra.",
+      "summary": "El despacho conecta un buzón dedicado, como solicitudes@tudespacho.mx, y cada correo nuevo queda «Por revisar»: nadie lo lee, ni Donna ni la IA, hasta que un abogado lo acepta en un asunto. Entonces se vuelve una solicitud con su texto y sus adjuntos, y Donna la clasifica como cualquier otra. La única excepción es una regla que un propietario o administrador puso en «directo a Donna», y solo para remitentes verificados.",
       "sections": {
         "s1": {
           "heading": "Úsala cuando",
@@ -2703,14 +2703,14 @@
         },
         "s2": {
           "heading": "Qué no hace",
-          "body": "No responde ni acusa recibo. No mueve, marca ni borra nada del buzón. Solo lee la bandeja de entrada y solo los correos que llegan después de conectar el buzón. Antes de que un abogado acepte un correo, nadie lo lee: ni Donna ni un proveedor de IA."
+          "body": "No responde ni acusa recibo. No mueve, marca ni borra nada del buzón. Solo lee la bandeja de entrada y solo los correos que llegan después de conectar el buzón. Antes de que un abogado acepte un correo, nadie lo lee: ni Donna ni un proveedor de IA. La excepción es una regla en «directo a Donna», que solo aplica a remitentes verificados. El correo de Microsoft 365 nunca se marca como verificado, así que nunca va directo."
         },
         "s3": {
           "heading": "Conectar el buzón",
           "items": {
             "i1": "En Ajustes del despacho › General › Buzón de solicitudes, escribe el servidor IMAP, el puerto, el cifrado, el usuario y una contraseña de aplicación solo para este buzón.",
             "i2": "Usa «Probar conexión» antes de guardar. Un buzón que no funciona no se guarda.",
-            "i3": "Usa un buzón dedicado a solicitudes, nunca el correo personal de un abogado. LiTT lo revisa cada dos minutos.",
+            "i3": "El buzón del despacho es el predeterminado, dedicado a solicitudes. Un propietario o administrador puede autorizar a personas concretas (no a aprendices) para conectar su correo personal. De ese correo LiTT solo toma lo que coincide con las reglas de esa persona y viene de un remitente verificado; todo lo demás ni se lee ni se guarda. LiTT lo revisa cada dos minutos.",
             "i4": "«Sistema de correo de confianza» sirve para marcar a los remitentes verificados. Si tu proveedor firma con otro nombre, como mx.google.com, escríbelo ahí.",
             "i5": "Si lo desconectas, se borran la contraseña guardada y los correos que esperaban revisión. En el buzón no se toca nada."
           }
@@ -2719,7 +2719,7 @@
           "heading": "Reglas por remitente",
           "items": {
             "i1": "Una regla une una dirección o un dominio con una iguala. Si hay regla para el remitente exacto, gana sobre la de su dominio.",
-            "i2": "La regla solo sugiere el asunto, y solo cuando el sistema de correo verificó al remitente. El correo sigue «Por revisar».",
+            "i2": "La regla sugiere el asunto, y solo cuando el sistema de correo verificó al remitente. El correo sigue «Por revisar». Un propietario o administrador puede activar «directo a Donna» en cada regla del buzón del despacho (viene apagado): entonces el correo verificado pasa directo a una solicitud, sin revisión. Las reglas de un correo personal nunca van directo.",
             "i3": "Para crear una regla necesitas una iguala privada donde seas propietario o editor."
           }
         },
@@ -2745,7 +2745,7 @@
         "s7": {
           "heading": "Quién puede",
           "items": {
-            "i1": "Solo los propietarios y administradores del despacho conectan el buzón, crean reglas y revisan los correos. Si tu cuenta tiene verificación en dos pasos, LiTT te la pide al hacer cambios.",
+            "i1": "Los propietarios y administradores del despacho conectan el buzón, crean reglas, activan «directo a Donna» en una regla, autorizan a quién puede conectar su correo personal y revisan los correos. Una persona autorizada administra su propio correo personal y sus reglas. Si tu cuenta tiene verificación en dos pasos, LiTT te la pide al hacer cambios.",
             "i2": "Para aceptar un correo en un asunto tienes que ser propietario o editor de esa iguala privada.",
             "i3": "Los demás miembros, aprendices incluidos, no ven el buzón."
           }
@@ -3113,7 +3113,7 @@
       "title": "Además, para el cliente y desde tu IA.",
       "donna": {
         "title": "Donna, para los clientes con iguala",
-        "body": "Cada solicitud del cliente queda en su asunto: qué pidió, quién la lleva y cuántas rondas lleva. Si llega por correo al buzón del despacho, nadie la lee, ni Donna ni la IA, hasta que un abogado la acepta en su asunto. Donna sugiere quién podría tomarla, con sus razones, y la asignas tú. La ficha guarda cada dato con el documento de donde salió, y el Radar te avisa qué vence. Cada trimestre, el reporte para el cliente sale en Word, comparado con el trimestre anterior.",
+        "body": "Cada solicitud del cliente queda en su asunto: qué pidió, quién la lleva y cuántas rondas lleva. Si llega por correo, queda «Por revisar» y nadie la lee, ni Donna ni la IA, hasta que un abogado la acepta en su asunto. La excepción es una regla que un propietario o administrador puso en «directo a Donna», solo para remitentes verificados. Donna sugiere quién podría tomarla, con sus razones, y la asignas tú. La ficha guarda cada dato con el documento de donde salió, y el Radar te avisa qué vence. Cada trimestre, el reporte para el cliente sale en Word, comparado con el trimestre anterior.",
         "caps": {
           "i1": "Solicitudes por iguala",
           "i2": "Solicitudes por correo",

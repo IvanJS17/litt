@@ -2695,7 +2695,7 @@
     },
     "donna_email_intake": {
       "title": "Donna: requests mailbox",
-      "summary": "The firm connects a dedicated mailbox, such as requests@yourfirm.com, and every new email waits “To review”. When a lawyer accepts it into a matter, it becomes a request with its text and attachments, and Donna triages it like any other.",
+      "summary": "The firm connects a dedicated mailbox, such as requests@yourfirm.com, and every new email waits “To review”: nobody reads it, not Donna and not the AI, until a lawyer accepts it into a matter. Then it becomes a request with its text and attachments, and Donna triages it like any other. The only exception is a rule an owner or admin set to “direct to Donna”, and only for verified senders.",
       "sections": {
         "s1": {
           "heading": "Use it when",
@@ -2703,14 +2703,14 @@
         },
         "s2": {
           "heading": "What it does not do",
-          "body": "It does not reply or send receipts. It does not move, flag or delete anything in the mailbox. It reads only the inbox, and only email that arrives after you connect the mailbox. Until a lawyer accepts an email, nobody reads it: not Donna and not an AI provider."
+          "body": "It does not reply or send receipts. It does not move, flag or delete anything in the mailbox. It reads only the inbox, and only email that arrives after you connect the mailbox. Until a lawyer accepts an email, nobody reads it: not Donna and not an AI provider. The exception is a rule set to “direct to Donna”, which applies only to verified senders. Microsoft 365 mail is never marked verified, so it never goes direct."
         },
         "s3": {
           "heading": "Connecting the mailbox",
           "items": {
             "i1": "Under Firm settings › General › Requests mailbox, enter the IMAP server, the port, the encryption, the user and an app password for this mailbox only.",
             "i2": "Use “Test connection” before saving. A mailbox that does not work is not saved.",
-            "i3": "Use a mailbox dedicated to requests, never a lawyer’s personal email. LiTT checks it every two minutes.",
+            "i3": "The firm mailbox is the default, dedicated to requests. An owner or admin can authorize specific people (not trainees) to connect their personal mailbox. From it LiTT only takes what matches that person’s rules and comes from a verified sender; everything else is neither read nor stored. LiTT checks it every two minutes.",
             "i4": "“Trusted mail system” is what marks senders as verified. If your provider signs with another name, such as mx.google.com, type it there.",
             "i5": "If you disconnect it, the stored password and the email waiting for review are deleted. Nothing in the mailbox is touched."
           }
@@ -2719,7 +2719,7 @@
           "heading": "Rules by sender",
           "items": {
             "i1": "A rule ties one address or one domain to a retainer. A rule for the exact sender wins over the one for its domain.",
-            "i2": "The rule only suggests the matter, and only when the mail system verified the sender. The email stays “To review”.",
+            "i2": "A rule suggests the matter, and only when the mail system verified the sender. The email stays “To review”. An owner or admin can switch on “direct to Donna” for each rule of the firm mailbox (off by default): then verified mail goes straight to a request, without review. Rules of a personal mailbox never go direct.",
             "i3": "To create a rule you need a private retainer where you are owner or editor."
           }
         },
@@ -2745,7 +2745,7 @@
         "s7": {
           "heading": "Who can",
           "items": {
-            "i1": "Only the firm’s owners and administrators connect the mailbox, create rules and review the email. If your account has two-step verification, LiTT asks for it when you make changes.",
+            "i1": "The firm’s owners and administrators connect the mailbox, create rules, switch a rule to “direct to Donna”, authorize who may connect a personal mailbox, and review the email. An authorized person manages their own personal mailbox and rules. If your account has two-step verification, LiTT asks for it when you make changes.",
             "i2": "To accept an email into a matter you must be an owner or editor of that private retainer.",
             "i3": "Other members, trainees included, do not see the mailbox."
           }
@@ -3113,7 +3113,7 @@
       "title": "Also, for the client and from your AI.",
       "donna": {
         "title": "Donna, for retainer clients",
-        "body": "Every client request stays in its matter: what they asked, who has it and how many rounds it has taken. If it arrives by email at the firm’s mailbox, no one reads it, not Donna and not the AI, until a lawyer accepts it into its matter. Donna suggests who could take it, with its reasons, and you assign it. The profile keeps every fact with the document it came from, and the Radar tells you what is coming due. Each quarter, the client report comes out in Word, compared with the previous quarter.",
+        "body": "Every client request stays in its matter: what they asked, who has it and how many rounds it has taken. If it arrives by email, it waits “To review” and no one reads it, not Donna and not the AI, until a lawyer accepts it into its matter. The exception is a rule an owner or admin set to “direct to Donna”, only for verified senders. Donna suggests who could take it, with its reasons, and you assign it. The profile keeps every fact with the document it came from, and the Radar tells you what is coming due. Each quarter, the client report comes out in Word, compared with the previous quarter.",
         "caps": {
           "i1": "Requests per retainer",
           "i2": "Requests by email",

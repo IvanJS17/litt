@@ -184,7 +184,7 @@ than seven days before they were added. `imapflow` is created with
      `email_intake.message_discarded` is recorded in the insert-only audit, with
      ids only. The mailbox itself is untouched.
 
-   Until accepted, **nobody reads the message body, not Donna or an AI
+   Until accepted (or sent by a direct rule, for a verified sender), **nobody reads the message body, not Donna or an AI
    provider.** If the job cannot be queued the message goes back «Por revisar»
    with the code `queue_failed`. A delivered message keeps only a row with no
    sender, subject or attachment names.
