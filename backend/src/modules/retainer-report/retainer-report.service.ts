@@ -9,3 +9,4 @@ export { getRetainerReport } from "./retainer-report.read";
 export { listReportsSent, markReportSent } from "./retainer-report.sent";
 export { getRetainerPanel } from "./retainer-report.panel.read";
 export { getMyRetainers } from "./retainer-report.mine";
+export { setRetainerCap } from "./retainer-report.cap";

@@ -91,6 +91,8 @@ export async function generateDocx(
     orgId: string | null;
     /** The person the turn runs for: whether they may add the document is asked at the write. */
     userEmail: string | null;
+    /** A folder of the project to put the document in; the project's top level when left out. */
+    folderId?: string | null;
   },
 ) {
   try {
@@ -539,6 +541,7 @@ export async function generateDocx(
       db,
       projectId: options.projectId,
       orgId: options.orgId,
+      folderId: options.folderId ?? null,
     });
   } catch (e) {
     return { error: String(e) };
@@ -1014,11 +1017,20 @@ async function persistGeneratedFile(params: {
    * a project the project's organization is stamped by the database.
    */
   orgId: string | null;
+  /** A folder of the project, checked below; the top level when null. */
+  folderId?: string | null;
 }) {
-  const { title, extension, buffer, userId, userEmail, db, projectId, orgId } = params;
+  const { title, extension, buffer, userId, userEmail, db, projectId, orgId, folderId } = params;
   // The person may add here NOW, whatever the turn was allowed when it began.
   const destination = { userId, userEmail, projectId, orgId };
   if (!(await mayAddDocumentHere(db, destination))) return { ok: false as const, error: NOT_ALLOWED_TO_ADD };
+  if (folderId) {
+    // The folder must be one of this project's, or nothing is stored.
+    const { data: folder } = projectId
+      ? await db.from("project_subfolders").select("id").eq("id", folderId).eq("project_id", projectId).maybeSingle()
+      : { data: null };
+    if (!folder) return { ok: false as const, error: "That folder was not found in this project. Nothing was created." };
+  }
   // Asked before anything is stored, like an upload: the refusal is the tool's
   // result, in the words the upload refusal uses, so the person can be told.
   try {
@@ -1088,6 +1100,7 @@ async function persistGeneratedFile(params: {
       org_id: orgId ?? null,
       user_id: userId,
       status: "ready",
+      folder_id: projectId ? (folderId ?? null) : null,
     })
     .select("id")
     .single();
@@ -1158,7 +1171,7 @@ export async function generateExcel(
   sheets: unknown[],
   userId: string,
   db: Db,
-  options: { projectId: string | null; orgId: string | null; userEmail: string | null },
+  options: { projectId: string | null; orgId: string | null; userEmail: string | null; folderId?: string | null },
 ) {
   try {
     const normalizedTitle = typeof title === "string" ? title : "Workbook";
@@ -1175,6 +1188,7 @@ export async function generateExcel(
       db,
       projectId: options.projectId,
       orgId: options.orgId,
+      folderId: options.folderId ?? null,
     });
   } catch (e) {
     return { error: String(e) };
@@ -1186,7 +1200,7 @@ export async function generatePpt(
   slides: unknown[],
   userId: string,
   db: Db,
-  options: { projectId: string | null; orgId: string | null; userEmail: string | null },
+  options: { projectId: string | null; orgId: string | null; userEmail: string | null; folderId?: string | null },
 ) {
   try {
     const normalizedTitle = typeof title === "string" ? title : "Presentation";
@@ -1203,6 +1217,7 @@ export async function generatePpt(
       db,
       projectId: options.projectId,
       orgId: options.orgId,
+      folderId: options.folderId ?? null,
     });
   } catch (e) {
     return { error: String(e) };

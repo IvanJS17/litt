@@ -10,12 +10,14 @@ import { panelQuarterOptions } from "./panelQuarters";
 const mocks = vi.hoisted(() => ({
   getRetainerPanel: vi.fn(),
   getReportSentHistory: vi.fn(),
+  setRetainerCap: vi.fn(),
   notifyError: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
   getRetainerPanel: mocks.getRetainerPanel,
   getReportSentHistory: mocks.getReportSentHistory,
+  setRetainerCap: mocks.setRetainerCap,
 }));
 vi.mock("@/app/lib/userFacingError", () => ({
   notifyError: mocks.notifyError,
@@ -48,6 +50,7 @@ const panel = (over: Partial<RetainerPanel> = {}): RetainerPanel => ({
     repeated_routine_types: [{ type_id: "t1", seed_key: "contracts_clients", name: null, count: 5 }],
   },
   watch: { confirmed_facts: 4, upcoming_90_days: 2 },
+  cap: { included_requests: 40, used_requests: 6, can_set: true },
   observations: [
     { kind: "received", direction: "down", from: 14, to: 6 },
     { kind: "median_days", direction: "up", from: 3, to: 9 },
@@ -189,6 +192,21 @@ describe("MatterPanel", () => {
     await screen.findByRole("heading", { name: "The last four quarters" });
   });
 
+  it("shows used / included of the quarter, and reads the panel again after the owner saves the cap", async () => {
+    mocks.setRetainerCap.mockResolvedValue({ included_requests: 50, previous_requests: 40, changed: true });
+    renderPage();
+    await screen.findByRole("heading", { name: "Included requests" });
+    expect(screen.getByText("6 of 40 requests included this quarter")).toBeInTheDocument();
+    mocks.getRetainerPanel.mockResolvedValue(panel({ cap: { included_requests: 50, used_requests: 6, can_set: true } }));
+    const input = screen.getByLabelText("Requests included per quarter");
+    await userEvent.clear(input);
+    await userEvent.type(input, "50");
+    await userEvent.click(screen.getByRole("button", { name: "Save cap" }));
+    expect(mocks.setRetainerCap).toHaveBeenCalledWith("project-1", "matter-1", 50);
+    expect(await screen.findByText("6 of 50 requests included this quarter")).toBeInTheDocument();
+    expect(mocks.getRetainerPanel).toHaveBeenCalledTimes(2);
+  });
+
   it("is written in Spanish too, with the same legend as the capacity screens", async () => {
     render(
       <IntlClientProvider locale="es-MX" messages={esMX as never}>
@@ -197,6 +215,8 @@ describe("MatterPanel", () => {
     );
     await screen.findByRole("heading", { name: "Los últimos cuatro trimestres" });
     expect(screen.getByText("Son cifras de la iguala, no una evaluación de desempeño de nadie.")).toBeVisible();
+    expect(screen.getByText("6 de 40 solicitudes incluidas este trimestre")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar tope" })).toBeInTheDocument();
     expect(screen.getByText("Las solicitudes recibidas bajaron de 14 a 6 frente al trimestre anterior.")).toBeInTheDocument();
     expect(screen.getByText("La mediana de días naturales hasta el cierre subió de 3 a 9 frente al trimestre anterior.")).toBeInTheDocument();
   });
