@@ -16,6 +16,7 @@ const SYNTHETIC_SPECS = [
     /lote2-mobile\.spec\.ts/,
     /text-size\.spec\.ts/,
     /training-answer-visible\.spec\.ts/,
+    /training-while-litt-works\.spec\.ts/,
     /settings-two-homes\.spec\.ts/,
 ];
 

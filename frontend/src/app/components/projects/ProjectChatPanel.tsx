@@ -973,6 +973,7 @@ export function ProjectChatPanel({
                             >
                                 <ChatInput
                                     trainingTurns
+                                    stanceLater
                                     key={`${activeChatId || "new"}:${composerResetKey}`}
                                     ref={chatInputRef}
                                     onSubmit={handleSubmit}

@@ -77,9 +77,14 @@ export type TrainingTurnKey =
   | `${Bet}.private`
   | `${Bet}.progress`
   | `${Bet}.reveal`
+  | `${Bet}.saveFailed`
+  | `${Bet}.sendNoteHeld`
   | `${Bet}.title`
   | `${Bet}.titleVoluntary`
   | `${Bet}.why`
+  | `${Bet}.workingPreparing`
+  | `${Bet}.workingReady`
+  | `${Bet}.workingSaved`
   | `${Level}.l2Line`
   | `${Level}.l2OptIn`
   | `${Kind}.criterionTitle`
@@ -440,6 +445,11 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     private: b("private"),
     back: b("back"),
     sendNote: b("headsUp"),
+    sendNoteHeld: b("sendNoteHeld"),
+    workingPreparing: b("workingPreparing"),
+    workingReady: b("workingReady"),
+    workingSaved: b("workingSaved"),
+    saveFailed: b("saveFailed"),
   };
 }
 

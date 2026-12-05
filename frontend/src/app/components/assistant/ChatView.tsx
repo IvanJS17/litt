@@ -1383,6 +1383,7 @@ export function AssistantChatColumn({
                                         >
                                             <ChatInput
                                                 trainingTurns
+                                                stanceLater
                                                 // A project chat opened here takes the stage of
                                                 // its project's practice area, as in the project.
                                                 projectId={permissionChat?.project_id ?? undefined}

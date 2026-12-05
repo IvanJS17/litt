@@ -73,7 +73,24 @@ export interface TrainingBetText {
   back: string;
   /** The line above the composer that says what sending will do: «LiTT te pedirá tu postura…». */
   sendNote: string;
+  /** The same line where the question is sent first and LiTT works meanwhile («Mientras LiTT trabaja»). */
+  sendNoteHeld: string;
+  /** The question was sent and LiTT is working: said only once the server says so. */
+  workingPreparing: string;
+  /** The answer is made and waits for the position. */
+  workingReady: string;
+  /** The position was saved; the answer is about to show. */
+  workingSaved: string;
+  /** The position could not be saved. */
+  saveFailed: string;
 }
+
+/**
+ * «Mientras LiTT trabaja»: where the card stands once the question was sent.
+ * `preparing` and `ready` come from the server's own word that the answer is
+ * being made or is made (never assumed); `saved` is after the position was stored.
+ */
+export type TrainingBetWorking = "preparing" | "ready" | "saved";
 
 /** The text a starter writes: «Creo que…» is written «Creo que » (the person goes on from there). */
 export function trainingHedgeStart(hedge: string): string {
@@ -149,6 +166,7 @@ export function TrainingBetCardUI({
   onReveal,
   onBack,
   voluntary = false,
+  working = null,
   hint,
   showHold = false,
   holdKind,
@@ -170,6 +188,12 @@ export function TrainingBetCardUI({
   onBack?: () => void;
   /** The person asked to state a position at level 2: the title says so. */
   voluntary?: boolean;
+  /**
+   * The question was already sent and LiTT works on the answer: the line that
+   * says so replaces «al enviarla, LiTT responde», the way back to the
+   * question and the hint go (both are about a question not yet sent).
+   */
+  working?: TrainingBetWorking | null;
   hint?: TrainingBetHint | null;
   /** A send (or a hint) was refused for what the position still lacks: says which. */
   showHold?: boolean;
@@ -191,6 +215,8 @@ export function TrainingBetCardUI({
   const meter = trainingBetMeter(attempt, confidence, needsConfidence);
   const progress = Math.round(trainingBetProgress(attempt) * 100);
   const complete = ready && !starterMissing;
+  // A position that was saved is final: the card only waits for the answer.
+  const locked = disabled || working === "saved";
   const hold =
     showHold && !complete
       ? !ready
@@ -219,7 +245,15 @@ export function TrainingBetCardUI({
       <h3 id={titleId} className="min-w-0 break-words text-sm font-semibold text-foreground">
         {voluntary ? text.titleVoluntary : text.title}
       </h3>
-      <p className="min-w-0 break-words text-sm text-muted-foreground">{text.why}</p>
+      <p className="min-w-0 break-words text-sm text-muted-foreground">
+        {working === "preparing"
+          ? text.workingPreparing
+          : working === "ready"
+            ? text.workingReady
+            : working === "saved"
+              ? text.workingSaved
+              : text.why}
+      </p>
 
       {needsConfidence ? (
       <div className="flex min-w-0 flex-col gap-1.5">
@@ -243,7 +277,7 @@ export function TrainingBetCardUI({
                     ? "border-interactive-border bg-interactive-soft-strong font-medium text-interactive"
                     : "border-border bg-background text-foreground hover:bg-interactive-soft",
                   "has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-focus/50",
-                  disabled && "cursor-not-allowed opacity-50 hover:bg-background",
+                  locked && "cursor-not-allowed opacity-50 hover:bg-background",
                 )}
               >
                 <input
@@ -251,7 +285,7 @@ export function TrainingBetCardUI({
                   name={radioName}
                   value={level}
                   checked={checked}
-                  disabled={disabled}
+                  disabled={locked}
                   onChange={() => {
                     onConfidenceChange(level);
                     onAttemptChange(withTrainingHedge(attempt, level, text.hedges));
@@ -276,7 +310,7 @@ export function TrainingBetCardUI({
           value={attempt}
           rows={3}
           required
-          disabled={disabled}
+          disabled={locked}
           aria-invalid={hold ? true : undefined}
           aria-describedby={clsx(meterId, hold && holdId)}
           placeholder={text.placeholder}
@@ -318,7 +352,7 @@ export function TrainingBetCardUI({
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         <button
           type="button"
-          disabled={disabled}
+          disabled={locked}
           data-complete={complete ? "true" : "false"}
           aria-describedby={meterId}
           onClick={onReveal}
@@ -333,10 +367,10 @@ export function TrainingBetCardUI({
           <Eye aria-hidden="true" className="h-4 w-4" />
           {text.reveal}
         </button>
-        {onBack ? (
+        {onBack && !working ? (
           <button
             type="button"
-            disabled={disabled}
+            disabled={locked}
             onClick={onBack}
             className="min-h-11 rounded-md px-1 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50"
           >
@@ -349,7 +383,7 @@ export function TrainingBetCardUI({
         </span>
       </div>
 
-      {hint ? (
+      {hint && !working ? (
         <div data-slot="training-bet-hint" className="flex min-w-0 flex-col items-start gap-1 border-t border-border pt-3">
           {hint.next === null ? (
             <p className="text-xs text-muted-foreground">{text.hintsUsed}</p>
@@ -364,7 +398,7 @@ export function TrainingBetCardUI({
               ) : null}
               <button
                 type="button"
-                disabled={disabled}
+                disabled={locked}
                 onClick={hint.onAsk}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
               >

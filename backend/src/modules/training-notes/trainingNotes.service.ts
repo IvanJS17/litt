@@ -10,10 +10,13 @@
 
 import type { TrainingTurnNote, TrainingTurnNotes } from "@mike/contracts";
 import {
+    createPendingTurnNote,
     effectiveContrastStatus,
     TURN_NOTE_CHAT_COLUMN,
     type TurnNoteSurface,
 } from "../../lib/trainingNotes";
+import { checkTrainingTurn } from "../../lib/training";
+import { readConfidence, TRAINING_CONFIDENCE_REQUIRED_CODE } from "../../lib/trainingTurn/confidence";
 import {
     effectiveVerdict,
     rightForTheWrongReason,
@@ -30,6 +33,8 @@ import { isUuid } from "../../lib/uuid";
 const NOT_FOUND = "Training notes not found";
 export const NOTE_NO_QUESTION_CODE = "training_note_no_question";
 export const ANSWER_LOCKED_CODE = "training_answer_locked";
+export const ATTEMPT_GIVEN_CODE = "training_attempt_given";
+export const ATTEMPT_NOT_OWED_CODE = "training_attempt_not_owed";
 export const FOUNDATION_ANSWER_MIN = 10;
 export const FOUNDATION_ANSWER_MAX = 2000;
 
@@ -289,4 +294,91 @@ export async function putFoundationAnswer(
         detail: { org_id: note.org_id, note_id: note.id },
     });
     return ok({ id: note.id, foundation_answer: answer, foundation_answered_at: answeredAt });
+}
+
+
+type KindRow = {
+    org_id: string;
+    trainee_user_id: string;
+    message_id: string;
+    attempt_owed: boolean;
+    attempt_given: boolean;
+} & Partial<Record<(typeof TURN_NOTE_CHAT_COLUMN)[TurnNoteSurface], string | null>>;
+
+/**
+ * PUT /training-notes/turns/:messageId/attempt («Mientras LiTT trabaja»): the
+ * pupil gives, after the question was sent, the stance the turn owed. It is
+ * checked exactly like one sent with the question (length, mark) and stored
+ * as the turn's note, pending; the turn that holds the answer finds the note
+ * and lets the answer out (lib/trainingTurn/hold.ts). One stance per turn, by
+ * its author only: anyone else, and any id that is not such a turn, gets the
+ * same 404 as an unknown turn.
+ */
+export async function putTurnAttempt(
+    db: Db,
+    args: { actorId: string; actorEmail?: string | null; messageId: unknown; body: unknown },
+): Promise<ServiceResult<{ id: string; message_id: string; chat_id: string }>> {
+    const notFound = () => failure("not_found", NOT_FOUND);
+    if (typeof args.messageId !== "string" || !isUuid(args.messageId)) return notFound();
+
+    const { data, error } = await db.from("training_turn_kinds").select("*").eq("message_id", args.messageId).maybeSingle();
+    if (error) return internalFailure(error);
+    const kind = data as unknown as KindRow | null;
+    if (!kind || kind.trainee_user_id !== args.actorId) return notFound();
+    const surface = (Object.keys(TURN_NOTE_CHAT_COLUMN) as TurnNoteSurface[]).find((candidate) => kind[TURN_NOTE_CHAT_COLUMN[candidate]] != null);
+    const chatId = surface ? (kind[TURN_NOTE_CHAT_COLUMN[surface]] as string) : null;
+    if (!surface || !chatId) return notFound();
+    // The turn belongs to a matter: the stance is written only while the
+    // matter can be opened, as the note is read.
+    try {
+        if (!(await judgeWork(db, { surface, chatId }, { actorId: args.actorId, actorEmail: args.actorEmail ?? null })).open) return notFound();
+    } catch (cause) {
+        return internalFailure(cause);
+    }
+
+    if (!kind.attempt_owed) return failure("conflict", "This turn did not ask for a stance.", ATTEMPT_NOT_OWED_CODE);
+    if (kind.attempt_given) return failure("conflict", "The stance of this turn was already given.", ATTEMPT_GIVEN_CODE);
+
+    // The same checks as a stance sent with the question.
+    const body = args.body && typeof args.body === "object" && !Array.isArray(args.body) ? (args.body as Record<string, unknown>) : {};
+    const checked = checkTrainingTurn("pasante", body.attempt);
+    if (!checked.ok || !checked.attempt) return failure("validation", checked.ok ? "attempt required" : checked.detail, checked.ok ? undefined : checked.code);
+    const confidence = readConfidence(body.confidence);
+    if (!confidence)
+        return failure("validation", "Marca qué tan seguro estás de tu planteamiento antes de preguntar. Si no ves la escala, recarga la página.", TRAINING_CONFIDENCE_REQUIRED_CODE);
+
+    const created = await createPendingTurnNote(db, {
+        surface,
+        orgId: kind.org_id,
+        traineeUserId: args.actorId,
+        chatId,
+        messageId: args.messageId,
+        attempt: checked.attempt,
+        confidence,
+        contrastStatus: "pending",
+    });
+    if (!created.ok) {
+        // The note of a turn is unique: a second stance lost the race.
+        if ((created.error as { code?: string } | null)?.code === "23505")
+            return failure("conflict", "The stance of this turn was already given.", ATTEMPT_GIVEN_CODE);
+        return internalFailure(created.error);
+    }
+    const { error: kindError } = await db
+        .from("training_turn_kinds")
+        .update({ attempt_given: true })
+        .eq("message_id", args.messageId)
+        .eq("trainee_user_id", args.actorId);
+    if (kindError) return internalFailure(kindError);
+
+    // Identifiers only: the stance is learning data and stays in the note.
+    await recordAudit(db, {
+        userId: args.actorId,
+        userEmail: args.actorEmail ?? null,
+        orgId: kind.org_id,
+        action: "training.stance_given",
+        surface: "organization",
+        chatId,
+        detail: { org_id: kind.org_id, note_id: created.note.id },
+    });
+    return ok({ id: created.note.id, message_id: args.messageId, chat_id: chatId });
 }

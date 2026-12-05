@@ -63,6 +63,7 @@ export {
   runLLMStream,
   stripTransientAssistantEvents,
   throwIfTurnStopped,
+  withoutHeldText,
   PROJECT_EXTRA_TOOLS,
   parseChatMessages,
   parseOptionalAskInputsResponse,

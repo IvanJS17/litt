@@ -376,6 +376,12 @@ export interface Message {
    * server keeps it as a private note; it is never read back or shown here.
    */
   attempt?: string;
+  /**
+   * LiTT training («Mientras LiTT trabaja»): the question goes first and the
+   * stance follows (PUT /training-notes/turns/:messageId/attempt); the server
+   * holds the answer until it is stored. Sent in place of `attempt`.
+   */
+  attempt_later?: boolean;
   /** LiTT training: the thermometer mark (1 to 4) that goes with `attempt`. */
   confidence?: TrainingConfidenceLevel;
   /** LiTT training: this turn is a hint or a round with the counterparty's lawyer; the server picks the rung. */

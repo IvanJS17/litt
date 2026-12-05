@@ -48,6 +48,7 @@ import type {
     TrainingTurnMode,
 } from "@mike/contracts";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
+import { useTrainingStanceHold } from "@/app/hooks/useTrainingStanceHold";
 import { useTrainingText } from "@/app/hooks/useTrainingText";
 import {
     isTrainingAttemptReady,
@@ -78,6 +79,7 @@ import {
     UploadBatchError,
     failedUploadMessage,
     listWorkflows,
+    putTrainingTurnAttempt,
     uploadProjectDocuments,
     uploadStandaloneDocuments,
     type UploadProgress,
@@ -192,6 +194,13 @@ interface Props {
      * ("Tu turno primero"). A pasante's turn there needs their approach.
      */
     trainingTurns?: boolean;
+    /**
+     * LiTT training («Mientras LiTT trabaja»): the host holds an answer for
+     * the pupil's stance, so a question that owes one goes at once and the
+     * card takes the stance while LiTT works. Absent, the send waits for the
+     * stance, as before (a host whose server path cannot hold an answer).
+     */
+    stanceLater?: boolean;
 }
 
 /**
@@ -253,6 +262,7 @@ function ChatInputForChatImpl(
         draftStore,
         offerCredentialChoice = true,
         trainingTurns = false,
+        stanceLater = false,
     }: Props,
     ref: ForwardedRef<ChatInputHandle>,
 ) {
@@ -435,6 +445,38 @@ function ChatInputForChatImpl(
     const [questionMissingAt, setQuestionMissingAt] = useState<string | null>(null);
     const questionMissing = questionMissingAt !== null && questionMissingAt === value;
     const openStance = () => setStanceOpen(true);
+    // «Mientras LiTT trabaja»: the question was sent and the server holds its
+    // answer until the stance is stored. Read from the turn itself, so it is
+    // the same after a reload and in a second tab.
+    const stanceHold = useTrainingStanceHold(stanceLater ? chatId : null);
+    const [stanceSavedFor, setStanceSavedFor] = useState<string | null>(null);
+    const [stanceSaving, setStanceSaving] = useState(false);
+    const [stanceFailed, setStanceFailed] = useState(false);
+    const stanceSaved = stanceHold !== null && stanceSavedFor === stanceHold.messageId;
+    const giveStance = async () => {
+        if (!stanceHold || stanceSaved || stanceSaving) return;
+        // The server asks the position and the starter of a stance given later, always.
+        if (!isTrainingAttemptReady(attempt) || confidence === null) {
+            setHoldKind("reveal");
+            return;
+        }
+        setStanceSaving(true);
+        setStanceFailed(false);
+        try {
+            await putTrainingTurnAttempt(stanceHold.messageId, {
+                attempt: attempt.trim(),
+                confidence,
+            });
+            setStanceSavedFor(stanceHold.messageId);
+            setAttempt("");
+            setConfidence(null);
+            setHoldKind(null);
+        } catch {
+            setStanceFailed(true);
+        } finally {
+            setStanceSaving(false);
+        }
+    };
     // Listened for whether or not the stage asks for a position yet: a
     // refusal that arrives before (or because) the stage was stale must find
     // the card open once the stage is read again.
@@ -870,7 +912,12 @@ function ChatInputForChatImpl(
             setApiKeyModalProvider(getModelProvider(model));
             return;
         }
-        if (needsAttempt) {
+        // «Mientras LiTT trabaja»: the question goes now and the position is
+        // given in the card while LiTT works. Not for a mode (a hint or a
+        // round builds on a position already written) and not for a position
+        // the person chose to state (it goes with the question).
+        const sendFirst = stanceLater && needsAttempt && !attemptSkipped && !turnMode;
+        if (needsAttempt && !sendFirst) {
             // The send is held until the position is given. The first send
             // opens the card; after that, what the position still lacks is said.
             if (!stanceOpen) {
@@ -890,7 +937,7 @@ function ChatInputForChatImpl(
             }
         }
         // A hint is not rated: it has no answer for the mark to be compared with.
-        const rated = needsConfidence && needsAttempt && turnMode !== "hint";
+        const rated = needsConfidence && needsAttempt && !sendFirst && turnMode !== "hint";
         setValue("");
         draftStore?.delete(draftKey);
         if (textareaRef.current) {
@@ -939,7 +986,8 @@ function ChatInputForChatImpl(
                 ? { credential_ref: credential.value }
                 : {}),
             reasoning: reasoningLevel,
-            ...(needsAttempt ? { attempt: attempt.trim() } : {}),
+            ...(needsAttempt && !sendFirst ? { attempt: attempt.trim() } : {}),
+            ...(sendFirst ? { attempt_later: true } : {}),
             ...(rated && confidence !== null ? { confidence } : {}),
             ...(turnMode ? { training_mode: turnMode } : {}),
             ...(verification ? { message_kind: "verification" as const } : {}),
@@ -1156,7 +1204,41 @@ function ChatInputForChatImpl(
                         />
                     ) : null}
 
-                    {needsAttempt ? (
+                    {stanceHold ? (
+                        <>
+                            <TrainingBetCardUI
+                                id={trainingAttemptId}
+                                className="mx-3.5 mt-3.5"
+                                attempt={attempt}
+                                onAttemptChange={(next) => {
+                                    setAttempt(next);
+                                    setHoldKind(null);
+                                    setStanceFailed(false);
+                                }}
+                                confidence={confidence}
+                                onConfidenceChange={(level) => {
+                                    setConfidence(level);
+                                    setHoldKind(null);
+                                    setStanceFailed(false);
+                                }}
+                                needsConfidence
+                                working={stanceSaved ? "saved" : stanceHold.state}
+                                showHold={holdKind !== null}
+                                holdKind="reveal"
+                                disabled={stanceSaving}
+                                onReveal={() => void giveStance()}
+                                text={trainingText.bet}
+                            />
+                            {stanceFailed ? (
+                                <p
+                                    role="alert"
+                                    className="mx-4 mt-2 text-xs text-destructive"
+                                >
+                                    {trainingText.bet.saveFailed}
+                                </p>
+                            ) : null}
+                        </>
+                    ) : needsAttempt ? (
                         stanceOpen ? (
                             <>
                                 <TrainingBetCardUI
@@ -1209,7 +1291,9 @@ function ChatInputForChatImpl(
                             </>
                         ) : !showKindLine && !showLevelLine ? (
                             <p className="mx-4 mt-4 text-xs text-muted-foreground">
-                                {trainingText.bet.sendNote}
+                                {stanceLater
+                                    ? trainingText.bet.sendNoteHeld
+                                    : trainingText.bet.sendNote}
                             </p>
                         ) : null
                     ) : null}

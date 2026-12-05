@@ -2736,6 +2736,22 @@ export async function putFoundationAnswer(noteId: string, answer: string) {
 }
 
 /**
+ * LiTT training («Mientras LiTT trabaja»): the stance a turn owed and was sent
+ * without. The server checks it like one sent with the question and, once it
+ * is stored, lets the held answer out.
+ */
+export async function putTrainingTurnAttempt(
+    messageId: string,
+    stance: import("@mike/contracts").TrainingTurnAttemptBody,
+) {
+    return supervisionWrite<import("@mike/contracts").TrainingTurnAttempt>(
+        `/training-notes/turns/${encodeURIComponent(messageId)}/attempt`,
+        "PUT",
+        stance,
+    );
+}
+
+/**
  * A pasante's private notes on a chat's turns (planteamiento + contraste).
  * Only the author and their current mentor can read them; anyone else, and a
  * chat with nothing to read, gets a uniform 404, which is "no notes" here.
@@ -5013,6 +5029,8 @@ export async function streamChat(payload: {
     ask_inputs_response?: AskInputsResponsePayload;
     /** LiTT training: a pasante's own approach; the server requires it. */
     attempt?: string;
+    /** LiTT training: the question goes first and the stance after (putTrainingTurnAttempt); the server holds the answer until then. */
+    attempt_later?: boolean;
     /** LiTT training: how sure they are of it, 1 to 4; the server requires it with the approach. */
     confidence?: import("@mike/contracts").TrainingConfidenceLevel;
     /** LiTT training: ask for a hint or a round with the counterparty's lawyer; the server picks the rung. */
@@ -5053,6 +5071,8 @@ export async function streamProjectChat(payload: {
     ask_inputs_response?: AskInputsResponsePayload;
     /** LiTT training: a pasante's own approach; the server requires it. */
     attempt?: string;
+    /** LiTT training: the question goes first and the stance after (putTrainingTurnAttempt); the server holds the answer until then. */
+    attempt_later?: boolean;
     /** LiTT training: how sure they are of it, 1 to 4; the server requires it with the approach. */
     confidence?: import("@mike/contracts").TrainingConfidenceLevel;
     /** LiTT training: ask for a hint or a round with the counterparty's lawyer; the server picks the rung. */

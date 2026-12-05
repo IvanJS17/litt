@@ -1,5 +1,5 @@
 import { clientTranslator } from "@mike/client";
-import type { LiveAssistantTurn, AssistantTurnHandle } from "./assistantTurnTypes";
+import type { LiveAssistantTurn, AssistantTurnHandle, TrainingHold } from "./assistantTurnTypes";
 export type { LiveAssistantTurn, AssistantTurnHandle } from "./assistantTurnTypes";
 import type {
   ActiveAssistantTurn,
@@ -18,6 +18,7 @@ type TurnRecord = {
   userMessage: Message | null;
   assistant: Message;
   loadingCitations: boolean;
+  trainingHold: TrainingHold | null;
   finished: boolean;
   done: Promise<void>;
   cancel: () => void;
@@ -77,6 +78,7 @@ export function beginAssistantTurn(
     userMessage: options.userMessage,
     assistant: options.assistant,
     loadingCitations: false,
+    trainingHold: null,
     finished: false,
     done: new Promise<void>((done) => {
       resolve = done;
@@ -133,10 +135,20 @@ export function beginAssistantTurn(
       record.loadingCitations = loading;
       publish();
     },
+    setTrainingHold(hold: TrainingHold | null) {
+      if (record.finished) return;
+      const same =
+        record.trainingHold?.state === hold?.state &&
+        record.trainingHold?.messageId === hold?.messageId;
+      if (same) return;
+      record.trainingHold = hold;
+      publish();
+    },
     finish() {
       if (record.finished) return;
       record.finished = true;
       record.loadingCitations = false;
+      record.trainingHold = null;
       publish();
       remove();
       resolve();

@@ -1647,6 +1647,8 @@
       "training_note_not_judgeable": "This turn has nothing to judge: a hint has no answer to compare with.",
       "training_note_no_question": "This note has no question to answer.",
       "training_answer_locked": "Your mentor already reviewed this work, so the answer can no longer be changed.",
+      "training_attempt_given": "You already set your position on this turn.",
+      "training_attempt_not_owed": "This turn did not ask for your position.",
       "training_pass_duplicate": "That pass has already been granted.",
       "training_pass_pupil_no_access": "Your pupil can't open this matter. Give them access before granting the pass.",
       "training_promotion_not_proposed": "LiTT no longer proposes this promotion. Reload to see the current evidence.",
@@ -7958,9 +7960,14 @@
         "private": "Only you and your mentor",
         "progress": "How complete your position is",
         "reveal": "See the answer",
+        "saveFailed": "Your position could not be saved. Check that it is complete and try again.",
+        "sendNoteHeld": "When you send, LiTT starts preparing the answer and, meanwhile, asks for your position. You'll see it once you set it.",
         "title": "Before you see the answer: what would you say?",
         "titleVoluntary": "Your position, because you chose to state it",
-        "why": "Write what you think follows and why. When you send it, LiTT answers and then you'll see where you matched and what you missed."
+        "why": "Write what you think follows and why. When you send it, LiTT answers and then you'll see where you matched and what you missed.",
+        "workingPreparing": "LiTT is already working on your question. Write what you think follows and why; once you set it you'll see the answer and where you matched.",
+        "workingReady": "The answer is ready. Set your position and you'll see it right away.",
+        "workingSaved": "Position saved. Showing the answer\u2026"
       },
       "contrast": {
         "actions": {

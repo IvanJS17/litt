@@ -1235,6 +1235,23 @@ export interface TrainingFoundationAnswer {
   foundation_answer: string;
   foundation_answered_at: string;
 }
+/**
+ * PUT /training-notes/turns/:messageId/attempt (the turn's author): the stance
+ * a turn owed and was sent without («Mientras LiTT trabaja»; the question went
+ * with `attempt_later: true`). Validated like one sent with the question: 400
+ * `training_attempt_required`, 400 `training_confidence_required`; 409
+ * `training_attempt_given`, 409 `training_attempt_not_owed`.
+ */
+export interface TrainingTurnAttemptBody {
+  attempt: string;
+  confidence: TrainingConfidenceLevel;
+}
+export interface TrainingTurnAttempt {
+  /** The note the stance made. */
+  id: string;
+  message_id: string;
+  chat_id: string;
+}
 // Request bodies and queries of the training routes. `user_id` and
 // `mentor_user_id` are user uuids of members of the organization.
 /** POST /orgs/:orgId/training/mentors (owner or admin). */
