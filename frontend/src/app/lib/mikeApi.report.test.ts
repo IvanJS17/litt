@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { downloadRetainerReport, getReportSentHistory, getRetainerReport, markReportSent } from "./mikeApi";
+import { downloadRetainerReport, getReportSentHistory, getRetainerPanel, getRetainerReport, markReportSent } from "./mikeApi";
 
 // The retainer report calls: route, method and body, identifiers encoded, the
 // language sent, the Word file read as bytes, and a malformed reply is a
@@ -133,6 +133,36 @@ describe("retainer report API", () => {
         async (body) => {
             reply(body);
             await expect(markReportSent("p", "m", 90)).rejects.toThrow("Malformed");
+        },
+    );
+});
+
+describe("retainer panel API", () => {
+    const goodPanel = {
+        matter_name: "Iguala",
+        series: [],
+        selected: { quarter: { year: 2026, number: 3 }, by_type: [] },
+        watch: { confirmed_facts: 0, upcoming_90_days: 0 },
+        observations: [],
+        min_requests: 5,
+    };
+
+    it("reads the panel of the last full quarter, or of the quarter asked for, with the ids encoded", async () => {
+        reply(goodPanel);
+        expect(await getRetainerPanel("p 1", "m 1")).toEqual(goodPanel);
+        expect(fetchMock.mock.calls[0][0]).toBe(`${M}/panel`);
+        await getRetainerPanel("p 1", "m 1", "2026-Q2");
+        expect(fetchMock.mock.calls[1][0]).toBe(`${M}/panel?quarter=2026-Q2`);
+        await getRetainerPanel("p 1", "m 1", "current");
+        expect(fetchMock.mock.calls[2][0]).toBe(`${M}/panel?quarter=current`);
+        for (const call of fetchMock.mock.calls) expect((call[1] as RequestInit | undefined)?.method ?? "GET").toBe("GET");
+    });
+
+    it.each([[{}], [[]], [null], [{ ...goodPanel, series: {} }], [{ ...goodPanel, selected: null }], [{ ...goodPanel, watch: undefined }], [{ ...goodPanel, min_requests: "5" }]])(
+        "treats %j as a failed load",
+        async (body) => {
+            reply(body);
+            await expect(getRetainerPanel("p", "m")).rejects.toThrow("Malformed");
         },
     );
 });

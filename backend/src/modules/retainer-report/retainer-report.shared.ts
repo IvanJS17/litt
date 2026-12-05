@@ -156,6 +156,25 @@ export function parseReportPeriod(value: unknown): ReportPeriodSpec | null {
   return days ? { kind: "days", days } : null;
 }
 
+/**
+ * The quarter a panel is about: absent is the last full one, `current` the one in
+ * progress, `2026-Q3` a past or current quarter; anything else (a future quarter,
+ * another shape) is null (a 400).
+ */
+export function parsePanelQuarter(
+  value: unknown,
+  today: string,
+): { kind: "last" } | { kind: "current" } | { kind: "quarter"; year: number; number: 1 | 2 | 3 | 4 } | null {
+  if (value === undefined) return { kind: "last" };
+  if (value === "current") return { kind: "current" };
+  const match = typeof value === "string" ? /^(\d{4})-Q([1-4])$/.exec(value) : null;
+  if (!match) return null;
+  const year = Number(match[1]);
+  const number = Number(match[2]) as 1 | 2 | 3 | 4;
+  if (year < 2000 || `${year}-${pad2((number - 1) * 3 + 1)}-01` > today) return null;
+  return { kind: "quarter", year, number };
+}
+
 /** An absent locale is the default; an unknown one is null (a 400). */
 export function parseLocale(value: unknown): RetainerReportLocale | null {
   if (value === undefined) return DEFAULT_REPORT_LOCALE;

@@ -5173,6 +5173,70 @@
       "noDataValue": "Sin dato"
     }
   },
+  "retainerPanel": {
+    "nav": "Panel",
+    "title": "Panel de la iguala",
+    "subtitle": "La lectura del propio despacho sobre esta iguala: cuántas solicitudes trae, de qué tipo y qué tan rápido se cierran. Sirve para decidir cuánto vale la iguala. No forma parte del reporte que recibe el cliente y no se puede descargar.",
+    "legend": "Son cifras de la iguala, no una evaluación de desempeño de nadie.",
+    "couldNotLoad": "No se pudo cargar el panel.",
+    "loading": "Cargando el panel",
+    "offDescription": "El panel vive en los asuntos de iguala.",
+    "readOnly": "Solo propietarios y editores del asunto ven el panel.",
+    "inTraining": "Las personas en formación no ven el panel: eso le toca a un abogado responsable.",
+    "quarterLabel": "Trimestre",
+    "quarterName": "T{number} {year}",
+    "lastQuarter": "Último trimestre completo ({name})",
+    "currentQuarter": "Trimestre en curso (hasta hoy)",
+    "inProgress": "{name} (en curso)",
+    "noData": "Sin dato",
+    "noDataQuarter": "Sin dato: en este trimestre la iguala aún no tenía solicitudes registradas en LiTT.",
+    "unassigned": "Sin asignar",
+    "col": {
+      "quarter": "Trimestre",
+      "received": "Recibidas",
+      "closed": "Cerradas",
+      "openAtEnd": "Abiertas al cierre",
+      "median": "Mediana de días hasta el cierre",
+      "average": "Promedio de días hasta el cierre",
+      "requests": "Solicitudes",
+      "rounds": "Rondas"
+    },
+    "series": {
+      "title": "Los últimos cuatro trimestres",
+      "intro": "Solicitudes recibidas y cerradas, las que seguían abiertas el último día, y días naturales desde que se recibieron hasta que se cerraron. Solo las cifras de esta iguala."
+    },
+    "observations": {
+      "title": "Qué cambió",
+      "none": "Ningún cambio de 40 % o más frente al trimestre anterior.",
+      "notCompared": "Con menos de {count} solicitudes en un trimestre, o en un trimestre que sigue en curso, no se compara nada.",
+      "noData": "Sin dato de este trimestre."
+    },
+    "observation": {
+      "received": "Las solicitudes recibidas {direction, select, up {subieron} other {bajaron}} de {from} a {to} frente al trimestre anterior.",
+      "medianDays": "La mediana de días naturales hasta el cierre {direction, select, up {subió} other {bajó}} de {from} a {to} frente al trimestre anterior.",
+      "type": "Las solicitudes de tipo {type} {direction, select, up {subieron} other {bajaron}} de {from} a {to} frente al trimestre anterior.",
+      "complexity": "Las solicitudes de complejidad {complexity} {direction, select, up {subieron} other {bajaron}} de {from} a {to} frente al trimestre anterior."
+    },
+    "detail": {
+      "title": "Trimestre {name}",
+      "total": "{count, plural, one {# solicitud} other {# solicitudes}} en el trimestre (recibidas, cerradas o abiertas al cierre).",
+      "byType": "Por tipo",
+      "byComplexity": "Por complejidad",
+      "rounds": "Rondas de negociación de las solicitudes cerradas en el trimestre: {count}.",
+      "roundsByType": "Rondas por tipo",
+      "byLevel": "Por nivel",
+      "levelNote": "Conteos de este trimestre solamente. No se comparan con otros trimestres ni con ninguna cifra de días o rondas.",
+      "levelHidden": "Con menos de {count} solicitudes no se muestra el nivel.",
+      "repeated": "Tipos rutinarios que se repiten",
+      "repeatedNone": "Ningún tipo rutinario tiene {count} o más solicitudes en este trimestre.",
+      "repeatedEntry": "{type}: {count, plural, one {# solicitud} other {# solicitudes}}"
+    },
+    "watch": {
+      "title": "Lo que se vigila",
+      "facts": "Datos confirmados en la ficha del cliente: {count}.",
+      "upcoming": "Vencimientos con fecha confirmada en los próximos 90 días: {count}."
+    }
+  },
   "recovery": {
     "approvedReviewUnavailable": "La revisión aprobada no está disponible.",
     "aprobada": "Aprobada",

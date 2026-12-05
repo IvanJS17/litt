@@ -2,6 +2,7 @@
 //
 //   /projects/:projectId/matters/:matterId/report   (retainerReportRouter)
 //     GET  /sent                    who marked a report as sent and when (any member)
+//     GET  /panel                   the partner's panel (owner or editor); ?quarter=current|2026-Q3
 //     GET  /:period                 the report as JSON (owner or editor); period 30d, 60d, 90d,
 //                                   quarter (the last full calendar quarter) or current-quarter
 //     GET  /:period/docx            the report as a Word file (owner or editor)
@@ -21,6 +22,7 @@ import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import {
+  getRetainerPanel,
   getRetainerReport,
   listReportsSent,
   markReportSent,
@@ -66,6 +68,11 @@ export const retainerReportRouter = Router({ mergeParams: true });
 
 retainerReportRouter.get("/sent", requireAuth, asyncRoute(async (req, res) => {
   send(res, await listReportsSent(createServerSupabase(), matterActor(req, res)));
+}));
+
+retainerReportRouter.get("/panel", requireAuth, asyncRoute(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  send(res, await getRetainerPanel(createServerSupabase(), { ...matterActor(req, res), quarter: req.query.quarter }));
 }));
 
 retainerReportRouter.get("/:period", requireAuth, asyncRoute(async (req, res) => {

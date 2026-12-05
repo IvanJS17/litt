@@ -7509,6 +7509,35 @@ export async function downloadRetainerReport(
     return sentence?.trim() ? apiBlobRequest("matter.report", path, { body: { sentence: sentence.trim() } }) : apiBlobRequest("matter.report", path);
 }
 
+/**
+ * The partner's panel of a retainer (owner or editor): the firm's own reading of
+ * the retainer, computed on every read. `quarter` is `current` or a quarter such
+ * as `2026-Q3`; absent is the last full quarter. Nothing is exported or sent.
+ */
+export async function getRetainerPanel(
+    projectId: string,
+    matterId: string,
+    quarter?: string,
+): Promise<import("@mike/contracts").RetainerPanel> {
+    const panel = await apiRequest<import("@mike/contracts").RetainerPanel>(
+        "matter.report",
+        `${reportPath(projectId, matterId)}/panel${quarter ? `?quarter=${encodeURIComponent(quarter)}` : ""}`,
+    );
+    // A reply without its parts is a failed load, not an empty panel.
+    if (
+        !isPlainObject(panel) ||
+        !Array.isArray(panel.series) ||
+        !isPlainObject(panel.selected) ||
+        !isPlainObject(panel.selected.quarter) ||
+        !Array.isArray(panel.selected.by_type) ||
+        !isPlainObject(panel.watch) ||
+        !Array.isArray(panel.observations) ||
+        typeof panel.min_requests !== "number"
+    )
+        throw new Error("Malformed panel response");
+    return panel;
+}
+
 export async function getReportSentHistory(
     projectId: string,
     matterId: string,

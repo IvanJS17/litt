@@ -3457,6 +3457,59 @@ export type RetainerReportSentInput = {
 /** The period a report route takes: `30d`, `60d`, `90d`, `quarter` (the last full one) or `current-quarter`. */
 export type RetainerReportPeriod = `${RetainerReportDays}d` | "quarter" | "current-quarter";
 
+// ---------------------------------------------------------------------------
+// The partner's panel of a retainer (docs/retainer-panel.md): the firm's own
+// reading of the retainer, an input to pricing it by the value it gives. Not
+// part of the client's report, never exported, and not a performance review of
+// anyone: counts of the retainer by quarter, by type, by complexity and (only
+// for the quarter shown, and only as counts) by level. Nothing here crosses
+// level or person with days, rounds or any measure of speed or effort.
+// ---------------------------------------------------------------------------
+
+export type RetainerPanelQuarter = RetainerReportQuarterRef & {
+  in_progress: boolean;
+  /** False for a quarter that ended before the retainer's first recorded request: "no data", never zero. */
+  has_data: boolean;
+};
+
+export type RetainerPanelObservation = {
+  /** `received`: requests received; `median_days`: median calendar days to close; `type`, `complexity`: requests of one type or complexity. */
+  kind: "received" | "median_days" | "type" | "complexity";
+  direction: "up" | "down";
+  /** The two numbers the sentence states: the previous quarter's and this one's. */
+  from: number;
+  to: number;
+  type_id?: string;
+  seed_key?: MatterRequestTypeSeed | null;
+  name?: string | null;
+  complexity?: MatterRequestComplexity;
+};
+
+export type RetainerPanel = {
+  matter_name: string | null;
+  time_zone: string;
+  /** The four quarters ending at `selected`, oldest first. `figures` is null without data. */
+  series: { quarter: RetainerPanelQuarter; figures: RetainerReportFigures | null }[];
+  selected: {
+    quarter: RetainerPanelQuarter;
+    figures: RetainerReportFigures | null;
+    by_type: { type_id: string; seed_key: MatterRequestTypeSeed | null; name: string | null; count: number }[];
+    by_complexity: Record<MatterRequestComplexity, number> | null;
+    /** Distinct negotiation rounds of the requests closed in the quarter, total and by type (never by level or person). */
+    rounds_total: number | null;
+    rounds_by_type: { type_id: string; seed_key: MatterRequestTypeSeed | null; name: string | null; rounds: number }[];
+    /** Counts of the quarter only; null with fewer requests than the minimum. Never compared or crossed with days or rounds. */
+    by_level: Record<MatterRequestLevel | "unassigned", number> | null;
+    /** Routine types that repeat (at least the minimum in the quarter): candidates for self-service. */
+    repeated_routine_types: { type_id: string; seed_key: MatterRequestTypeSeed | null; name: string | null; count: number }[];
+  };
+  watch: { confirmed_facts: number; upcoming_90_days: number };
+  /** Fixed sentences with the two numbers that support them; empty when nothing is compared. Never about level or person. */
+  observations: RetainerPanelObservation[];
+  /** Fewer requests than this in a quarter: the number is shown, nothing is compared and no level is shown. */
+  min_requests: number;
+};
+
 /** What a storage space uses and its limit, in bytes (GET /user/storage, GET /orgs/:orgId/storage). */
 export type StorageUsage = {
   usedBytes: number;
