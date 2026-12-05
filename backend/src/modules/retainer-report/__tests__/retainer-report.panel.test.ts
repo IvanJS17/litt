@@ -195,3 +195,23 @@ describe("what the panel never carries", () => {
     expect(Object.keys(result.series[3])).toEqual(["quarter", "figures"]);
   });
 });
+
+describe("the cap of the retainer", () => {
+  it("is absent and not settable by default, so a retainer without a cap compares only with its own history", () => {
+    expect(panel({ requests: closedIn(6, "2026-08-05", 3) }).cap).toEqual({ included_requests: null, used_requests: 6, can_set: false });
+  });
+
+  it("passes the cap in force and counts the requests the quarter shown has received against it", () => {
+    const requests = [...closedIn(6, "2026-08-05", 3), ...closedIn(4, "2026-04-05", 3)];
+    expect(panel({ requests, cap: 40, canSetCap: true }).cap).toEqual({ included_requests: 40, used_requests: 6, can_set: true });
+    expect(panel({ requests, cap: 40, select: { kind: "quarter", year: 2026, number: 2 } }).cap).toEqual({ included_requests: 40, used_requests: 4, can_set: false });
+  });
+
+  it("says no data, not zero, for a quarter before the first request, and adds nothing to the other figures", () => {
+    const requests = closedIn(6, "2026-08-05", 3);
+    expect(panel({ requests, cap: 40, select: { kind: "quarter", year: 2025, number: 4 } }).cap.used_requests).toBeNull();
+    const { cap: _with, ...withCap } = panel({ requests, cap: 40, canSetCap: true });
+    const { cap: _without, ...without } = panel({ requests });
+    expect(withCap).toEqual(without);
+  });
+});

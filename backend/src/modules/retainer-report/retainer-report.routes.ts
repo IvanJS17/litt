@@ -3,6 +3,7 @@
 //   /projects/:projectId/matters/:matterId/report   (retainerReportRouter)
 //     GET  /sent                    who marked a report as sent and when (any member)
 //     GET  /panel                   the partner's panel (owner or editor); ?quarter=current|2026-Q3
+//     PUT  /cap                     the optional cap of requests per quarter; body { included_requests: 1..500 | null } (matter owner)
 //     GET  /:period                 the report as JSON (owner or editor); period 30d, 60d, 90d,
 //                                   quarter (the last full calendar quarter) or current-quarter
 //     GET  /:period/docx            the report as a Word file (owner or editor)
@@ -31,6 +32,7 @@ import {
   markReportSent,
   reportDocx,
   reportFilename,
+  setRetainerCap,
 } from "./retainer-report.service";
 import { INVALID_REPORT_CODE, isRecord, parseLocale, parseReportPeriod, parseSentence } from "./retainer-report.shared";
 
@@ -76,6 +78,10 @@ retainerReportRouter.get("/sent", requireAuth, asyncRoute(async (req, res) => {
 retainerReportRouter.get("/panel", requireAuth, asyncRoute(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   send(res, await getRetainerPanel(createServerSupabase(), { ...matterActor(req, res), quarter: req.query.quarter }));
+}));
+
+retainerReportRouter.put("/cap", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await setRetainerCap(createServerSupabase(), { ...matterActor(req, res), body: req.body }));
 }));
 
 retainerReportRouter.get("/:period", requireAuth, asyncRoute(async (req, res) => {
