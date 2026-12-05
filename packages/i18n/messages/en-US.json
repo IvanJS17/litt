@@ -1632,6 +1632,7 @@
       "terms_version_mismatch": "These are not the current Terms. Reload the page and try again.",
       "training_approval_required": "This version is a trainee's draft: it needs approval before it leaves LiTT.",
       "training_confidence_required": "Pick how you say it (“No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”) before you see the answer. If you don’t see those options, reload the page.",
+      "training_consultation_not_allowed": "Your mentor has not enabled skipping your position on a judgment question. State your position and send again.",
       "training_copy_needs_organization": "This file is a trainee's draft and can only be copied to an organization's workflow, where someone can approve it.",
       "training_counterpart_rounds_done": "This round with the counterparty's lawyer already had three turns. Close it to see the contrast.",
       "training_defense_already_recorded": "This defense's outcome is already recorded. Create a new defense to correct it.",
@@ -2552,8 +2553,10 @@
             "i3": "At the end of the answer comes the “LiTT’s findings” card. Check each one against the document and mark “Correct”, “Not an error” or “Other”. “Other” opens a note; with the other two you can add one.",
             "i4": "You can keep using the chat without finishing. Anything you don’t review shows up for your mentor as “not reviewed”.",
             "i5": "Your mentor reviews what you dismissed. Under the finding you will see “rightly dismissed” or “it was an error”, with their note if they left one. From then on that decision doesn’t change.",
-            "i6": "What you draft in a review task stays sealed as always. If your mentor turns this option off, the line goes away and everything you ask needs a position.",
-            "i7": "In a Word chat kept only on your device, your decisions are not saved and your mentor doesn’t see them."
+            "i6": "What you draft in a review task stays sealed as always. If your mentor turns this option off, you can no longer switch a judgment question to a review task or a consultation: anything that asks for judgment needs a position.",
+            "i7": "In a Word chat kept only on your device, your decisions are not saved and your mentor doesn’t see them.",
+            "i8": "In a tabular review the usual message is a consultation: questions about what the AI extracted. The line says “Consultation: no position needed” and nothing is asked of you before you send.",
+            "i9": "If your question asks for judgment (“is it risky…?”, “should we…?”, “what do you recommend…?”), the line says “Judgment question: LiTT will ask for your position”, with the words that prompted it. One click switches it: “It’s a consultation” or “It’s a judgment question”. If your mentor turned the option off, a judgment question always asks for a position; a consultation never does."
           }
         },
         "s6": {
@@ -2665,7 +2668,7 @@
             "i1": "At the end of the answer, the pasante checks each of LiTT’s findings and marks “Correct”, “Not an error” or “Other”, with a note if they want.",
             "i2": "In Works you see their decisions. On each finding they dismissed you mark “Rightly dismissed” or “It was an error”, and you can leave them a note. They see it under the finding and can no longer change that decision.",
             "i3": "You can’t mark the work as reviewed while a dismissal is still without your verdict. “It was an error” sends it back to “To review” until you mark it again.",
-            "i4": "“Can mark review tasks”, in Works, starts on. If you turn it off, LiTT stops suggesting them and the pupil states a position on everything.",
+            "i4": "“Can mark review tasks”, in Works, starts on. If you turn it off, LiTT stops suggesting them and the pupil states a position on everything. In a tabular review, a judgment question also asks for a position; consultations about the table never do.",
             "i5": "What they draft in a review task stays sealed as always."
           }
         },
@@ -8171,12 +8174,16 @@
         "why": "Why"
       },
       "kind": {
+        "consultationTitle": "Consultation: no position needed",
+        "consultationWhy": "It asks about the table, not for your judgment.",
         "criterionTitle": "Judgment question: LiTT will ask for your position",
+        "judgmentWhyRules": "LiTT suggests it because of {words}.",
         "reviewTitle": "Review task: no position needed",
         "reviewWhyRules": "LiTT suggests it because of {signals}.",
         "signalFiles": "{n, plural, one {# document} other {# documents}}",
         "signalWord": "“{word}”",
         "signalsAnd": "{files} and {words}",
+        "toConsultation": "It's a consultation",
         "toCriterion": "It's a judgment question",
         "toReview": "It's a review task"
       },
@@ -9071,8 +9078,8 @@
         },
         "agree": "Rightly dismissed",
         "allow": "Can mark review tasks",
-        "allowOff": "LiTT no longer suggests them and the pupil can't mark them: they state a position on everything, except what you or the firm mark as review work.",
-        "allowOn": "LiTT suggests them and the pupil can switch the type either way.",
+        "allowOff": "LiTT no longer suggests them and the pupil can't mark them: they state a position on everything, except what you or the firm mark as review work. In a tabular review, a judgment question also asks for a position; consultations about the table do not.",
+        "allowOn": "LiTT suggests them and the pupil can switch the type either way. In a tabular review it can also switch a judgment question to a consultation.",
         "colFinding": "LiTT's finding",
         "colPupil": "Pupil",
         "colYou": "You",

@@ -3870,6 +3870,45 @@ describe("tabular.routes", () => {
             expect(runLLMStream).not.toHaveBeenCalled();
         });
 
+        it("takes a consultation with no approach, no findings request and no note, and records its kind", async () => {
+            trainingStage.value = "pasante";
+            supabaseState.tables.training_turn_kinds = { data: null, error: null };
+            const res = await send({ message_kind: "consultation" });
+            expect(res.status).toBe(200);
+            expect(runLLMStream).toHaveBeenCalledTimes(1);
+            const stream = runLLMStream.mock.calls[0][0] as { trainingPlan: { systemAddendum?: string } };
+            expect(stream.trainingPlan.systemAddendum ?? "").not.toContain("litt-findings");
+            expect(insertOf("training_turn_notes")).toBeUndefined();
+            expect(insertOf("training_turn_kinds")).toMatchObject({
+                org_id: "org-1",
+                trainee_user_id: "u1",
+                tabular_chat_id: "review-chat-1",
+                kind: "consultation",
+                proposed_kind: "consultation",
+                attempt_owed: false,
+                attempt_given: false,
+                findings_status: "none",
+            });
+        });
+
+        it("still asks a pasante's judgment question for the approach, and refuses to skip it without the option", async () => {
+            trainingStage.value = "pasante";
+            const asked = await send({ messages: [{ role: "user", content: "¿Es riesgoso el plazo de pago?" }] });
+            expect(asked.status).toBe(400);
+            expect(asked.body.code).toBe("training_attempt_required");
+            supabaseState.tables.training_pupils = { data: { verification_allowed: false }, error: null };
+            const skipped = await send({
+                message_kind: "consultation",
+                messages: [{ role: "user", content: "¿Es riesgoso el plazo de pago?" }],
+            });
+            expect(skipped.status).toBe(400);
+            expect(skipped.body.code).toBe("training_consultation_not_allowed");
+            expect(runLLMStream).not.toHaveBeenCalled();
+            // A consultation of a plain question stays allowed without the option.
+            const consulted = await send({ message_kind: "consultation" });
+            expect(consulted.status).toBe(200);
+        });
+
         it("answers an attempt over 4000 characters with its own message", async () => {
             trainingStage.value = "pasante";
             const res = await send({ attempt: "a".repeat(4001) });

@@ -133,6 +133,8 @@ export const modesBehavior: TrainingBehavior = async (resolved, plan) => {
     // about or to put to the counterparty's lawyer.
     if (plan.kind === "verification")
         return NOT_ALLOWED("Esta ayuda no está disponible en una tarea de revisión. Pásala a pregunta de criterio si la necesitas.");
+    if (plan.kind === "consultation")
+        return NOT_ALLOWED("Esta ayuda no está disponible en una consulta. Pásala a pregunta de criterio si la necesitas.");
     // A mode the server does not know (or a later card's) is not allowed here.
     if (mode === undefined) return NOT_ALLOWED();
     // A junior's criteria contrast (./criteria.ts) has its own rules.

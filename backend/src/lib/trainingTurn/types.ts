@@ -25,8 +25,12 @@ export type TrainingBody = {
     divergence: null;
 };
 
-/** What kind of message a turn is: a criterion question owes the pasante's approach; a verification task owes none. */
-export type TrainingMessageKind = "criterion" | "verification";
+/**
+ * What kind of message a turn is: a criterion question owes the pasante's
+ * approach; a verification task and a tabular consultation owe none (only the
+ * verification asks LiTT for findings).
+ */
+export type TrainingMessageKind = "criterion" | "verification" | "consultation";
 
 /** What the fixed rules (or a scope that marks verification) proposed; recorded with the turn, never trusted from the client. */
 export type TrainingKindProposal = {

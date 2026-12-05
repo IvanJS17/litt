@@ -67,7 +67,10 @@ begin
     (org, pupil, chat, msg, 'criterion', 'criterion', 'rules', '{"files":0,"verbs":[],"objects":[],"judgment":["procede"]}', 1, true, true),
     (org, pupil, chat, gen_random_uuid(), 'criterion', 'verification', 'rules', '{"files":4,"verbs":["revisa"],"objects":["ortografia"],"judgment":[]}', 1, false, false),
     (org, pupil, chat, gen_random_uuid(), 'verification', 'verification', 'rules', '{"files":4,"verbs":["revisa"],"objects":["ortografia"],"judgment":[]}', 2, false, false),
-    (org, pupil, doomed_chat, gen_random_uuid(), 'verification', 'criterion', 'scope', '{}', 1, false, false);
+    (org, pupil, doomed_chat, gen_random_uuid(), 'verification', 'criterion', 'scope', '{}', 1, false, false),
+    -- A consultation of the tabular chat (20261205_16): no approach, no findings.
+    (org, pupil, chat, gen_random_uuid(), 'consultation', 'consultation', 'rules', '{"files":3,"verbs":[],"objects":[],"judgment":[]}', 1, false, false),
+    (org, pupil, chat, gen_random_uuid(), 'consultation', 'criterion', 'rules', '{"files":2,"verbs":[],"objects":[],"judgment":["riesgoso"]}', 1, false, false);
   update public.training_turn_kinds set findings_status = 'pending' where kind = 'verification' and chat_id = chat;
 
   -- 2. What the server never writes.
@@ -78,6 +81,9 @@ begin
   perform pg_temp.rejects(pg_temp.kind_row('criterion', 'criterion', 'model', true, true), 'training_turn_kinds_kind_check');
   perform pg_temp.rejects(pg_temp.kind_row('verification', 'verification', 'rules', true, false), 'training_turn_kinds_attempt_check');
   perform pg_temp.rejects(pg_temp.kind_row('verification', 'verification', 'rules', false, true), 'training_turn_kinds_attempt_check');
+  perform pg_temp.rejects(pg_temp.kind_row('consultation', 'consultation', 'rules', true, false), 'training_turn_kinds_attempt_check');
+  perform pg_temp.rejects(pg_temp.kind_row('consultation', 'consultation', 'rules', false, true), 'training_turn_kinds_attempt_check');
+  perform pg_temp.rejects(pg_temp.kind_row('consultation', 'consultation', 'rules', false, false, 1, 'pending'), 'training_turn_kinds_findings_check');
   perform pg_temp.rejects(pg_temp.kind_row('criterion', 'criterion', 'rules', true, true, 1, 'pending'), 'training_turn_kinds_findings_check');
   perform pg_temp.rejects(pg_temp.kind_row('verification', 'verification', 'rules', false, false, 1, 'done'), 'training_turn_kinds_findings_check');
   perform pg_temp.rejects(pg_temp.kind_row('criterion', 'criterion', 'rules', true, true, 1, 'none', '[]'), 'training_turn_kinds_signals_check');
@@ -97,11 +103,11 @@ begin
     format('insert into public.training_turn_kinds(org_id,trainee_user_id,chat_id,message_id,kind,proposed_kind,proposed_via,attempt_owed,attempt_given) values (%L,%L,%L,gen_random_uuid(),''criterion'',''criterion'',''rules'',true,true)', org, gen_random_uuid(), other_chat),
     'training_turn_kinds_member_fkey');
 
-  assert (select count(*) from public.training_turn_kinds where trainee_user_id = pupil) = 4, 'four rows were written';
+  assert (select count(*) from public.training_turn_kinds where trainee_user_id = pupil) = 6, 'six rows were written';
 
   -- 4a. A chat takes its rows with it.
   delete from public.chats where id = doomed_chat;
-  assert (select count(*) from public.training_turn_kinds where trainee_user_id = pupil) = 3, 'the rows of a deleted chat go with it';
+  assert (select count(*) from public.training_turn_kinds where trainee_user_id = pupil) = 5, 'the rows of a deleted chat go with it';
 end;
 $$;
 

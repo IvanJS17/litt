@@ -92,6 +92,7 @@ import {
 import { userFacingApiError } from "@/app/lib/userFacingError";
 import {
     proposeMessageKind,
+    proposeTabularKind,
     serializeExcerpts,
     type MessageExcerpt,
     type NoModelsReason,
@@ -192,6 +193,13 @@ interface Props {
      * ("Tu turno primero"). A pasante's turn there needs their approach.
      */
     trainingTurns?: boolean;
+    /**
+     * LiTT training: where the chat is the tabular review's. A pasante's
+     * question there is a consultation (no position) unless its words ask for
+     * judgment; the mentor's option to skip decides whether a judgment question
+     * can be turned into a consultation (docs/training.md, "Tabular review").
+     */
+    trainingKindSurface?: "tabular";
 }
 
 /**
@@ -253,6 +261,7 @@ function ChatInputForChatImpl(
         draftStore,
         offerCredentialChoice = true,
         trainingTurns = false,
+        trainingKindSurface,
     }: Props,
     ref: ForwardedRef<ChatInputHandle>,
 ) {
@@ -369,30 +378,41 @@ function ChatInputForChatImpl(
     // primero» does not open. LiTT proposes it from the text and the
     // documents as they change; the pasante can switch it with one button
     // when the mentor has left them the option. The server decides again.
+    const tabularKinds = trainingKindSurface === "tabular";
     const kindOffered =
         trainingTurns &&
         trainingTurn.attemptRequired &&
         trainingTurn.stage === "pasante" &&
-        trainingTurn.verificationAllowed === true;
+        // A server older than the kinds does not say; the tabular chat's
+        // consultation needs one that does.
+        (tabularKinds
+            ? trainingTurn.verificationAllowed !== undefined
+            : trainingTurn.verificationAllowed === true);
     const [kindChoice, setKindChoice] = useState<TrainingMessageKind | null>(null);
     const kindComposerEmpty = value.trim() === "" && attachedDocs.length === 0;
     // A switch belongs to the message being written: an emptied composer starts from the rule again.
     if (kindComposerEmpty && kindChoice !== null) setKindChoice(null);
     const kindProposal = useMemo(
         () =>
-            proposeMessageKind({
+            (tabularKinds ? proposeTabularKind : proposeMessageKind)({
                 text: value,
                 fileCount: attachedDocs.length,
                 locale,
             }),
-        [value, attachedDocs.length, locale],
+        [value, attachedDocs.length, locale, tabularKinds],
     );
     // The line speaks once there is something to classify.
     const showKindLine = kindOffered && !kindComposerEmpty;
-    const messageKind: TrainingMessageKind = showKindLine
-        ? (kindChoice ?? kindProposal.kind)
-        : "criterion";
-    const verification = messageKind === "verification";
+    // On the tabular chat a judgment question can become a consultation only
+    // where the mentor left the option; a consultation can always become one.
+    const mayConsult = trainingTurn.verificationAllowed === true;
+    const proposedKind: TrainingMessageKind =
+        tabularKinds && kindProposal.kind === "criterion" && kindChoice === "consultation" && !mayConsult
+            ? "criterion"
+            : (kindChoice ?? kindProposal.kind);
+    const messageKind: TrainingMessageKind = showKindLine ? proposedKind : "criterion";
+    // Review task and consultation owe no position.
+    const verification = messageKind === "verification" || messageKind === "consultation";
     // Level 2: after the chat's first criterion approach the block does not
     // open and a line says why; «Fijar mi postura de todos modos» opens it.
     // The approach is then voluntary: the server validates and contrasts it
@@ -942,7 +962,7 @@ function ChatInputForChatImpl(
             ...(needsAttempt ? { attempt: attempt.trim() } : {}),
             ...(rated && confidence !== null ? { confidence } : {}),
             ...(turnMode ? { training_mode: turnMode } : {}),
-            ...(verification ? { message_kind: "verification" as const } : {}),
+            ...(verification ? { message_kind: messageKind as "verification" | "consultation" } : {}),
         });
     };
 
@@ -1051,6 +1071,7 @@ function ChatInputForChatImpl(
                             message={value}
                             text={trainingText.kindLine}
                             onSwitch={setKindChoice}
+                            alternative={tabularKinds ? (mayConsult ? "consultation" : null) : "verification"}
                             disabled={!composerOpen}
                         />
                     ) : null}

@@ -405,6 +405,9 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // The mentor removed the option of marking a message as a verification
     // task: the pasante asks it as a criterion question. Retrying cannot help.
     training_verification_not_allowed: "validation",
+    // The same option on the tabular review's chat: the mentor removed the
+    // pasante's way of skipping their position on a judgment question.
+    training_consultation_not_allowed: "validation",
     // A pasante's version leaves LiTT only once approved for its current
     // bytes. Retrying cannot help, so the server's detail is shown as-is.
     training_approval_required: "validation",

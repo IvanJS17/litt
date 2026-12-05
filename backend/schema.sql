@@ -25269,8 +25269,8 @@ create table if not exists public.training_turn_kinds (
     num_nonnulls(chat_id, word_chat_id, tabular_chat_id) = 1
   ),
   constraint training_turn_kinds_kind_check check (
-    kind in ('criterion', 'verification')
-    and proposed_kind in ('criterion', 'verification')
+    kind in ('criterion', 'verification', 'consultation')
+    and proposed_kind in ('criterion', 'verification', 'consultation')
     and proposed_via in ('rules', 'scope')
   ),
   constraint training_turn_kinds_level_check check (level in (1, 2)),
@@ -25804,5 +25804,6 @@ insert into public.schema_migrations (filename) values
   ('20261205_12_litt_training_verification_findings.sql'),
   ('20261205_13_litt_training_verification_reviewed.sql'),
   ('20261205_14_litt_training_level_snooze.sql'),
-  ('20261205_15_litt_training_what_was_missing.sql')
+  ('20261205_15_litt_training_what_was_missing.sql'),
+  ('20261205_16_litt_training_consultation_kind.sql')
 on conflict (filename) do nothing;

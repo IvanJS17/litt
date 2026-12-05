@@ -22,7 +22,9 @@ export function isTrainingRefusalCode(code: unknown): boolean {
     code === "training_hint_limit_reached" ||
     code === "training_counterpart_rounds_done" ||
     // The composer offered a verification task the mentor has since removed.
-    code === "training_verification_not_allowed"
+    code === "training_verification_not_allowed" ||
+    // The same for a consultation of a judgment question (the tabular chat).
+    code === "training_consultation_not_allowed"
   );
 }
 
