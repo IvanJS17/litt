@@ -7532,7 +7532,10 @@ export async function getRetainerPanel(
         !Array.isArray(panel.selected.by_type) ||
         !isPlainObject(panel.watch) ||
         !Array.isArray(panel.observations) ||
-        typeof panel.min_requests !== "number"
+        typeof panel.min_requests !== "number" ||
+        !isPlainObject(panel.cap) ||
+        typeof panel.cap.can_set !== "boolean" ||
+        (panel.cap.included_requests !== null && typeof panel.cap.included_requests !== "number")
     )
         throw new Error("Malformed panel response");
     return panel;
@@ -7552,6 +7555,30 @@ export async function getMyRetainers(orgId: string): Promise<import("@mike/contr
     if (!isPlainObject(list) || !Array.isArray(list.retainers) || typeof list.truncated !== "boolean")
         throw new Error("Malformed my retainers response");
     return list;
+}
+
+/**
+ * The retainer's optional cap of requests per quarter (1 to 500), or `null` to
+ * clear it. Only the matter owner may; each change is recorded. The cap is the
+ * firm's own figure and never part of the client's report.
+ */
+export async function setRetainerCap(
+    projectId: string,
+    matterId: string,
+    includedRequests: number | null,
+): Promise<import("@mike/contracts").RetainerCapResult> {
+    const result = await apiRequest<import("@mike/contracts").RetainerCapResult>(
+        "matter.report",
+        `${reportPath(projectId, matterId)}/cap`,
+        jsonInit("PUT", { included_requests: includedRequests }),
+    );
+    if (
+        !isPlainObject(result) ||
+        typeof result.changed !== "boolean" ||
+        (result.included_requests !== null && typeof result.included_requests !== "number")
+    )
+        throw new Error("Malformed cap response");
+    return result;
 }
 
 export async function getReportSentHistory(

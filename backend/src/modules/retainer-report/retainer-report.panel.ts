@@ -46,6 +46,10 @@ export type PanelInput = {
   upcoming: number;
   /** The quarter the detail is about; the last full one by default. */
   select?: PanelSelection;
+  /** The retainer's cap of requests per quarter in force, if it has one. */
+  cap?: number | null;
+  /** The reader is the matter owner, who may change the cap. */
+  canSetCap?: boolean;
 };
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -169,6 +173,7 @@ export function buildPanel(input: PanelInput): RetainerPanel {
       repeated_routine_types: full ? repeated : [],
     },
     watch: { confirmed_facts: input.confirmedFacts, upcoming_90_days: input.upcoming },
+    cap: { included_requests: input.cap ?? null, used_requests: full ? full.received : null, can_set: input.canSetCap ?? false },
     observations,
     min_requests: MIN_REQUESTS_FOR_COMPARISON,
   };
