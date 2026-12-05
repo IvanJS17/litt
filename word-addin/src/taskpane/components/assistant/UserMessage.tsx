@@ -10,6 +10,7 @@ import {
 } from "@mike/ui";
 import { parseExcerpts, type MessageExcerpt } from "@mike/client";
 import { useTrainingText } from "../../i18n/useTrainingText";
+import { useFoundationAnswer } from "../../hooks/useFoundationAnswer";
 import { useTranslations } from "use-intl";
 
 const COLLAPSED_CONTENT_HEIGHT = 144;
@@ -36,6 +37,7 @@ function UserMessageImpl({
 }): React.ReactElement {
   const t = useTranslations();
   const trainingText = useTrainingText();
+  const answerFoundation = useFoundationAnswer(trainingNote);
   const contentRef = useRef<HTMLParagraphElement>(null);
   const [canExpand, setCanExpand] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -155,6 +157,7 @@ function UserMessageImpl({
         <TrainingNoteUI
           note={trainingNote}
           text={trainingText.note}
+          onAnswer={answerFoundation}
           className="w-full max-w-[80%]"
         />
       )}

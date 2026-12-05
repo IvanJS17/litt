@@ -4,12 +4,14 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
     trainingAttemptNextLine,
+    trainingAnswerActionText,
     trainingAttemptText,
     trainingCloseMessage,
     trainingConfidenceText,
     trainingModesText,
     trainingNeedsQuestionText,
     trainingNoteText,
+    trainingQuestionRequiredText,
     trainingUrgencyPassText,
     type TrainingTranslate,
 } from "@mike/ui";
@@ -34,6 +36,8 @@ export function useTrainingText() {
             closeMessage: trainingCloseMessage(translate),
             needsQuestion: trainingNeedsQuestionText(translate),
             note: trainingNoteText(translate),
+            answerAction: trainingAnswerActionText(translate),
+            questionRequired: trainingQuestionRequiredText(translate),
             urgencyPass: (expiresAt: string) => trainingUrgencyPassText(translate, expiresAt),
         };
     }, [t]);

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrainingEffectiveStage, TrainingTurnNote } from "@mike/contracts";
 import type { Message, Project } from "@/app/components/shared/types";
@@ -7,7 +7,7 @@ import type { ComposerDraftStore } from "@/app/components/assistant/ChatInput";
 import { useUserProfile } from "@/app/contexts/UserProfileContext";
 import { getTrainingStage, getTrainingTurnNotes } from "@/app/lib/mikeApi";
 import { loadAssistantChat } from "@/app/lib/assistantTurns";
-import { isTrainingRefusalCode, markTrainingStageStale, requestTrainingReply } from "@mike/ui";
+import { isTrainingRefusalCode, markTrainingStageStale } from "@mike/ui";
 import { ProjectChatPanel } from "./ProjectChatPanel";
 
 // «Tu turno primero» in a project chat: once a chat has a message, the
@@ -77,9 +77,10 @@ vi.mock("@/app/contexts/ChatHistoryContext", () => ({
         renameChat: vi.fn(),
     }),
 }));
-vi.mock("@/app/contexts/AuthContext", () => ({
-    useAuth: () => ({ user: { id: "u-pasante", email: "pasante@example.test" }, authLoading: false }),
-}));
+vi.mock("@/app/contexts/AuthContext", () => {
+    const auth = { user: { id: "u-pasante", email: "pasante@example.test" }, authLoading: false };
+    return { useAuth: () => auth, useOptionalAuth: () => auth };
+});
 vi.mock("@/app/contexts/UserProfileContext", () => ({ useUserProfile: vi.fn() }));
 vi.mock("@/app/hooks/useConfiguredModels", () => ({ useConfiguredModels: () => [] }));
 vi.mock("@/app/lib/modelAvailability", async (importOriginal) => ({
@@ -367,7 +368,7 @@ describe("ProjectChatPanel — the training block folds after a message", () => 
         expect(approachField()).toBeNull();
     });
 
-    it("an approach already written is never folded away, and a «Responder» opens the block", async () => {
+    it("an approach already written is never folded away", async () => {
         await openedChat();
         fireEvent.click(box());
         const field = await screen.findByRole("textbox", { name: NEXT_LABEL });
@@ -375,19 +376,6 @@ describe("ProjectChatPanel — the training block folds after a message", () => 
         // Leaving the input does not fold what holds text.
         fireEvent.blur(box());
         expect(screen.getByRole("textbox", { name: NEXT_LABEL })).toHaveValue("Borrador del planteamiento");
-        cleanup();
-
-        await openedChat();
-        expect(approachField()).toBeNull();
-        // A «Responder» is heard only by a composer whose stage asks for an
-        // approach, and that listener is registered in an effect React may
-        // run after the line is painted: ask until the field is there.
-        await waitFor(() => {
-            act(() => requestTrainingReply("¿En qué precepto se apoya?", "chat-1"));
-            expect(approachField()).not.toBeNull();
-        });
-        const prefilled = await screen.findByRole("textbox", { name: NEXT_LABEL });
-        expect((prefilled as HTMLTextAreaElement).value).toContain("> ¿En qué precepto se apoya?");
     });
 
     it("a mark already chosen keeps the block open", async () => {

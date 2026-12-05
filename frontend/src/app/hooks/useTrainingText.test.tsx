@@ -56,6 +56,30 @@ describe("useTrainingText", () => {
         expect(note.closeHeading).toBe("Cómo salió la ronda");
     });
 
+    it("words the optional basis question and its answer as the pupil needs it said", () => {
+        const { result } = renderHook(() => useTrainingText(), { wrapper: inLocale("es-MX", esMX as typeof enUS) });
+        const { note, questionRequired } = result.current;
+        expect(note.questionHeading).toBe("Para afinar tu criterio · opcional");
+        expect(note.questionExplain).toBe(
+            "No es una consulta nueva. Si la contestas, tu respuesta se guarda con esta nota y la lee tu mentor. No tienes que contestarla para seguir usando el chat.",
+        );
+        expect(note.foundationWhy).toEqual({
+            weak: "Tu conclusión coincide, pero el porqué que diste no alcanza para sostenerla. La pregunta de abajo te ayuda a revisarlo.",
+            wrong: "Tu conclusión coincide, pero la apoyaste en algo que no la sostiene. La pregunta de abajo te ayuda a encontrarlo.",
+        });
+        expect(note.answer).toMatchObject({
+            open: "Contestar aquí",
+            label: "Tu respuesta a esta pregunta",
+            help: "Unas líneas bastan.",
+            save: "Guardar respuesta",
+            cancel: "Cancelar",
+            empty: "Escribe tu respuesta para guardarla, o pulsa Cancelar.",
+            saved: "Respuesta guardada. La verá tu mentor en tu revisión.",
+            edit: "Editar",
+        });
+        expect(questionRequired).toBe("Escribe tu pregunta en «¿En qué te ayudo?»");
+    });
+
     it("words an urgency pass by the day it ends", () => {
         const { result } = renderHook(() => useTrainingText(), { wrapper: inLocale("es-MX", esMX as typeof enUS) });
         const today = new Date();
@@ -67,7 +91,8 @@ describe("useTrainingText", () => {
 
     it("keeps the English source words in en-US", () => {
         const { result } = renderHook(() => useTrainingText(), { wrapper: inLocale("en-US", enUS) });
-        expect(result.current.note.reply).toBe("Reply");
+        expect(result.current.note.answer.open).toBe("Answer here");
+        expect(result.current.questionRequired).toBe("Write your question in “How can I help?”");
         expect(result.current.confidence.levels[1]).toBe("Almost a guess");
     });
 });

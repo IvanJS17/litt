@@ -306,7 +306,6 @@
     "packages/ui/src/WorkflowSlashCommandUI.tsx",
     "packages/ui/src/dropdown.tsx",
     "packages/ui/src/index.ts",
-    "packages/ui/src/trainingReply.ts",
     "packages/ui/src/trainingStageStale.ts",
     "packages/ui/src/trainingTestText.ts",
     "packages/ui/src/trainingText.ts",

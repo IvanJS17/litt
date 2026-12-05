@@ -393,11 +393,12 @@ describe("TRChatPanel header", () => {
         );
         expect(await screen.findByText("Mi planteamiento guardado")).toBeInTheDocument();
         expect(screen.getByText("Coincide en lo esencial.")).toBeInTheDocument();
-        // The verdict and the basis question come with the note, with «Reply».
+        // The verdict and the optional basis question come with the note, answered in it.
         expect(screen.getByText("Your mark: I doubt it")).toBeInTheDocument();
         expect(screen.getByText("Partly matches")).toBeInTheDocument();
         expect(screen.getByText("¿En qué precepto se apoya?")).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Reply to the question about your basis" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Answer the question about your basis here" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Reply/ })).toBeNull();
         container.querySelector<HTMLDivElement>(".tr-chat-message-fades")!.scrollTo = vi.fn();
         await user.click(screen.getByRole("button", { name: "Send with attempt" }));
         await waitFor(() => expect(streamTabularChat).toHaveBeenCalled());
@@ -405,7 +406,7 @@ describe("TRChatPanel header", () => {
         expect(vi.mocked(streamTabularChat).mock.calls[0][8]).toBe(3);
     });
 
-    it("gives the composer the chat's raw id for «Responder», apart from the namespaced draft key", async () => {
+    it("gives the composer the chat's raw id, apart from the namespaced draft key", async () => {
         vi.mocked(getTabularChatMessages).mockResolvedValue([]);
         render(<TRChatPanel reviewId="review-1" projectId="p1" initialChatId="chat-1" onCitationClick={vi.fn()} />);
         const ids = await screen.findByTestId("composer-ids");
