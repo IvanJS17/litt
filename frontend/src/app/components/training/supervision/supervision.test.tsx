@@ -880,6 +880,7 @@ describe("Promotion tab, calibration and hidden evidence", () => {
 
 describe("What my mentor sees of me", () => {
     const supervision: api.TrainingSupervision = {
+        progress: { has_mentor: true, levels: [], stages: [] },
         org_id: "org-1",
         work_reviews: [readyReview],
         defenses: [
@@ -929,6 +930,7 @@ describe("What my mentor sees of me", () => {
 
     it("says when there is nothing yet, even if the matters cannot be listed", async () => {
         vi.mocked(api.getMySupervision).mockResolvedValue({
+            progress: { has_mentor: false, levels: [], stages: [] },
             org_id: "org-1",
             work_reviews: [],
             defenses: [],
