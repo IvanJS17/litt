@@ -414,6 +414,13 @@ describe("«Mientras LiTT trabaja»: the hold on a turn", () => {
     expect(turn.turn.userMessage?.id).toBe("user-9");
   });
 
+  it("ignores a hold that arrives after the turn has finished", () => {
+    const turn = begin("hold-d");
+    turn.finish();
+    turn.setTrainingHold({ state: "preparing", messageId: "m1" });
+    expect(turn.turn.trainingHold).toBeNull();
+  });
+
   it("has no user message to name when the turn continues an answer", () => {
     const turn = beginAssistantTurn("hold-c", { userMessage: null, assistant: assistant(""), cancel: vi.fn() });
     turn.identifyUserMessage("user-9");
