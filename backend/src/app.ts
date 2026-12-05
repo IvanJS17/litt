@@ -33,6 +33,8 @@ import {
     pupilDefensesRouter,
     pupilPassesRouter,
     pupilPromotionRouter,
+    pupilFindingsRouter,
+    pupilVerificationAllowedRouter,
     pupilWorksRouter,
     trainingSupervisionRouter,
 } from "./modules/training-supervision/trainingSupervision.routes";
@@ -597,6 +599,8 @@ app.use("/matters", mattersRouter);
 app.use("/projects/:projectId/memory", projectMemoryRouter);
 app.use("/projects", projectsRouter);
 app.use("/orgs/:orgId/training/pupils/:userId/works", pupilWorksRouter);
+app.use("/orgs/:orgId/training/pupils/:userId/findings", pupilFindingsRouter);
+app.use("/orgs/:orgId/training/pupils/:userId/verification-allowed", pupilVerificationAllowedRouter);
 app.use("/orgs/:orgId/training/pupils/:userId/passes", pupilPassesRouter);
 app.use("/orgs/:orgId/training/pupils/:userId/defenses", pupilDefensesRouter);
 app.use("/orgs/:orgId/training/pupils/:userId/promotion", pupilPromotionRouter);

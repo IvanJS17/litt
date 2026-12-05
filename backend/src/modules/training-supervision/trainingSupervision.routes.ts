@@ -4,7 +4,12 @@
 //   /orgs/:orgId/training/pupils/:userId/works
 //       GET                                 my pupil's works and reviews
 //       POST   /:surface/:chatId/review     generate or regenerate a review
-//       PUT    /:surface/:chatId/review/reviewed   mark it reviewed
+//       PUT    /:surface/:chatId/review/reviewed   mark it reviewed (the review and the verification turns)
+//       GET    /:surface/:chatId/findings  the findings of a verification work
+//   /orgs/:orgId/training/pupils/:userId/findings/:findingId/verdict
+//       PUT                                 «Bien descartado» / «Sí era error»
+//   /orgs/:orgId/training/pupils/:userId/verification-allowed
+//       PUT                                 «Puede marcar tareas de revisión»
 //   /orgs/:orgId/training/pupils/:userId/passes
 //       GET | POST                          urgency passes (GET ?project_ids= also
 //                                           says which of them can be granted)
@@ -38,7 +43,10 @@ import {
     listPupilWorks,
     listUrgencyPasses,
     markWorkReviewed,
+    readPupilWorkFindings,
     revokeUrgencyPass,
+    setFindingVerdict,
+    setVerificationAllowed,
 } from "./trainingSupervision.service";
 
 function send<T>(res: Response, result: ServiceResult<T>, status = 200) {
@@ -93,7 +101,37 @@ pupilWorksRouter.put("/:surface/:chatId/review/reviewed", requireAuth, asyncRout
     }));
 }));
 
+pupilWorksRouter.get("/:surface/:chatId/findings", requireAuth, asyncRoute(async (req, res) => {
+    send(res, await readPupilWorkFindings(createServerSupabase(), {
+        ...mentorOf(req, res),
+        surface: req.params.surface,
+        chatId: req.params.chatId,
+    }));
+}));
+
 pupilWorksRouter.use(routerErrorHandler("[training-supervision]"));
+
+/** Mounted at /orgs/:orgId/training/pupils/:userId/findings. */
+export const pupilFindingsRouter = Router({ mergeParams: true });
+
+pupilFindingsRouter.put("/:findingId/verdict", requireAuth, asyncRoute(async (req, res) => {
+    send(res, await setFindingVerdict(createServerSupabase(), {
+        ...mentorOf(req, res),
+        findingId: req.params.findingId,
+        body: req.body,
+    }));
+}));
+
+pupilFindingsRouter.use(routerErrorHandler("[training-supervision]"));
+
+/** Mounted at /orgs/:orgId/training/pupils/:userId/verification-allowed. */
+export const pupilVerificationAllowedRouter = Router({ mergeParams: true });
+
+pupilVerificationAllowedRouter.put("/", requireAuth, asyncRoute(async (req, res) => {
+    send(res, await setVerificationAllowed(createServerSupabase(), { ...mentorOf(req, res), body: req.body }));
+}));
+
+pupilVerificationAllowedRouter.use(routerErrorHandler("[training-supervision]"));
 
 /** Mounted at /orgs/:orgId/training/pupils/:userId/passes. */
 export const pupilPassesRouter = Router({ mergeParams: true });

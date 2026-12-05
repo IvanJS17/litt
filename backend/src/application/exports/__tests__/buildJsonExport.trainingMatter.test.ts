@@ -60,6 +60,13 @@ function tables(deniedFor: string | null = holder): Record<string, Row[]> {
             { id: "tc-denied", review_id: "tr-denied", user_id: holder },
             { id: "tc-open", review_id: "tr-open", user_id: holder },
         ],
+        training_turn_kinds: [
+            {
+                id: "tk-open", org_id: "org", trainee_user_id: holder, chat_id: "chat-open", word_chat_id: null, tabular_chat_id: null,
+                message_id: "m-tk", kind: "verification", findings_status: "parsed", mentor_reviewed_at: "2026-01-04T00:00:00Z",
+                mentor_reviewed_by: "partner", created_at: "2026-01-03T00:00:00Z",
+            },
+        ],
         training_verification_findings: [
             finding("fd-denied", { chat_id: "chat-denied" }),
             finding("fd-open", { chat_id: "chat-open" }),
@@ -126,6 +133,9 @@ describe("account export: training rows of a matter the holder can no longer ope
         expect(ids(t.verification_findings)).toEqual(want("fd-open", "fd-word"));
         expect(t.verification_findings[0]).toMatchObject({ finding: "FINDING-fd-open", note: "NOTE-fd-open", mentor_verdict: "disagree", mentor_note: "MENTOR-fd-open" });
         expect(Object.keys(t.verification_findings[0])).not.toContain("mentor_by");
+        // The holder reads when the mentor marked a verification turn reviewed, not who did.
+        expect(t.turn_kinds[0]).toMatchObject({ id: "tk-open", mentor_reviewed_at: "2026-01-04T00:00:00Z" });
+        expect(Object.keys(t.turn_kinds[0])).not.toContain("mentor_reviewed_by");
         expect(ids(t.urgency_passes)).toEqual(want("up-open"));
         expect(ids(t.backing_checks)).toEqual(want("bk-open", "bk-none"));
         expect(ids(t.review_audits)).toEqual(want("au-open"));
