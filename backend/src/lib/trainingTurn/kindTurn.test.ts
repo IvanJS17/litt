@@ -189,7 +189,7 @@ describe("recordTrainingNote and the kind of the turn", () => {
                 level: 1,
                 attempt_owed: false,
                 attempt_given: false,
-                findings_status: "none",
+                findings_status: "pending",
                 signals: { files: 4, verbs: ["revisa"], objects: ["ortografia", "faltas"], judgment: [] },
             }),
         ]);

@@ -1635,6 +1635,7 @@
       "training_copy_needs_organization": "This file is a trainee's draft and can only be copied to an organization's workflow, where someone can approve it.",
       "training_counterpart_rounds_done": "This round with the counterparty's lawyer already had three turns. Close it to see the contrast.",
       "training_defense_already_recorded": "This defense's outcome is already recorded. Create a new defense to correct it.",
+      "training_finding_invalid": "We couldn't save your decision on this finding. Check that the note is at most 500 characters and try again.",
       "training_gym_attempt_open": "This case already has an attempt that hasn't been submitted.",
       "training_gym_closed": "This attempt's time is over. What you had saved was submitted.",
       "training_gym_no_hint": "There are no hints left for the paragraphs you haven't marked.",

@@ -23,6 +23,7 @@ import {
     trainingCriterionRouter,
 } from "./modules/training-criterion/trainingCriterion.routes";
 import { myBackingRouter, pupilBackingRouter } from "./modules/training-backing/trainingBacking.routes";
+import { verificationRouter } from "./modules/training-verification/trainingVerification.routes";
 import { myCriteriaContrastRouter, pupilCriteriaContrastRouter } from "./modules/training-criteria-contrast/trainingCriteriaContrast.routes";
 import {
     pupilReviewAuditsRouter,
@@ -620,6 +621,7 @@ app.use("/platform", platformRouter);
 app.use("/training/me/chats", myBackingRouter);
 app.use("/training/me/criteria-contrasts", myCriteriaContrastRouter);
 app.use("/training/me/gym/attempts", myGymRouter);
+app.use("/training/verification", verificationRouter);
 app.use("/training", trainingRouter);
 app.use("/training", trainingSupervisionRouter);
 app.use("/training", trainingReadingsRouter);

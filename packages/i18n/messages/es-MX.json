@@ -1635,6 +1635,7 @@
       "training_copy_needs_organization": "Este archivo es un borrador de pasante y solo puede copiarse a un flujo de trabajo de un despacho, donde alguien pueda aprobarlo.",
       "training_counterpart_rounds_done": "La ronda con la contraparte ya tuvo tres turnos. Ciérrala para ver el contraste.",
       "training_defense_already_recorded": "El resultado de esta defensa ya está registrado. Crea una defensa nueva para corregirlo.",
+      "training_finding_invalid": "No se pudo guardar tu decisión sobre este hallazgo. Revisa que la nota no pase de 500 caracteres e inténtalo de nuevo.",
       "training_gym_attempt_open": "Este caso ya tiene un intento sin entregar.",
       "training_gym_closed": "El tiempo de este intento ya terminó. Se entregó lo que tenías guardado.",
       "training_gym_no_hint": "No quedan pistas para los párrafos que no has marcado.",

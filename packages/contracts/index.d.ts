@@ -1330,6 +1330,39 @@ export interface TrainingPupilBacking {
 }
 // --- Training layer 3, card 8 (end) ---
 
+// --- Training «Tu postura»: findings of a verification task (begin) ---
+export type TrainingVerificationDecision = "correct" | "not_error" | "other";
+
+/** One finding LiTT closed a verification task with, and the pupil's decision on it. */
+export interface TrainingVerificationFinding {
+  /** 1-based, the position in the `litt-findings` block of the answer. */
+  ordinal: number;
+  where: string;
+  finding: string;
+  source: string;
+  decision: TrainingVerificationDecision | null;
+  /** At most 500 characters. */
+  note: string | null;
+  decided_at: string | null;
+  /** The current mentor's answer on a dismissed finding; null until they give one. */
+  mentor_verdict: "agree" | "disagree" | null;
+  mentor_note: string | null;
+}
+
+/** GET /training/verification/findings?answer_message_id=. The person's own, or their current mentor's read. */
+export interface TrainingVerificationFindings {
+  turn_kind_id: string;
+  answer_message_id: string;
+  findings: TrainingVerificationFinding[];
+}
+
+/** PUT /training/verification/:turnKindId/findings/:ordinal. A note rides with the decision; leaving it out clears it. */
+export interface TrainingVerificationDecisionBody {
+  decision: TrainingVerificationDecision;
+  note?: string | null;
+}
+// --- Training «Tu postura»: findings of a verification task (end) ---
+
 // --- Training layer 3, card 13: criteria contrast (begin) ---
 export type TrainingCriteriaContrastStatus = "awaiting_person" | "explained" | "failed";
 
