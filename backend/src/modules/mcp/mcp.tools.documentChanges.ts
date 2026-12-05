@@ -18,7 +18,7 @@
 // Only changes LiTT recorded (document_edits) can be decided here, never the
 // revisions another author left in the file. A decision creates a new version
 // and leaves the version that carried the changes as it was. Only editors of
-// the document; where the person is an apprentice (pasante) these tools are
+// the document; where the person is in any training stage (pasante or junior) these tools are
 // refused (`training_stage_refused`). Nothing here deletes anything.
 
 import { createHash } from "node:crypto";

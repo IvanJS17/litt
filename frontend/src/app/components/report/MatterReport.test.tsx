@@ -84,10 +84,16 @@ const history = (over: Partial<RetainerReportSentList> = {}): RetainerReportSent
   ...over,
 });
 
+const auth = vi.hoisted(() => ({ userId: "user-1" }));
+vi.mock("@/app/contexts/AuthContext", () => ({
+  useAuth: () => ({ user: { id: auth.userId, email: "abogado@example.test" } }),
+}));
+
 const renderPage = () => render(<MatterReport projectId="project-1" matterId="matter-1" />);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
   mocks.getReportSentHistory.mockResolvedValue(history());
   mocks.getRetainerReport.mockResolvedValue(report());
   mocks.downloadRetainerReport.mockResolvedValue({ blob: new Blob(["x"]), filename: "retainer-report-2026-11-17.docx" });
@@ -395,7 +401,10 @@ describe("the quarterly report", () => {
   it("shows the client no level, complexity or rounds", async () => {
     renderPage();
     await screen.findByRole("heading", { name: "Requests handled" });
-    expect(document.body.textContent).not.toMatch(/level|complexity|rounds|apprentice|senior|junior/i);
+    // The first-time hint names the internal counts on purpose (they are in Panel); the report itself does not.
+    const body = document.body.cloneNode(true) as HTMLElement;
+    body.querySelectorAll("[data-guide-hint]").forEach((node) => node.remove());
+    expect(body.textContent).not.toMatch(/level|complexity|rounds|apprentice|senior|junior/i);
     expect(screen.queryByRole("table", { name: /level|complexity/i })).not.toBeInTheDocument();
   });
 
@@ -406,5 +415,35 @@ describe("the quarterly report", () => {
     expect(mocks.getRetainerReport).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Download Word" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark as sent" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the first-time hint", () => {
+  const NOTE = "The client’s Word file carries results only. The internal counts by type, complexity and level are in Panel.";
+
+  it("shows once to whoever can generate the report, and the × closes it for good", async () => {
+    const user = userEvent.setup();
+    const first = renderPage();
+    await screen.findByRole("button", { name: "Download Word" });
+    expect(screen.getAllByText(NOTE)).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: /Close|Dismiss/i }));
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+    first.unmount();
+    renderPage();
+    await screen.findByRole("button", { name: "Download Word" });
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+  });
+
+  it("is not shown to a member who can only read, nor to a person in training", async () => {
+    mocks.getReportSentHistory.mockResolvedValue(history({ can_write: false }));
+    const readOnly = renderPage();
+    await screen.findByText(/only read|read-only|can read/i).catch(() => undefined);
+    await waitFor(() => expect(mocks.getReportSentHistory).toHaveBeenCalled());
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+    readOnly.unmount();
+    mocks.getReportSentHistory.mockResolvedValue(history({ can_write: false, in_training: true }));
+    renderPage();
+    await screen.findByText(/People in training do not generate the report/);
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
   });
 });
