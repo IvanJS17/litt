@@ -6809,7 +6809,14 @@
         "create_split_documents": "Create the documents of a split",
         "edit_document": "Edit a document with tracked changes",
         "list_document_changes": "See a document's pending changes",
-        "resolve_document_changes": "Accept or reject tracked changes"
+        "resolve_document_changes": "Accept or reject tracked changes",
+        "list_matter_tree": "List a matter's folders and documents",
+        "create_folder": "Create a folder in a matter",
+        "move_documents": "Move documents to a folder",
+        "rename_document": "Rename a document",
+        "propose_organization": "Propose how to organize a matter",
+        "apply_organization": "Apply an organization plan",
+        "undo_last_organization": "Undo the last organization"
       }
     },
     "storage": {
