@@ -7,7 +7,8 @@
 // project and the plan; the model shows the plan, the person answers, and only
 // then apply_organization (same operations, that token) writes. A plan that is
 // not the one shown, or a project that changed in between, writes nothing.
-// A pupil's turn offers none of the writing tools (allowDocumentMutation).
+// A person in training (any stage) is offered only the tree, as in MCP: the
+// project chat withholds the writing tools (allowOrganizeWrites).
 
 import { z } from "zod";
 import { checkOrganizeConfirm, signOrganizeConfirm } from "../../../../lib/organizeConfirm";

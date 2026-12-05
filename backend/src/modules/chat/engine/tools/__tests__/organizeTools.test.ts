@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The assistant's organize tools: what a proposal writes (nothing), what the
 // confirmation is tied to, and that the tools belong only to a turn that may
-// write documents and to a project chat.
+// write documents and to a project chat (never to a person in training: see
+// streamingToolGating.test.ts and the project chat prepare tests).
 const h = vi.hoisted(() => ({ propose: vi.fn(), apply: vi.fn(), direct: vi.fn(), undo: vi.fn(), folder: vi.fn(), tree: vi.fn() }));
 vi.mock("../../../../projects/projects.service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../projects/projects.service")>()),
@@ -52,7 +53,7 @@ describe("the tools exist only where they are allowed", () => {
     for (const name of [...ORGANIZE_TOOL_NAMES].filter((n) => n !== "list_matter_tree")) expect(requiredCapabilities(name), name).toEqual(["write"]);
     expect(withAllowedTools(allTools, ["read"]).map((t) => toolName(t)).filter((n) => ORGANIZE_TOOL_NAMES.has(n ?? ""))).toEqual(["list_matter_tree"]);
   });
-  it("are withheld from a turn that may not write documents (a pupil's), except for reading the tree", () => {
+  it("are withheld from a turn that may not write documents (a read-only collaborator's), except for reading the tree", () => {
     const kept = withoutDocumentMutatingTools(allTools).map((t) => toolName(t));
     for (const name of ORGANIZE_TOOL_NAMES) expect(kept.includes(name), name).toBe(name === "list_matter_tree");
     for (const name of ORGANIZE_TOOL_NAMES) expect(DOCUMENT_MUTATING_TOOL_NAMES.has(name), name).toBe(name !== "list_matter_tree");

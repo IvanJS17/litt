@@ -65,8 +65,8 @@ undone, and the next change tries again.
 ## Permissions
 
 `docs.organize`: editor and above. A viewer is refused (403 on the web, `forbidden` in tools), a person who cannot
-open the matter gets `not_found`, a private matter is only its members'. A pasante gets no writing tool in the
-chat (`allowDocumentMutation`) or by MCP (`training_stage_refused`). A subagent is never given the writing tools.
+open the matter gets `not_found`, a private matter is only its members'. A person in training (any stage) gets no writing tool in the
+chat (`allowOrganizeWrites`, from the project's training stage; the tree is still offered) or by MCP (`training_stage_refused`). A subagent is never given the writing tools.
 No second factor: moving a folder is outside AGENTS rule 1.
 
 ## Not done yet

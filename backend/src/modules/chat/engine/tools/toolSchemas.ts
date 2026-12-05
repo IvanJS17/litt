@@ -16,6 +16,16 @@ import { TEXT_CARD_TOOL } from "./textCard";
  * tools — only reads, so a collaborator who may talk in the thread keeps the
  * whole conversational surface.
  */
+/** The organize tools that write (everything but the tree): a person in training is offered none, as in MCP. */
+export const ORGANIZE_WRITING_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "create_folder",
+  "move_documents",
+  "rename_document",
+  "propose_organization",
+  "apply_organization",
+  "undo_last_organization",
+]);
+
 export const DOCUMENT_MUTATING_TOOL_NAMES: ReadonlySet<string> = new Set([
   "edit_document",
   // A playbook review of a Word document saves its suggestions as tracked
@@ -39,6 +49,11 @@ export const DOCUMENT_MUTATING_TOOL_NAMES: ReadonlySet<string> = new Set([
   // leaf; wordClientTools.test.ts pins every writer client tool to it.
   "apply_word_edits",
 ]);
+
+/** Drop the organize tools that write, keeping the tree. */
+export function withoutOrganizeWriters<T>(tools: T[]): T[] {
+  return tools.filter((tool) => !ORGANIZE_WRITING_TOOL_NAMES.has(toolName(tool) ?? ""));
+}
 
 /** Read a tool schema's function name, whatever shape the entry arrived in. */
 export function toolName(tool: unknown): string | null {

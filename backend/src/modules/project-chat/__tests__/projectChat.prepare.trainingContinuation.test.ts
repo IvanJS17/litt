@@ -196,3 +196,34 @@ describe("answering a paused project-chat turn's questions as a person in traini
         for (const p of ["file-", "shown-", "att-"]) expect(sent).toContain(p + REQUEST_NAME);
     });
 });
+
+describe("organizing the matter from the project chat", () => {
+    const plain = (extra: Record<string, unknown> = {}) =>
+        prepareProjectChatStream(permissiveDb(), {
+            userId: "u1",
+            userEmail: "u1@example.com",
+            projectId: "p1",
+            messages: [{ role: "user", content: "hello" }],
+            chatId: "chat-1",
+            inputMessageId: null,
+            jobRef: "00000000-0000-4000-8000-0000000000e2",
+            displayed_doc: undefined,
+            attached_documents: undefined,
+            askInputsResponse: undefined,
+            requestedModel: undefined,
+            requestedReasoning: undefined,
+            ...extra,
+        } as never);
+
+    it.each(["pasante", "junior"])("withholds the writing organize tools from a person at stage %s", async (value) => {
+        stage.value = value;
+        const prepared = await plain({ attempt: "My approach: read the lease, list the dates, and flag the renewal clause. ".repeat(4), confidence: 3 });
+        expect(prepared).toMatchObject({ ok: true, prepared: { allowOrganizeWrites: false } });
+    });
+
+    it("keeps them for a person with no stage", async () => {
+        stage.value = null;
+        const prepared = await plain();
+        expect(prepared).toMatchObject({ ok: true, prepared: { allowOrganizeWrites: true } });
+    });
+});

@@ -70,6 +70,7 @@ import {
     storedFilesOnly,
     type TrainingTurnPlan,
 } from "../../lib/trainingTurn";
+import { resolveTrainingStage } from "../../lib/training";
 import type { CreatedTurnNote } from "../../lib/trainingNotes";
 import {
     DOCUMENT_WORKSPACE_MISMATCH_CODE,
@@ -162,6 +163,9 @@ export type PreparedProjectChatStream = {
     // question about the caller's standing on the PROJECT, never about their
     // standing in the thread — see the long note in prepareProjectChatStream.
     allowDocumentMutation: boolean;
+    // False for a person in training in this project (any stage): the organize
+    // tools that write are not offered, as in the connected-apps tools.
+    allowOrganizeWrites: boolean;
     memorySharedAudience: boolean;
     memoryTurn: MemoryConversationTurn | null;
     docIndex: Awaited<ReturnType<typeof buildProjectDocContext>>["docIndex"];
@@ -293,6 +297,18 @@ export async function prepareProjectChatStream(
     // and the generate_* family over the whole project through a thread
     // someone shared with them.
     const allowDocumentMutation = can(projectAccess.projectRole, "content.edit");
+    // A person in training does not decide or assign: no organize writers.
+    // A failed read fails the turn closed.
+    let allowOrganizeWrites: boolean;
+    try {
+        allowOrganizeWrites =
+            (await resolveTrainingStage(db, userId, {
+                orgId: projectAccess.project.org_id ?? null,
+                projectId,
+            })) === null;
+    } catch (error) {
+        return { ok: false, internal: true, error };
+    }
 
     let chatId = args.chatId;
     let chatTitle: string | null = null;
@@ -804,6 +820,7 @@ export async function prepareProjectChatStream(
                 completedTurnPersisted,
                 approvalEvents,
                 allowDocumentMutation,
+                allowOrganizeWrites,
                 memorySharedAudience,
                 memoryTurn,
                 docIndex,
