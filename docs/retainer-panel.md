@@ -61,7 +61,38 @@ A **Panel** page next to Report (`/projects/:id/matters/:matterId/panel`) with a
 quarter selector. Texts live in `packages/i18n` (`retainerPanel.*`, es-MX and
 en-US).
 
+## My retainers
+
+`GET /orgs/:orgId/my-retainers` (`MyRetainers`, `@mike/contracts`),
+`Cache-Control: no-store`, drawn on the home of a firm's workspace under "Today"
+(**My retainers**). One row per private retainer of that firm where the caller is
+the **matter owner or an editor**: the last full quarter's received count and
+median days to close, the panel's own observations (the same sentences, the same
+40 % rule and the same minimum of requests) and the deadlines in the next 90 days,
+linking to the panel. The retainers are found from the caller's own active
+memberships and each one is read through the panel's gate, so:
+
+- a firm owner or admin who is not on a matter gets an empty list, never a way in;
+- a person in training gets 403 `report_trainee` (the home shows nothing);
+- a viewer or technical operator gets an empty list; a person outside the firm, 404;
+- there is no cross of retainer with level or person: a row holds counts of the
+  retainer only, no title, no name of anyone and no level.
+
+It lists at most 50 retainers (`truncated` says when more exist). Nothing is
+stored, and reading one's own matters writes nothing.
+
+## Four quarters for owners and admins
+
+In **Settings > Firm > General**, under the firm's counts, a firm owner or admin
+can ask for the last four full quarters. It makes four calls to the existing
+`GET /orgs/:orgId/requests/counts?period=quarter&date=` (one per quarter, on
+request, not on opening the page), so every quarter read is recorded in the
+audit log **before** the numbers are handed over, exactly like any read of the
+counts, and a member who is not an owner or admin gets 403 `org_admin_required`.
+The chart shows only the requests received by each "Retainer N" per quarter: no
+matter name, title, person, level, rounds or days, and no way to open a matter.
+
 ## Not in this slice
 
-The cap of requests included in the retainer (used/included) and the list
-"My retainers" come in later slices.
+The cap of requests included in the retainer (used/included) comes in a later
+slice.

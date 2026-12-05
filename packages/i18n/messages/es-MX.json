@@ -5630,6 +5630,16 @@
       "ownCouldNotLoad": "No se pudieron cargar tus solicitudes abiertas.",
       "empty": "Todavía no hay nadie en el despacho.",
       "ownLabel": "Solicitudes abiertas"
+    },
+    "countsSeries": {
+      "title": "Conteos de los últimos cuatro trimestres",
+      "help": "Solicitudes recibidas por cada iguala del despacho en los últimos cuatro trimestres completos. Solo números: sin nombres de asuntos, títulos ni personas.",
+      "audited": "Cada trimestre que se lee queda registrado en el registro de auditoría del despacho antes de mostrar los números.",
+      "show": "Ver los últimos cuatro trimestres",
+      "loading": "Cargando los cuatro trimestres",
+      "couldNotLoad": "No se pudieron cargar los trimestres.",
+      "table": "Solicitudes recibidas por iguala y trimestre",
+      "retainer": "Iguala"
     }
   },
   "settings": {
@@ -9547,5 +9557,17 @@
     "writeTheAnalysisPromptDescribeWhat": "Escribe la instrucción de análisis: describe qué debe extraer LiTT de cada documento para esta columna…",
     "youAlreadyHaveAPendingSubmission": "Ya tienes un envío pendiente. Esto reemplazará esa versión publicada pendiente.",
     "yourWorkflowSnapshotHasBeenSubmitted": "Tu versión publicada del flujo de trabajo se envió a revisión. Te avisaremos por correo si se acepta."
+  },
+  "myRetainers": {
+    "title": "Mis igualas",
+    "loading": "Cargando mis igualas",
+    "couldNotLoad": "No se pudieron cargar tus igualas.",
+    "retry": "Reintentar",
+    "open": "Abrir el panel de {matter}",
+    "unnamed": "Iguala sin nombre",
+    "figures": "{quarter}: {received, plural, one {# solicitud recibida} other {# solicitudes recibidas}}, mediana de cierre {median} días",
+    "upcoming": "{count, plural, =0 {sin vencimientos} one {# vencimiento en los próximos 90 días} other {# vencimientos en los próximos 90 días}}",
+    "truncated": "Hay igualas que no se muestran aquí. Abre cada asunto para verlas.",
+    "legend": "Son cifras de la iguala, no una evaluación de desempeño de nadie."
   }
 }
