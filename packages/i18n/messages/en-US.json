@@ -2668,7 +2668,7 @@
             "i1": "At the end of the answer, the pasante checks each of LiTT’s findings and marks “Correct”, “Not an error” or “Other”, with a note if they want.",
             "i2": "In Works you see their decisions. On each finding they dismissed you mark “Rightly dismissed” or “It was an error”, and you can leave them a note. They see it under the finding and can no longer change that decision.",
             "i3": "You can’t mark the work as reviewed while a dismissal is still without your verdict. “It was an error” sends it back to “To review” until you mark it again.",
-            "i4": "“Can mark review tasks”, in Works, starts on. If you turn it off, LiTT stops suggesting them and the pupil states a position on everything. In a tabular review, a judgment question also asks for a position; consultations about the table never do.",
+            "i4": "“Can mark review tasks and consultations”, in Works, starts on. If you turn it off, LiTT stops suggesting them and the pupil states a position on everything. In a tabular review, a judgment question also asks for a position; consultations about the table never do.",
             "i5": "What they draft in a review task stays sealed as always."
           }
         },
@@ -9062,12 +9062,12 @@
       "untitled": "Untitled work",
       "verification": {
         "actions": {
-          "allowed": "change whether they can mark review tasks",
+          "allowed": "change whether they can mark review tasks and consultations",
           "findings": "load the findings",
           "verdict": "save your verdict"
         },
         "agree": "Rightly dismissed",
-        "allow": "Can mark review tasks",
+        "allow": "Can mark review tasks and consultations",
         "allowOff": "LiTT no longer suggests them and the pupil can't mark them: they state a position on everything, except what you or the firm mark as review work. In a tabular review, a judgment question also asks for a position; consultations about the table do not.",
         "allowOn": "LiTT suggests them and the pupil can switch the type either way. In a tabular review it can also switch a judgment question to a consultation.",
         "colFinding": "LiTT's finding",

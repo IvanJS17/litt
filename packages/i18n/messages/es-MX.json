@@ -2668,7 +2668,7 @@
             "i1": "Al final de la respuesta, el pasante revisa cada hallazgo de LiTT y marca «Correcto», «No es error» u «Otro», con nota si quiere.",
             "i2": "En Trabajos ves sus decisiones. En cada hallazgo que descartó marcas «Bien descartado» o «Sí era error», y puedes dejarle una nota. Él la ve debajo del hallazgo y ya no puede cambiar esa decisión.",
             "i3": "No puedes marcar el trabajo como revisado mientras quede un descarte sin tu veredicto. «Sí era error» lo regresa a «Por revisar» hasta que lo marques otra vez.",
-            "i4": "«Puede marcar tareas de revisión», en Trabajos, viene encendido. Si lo apagas, LiTT ya no se las propone y el aprendiz da su postura en todo. En una tabla de revisión, una pregunta de criterio también pide postura; las consultas sobre la tabla no la piden nunca.",
+            "i4": "«Puede marcar tareas de revisión y consultas», en Trabajos, viene encendido. Si lo apagas, LiTT ya no se las propone y el aprendiz da su postura en todo. En una tabla de revisión, una pregunta de criterio también pide postura; las consultas sobre la tabla no la piden nunca.",
             "i5": "Lo que redacta en una tarea de revisión sale sellado igual que siempre."
           }
         },
@@ -9062,12 +9062,12 @@
       "untitled": "Trabajo sin título",
       "verification": {
         "actions": {
-          "allowed": "cambiar si puede marcar tareas de revisión",
+          "allowed": "cambiar si puede marcar tareas de revisión y consultas",
           "findings": "cargar los hallazgos",
           "verdict": "guardar tu veredicto"
         },
         "agree": "Bien descartado",
-        "allow": "Puede marcar tareas de revisión",
+        "allow": "Puede marcar tareas de revisión y consultas",
         "allowOff": "LiTT ya no se las propone y el aprendiz no puede marcarlas: fija postura en todo, salvo en lo que tú o el despacho marquen como revisión. En una tabla de revisión, una pregunta de criterio también pide postura; las consultas sobre la tabla no la piden.",
         "allowOn": "LiTT se las propone y el aprendiz puede cambiar el tipo en cualquier sentido. En una tabla de revisión, también puede pasar una pregunta de criterio a consulta.",
         "colFinding": "Hallazgo de LiTT",

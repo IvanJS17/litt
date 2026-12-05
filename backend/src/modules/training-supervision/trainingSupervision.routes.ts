@@ -9,7 +9,7 @@
 //   /orgs/:orgId/training/pupils/:userId/findings/:findingId/verdict
 //       PUT                                 «Bien descartado» / «Sí era error»
 //   /orgs/:orgId/training/pupils/:userId/verification-allowed
-//       PUT                                 «Puede marcar tareas de revisión»
+//       PUT                                 «Puede marcar tareas de revisión y consultas»
 //   /orgs/:orgId/training/pupils/:userId/passes
 //       GET | POST                          urgency passes (GET ?project_ids= also
 //                                           says which of them can be granted)

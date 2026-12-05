@@ -364,7 +364,7 @@ describe("«Por revisar»: a disagree keeps the work until it is marked reviewed
     });
 });
 
-describe("the toggle «Puede marcar tareas de revisión»", () => {
+describe("the toggle «Puede marcar tareas de revisión y consultas»", () => {
     beforeEach(seed);
     const put = (user: string, body: unknown) => as(user).put(`${base}/verification-allowed`).send(body as object);
 

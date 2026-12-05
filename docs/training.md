@@ -1914,7 +1914,7 @@ has no position at all (as before).
     not judgment, so it owes nothing.
   - `message_kind: "consultation"` on a message that does ask for judgment skips
     a position the pasante would owe. That needs the mentor's option
-    (`verification_allowed`, still named «Puede marcar tareas de revisión» in the
+    (`verification_allowed`, named «Puede marcar tareas de revisión y consultas» in the
     mentor's panel, whose help text now also says it governs this): it covers
     every way of skipping a position the rules say is owed. Without it: `400 training_consultation_not_allowed`.
   - No `message_kind` (an older client) is a criterion turn, as before, and a
