@@ -478,7 +478,7 @@ describe("runBackingCheck", () => {
 
 describe("the junior's after-turn wiring", () => {
     const plan = (over: Partial<TrainingTurnPlan> = {}): TrainingTurnPlan => ({
-        surface: "chat", stage: "junior", passActive: false, attempt: null, confidence: null, mode: null, step: null,
+        surface: "chat", stage: "junior", passActive: false, kind: "criterion", level: 1, attemptOwed: false, kindProposal: null, attempt: null, confidence: null, mode: null, step: null,
         orgId: ORG, toolPolicy: {}, afterTurn: [], ...over,
     });
 

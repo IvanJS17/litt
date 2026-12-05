@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memoryDb, type Row } from "../../__tests__/helpers/memoryDb";
+import { memoryDb } from "../../__tests__/helpers/memoryDb";
 import { TRAINING_ATTEMPT_MIN_CHARS, TRAINING_ATTEMPT_REQUIRED_CODE } from "../training";
 import { TRAINING_CONFIDENCE_REQUIRED_CODE } from "./confidence";
 import { owesAttempt } from "./attempt";
