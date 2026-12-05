@@ -689,7 +689,7 @@ describe("ChatInput — tarea de revisión", () => {
         });
         const line = screen.getByRole("status");
         expect(line).toHaveTextContent("Tarea de revisión: sin postura");
-        expect(line).toHaveTextContent("LiTT lo propone por «revisa», «ortografia», «faltas», «rfc».");
+        expect(line).toHaveTextContent("LiTT lo propone por «revisa», «ortografía», «faltas», «rfc».");
         expect(screen.getByRole("button", { name: "Es pregunta de criterio" })).toBeInTheDocument();
     });
 
