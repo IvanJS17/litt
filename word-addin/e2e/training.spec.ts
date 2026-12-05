@@ -120,9 +120,9 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   await expect(strip.getByRole("button", { name: "See where" })).toHaveAttribute("aria-expanded", "false");
   await strip.getByRole("button", { name: "See where" }).click();
   const note = page.getByRole("region", { name: "Private training notes" });
-  await expect(note.getByText("The approach you sent", { exact: true })).toBeVisible();
+  await expect(note.getByText("The position you sent", { exact: true })).toBeVisible();
   await expect(note.getByText(WITH_STARTER, { exact: true })).toBeVisible();
-  await expect(note.getByText("Your mark: Fairly sure")).toBeVisible();
+  await expect(note.getByText("How you said it: Pretty sure…")).toBeVisible();
   await expect(
     note.getByText("Coincide: la cláusula quinta sostiene la rescisión."),
   ).toBeVisible();
@@ -498,7 +498,7 @@ test("a result that grows from pending to ready keeps its place, and its detail 
   let ready = false;
   await openNotedTurn(addin, page, () => turnNote(ready ? "ready" : "pending"));
   const strip = page.getByRole("region", { name: "Your position against the answer" });
-  await expect(strip.getByRole("status")).toHaveText("LiTT is comparing your approach with the answer…");
+  await expect(strip.getByRole("status")).toHaveText("LiTT is comparing your position with the answer…");
   const waiting = await strip.boundingBox();
   ready = true;
   // The pending note polls every 5 s.

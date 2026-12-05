@@ -10,7 +10,7 @@ import { usePracticeLabel } from "../supervision/supervisionShared";
 // how far they are from junior, who decides and what comes next. Counts of
 // their OWN evidence, never a percentage, a rank or a comparison with anybody.
 // It carries no decision, no `blocked_by` and no suggestion to change level:
-// those are the mentor's, and the sheet says so («Lo decide tu mentora»).
+// those are the mentor's, and the sheet says so («Lo decide tu mentor»).
 
 export type RouteState = "loading" | "ready" | "failed";
 

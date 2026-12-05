@@ -63,7 +63,7 @@ describe("the training result strip under the answer", () => {
 
     it("waits as a status line, in the slot the result will take", () => {
         thread({ trainingNote: { ...note, contrast: null, contrast_status: "pending", effective_verdict: undefined } });
-        expect(screen.getByRole("status")).toHaveTextContent("LiTT está comparando tu planteamiento con la respuesta…");
+        expect(screen.getByRole("status")).toHaveTextContent("LiTT está comparando tu postura con la respuesta…");
     });
 
     it("is not drawn without a note, nor while the answer is still streaming", () => {

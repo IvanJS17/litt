@@ -158,9 +158,9 @@ describe("Mi criterio", () => {
         expect(screen.getByText(/Por reforzar · Coincidió 1 de las últimas 4 veces/)).toBeInTheDocument();
         expect(screen.getByText("Aún pocos datos")).toBeInTheDocument();
         expect(screen.getByText("Listo para retomar")).toBeInTheDocument();
-        expect(screen.getByText("Cuando lo marcas, coincidió 5 de 8 veces · 1 en parte")).toBeInTheDocument();
-        expect(screen.getByText("Cuando lo marcas, coincidió 1 de 2 veces · aún pocos datos")).toBeInTheDocument();
-        expect(screen.getByText("Sin turnos marcados en este nivel")).toBeInTheDocument();
+        expect(screen.getByText("Cuando lo dices así, coincidió 5 de 8 veces · 1 en parte")).toBeInTheDocument();
+        expect(screen.getByText("Cuando lo dices así, coincidió 1 de 2 veces · aún pocos datos")).toBeInTheDocument();
+        expect(screen.getByText("Todavía no lo has dicho así en turnos que cuenten.")).toBeInTheDocument();
         expect(screen.getByText("Pediste 2 pistas; la más alta fue el escalón 3.")).toBeInTheDocument();
         expect(container.textContent).not.toMatch(/%|promedio|ranking|puntaje/i);
     });
@@ -401,7 +401,7 @@ describe("Mapa y calibración del mentor", () => {
         expect(await screen.findByRole("heading", { name: "Mapa y calibración" })).toBeInTheDocument();
         expect(api.getPupilCriterion).toHaveBeenCalledWith("org-1", "pupil-1");
         expect(screen.getByText("Pidió 2 pistas; la más alta fue el escalón 3.")).toBeInTheDocument();
-        expect(screen.getByText("Cuando lo marcas, coincidió 5 de 8 veces · 1 en parte")).toBeInTheDocument();
+        expect(screen.getByText("Cuando lo dices así, coincidió 5 de 8 veces · 1 en parte")).toBeInTheDocument();
         expect(screen.getByText("¿En cuánto prescribe la acción cambiaria directa?")).toBeInTheDocument();
         expect(screen.getByText(/3 retomas son de trabajos en asuntos que no puedes abrir/)).toBeInTheDocument();
         expect(screen.getByText(/2 notas son de trabajos en asuntos que no puedes abrir/)).toBeInTheDocument();

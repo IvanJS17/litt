@@ -1631,7 +1631,7 @@
       "terms_acceptance_required": "Acepta los Términos vigentes en LiTT, en la web, para continuar.",
       "terms_version_mismatch": "Esos no son los Términos vigentes. Recarga la página e inténtalo de nuevo.",
       "training_approval_required": "Esta versión es un borrador de pasante: necesita aprobación antes de salir de LiTT.",
-      "training_confidence_required": "Marca qué tan seguro estás de tu planteamiento antes de preguntar. Si no ves la escala, recarga la página.",
+      "training_confidence_required": "Elige cómo lo dices («Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,») antes de ver la respuesta. Si no ves esas opciones, recarga la página.",
       "training_copy_needs_organization": "Este archivo es un borrador de pasante y solo puede copiarse a un flujo de trabajo de un despacho, donde alguien pueda aprobarlo.",
       "training_counterpart_rounds_done": "La ronda con la contraparte ya tuvo tres turnos. Ciérrala para ver el contraste.",
       "training_defense_already_recorded": "El resultado de esta defensa ya está registrado. Crea una defensa nueva para corregirlo.",
@@ -2147,7 +2147,7 @@
       "hintChat": "Para saber qué hace el asistente y cuándo usarlo, abre la guía. Es solo una vez.",
       "hintRadar": "El Radar muestra qué vence y de qué dato sale cada fecha. La guía explica cuándo usarlo y qué no calcula.",
       "hintPupil": "Tu etapa cambia cómo responde el asistente. La guía explica qué cambia y por qué.",
-      "hintMentor": "Eres mentor de aprendices en este despacho. La guía explica el panel paso a paso.",
+      "hintMentor": "Arriba está «Por revisar»: cada trabajo con su motivo, lo más reciente primero. La guía explica cada motivo y los niveles.",
       "pupilLink": "Guía para tu etapa",
       "mentorHow": "¿Cómo funciona?",
       "ifTraining": "Si estás en formación",
@@ -2177,7 +2177,7 @@
           "heading": "Cómo empezar",
           "items": {
             "i1": "Abre un nuevo chat o ingresa al chat de un proyecto y adjunta los documentos relevantes.",
-            "i2": "Escribe tu instrucción jurídica (si eres pasante, completa tu planteamiento previo y termómetro).",
+            "i2": "Escribe tu instrucción jurídica. Si eres pasante y es una pregunta de criterio, LiTT te pedirá tu postura antes de responder.",
             "i3": "Revisa la respuesta generada, verifica las citas en las fuentes y aplica los cambios al documento.",
             "i4": "Si tu despacho usa ContextLex MX, pide el artículo o la tesis y el asistente lo cita; la cita se abre en el panel con el pasaje resaltado. Lo explica la guía «Fuentes legales»."
           }
@@ -2294,7 +2294,7 @@
           "body": "Un propietario o administrador marca, en Ajustes del despacho › General › Tipos de solicitud, cuáles sirven para formar. Si una solicitud de ese tipo es rutinaria y no urgente, la tarjeta sugiere a un aprendiz del asunto junto con su mentor.",
           "items": {
             "i1": "Solo se sugiere si el aprendiz tiene etapa en la materia del asunto y su mentor puede abrir el asunto. Si el mentor no está, quien puede agregar personas ve un botón para agregarlo; al mentor no se le asigna nada.",
-            "i2": "Se asigna como cualquier otra, con «Asignar a…». El aprendiz trabaja con sus reglas de siempre: su turno primero, borradores sellados y la revisión de su mentor.",
+            "i2": "Se asigna como cualquier otra, con «Asignar a…». El aprendiz trabaja con sus reglas de siempre: su postura en las preguntas de criterio, borradores sellados y la revisión de su mentor.",
             "i3": "La sugerencia no se guarda en el historial de formación ni cuenta para la promoción."
           }
         }
@@ -2399,11 +2399,11 @@
     },
     "training": {
       "title": "Formación",
-      "summary": "Modifica la interacción con la IA para pasantes y juniors en materias específicas (planteamiento previo, sellado de borradores, pistas), ofrece el Gimnasio de casos ficticios contra reloj y gestiona la supervisión por evidencia.",
+      "summary": "Cambia, por materia, cómo responde la IA a pasantes y juniors. Al pasante le pide su postura antes de responder una pregunta de criterio y sella lo que redacta; al junior le muestra las conclusiones de sus respuestas con su fuente para que las verifique. Incluye el Gimnasio de casos ficticios y la supervisión por evidencia.",
       "sections": {
         "s1": {
           "heading": "Úsala cuando",
-          "body": "Para capacitar a pasantes y juniors del despacho asegurando que desarrollen criterio jurídico propio mediante práctica activa en expedientes y retos simulados sin depender pasivamente de la IA."
+          "body": "Para formar a pasantes y juniors del despacho con trabajo real y casos de práctica, de modo que piensen antes de leer a la IA y no solo la copien."
         },
         "s2": {
           "heading": "Qué no hace",
@@ -2413,8 +2413,8 @@
           "heading": "Cómo empezar",
           "items": {
             "i1": "Asigna aprendices a sus mentores en Ajustes del despacho › Formación.",
-            "i2": "El mentor define la etapa (pasante o junior) por materia en Mis aprendices.",
-            "i3": "El mentor supervisa trabajos, asigna casos del Gimnasio, conduce defensas orales y promueve al aprendiz por evidencia en el Panel del mentor.",
+            "i2": "El mentor define la etapa (pasante o junior) por materia en Mis aprendices, y el nivel 1 o 2 de cada pasante en la pestaña Promoción del Panel del mentor.",
+            "i3": "En el Panel del mentor, «Por revisar» junta lo que espera revisión. Ahí el mentor revisa trabajos, asigna casos del Gimnasio, conduce defensas orales y decide la promoción con la evidencia a la vista.",
             "i4": "Un propietario o administrador marca qué tipos de solicitud de Donna sirven para formar, en Ajustes del despacho › General › Tipos de solicitud."
           }
         }
@@ -2488,12 +2488,12 @@
     },
     "pupil": {
       "title": "Guía del pasante y del junior",
-      "summary": "Acompañarte en la práctica jurídica real para que desarrolles criterio propio, solidez técnica y seguridad al argumentar antes de apoyarte en la IA.",
+      "summary": "Cómo trabaja LiTT contigo mientras te formas: qué te pide antes de responder, qué ves después y quién revisa tu trabajo. Tus posturas, tus resultados y tu avance solo los ven tú y tu mentor.",
       "tabsLabel": "Etapa",
       "tabs": {
         "pasante": {
           "label": "Pasante",
-          "body": "Planteamiento previo obligatorio, termómetro de confianza, documentos sellados hasta aprobación, retos en el Gimnasio, acceso a pistas y abogado de la contraparte."
+          "body": "Antes de que LiTT responda una pregunta de criterio, das tu postura en una o dos líneas. En una tarea de revisión no hay postura: revisas los hallazgos de LiTT. Tienes nivel 1 o 2 en cada materia, pistas y el abogado de la contraparte, y lo que redactas sale sellado hasta que lo aprueben."
         },
         "junior": {
           "label": "Junior",
@@ -2507,14 +2507,15 @@
             "i1": "Hacer consultas jurídicas y analizar contratos en web y Word con citas verificadas.",
             "i2": "Crear y editar documentos dentro de proyectos asignados y ejecutar playbooks y tablas.",
             "i3": "Resolver retos de práctica en el Gimnasio con casos ficticios contra reloj para afinar la detección de errores jurídicos.",
-            "i4": "Pedir pistas progresivas o simular objeciones del abogado de la contraparte cuando un tema sea complejo.",
-            "i5": "Consultar tu propio mapa de criterio, calibración de seguridad y trabajos revisados en Mi formación."
+            "i4": "Pedir una pista o probar tu postura con el abogado de la contraparte cuando un tema se complica (pasantes).",
+            "i5": "Consultar tu propio mapa de criterio, calibración de seguridad y trabajos revisados en Mi formación.",
+            "i6": "Ver tu nivel y tu avance hacia junior en «Tu ruta», desde la cabecera del chat en la web (pasantes)."
           }
         },
         "s2": {
           "heading": "Qué no puedes hacer y por qué",
           "items": {
-            "i1": "Pasantes: No pueden recibir respuestas de la IA sin enviar antes su planteamiento previo y nivel de seguridad. Por qué: Para ejercitar tu propio análisis jurídico antes de ver la solución de la máquina y evitar la ilusión pasiva de dominio.",
+            "i1": "Pasantes: No ven la respuesta a una pregunta de criterio sin dar antes su postura. Por qué: Pensar primero y comparar después es lo que forma criterio. Si lees primero la respuesta de la IA, parece que ya lo sabías.",
             "i2": "Pasantes: No pueden descargar en ZIP ni exportar borradores sellados sin aprobación de un abogado o mentor. Por qué: Por gobernanza y control de calidad del despacho, asegurando que ningún documento salga sin supervisión.",
             "i3": "Aprendices: No pueden redactar Criterios del Despacho mientras tengan etapa de formación. Por qué: Porque los criterios institucionales y votos particulares representan la doctrina oficial del despacho y son fijados por abogados titulados.",
             "i4": "Aprendices: No asignan solicitudes de Donna ni agregan personas a un asunto. Por qué: Repartir el trabajo del despacho le toca a un abogado; tú recibes el trabajo y tu mentor lo revisa.",
@@ -2522,22 +2523,57 @@
           }
         },
         "s3": {
-          "heading": "Tu turno primero",
+          "heading": "Tu postura",
+          "body": "Es para pasantes, en las preguntas de criterio. Escribes tu pregunta como en cualquier chat. Al enviarla, LiTT la detiene y te pide tu postura antes de responder.",
           "items": {
-            "i1": "En cada mensaje de chat, redactas tu planteamiento (60–4,000 caracteres) y marcas tu seguridad en el termómetro (Casi adivino, Dudo, Bastante seguro, Seguro).",
-            "i2": "La IA responde normalmente y genera un contraste privado con tres listas: Coincide, No coincide y Faltó.",
-            "i3": "«Pedir una pista» ofrece hasta 3 niveles progresivos: 1. Enfoque, 2. Dónde buscar, 3. Qué revisar (sin dar la conclusión final).",
-            "i4": "«Probar con el abogado de la contraparte» genera hasta 3 objeciones simuladas para defender tu postura."
+            "i1": "La tarjeta pregunta «¿tú qué dirías?». Escribe en una o dos líneas qué crees que resulta y por qué. No hay contador: una barra te va diciendo qué falta y dice «Lista.» cuando ya está.",
+            "i2": "Empieza con el arranque que diga qué tan seguro estás: «Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,». Si lo escribes a mano, cuenta igual.",
+            "i3": "«Ver la respuesta» envía tu pregunta con tu postura. Si falta algo, la tarjeta te dice qué. «Cambiar mi pregunta» cierra la tarjeta y no borra lo que escribiste.",
+            "i4": "Si no sabes por dónde empezar, pide una pista desde la tarjeta. Son hasta 3, cada una más concreta (enfoque, dónde buscar, qué revisar), y ninguna te da la conclusión. Para pedirla tienes que haber escrito tu postura, aunque sea «Ni idea, pero…».",
+            "i5": "«Probar con el abogado de la contraparte» está junto al cuadro de texto, fuera de la tarjeta. La IA objeta tu postura hasta en 3 turnos, y al cerrar la ronda ves qué sostuviste, qué concediste y qué te faltó defender. Cada turno de la ronda también pide tu postura.",
+            "i6": "Si tu mentor te da un pase de urgencia, en ese asunto no se pide postura mientras dure. En Word el pase no aplica."
           }
         },
         "s4": {
+          "heading": "Lo que ves debajo de la respuesta",
+          "items": {
+            "i1": "Una línea con el resultado, por ejemplo «Coincidiste, con un apoyo flojo.» o «Esta vez no coincidiste.». Compara tu postura con la respuesta de la IA; no dice si tenías la razón, porque la IA también se equivoca.",
+            "i2": "Cuando LiTT los tiene, «Te faltó» y «Qué hacer», una frase cada uno. En nivel 1 van a la vista; en nivel 2, dentro de «Ver en qué».",
+            "i3": "«Ver en qué» abre el detalle: tu postura, en qué coincidió, en qué no, qué faltó y qué tan sólido fue tu fundamento.",
+            "i4": "A veces el detalle trae una pregunta sobre tu fundamento, «Para afinar tu criterio». Es opcional y no es una consulta nueva: «Contestar aquí» la responde ahí mismo, sin pedirte postura. Tu mentor la lee, y puedes editarla hasta que marque ese trabajo como revisado."
+          }
+        },
+        "s5": {
+          "heading": "Tareas de revisión",
+          "body": "Revisar ortografía, un RFC, referencias cruzadas o una transcripción no forma criterio, así que ahí no se pide postura.",
+          "items": {
+            "i1": "Cuando escribes, arriba del cuadro de texto una línea dice qué tipo de mensaje es: «Tarea de revisión: sin postura», con el motivo, o «Pregunta de criterio: LiTT te pedirá tu postura».",
+            "i2": "Lo cambias con un clic: «Es tarea de revisión» o «Es pregunta de criterio». En la duda LiTT propone criterio: «Revisa este contrato» con un solo documento cuenta como pregunta de criterio hasta que tú digas otra cosa.",
+            "i3": "Al final de la respuesta sale la tarjeta «Hallazgos de LiTT». Revisa cada uno contra el documento y marca «Correcto», «No es error» u «Otro». «Otro» abre una nota; en los otros dos puedes agregarla.",
+            "i4": "Puedes seguir usando el chat sin terminar. Lo que no revises le aparece a tu mentor como «sin revisar».",
+            "i5": "Tu mentor revisa lo que descartaste. Debajo del hallazgo verás si fue «bien descartado» o si «sí era error», con su nota si dejó una. Desde ahí esa decisión ya no cambia.",
+            "i6": "Lo que redactes en una tarea de revisión sale sellado igual que siempre. Si tu mentor apaga esta opción, ya no ves la línea y todo lo que preguntes pide postura.",
+            "i7": "En un chat de Word que solo está en tu equipo, tus decisiones no se guardan y tu mentor no las ve."
+          }
+        },
+        "s6": {
+          "heading": "Tu nivel y «Tu ruta»",
+          "body": "Como pasante tienes nivel 1 o 2 en cada materia. Lo cambia tu mentor; LiTT solo se lo sugiere.",
+          "items": {
+            "i1": "Nivel 1: das tu postura en cada pregunta de criterio, la tarjeta te ofrece una pista y ves «Te faltó» y «Qué hacer» sin abrir nada.",
+            "i2": "Nivel 2: das tu postura solo en la primera pregunta de criterio de cada chat. En las siguientes LiTT responde directo; si quieres fijarla igual, usa «Fijar mi postura de todos modos». La pista sale solo si la pides.",
+            "i3": "En la web, la ficha «Pasante · Nivel N» de la cabecera del chat abre «Tu ruta»: qué se espera de ti en ese chat, tu nivel en cada materia y tu avance hacia junior, contado en trabajos revisados y defensas orales aprobadas.",
+            "i4": "«Tu ruta» no tiene botones ni porcentajes. Pasar a junior y cambiar de nivel lo decide tu mentor, y cambiar de nivel no borra lo que llevas hacia junior."
+          }
+        },
+        "s7": {
           "heading": "El sello y la aprobación",
           "items": {
             "i1": "Los documentos generados o editados por un pasante llevan un sello interno. Puedes editarlos en LiTT, pero su descarga o publicación está bloqueada hasta su aprobación.",
             "i2": "Un abogado editor del proyecto (sin etapa) o tu mentor actual pulsa «Aprobar esta versión» en el visor de documentos o en la pestaña Trabajos."
           }
         },
-        "s5": {
+        "s8": {
           "heading": "El Gimnasio",
           "items": {
             "i1": "Casos ficticios con párrafos numerados que te asigna tu mentor. Es un espacio de entrenamiento para fortalecer tu criterio, no un examen.",
@@ -2546,20 +2582,20 @@
             "i4": "No ves los errores sembrados hasta entregar. El resultado detalla encontrados, escapados con explicación del mentor, marcas donde no había error y pistas usadas. Solo tú y tu mentor pueden verlo."
           }
         },
-        "s6": {
+        "s9": {
           "heading": "Si usas LiTT desde Claude o ChatGPT",
           "items": {
-            "i1": "Los pasantes envían su planteamiento previo y su nivel de seguridad también desde la app de IA.",
+            "i1": "Los pasantes también dan su postura y qué tan seguro están desde la app de IA. Desde ahí no se marca una tarea de revisión: cada pregunta cuenta como de criterio.",
             "i2": "Las revisiones de playbooks y de tablas corren con el motor de LiTT, que aplica tus reglas; el modo externo no está disponible.",
             "i3": "Los borradores de pasante sin aprobar no se pueden descargar ni leer desde fuera.",
             "i4": "Desde la app conectada, ni como pasante ni como junior puedes editar un documento con cambios ni aceptarlos o rechazarlos; sí puedes verlos. En LiTT trabajas igual que siempre."
           }
         },
-        "s7": {
+        "s10": {
           "heading": "Solicitudes para practicar",
           "items": {
             "i1": "Tu despacho puede marcar tipos de solicitud como buenos para formación. Un abogado puede asignarte una solicitud rutinaria y no urgente de ese tipo en un asunto donde está tu mentor.",
-            "i2": "La trabajas como cualquier otra: tu turno primero, tus borradores sellados y la revisión de tu mentor.",
+            "i2": "La trabajas como cualquier otra: tu postura en las preguntas de criterio, tus borradores sellados y la revisión de tu mentor.",
             "i3": "Que te la sugieran no queda en tu historial de formación ni cuenta para tu promoción.",
             "i4": "Tu capacidad y tus materias las fija tu mentor o un administrador. Las ves en Ajustes del despacho › General › Mi capacidad. No es una evaluación."
           }
@@ -2568,7 +2604,7 @@
     },
     "mentor": {
       "title": "Guía del mentor",
-      "summary": "Disponible en Ajustes › Formación › Panel del mentor. Organiza a tus aprendices por actividad reciente y contiene 6 pestañas: Trabajos, Defensa oral, Pase de urgencia, Gimnasio, Promoción y Criterio.",
+      "summary": "Está en Ajustes › Formación › Panel del mentor. Arriba, «Por revisar» junta lo que espera tu revisión. Abajo están tus aprendices, del trabajo más reciente al más viejo, y cada uno tiene 6 pestañas: Trabajos, Defensa oral, Pase de urgencia, Promoción, Criterio y Gimnasio.",
       "sections": {
         "s1": {
           "heading": "Tomar aprendices",
@@ -2580,43 +2616,75 @@
           }
         },
         "s2": {
-          "heading": "Etapas por materia",
+          "heading": "Etapas y niveles por materia",
           "body": "En Mis aprendices, el mentor asigna la etapa (pasante o junior) para Todas las materias o por área de práctica específica.",
           "items": {
             "i1": "Solo el mentor actual puede fijar, modificar o retirar etapas.",
-            "i2": "La etapa se evalúa por materia en proyectos y de forma general en Word."
+            "i2": "La etapa se evalúa por materia en proyectos y de forma general en Word.",
+            "i3": "A un pasante también le fijas nivel 1 o 2 por materia, en Promoción. Un junior no tiene nivel. Si cambias la etapa, el nivel vuelve a 1."
           }
         },
         "s3": {
           "heading": "Qué cambia en cada etapa",
           "items": {
-            "i1": "Pasante: Se activa «Tu turno primero» (planteamiento de 60 a 4,000 caracteres y termómetro de seguridad 1 a 4 antes de responder). Todos los documentos generados o editados quedan sellados y requieren aprobación para descargarse o publicarse.",
+            "i1": "Pasante: antes de ver la respuesta a una pregunta de criterio, da su postura en una o dos líneas y dice qué tan seguro está («Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,»). En una tarea de revisión no da postura: revisa los hallazgos de LiTT. Todo lo que genera o edita sale sellado y necesita aprobación para descargarse o publicarse.",
             "i2": "Junior: Recibe respuesta directa de la IA. Se activa el Modo de rendición de cuentas (desglose de hasta 12 conclusiones para verificar citas y fundamentar lo no respaldado), anexo metodológico de cálculo, lectura mensual sin asistente, auditoría tabular y contraste de subagentes."
           }
         },
         "s4": {
-          "heading": "Revisión de dos minutos",
-          "body": "En la pestaña Trabajos, cada interacción se organiza en 4 filas: Propuso, Corrigió la IA, Dudó y Sin verificar.",
+          "heading": "Niveles 1 y 2",
+          "body": "El nivel decide cuánto se le pide a un pasante. Solo lo cambias tú, en Promoción, con «Pasar a nivel 2» o «Volver a nivel 1».",
           "items": {
-            "i1": "Si hay borradores sellados pendientes, la fila Sin verificar muestra «Aprobar esta versión», que aprueba el contenido exacto de ese momento; si el archivo cambia después, hay que aprobarlo de nuevo."
+            "i1": "Nivel 1: da su postura en cada pregunta de criterio y ve «Te faltó» y «Qué hacer» a la vista. Nivel 2: solo en la primera pregunta de criterio de cada chat; en las siguientes LiTT responde directo, salvo que quiera fijarla.",
+            "i2": "LiTT te sugiere el nivel 2 cuando, desde que está en nivel 1 en esa materia, lleva al menos 10 posturas y en 8 de las últimas 10 coincidió con buen fundamento. Nunca sugiere bajar de nivel.",
+            "i3": "La sugerencia sale en «Por revisar» y en Promoción con tres botones: «Pasar a nivel 2», «Ver su ruta» y «Ahora no». «Ahora no» la guarda hasta que junte 5 posturas nuevas.",
+            "i4": "Cambiar el nivel no borra la evidencia para junior. Tu aprendiz ve su nivel en «Tu ruta», donde también dice que la decisión es tuya."
           }
         },
         "s5": {
+          "heading": "Por revisar",
+          "body": "Arriba del panel hay una lista por despacho con los trabajos que esperan tu revisión, cada uno con su motivo, y las sugerencias de nivel. Lo más reciente va primero. Nada compara ni ordena a tus aprendices.",
+          "items": {
+            "i1": "En cualquier trabajo: «Aún sin resumen revisado», «Hay trabajo nuevo desde tu última revisión» o los borradores sellados que esperan tu aprobación.",
+            "i2": "En una tarea de revisión: «Revisó X de Y», «N sin revisar», «Descartó N: ¿alguno era error?», «Un descarte era error», «Confirmó todo en segundos» o «La marcó el aprendiz; LiTT proponía criterio».",
+            "i3": "«Revisar» abre la pestaña Trabajos de ese aprendiz. Los trabajos en asuntos que no puedes abrir solo se cuentan."
+          }
+        },
+        "s6": {
+          "heading": "Revisión de dos minutos",
+          "body": "En la pestaña Trabajos, cada interacción se organiza en 4 filas: Propuso, Corrigió la IA, Dudó y Sin verificar.",
+          "items": {
+            "i1": "Si hay borradores sellados pendientes, la fila Sin verificar muestra «Aprobar esta versión», que aprueba el contenido exacto de ese momento; si el archivo cambia después, hay que aprobarlo de nuevo.",
+            "i2": "Si el aprendiz contestó la pregunta sobre su fundamento, en Propuso sale «Contestó: …» con la pregunta. Puede editar esa respuesta hasta que marques el trabajo como revisado."
+          }
+        },
+        "s7": {
+          "heading": "Tareas de revisión",
+          "body": "Revisar ortografía, un RFC o referencias cruzadas no forma criterio, así que ahí el pasante no da postura. LiTT le propone el tipo de mensaje y él lo cambia con un clic. En la duda, LiTT propone criterio.",
+          "items": {
+            "i1": "Al final de la respuesta, el pasante revisa cada hallazgo de LiTT y marca «Correcto», «No es error» u «Otro», con nota si quiere.",
+            "i2": "En Trabajos ves sus decisiones. En cada hallazgo que descartó marcas «Bien descartado» o «Sí era error», y puedes dejarle una nota. Él la ve debajo del hallazgo y ya no puede cambiar esa decisión.",
+            "i3": "No puedes marcar el trabajo como revisado mientras quede un descarte sin tu veredicto. «Sí era error» lo regresa a «Por revisar» hasta que lo marques otra vez.",
+            "i4": "«Puede marcar tareas de revisión», en Trabajos, viene encendido. Si lo apagas, LiTT ya no se las propone y el aprendiz da su postura en todo.",
+            "i5": "Lo que redacta en una tarea de revisión sale sellado igual que siempre."
+          }
+        },
+        "s8": {
           "heading": "Defensa oral",
-          "body": "En la pestaña Defensa oral, el mentor crea una defensa y genera 5 preguntas basadas en los planteamientos del aprendiz (4 de justificación y 1 de cambio de hechos).",
+          "body": "En la pestaña Defensa oral, el mentor crea una defensa y genera 5 preguntas basadas en las posturas del aprendiz (4 de justificación y 1 de cambio de hechos).",
           "items": {
             "i1": "El resultado (Aprobada / No aprobada, motivo oficial y nota de hasta 500 caracteres) se registra de forma final e irreversible."
           }
         },
-        "s6": {
+        "s9": {
           "heading": "Pase de urgencia",
-          "body": "El mentor puede suspender temporalmente «Tu turno primero» en un proyecto específico durante 30 minutos a 72 horas (8 horas por defecto).",
+          "body": "Un pase deja de pedirle la postura a un aprendiz en un asunto, por un tiempo: de 30 minutos a 72 horas (8 horas por defecto).",
           "items": {
             "i1": "No retira el sello de los documentos generados (siguen requiriendo aprobación).",
-            "i2": "No aplica en Word (en Word siempre se pide planteamiento previo)."
+            "i2": "No aplica en Word: ahí se pide la postura aunque haya un pase."
           }
         },
-        "s7": {
+        "s10": {
           "heading": "Gimnasio",
           "body": "En la pestaña Gimnasio, el mentor crea y administra casos ficticios de práctica y asigna retos a sus aprendices.",
           "items": {
@@ -2628,24 +2696,25 @@
             "i6": "Los intentos entregados, errores encontrados y pistas se agregan como evidencia objetiva a la propuesta de promoción, sin reglas de bloqueo automático; la decisión es del mentor."
           }
         },
-        "s8": {
+        "s11": {
           "heading": "Promoción por evidencia",
           "body": "LiTT propone la promoción en tiempo real y el mentor decide.",
           "items": {
             "i1": "Al menos 2 defensas orales aprobadas desde el último cambio de etapa (sin reprobadas posteriores).",
             "i2": "Al menos 3 trabajos marcados formalmente como revisados.",
-            "i3": "Calibración de seguridad sin exceso de confianza (si hay ≥10 turnos marcados y ≥4 «Seguro», al menos el 75% debió coincidir).",
-            "i4": "Evidencia complementaria del Gimnasio: intentos entregados, errores sembrados, encontrados y pistas utilizadas por materia."
+            "i3": "Calibración de su seguridad sin exceso de confianza: si tiene 10 o más turnos marcados y al menos 4 con «Sin duda», al menos 3 de cada 4 de esos debieron coincidir.",
+            "i4": "Evidencia complementaria del Gimnasio: intentos entregados, errores sembrados, encontrados y pistas utilizadas por materia.",
+            "i5": "Un pasante ve en «Tu ruta» los mismos conteos hacia junior (trabajos revisados y defensas aprobadas), sin la propuesta y sin lo que la bloquea."
           }
         },
-        "s9": {
+        "s12": {
           "heading": "Criterios del despacho",
           "body": "En Ajustes del despacho › Formación › Criterios del despacho, todos los miembros leen y cualquier abogado sin etapa de formación puede registrar criterios o votos particulares.",
           "items": {
             "i1": "El asistente consulta automáticamente estos criterios en los chats de aprendices y muestra el panel Criterios consultados con autor y fecha."
           }
         },
-        "s10": {
+        "s13": {
           "heading": "Solicitudes y capacidad de tus aprendices",
           "body": "Donna puede sugerir a tus aprendices solicitudes rutinarias de los tipos que el despacho marcó como buenos para formación. La asignación la hace un abogado; tus aprendices no asignan.",
           "items": {
@@ -3144,15 +3213,15 @@
       "steps": {
         "s1": {
           "title": "Intenta primero",
-          "body": "Antes de ver la respuesta, escribe su planteamiento en dos o tres líneas y marca qué tan seguro está."
+          "body": "Antes de ver la respuesta, dice en una o dos líneas qué cree y qué tan seguro está. En una tarea de revisión no se le pide."
         },
         "s2": {
           "title": "LiTT responde y compara",
-          "body": "La misma respuesta que a cualquier abogado. Después, una nota privada: en qué coincidió, en qué no y qué le faltó."
+          "body": "La misma respuesta que a cualquier abogado. Debajo, una línea privada: si coincidió, qué le faltó y qué hacer."
         },
         "s3": {
           "title": "El mentor revisa y decide",
-          "body": "Lo revisa en dos minutos, aprueba lo que sale del despacho y decide cuándo sube de etapa."
+          "body": "En «Por revisar» ve cada trabajo con su motivo. Lo revisa en dos minutos, aprueba lo que sale del despacho y decide cuándo sube de nivel o de etapa."
         }
       },
       "more": "Todo lo que incluye la formación",
@@ -3176,8 +3245,8 @@
       },
       "items": {
         "turn": {
-          "title": "Tu turno primero",
-          "body": "Escribe su planteamiento antes de ver la respuesta y marca qué tan seguro está."
+          "title": "Su postura primero",
+          "body": "Antes de ver la respuesta, escribe qué cree y por qué, empezando por qué tan seguro está: «Creo que…», «Casi seguro que…»."
         },
         "hints": {
           "title": "Pistas y abogado de la contraparte",
@@ -3197,7 +3266,7 @@
         },
         "review": {
           "title": "Revisión de dos minutos",
-          "body": "Qué propuso, qué corrigió la IA, en qué dudó y qué quedó sin verificar."
+          "body": "Qué propuso, qué corrigió la IA, en qué dudó y qué quedó sin verificar. En una tarea de revisión, qué hallazgos de LiTT confirmó y cuáles descartó."
         },
         "defense": {
           "title": "Defensa oral",
@@ -3205,7 +3274,7 @@
         },
         "promotion": {
           "title": "Promoción por evidencia",
-          "body": "LiTT propone el ascenso con la evidencia a la vista; el mentor decide."
+          "body": "LiTT propone el ascenso con la evidencia a la vista; el mentor decide. El pasante ve su avance hacia junior con los mismos conteos."
         },
         "gym": {
           "title": "Gimnasio de casos ficticios",
@@ -3217,7 +3286,7 @@
         },
         "stages": {
           "title": "Etapas por materia",
-          "body": "Pasante en litigio y junior en corporativo, si así trabaja."
+          "body": "Pasante en litigio y junior en corporativo, si así trabaja. Como pasante, nivel 1 o 2 en cada materia: en el 2 da su postura solo en la primera pregunta de criterio de cada chat."
         },
         "criteria": {
           "title": "Criterios del despacho",
@@ -3225,7 +3294,7 @@
         },
         "pass": {
           "title": "Pase de urgencia",
-          "body": "Con un plazo encima, quita «Tu turno primero» en un asunto por unas horas."
+          "body": "Con un plazo encima, deja de pedirle su postura en un asunto por un tiempo limitado."
         },
         "route": {
           "title": "Solicitudes para practicar",
@@ -3236,33 +3305,33 @@
       "interest": "Me interesa para mi despacho",
       "ex": {
         "label": "Ejemplo con datos ficticios",
-        "plan": "Tu planteamiento (2–3 líneas)",
-        "count": "148 / 4000",
-        "planText": "Sí: hay dos rentas sin pagar y la cláusula décima quinta permite rescindir sin declaración judicial. Revisaría si el convenio de pago lo impide.",
-        "sure": "¿Qué tan seguro estás?",
+        "plan": "Tu postura",
+        "count": "Lista.",
+        "planText": "Casi seguro que sí: hay dos rentas sin pagar y la cláusula décima quinta permite rescindir sin declaración judicial. Revisaría si el convenio de pago lo impide.",
+        "sure": "Cómo lo dices (qué tan seguro estás)",
         "levels": {
-          "i1": "Casi adivino",
-          "i2": "Dudo",
-          "i3": "Bastante seguro",
-          "i4": "Seguro"
+          "i1": "Ni idea, pero…",
+          "i2": "Creo que…",
+          "i3": "Casi seguro que…",
+          "i4": "Sin duda,"
         },
         "hint": "Pedir una pista",
-        "counterparty": "Probar con el abogado de la contraparte",
-        "note": "Nota privada · solo el aprendiz y su mentor",
-        "match": "Coincide",
-        "matchText": "Procede rescindir sin declaración judicial por dos mensualidades sin pagar.",
-        "miss": "No coincide",
-        "missText": "El convenio de pago es un borrador sin firmar; no lo impide.",
-        "lacked": "Faltó",
-        "lackedText": "El interés moratorio del 3 % mensual sobre lo vencido.",
-        "verdict": "Veredicto: parcial · según el contraste de la IA",
+        "counterparty": "Ver la respuesta",
+        "note": "Debajo de la respuesta · solo el aprendiz y su mentor",
+        "match": "Coincidiste en parte.",
+        "matchText": "Procede rescindir sin declaración judicial por dos rentas sin pagar.",
+        "miss": "Te faltó",
+        "missText": "El interés moratorio del 3 % mensual sobre lo vencido.",
+        "lacked": "Qué hacer",
+        "lackedText": "Súmalo a lo que reclamas en la carta de requerimiento.",
+        "verdict": "Ver en qué · según el contraste de la IA",
         "supervise": "Supervisar a Mariana Ruiz · Pasante · Inmobiliario",
         "proposed": "Propuso",
         "proposedText": "Rescindir sin juicio por dos rentas sin pagar.",
         "corrected": "Corrigió la IA",
         "correctedText": "Faltó el interés moratorio del 3 % mensual.",
         "doubted": "Dudó",
-        "doubtedText": "Marcó «Bastante seguro» y pidió una pista.",
+        "doubtedText": "Dijo «Casi seguro que…» y pidió una pista.",
         "unverified": "Sin verificar",
         "unverifiedText": "Carta de requerimiento.docx · borrador de pasante",
         "approve": "Aprobar esta versión",
@@ -6455,13 +6524,13 @@
         "title": "Contraseña"
       },
       "training": {
-        "description": "Tu mentor y tus etapas como pasante: tu turno primero, notas y aprobación de tus borradores.",
-        "keywords": "formacion|training|mentor|mentora|pasante|intern|trainee|etapa|etapas|stage|tu turno primero|notas|sello|aprobacion|approval|supervisor",
+        "description": "Tu mentor y tus etapas como pasante: tu postura, tus notas y la aprobación de tus borradores.",
+        "keywords": "formacion|training|mentor|mentora|pasante|intern|trainee|etapa|etapas|stage|postura|position|nivel|level|tu turno primero|your turn first|notas|sello|aprobacion|approval|supervisor",
         "title": "Mi formación"
       },
       "trainingMentorPanel": {
-        "description": "Supervisa a cada aprendiz: resúmenes de su trabajo, defensa oral, pase de urgencia y promoción.",
-        "keywords": "mentor panel|panel|supervision|supervisión|resumen|review|defensa oral|oral defense|pase de urgencia|urgency pass|promocion|promoción|promotion|pupilos",
+        "description": "Por revisar y cada aprendiz: resúmenes de su trabajo, tareas de revisión, defensa oral, pase de urgencia, nivel y promoción.",
+        "keywords": "mentor panel|panel|supervision|supervisión|por revisar|to review|resumen|review|tareas de revision|review tasks|hallazgos|findings|nivel|level|defensa oral|oral defense|pase de urgencia|urgency pass|promocion|promoción|promotion|pupilos",
         "title": "Panel del mentor"
       },
       "trainingPupils": {
@@ -7955,7 +8024,7 @@
         "meter3": "Bien. Falta elegir cómo lo dices (arriba).",
         "meter4": "Lista.",
         "placeholder": "Ej.: Creo que sí procede, porque…",
-        "private": "Solo tú y tu mentora",
+        "private": "Solo tú y tu mentor",
         "progress": "Qué tan completa está tu postura",
         "reveal": "Ver la respuesta",
         "title": "Antes de ver la respuesta: ¿tú qué dirías?",
@@ -8124,9 +8193,9 @@
         "calibration": {
           "empty": "Todavía no has marcado tu seguridad en turnos que cuenten.",
           "fewData": "aún pocos datos",
-          "intro": "Cuando marcas un nivel, cuántas veces tu planteamiento coincidió con la respuesta de la IA.",
-          "line": "Cuando lo marcas, coincidió {coincided} de {marked, plural, one {# vez} other {# veces}}",
-          "none": "Sin turnos marcados en este nivel",
+          "intro": "Según cómo dijiste tu postura, cuántas veces coincidió con la respuesta de la IA.",
+          "line": "Cuando lo dices así, coincidió {coincided} de {marked, plural, one {# vez} other {# veces}}",
+          "none": "Todavía no lo has dicho así en turnos que cuenten.",
           "partial": "{count, plural, one {# en parte} other {# en parte}}",
           "title": "Tu seguridad"
         },
@@ -8148,12 +8217,12 @@
           },
           "title": "Pistas"
         },
-        "intro": "Con qué frecuencia tu planteamiento coincidió con la respuesta de la IA, por tema, y qué tan bien coincidió tu propia seguridad. Cuenta coincidencias con la respuesta de la IA, nunca si tuviste la razón. Solo tú y tu mentor lo ven.",
+        "intro": "Con qué frecuencia tu postura coincidió con la respuesta de la IA, por tema, y qué tan bien coincidió tu propia seguridad. Cuenta coincidencias con la respuesta de la IA, nunca si tuviste la razón. Solo tú y tu mentor lo ven.",
         "mentor": {
           "actions": {
             "load": "cargar el mapa del aprendiz"
           },
-          "intro": "Con qué frecuencia el planteamiento de este aprendiz coincidió con la respuesta de la IA, por tema, cómo coincidió su seguridad, las pistas que pidió y sus retomas. Son conteos de este aprendiz: sin puntajes, rankings ni comparaciones.",
+          "intro": "Con qué frecuencia la postura de este aprendiz coincidió con la respuesta de la IA, por tema, cómo coincidió su seguridad, las pistas que pidió y sus retomas. Son conteos de este aprendiz: sin puntajes, rankings ni comparaciones.",
           "retakesWithoutAccess": "{count, plural, one {# retoma es de un trabajo en un asunto que no puedes abrir, por eso no se lista aquí.} other {# retomas son de trabajos en asuntos que no puedes abrir, por eso no se listan aquí.}}",
           "title": "Mapa y calibración",
           "withoutAccess": "{count, plural, one {# nota es de un trabajo en un asunto que no puedes abrir, por eso no se cuenta aquí.} other {# notas son de trabajos en asuntos que no puedes abrir, por eso no se cuentan aquí.}}"
@@ -8189,7 +8258,7 @@
         "title": "Mi criterio",
         "topics": {
           "due": "Listo para retomar",
-          "empty": "Todavía no tienes temas. Aparecen conforme trabajas con tu planteamiento primero.",
+          "empty": "Todavía no tienes temas. Aparecen conforme trabajas con tu postura primero.",
           "events": "{count, plural, one {# vez trabajado} other {# veces trabajado}}",
           "last": "última el {date, date, medium}",
           "state": {
@@ -8337,11 +8406,11 @@
         "closeExplain": "Mira qué objeciones sostuviste, cuáles concediste y cuáles quedaron sin defender.",
         "closeMessage": "Cierro la ronda con el abogado de la contraparte.",
         "counterpartButton": "Probar con el abogado de la contraparte",
-        "counterpartExplain": "La IA hace de la otra parte y objeta tu planteamiento; no responde a sus propias objeciones.",
+        "counterpartExplain": "La IA hace de la otra parte y objeta tu postura; no responde a sus propias objeciones.",
         "counterpartFull": "La ronda ya tuvo tres turnos. Ciérrala para ver el contraste.",
         "counterpartStatus": "Turno {step} de 3 de esta ronda.",
         "hintButton": "Pedir una pista",
-        "hintExplain": "Una pista te orienta y nunca da la respuesta. Parte de tu planteamiento y de tu pregunta.",
+        "hintExplain": "Una pista te orienta y nunca da la respuesta. Parte de tu postura y de tu pregunta.",
         "hintNext": "Sigue: pista {level} de 3, {name}.",
         "hintsDone": "Ya pediste las tres pistas de esta conversación. Envía tu consulta para ver la respuesta.",
         "needsQuestion": "Escribe primero tu pregunta.",
@@ -8446,26 +8515,26 @@
         "cancel": "Cancelar",
         "correct": "Correcto",
         "decisionGroup": "Tu revisión del hallazgo {n}",
-        "doneBody": "Confirmaste {c}, descartaste {d} y marcaste {o} como «Otro». Tu mentora verá tus decisiones en tu revisión.",
+        "doneBody": "Confirmaste {c}, descartaste {d} y marcaste {o} como «Otro». Tu mentor verá tus decisiones en tu revisión.",
         "doneBodyLocal": "Confirmaste {c}, descartaste {d} y marcaste {o} como «Otro». Estas decisiones no se guardaron.",
         "doneTitle": "Listo.",
         "editNote": "Editar nota",
-        "localOnly": "Este chat solo está en este equipo, así que tus decisiones no se guardan y tu mentora no las verá. Si cierras o recargas, se pierden.",
-        "mentorAgree": "Tu mentora: bien descartado.",
-        "mentorNote": "Nota de tu mentora",
-        "mentorWasError": "Tu mentora: sí era error.",
+        "localOnly": "Este chat solo está en este equipo, así que tus decisiones no se guardan y tu mentor no las verá. Si cierras o recargas, se pierden.",
+        "mentorAgree": "Tu mentor: bien descartado.",
+        "mentorNote": "Nota de tu mentor",
+        "mentorWasError": "Tu mentor: sí era error.",
         "noteLabel": "Tu nota",
         "noteMax": "Hasta {max} caracteres.",
         "notePlaceholder": "Opcional. Qué viste en el documento.",
         "notError": "No es error",
         "other": "Otro",
-        "pending": "Puedes seguir usando el chat. Lo que no revises le aparece a tu mentora como «sin revisar».",
+        "pending": "Puedes seguir usando el chat. Lo que no revises le aparece a tu mentor como «sin revisar».",
         "pendingLocal": "Puedes seguir usando el chat. Revisa cada hallazgo contra el documento.",
         "preparing": "LiTT prepara los hallazgos…",
-        "private": "Solo tú y tu mentora",
+        "private": "Solo tú y tu mentor",
         "progress": "Revisaste {done} de {total}",
         "saveNote": "Guardar nota",
-        "sealed": "Lo que redactes con esto sale sellado hasta que tu mentora lo apruebe.",
+        "sealed": "Lo que redactes con esto sale sellado hasta que tu mentor lo apruebe.",
         "source": "Fuente: {src}",
         "title": "Hallazgos de LiTT",
         "unparsed": "LiTT no pudo preparar la lista de hallazgos. Revisa su respuesta de arriba contra los documentos.",
@@ -8495,10 +8564,10 @@
         "confidenceHelp": "Una marca para todo el planteamiento. Solo tú y tu mentor la ven.",
         "confidenceLegend": "¿Qué tan seguro estás de tu planteamiento?",
         "confidenceLevels": {
-          "doubt": "Dudo",
-          "fairlySure": "Bastante seguro",
-          "guess": "Casi adivino",
-          "sure": "Seguro"
+          "guess": "Ni idea, pero…",
+          "doubt": "Creo que…",
+          "fairlySure": "Casi seguro que…",
+          "sure": "Sin duda"
         },
         "confidenceRequired": "Marca qué tan seguro estás antes de enviar.",
         "foundations": {
@@ -8506,11 +8575,11 @@
           "weak": "débil",
           "wrong": "equivocado"
         },
-        "noteAttemptHeading": "Planteamiento que enviaste",
+        "noteAttemptHeading": "La postura que enviaste",
         "noteCloseHeading": "Cómo salió la ronda",
-        "noteConfidence": "Tu marca: {level}",
+        "noteConfidence": "Cómo lo dijiste: {level}",
         "noteContrastFailed": "No se pudo generar el contraste",
-        "noteContrastHeading": "Contraste con tu planteamiento",
+        "noteContrastHeading": "Contraste con tu postura",
         "noteContrastPending": "Generando contraste…",
         "noteFoundation": "Fundamento: {basis}",
         "noteFoundationWhy": {
@@ -8532,7 +8601,7 @@
         "passToday": "Pase de urgencia vigente hasta las {end, time, short}. Tu mentor lo concedió para este asunto; lo que produzcas sigue necesitando aprobación antes de salir.",
         "questionRequired": "Escribe tu pregunta en «¿En qué te ayudo?»",
         "strip": {
-          "failed": "No se pudo comparar tu planteamiento con la respuesta.",
+          "failed": "No se pudo comparar tu postura con la respuesta.",
           "hide": "Ocultar",
           "lineCoincide": "Coincidiste.",
           "lineCoincideSolid": "Coincidiste, con buen apoyo.",
@@ -8543,8 +8612,8 @@
           "lineParcialBasis": "Tu conclusión coincide, pero no su apoyo.",
           "missing": "Te faltó:",
           "nextStep": "Qué hacer:",
-          "pending": "LiTT está comparando tu planteamiento con la respuesta…",
-          "ready": "LiTT comparó tu planteamiento con la respuesta.",
+          "pending": "LiTT está comparando tu postura con la respuesta…",
+          "ready": "LiTT comparó tu postura con la respuesta.",
           "region": "Tu postura frente a la respuesta",
           "show": "Ver en qué"
         },
@@ -8870,7 +8939,7 @@
         "limit": "Este aprendiz ya tiene el máximo de pases vigentes. Revoca uno primero.",
         "pupilNoAccess": "El aprendiz no puede abrir ese asunto, así que el pase no aplicaría."
       },
-      "confirmMessage": "Desde el siguiente turno, el aprendiz vuelve a escribir su planteamiento en {project}.",
+      "confirmMessage": "Desde el siguiente turno, el aprendiz vuelve a dar su postura en {project}.",
       "confirmTitle": "¿Revocar este pase?",
       "detailsNotShown": "El motivo y la nota no se muestran porque no puedes abrir ese asunto.",
       "duration": "Duración",
@@ -8879,7 +8948,7 @@
       "grant": "Conceder pase",
       "hours": "{hours, plural, one {# hora} other {# horas}}",
       "inForce": "Vigente hasta el {end, date, medium} {end, time, short}",
-      "intro": "Un pase quita «Tu turno primero» a este aprendiz en un asunto, por tiempo limitado. Sus borradores siguen sellados hasta que se aprueben, y el pase no aplica en Word.",
+      "intro": "Un pase deja de pedirle la postura a este aprendiz en un asunto, por tiempo limitado. Sus borradores siguen sellados hasta que se aprueben, y el pase no aplica en Word.",
       "minutes": "{minutes, plural, one {# minuto} other {# minutos}}",
       "newTitle": "Nuevo pase",
       "noGrantableProjects": "Tu aprendiz no puede abrir ninguno de tus asuntos en este despacho",
@@ -8908,12 +8977,12 @@
       "blocked": {
         "general_stage_remains": "Seguiría aplicando su etapa para todas las materias, así que quitar esta no lo haría abogado en esta materia.",
         "not_approved_after": "Hubo una defensa no aprobada después de la última aprobada.",
-        "overconfident": "Cuando marcó «Seguro», menos de 3 de cada 4 veces coincidió con la respuesta de la IA. Esto bloquea solo la propuesta."
+        "overconfident": "Cuando dijo «Sin duda», menos de 3 de cada 4 veces coincidió con la respuesta de la IA. Esto bloquea solo la propuesta."
       },
       "calibration": {
         "few": "Calibración de la confianza: aún hay pocos datos ({count} de {required, plural, one {# turno marcado} other {# turnos marcados}}). No bloquea la propuesta.",
-        "needSure": "Se necesitan al menos {required} turnos «Seguro» para valorarlos.",
-        "sure": "Calibración de la confianza: cuando marcó «Seguro», coincidió {coincided} de {sure, plural, one {# vez} other {# veces}}, entre {count, plural, one {# turno marcado} other {# turnos marcados}}. La coincidencia se mide contra la respuesta de la IA, según el contraste de la IA."
+        "needSure": "Se necesitan al menos {required} turnos con «Sin duda» para valorarlos.",
+        "sure": "Calibración de la confianza: cuando dijo «Sin duda», coincidió {coincided} de {sure, plural, one {# vez} other {# veces}}, entre {count, plural, one {# turno marcado} other {# turnos marcados}}. La coincidencia se mide contra la respuesta de la IA, según el contraste de la IA."
       },
       "codes": {
         "notProposed": "Esta propuesta ya no está vigente. Vuelve a cargar para ver la evidencia actual."
@@ -9053,7 +9122,7 @@
     },
     "stageHelp": {
       "junior": "La IA responde con su metodología y en modo de responsabilidad.",
-      "pasante": "Intenta primero: escribe su planteamiento antes de que la IA responda."
+      "pasante": "Intenta primero: da su postura antes de que la IA responda una pregunta de criterio."
     },
     "personal": {
       "intro": "Aquí ves solo lo tuyo: tu mentor, tus etapas y tu criterio. Quién es mentor y a quién guía lo decide el propietario o un administrador en Ajustes del despacho → Formación.",
@@ -9078,7 +9147,7 @@
       "changed": "{name} está en nivel {n} en {area}. Se lo dirá «Tu ruta».",
       "controlsLabel": "Nivel por materia",
       "controlsTitle": "Nivel de {name} por materia",
-      "controlsSub": "El nivel va por materia, como la etapa. Solo lo cambias tú.",
+      "controlsSub": "El nivel va por materia, como la etapa, y solo lo cambias tú. En nivel 1 da su postura en cada pregunta de criterio; en nivel 2, solo en la primera de cada chat.",
       "levelIn": "{area}: nivel {n}",
       "levelEvNone": "Aún no hay evidencia suficiente para sugerir un cambio.",
       "levelNote": "Cambiar el nivel no borra la evidencia para junior."
@@ -9117,7 +9186,7 @@
       "e1a": "En cada pregunta de criterio, fija tu postura en una o dos líneas antes de ver la respuesta.",
       "e2a": "Fija tu postura en la primera pregunta de criterio de cada chat. En las siguientes, si quieres.",
       "e3": "En las tareas de revisión no hay postura: confirma o descarta cada hallazgo de LiTT.",
-      "e4": "Lo que redactes sale sellado hasta que tu mentora lo apruebe.",
+      "e4": "Lo que redactes sale sellado hasta que tu mentor lo apruebe.",
       "whatChanges": "Qué cambia en cada nivel",
       "rowPosition": "Postura",
       "l1Position": "En cada pregunta de criterio",
@@ -9131,22 +9200,22 @@
       "junior": "Como junior ya no se pide la postura.",
       "toJunior": "Tu avance hacia junior",
       "area": "{area}",
-      "works": "Trabajos revisados por tu mentora",
+      "works": "Trabajos revisados por tu mentor",
       "ofN": "{a} de {b}",
       "defenses": "Defensas orales aprobadas",
-      "alsoSeen": "Tu mentora también ve esto, sin mínimo:",
+      "alsoSeen": "Tu mentor también ve esto, sin mínimo:",
       "solid": "Posturas que coincidieron con buen fundamento",
       "lastN": "{a} de las últimas {b}",
       "sure": "Cuando dijiste «Sin duda», coincidiste",
       "findings": "Hallazgos de LiTT que revisaste",
-      "badDismiss": "Descartes que tu mentora marcó como error",
-      "decides": "Lo decide tu mentora. También cuándo cambias de nivel.",
+      "badDismiss": "Descartes que tu mentor marcó como error",
+      "decides": "Lo decide tu mentor. También cuándo cambias de nivel.",
       "next": "Lo siguiente",
-      "nextWorks": "{count, plural, one {Cada trabajo que tu mentora revise suma: te falta #.} other {Cada trabajo que tu mentora revise suma: te faltan #.}}",
-      "nextDefenses": "{count, plural, one {Una defensa oral que tu mentora apruebe suma: te falta #.} other {Una defensa oral que tu mentora apruebe suma: te faltan #.}}",
-      "nextDone": "Ya tienes lo que se pide. Tu mentora decide cuándo pasas a junior.",
-      "noMentor": "Todavía no tienes mentora asignada. Cuando la tengas, aquí verás tu avance hacia junior.",
-      "private": "Solo tú y tu mentora ven esto. El despacho no."
+      "nextWorks": "{count, plural, one {Cada trabajo que tu mentor revise suma: te falta #.} other {Cada trabajo que tu mentor revise suma: te faltan #.}}",
+      "nextDefenses": "{count, plural, one {Una defensa oral que tu mentor apruebe suma: te falta #.} other {Una defensa oral que tu mentor apruebe suma: te faltan #.}}",
+      "nextDone": "Ya tienes lo que se pide. Tu mentor decide cuándo pasas a junior.",
+      "noMentor": "Todavía no tienes mentor asignado. Cuando lo tengas, aquí verás tu avance hacia junior.",
+      "private": "Solo tú y tu mentor ven esto. El despacho no."
     }
   },
   "ui": {

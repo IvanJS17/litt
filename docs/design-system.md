@@ -1096,6 +1096,8 @@ component. A test fails if an id lacks its es-MX or en-US text.
   dismissible with × and remembered per person: `localStorage` key
   `litt:guide-hint:<user id>:<hint>`; no server field, no telemetry. A person in
   training gets the pupil guide's hint (`role:<stage>`), open on their stage.
+  The mentor panel has its own, `mentor:inbox` (opens `mentor`): it points at
+  «Por revisar», and it shows even when `role:mentor` was dismissed.
   Ajustes › Conectores has one more, `legal_sources:connect`, only when the
   workspace turned ContextLex MX on and the person has not connected it yet.
   Reporte has one too, `retainer_report:results` (opens `donna_retainer_report`),
