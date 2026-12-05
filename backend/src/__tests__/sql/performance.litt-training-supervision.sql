@@ -65,8 +65,13 @@ begin
     values (chat, current_setting('litt.pupil')::uuid, org, project);
   insert into public.training_turn_notes(org_id, trainee_user_id, chat_id, message_id, attempt)
     values (org, current_setting('litt.pupil')::uuid, chat, gen_random_uuid(), repeat('x', 60));
-  insert into public.training_turn_kinds(org_id, trainee_user_id, chat_id, message_id, kind, proposed_kind, proposed_via, attempt_owed, attempt_given)
-    values (org, current_setting('litt.pupil')::uuid, chat, gen_random_uuid(), 'verification', 'verification', 'rules', false, false);
+  with kind as (
+    insert into public.training_turn_kinds(org_id, trainee_user_id, chat_id, message_id, kind, proposed_kind, proposed_via, attempt_owed, attempt_given, findings_status)
+      values (org, current_setting('litt.pupil')::uuid, chat, gen_random_uuid(), 'verification', 'verification', 'rules', false, false, 'parsed')
+      returning id
+  )
+  insert into public.training_verification_findings(turn_kind_id, org_id, trainee_user_id, chat_id, message_id, ordinal, finding)
+    select id, org, current_setting('litt.pupil')::uuid, chat, gen_random_uuid(), 1, 'Dice RUTM850412HK3' from kind;
   insert into public.training_backing_checks(org_id, trainee_user_id, chat_id, message_id, status, conclusions)
     values (org, current_setting('litt.pupil')::uuid, chat, gen_random_uuid(), 'ready',
       '[{"id":"c1","text":"t","citation_ref":null,"status":"unbacked"}]');

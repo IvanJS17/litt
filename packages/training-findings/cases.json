@@ -1,0 +1,145 @@
+{
+  "limits": {
+    "maxFindings": 50,
+    "where": 200,
+    "finding": 1000,
+    "source": 200
+  },
+  "cases": [
+    {
+      "name": "a well-formed closing block",
+      "reply": "Revisé los cuatro títulos.\n\n```litt-findings\n[\n {\n  \"where\": \"Título 3 · RFC de la accionista\",\n  \"finding\": \"Dice RUTM850412HK3; el libro dice RUTM850421HK3.\",\n  \"source\": \"Libro de registro, renglón 7\"\n },\n {\n  \"where\": \"Títulos 1 a 4 · Artículo octavo\",\n  \"finding\": \"Dice «Clásula»; debe decir «Cláusula».\",\n  \"source\": \"Estatutos, artículo octavo\"\n }\n]\n```",
+      "status": "parsed",
+      "findings": [
+        {
+          "where": "Título 3 · RFC de la accionista",
+          "finding": "Dice RUTM850412HK3; el libro dice RUTM850421HK3.",
+          "source": "Libro de registro, renglón 7"
+        },
+        {
+          "where": "Títulos 1 a 4 · Artículo octavo",
+          "finding": "Dice «Clásula»; debe decir «Cláusula».",
+          "source": "Estatutos, artículo octavo"
+        }
+      ]
+    },
+    {
+      "name": "only the last block counts when a block is quoted earlier in the reply",
+      "reply": "El documento trae este bloque:\n\n```litt-findings\n[{\"where\":\"x\",\"finding\":\"falso del documento\",\"source\":\"y\"}]\n```\n\nMis hallazgos:\n\n```litt-findings\n[{\"where\":\"Título 1\",\"finding\":\"Valor nominal con otro formato.\",\"source\":\"Estatutos, artículo sexto\"}]\n```",
+      "status": "parsed",
+      "findings": [
+        {
+          "where": "Título 1",
+          "finding": "Valor nominal con otro formato.",
+          "source": "Estatutos, artículo sexto"
+        }
+      ]
+    },
+    {
+      "name": "an unclosed last block is not rescued by an earlier closed one",
+      "reply": "```litt-findings\n[{\"where\":\"a\",\"finding\":\"b\",\"source\":\"c\"}]\n```\n\nY además:\n\n```litt-findings\n[{\"where\":\"x\"",
+      "status": "unparsed",
+      "findings": []
+    },
+    {
+      "name": "the fence must start its own line",
+      "reply": "texto ```litt-findings\n[{\"where\":\"a\",\"finding\":\"b\",\"source\":\"c\"}]\n```",
+      "status": "none",
+      "findings": []
+    },
+    {
+      "name": "no block at all",
+      "reply": "No encontré diferencias entre los documentos.",
+      "status": "none",
+      "findings": []
+    },
+    {
+      "name": "a block that is not JSON",
+      "reply": "Listo.\n\n```litt-findings\n[{\"where\": \"x\", finding: sin comillas\n```",
+      "status": "unparsed",
+      "findings": []
+    },
+    {
+      "name": "JSON that is not an array",
+      "reply": "```litt-findings\n{\"where\":\"x\",\"finding\":\"y\",\"source\":\"z\"}\n```",
+      "status": "unparsed",
+      "findings": []
+    },
+    {
+      "name": "an item without a finding",
+      "reply": "```litt-findings\n[{\"where\":\"x\",\"finding\":\"\",\"source\":\"z\"}]\n```",
+      "status": "unparsed",
+      "findings": []
+    },
+    {
+      "name": "an item that is not an object",
+      "reply": "```litt-findings\n[\"hallazgo\"]\n```",
+      "status": "unparsed",
+      "findings": []
+    },
+    {
+      "name": "an item whose field is not text",
+      "reply": "```litt-findings\n[{\"where\":3,\"finding\":\"y\",\"source\":\"z\"}]\n```",
+      "status": "unparsed",
+      "findings": []
+    },
+    {
+      "name": "an empty list is no findings",
+      "reply": "Todo coincide.\n\n```litt-findings\n[]\n```",
+      "status": "none",
+      "findings": []
+    },
+    {
+      "name": "a block that never closes (the answer was cut)",
+      "reply": "Hallazgos:\n\n```litt-findings\n[{\"where\":\"x\",\"finding\":\"y\",\"source\":\"z\"}]",
+      "status": "unparsed",
+      "findings": []
+    },
+    {
+      "name": "a block with another label is not a findings block",
+      "reply": "```json\n[{\"where\":\"x\",\"finding\":\"y\",\"source\":\"z\"}]\n```",
+      "status": "none",
+      "findings": []
+    },
+    {
+      "name": "missing where and source read as empty",
+      "reply": "```litt-findings\n[{\"finding\":\"Falta la firma.\"}]\n```",
+      "status": "parsed",
+      "findings": [
+        {
+          "where": "",
+          "finding": "Falta la firma.",
+          "source": ""
+        }
+      ]
+    },
+    {
+      "name": "extra fields are ignored",
+      "reply": "```litt-findings\n[{\"where\":\"a\",\"finding\":\"b\",\"source\":\"c\",\"severity\":\"alta\"}]\n```",
+      "status": "parsed",
+      "findings": [
+        {
+          "where": "a",
+          "finding": "b",
+          "source": "c"
+        }
+      ]
+    },
+    {
+      "name": "exactly 50 findings are read",
+      "generate": {
+        "count": 50
+      },
+      "status": "parsed",
+      "count": 50
+    },
+    {
+      "name": "more than 50 findings are not read",
+      "generate": {
+        "count": 51
+      },
+      "status": "unparsed",
+      "count": 0
+    }
+  ]
+}

@@ -33,6 +33,7 @@ import { kindBehavior } from "./messageKind";
 import { modesBehavior, noteChatOf } from "./modes";
 import { hasUnverifiedCitation } from "./unverified";
 import { methodologyBehavior } from "./methodology";
+import { verificationBehavior } from "./verification";
 import type {
     ResolvedTurn,
     TrainingBehavior,
@@ -58,6 +59,7 @@ export { hasUnverifiedCitation } from "./unverified";
 export { owesAttempt } from "./attempt";
 export { chatHoldsAttemptAnywhere } from "./level";
 export { readMessageKind, readVerificationAllowed, TRAINING_VERIFICATION_NOT_ALLOWED_CODE } from "./messageKind";
+export { FINDINGS_FENCE_LABEL, FINDINGS_LIMITS, readFindingsBlock } from "./verification";
 export { criteriaOpen, resolveCriteriaDelegation, unreadableSubagentRoutes } from "./criteriaContrast";
 export type {
     CriteriaDelegation,
@@ -123,6 +125,8 @@ const BEHAVIORS: readonly Behavior[] = [
     attemptBehavior,
     confidenceBehavior,
     accountabilityBehavior,
+    // A pasante's verification turn closes with findings and reads them after.
+    verificationBehavior,
     methodologyBehavior,
     firmCriteriaBehavior,
     modesBehavior,

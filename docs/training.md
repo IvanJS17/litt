@@ -192,6 +192,7 @@ follows the sources of what it was made from. In the export:
 | `training_stages` | 1 | `stages` (with `level` and its date) | deleted with the pupil row |
 | `training_turn_notes` | 1 | `turn_notes` | deleted with the membership and with the chat |
 | `training_turn_kinds` | 3 | `turn_kinds` | deleted with the membership and with the chat |
+| `training_verification_findings` | 3 | `verification_findings` (the mentor's verdict and note, never who gave them) | deleted with the membership, with the turn and with the chat |
 | `training_work_reviews` | 2 | `work_reviews` | deleted with the membership and with the chat |
 | `training_defenses` | 2 | `defenses` | deleted with the membership |
 | `training_urgency_passes` | 2 | `urgency_passes` | deleted with the pupil row |
@@ -761,6 +762,61 @@ without calling anything; in Word the open document counts as one.
   junior or a lawyer): the composer behaves as before. If the server refuses
   `training_verification_not_allowed` the stage is read again and the line goes.
 
+### The findings of a review task
+
+In a verification turn the server adds to the system prompt
+(`VERIFICATION_ADDENDUM`, `lib/trainingTurn/verification.ts`) the request to
+close the answer with ONE fenced block labelled `litt-findings`: a JSON list of
+`{ "where", "finding", "source" }`, at most 50, and to say what was verified,
+because some of what LiTT lists is not an error. The lesson of the task is to
+verify, not to trust the AI.
+
+- **What is read.** After the answer is saved, the `findingsHook` reads ONLY the
+  last `litt-findings` block of the **assistant's reply** (`readFindingsBlock`).
+  The reply is first bounded with `modelJsonFence` (security rule 4) and the scan
+  is plain `indexOf`, so it costs in proportion to the length; no regular
+  expression. The user's message, the attached documents and earlier turns are
+  never scanned, so a block a document carries has no way in, and one the
+  assistant quotes earlier in its reply loses to the one it closes with. The
+  opening fence must start its own line; a block that never closes is not read.
+- **Outcome**, in `training_turn_kinds.findings_status`: `parsed` (one or more
+  findings, stored in order), `unparsed` (the last block is not JSON, is not a
+  list, holds an item with no `finding` or a field that is not text, holds more
+  than 50, or does not close) and `none` (no block, or an empty list). A field
+  over its limit (`where` 200, `finding` 1,000, `source` 200 characters) is cut,
+  not refused. `pending` stays on a turn that did not finish. A hook never fails
+  the turn; if the rows cannot be written the status says `unparsed`.
+- **The cases are shared** with the card: `packages/training-findings/cases.json`
+  holds the limits and the cases, and the server copy (and, in a later slice,
+  the card's copy) walk it.
+- **Rows.** `training_verification_findings` (`turn_kind_id` with cascade, the
+  one chat, `message_id` = the assistant message, `ordinal` 1..50, `location`,
+  `finding`, `source`, `decision` in `correct` / `not_error` / `other` or null
+  with `decided_at`, `note` ≤ 500 characters, and the columns the mentor's
+  verdict will use: `mentor_verdict` `agree` / `disagree` on a dismissed
+  finding, `mentor_by`, `mentor_at`, `mentor_note`). Learning data like the
+  turn kinds: from `org_members` with `on delete cascade`, RLS on, no browser
+  grant, exported (without `mentor_by`) as `verification_findings`.
+- **Routes** (`modules/training-verification/`, mounted at `/training/verification`):
+  - `GET /findings?answer_message_id=` the findings of one answer with the
+    decisions; the person and the pupil's **current** mentor read, nobody else.
+  - `PUT /:turnKindId/findings/:ordinal` `{ decision, note? }`: only the author
+    pupil. A note (trimmed, at most 500 characters) rides with the decision and
+    leaving it out clears it. It can be changed until the mentor gives a verdict
+    on that finding (`409` after). An unknown decision or field, or a longer
+    note, is `400 training_finding_invalid` (`CODE_KINDS`).
+  - Every other case (somebody else's, a mentor on the PUT, an owner or an
+    admin, a malformed id, an ordinal that is not there, a matter the reader can
+    no longer open) is the same `404` body. A finding's text is computed from
+    the matter's documents, so the work is judged again on every read and write
+    (security rule 2, `judgeWork`).
+  - The audit trail (`training.finding_decided`, only when the decision changes)
+    keeps ids: organization, pupil, turn and ordinal. Neither the finding nor the
+    note is written to it.
+- **A Word chat kept on the device** leaves no turn row, so its findings are not
+  stored and have no route: the card lets the pupil decide and says the
+  decisions are not saved.
+
 ### Levels (per practice area)
 
 A pasante has a **level**, 1 or 2, in each practice area where they hold a stage
@@ -840,7 +896,7 @@ Every turn of a pasante in a chat the server keeps leaves a row in
 | `signals` | words of the fixed lists and counts only (`{"files":3,"verbs":["revisa"],"objects":["rfc"],"judgment":[]}`), never text of the message |
 | `level` | the pasante's level (1 or 2) at the time of the turn |
 | `attempt_owed`, `attempt_given` | to measure approaches asked and given |
-| `findings_status` | `none` today; findings come in a later slice |
+| `findings_status` | `none` (no findings, or a criterion turn), `pending` (a verification turn whose answer is not read yet), `parsed` (the findings were stored) or `unparsed` (the block could not be read) |
 
 It is learning data like the notes: it hangs from `org_members` with
 `on delete cascade`, has RLS on and no browser grant, goes with the chat, and is

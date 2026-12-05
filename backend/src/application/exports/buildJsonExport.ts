@@ -592,6 +592,7 @@ export const TRAINING_EXPORT_KEYS = {
     training_stages: "stages",
     training_turn_notes: "turn_notes",
     training_turn_kinds: "turn_kinds",
+    training_verification_findings: "verification_findings",
     training_work_reviews: "work_reviews",
     training_defenses: "defenses",
     training_urgency_passes: "urgency_passes",
@@ -974,6 +975,7 @@ export async function buildUserAccountExport(
         trainingStages,
         trainingNotes,
         trainingKinds,
+        trainingFindings,
         trainingWorkReviews,
         trainingDefenses,
         trainingUrgencyPasses,
@@ -1023,6 +1025,15 @@ export async function buildUserAccountExport(
             columns:
                 "id, org_id, chat_id, word_chat_id, tabular_chat_id, message_id, kind, proposed_kind, proposed_via, scope_id, signals, level, attempt_owed, attempt_given, findings_status, created_at",
             order: ["created_at"],
+        }),
+        // The findings of the holder's verification tasks, and their own decisions
+        // on them. The mentor's own answer is the holder's to read; which mentor
+        // gave it is not (docs/training.md, "Verification tasks").
+        selectAll(db, "training_verification_findings", {
+            filter: (query) => trainingScope(query.eq("trainee_user_id", userId)),
+            columns:
+                "id, org_id, turn_kind_id, chat_id, word_chat_id, tabular_chat_id, message_id, ordinal, location, finding, source, decision, note, decided_at, mentor_verdict, mentor_at, mentor_note, created_at",
+            order: ["created_at", "ordinal"],
         }),
         selectAll(db, "training_work_reviews", {
             filter: (query) => trainingScope(query.eq("trainee_user_id", userId)),
@@ -1112,7 +1123,7 @@ export async function buildUserAccountExport(
     // verdict on each chat message was reached once, with the chats above.
     const reader = { userId, userEmail };
     const judged: ChatJudgement = new Map([...assistantLoaded.judged, ...tabularLoaded.judged]);
-    await judgeUnlistedChats(db, judged, [...trainingNotes, ...trainingKinds, ...trainingWorkReviews, ...trainingBackingChecks, ...trainingCriteriaContrasts], reader);
+    await judgeUnlistedChats(db, judged, [...trainingNotes, ...trainingKinds, ...trainingFindings, ...trainingWorkReviews, ...trainingBackingChecks, ...trainingCriteriaContrasts], reader);
     // A row of an organization the holder has left is the firm's, not counted.
     const memberOrgIds = new Set(orgIds);
     const ofLeftOrg = (row: Row) => typeof row.org_id === "string" && !memberOrgIds.has(row.org_id);
@@ -1134,6 +1145,7 @@ export async function buildUserAccountExport(
     const [
         turnNotes,
         turnKinds,
+        verificationFindings,
         workReviews,
         urgencyPasses,
         backingChecks,
@@ -1143,6 +1155,7 @@ export async function buildUserAccountExport(
     ] = await Promise.all([
         keepFromChats(trainingNotes),
         keepFromChats(trainingKinds),
+        keepFromChats(trainingFindings),
         keepFromChats(trainingWorkReviews),
         keepOpenable(trainingUrgencyPasses),
         keepFromChats(trainingBackingChecks),
@@ -1301,6 +1314,7 @@ export async function buildUserAccountExport(
             [TRAINING_EXPORT_KEYS.training_stages]: trainingStages,
             [TRAINING_EXPORT_KEYS.training_turn_notes]: turnNotes,
             [TRAINING_EXPORT_KEYS.training_turn_kinds]: turnKinds,
+            [TRAINING_EXPORT_KEYS.training_verification_findings]: verificationFindings,
             [TRAINING_EXPORT_KEYS.training_work_reviews]: workReviews,
             [TRAINING_EXPORT_KEYS.training_defenses]: defenses,
             [TRAINING_EXPORT_KEYS.training_urgency_passes]: urgencyPasses,

@@ -24,6 +24,13 @@ const check = (id: string, over: Row): Row => ({
     message_id: `m-${id}`, status: "ready", conclusions: [`CONCLUSION-${id}`], created_at: "2026-01-03T00:00:00Z", ...over,
 });
 
+const finding = (id: string, over: Row): Row => ({
+    id, org_id: "org", trainee_user_id: holder, turn_kind_id: `k-${id}`, chat_id: null, word_chat_id: null, tabular_chat_id: null,
+    message_id: `m-${id}`, ordinal: 1, location: "T", finding: `FINDING-${id}`, source: "S", decision: "other", note: `NOTE-${id}`,
+    decided_at: "2026-01-03T00:00:00Z", mentor_verdict: "disagree", mentor_by: "partner", mentor_at: "2026-01-03T01:00:00Z",
+    mentor_note: `MENTOR-${id}`, created_at: "2026-01-03T00:00:00Z", ...over,
+});
+
 function tables(deniedFor: string | null = holder): Record<string, Row[]> {
     return {
         organizations: [{ id: "org", kind: "team" }],
@@ -52,6 +59,13 @@ function tables(deniedFor: string | null = holder): Record<string, Row[]> {
         tabular_review_chats: [
             { id: "tc-denied", review_id: "tr-denied", user_id: holder },
             { id: "tc-open", review_id: "tr-open", user_id: holder },
+        ],
+        training_verification_findings: [
+            finding("fd-denied", { chat_id: "chat-denied" }),
+            finding("fd-open", { chat_id: "chat-open" }),
+            finding("fd-word", { word_chat_id: "word-1" }),
+            // Somebody else's decision on their own work: not the holder's data.
+            finding("fd-other", { chat_id: "chat-open", trainee_user_id: "partner" }),
         ],
         training_turn_notes: [
             note("tn-denied", { chat_id: "chat-denied" }),
@@ -108,6 +122,10 @@ describe("account export: training rows of a matter the holder can no longer ope
         const t = out.training;
         expect(ids(t.turn_notes)).toEqual(want("tn-open", "tn-none", "tn-word"));
         expect(ids(t.work_reviews)).toEqual(want("wr-open"));
+        // The findings of a verification task follow their work; the holder reads the mentor's answer, not who gave it.
+        expect(ids(t.verification_findings)).toEqual(want("fd-open", "fd-word"));
+        expect(t.verification_findings[0]).toMatchObject({ finding: "FINDING-fd-open", note: "NOTE-fd-open", mentor_verdict: "disagree", mentor_note: "MENTOR-fd-open" });
+        expect(Object.keys(t.verification_findings[0])).not.toContain("mentor_by");
         expect(ids(t.urgency_passes)).toEqual(want("up-open"));
         expect(ids(t.backing_checks)).toEqual(want("bk-open", "bk-none"));
         expect(ids(t.review_audits)).toEqual(want("au-open"));

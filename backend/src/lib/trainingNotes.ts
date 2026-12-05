@@ -109,7 +109,8 @@ export async function createTurnKind(
         level: args.level,
         attempt_owed: args.attemptOwed,
         attempt_given: args.attemptGiven,
-        findings_status: "none",
+        // A verification turn is read once its answer is saved (lib/trainingTurn/verification.ts).
+        findings_status: args.kind === "verification" ? "pending" : "none",
     });
     return error ? { ok: false, error } : { ok: true };
 }
