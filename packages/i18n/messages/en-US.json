@@ -1631,7 +1631,7 @@
       "terms_acceptance_required": "Accept the current Terms in LiTT on the web to continue.",
       "terms_version_mismatch": "These are not the current Terms. Reload the page and try again.",
       "training_approval_required": "This version is a trainee's draft: it needs approval before it leaves LiTT.",
-      "training_confidence_required": "Mark how sure you are of your approach before asking. If you don't see the scale, reload the page.",
+      "training_confidence_required": "Pick how you say it (“No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”) before you see the answer. If you don’t see those options, reload the page.",
       "training_copy_needs_organization": "This file is a trainee's draft and can only be copied to an organization's workflow, where someone can approve it.",
       "training_counterpart_rounds_done": "This round with the counterparty's lawyer already had three turns. Close it to see the contrast.",
       "training_defense_already_recorded": "This defense's outcome is already recorded. Create a new defense to correct it.",
@@ -2149,7 +2149,7 @@
       "hintChat": "To learn what the assistant does and when to use it, open the guide. You will see this only once.",
       "hintRadar": "The Radar shows what is coming due and which fact each date comes from. The guide explains when to use it and what it does not calculate.",
       "hintPupil": "Your stage changes how the assistant answers. The guide explains what changes and why.",
-      "hintMentor": "You are a mentor to trainees in this firm. The guide walks through the panel step by step.",
+      "hintMentor": "“To review” is at the top: each piece of work with its reason, most recent first. The guide explains each reason and the levels.",
       "pupilLink": "Guide for your stage",
       "mentorHow": "How does it work?",
       "ifTraining": "If you are in training",
@@ -2179,7 +2179,7 @@
           "heading": "How to start",
           "items": {
             "i1": "Start a new chat or open a project chat and attach relevant matter documents.",
-            "i2": "Enter your legal instruction (pasantes must complete their initial approach and confidence rating).",
+            "i2": "Enter your legal instruction. If you are a pasante and it is a judgment question, LiTT will ask for your position before answering.",
             "i3": "Review the generated response, verify citations in the text, and apply changes to your document.",
             "i4": "If your firm uses ContextLex MX, ask for the article or the case law and the assistant cites it; the citation opens in the panel with the passage highlighted. The “Legal sources” guide explains it."
           }
@@ -2296,7 +2296,7 @@
           "body": "An owner or administrator marks, under Firm settings › General › Request types, which types are good for training. When a request of that type is routine and not urgent, the card suggests a pupil on the matter together with their mentor.",
           "items": {
             "i1": "It is suggested only if the pupil holds a stage in the matter’s practice area and their mentor can open the matter. If the mentor is not on it, whoever can add people sees a button to add them; nothing is assigned to the mentor.",
-            "i2": "It is assigned like any other, with “Assign to…”. The pupil works under their usual rules: their own attempt first, sealed drafts and their mentor’s review.",
+            "i2": "It is assigned like any other, with “Assign to…”. The pupil works under their usual rules: their position on judgment questions, sealed drafts and their mentor’s review.",
             "i3": "The suggestion is not stored in the learning history and does not count toward promotion."
           }
         }
@@ -2401,11 +2401,11 @@
     },
     "training": {
       "title": "Training",
-      "summary": "Adapts AI behavior for pasantes and juniors in specific practice areas (upfront approaches, sealed drafts, progressive hints), provides the practice Gym with timed fictitious cases, and coordinates evidence-based supervision.",
+      "summary": "Changes, per practice area, how the AI answers pasantes and juniors. It asks a pasante for their position before answering a judgment question and seals what they draft; it shows a junior the conclusions of its answers with their source so they can verify them. It includes the Gym of fictitious cases and evidence-based supervision.",
       "sections": {
         "s1": {
           "heading": "Use it when",
-          "body": "To train junior practitioners and pasantes, ensuring they build independent legal judgment through real matter work and simulated practice challenges rather than passively relying on AI output."
+          "body": "To train the firm’s pasantes and juniors on real work and practice cases, so they think before reading the AI instead of just copying it."
         },
         "s2": {
           "heading": "What it does not do",
@@ -2415,8 +2415,8 @@
           "heading": "How to start",
           "items": {
             "i1": "Assign pupils to designated mentors under Firm settings › Training.",
-            "i2": "The mentor sets the pupil's stage (pasante or junior) by practice area in My pupils.",
-            "i3": "The mentor reviews works, assigns Gym cases, conducts oral defenses, and promotes pupils based on accumulated evidence in the Mentor panel.",
+            "i2": "The mentor sets the stage (pasante or junior) per practice area in My pupils, and each pasante’s level 1 or 2 in the Promotion tab of the Mentor panel.",
+            "i3": "In the Mentor panel, “To review” gathers what is waiting for review. From there the mentor reviews works, assigns Gym cases, runs oral defenses and decides promotion with the evidence in view.",
             "i4": "An owner or administrator marks which Donna request types are good for training, under Firm settings › General › Request types."
           }
         }
@@ -2490,12 +2490,12 @@
     },
     "pupil": {
       "title": "Guide for interns and juniors",
-      "summary": "To guide and support you in real legal practice, helping you build independent judgment, technical rigor, and confidence before relying on AI assistance.",
+      "summary": "How LiTT works with you while you train: what it asks before answering, what you see afterwards and who reviews your work. Your positions, your results and your progress are seen only by you and your mentor.",
       "tabsLabel": "Stage",
       "tabs": {
         "pasante": {
           "label": "Intern",
-          "body": "Mandatory upfront approach, confidence thermometer, documents sealed until approval, Gym practice challenges, access to hints and counterparty sparring."
+          "body": "Before LiTT answers a judgment question, you state your position in one or two lines. A review task asks for no position: you check LiTT’s findings instead. You have level 1 or 2 in each practice area, hints and the counterparty’s lawyer, and what you draft stays sealed until it is approved."
         },
         "junior": {
           "label": "Junior",
@@ -2509,14 +2509,15 @@
             "i1": "Run legal inquiries and analyze matter files in web chat and Word with verified citations.",
             "i2": "Create and edit documents within assigned projects and run playbooks and tabular reviews.",
             "i3": "Complete practice challenges in the Gym with timed fictitious cases to sharpen legal issue spotting.",
-            "i4": "Request progressive hints or test counterparty objections when facing complex issues.",
-            "i5": "Review your own criterion map, confidence calibration, and reviewed works under My training."
+            "i4": "Ask for a hint or test your position against the counterparty’s lawyer when an issue gets hard (pasantes).",
+            "i5": "Review your own criterion map, confidence calibration, and reviewed works under My training.",
+            "i6": "See your level and your progress toward junior in “Your path”, from the chat header on the web (pasantes)."
           }
         },
         "s2": {
           "heading": "What you cannot do, and why",
           "items": {
-            "i1": "Pasantes: Cannot receive AI answers without entering an initial approach and confidence rating. Why: To exercise independent legal reasoning before seeing machine suggestions, avoiding passive illusions of competence.",
+            "i1": "Pasantes: Cannot see the answer to a judgment question without stating their position first. Why: Thinking first and comparing afterwards is what builds judgment. If you read the AI’s answer first, it feels as if you already knew it.",
             "i2": "Pasantes: Cannot download zip archives or export sealed drafts without lawyer sign-off. Why: For firm governance and quality control, ensuring client deliverables are reviewed by qualified practitioners.",
             "i3": "Trainees: Cannot author Firm Criteria while in training. Why: Firm criteria and dissenting opinions represent formal institutional doctrine and are set by stage-free lawyers.",
             "i4": "Trainees: Cannot assign Donna requests or add people to a matter. Why: Sharing out the firm’s work is a lawyer’s call; you receive the work and your mentor reviews it.",
@@ -2524,22 +2525,57 @@
           }
         },
         "s3": {
-          "heading": "Your turn first",
+          "heading": "Your position",
+          "body": "For pasantes, on judgment questions. You write your question as in any chat. When you send it, LiTT holds it and asks for your position before answering.",
           "items": {
-            "i1": "Before each chat turn, you enter your approach (60–4,000 characters) and rate confidence (Almost guessing, Doubtful, Fairly sure, Sure).",
-            "i2": "The AI answers normally and generates a private contrast with three lists: Coincides, Differs, and Missing.",
-            "i3": "“Request a hint” provides up to 3 progressive rungs: 1. Approach, 2. Where to look, 3. What to check (without giving away the conclusion).",
-            "i4": "“Test with counterparty's lawyer” generates up to 3 simulated objections to stress-test your thesis."
+            "i1": "The card asks “what would you say?”. Write in one or two lines what you think follows and why. There is no counter: a bar tells you what is missing and says “Ready.” when it is done.",
+            "i2": "Start with the opener that says how sure you are: “No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”. Typing it yourself counts too.",
+            "i3": "“See the answer” sends your question with your position. If something is missing, the card tells you what. “Change my question” closes the card and keeps what you wrote.",
+            "i4": "If you don’t know where to start, ask for a hint from the card. There are up to 3, each more concrete (focus, where to look, what to review), and none gives you the conclusion. To ask for one you need to have written your position, even if it is “No idea, but…”.",
+            "i5": "“Test it against the counterparty’s lawyer” sits beside the text box, outside the card. The AI objects to your position for up to 3 turns, and when you close the round you see what you held, what you conceded and what you left undefended. Each turn of the round asks for your position too.",
+            "i6": "If your mentor grants you an urgency pass, no position is asked in that matter while it lasts. The pass does not apply in Word."
           }
         },
         "s4": {
+          "heading": "What you see under the answer",
+          "items": {
+            "i1": "One line with the result, such as “You matched, with weak support.” or “You didn’t match this time.”. It compares your position with the AI’s answer; it doesn’t say whether you were right, because the AI makes mistakes too.",
+            "i2": "When LiTT has them, “What you missed” and “What to do”, one sentence each. At level 1 they are in view; at level 2, inside “See where”.",
+            "i3": "“See where” opens the detail: your position, where it matched, where it didn’t, what was missing and how solid your basis was.",
+            "i4": "Sometimes the detail brings a question about your basis, “To sharpen your judgement”. It is optional and not a new query: “Answer here” answers it in place, with no position asked. Your mentor reads it, and you can edit it until they mark that work as reviewed."
+          }
+        },
+        "s5": {
+          "heading": "Review tasks",
+          "body": "Checking spelling, an RFC, cross-references or a transcription builds no judgment, so no position is asked there.",
+          "items": {
+            "i1": "As you write, a line above the text box says what kind of message it is: “Review task: no position needed”, with the reason, or “Judgment question: LiTT will ask for your position”.",
+            "i2": "One click switches it: “It’s a review task” or “It’s a judgment question”. In doubt LiTT suggests a judgment question: “Review this contract” with a single document counts as one until you say otherwise.",
+            "i3": "At the end of the answer comes the “LiTT’s findings” card. Check each one against the document and mark “Correct”, “Not an error” or “Other”. “Other” opens a note; with the other two you can add one.",
+            "i4": "You can keep using the chat without finishing. Anything you don’t review shows up for your mentor as “not reviewed”.",
+            "i5": "Your mentor reviews what you dismissed. Under the finding you will see “rightly dismissed” or “it was an error”, with their note if they left one. From then on that decision doesn’t change.",
+            "i6": "What you draft in a review task stays sealed as always. If your mentor turns this option off, the line goes away and everything you ask needs a position.",
+            "i7": "In a Word chat kept only on your device, your decisions are not saved and your mentor doesn’t see them."
+          }
+        },
+        "s6": {
+          "heading": "Your level and “Your path”",
+          "body": "As a pasante you have level 1 or 2 in each practice area. Your mentor changes it; LiTT only suggests it to them.",
+          "items": {
+            "i1": "Level 1: you state your position on every judgment question, the card offers you a hint and you see “What you missed” and “What to do” without opening anything.",
+            "i2": "Level 2: you state your position only on the first judgment question of each chat. After that LiTT answers right away; to state it anyway, use “State my position anyway”. Hints appear only if you ask.",
+            "i3": "On the web, the “Pasante · Level N” chip in the chat header opens “Your path”: what is expected of you in that chat, your level in each practice area and your progress toward junior, counted in reviewed works and approved oral defenses.",
+            "i4": "“Your path” has no buttons and no percentages. Your mentor decides when you move to junior and when you change level, and changing level doesn’t reset what you have toward junior."
+          }
+        },
+        "s7": {
           "heading": "The seal and approval",
           "items": {
             "i1": "Documents created or edited by a pasante carry an internal training tag. You can edit them in LiTT, but external downloads are blocked until approved.",
             "i2": "A project editor lawyer (without a stage) or your current mentor clicks “Approve this version” in the document viewer or Works tab."
           }
         },
-        "s5": {
+        "s8": {
           "heading": "The Gym",
           "items": {
             "i1": "Fictitious cases with numbered paragraphs assigned by your mentor. It is a supportive training space to hone your judgment, not an exam.",
@@ -2548,20 +2584,20 @@
             "i4": "Seeded errors remain hidden until submission. Results breakdown found errors, missed errors with mentor explanations, unseeded flags, and hints used. Strictly private between you and your mentor."
           }
         },
-        "s6": {
+        "s9": {
           "heading": "If you use LiTT from Claude or ChatGPT",
           "items": {
-            "i1": "Pasantes send their own approach and confidence from the AI app too.",
+            "i1": "Pasantes state their position and how sure they are from the AI app too. A review task can’t be marked from there: every question counts as a judgment question.",
             "i2": "Playbook and table reviews run on LiTT’s own engine, which applies your rules; the external mode is not available.",
             "i3": "Pasante drafts that are not approved cannot be downloaded or read from outside.",
             "i4": "From the connected app, neither as a pasante nor as a junior can you edit a document with changes or accept or reject them; you can see them. In LiTT itself you work as usual."
           }
         },
-        "s7": {
+        "s10": {
           "heading": "Requests for practice",
           "items": {
             "i1": "Your firm can mark request types as good for training. A lawyer may assign you a routine, not urgent request of that type in a matter where your mentor is.",
-            "i2": "You work on it like any other: your own attempt first, your drafts sealed and your mentor’s review.",
+            "i2": "You work on it like any other: your position on judgment questions, your drafts sealed and your mentor’s review.",
             "i3": "Being suggested for it is not stored in your learning history and does not count toward your promotion.",
             "i4": "Your mentor or an administrator sets your capacity and practice areas. You see them under Firm settings › General › My capacity. It is not a performance review."
           }
@@ -2570,7 +2606,7 @@
     },
     "mentor": {
       "title": "Mentor guide",
-      "summary": "Available under Settings › Training › Mentor panel. Organizes pupils by recent activity and provides 6 tabs: Works, Oral defense, Urgency pass, Gym, Promotion, and Criterion.",
+      "summary": "Under Settings › Training › Mentor panel. At the top, “To review” gathers what is waiting for your review. Below are your pupils, most recent work first, and each one has 6 tabs: Works, Oral defense, Urgency pass, Promotion, Criterion and Gym.",
       "sections": {
         "s1": {
           "heading": "Take on pupils",
@@ -2582,43 +2618,75 @@
           }
         },
         "s2": {
-          "heading": "Stages by subject",
+          "heading": "Stages and levels by subject",
           "body": "In My pupils, the mentor sets the pupil's stage (pasante or junior) for All practice areas or by specific practice area.",
           "items": {
             "i1": "Only the current mentor can set, change, or remove stages.",
-            "i2": "The stage is evaluated per practice area in projects and generally in Word."
+            "i2": "The stage is evaluated per practice area in projects and generally in Word.",
+            "i3": "For a pasante you also set level 1 or 2 per practice area, under Promotion. A junior has no level. Changing the stage puts the level back to 1."
           }
         },
         "s3": {
           "heading": "What changes at each stage",
           "items": {
-            "i1": "Pasante: Activates “Your turn first” (approach of 60 to 4,000 characters and confidence rating 1 to 4 required before AI answers). All created or edited documents are sealed and require approval before export or download.",
-            "i2": "Junior: Direct AI answers without upfront approaches. Activates Accountability mode (breakdown of up to 12 conclusions to verify citations and justify unbacked points), methodology calculator, monthly independent full reading, tabular question auditing, and subagent contrast."
+            "i1": "Pasante: before seeing the answer to a judgment question, states a position in one or two lines and says how sure they are (“No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”). A review task asks for no position: they check LiTT’s findings. All created or edited documents are sealed and require approval before export or download.",
+            "i2": "Junior: Direct AI answers, with no position asked. Activates Accountability mode (breakdown of up to 12 conclusions to verify citations and justify unbacked points), methodology calculator, monthly independent full reading, tabular question auditing, and subagent contrast."
           }
         },
         "s4": {
-          "heading": "Two-minute review",
-          "body": "In the Works tab, each interaction is organized into 4 lists: Proposed, AI corrected, Doubts, and Unverified.",
+          "heading": "Levels 1 and 2",
+          "body": "The level decides how much a pasante is asked. Only you change it, under Promotion, with “Move to level 2” or “Back to level 1”.",
           "items": {
-            "i1": "When unapproved drafts are listed, the Unverified row provides “Approve this version”, which approves the exact content of that moment; if the file changes afterwards it needs a new approval."
+            "i1": "Level 1: a position on every judgment question, with “What you missed” and “What to do” in view. Level 2: only on the first judgment question of each chat; after that LiTT answers right away, unless they choose to state one.",
+            "i2": "LiTT suggests level 2 when, since reaching level 1 in that practice area, they have at least 10 positions and matched with solid support on 8 of the last 10. It never suggests going down.",
+            "i3": "The suggestion shows in “To review” and in Promotion with three buttons: “Move to level 2”, “See their path” and “Not now”. “Not now” sets it aside until they have 5 new positions.",
+            "i4": "Changing the level doesn’t reset the evidence for junior. Your pupil sees their level in “Your path”, which also says the decision is yours."
           }
         },
         "s5": {
+          "heading": "To review",
+          "body": "At the top of the panel there is one list per firm with the work waiting for your review, each with its reason, and the level suggestions. Most recent first. Nothing compares or ranks your pupils.",
+          "items": {
+            "i1": "For any work: “No reviewed summary yet”, “New work since your last review” or sealed drafts awaiting your approval.",
+            "i2": "For a review task: “Reviewed X of Y”, “N not reviewed”, “Dismissed N: was any an error?”, “A dismissal was an error”, “Confirmed everything in seconds” or “The pupil marked it; LiTT suggested a judgment question”.",
+            "i3": "“Review” opens that pupil’s Works tab. Work in matters you can’t open is only counted."
+          }
+        },
+        "s6": {
+          "heading": "Two-minute review",
+          "body": "In the Works tab, each interaction is organized into 4 lists: Proposed, AI corrected, Doubts, and Unverified.",
+          "items": {
+            "i1": "When unapproved drafts are listed, the Unverified row provides “Approve this version”, which approves the exact content of that moment; if the file changes afterwards it needs a new approval.",
+            "i2": "If the pupil answered the question about their basis, Proposed shows their answer with the question. They can edit that answer until you mark the work as reviewed."
+          }
+        },
+        "s7": {
+          "heading": "Review tasks",
+          "body": "Checking spelling, an RFC or cross-references builds no judgment, so the pasante states no position there. LiTT suggests the kind of message and they switch it with one click. In doubt, LiTT suggests a judgment question.",
+          "items": {
+            "i1": "At the end of the answer, the pasante checks each of LiTT’s findings and marks “Correct”, “Not an error” or “Other”, with a note if they want.",
+            "i2": "In Works you see their decisions. On each finding they dismissed you mark “Rightly dismissed” or “It was an error”, and you can leave them a note. They see it under the finding and can no longer change that decision.",
+            "i3": "You can’t mark the work as reviewed while a dismissal is still without your verdict. “It was an error” sends it back to “To review” until you mark it again.",
+            "i4": "“Can mark review tasks”, in Works, starts on. If you turn it off, LiTT stops suggesting them and the pupil states a position on everything.",
+            "i5": "What they draft in a review task stays sealed as always."
+          }
+        },
+        "s8": {
           "heading": "Oral defense",
-          "body": "In the Oral defense tab, the mentor creates a defense and generates 5 questions from pupil notes (4 reasoning justifications and 1 change of facts scenario).",
+          "body": "In the Oral defense tab, the mentor creates a defense and generates 5 questions from the pupil’s positions (4 reasoning justifications and 1 change of facts scenario).",
           "items": {
             "i1": "The outcome (Approved / Not approved, official reason code, and note up to 500 characters) is recorded permanently and cannot be edited."
           }
         },
-        "s6": {
+        "s9": {
           "heading": "Urgency pass",
-          "body": "The mentor can temporarily lift “Your turn first” in a specific project for 30 minutes to 72 hours (default 8 hours).",
+          "body": "A pass stops asking a pupil for their position in one matter, for a while: 30 minutes to 72 hours (8 hours by default).",
           "items": {
             "i1": "Does not unseal generated documents (approval is still required).",
-            "i2": "Does not apply in Word (Word chats always require upfront approaches)."
+            "i2": "Does not apply in Word: a position is asked there even with a pass."
           }
         },
-        "s7": {
+        "s10": {
           "heading": "Gym",
           "body": "Under the Gym tab, mentors create and manage fictitious practice cases and assign challenges to their pupils.",
           "items": {
@@ -2630,24 +2698,25 @@
             "i6": "Submitted attempts, found errors, and hints used feed into the promotion evidence proposal without automatic blocking rules; the decision rests with the mentor."
           }
         },
-        "s8": {
+        "s11": {
           "heading": "Promotion by evidence",
           "body": "LiTT computes promotion proposals dynamically; the mentor decides.",
           "items": {
             "i1": "At least 2 approved oral defenses since the last stage change (with no subsequent unapproved defense).",
             "i2": "At least 3 works formally marked as reviewed.",
-            "i3": "Confidence calibration without overconfidence (if ≥10 marked turns and ≥4 “Sure”, at least 75% must have coincided).",
-            "i4": "Supplementary Gym evidence: submitted attempts, seeded errors, found errors, and hints used per practice area."
+            "i3": "Confidence calibration without overconfidence: with 10 or more marked turns and at least 4 “No doubt”, at least 3 of every 4 of those must have matched.",
+            "i4": "Supplementary Gym evidence: submitted attempts, seeded errors, found errors, and hints used per practice area.",
+            "i5": "A pasante sees the same counts toward junior (reviewed works and approved defenses) in “Your path”, without the proposal or what blocks it."
           }
         },
-        "s9": {
+        "s12": {
           "heading": "Firm criteria",
           "body": "Under Firm settings › Training › Firm criteria, all members read and any stage-free lawyer can author criteria or dissenting opinions.",
           "items": {
             "i1": "The assistant automatically queries these criteria in trainee chats and renders a Consulted criteria disclosure showing author and timestamp."
           }
         },
-        "s10": {
+        "s13": {
           "heading": "Your pupils’ requests and capacity",
           "body": "Donna can suggest routine requests to your pupils, of the types the firm marked as good for training. A lawyer does the assigning; your pupils do not assign.",
           "items": {
@@ -3146,15 +3215,15 @@
       "steps": {
         "s1": {
           "title": "Try first",
-          "body": "Before seeing the answer, they write their approach in two or three lines and mark how sure they are."
+          "body": "Before seeing the answer, they say in one or two lines what they think and how sure they are. A review task doesn’t ask for it."
         },
         "s2": {
           "title": "LiTT answers and compares",
-          "body": "The same answer any lawyer gets. Then a private note: where they matched, where they did not and what they missed."
+          "body": "The same answer any lawyer gets. Under it, one private line: whether they matched, what they missed and what to do."
         },
         "s3": {
           "title": "The mentor reviews and decides",
-          "body": "They review it in two minutes, approve what leaves the firm and decide when the person moves up a stage."
+          "body": "In “To review” they see each piece of work with its reason. They review it in two minutes, approve what leaves the firm and decide when the person moves up a level or a stage."
         }
       },
       "more": "Everything training includes",
@@ -3178,8 +3247,8 @@
       },
       "items": {
         "turn": {
-          "title": "Your turn first",
-          "body": "They write their approach before seeing the answer and mark how sure they are."
+          "title": "Their position first",
+          "body": "Before seeing the answer, they write what they think and why, starting with how sure they are: “I think…”, “Pretty sure…”."
         },
         "hints": {
           "title": "Hints and opposing counsel",
@@ -3199,7 +3268,7 @@
         },
         "review": {
           "title": "Two-minute review",
-          "body": "What they proposed, what the AI corrected, where they doubted and what is still unverified."
+          "body": "What they proposed, what the AI corrected, where they doubted and what is still unverified. On a review task, which of LiTT’s findings they confirmed and which they dismissed."
         },
         "defense": {
           "title": "Oral defense",
@@ -3207,7 +3276,7 @@
         },
         "promotion": {
           "title": "Promotion by evidence",
-          "body": "LiTT proposes the promotion with the evidence in view; the mentor decides."
+          "body": "LiTT proposes the promotion with the evidence in view; the mentor decides. The intern sees their progress toward junior in the same counts."
         },
         "gym": {
           "title": "Gym of fictitious cases",
@@ -3219,7 +3288,7 @@
         },
         "stages": {
           "title": "Stages by subject",
-          "body": "Intern in litigation and junior in corporate, if that is how they work."
+          "body": "Intern in litigation and junior in corporate, if that is how they work. As an intern, level 1 or 2 in each subject: at level 2 they state a position only on the first judgment question of each chat."
         },
         "criteria": {
           "title": "Firm criteria",
@@ -3227,7 +3296,7 @@
         },
         "pass": {
           "title": "Urgency pass",
-          "body": "With a deadline looming, lifts “Your turn first” on a matter for a few hours."
+          "body": "With a deadline looming, stops asking for their position on a matter for a limited time."
         },
         "route": {
           "title": "Real requests for practice",
@@ -3238,33 +3307,33 @@
       "interest": "I’m interested for my firm",
       "ex": {
         "label": "Example with fictitious data",
-        "plan": "Your approach (2–3 lines)",
-        "count": "148 / 4000",
-        "planText": "Yes: two rents are unpaid and the fifteenth clause allows rescission without a court ruling. I would check whether the payment agreement prevents it.",
-        "sure": "How sure are you?",
+        "plan": "Your position",
+        "count": "Ready.",
+        "planText": "Pretty sure it does: two rents are unpaid and the fifteenth clause allows rescission without a court ruling. I would check whether the payment agreement prevents it.",
+        "sure": "How you say it (how sure you are)",
         "levels": {
-          "i1": "Almost guessing",
-          "i2": "Doubtful",
-          "i3": "Fairly sure",
-          "i4": "Sure"
+          "i1": "No idea, but…",
+          "i2": "I think…",
+          "i3": "Pretty sure…",
+          "i4": "No doubt,"
         },
         "hint": "Ask for a hint",
-        "counterparty": "Try it on opposing counsel",
-        "note": "Private note · only the trainee and their mentor",
-        "match": "Matches",
-        "matchText": "Rescission without a court ruling is proper for two unpaid months.",
-        "miss": "Does not match",
-        "missText": "The payment agreement is an unsigned draft; it does not prevent it.",
-        "lacked": "Missing",
-        "lackedText": "The 3 % monthly default interest on the overdue amount.",
-        "verdict": "Verdict: partial · per the AI contrast",
+        "counterparty": "See the answer",
+        "note": "Under the answer · only the trainee and their mentor",
+        "match": "You matched in part.",
+        "matchText": "Rescission without a court ruling is proper for two unpaid rents.",
+        "miss": "What you missed",
+        "missText": "The 3 % monthly default interest on the overdue amount.",
+        "lacked": "What to do",
+        "lackedText": "Add it to what you claim in the demand letter.",
+        "verdict": "See where · per the AI contrast",
         "supervise": "Supervise Mariana Ruiz · Intern · Real estate",
         "proposed": "Proposed",
         "proposedText": "Rescind without a lawsuit for two unpaid rents.",
         "corrected": "The AI corrected",
         "correctedText": "The 3 % monthly default interest was missing.",
         "doubted": "Doubted",
-        "doubtedText": "Marked “Fairly sure” and asked for a hint.",
+        "doubtedText": "Said “Pretty sure…” and asked for a hint.",
         "unverified": "Unverified",
         "unverifiedText": "Demand letter.docx · intern draft",
         "approve": "Approve this version",
@@ -6457,13 +6526,13 @@
         "title": "Password"
       },
       "training": {
-        "description": "Your mentor and your stages as an intern: your turn first, notes and approval of your drafts.",
-        "keywords": "formacion|training|mentor|mentora|pasante|intern|trainee|etapa|etapas|stage|tu turno primero|notas|sello|aprobacion|approval|supervisor",
+        "description": "Your mentor and your stages as an intern: your position, notes and approval of your drafts.",
+        "keywords": "formacion|training|mentor|mentora|pasante|intern|trainee|etapa|etapas|stage|postura|position|nivel|level|tu turno primero|your turn first|notas|sello|aprobacion|approval|supervisor",
         "title": "My training"
       },
       "trainingMentorPanel": {
-        "description": "Supervise each mentee: summaries of their work, oral defence, urgency pass and promotion.",
-        "keywords": "mentor panel|panel|supervision|supervisión|resumen|review|defensa oral|oral defense|pase de urgencia|urgency pass|promocion|promoción|promotion|pupilos",
+        "description": "To review and each mentee: summaries of their work, review tasks, oral defence, urgency pass, level and promotion.",
+        "keywords": "mentor panel|panel|supervision|supervisión|por revisar|to review|resumen|review|tareas de revision|review tasks|hallazgos|findings|nivel|level|defensa oral|oral defense|pase de urgencia|urgency pass|promocion|promoción|promotion|pupilos",
         "title": "Mentor panel"
       },
       "trainingPupils": {
@@ -8131,9 +8200,9 @@
         "calibration": {
           "empty": "You haven't marked your confidence on turns that count yet.",
           "fewData": "not enough data yet",
-          "intro": "When you mark a level, how many times your approach matched the AI's answer.",
-          "line": "When you mark it, it matched {coincided} of {marked, plural, one {# time} other {# times}}",
-          "none": "No turns marked at this level",
+          "intro": "Depending on how you stated your position, how many times it matched the AI’s answer.",
+          "line": "When you say it this way, it matched {coincided} of {marked, plural, one {# time} other {# times}}",
+          "none": "You haven’t said it this way yet on turns that count.",
           "partial": "{count, plural, one {# partly} other {# partly}}",
           "title": "Your confidence"
         },
@@ -8155,12 +8224,12 @@
           },
           "title": "Hints"
         },
-        "intro": "How often your approach matched the AI's answer, by topic, and how often your own confidence matched. It counts coincidences with the AI's answer, never whether you were right. Only you and your mentor see it.",
+        "intro": "How often your position matched the AI's answer, by topic, and how often your own confidence matched. It counts coincidences with the AI's answer, never whether you were right. Only you and your mentor see it.",
         "mentor": {
           "actions": {
             "load": "load the pupil's map"
           },
-          "intro": "How often this pupil's approach matched the AI's answer, by topic, how their confidence matched, the hints they asked for and their retakes. Counts of this pupil only: no score, ranking or comparison.",
+          "intro": "How often this pupil's position matched the AI's answer, by topic, how their confidence matched, the hints they asked for and their retakes. Counts of this pupil only: no score, ranking or comparison.",
           "retakesWithoutAccess": "{count, plural, one {# retake is about work in a matter you can't open, so it isn't listed here.} other {# retakes are about work in matters you can't open, so they aren't listed here.}}",
           "title": "Map and calibration",
           "withoutAccess": "{count, plural, one {# note is from work in a matter you can't open, so it isn't counted here.} other {# notes are from work in matters you can't open, so they aren't counted here.}}"
@@ -8196,7 +8265,7 @@
         "title": "My criterion",
         "topics": {
           "due": "Ready to retake",
-          "empty": "You have no topics yet. They appear as you work with your approach first.",
+          "empty": "You have no topics yet. They appear as you work with your position first.",
           "events": "{count, plural, one {# time worked} other {# times worked}}",
           "last": "last on {date, date, medium}",
           "state": {
@@ -8344,11 +8413,11 @@
         "closeExplain": "See which objections you held, which you conceded and which you left undefended.",
         "closeMessage": "I'm closing the round with the counterparty's lawyer.",
         "counterpartButton": "Test it against the counterparty's lawyer",
-        "counterpartExplain": "The AI plays the other side and objects to your approach; it doesn't answer its own objections.",
+        "counterpartExplain": "The AI plays the other side and objects to your position; it doesn't answer its own objections.",
         "counterpartFull": "This round already had three turns. Close it to see the contrast.",
         "counterpartStatus": "Turn {step} of 3 in this round.",
         "hintButton": "Ask for a hint",
-        "hintExplain": "A hint points the way and never gives the answer. It starts from your approach and your question.",
+        "hintExplain": "A hint points the way and never gives the answer. It starts from your position and your question.",
         "hintNext": "Next: hint {level} of 3, {name}.",
         "hintsDone": "You already asked for all three hints in this conversation. Send your question to see the answer.",
         "needsQuestion": "Write your question first.",
@@ -8502,10 +8571,10 @@
         "confidenceHelp": "One mark for the whole approach. Only you and your mentor see it.",
         "confidenceLegend": "How sure are you of your approach?",
         "confidenceLevels": {
-          "doubt": "I doubt it",
-          "fairlySure": "Fairly sure",
-          "guess": "Almost a guess",
-          "sure": "Sure"
+          "guess": "No idea, but…",
+          "doubt": "I think…",
+          "fairlySure": "Pretty sure…",
+          "sure": "No doubt"
         },
         "confidenceRequired": "Mark how sure you are before sending.",
         "foundations": {
@@ -8513,11 +8582,11 @@
           "weak": "weak",
           "wrong": "wrong"
         },
-        "noteAttemptHeading": "The approach you sent",
+        "noteAttemptHeading": "The position you sent",
         "noteCloseHeading": "How the round went",
-        "noteConfidence": "Your mark: {level}",
+        "noteConfidence": "How you said it: {level}",
         "noteContrastFailed": "The contrast couldn't be generated",
-        "noteContrastHeading": "Contrast with your approach",
+        "noteContrastHeading": "Contrast with your position",
         "noteContrastPending": "Generating contrast…",
         "noteFoundation": "Basis: {basis}",
         "noteFoundationWhy": {
@@ -8539,7 +8608,7 @@
         "passToday": "Urgency pass in force until {end, time, short}. Your mentor granted it for this matter; what you produce still needs approval before it leaves.",
         "questionRequired": "Write your question in “How can I help?”",
         "strip": {
-          "failed": "Your approach couldn't be compared with the answer.",
+          "failed": "Your position couldn't be compared with the answer.",
           "hide": "Hide",
           "lineCoincide": "You matched.",
           "lineCoincideSolid": "You matched, with solid support.",
@@ -8550,8 +8619,8 @@
           "lineParcialBasis": "Your conclusion matches, but its support doesn't.",
           "missing": "What you missed:",
           "nextStep": "What to do:",
-          "pending": "LiTT is comparing your approach with the answer…",
-          "ready": "LiTT compared your approach with the answer.",
+          "pending": "LiTT is comparing your position with the answer…",
+          "ready": "LiTT compared your position with the answer.",
           "region": "Your position against the answer",
           "show": "See where"
         },
@@ -8877,7 +8946,7 @@
         "limit": "This pupil already has the most passes in force allowed. Revoke one first.",
         "pupilNoAccess": "The pupil cannot open that matter, so the pass would not apply."
       },
-      "confirmMessage": "From the next turn, the pupil writes their own approach again in {project}.",
+      "confirmMessage": "From the next turn, the pupil states their position again in {project}.",
       "confirmTitle": "Revoke this pass?",
       "detailsNotShown": "The reason and the note are not shown because you cannot open that matter.",
       "duration": "Duration",
@@ -8886,7 +8955,7 @@
       "grant": "Grant pass",
       "hours": "{hours, plural, one {# hour} other {# hours}}",
       "inForce": "In force until {end, date, medium} {end, time, short}",
-      "intro": "A pass lifts “Your turn first” for this pupil in one matter, for a limited time. Their drafts stay sealed until approved, and the pass does not apply in Word.",
+      "intro": "A pass stops asking this pupil for their position in one matter, for a limited time. Their drafts stay sealed until approved, and the pass does not apply in Word.",
       "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
       "newTitle": "New pass",
       "noGrantableProjects": "The pupil cannot open any of your matters in this organization",
@@ -8915,12 +8984,12 @@
       "blocked": {
         "general_stage_remains": "Their stage for every practice area would still apply, so removing this one would not make them a lawyer in it.",
         "not_approved_after": "A defense was not approved after the last approved one.",
-        "overconfident": "When they marked “Sure”, fewer than 3 of every 4 times coincided with the AI's answer. This blocks only the proposal."
+        "overconfident": "When they said “No doubt”, fewer than 3 of every 4 times matched the AI’s answer. This blocks only the proposal."
       },
       "calibration": {
         "few": "Confidence calibration: not enough data yet ({count} of {required, plural, one {# marked turn} other {# marked turns}}). It does not block the proposal.",
-        "needSure": "At least {required} “Sure” turns are needed to weigh them.",
-        "sure": "Confidence calibration: when they marked “Sure”, it coincided {coincided} of {sure, plural, one {# time} other {# times}}, among {count, plural, one {# marked turn} other {# marked turns}}. Coincidence is measured against the AI's answer, according to the AI's contrast."
+        "needSure": "At least {required} “No doubt” turns are needed to weigh them.",
+        "sure": "Confidence calibration: when they said “No doubt”, it coincided {coincided} of {sure, plural, one {# time} other {# times}}, among {count, plural, one {# marked turn} other {# marked turns}}. Coincidence is measured against the AI’s answer, according to the AI’s contrast."
       },
       "codes": {
         "notProposed": "This proposal no longer holds. Reload to see the current evidence."
@@ -9060,7 +9129,7 @@
     },
     "stageHelp": {
       "junior": "The AI answers with its methodology and in accountability mode.",
-      "pasante": "Tries first: writes their own approach before the AI answers."
+      "pasante": "Tries first: states a position before the AI answers a judgment question."
     },
     "personal": {
       "intro": "Here you see only what is yours: your mentor, your stages and your criterion. Who is a mentor, and whom they guide, is decided by the owner or an admin in the firm's settings → Training.",
@@ -9085,7 +9154,7 @@
       "changed": "{name} is now at level {n} in {area}. “Your path” will tell them.",
       "controlsLabel": "Level by practice area",
       "controlsTitle": "{name}'s level by practice area",
-      "controlsSub": "The level is per practice area, like the stage. Only you change it.",
+      "controlsSub": "The level is per practice area, like the stage, and only you change it. At level 1 they state a position on every judgment question; at level 2, only on the first one in each chat.",
       "levelIn": "{area}: level {n}",
       "levelEvNone": "Not enough evidence yet to suggest a change.",
       "levelNote": "Changing the level doesn't reset the evidence for junior."

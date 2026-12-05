@@ -101,7 +101,7 @@ describe("Ajustes → Formación", () => {
         expect(screen.getByText("All practice areas: Junior")).toBeInTheDocument();
         expect(screen.getByText("Employment: Intern")).toBeInTheDocument();
         // One line says what each stage changes.
-        expect(screen.getByText("Tries first: writes their own approach before the AI answers.")).toBeInTheDocument();
+        expect(screen.getByText("Tries first: states a position before the AI answers a judgment question.")).toBeInTheDocument();
         expect(screen.getByText("The AI answers with its methodology and in accountability mode.")).toBeInTheDocument();
         expect(screen.getByText(/Here you see only what is yours/)).toBeInTheDocument();
         expect(screen.queryByText("My pupils")).toBeNull();

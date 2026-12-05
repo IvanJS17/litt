@@ -121,6 +121,13 @@ describe("the public start page without a session", () => {
         expect(order.indexOf("formacion")).toBe(1);
     });
 
+    it("describes the current Training flow: no old thermometer or character counter, and the four sentence starters", () => {
+        render(<LandingPage signedIn={false} />);
+        const band = document.getElementById("formacion")!;
+        expect(band.textContent).not.toMatch(/Almost guessing|148 \/ 4000/);
+        expect(band.textContent).toContain("No doubt,");
+    });
+
     it("no longer calls Donna or LiTT from Claude «coming soon»: they are features, and the page says «Claude or ChatGPT»", () => {
         render(<LandingPage signedIn={false} />);
         const soon = document.getElementById("proximamente")!;

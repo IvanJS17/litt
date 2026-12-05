@@ -67,7 +67,7 @@ export interface TrainingBetText {
   /** After a hint was given. */
   hintMore: string;
   hintsUsed: string;
-  /** «Solo tú y tu mentora» */
+  /** «Solo tú y tu mentor» */
   private: string;
   /** Back to the question, to change it. */
   back: string;

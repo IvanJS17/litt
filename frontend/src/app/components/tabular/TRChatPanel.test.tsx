@@ -401,7 +401,7 @@ describe("TRChatPanel header", () => {
         expect(screen.getByText("Mi planteamiento guardado")).toBeVisible();
         expect(screen.getByText("Coincide en lo esencial.")).toBeInTheDocument();
         // The verdict and the optional basis question come with the note, answered in it.
-        expect(screen.getByText("Your mark: I doubt it")).toBeInTheDocument();
+        expect(screen.getByText("How you said it: I think…")).toBeInTheDocument();
         expect(screen.getByText("Partly matches")).toBeInTheDocument();
         expect(screen.getByText("¿En qué precepto se apoya?")).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Answer the question about your basis here" })).toBeInTheDocument();

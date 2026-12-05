@@ -2,7 +2,7 @@
 // junior as COUNTS of their own evidence, plus the level of each practice area.
 //
 // A pure function over rows already read. It reuses proposePromotions for the
-// required counts and the «Sin duda» counts, so «Tu mentora también ve esto»
+// required counts and the «Sin duda» counts, so «Tu mentor también ve esto»
 // is true: the pupil reads the same numbers the mentor's promotion tab does.
 // It leaves out what is the mentor's to read: `blocked_by`, the proposal and
 // any level suggestion. It never scores, ranks or compares people.

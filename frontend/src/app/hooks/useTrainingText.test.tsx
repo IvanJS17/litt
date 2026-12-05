@@ -26,14 +26,14 @@ describe("useTrainingText", () => {
             "4001/4000 caracteres. Sobra 1 carácter.",
         );
         expect(confidence.legend).toBe("¿Qué tan seguro estás de tu planteamiento?");
-        expect(Object.values(confidence.levels)).toEqual(["Casi adivino", "Dudo", "Bastante seguro", "Seguro"]);
+        expect(Object.values(confidence.levels)).toEqual(["Ni idea, pero…", "Creo que…", "Casi seguro que…", "Sin duda"]);
         expect(note.verdicts).toEqual({
             coincide: "Coincide",
             parcial: "Coincide en parte",
             no_coincide: "No coincide",
         });
         expect(note.verdictHeading).toContain("según el contraste de la IA");
-        expect(note.confidence("Seguro")).toBe("Tu marca: Seguro");
+        expect(note.confidence("Sin duda")).toBe("Cómo lo dijiste: Sin duda");
     });
 
     it("words the hints and the counterparty round in es-MX, addressing the user as tú", () => {
@@ -93,6 +93,6 @@ describe("useTrainingText", () => {
         const { result } = renderHook(() => useTrainingText(), { wrapper: inLocale("en-US", enUS) });
         expect(result.current.note.answer.open).toBe("Answer here");
         expect(result.current.questionRequired).toBe("Write your question in “How can I help?”");
-        expect(result.current.confidence.levels[1]).toBe("Almost a guess");
+        expect(result.current.confidence.levels[1]).toBe("No idea, but…");
     });
 });

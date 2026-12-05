@@ -268,7 +268,7 @@ describe("ProjectChatPanel — the stance card", () => {
         expect(screen.queryByRole("radiogroup")).toBeNull();
         expect(card()).toBeNull();
         // The earlier approach is shown once, in the note, under the history heading.
-        expect(within(privateNote()!).getByText("The approach you sent")).toBeInTheDocument();
+        expect(within(privateNote()!).getByText("The position you sent")).toBeInTheDocument();
         expect(screen.getAllByText(ATTEMPT)).toHaveLength(1);
         expect(box()).toBeEnabled();
     });

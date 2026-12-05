@@ -76,8 +76,8 @@ describe("computeCriterionLines", () => {
         const fine = note({ confidence: 4, verdict: "coincide", verdict_source: "contrast", foundation: "solid" });
         const { lines } = computeCriterionLines([sure, guess, fine]);
         expect(lines).toEqual([
-            { source: "confidence", text: "Marcó «Seguro» y, según el contraste de la IA, su planteamiento no coincidió", ref: sure.id },
-            { source: "confidence", text: "Marcó «Casi adivino» y, según el contraste de la IA, su planteamiento coincidió", ref: guess.id },
+            { source: "confidence", text: "Dijo «Sin duda» y, según el contraste de la IA, su postura no coincidió", ref: sure.id },
+            { source: "confidence", text: "Dijo «Ni idea, pero…» y, según el contraste de la IA, su postura coincidió", ref: guess.id },
         ]);
     });
 

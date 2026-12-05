@@ -114,7 +114,7 @@ describe("TrainingResultStripUI", () => {
     const { rerender } = strip({ ...ready, contrast: null, contrast_status: "pending" });
     const region = screen.getByRole("region", { name: "Your position against the answer" });
     const slot = region.querySelector("[data-slot='training-result-strip-line']") as HTMLElement;
-    expect(screen.getByRole("status")).toHaveTextContent("LiTT is comparing your approach with the answer…");
+    expect(screen.getByRole("status")).toHaveTextContent("LiTT is comparing your position with the answer…");
     const reserved = slot.className.match(/min-h-\S+/)?.[0];
     expect(reserved).toBeTruthy();
     rerender(<TrainingResultStripUI note={{ ...ready, effective_verdict: "coincide" }} text={stripText} />);
@@ -127,7 +127,7 @@ describe("TrainingResultStripUI", () => {
 
   it("opens the detail of a failed contrast on request", () => {
     strip({ ...ready, contrast: null, contrast_status: "failed" });
-    expect(screen.getByText("Your approach couldn't be compared with the answer.")).toBeInTheDocument();
+    expect(screen.getByText("Your position couldn't be compared with the answer.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "See where" }));
     expect(screen.getByText("The contrast couldn't be generated")).toBeVisible();
   });
@@ -213,7 +213,7 @@ describe("trainingStripLine", () => {
     [{ effective_verdict: "parcial" }, "You matched in part."],
     [{ effective_verdict: "parcial", right_for_wrong_reason: true }, "You matched in the conclusion, not in the support."],
     [{ effective_verdict: "no_coincide" }, "You didn't match this time."],
-    [{}, "LiTT compared your approach with the answer."],
+    [{}, "LiTT compared your position with the answer."],
   ] as const)("%j → %s", (fields, line) => {
     expect(trainingStripLine({ ...ready, ...fields }, stripText).text).toBe(line);
   });

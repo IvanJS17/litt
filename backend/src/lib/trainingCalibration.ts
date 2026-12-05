@@ -1,6 +1,6 @@
 // LiTT training layer 3, calibration (docs/training.md): how often a turn
 // agreed with the AI's answer at each level of the thermometer the person
-// marked. «Cuando marcas "Seguro", coincidió 5 de 8 veces.»
+// marked. «Cuando dices "Sin duda", coincidió 5 de 8 veces.»
 //
 // Counts of ONE person's own marked turns, by level: no percentage, average,
 // ranking or comparison with anyone, and a level with fewer than

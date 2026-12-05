@@ -755,8 +755,9 @@ result is `TrainingResultStripUI` (`packages/ui`), drawn **after the answer**:
   current mentor), the same `GET /training-notes/chats/:chatId`; only where it
   is drawn changed.
 
-The strip is level 1 behaviour (line, folded detail). A level-aware strip
-(level 2: only the line) is a later slice. The Word pane's old scroll that kept
+The strip is level-aware: at level 1 «Te faltó» and «Qué hacer» show without
+opening anything; at level 2 they sit inside «Ver en qué» and only the line
+shows. The Word pane's old scroll that kept
 the note's buttons clear of the composer was removed: it moved the answer.
 
 ### Hints and the counterparty's lawyer on screen (layer 3)
@@ -1832,8 +1833,10 @@ search). For each organization where the caller is a mentor it lists their
 pupils, most recent work first (never by performance), each with how many of
 their works wait for review (no review, not marked reviewed, or new work since
 the review) and the end of an urgency pass in force. There are no totals,
-charts or comparisons between pupils. «Supervisar» opens one pupil in four
-tabs:
+charts or comparisons between pupils. «Supervisar» opens one pupil in six
+tabs (Trabajos, Defensa oral, Pase de urgencia, Promoción, Criterio and
+Gimnasio, in that order; the first four are described here, the last two in
+their own sections):
 
 | Tab | What the mentor does |
 |---|---|
