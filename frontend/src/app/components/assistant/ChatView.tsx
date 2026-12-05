@@ -1201,6 +1201,7 @@ export function AssistantChatColumn({
                                                 {msg.role === "user" ? (
                                                     <UserMessage
                                                         content={msg.content ?? ""}
+                                                        answerLost={msg.trainingAnswerLost === true}
                                                         files={msg.files}
                                                         workflow={msg.workflow}
                                                         playbook={msg.playbook}

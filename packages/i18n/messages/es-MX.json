@@ -502,6 +502,7 @@
       "rateLimitedWait": "Esta fuente tiene un límite temporal de solicitudes. Inténtalo de nuevo en aproximadamente {seconds, plural, one {# segundo} other {# segundos}}."
     },
     "userMessage": {
+      "answerLost": "La respuesta se perdió antes de que dieras tu postura. Vuelve a preguntar.",
       "fromUnnamedApp": "Desde una app conectada",
       "openFilename": "Abrir {filename}",
       "openPlaybookTitle": "Abrir playbook {title}",

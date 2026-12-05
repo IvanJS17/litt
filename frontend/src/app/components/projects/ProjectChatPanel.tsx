@@ -874,6 +874,7 @@ export function ProjectChatPanel({
                                     >
                                         <UserMessage
                                             content={msg.content ?? ""}
+                                            answerLost={msg.trainingAnswerLost === true}
                                             files={msg.files}
                                             workflow={msg.workflow}
                                             fromApp={msg.fromApp}

@@ -297,6 +297,73 @@ export async function putFoundationAnswer(
 }
 
 
+/**
+ * «Mientras LiTT trabaja»: the reader's own questions in a chat whose held
+ * answer was lost. A held answer lives only in the run that made it; if the
+ * run ends before the stance (a restart, the 4 h limit, Stop), the question
+ * keeps owing its stance and has no answer stored (the answer is saved only
+ * after the stance). Such a question, when no live turn is answering it, is
+ * named here so the chat can say so under it instead of showing nothing.
+ * Best effort: a failed read names nothing.
+ */
+export async function lostHeldQuestions(
+    db: Db,
+    args: {
+        userId: string;
+        chatId: string;
+        /** The ids of the chat's user messages, as read. */
+        questionIds: readonly string[];
+        /** The question a live turn of this chat is answering, if any. */
+        liveQuestionId: string | null;
+    },
+): Promise<Set<string>> {
+    const lost = new Set<string>();
+    const ids = args.questionIds.filter((id) => id !== args.liveQuestionId && isUuid(id));
+    if (ids.length === 0 || !isUuid(args.chatId)) return lost;
+    try {
+        const { data, error } = await db
+            .from("training_turn_kinds")
+            .select("message_id")
+            .eq("chat_id", args.chatId)
+            .eq("trainee_user_id", args.userId)
+            .eq("attempt_owed", true)
+            .eq("attempt_given", false)
+            .in("message_id", ids);
+        if (error) return lost;
+        for (const row of (data ?? []) as { message_id: string }[]) lost.add(row.message_id);
+    } catch {
+        // Nothing named: the chat shows the question as before.
+    }
+    return lost;
+}
+
+/**
+ * A chat's messages as read, with `training_answer_lost: true` on each of the
+ * reader's questions whose held answer was lost (`lostHeldQuestions`). While a
+ * turn is live it answers the chat's last question (one run per chat, the
+ * reserved answer row hidden), so that question is never named.
+ */
+export async function withLostHeldAnswers<M extends Record<string, unknown>>(
+    db: Db,
+    args: { userId: string; chatId: string; messages: M[]; turnLive: boolean },
+): Promise<(M | (M & { training_answer_lost: true }))[]> {
+    const questionIds = args.messages.flatMap((m) =>
+        m.role === "user" && typeof m.id === "string" ? [m.id] : [],
+    );
+    const lost = await lostHeldQuestions(db, {
+        userId: args.userId,
+        chatId: args.chatId,
+        questionIds,
+        liveQuestionId: args.turnLive ? (questionIds.at(-1) ?? null) : null,
+    });
+    if (lost.size === 0) return args.messages;
+    return args.messages.map((m) =>
+        m.role === "user" && typeof m.id === "string" && lost.has(m.id)
+            ? { ...m, training_answer_lost: true as const }
+            : m,
+    );
+}
+
 type KindRow = {
     org_id: string;
     trainee_user_id: string;

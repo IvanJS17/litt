@@ -688,7 +688,14 @@ hours, `MAX_RUN_LIFETIME_MS`) the answer stays held and the pupil keeps seeing t
 card, also after a reload; the run is one per chat, so the chat takes no other turn
 meanwhile (Stop ends it). If the run ends first (Stop, the lifetime, a restart),
 the held answer is gone: nothing that was ever shown or stored is lost, the pupil's
-question and any stance given stay, and they ask again. The note of a stance given
+question and any stance given stay, and they ask again. The chat says so instead of
+showing nothing: `GET /chat/:chatId` marks with `training_answer_lost: true` each of
+the reader's questions whose turn kind still says `attempt_owed` and not
+`attempt_given` (`withLostHeldAnswers`), except the chat's last question while a turn
+of the chat is live (it is the one being held). The answer is saved only after the
+stance, so such a question has no answer by construction. Under it, one line: «La
+respuesta se perdió antes de que dieras tu postura. Vuelve a preguntar.»
+(`assistant.userMessage.answerLost`). The note of a stance given
 to a turn that has no live hold stays `pending` and is reported as failed after the
 usual 10 minutes (it has no answer to contrast). Memory consolidation of a held turn
 runs when it is released, like any other turn.

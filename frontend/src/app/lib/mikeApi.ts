@@ -133,6 +133,8 @@ interface ServerMessage {
     unreadable?: boolean;
     /** Why: access to a document was lost, or the documents it was built from cannot be identified or no longer exist. */
     unreadable_reason?: "no_access" | "source_unknown";
+    /** «Mientras LiTT trabaja»: this question's held answer was lost before the stance (the run ended). */
+    training_answer_lost?: boolean;
     created_at: string;
 }
 interface ServerChatDetailOut {
@@ -4806,6 +4808,7 @@ export async function getChat(chatId: string): Promise<ChatDetailOut> {
                 workflow: m.workflow ?? undefined,
                 playbook: m.playbook ?? undefined,
                 ...(m.origin === "mcp" ? { fromApp: { name: m.origin_label?.trim() || null } } : {}),
+                ...(m.training_answer_lost === true ? { trainingAnswerLost: true } : {}),
             };
         }
         const events = Array.isArray(m.content)

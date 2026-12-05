@@ -382,6 +382,12 @@ export interface Message {
    * holds the answer until it is stored. Sent in place of `attempt`.
    */
   attempt_later?: boolean;
+  /**
+   * LiTT training («Mientras LiTT trabaja»): the server says this question's
+   * held answer was lost before the stance was given (the run that held it
+   * ended: a restart, its 4 h limit). Read from history only.
+   */
+  trainingAnswerLost?: boolean;
   /** LiTT training: the thermometer mark (1 to 4) that goes with `attempt`. */
   confidence?: TrainingConfidenceLevel;
   /** LiTT training: this turn is a hint or a round with the counterparty's lawyer; the server picks the rung. */

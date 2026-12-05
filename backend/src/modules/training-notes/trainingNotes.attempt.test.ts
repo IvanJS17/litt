@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDb } from "../../__tests__/helpers/memoryDb";
 import { TRAINING_ATTEMPT_MIN_CHARS, TRAINING_ATTEMPT_REQUIRED_CODE } from "../../lib/training";
 import { TRAINING_CONFIDENCE_REQUIRED_CODE } from "../../lib/trainingTurn";
-import { putTurnAttempt } from "./trainingNotes.service";
+import { lostHeldQuestions, putTurnAttempt, withLostHeldAnswers } from "./trainingNotes.service";
 
 // PUT /training-notes/turns/:messageId/attempt («Mientras LiTT trabaja»): the
 // pupil gives, after the question was sent, the stance the turn owed. Stored
@@ -142,5 +142,74 @@ describe("putTurnAttempt", () => {
             expect.objectContaining({ user_id: PUPIL, org_id: ORG, action: "training.stance_given", chat_id: CHAT }),
         ]);
         expect(JSON.stringify(tables.audit_events)).not.toContain("rescisión");
+    });
+});
+
+// If the run that held an answer ends before the stance (a restart, the 4 h
+// limit, Stop), the held answer is gone. On reload the chat says so under the
+// question instead of showing nothing: a question of the reader's own whose
+// stance is still owed, and that no live turn is answering, lost its answer.
+describe("lostHeldQuestions", () => {
+    const lost = (db: ReturnType<typeof setup>["db"], over: Partial<Parameters<typeof lostHeldQuestions>[1]> = {}) =>
+        lostHeldQuestions(db, {
+            userId: PUPIL,
+            chatId: CHAT,
+            questionIds: [OWED, NOT_OWED, GIVEN],
+            liveQuestionId: null,
+            ...over,
+        });
+
+    it("names the reader's questions that still owe their stance when no turn is live", async () => {
+        const { db } = setup();
+        expect([...(await lost(db))]).toEqual([OWED]);
+    });
+
+    it("leaves out the question a live turn is still holding the answer of", async () => {
+        const { db } = setup();
+        expect([...(await lost(db, { liveQuestionId: OWED }))]).toEqual([]);
+    });
+
+    it("names nothing to anyone else, nor for another chat or a question not asked", async () => {
+        const { db } = setup();
+        expect([...(await lost(db, { userId: MENTOR }))]).toEqual([]);
+        expect([...(await lost(db, { chatId: TABULAR }))]).toEqual([]);
+        expect([...(await lost(db, { questionIds: [NOT_OWED] }))]).toEqual([]);
+        expect([...(await lost(db, { questionIds: [] }))]).toEqual([]);
+    });
+
+    it("names nothing once the stance is given", async () => {
+        const { db, tables } = setup();
+        tables.training_turn_kinds[0].attempt_given = true;
+        expect([...(await lost(db))]).toEqual([]);
+    });
+});
+
+describe("withLostHeldAnswers", () => {
+    const messages = [
+        { id: OWED, role: "user", content: "¿Procede la rescisión?" },
+        { id: "00000000-0000-4000-8000-0000000000e1", role: "assistant", content: [] },
+        { id: GIVEN, role: "user", content: "¿Y la renta?" },
+    ];
+
+    it("marks the reader's question whose held answer was lost, and nothing else", async () => {
+        const { db } = setup();
+        const read = await withLostHeldAnswers(db, { userId: PUPIL, chatId: CHAT, messages, turnLive: false });
+        expect(read.map((m) => "training_answer_lost" in m)).toEqual([true, false, false]);
+        expect(read[0]).toMatchObject({ id: OWED, training_answer_lost: true });
+    });
+
+    it("does not mark the last question while a turn of the chat is live: it is holding that answer", async () => {
+        const { db } = setup();
+        const held = [messages[0]!];
+        expect(await withLostHeldAnswers(db, { userId: PUPIL, chatId: CHAT, messages: held, turnLive: true })).toBe(held);
+        // An earlier lost question is still named while a later turn is live.
+        const later = [...messages, { id: "00000000-0000-4000-8000-0000000000e2", role: "user", content: "Otra" }];
+        const read = await withLostHeldAnswers(db, { userId: PUPIL, chatId: CHAT, messages: later, turnLive: true });
+        expect(read[0]).toMatchObject({ training_answer_lost: true });
+    });
+
+    it("returns the messages as read to anyone else", async () => {
+        const { db } = setup();
+        expect(await withLostHeldAnswers(db, { userId: MENTOR, chatId: CHAT, messages, turnLive: false })).toBe(messages);
     });
 });

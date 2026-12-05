@@ -502,6 +502,7 @@
       "rateLimitedWait": "This source is temporarily rate limited. Please try again in about {seconds, plural, one {# second} other {# seconds}}."
     },
     "userMessage": {
+      "answerLost": "The answer was lost before you gave your position. Ask again.",
       "fromUnnamedApp": "From a connected app",
       "openFilename": "Open {filename}",
       "openPlaybookTitle": "Open playbook {title}",
