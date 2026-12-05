@@ -10,6 +10,7 @@ import {
   trainingModesText,
   trainingNeedsQuestionText,
   trainingNoteText,
+  trainingResultStripText,
   trainingQuestionRequiredText,
   type TrainingTranslate,
 } from "@mike/ui";
@@ -32,6 +33,7 @@ export function useTrainingText() {
       closeMessage: trainingCloseMessage(translate),
       needsQuestion: trainingNeedsQuestionText(translate),
       note: trainingNoteText(translate),
+      strip: trainingResultStripText(translate),
       answerAction: trainingAnswerActionText(translate),
       questionRequired: trainingQuestionRequiredText(translate),
     };

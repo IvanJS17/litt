@@ -561,7 +561,8 @@ travels as `confidence` in the body of the four surfaces. Neither the approach
 nor the mark survive in the composer draft of the side chat. The words come
 from the host (`training.criterion.turn` in the catalog, one set for web and
 Word; `useTrainingText` in each app builds them for the components in
-`packages/ui`). The private note beside the message adds the mark, the verdict
+`packages/ui`). The private note, drawn under the answer (see «The result
+under the answer»), adds the mark, the verdict
 («según el contraste de la IA», «corregido por tu mentor» when the mentor wrote
 it), the basis and, when there is one, the optional basis question with
 «Contestar aquí», which answers inside the note (see «The basis question»). It
@@ -587,9 +588,56 @@ pista»), a refused send, or the server's
 open. A new chat with no message shows it open. Once the chat has a message the
 field reads «Tu planteamiento para la siguiente pregunta (2–3 líneas)» (the
 first message keeps «Tu planteamiento (2–3 líneas)»), and the private note
-beside a sent message is headed «Planteamiento que enviaste». One
+of a sent message (folded under its answer) is headed «Planteamiento que enviaste». One
 implementation in `ChatInput` serves the assistant, project and tabular chats;
 the Word add-in keeps the open block and the first label.
+
+### The result under the answer («La respuesta primero»)
+
+The note used to be drawn under the user's own message, between the question
+and the answer; when the contrast arrived it pushed the answer down, and on a
+phone off the screen. Now `UserMessage` (web and Word) paints no note, and the
+result is `TrainingResultStripUI` (`packages/ui`), drawn **after the answer**:
+
+- **One plain line**, built from the verdict that counts and the basis, with no
+  grade: «Coincidiste, con un apoyo flojo.», «Coincidiste, con buen apoyo.»,
+  «Coincidiste en parte.», «Tu conclusión coincide, pero no su apoyo.», «Esta
+  vez no coincidiste.» A contrast still being made says «LiTT está comparando
+  tu planteamiento con la respuesta…» (a `role="status"` line); a failed one,
+  a hint or a round turn, say so in one line as well (`trainingStripLine`). The
+  words are `training.criterion.turn.strip.*`, es-MX and en-US.
+- **A native disclosure.** A `<button type="button">` («Ver en qué» / «Ocultar»)
+  with `aria-expanded` and `aria-controls`, a visible focus ring and a 36 px
+  touch height. Closed by default. The detail is the unchanged
+  `TrainingNoteUI`: the approach, the mark, the contrast, the verdict, the basis,
+  the fixed «why» line and the optional basis question with «Contestar aquí».
+  It stays mounted while closed (`hidden`), so a half-written answer survives
+  closing the fold. Opening it is the person's own action and scrolls the strip
+  into view above the floating composer; nothing else ever scrolls.
+- **Where.** The strip is the last child of `AssistantMessage` (web and Word),
+  inside the same `minHeight` box as the answer, so while the last answer is
+  shorter than the pane the strip fits in space that was already reserved. The
+  hosts pass the note of the **preceding** user message
+  (`trainingNotes.get(i - 1)`; `TRMessageBubble` for the tabular chat). It is not
+  drawn while the answer streams (the notes are read when a response ends).
+- **No jump.** The line has a minimum height of two lines (`min-h-14`) from the
+  moment it exists, so the pending line becoming the result moves nothing below
+  it, and nothing above it ever moves: the question and the answer are where
+  they were before the note arrived. `e2e/training-answer-visible.spec.ts`
+  measures it at 1440 and 390 px (the notes request is held until the whole
+  answer is on screen, then released).
+- **One sentence, not two.** The fixed «why» line under «Fundamento: …» already
+  says «tu conclusión coincide, pero…»; it now also shows for the right-for-the-
+  wrong-reason case (`right_for_wrong_reason`, effective verdict `parcial`)
+  when there is a question to point at. The older «acertaste por la razón
+  equivocada» sentence is drawn only when the «why» line is not (no question).
+- **Privacy unchanged.** The same note, the same readers (the author and their
+  current mentor), the same `GET /training-notes/chats/:chatId`; only where it
+  is drawn changed.
+
+The strip is level 1 behaviour (line, folded detail). A level-aware strip
+(level 2: only the line) is a later slice. The Word pane's old scroll that kept
+the note's buttons clear of the composer was removed: it moved the answer.
 
 ### Hints and the counterparty's lawyer on screen (layer 3)
 
@@ -2217,7 +2265,7 @@ it shows, and what it does not:
 |---|---|---|
 | Approach field and thermometer | yes | for a pasante with an approach owed; the Word stage is the most junior one with practice «all» (see «Concepts»); the urgency pass is never honored there |
 | Hints and the counterparty's lawyer | yes, for a chat saved in the cloud | a chat with `storage: "local"` has no notes the server can count: no mode is offered and the stage is read with `storage=local` and no `chat_id` |
-| Private note beside the message (mark, verdict, basis, hint rung) | yes, for a cloud chat | read from `/training-notes/chats/:chatId`; a local chat keeps none |
+| Result under the answer (one folded line; mark, verdict, basis, hint rung inside) | yes, for a cloud chat | read from `/training-notes/chats/:chatId`; a local chat keeps none; the same `TrainingResultStripUI` as the web |
 | «Criterios consultados» | yes | the same panel and the server's `firm_criteria` event; a local chat keeps the event on the device with the message |
 | Accountability panel | yes, for a junior's cloud chat | `useWordTrainingBacking`; a local chat keeps no transcript, so no check |
 | Authorship of the work | no | the web viewer and document panel only |

@@ -667,69 +667,8 @@ export function ChatView({
         );
     }, []);
 
-    // ── Training note: keep its actions above the composer ────────────────
-    // The pin scroll parks the latest turn at the top, but the note that comes
-    // back with the verdict is tall and the composer (approach field plus
-    // thermometer) is too: the note's «Reply» button can land under the
-    // floating composer, and the engine-scroll correction above snaps back any
-    // scroll the user did not make. So whenever the note appears, turns from
-    // `pending` to `ready`, or changes height, scroll until its bottom clears
-    // the composer — but only for a person who is still at the bottom: one who
-    // went up to read keeps the place they chose.
-    const latestTrainingNote =
-        latestUserIndex >= 0 ? trainingNotes?.get(latestUserIndex) : undefined;
-    const hasLatestTrainingNote = Boolean(latestTrainingNote);
-    const latestNoteStatus = latestTrainingNote?.contrast_status ?? null;
-    useEffect(() => {
-        if (!hasLatestTrainingNote || !latestUserMessageId) return;
-        const reveal = (): void => {
-            const container = messagesContainerRef.current;
-            const element = latestUserMessageRef.current;
-            if (!container || !element) return;
-            if (element.dataset.messageId !== latestUserMessageId) return;
-            if (readingAboveRef.current) return;
-            // A scroll the person made in this very frame is theirs.
-            if (
-                pointerHeldRef.current ||
-                performance.now() <= userInputOwnedUntilRef.current
-            ) {
-                return;
-            }
-            const visibleBottom =
-                container.clientHeight - composerHeight - CHAT_MESSAGE_TOP_GAP;
-            const targetTop = Math.min(
-                element.offsetTop + element.offsetHeight - visibleBottom,
-                container.scrollHeight - container.clientHeight,
-            );
-            if (targetTop <= container.scrollTop + 1) return;
-            anchorActiveRef.current = false;
-            cancelPinScrollRef.current?.();
-            cancelPinScrollRef.current = null;
-            desiredScrollTopRef.current = targetTop;
-            container.scrollTop = targetTop;
-            updateScrollButton();
-        };
-        let frame = requestAnimationFrame(reveal);
-        const element = latestUserMessageRef.current;
-        let observer: ResizeObserver | null = null;
-        if (element && typeof ResizeObserver !== "undefined") {
-            observer = new ResizeObserver(() => {
-                cancelAnimationFrame(frame);
-                frame = requestAnimationFrame(reveal);
-            });
-            observer.observe(element);
-        }
-        return () => {
-            cancelAnimationFrame(frame);
-            observer?.disconnect();
-        };
-    }, [
-        hasLatestTrainingNote,
-        latestNoteStatus,
-        latestUserMessageId,
-        composerHeight,
-        updateScrollButton,
-    ]);
+    // The training result is one folded line under the answer (TrainingResultStrip),
+    // so it needs no scroll of its own: it never moves the answer.
 
     // Keep the reserved spacer in sync with the pane size (Word task panes
     // resize freely). Content growth never triggers this — the spacer stays
@@ -913,7 +852,6 @@ export function ChatView({
                                         files={message.files}
                                         workflow={message.workflow}
                                         playbook={message.playbook}
-                                        trainingNote={trainingNotes?.get(index)}
                                     />
                                 </div>
                             );
@@ -928,6 +866,7 @@ export function ChatView({
                                 }
                                 reviewRefs={reviewRefsOf?.(message)}
                                 findingsPersisted={findingsPersisted}
+                                trainingNote={trainingNotes?.get(index - 1)}
                                 minHeight={
                                     message.id === latestAssistantMessageId
                                         ? assistantMinHeight

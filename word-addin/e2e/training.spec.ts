@@ -79,6 +79,21 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   const body = (await request).postDataJSON();
   expect(body.attempt).toBe(ATTEMPT);
   expect(body.confidence).toBe(3);
+  // «La respuesta primero»: the result is one folded line AFTER the answer,
+  // never between the question and the answer.
+  const strip = page.getByRole("region", { name: "Your position against the answer" });
+  await expect(strip.getByText("You matched in the conclusion, not in the support.")).toBeVisible();
+  const answerText = page.getByText("Procede la rescisión.", { exact: true });
+  const questionText = page.getByText("¿Procede la rescisión?", { exact: true });
+  const [questionBox, answerBox0, stripBox] = await Promise.all([
+    questionText.boundingBox(),
+    answerText.boundingBox(),
+    strip.boundingBox(),
+  ]);
+  expect(questionBox!.y + questionBox!.height).toBeLessThanOrEqual(answerBox0!.y + 1);
+  expect(answerBox0!.y + answerBox0!.height).toBeLessThanOrEqual(stripBox!.y + 1);
+  await expect(strip.getByRole("button", { name: "See where" })).toHaveAttribute("aria-expanded", "false");
+  await strip.getByRole("button", { name: "See where" }).click();
   const note = page.getByRole("region", { name: "Private training notes" });
   await expect(note.getByText("The approach you sent", { exact: true })).toBeVisible();
   await expect(note.getByText(ATTEMPT, { exact: true })).toBeVisible();
@@ -87,7 +102,9 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
     note.getByText("Coincide: la cláusula quinta sostiene la rescisión."),
   ).toBeVisible();
   await expect(note.getByText("Partly matches")).toBeVisible();
-  await expect(note.getByText("Right for the wrong reason.")).toBeVisible();
+  // One sentence, not two: the «why» line carries it, the old one is gone.
+  await expect(note.getByText(/the reason you gave isn't enough to support it/)).toBeVisible();
+  await expect(note.getByText("Right for the wrong reason.")).toHaveCount(0);
   await expect(note.getByText(QUESTION)).toBeVisible();
   // Only the note carries the approach; the thread shows it once.
   await expect(page.getByText(ATTEMPT, { exact: true })).toHaveCount(1);
@@ -454,18 +471,28 @@ const isClear = (button: import("@playwright/test").Locator) =>
     return element.contains(hit);
   });
 
-test("a note that grows from pending to ready is shown again above the composer", async ({
+test("a result that grows from pending to ready keeps its place, and its detail opens above the composer", async ({
   addin,
   page,
 }) => {
   let ready = false;
   await openNotedTurn(addin, page, () => turnNote(ready ? "ready" : "pending"));
-  const note = page.getByRole("region", { name: "Private training notes" });
-  await expect(note.getByText("Generating contrast…")).toBeVisible();
+  const strip = page.getByRole("region", { name: "Your position against the answer" });
+  await expect(strip.getByRole("status")).toHaveText("LiTT is comparing your approach with the answer…");
+  const waiting = await strip.boundingBox();
   ready = true;
   // The pending note polls every 5 s.
-  const reply = note.getByRole("button", { name: "Answer the question about your basis here" });
-  await expect(reply).toBeVisible({ timeout: 15_000 });
+  await expect(strip.getByText("You matched in the conclusion, not in the support.")).toBeVisible({ timeout: 15_000 });
+  const arrived = await strip.boundingBox();
+  // The line keeps its slot: neither the top nor the height of the strip changes.
+  expect(Math.abs(arrived!.y - waiting!.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(arrived!.height - waiting!.height)).toBeLessThanOrEqual(1);
+  // Opening the detail is the person's own action; it brings the question above the composer.
+  await strip.getByRole("button", { name: "See where" }).click();
+  const reply = page
+    .getByRole("region", { name: "Private training notes" })
+    .getByRole("button", { name: "Answer the question about your basis here" });
+  await expect(reply).toBeVisible();
   await expect.poll(() => isClear(reply)).toBe(true);
 });
 
@@ -491,7 +518,7 @@ test("a person reading further down is not pulled back when the note arrives or 
   const before = await scrollTopOf(page);
   release();
   await expect(
-    page.getByRole("region", { name: "Private training notes" }),
+    page.getByRole("region", { name: "Your position against the answer" }),
   ).toBeAttached();
   await page.waitForTimeout(800);
   expect(await scrollTopOf(page)).toBe(before);
@@ -502,6 +529,10 @@ test("tabbing to a control under the composer scrolls it into view and stays the
   page,
 }) => {
   await openNotedTurn(addin, page, () => turnNote("ready"));
+  await page
+    .getByRole("region", { name: "Your position against the answer" })
+    .getByRole("button", { name: "See where" })
+    .click();
   const note = page.getByRole("region", { name: "Private training notes" });
   const reply = note.getByRole("button", { name: "Answer the question about your basis here" });
   await expect(reply).toBeVisible();

@@ -160,6 +160,18 @@ describe("TrainingNoteUI", () => {
     expect(screen.getByText("Basis: wrong")).toBeInTheDocument();
   });
 
+  it("says it once: with a question the «why» line carries «right for the wrong reason» and the old sentence is not drawn", () => {
+    note({
+      ...ready,
+      effective_verdict: "parcial",
+      right_for_wrong_reason: true,
+      foundation: "wrong",
+      foundation_question: "¿Por qué?",
+    });
+    expect(screen.getByText(/you rested it on something that doesn't support it/)).toBeInTheDocument();
+    expect(screen.queryByText("Right for the wrong reason.")).toBeNull();
+  });
+
   // Elvia's words (docs/training.md): «Responder» looked like a new query.
   it("calls the basis question optional, not a new query, and no longer offers «Responder»", () => {
     note({

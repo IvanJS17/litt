@@ -8495,6 +8495,21 @@
         "passLater": "Pase de urgencia vigente hasta el {end, date, long}, a las {end, time, short}. Tu mentor lo concedió para este asunto; lo que produzcas sigue necesitando aprobación antes de salir.",
         "passToday": "Pase de urgencia vigente hasta las {end, time, short}. Tu mentor lo concedió para este asunto; lo que produzcas sigue necesitando aprobación antes de salir.",
         "questionRequired": "Escribe tu pregunta en «¿En qué te ayudo?»",
+        "strip": {
+          "failed": "No se pudo comparar tu planteamiento con la respuesta.",
+          "hide": "Ocultar",
+          "lineCoincide": "Coincidiste.",
+          "lineCoincideSolid": "Coincidiste, con buen apoyo.",
+          "lineCoincideWeak": "Coincidiste, con un apoyo flojo.",
+          "lineCoincideWrong": "Coincidiste, pero te apoyaste en algo que no lo sostiene.",
+          "lineNoCoincide": "Esta vez no coincidiste.",
+          "lineParcial": "Coincidiste en parte.",
+          "lineParcialBasis": "Tu conclusión coincide, pero no su apoyo.",
+          "pending": "LiTT está comparando tu planteamiento con la respuesta…",
+          "ready": "LiTT comparó tu planteamiento con la respuesta.",
+          "region": "Tu postura frente a la respuesta",
+          "show": "Ver en qué"
+        },
         "verdicts": {
           "coincide": "Coincide",
           "noCoincide": "No coincide",

@@ -95,11 +95,24 @@ vi.mock("@/app/components/assistant/AddDocButton", () => ({ AddDocButton: () => 
 vi.mock("@/app/components/assistant/UploadOverlay", () => ({ UploadOverlay: () => null }));
 vi.mock("@/app/components/modals/AddDocumentsModal", () => ({ AddDocumentsModal: () => null }));
 vi.mock("@/app/components/assistant/AssistantWorkflowModal", () => ({ AssistantWorkflowModal: () => null }));
-vi.mock("@/app/components/assistant/AssistantMessage", () => ({
-    AssistantMessage: ({ events }: { events?: { type: string; text?: string }[] }) => (
-        <div data-testid="assistant-message">{events?.map((e) => e.text).join("")}</div>
-    ),
-}));
+// The answer, then the result strip the real AssistantMessage draws after it.
+vi.mock("@/app/components/assistant/AssistantMessage", async () => {
+    const { TrainingResultStrip } = await import("@/app/components/assistant/TrainingResultStrip");
+    return {
+        AssistantMessage: ({
+            events,
+            trainingNote,
+        }: {
+            events?: { type: string; text?: string }[];
+            trainingNote?: React.ComponentProps<typeof TrainingResultStrip>["note"];
+        }) => (
+            <div>
+                <div data-testid="assistant-message">{events?.map((e) => e.text).join("")}</div>
+                {trainingNote ? <TrainingResultStrip note={trainingNote} /> : null}
+            </div>
+        ),
+    };
+});
 vi.mock("@/app/components/shared/ChatPanelHeader", () => ({ ChatPanelHeader: () => null }));
 
 class ResizeObserverMock {
@@ -227,7 +240,8 @@ async function openedChat() {
 }
 
 function privateNote() {
-    return screen.queryByRole("region", { name: "Private training notes" });
+    // The note is the folded detail of the strip under the answer: hidden until opened.
+    return screen.queryByRole("region", { name: "Private training notes", hidden: true });
 }
 
 describe("ProjectChatPanel — the training block folds after a message", () => {

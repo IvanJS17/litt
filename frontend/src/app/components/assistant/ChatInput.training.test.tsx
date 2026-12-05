@@ -7,7 +7,7 @@ import { useUserProfile } from "@/app/contexts/UserProfileContext";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
 import { putFoundationAnswer } from "@/app/lib/mikeApi";
 import { ChatInput } from "./ChatInput";
-import { UserMessage } from "./UserMessage";
+import { TrainingResultStrip } from "./TrainingResultStrip";
 
 const NO_MODES = vi.hoisted(() => ({
     modes: [] as import("@mike/contracts").TrainingTurnMode[],
@@ -187,9 +187,8 @@ describe("ChatInput — «Tu turno primero»", () => {
         render(
             <>
                 <Composer onSubmit={onSubmit} />
-                <UserMessage
-                    content="¿Procede la rescisión?"
-                    trainingNote={{
+                <TrainingResultStrip
+                    note={{
                         id: "note-1",
                         chat_id: "chat-1",
                         attempt: ATTEMPT,
@@ -202,6 +201,8 @@ describe("ChatInput — «Tu turno primero»", () => {
                 />
             </>,
         );
+        // The basis question is in the folded detail of the strip under the answer.
+        fireEvent.click(screen.getByRole("button", { name: "See where" }));
         const approach = screen.getByLabelText("Your approach (2–3 lines)");
         const question = screen.getByPlaceholderText("How can I help?");
         fireEvent.change(approach, { target: { value: "Mi idea." } });

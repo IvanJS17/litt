@@ -1,6 +1,10 @@
 import { expect, test } from "./fixtures";
 import type { Page, Route } from "@playwright/test";
 
+// «La respuesta primero» (docs/training.md): the private result of a question is
+// one folded line AFTER the answer, so it never pushes the answer off screen and
+// never moves it when it arrives.
+//
 // A person in training writes an approach and a confidence mark before every
 // chat message. Once the chat holds a message, that block must not cover the
 // answer: it folds into one line, and opens again when they start the next
@@ -43,8 +47,13 @@ const json = (route: Route, body: unknown, status = 200) =>
 const BASIS_QUESTION = "Which provision of the lease makes late payment a ground for termination?";
 const BASIS_ANSWER = "Clause five of the lease, because it lists late payment as a ground.";
 
-async function answerServer(page: Page, options: { basisQuestion?: boolean } = {}) {
-    const state = { sent: [] as Record<string, unknown>[], answered: false, basisAnswers: [] as Record<string, unknown>[] };
+async function answerServer(page: Page, options: { basisQuestion?: boolean; holdNotes?: boolean } = {}) {
+    // `holdNotes`: the notes request waits until `release()`, as a contrast that
+    // is made after the answer has been delivered.
+    let release: () => void = () => undefined;
+    const gate = options.holdNotes ? new Promise<void>((resolve) => (release = resolve)) : null;
+    const state = {
+        release: () => release(), sent: [] as Record<string, unknown>[], answered: false, basisAnswers: [] as Record<string, unknown>[] };
     const chat = {
         id: CHAT_ID,
         title: "Lease termination",
@@ -84,6 +93,7 @@ async function answerServer(page: Page, options: { basisQuestion?: boolean } = {
             if (path === "/api/training/stage") return json(route, PASANTE);
             if (path === `/api/training-notes/chats/${CHAT_ID}`) {
                 if (!state.answered) return json(route, { detail: "Training notes not found" }, 404);
+                if (gate) await gate;
                 const body = state.sent[0] ?? {};
                 return json(route, {
                     notes: [
@@ -310,6 +320,11 @@ for (const size of [
         await input.fill(QUESTION);
         await input.press("Enter");
 
+        // The result is one folded line after the answer; the basis question is in its detail.
+        const strip = page.getByRole("region", { name: "Your position against the answer" });
+        await expect(strip.getByText("You matched, with weak support.")).toBeVisible();
+        await expect(strip.getByRole("button", { name: "See where" })).toHaveAttribute("aria-expanded", "false");
+        await strip.getByRole("button", { name: "See where" }).click();
         const note = page.getByRole("region", { name: "Private training notes" });
         await expect(note.getByRole("heading", { name: "To sharpen your judgement · optional" })).toBeVisible();
         await expect(note.getByText("This is not a new query.", { exact: false })).toBeVisible();
@@ -341,6 +356,75 @@ for (const size of [
         expect(server.sent).toHaveLength(1);
         await expect(input).toHaveValue("");
         await expect(page.getByRole("textbox", { name: NEXT_LABEL })).toHaveCount(0);
+        expect(errors).toEqual([]);
+    });
+}
+
+// The answer does not move when the result arrives. The notes request is held
+// until the whole answer is on screen; the answer is measured, the note is
+// released and the answer is measured again. The strip lands under the answer.
+for (const size of [
+    { name: "1440x900", width: 1440, height: 900 },
+    { name: "390x844", width: 390, height: 844 },
+]) {
+    test(`the answer does not move when the training result arrives at ${size.name}`, async ({ page }) => {
+        const errors: string[] = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.setViewportSize({ width: size.width, height: size.height });
+        const server = await answerServer(page, { holdNotes: true });
+        const shot = (name: string) => process.env.TRAINING_SHOTS
+            ? page.screenshot({ path: `${process.env.TRAINING_SHOTS}-${size.name}-${name}.png`, fullPage: true })
+            : Promise.resolve(undefined);
+
+        await page.goto(`/projects/${PROJECT_ID}/assistant/chat`);
+        await page.getByRole("textbox", { name: FIRST_LABEL }).fill(APPROACH);
+        await page.getByRole("radio", { name: /Fairly sure/ }).click();
+        const input = page.getByPlaceholder("How can I help?");
+        await input.fill(QUESTION);
+        await input.press("Enter");
+
+        const first = page.getByText("Termination is available only if the breach", { exact: false });
+        const last = page.getByText("In short: termination is defensible", { exact: false });
+        const question = page.getByText(QUESTION, { exact: true }).first();
+        await expect(last).toBeVisible();
+        await expect(page.getByRole("button", { name: "Stop response", exact: true })).toBeHidden();
+        // Nothing of the note is above the answer, and none has arrived.
+        await expect(page.getByRole("region", { name: "Private training notes" })).toHaveCount(0);
+        await expect(page.getByRole("region", { name: "Your position against the answer" })).toHaveCount(0);
+        await shot("8-answer-before-result");
+        const rect = (locator: typeof first) =>
+            locator.evaluate((el): Rect => {
+                const r = el.getBoundingClientRect();
+                return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
+            });
+        const before = { question: await rect(question), first: await rect(first), last: await rect(last) };
+
+        server.release();
+        const strip = page.getByRole("region", { name: "Your position against the answer" });
+        await expect(strip).toBeVisible();
+        await expect(strip.getByRole("button", { name: "See where" })).toHaveAttribute("aria-expanded", "false");
+        await shot("9-answer-after-result");
+
+        // The question, the first paragraph and the last one are where they were.
+        const after = { question: await rect(question), first: await rect(first), last: await rect(last) };
+        for (const key of ["question", "first", "last"] as const) {
+            expect(Math.abs(after[key].top - before[key].top), `${key} top`).toBeLessThanOrEqual(0.5);
+            expect(Math.abs(after[key].height - before[key].height), `${key} height`).toBeLessThanOrEqual(0.5);
+        }
+        // The strip is after the answer, not between it and the question.
+        const stripRect = await rect(strip);
+        expect(stripRect.top).toBeGreaterThanOrEqual(after.last.bottom - 0.5);
+        expect(after.question.bottom).toBeLessThanOrEqual(after.first.top);
+        // Opening the detail is the person's own action: it scrolls the strip into view,
+        // above the composer, and the answer keeps its size.
+        await strip.getByRole("button", { name: "See where" }).click();
+        const note = page.getByRole("region", { name: "Private training notes" });
+        await expect(note).toBeVisible();
+        const composerTop = (await rect(page.locator('[data-slot="chat-composer"]'))).top;
+        await expect.poll(async () => (await rect(strip)).top).toBeLessThan(composerTop);
+        await expect(note.getByText(APPROACH)).toBeInViewport();
+        expect(Math.abs((await rect(last)).height - before.last.height)).toBeLessThanOrEqual(0.5);
+        await shot("10-detail-open");
         expect(errors).toEqual([]);
     });
 }

@@ -2,8 +2,7 @@
 
 import { BackingSlot } from "@/app/components/training/criterion/BackingPanel";
 import type { TrainingTurnMode } from "@mike/contracts";
-import { useTrainingText } from "@/app/hooks/useTrainingText";
-import { useFoundationAnswer } from "@/app/hooks/useFoundationAnswer";
+import { TrainingResultStrip } from "../assistant/TrainingResultStrip";
 import { useWebTrainingBacking } from "@/app/hooks/useWebTrainingBacking";
 import { nextRevealLength } from "./tabularReveal";
 
@@ -74,7 +73,6 @@ import { cn } from "@/app/lib/utils";
 import { buildTabularChatHistory } from "@/app/lib/tabularChatHistory";
 import {
     CitationPillUI,
-    TrainingNoteUI,
     type TrainingNoteView,
     matchTrainingNotes,
     useTrainingTurnNotes,
@@ -425,8 +423,6 @@ export const TRMessageBubble = memo(function MessageBubble({
     trainingNote?: TrainingNoteView;
     onCitationClick: (colIdx: number, rowIdx: number) => void;
 }) {
-    const trainingText = useTrainingText();
-    const answerFoundation = useFoundationAnswer(trainingNote);
     const t = useTranslations();
     if (msg.role === "user") {
         return (
@@ -441,18 +437,18 @@ export const TRMessageBubble = memo(function MessageBubble({
                             : t("assistant.userMessage.fromUnnamedApp")}
                     </p>
                 )}
-                {trainingNote && (
-                    <TrainingNoteUI
-                        note={trainingNote}
-                        text={trainingText.note}
-                        onAnswer={answerFoundation}
-                        className="w-full max-w-[90%]"
-                    />
-                )}
             </div>
         );
     }
-    return <TRAssistantMessage msg={msg} onCitationClick={onCitationClick} reviewRefs={reviewRefs} />;
+    return (
+        <>
+            <TRAssistantMessage msg={msg} onCitationClick={onCitationClick} reviewRefs={reviewRefs} />
+            {/* LiTT training: the result of the question, after the answer. */}
+            {trainingNote && (
+                <TrainingResultStrip note={trainingNote} className="mt-3 w-full max-w-[90%]" />
+            )}
+        </>
+    );
 });
 
 // ---------------------------------------------------------------------------
@@ -2153,7 +2149,7 @@ export function TRChatPanel({
                             >
                                 <TRMessageBubble
                                     msg={msg}
-                                    trainingNote={trainingNotes.get(i)}
+                                    trainingNote={msg.role === "assistant" ? trainingNotes.get(i - 1) : undefined}
                                     onCitationClick={onCitationClick}
                                     reviewRefs={(msg.id ? freshReviewRefs[msg.id] : undefined) ?? msg.reviewRefs}
                                 />
