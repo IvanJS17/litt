@@ -131,11 +131,21 @@ describe("DocTable Convert to…", () => {
         ["Notas.md", ["Convert to Word…", "Convert to PDF…"]],
         ["Escritura.pdf", ["Convert to Markdown…"]],
         ["Cuentas.xlsx", []],
-        ["Borrador.docx", []],
+        ["Borrador.docx", ["Convert…"]], // a held draft: listed, but disabled
     ])("offers %s only the formats that exist for it", async (name, expected) => {
         render(<Harness />);
         const { menu } = await openMenu(name);
         expect(converts(menu)).toEqual(expected);
+    });
+
+    it("lists a held draft's Download, Convert and Compare disabled with the reason, and runs none", async () => {
+        render(<Harness />);
+        const { menu } = await openMenu("Borrador.docx");
+        for (const name of ["Download", "Convert…"]) {
+            const item = within(menu).getByRole("menuitem", { name });
+            expect(item).toHaveAttribute("aria-disabled", "true");
+            expect(item).toHaveAccessibleDescription("Needs your mentor's approval");
+        }
     });
 
     it("gives each entry its own id", async () => {

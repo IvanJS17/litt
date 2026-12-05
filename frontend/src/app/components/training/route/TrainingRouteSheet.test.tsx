@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TrainingMyProgress } from "@mike/contracts";
 import { TrainingRouteSheet } from "./TrainingRouteSheet";
@@ -27,6 +27,14 @@ describe("TrainingRouteSheet", () => {
         expect(within(dialog).getByText("On every judgment question, state your position in one or two lines before you see the answer.")).toBeInTheDocument();
         expect(within(dialog).getByText("Review tasks need no position: confirm or dismiss each of LiTT's findings.")).toBeInTheDocument();
         expect(within(dialog).getByText("Anything you draft stays sealed until your mentor approves it.")).toBeInTheDocument();
+    });
+
+    it("links assigned gym practice as «Assigned practice», and shows no link when there is none", () => {
+        open({ gymHref: "/settings/training#my-gym-org-1" });
+        expect(screen.getByRole("link", { name: "Assigned practice" })).toHaveAttribute("href", "/settings/training#my-gym-org-1");
+        cleanup();
+        open();
+        expect(screen.queryByRole("link", { name: "Assigned practice" })).not.toBeInTheDocument();
     });
 
     it("at level 2 the expectation is the first question of each chat", () => {

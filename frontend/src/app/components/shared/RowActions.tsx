@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
     Check,
     Download,
@@ -54,6 +54,12 @@ interface Props {
     onUnhide?: () => void;
     onDownload?: () => void;
     /**
+     * LiTT training: the row is a pasante's draft that may not leave LiTT yet.
+     * Download (and Convert/Compare where the file has them) are shown
+     * disabled with the reason, never silently dropped.
+     */
+    heldActions?: { convert: boolean; compare: boolean };
+    /**
      * "Convert to…" entries, one per target and only the ones valid for the
      * file's type (conversionTargetsFor). Choosing one opens the notice.
      */
@@ -106,6 +112,7 @@ export function RowActionMenuItems({
     onHide,
     onUnhide,
     onDownload,
+    heldActions,
     convertTargets,
     onConvert,
     onCompare,
@@ -130,6 +137,9 @@ export function RowActionMenuItems({
     onClose,
 }: RowActionMenuItemsProps) {
     const t = useTranslations();
+    const heldReasonId = useId();
+    const heldReason = t("shared.rowActions.needsMentorApproval");
+    const heldItem = { disabled: true, title: heldReason, "aria-describedby": heldReasonId } as const;
   const addLabel = addLabelProp ?? t("shared.rowActions.add");
     const run = (action: () => void) => () => {
         onClose?.();
@@ -218,6 +228,29 @@ export function RowActionMenuItems({
                     <Hash className="h-3.5 w-3.5" />
                     {t("shared.rowActions.editClientMatterKey")}
                 </DropdownItem>
+            )}
+            {heldActions && (
+                <>
+                    <DropdownItem {...heldItem}>
+                        <Download className="h-3.5 w-3.5" />
+                        {t("shared.rowActions.download")}
+                    </DropdownItem>
+                    {heldActions.convert && (
+                        <DropdownItem {...heldItem}>
+                            <FileOutput className="h-3.5 w-3.5" />
+                            {t("shared.rowActions.convertHeld")}
+                        </DropdownItem>
+                    )}
+                    {heldActions.compare && (
+                        <DropdownItem {...heldItem}>
+                            <GitCompare className="h-3.5 w-3.5" />
+                            {t("documents.compare.action")}
+                        </DropdownItem>
+                    )}
+                    <p id={heldReasonId} className="px-2 pb-1 text-2xs text-muted-foreground">
+                        {heldReason}
+                    </p>
+                </>
             )}
             {onDownload && (
                 <DropdownItem onSelect={run(onDownload)}>

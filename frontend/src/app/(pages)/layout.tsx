@@ -175,7 +175,7 @@ export default function MikeLayout({
                                     <div
                                         data-slot="mobile-header"
                                         className={cn(
-                                            "z-30 flex items-center gap-3 overflow-visible md:hidden",
+                                            "z-30 flex flex-wrap items-center gap-x-3 gap-y-1 overflow-visible md:hidden",
                                             // Clear of the notch. Floating, the
                                             // bar is viewport-relative, so it
                                             // also clears a landscape notch.
@@ -208,7 +208,7 @@ export default function MikeLayout({
                                             workspace stays named up here. */}
                                         <WorkspaceBadge
                                             className={cn(
-                                                "pointer-events-auto min-w-0 shrink self-center",
+                                                "pointer-events-auto min-w-0 shrink grow basis-40 self-center",
                                                 // Over scrolling chat text the
                                                 // words need a solid backing.
                                                 isChatPage &&

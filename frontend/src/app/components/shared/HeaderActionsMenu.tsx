@@ -19,6 +19,8 @@ export type HeaderActionsMenuItem = {
     icon?: LucideIcon;
     onSelect: () => void;
     disabled?: boolean;
+    /** Why the item is disabled: a tooltip and an accessible description. */
+    disabledReason?: string;
     variant?: "default" | "danger";
 };
 
@@ -73,6 +75,8 @@ export function HeaderActionsMenu({
                         <DropdownItem
                             key={item.label}
                             disabled={item.disabled}
+                            title={item.disabledReason}
+                            aria-description={item.disabledReason}
                             variant={
                                 item.variant === "danger"
                                     ? "destructive"

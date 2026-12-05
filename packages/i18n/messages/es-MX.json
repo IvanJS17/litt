@@ -2569,7 +2569,7 @@
         "s7": {
           "heading": "El sello y la aprobación",
           "items": {
-            "i1": "Los documentos generados o editados por un pasante llevan un sello interno. Puedes editarlos en LiTT, pero su descarga o publicación está bloqueada hasta su aprobación.",
+            "i1": "Los documentos generados o editados por un pasante llevan un sello interno. Puedes editarlos en LiTT, pero su descarga o publicación está bloqueada hasta su aprobación. En el menú del documento, «Descargar», «Convertir» y «Comparar» aparecen desactivados con el motivo: «Necesita la aprobación de tu mentor».",
             "i2": "Un abogado editor del proyecto (sin etapa) o tu mentor actual pulsa «Aprobar esta versión» en el visor de documentos o en la pestaña Trabajos."
           }
         },
@@ -2577,7 +2577,7 @@
           "heading": "El Gimnasio",
           "items": {
             "i1": "Casos ficticios con párrafos numerados que te asigna tu mentor. Es un espacio de entrenamiento para fortalecer tu criterio, no un examen.",
-            "i2": "El tiempo límite lo controla el servidor. Tus hallazgos se guardan automáticamente; al vencer el plazo se entrega lo guardado.",
+            "i2": "Antes de empezar, la pantalla te dice qué se espera y cuántos minutos tienes; el reloj arranca solo cuando pulsas «Empezar ahora». El tiempo límite lo controla el servidor. Tus hallazgos se guardan automáticamente; al vencer el plazo se entrega lo guardado.",
             "i3": "«Pedir pista» revela la siguiente pista redactada por tu mentor y queda registrada en el conteo final sin darte la solución completa.",
             "i4": "No ves los errores sembrados hasta entregar. El resultado detalla encontrados, escapados con explicación del mentor, marcas donde no había error y pistas usadas. Solo tú y tu mentor pueden verlo."
           }
@@ -7448,6 +7448,7 @@
       "activate": "Activar",
       "add": "Agregar",
       "clearResults": "Borrar resultados",
+      "convertHeld": "Convertir…",
       "deactivate": "Desactivar",
       "delete": "Borrar",
       "deleteThisItem": "borrar este elemento",
@@ -7455,6 +7456,7 @@
       "download": "Descargar",
       "editClientMatterKey": "Editar clave de cliente/asunto",
       "editDetails": "Editar detalles",
+      "needsMentorApproval": "Necesita la aprobación de tu mentor",
       "newSubfolder": "Nueva subcarpeta",
       "openRowActions": "Abrir acciones de la fila",
       "removeFromSubfolder": "Quitar de la subcarpeta",
@@ -7537,7 +7539,9 @@
       "toolbarActions": "Acciones de la barra de herramientas"
     },
     "trainingVersionStatus": {
-      "approveAction": "aprobar esta versión"
+      "approveAction": "aprobar esta versión",
+      "approveHint": "Aprueba el contenido de esta versión",
+      "whoApproves": "Lo aprueba tu mentor."
     },
     "types": {
       "caseNumber": "Caso {id}",
@@ -8815,6 +8819,8 @@
           "submit": "entregar el intento"
         },
         "back": "Volver a mis intentos",
+        "beginNow": "Empezar ahora",
+        "brief": "Encuentra los errores sembrados: marca el párrafo, di el tipo y entrega. Tienes {count} min.",
         "confirmMessage": "Ya no podrás cambiar tus hallazgos y verás el resultado.",
         "confirmTitle": "¿Entregar este intento?",
         "continue": "Continuar",
@@ -8828,8 +8834,8 @@
         "markName": "Marcar el párrafo {number}",
         "note": "Nota (opcional)",
         "noteName": "Nota del párrafo {number}",
+        "open": "Abrir",
         "paragraphs": "Párrafos",
-        "start": "Empezar",
         "startName": "{action}: {title}",
         "submit": "Entregar",
         "timeLeft": "Tiempo restante: {time}",
@@ -9205,7 +9211,8 @@
       "nextDefenses": "{count, plural, one {Una defensa oral que tu mentor apruebe suma: te falta #.} other {Una defensa oral que tu mentor apruebe suma: te faltan #.}}",
       "nextDone": "Ya tienes lo que se pide. Tu mentor decide cuándo pasas a junior.",
       "noMentor": "Todavía no tienes mentor asignado. Cuando lo tengas, aquí verás tu avance hacia junior.",
-      "private": "Solo tú y tu mentor ven esto. El despacho no."
+      "private": "Solo tú y tu mentor ven esto. El despacho no.",
+      "assignedPractice": "Práctica asignada"
     }
   },
   "ui": {

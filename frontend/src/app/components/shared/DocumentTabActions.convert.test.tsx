@@ -57,9 +57,14 @@ describe("Convert to… in the document tab menu", () => {
         expect(labels(menu)).not.toContain("Convert to Word…");
     });
 
-    it("offers nothing for a trainee's unapproved draft", () => {
-        const { menu } = tabMenu("Borrador.docx");
-        expect(labels(menu).filter((label) => label?.startsWith("Convert"))).toEqual([]);
+    it("shows a trainee's unapproved draft's Convert disabled, with the reason, and never runs it", () => {
+        const { menu, onConvertDoc } = tabMenu("Borrador.docx");
+        const held = within(menu).getByRole("menuitem", { name: "Convert…" });
+        expect(held).toHaveAttribute("aria-disabled", "true");
+        expect(held).toHaveAttribute("title", "Needs your mentor's approval");
+        expect(labels(menu).filter((label) => label?.startsWith("Convert to"))).toEqual([]);
+        fireEvent.click(held);
+        expect(onConvertDoc).not.toHaveBeenCalled();
     });
 
     it("starts the conversion for the right document and format, without converting by itself", () => {
@@ -94,10 +99,15 @@ describe("Convert to… in the explorer menu", () => {
         expect(onConvertDoc).toHaveBeenCalledWith(files[0], "pdf");
     });
 
-    it("offers nothing for a held draft or when no conversion is supplied", () => {
-        render(<ProjectExplorer documents={[files[4]]} onDocClick={vi.fn()} onConvertDoc={vi.fn()} />);
+    it("shows a held draft's Convert disabled in the explorer, and never runs it", () => {
+        const onConvertDoc = vi.fn();
+        render(<ProjectExplorer documents={[files[4]]} onDocClick={vi.fn()} onConvertDoc={onConvertDoc} />);
         fireEvent.contextMenu(screen.getByText("Borrador.docx"));
-        expect(screen.queryByRole("menuitem", { name: /Convert/ })).toBeNull();
+        expect(screen.queryByRole("menuitem", { name: /Convert to/ })).toBeNull();
+        const held = screen.getByRole("menuitem", { name: "Convert…" });
+        expect(held).toHaveAttribute("aria-disabled", "true");
+        fireEvent.click(held);
+        expect(onConvertDoc).not.toHaveBeenCalled();
     });
 });
 
@@ -143,7 +153,7 @@ describe("Compare with… in the tab and explorer menus", () => {
         fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Compare with…" }));
         expect(onCompareDoc).toHaveBeenCalledWith(files[0]);
         unmount();
-        for (const name of [/Notas\.md/, /Escritura\.pdf/, /Cuentas\.xlsx/, /Borrador\.docx/]) {
+        for (const name of [/Notas\.md/, /Escritura\.pdf/, /Cuentas\.xlsx/]) {
             const view = tabs("word");
             fireEvent.contextMenu(screen.getByRole("tab", { name }), { clientX: 10, clientY: 10 });
             expect(labels(screen.getByRole("menu")).filter((label) => label?.startsWith("Compare"))).toEqual([]);
@@ -166,7 +176,7 @@ describe("Compare with… in the tab and explorer menus", () => {
         expect(screen.queryByRole("menuitem", { name: /Compare/ })).toBeNull();
         cleanupMenu();
         fireEvent.contextMenu(screen.getByText("Borrador.docx"));
-        expect(screen.queryByRole("menuitem", { name: /Compare/ })).toBeNull();
+        expect(screen.getByRole("menuitem", { name: "Compare with…" })).toHaveAttribute("aria-disabled", "true");
         cleanupMenu();
         fireEvent.contextMenu(screen.getByText("Contrato.docx"));
         fireEvent.click(screen.getByRole("menuitem", { name: "Compare with…" }));

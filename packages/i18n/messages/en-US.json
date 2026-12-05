@@ -2569,7 +2569,7 @@
         "s7": {
           "heading": "The seal and approval",
           "items": {
-            "i1": "Documents created or edited by a pasante carry an internal training tag. You can edit them in LiTT, but external downloads are blocked until approved.",
+            "i1": "Documents created or edited by a pasante carry an internal training tag. You can edit them in LiTT, but external downloads are blocked until approved. In the document menu, “Download”, “Convert” and “Compare” show disabled with the reason: “Needs your mentor's approval”.",
             "i2": "A project editor lawyer (without a stage) or your current mentor clicks “Approve this version” in the document viewer or Works tab."
           }
         },
@@ -2577,7 +2577,7 @@
           "heading": "The Gym",
           "items": {
             "i1": "Fictitious cases with numbered paragraphs assigned by your mentor. It is a supportive training space to hone your judgment, not an exam.",
-            "i2": "The time limit is kept by the server. Your findings save continuously; when the timer expires, saved progress is submitted automatically.",
+            "i2": "Before you begin, the screen says what is expected and how many minutes you have; the clock starts only when you press “Start now”. The time limit is kept by the server. Your findings save continuously; when the timer expires, saved progress is submitted automatically.",
             "i3": "“Ask for a hint” reveals your mentor's next hint and is logged in the final score without giving away the answer.",
             "i4": "Seeded errors remain hidden until submission. Results breakdown found errors, missed errors with mentor explanations, unseeded flags, and hints used. Strictly private between you and your mentor."
           }
@@ -7448,6 +7448,7 @@
       "activate": "Activate",
       "add": "Add",
       "clearResults": "Clear results",
+      "convertHeld": "Convert…",
       "deactivate": "Deactivate",
       "delete": "Delete",
       "deleteThisItem": "delete this item",
@@ -7455,6 +7456,7 @@
       "download": "Download",
       "editClientMatterKey": "Edit CM No.",
       "editDetails": "Edit details",
+      "needsMentorApproval": "Needs your mentor's approval",
       "newSubfolder": "New subfolder",
       "openRowActions": "Open row actions",
       "removeFromSubfolder": "Remove from subfolder",
@@ -7537,7 +7539,9 @@
       "toolbarActions": "Toolbar actions"
     },
     "trainingVersionStatus": {
-      "approveAction": "approve this version"
+      "approveAction": "approve this version",
+      "approveHint": "Approves the content of this version",
+      "whoApproves": "Your mentor approves it."
     },
     "types": {
       "caseNumber": "Case {id}",
@@ -8815,6 +8819,8 @@
           "submit": "submit the attempt"
         },
         "back": "Back to my attempts",
+        "beginNow": "Start now",
+        "brief": "Find the seeded errors: mark the paragraph, say the type and submit. You have {count} min.",
         "confirmMessage": "You will not be able to change your findings and you will see the result.",
         "confirmTitle": "Submit this attempt?",
         "continue": "Continue",
@@ -8828,8 +8834,8 @@
         "markName": "Mark paragraph {number}",
         "note": "Note (optional)",
         "noteName": "Note for paragraph {number}",
+        "open": "Open",
         "paragraphs": "Paragraphs",
-        "start": "Start",
         "startName": "{action}: {title}",
         "submit": "Submit",
         "timeLeft": "Time left: {time}",
@@ -9205,7 +9211,8 @@
       "nextDefenses": "{count, plural, one {An oral defense your mentor passes counts: # more to go.} other {An oral defense your mentor passes counts: # more to go.}}",
       "nextDone": "You have what is asked. Your mentor decides when you move to junior.",
       "noMentor": "You have no mentor assigned yet. Once you do, your progress toward junior shows here.",
-      "private": "Only you and your mentor see this. The firm doesn't."
+      "private": "Only you and your mentor see this. The firm doesn't.",
+      "assignedPractice": "Assigned practice"
     }
   },
   "ui": {

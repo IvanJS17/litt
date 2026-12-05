@@ -233,7 +233,7 @@ it.each([
 
 // LiTT training (W3): a pasante's held draft carries its mark in the tab.
 describe("a held document's tab", () => {
-    it("shows the mark in full, names it for assistive tech and offers no download", () => {
+    it("shows the mark in full, names it for assistive tech and shows download disabled with the reason", () => {
         const doc = { id: "a", filename: "First.docx", training_held: true } as Document;
         render(
             <ProjectDocumentTabs
@@ -251,6 +251,9 @@ describe("a held document's tab", () => {
             name: "First.docx, Intern draft, pending approval",
         });
         fireEvent.contextMenu(tab, { clientX: 10, clientY: 10 });
-        expect(screen.queryByRole("menuitem", { name: "Download" })).toBeNull();
+        // Listed, never silently dropped: disabled, with the reason.
+        const download = screen.getByRole("menuitem", { name: "Download" });
+        expect(download).toHaveAttribute("aria-disabled", "true");
+        expect(download).toHaveAttribute("title", "Needs your mentor's approval");
     });
 });

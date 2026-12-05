@@ -101,6 +101,13 @@ export function ProjectDocumentTabs({
                             document && onDownloadDoc && !isTrainingHeld(document)
                                 ? () => onDownloadDoc(document)
                                 : undefined,
+                        held:
+                            document && !legalSource && isTrainingHeld(document)
+                                ? {
+                                      convert: !!onConvertDoc && conversionTargetsFor(document.file_type).length > 0,
+                                      compare: !!onCompareDoc && canCompareFileType(document.file_type),
+                                  }
+                                : undefined,
                         convert:
                             document &&
                             onConvertDoc &&

@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { approveTrainingVersion } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
-import { TextButtonUI } from "@mike/ui";
-import { TrainingHeldNoteUI } from "@mike/ui";
+import { PillButtonUI, TrainingHeldNoteUI } from "@mike/ui";
 
 /**
  * LiTT training (docs/training.md): the mark of a pasante's draft and, for
@@ -29,6 +28,7 @@ export function TrainingVersionStatus({
 }) {
     const t = useTranslations();
     const [approving, setApproving] = useState(false);
+    const hintId = useId();
     if (!held) return null;
 
     // The button is disabled while approving, so one click sends one request.
@@ -47,19 +47,32 @@ export function TrainingVersionStatus({
         }
     };
 
+    const approver = canApprove && versionId;
     return (
         <div className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ${className ?? ""}`}>
             <TrainingHeldNoteUI />
-            {canApprove && versionId && (
-                <TextButtonUI
-                    size="xs"
-                    aria-label={t("training.review.approve")}
-                    loading={approving}
-                    onClick={() => void approve(versionId)}
-                    className="text-foreground"
-                >
-                    {t("training.review.approve")}
-                </TextButtonUI>
+            {/* One line on who decides: the pupil is told who to wait for, the
+                mentor what the button covers. */}
+            {approver ? (
+                <>
+                    <PillButtonUI
+                        type="button"
+                        tone="white"
+                        size="xs"
+                        aria-describedby={hintId}
+                        loading={approving}
+                        onClick={() => void approve(versionId)}
+                    >
+                        {t("training.review.approve")}
+                    </PillButtonUI>
+                    <span id={hintId} className="min-w-0 basis-full break-words text-xs text-muted-foreground">
+                        {t("shared.trainingVersionStatus.approveHint")}
+                    </span>
+                </>
+            ) : (
+                <span className="min-w-0 basis-full break-words text-xs text-muted-foreground">
+                    {t("shared.trainingVersionStatus.whoApproves")}
+                </span>
             )}
         </div>
     );

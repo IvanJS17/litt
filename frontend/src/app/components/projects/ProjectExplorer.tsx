@@ -582,6 +582,12 @@ export const ProjectExplorer = forwardRef<ProjectExplorerHandle, Props>(function
                         onOpen: () => onDocClick(contextDocument),
                         onAddToChat: onAddToChat ? () => onAddToChat(contextDocument) : undefined,
                         onDownload: onDownloadDoc && !isTrainingHeld(contextDocument) ? () => onDownloadDoc(contextDocument) : undefined,
+                        held: isTrainingHeld(contextDocument)
+                            ? {
+                                  convert: !!onConvertDoc && conversionTargetsFor(contextDocument.file_type).length > 0,
+                                  compare: !!onCompareDoc && canCompareFileType(contextDocument.file_type),
+                              }
+                            : undefined,
                         onRename: onRenameDoc ? () => {
                             setRenameValue(contextDocument.filename);
                             setRenamingDocId(contextDocument.id);
@@ -603,10 +609,12 @@ export const ProjectExplorer = forwardRef<ProjectExplorerHandle, Props>(function
                                 ? { onCompare: () => onCompareDoc(contextDocument) }
                                 : undefined,
                         addToChatDisabled, downloading,
-                    }).map(({ id, label, icon: Icon, onSelect, disabled, variant }) => (
+                    }).map(({ id, label, icon: Icon, onSelect, disabled, disabledReason, variant }) => (
                         <DropdownItem
                             key={id ?? label}
                             disabled={disabled}
+                            title={disabledReason}
+                            aria-description={disabledReason}
                             variant={variant === "danger" ? "destructive" : "default"}
                             onSelect={onSelect}
                         >

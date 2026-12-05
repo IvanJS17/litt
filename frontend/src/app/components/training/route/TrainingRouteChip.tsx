@@ -6,7 +6,7 @@ import { HeaderButtonUI } from "@mike/ui";
 import type { TrainingMyProgress } from "@mike/contracts";
 import { useWorkspaceOrgId } from "@/app/contexts/WorkspaceContext";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
-import { getMySupervision } from "@/app/lib/mikeApi";
+import { getMySupervision, listMyGymAttempts } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
 import { TrainingRouteSheet, type RouteState } from "./TrainingRouteSheet";
 
@@ -23,6 +23,7 @@ export function TrainingRouteChip({ projectId, chatId }: { projectId?: string | 
     const [open, setOpen] = useState(false);
     const [progress, setProgress] = useState<TrainingMyProgress | null>(null);
     const [state, setState] = useState<RouteState>("loading");
+    const [gymHref, setGymHref] = useState<string | null>(null);
 
     const read = useCallback(async () => {
         if (!orgId) return;
@@ -31,6 +32,14 @@ export function TrainingRouteChip({ projectId, chatId }: { projectId?: string | 
             const supervision = await getMySupervision(orgId);
             setProgress(supervision.progress ?? null);
             setState("ready");
+            // Assigned gym practice is an extra link: if reading it fails the
+            // route still stands, and the practice stays in Ajustes → Mi formación.
+            const attempts = await listMyGymAttempts(orgId).catch(() => []);
+            setGymHref(
+                attempts.some((attempt) => attempt.status !== "submitted")
+                    ? `/settings/training#my-gym-${orgId}`
+                    : null,
+            );
         } catch (error) {
             setState("failed");
             notifyError(error, { action: t("actions.load"), operation: "training.read" });
@@ -57,6 +66,7 @@ export function TrainingRouteChip({ projectId, chatId }: { projectId?: string | 
                 progress={progress}
                 state={state}
                 onRetry={() => void read()}
+                gymHref={gymHref}
             />
         </>
     );
