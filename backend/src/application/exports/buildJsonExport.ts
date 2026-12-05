@@ -1023,7 +1023,7 @@ export async function buildUserAccountExport(
         selectAll(db, "training_turn_kinds", {
             filter: (query) => trainingScope(query.eq("trainee_user_id", userId)),
             columns:
-                "id, org_id, chat_id, word_chat_id, tabular_chat_id, message_id, kind, proposed_kind, proposed_via, scope_id, signals, level, attempt_owed, attempt_given, findings_status, created_at",
+                "id, org_id, chat_id, word_chat_id, tabular_chat_id, message_id, kind, proposed_kind, proposed_via, scope_id, signals, level, attempt_owed, attempt_given, findings_status, mentor_reviewed_at, created_at",
             order: ["created_at"],
         }),
         // The findings of the holder's verification tasks, and their own decisions

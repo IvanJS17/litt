@@ -25420,6 +25420,35 @@ alter table public.training_verification_findings enable row level security;
 revoke all on public.training_verification_findings from anon, authenticated;
 grant select, insert, update, delete on public.training_verification_findings to service_role;
 
+-- 20261205_13_litt_training_verification_reviewed.sql
+-- Migration date: 2026-12-05
+--
+-- LiTT training, "Tu postura", the mentor's side: marking a verification work
+-- as reviewed. A work with verification turns may have no turn notes, so it
+-- has no two-minute review to carry the mentor's "reviewed" mark
+-- (training_work_reviews.reviewed_at needs a generated review). The mark lives
+-- on the verification turn instead: the mentor marks every verification turn of
+-- the work, and a later turn is unmarked until they mark it again.
+--
+-- * training_turn_kinds.mentor_reviewed_at / mentor_reviewed_by: when and which
+--   current mentor marked the turn reviewed. Learning data like the rest of
+--   the table (RLS on, service role only, behind training_can_read_learning).
+--   Only a verification turn can be marked.
+--
+-- Re-runnable: if not exists, drop-before-add constraints.
+
+alter table public.training_turn_kinds
+  add column if not exists mentor_reviewed_at timestamptz,
+  add column if not exists mentor_reviewed_by uuid references auth.users(id) on delete set null;
+
+alter table public.training_turn_kinds
+  drop constraint if exists training_turn_kinds_reviewed_check;
+alter table public.training_turn_kinds
+  add constraint training_turn_kinds_reviewed_check check (
+    (mentor_reviewed_at is null and mentor_reviewed_by is null)
+    or (mentor_reviewed_at is not null and kind = 'verification')
+  );
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -25745,5 +25774,6 @@ insert into public.schema_migrations (filename) values
   ('20261205_01_litt_training_foundation_answer.sql'),
   ('20261205_10_litt_training_turn_kinds.sql'),
   ('20261205_11_litt_training_stage_level.sql'),
-  ('20261205_12_litt_training_verification_findings.sql')
+  ('20261205_12_litt_training_verification_findings.sql'),
+  ('20261205_13_litt_training_verification_reviewed.sql')
 on conflict (filename) do nothing;

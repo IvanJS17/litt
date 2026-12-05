@@ -16,7 +16,13 @@ type Stored = { turnKindId: string; decisions: Map<number, TrainingFindingDecisi
 function toStored(found: TrainingVerificationFindings): Stored {
   const decisions = new Map<number, TrainingFindingDecision>();
   for (const item of found.findings) {
-    if (item.decision) decisions.set(item.ordinal, { decision: item.decision, note: item.note });
+    if (item.decision) {
+      decisions.set(item.ordinal, {
+        decision: item.decision,
+        note: item.note,
+        ...(item.mentor_verdict ? { mentor: { verdict: item.mentor_verdict, note: item.mentor_note } } : {}),
+      });
+    }
   }
   return { turnKindId: found.turn_kind_id, decisions };
 }

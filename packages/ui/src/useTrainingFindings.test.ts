@@ -64,6 +64,25 @@ describe("useTrainingFindings", () => {
     ]);
   });
 
+  it("carries the mentor's verdict and note with the decision, and nothing when there is none", async () => {
+    const load = vi.fn().mockResolvedValue(
+      stored([
+        row(1, { decision: "correct", decided_at: "x" }),
+        row(2, { decision: "not_error", decided_at: "x", mentor_verdict: "disagree", mentor_note: "Sí era error" }),
+        row(3, { decision: "not_error", decided_at: "x", mentor_verdict: "agree" }),
+      ]),
+    );
+    const { result } = renderHook(() => useTrainingFindings(base({ load })));
+    await flush(0);
+    expect(result.current.decisions.get(1)).toEqual({ decision: "correct", note: null });
+    expect(result.current.decisions.get(2)).toEqual({
+      decision: "not_error", note: null, mentor: { verdict: "disagree", note: "Sí era error" },
+    });
+    expect(result.current.decisions.get(3)).toEqual({
+      decision: "not_error", note: null, mentor: { verdict: "agree", note: null },
+    });
+  });
+
   it("a message that was never streamed here is looked at once", async () => {
     const load = vi.fn().mockResolvedValue(null);
     renderHook(() => useTrainingFindings(base({ load })));

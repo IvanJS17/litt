@@ -2960,7 +2960,9 @@ export type {
     TrainingDefenseQuestion,
     TrainingDefenseReason,
     TrainingDefenses,
+    TrainingFindingVerdictBody,
     TrainingGrantUrgencyPassBody,
+    TrainingMentorFinding,
     TrainingPromotion,
     TrainingPromotionProposal,
     TrainingPromotionTarget,
@@ -2972,8 +2974,10 @@ export type {
     TrainingUrgencyPass,
     TrainingUrgencyPasses,
     TrainingUrgencyReason,
+    TrainingWorkFindings,
     TrainingWorkReview,
     TrainingWorkSurface,
+    TrainingWorkVerification,
 } from "@mike/contracts";
 
 const pupilPath = (orgId: string, userId: string) =>
@@ -3020,6 +3024,41 @@ export async function markWorkReviewed(
     return supervisionWrite<import("@mike/contracts").TrainingWorkReview>(
         `${pupilPath(orgId, userId)}/works/${work.surface}/${encodeURIComponent(work.chatId)}/review/reviewed`,
         "PUT",
+    );
+}
+
+/** The findings of a verification work and what the pupil decided (the current mentor's read). */
+export async function getPupilWorkFindings(
+    orgId: string,
+    userId: string,
+    work: { surface: import("@mike/contracts").TrainingWorkSurface; chatId: string },
+) {
+    return apiRequest<import("@mike/contracts").TrainingWorkFindings>(
+        "training.manage",
+        `${pupilPath(orgId, userId)}/works/${work.surface}/${encodeURIComponent(work.chatId)}/findings`,
+    );
+}
+
+/** «Bien descartado» / «Sí era error» on a finding the pupil dismissed. */
+export async function setFindingVerdict(
+    orgId: string,
+    userId: string,
+    findingId: string,
+    body: import("@mike/contracts").TrainingFindingVerdictBody,
+) {
+    return supervisionWrite<import("@mike/contracts").TrainingMentorFinding>(
+        `${pupilPath(orgId, userId)}/findings/${encodeURIComponent(findingId)}/verdict`,
+        "PUT",
+        body,
+    );
+}
+
+/** «Puede marcar tareas de revisión». */
+export async function setPupilVerificationAllowed(orgId: string, userId: string, allowed: boolean) {
+    return supervisionWrite<{ verification_allowed: boolean }>(
+        `${pupilPath(orgId, userId)}/verification-allowed`,
+        "PUT",
+        { allowed },
     );
 }
 

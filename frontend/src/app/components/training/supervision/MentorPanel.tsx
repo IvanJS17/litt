@@ -26,6 +26,7 @@ import { CriterionTab } from "./CriterionTab";
 import { DefensesTab } from "./DefensesTab";
 import { PassesTab } from "./PassesTab";
 import { PromotionTab } from "./PromotionTab";
+import { workNeedsMentor } from "./workQueue";
 import { WorksTab } from "./WorksTab";
 import { LoadFailed, passInForce, useSupervisionData } from "./supervisionShared";
 
@@ -59,7 +60,7 @@ async function loadOrgPupils(orgId: string): Promise<OrgPupils> {
             return {
                 userId,
                 member: byId.get(userId),
-                pendingReview: works.works.filter((work) => !work.review?.reviewed_at || work.has_new_work).length,
+                pendingReview: works.works.filter(workNeedsMentor).length,
                 lastWorkAt: works.works.reduce<string | null>(
                     (latest, work) => (latest === null || work.last_note_at > latest ? work.last_note_at : latest),
                     null,

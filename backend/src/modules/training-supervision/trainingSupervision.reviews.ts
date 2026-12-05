@@ -24,6 +24,7 @@ import type {
     TrainingPupilWorks,
     TrainingReviewGeneration,
     TrainingReviewItem,
+    TrainingWorkFindings,
     TrainingWorkReview,
     TrainingWorkSignals,
 } from "@mike/contracts";
@@ -70,6 +71,15 @@ import {
     type NoteRow,
     type Work,
 } from "./trainingSupervision.signals";
+import {
+    FINDINGS_PENDING_CODE,
+    groupVerification,
+    loadFindingStates,
+    loadVerificationKinds,
+    readVerificationAllowed,
+    readWorkFindings,
+    summarizeVerification,
+} from "./trainingSupervision.verification";
 
 export const REVIEW_IN_PROGRESS_CODE = "training_review_in_progress";
 export const REVIEW_KEY_REQUIRED_CODE = "training_review_key_required";
@@ -248,45 +258,64 @@ export async function listPupilWorks(
         const at = surfaceOf(row);
         if (at) byChat.set(`${at.surface}:${at.chatId}`, row);
     }
+    // A chat with verification turns is a work too, with or without notes.
+    const kinds = await loadVerificationKinds(db, { orgId, traineeId });
+    if (!kinds.ok) return kinds;
+    const states = await loadFindingStates(db, kinds.data.map((kind) => kind.id));
+    if (!states.ok) return states;
+    const verified = new Map(groupVerification(kinds.data, states.data).map((item) => [workKey(item), item]));
+    const allowed = await readVerificationAllowed(db, orgId, traineeId);
+    if (!allowed.ok) return allowed;
 
     const now = Date.now();
     const works: TrainingPupilWork[] = [];
     let hidden = 0;
-    const grouped = groupWorks(notes.data);
+    const withNotes = new Map(groupWorks(notes.data).map((work) => [workKey(work), work]));
+    const refs = [...new Map([...withNotes, ...verified].map(([key, item]) => [key, { surface: item.surface, chatId: item.chatId }])).values()];
     let sights: Awaited<ReturnType<typeof judgeWorks>>;
     try {
-        sights = await judgeWorks(db, grouped, actor);
+        sights = await judgeWorks(db, refs, actor);
     } catch (error) {
         return internalFailure(error);
     }
-    for (const work of grouped) {
-        const place = sights.get(workKey(work));
+    for (const ref of refs) {
+        const key = workKey(ref);
+        const place = sights.get(key);
         if (!place?.place || !place.open) {
             hidden += 1;
             continue;
         }
-        const row = byChat.get(`${work.surface}:${work.chatId}`);
-        const lastNoteAt = work.notes[work.notes.length - 1].created_at;
+        const work = withNotes.get(key);
+        const verification = verified.get(key);
+        const row = byChat.get(key);
+        const lastNoteAt = work ? work.notes[work.notes.length - 1].created_at : null;
         const review = row ? serializeReview(row, now) : null;
+        const last = [lastNoteAt, verification?.lastAt ?? null].filter((at): at is string => !!at).sort().pop() ?? "";
         works.push({
-            surface: work.surface,
-            chat_id: work.chatId,
+            surface: ref.surface,
+            chat_id: ref.chatId,
             project_id: place.place.projectId,
             title: place.place.title,
-            notes: work.notes.length,
-            last_note_at: lastNoteAt,
+            notes: work?.notes.length ?? 0,
+            // The date of the last turn of the work: a note or a verification turn.
+            last_note_at: last,
             review,
             has_new_work:
+                !!lastNoteAt &&
                 !!review?.covered_through &&
                 Date.parse(lastNoteAt) > Date.parse(review.covered_through),
+            verification: verification?.verification ?? null,
         });
     }
+    // Newest first, never by performance.
+    works.sort((a, b) => b.last_note_at.localeCompare(a.last_note_at));
     return ok({
         org_id: orgId,
         trainee_user_id: traineeId,
         works,
         works_without_access: hidden,
         generation: await mentorGeneration(db, actor.actorId, orgId),
+        verification_allowed: allowed.data,
     });
 }
 
@@ -294,6 +323,7 @@ export async function listPupilWorks(
 async function targetWork(
     db: Db,
     target: WorkTarget,
+    options: { verification?: boolean } = {},
 ): Promise<ServiceResult<{ orgId: string; traineeId: string; work: Work; projectId: string | null }>> {
     if (!isWorkSurface(target.surface) || typeof target.chatId !== "string" || !isUuid(target.chatId))
         return notFound();
@@ -303,7 +333,13 @@ async function targetWork(
     const surface: TurnNoteSurface = target.surface;
     const notes = await loadTraineeNotes(db, { orgId, traineeId, work: { surface, chatId: target.chatId } });
     if (!notes.ok) return notes;
-    const [work] = groupWorks(notes.data);
+    let [work] = groupWorks(notes.data);
+    // A chat with verification turns and no notes is a work for the routes that say so.
+    if (!work && options.verification) {
+        const kinds = await loadVerificationKinds(db, { orgId, traineeId, work: { surface, chatId: target.chatId } });
+        if (!kinds.ok) return kinds;
+        if (kinds.data.length > 0) work = { surface, chatId: target.chatId, notes: [] };
+    }
     if (!work) return notFound();
     let sight: Awaited<ReturnType<typeof judgeWork>>;
     try {
@@ -526,32 +562,72 @@ export async function generateWorkReview(
     return ok(serializeReview(final));
 }
 
-/** PUT …/works/:surface/:chatId/review/reviewed: the mentor marks it reviewed. */
+/** GET …/works/:surface/:chatId/findings: what LiTT found in the work and what the pupil decided. */
+export async function readPupilWorkFindings(db: Db, target: WorkTarget): Promise<ServiceResult<TrainingWorkFindings>> {
+    const found = await targetWork(db, target, { verification: true });
+    if (!found.ok) return found;
+    const { orgId, traineeId, work } = found.data;
+    return readWorkFindings(db, { orgId, traineeId, work: { surface: work.surface, chatId: work.chatId } });
+}
+
+/**
+ * PUT …/works/:surface/:chatId/review/reviewed: the mentor marks the work
+ * reviewed. The two-minute review carries the mark when there is one; the
+ * verification turns of the work carry theirs (a work may have no notes, so no
+ * review). Dismissals still without a verdict are answered first.
+ */
 export async function markWorkReviewed(
     db: Db,
     target: WorkTarget,
-): Promise<ServiceResult<TrainingWorkReview>> {
-    const found = await targetWork(db, target);
+): Promise<ServiceResult<TrainingWorkReview | null>> {
+    const found = await targetWork(db, target, { verification: true });
     if (!found.ok) return found;
     const { orgId, traineeId, work } = found.data;
     const existing = await loadReview(db, work);
     if (!existing.ok) return existing;
     const row = existing.data;
-    if (!row || row.org_id !== orgId || row.trainee_user_id !== traineeId) return notFound();
-    if (effectiveGenerationStatus(row.status, row.updated_at) !== "ready")
-        return failure("conflict", NOT_READY);
-    if (row.reviewed_at) return ok(serializeReview(row));
+    if (row && (row.org_id !== orgId || row.trainee_user_id !== traineeId)) return notFound();
+    const ready = !!row && effectiveGenerationStatus(row.status, row.updated_at) === "ready";
+
+    const kinds = await loadVerificationKinds(db, { orgId, traineeId, work: { surface: work.surface, chatId: work.chatId } });
+    if (!kinds.ok) return kinds;
+    const hasVerification = kinds.data.length > 0;
+    if (!hasVerification) {
+        if (!row) return notFound();
+        if (!ready) return failure("conflict", NOT_READY);
+        if (row.reviewed_at) return ok(serializeReview(row));
+    } else {
+        const states = await loadFindingStates(db, kinds.data.map((kind) => kind.id));
+        if (!states.ok) return states;
+        if (summarizeVerification(kinds.data, states.data).dismissed_pending > 0)
+            return failure("conflict", "Answer the dismissed findings first.", FINDINGS_PENDING_CODE);
+    }
 
     const now = new Date().toISOString();
-    const { data, error } = await db
-        .from("training_work_reviews")
-        .update({ reviewed_at: now, reviewed_by: target.actorId, updated_at: now })
-        .eq("id", row.id)
-        .eq("status", "ready")
-        .select("*");
-    if (error) return internalFailure(error);
-    const marked = ((data ?? []) as unknown as ReviewRow[])[0];
-    if (!marked) return failure("conflict", NOT_READY);
+    const unmarked = kinds.data.filter((kind) => !kind.mentor_reviewed_at).map((kind) => kind.id);
+    const reviewToMark = ready && !!row && !row.reviewed_at;
+    if (unmarked.length === 0 && !reviewToMark) return ok(row && ready ? serializeReview(row) : null);
+
+    if (unmarked.length > 0) {
+        const { error } = await db
+            .from("training_turn_kinds")
+            .update({ mentor_reviewed_at: now, mentor_reviewed_by: target.actorId })
+            .in("id", unmarked)
+            .is("mentor_reviewed_at", null);
+        if (error) return internalFailure(error);
+    }
+    let marked: ReviewRow | null = row && ready ? row : null;
+    if (reviewToMark && row) {
+        const { data, error } = await db
+            .from("training_work_reviews")
+            .update({ reviewed_at: now, reviewed_by: target.actorId, updated_at: now })
+            .eq("id", row.id)
+            .eq("status", "ready")
+            .select("*");
+        if (error) return internalFailure(error);
+        marked = ((data ?? []) as unknown as ReviewRow[])[0] ?? null;
+        if (!marked && unmarked.length === 0) return failure("conflict", NOT_READY);
+    }
     await recordAudit(db, {
         userId: target.actorId,
         userEmail: target.actorEmail,
@@ -561,5 +637,5 @@ export async function markWorkReviewed(
         chatId: work.chatId,
         detail: { org_id: orgId, target_user_id: traineeId },
     });
-    return ok(serializeReview(marked));
+    return ok(marked ? serializeReview(marked) : null);
 }
