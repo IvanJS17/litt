@@ -1277,8 +1277,8 @@ against a clock, the paragraphs they think hold an error.
 - **Settings → Formación**, layer 3, per organization: «Mi criterio» (the map,
   the calibration and the retakes), the notice and the page of the monthly full
   reading (`/settings/training/reading/[readingId]`), and the criteria contrast
-  (`/settings/training/contrast`). A tabular review's menu offers «Auditar
-  preguntas» (`/tabular-reviews/[id]/audit`) to a pasante or a junior.
+  (`/settings/training/contrast`). A tabular review's menu offers «Revisar
+  una muestra» (`/tabular-reviews/[id]/audit`) to a pasante or a junior.
 - **Firm's settings → Formación → Criterios del despacho**: the firm's criteria, read by everybody in
   the firm and written by those without a stage. `/settings/firm-criteria` no longer
   exists as a tab; it redirects to the active firm's page.
@@ -1945,7 +1945,7 @@ answer 404. No model is involved: the design review and the sample are code
 
 `training_review_audit_stale` (409) is the only code the client acts on. In the
 web app the page is `/tabular-reviews/:id/audit`, offered in the review's
-menu («Auditar preguntas») only when the read says `applies`. The read also
+menu («Revisar una muestra») only when the read says `applies`. The read also
 says `stage` and `sample_size` (how many cells a new sample would hold; null
 when nothing can be drawn or an audit is already live).
 
@@ -1954,7 +1954,11 @@ asks again when a run ends), a pasante sees one line on the review, above the
 table: «Revisa una muestra de N celdas: así aprendes a verificar lo que extrajo
 la IA. Opcional.», with «Revisar la muestra» (a link to the audit page; it
 starts nothing: the sample is drawn there) and «Ahora no» (closes it for good on
-this device, per review, like a guide hint). It is optional and blocks nothing.
+this device, per review, like a guide hint). It is optional and blocks nothing. The page is titled «Revisa una muestra de tu
+tabla»; one name everywhere. `sample_size` and the sample the page then shows
+are both `sampleSize(candidates.length)`, so the offer's N is the page's N. For
+a pasante the page folds «Observaciones sobre tus preguntas (N)» (opens on
+click) so the sample comes first; a junior sees them open.
 It is not shown to a junior, with an audit already started or finished, or
 without finished cells. The mentor's
 section is `MentorReviewAudits`, mounted in the mentor panel's «Criterio» tab.

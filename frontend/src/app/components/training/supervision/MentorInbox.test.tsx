@@ -80,14 +80,14 @@ describe("«Por revisar»", () => {
     });
 });
 
-describe("a finished cell audit in «Por revisar»", () => {
+describe("a finished sample review in «Por revisar»", () => {
     it("is listed with its reason, and «Review» opens the Criterio tab where it is evaluated", () => {
         const { onOpen } = renderInbox([pupil({ audits: [audit()] })]);
         const list = screen.getByRole("list", { name: "Work to review" });
         expect(within(list).getByRole("heading", { level: 3, name: "Contratos de arrendamiento" })).toBeInTheDocument();
-        expect(screen.getByText("Cell audit finished: waiting for your evaluation")).toBeInTheDocument();
+        expect(screen.getByText("Sample review finished: waiting for your evaluation")).toBeInTheDocument();
         expect(screen.getByText("3 cells marked incorrect or incomplete")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: /Review Luis Pasante's cell audit: Contratos de arrendamiento/ }));
+        fireEvent.click(screen.getByRole("button", { name: /Evaluate Luis Pasante's sample review: Contratos de arrendamiento/ }));
         expect(onOpen).toHaveBeenLastCalledWith("p1", "criterion");
     });
 
@@ -107,7 +107,7 @@ describe("a finished cell audit in «Por revisar»", () => {
     it("names no marks-count reason when everything was marked correct", () => {
         renderInbox([pupil({ audits: [audit({ tally: [{ column_index: 0, column_name: "Plazo", marked: 5, incorrect: 0, incomplete: 0 }] })] })]);
         expect(screen.queryByText(/marked incorrect or incomplete/)).toBeNull();
-        expect(screen.getByText("Cell audit finished: waiting for your evaluation")).toBeInTheDocument();
+        expect(screen.getByText("Sample review finished: waiting for your evaluation")).toBeInTheDocument();
     });
 });
 

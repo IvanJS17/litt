@@ -305,7 +305,7 @@ describe("Mentor panel", () => {
         window.localStorage.removeItem(hintStorageKey("mentor-1", "mentor:inbox"));
     });
 
-    it("lists a pupil's finished cell audit in «To review» and opens the Criterion tab", async () => {
+    it("lists a pupil's finished sample review in «To review» and opens the Criterion tab", async () => {
         vi.mocked(api.getMyTraining).mockResolvedValue([{ org_id: "org-1", is_mentor: true, mentor_user_id: null, stages: [] }]);
         vi.mocked(api.getMyPupils).mockResolvedValue({ pupils: [{ user_id: "pupil-1", stages: [] }], candidates: [] });
         vi.mocked(api.getPupilWorks).mockResolvedValue(works({ works: [] }));
@@ -315,13 +315,13 @@ describe("Mentor panel", () => {
             without_access: 0,
         });
         render(<MentorPanel />);
-        expect(await screen.findByText("Cell audit finished: waiting for your evaluation")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: /Review .*cell audit: Contratos/ }));
+        expect(await screen.findByText("Sample review finished: waiting for your evaluation")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /Evaluate .*sample review: Contratos/ }));
         const tabs = await screen.findByRole("group", { name: "Supervision sections" });
         expect(within(tabs).getByRole("button", { name: "Criterion" })).toHaveAttribute("aria-pressed", "true");
     });
 
-    it("still lists the pupils when the cell audits cannot be read", async () => {
+    it("still lists the pupils when the sample reviews cannot be read", async () => {
         vi.mocked(api.getMyTraining).mockResolvedValue([{ org_id: "org-1", is_mentor: true, mentor_user_id: null, stages: [] }]);
         vi.mocked(api.getMyPupils).mockResolvedValue({ pupils: [{ user_id: "pupil-1", stages: [] }], candidates: [] });
         vi.mocked(api.getPupilWorks).mockResolvedValue(works({ works: [] }));
@@ -842,7 +842,7 @@ describe("Promotion tab", () => {
         expect(screen.getByText("Approved defenses: 2 of 2")).toBeInTheDocument();
         expect(screen.getByText("Reviewed works: 0 of 3")).toBeInTheDocument();
         expect(screen.getByText("Approved drafts: 1")).toBeInTheDocument();
-        expect(screen.getByText("Evaluated review audits: 2 (1 adequate, 1 need work)")).toBeInTheDocument();
+        expect(screen.getByText("Evaluated sample reviews: 2 (1 adequate, 1 need work)")).toBeInTheDocument();
         expect(screen.getByText("Full readings handed in: 1")).toBeInTheDocument();
         expect(screen.getAllByText("Gym: 2 attempts submitted, 3 of 5 errors found, 1 hint")).toHaveLength(2);
         expect(screen.getAllByText(/not enough data yet \(0 of 10 marked turns\)/)).toHaveLength(2);
@@ -901,7 +901,7 @@ describe("Promotion tab, calibration and hidden evidence", () => {
         render(<PromotionTab orgId="org-1" pupilId="pupil-1" />);
         expect(await screen.findByText(/fewer than 3 of every 4 times matched/)).toBeInTheDocument();
         expect(screen.getByText(/when they said “No doubt”, it coincided 2 of 5 times, among 12 marked turns/)).toBeInTheDocument();
-        expect(screen.getByText(/Marked turns: 3. Audits: 1. Readings: 2./)).toBeInTheDocument();
+        expect(screen.getByText(/Marked turns: 3. Sample reviews: 1. Readings: 2./)).toBeInTheDocument();
         expect(screen.getByText("Not proposed yet.")).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Accept proposal" })).toBeNull();
         expect(screen.getByText(/without LiTT's proposal/)).toBeInTheDocument();
