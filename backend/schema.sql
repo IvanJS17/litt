@@ -25805,5 +25805,5 @@ insert into public.schema_migrations (filename) values
   ('20261205_13_litt_training_verification_reviewed.sql'),
   ('20261205_14_litt_training_level_snooze.sql'),
   ('20261205_15_litt_training_what_was_missing.sql'),
-  ('20261205_16_litt_training_consultation_kind.sql')
+  ('20261205_17_litt_training_consultation_kind.sql')
 on conflict (filename) do nothing;

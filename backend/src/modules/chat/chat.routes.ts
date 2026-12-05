@@ -28,6 +28,7 @@ import { teamOrgIdOf } from "../../lib/personalOrgs";
 import { can } from "../../lib/permissions";
 import { sendInternalError } from "../../lib/httpError";
 import { sendServiceFailure } from "../../lib/serviceResult";
+import { withLostHeldAnswers } from "../training-notes/trainingNotes.service";
 import {
     abandonChatTurn,
     parseChatTurnRequest,
@@ -159,7 +160,15 @@ chatRouter.get("/:chatId", requireAuth, asyncRoute(async (req, res) => {
         userEmail,
     );
     if (!leaveAccess.ok) return void sendServiceFailure(res, leaveAccess);
-    const messages = await getChatMessages(db, chatId, { userId, userEmail });
+    const activeTurn = getActiveAssistantTurn(chatId);
+    // «Mientras LiTT trabaja»: a question whose held answer was lost (the run
+    // ended before the stance) says so under it, instead of showing nothing.
+    const messages = await withLostHeldAnswers(db, {
+        userId,
+        chatId,
+        messages: await getChatMessages(db, chatId, { userId, userEmail }),
+        turnLive: activeTurn !== null,
+    });
     // access_role/is_owner mirror the project and review detail responses so
     // the client can render per-role affordances instead of re-deriving them.
     const [titledChat] = await withReadableChatTitles(db, { userId, userEmail }, [access.chat]);
@@ -171,7 +180,7 @@ chatRouter.get("/:chatId", requireAuth, asyncRoute(async (req, res) => {
         // A turn still generating into this chat, so a client that has just
         // loaded (a refresh, a second tab) can attach to it instead of
         // showing the hidden reservation as "no answer".
-        active_turn: getActiveAssistantTurn(chatId),
+        active_turn: activeTurn,
     });
 }));
 

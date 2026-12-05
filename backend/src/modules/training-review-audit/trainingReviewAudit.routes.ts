@@ -1,7 +1,7 @@
 // Express routers for LiTT training layer 3, bulk review designer
 // (docs/training.md).
 //
-//   /tabular-review/:reviewId/training-audit            the junior's own
+//   /tabular-review/:reviewId/training-audit            the pupil's own (pasante or junior)
 //       GET                                  the design review, and the audit if any
 //       POST                                 start the audit (the server draws the sample)
 //       PUT    /cells/:key                   mark one sampled cell (`<row id>:<column index>`)
@@ -31,7 +31,7 @@ function send<T>(res: Response, result: ServiceResult<T>, status = 200) {
     res.status(status).json(result.data);
 }
 
-const juniorOf = (req: Request, res: Response) => ({
+const pupilOf = (req: Request, res: Response) => ({
     userId: res.locals.userId as string,
     userEmail: (res.locals.userEmail as string | undefined) ?? null,
     reviewId: req.params.reviewId,
@@ -41,25 +41,25 @@ const juniorOf = (req: Request, res: Response) => ({
 export const reviewAuditRouter = Router({ mergeParams: true });
 
 reviewAuditRouter.get("/", requireAuth, asyncRoute(async (req, res) => {
-    send(res, await getReviewAudit(createServerSupabase(), juniorOf(req, res)));
+    send(res, await getReviewAudit(createServerSupabase(), pupilOf(req, res)));
 }));
 
 reviewAuditRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
-    const result = await startReviewAudit(createServerSupabase(), juniorOf(req, res));
+    const result = await startReviewAudit(createServerSupabase(), pupilOf(req, res));
     if (!result.ok) return void sendServiceFailure(res, result);
     res.status(result.data.created ? 201 : 200).json(result.data.audit);
 }));
 
 reviewAuditRouter.put("/cells/:key", requireAuth, asyncRoute(async (req, res) => {
     send(res, await markReviewAuditCell(createServerSupabase(), {
-        ...juniorOf(req, res),
+        ...pupilOf(req, res),
         cellKey: req.params.key,
         body: req.body,
     }));
 }));
 
 reviewAuditRouter.post("/complete", requireAuth, asyncRoute(async (req, res) => {
-    send(res, await completeReviewAudit(createServerSupabase(), juniorOf(req, res)));
+    send(res, await completeReviewAudit(createServerSupabase(), pupilOf(req, res)));
 }));
 
 reviewAuditRouter.use(routerErrorHandler("[training-review-audit]"));

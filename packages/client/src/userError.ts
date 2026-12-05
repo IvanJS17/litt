@@ -377,6 +377,10 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // has a question takes one, and not once the mentor reviewed the work.
     training_note_no_question: "conflict",
     training_answer_locked: "conflict",
+    // «Mientras LiTT trabaja»: the stance of a turn is given once, and only a turn
+    // that owed one takes it.
+    training_attempt_given: "conflict",
+    training_attempt_not_owed: "conflict",
     // --- Training layer 3, card 2 codes (end) ---
     // --- Training layer 3, card 4 codes (begin) ---
     // The retake of a weak topic: one at a time, only for a topic that is weak

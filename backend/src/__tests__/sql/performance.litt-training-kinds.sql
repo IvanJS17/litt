@@ -68,7 +68,7 @@ begin
     (org, pupil, chat, gen_random_uuid(), 'criterion', 'verification', 'rules', '{"files":4,"verbs":["revisa"],"objects":["ortografia"],"judgment":[]}', 1, false, false),
     (org, pupil, chat, gen_random_uuid(), 'verification', 'verification', 'rules', '{"files":4,"verbs":["revisa"],"objects":["ortografia"],"judgment":[]}', 2, false, false),
     (org, pupil, doomed_chat, gen_random_uuid(), 'verification', 'criterion', 'scope', '{}', 1, false, false),
-    -- A consultation of the tabular chat (20261205_16): no approach, no findings.
+    -- A consultation of the tabular chat (20261205_17): no approach, no findings.
     (org, pupil, chat, gen_random_uuid(), 'consultation', 'consultation', 'rules', '{"files":3,"verbs":[],"objects":[],"judgment":[]}', 1, false, false),
     (org, pupil, chat, gen_random_uuid(), 'consultation', 'criterion', 'rules', '{"files":2,"verbs":[],"objects":[],"judgment":["riesgoso"]}', 1, false, false);
   update public.training_turn_kinds set findings_status = 'pending' where kind = 'verification' and chat_id = chat;

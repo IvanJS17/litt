@@ -21,7 +21,7 @@ describe("firmCriteriaPlan", () => {
 });
 
 describe("withFirmCriteria", () => {
-    const plan = { surface: "chat", stage: "junior", passActive: false, kind: "criterion", level: 1, attemptOwed: false, kindProposal: null, attempt: null, confidence: null, mode: null, step: null, orgId: ORG, toolPolicy: { noSubagents: true }, afterTurn: [] } as const;
+    const plan = { surface: "chat", stage: "junior", passActive: false, kind: "criterion", level: 1, attemptOwed: false, kindProposal: null, attempt: null, holdAnswer: false, confidence: null, mode: null, step: null, orgId: ORG, toolPolicy: { noSubagents: true }, afterTurn: [] } as const;
 
     it("adds the addendum and the organization, keeping the limits already set", () => {
         const next = withFirmCriteria({ ...plan, afterTurn: [] }, "junior", ORG);

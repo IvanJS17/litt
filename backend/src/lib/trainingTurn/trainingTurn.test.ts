@@ -205,6 +205,7 @@ function plan(over: Partial<TrainingTurnPlan> = {}): TrainingTurnPlan {
         attemptOwed: true,
         kindProposal: null,
         attempt: GOOD,
+        holdAnswer: false,
         confidence: 3,
         mode: null,
         step: null,

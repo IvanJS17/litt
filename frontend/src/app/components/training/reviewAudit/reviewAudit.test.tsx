@@ -5,6 +5,7 @@ import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import * as api from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
 import { MentorReviewAudits } from "./MentorReviewAudits";
+import { ReviewAuditOffer } from "./ReviewAuditOffer";
 import { ReviewAuditPage } from "./ReviewAuditPage";
 import { splitReasoning } from "./reviewAuditShared";
 import { useReviewAuditEntry } from "./useReviewAuditEntry";
@@ -18,6 +19,7 @@ vi.mock("@/app/lib/mikeApi", () => ({
     evaluateReviewAudit: vi.fn(),
 }));
 vi.mock("@/app/lib/userFacingError", () => ({ notifyError: vi.fn() }));
+vi.mock("@/app/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "user-1" } }) }));
 
 const LONG = "Cláusula décima-primera-con-un-texto-largo-sin-espacios-que-no-cabe-en-320px-".repeat(4);
 const columns: api.TrainingAuditColumn[] = [
@@ -59,7 +61,7 @@ function audit(overrides: Partial<api.TrainingReviewAudit> = {}): api.TrainingRe
 }
 
 function state(overrides: Partial<api.TrainingReviewAuditState> = {}): api.TrainingReviewAuditState {
-    return { applies: true, ready: true, columns, lint: [{ code: "no_format", column_index: 0 }], audit: null, ...overrides };
+    return { applies: true, stage: "junior", sample_size: null, ready: true, columns, lint: [{ code: "no_format", column_index: 0 }], audit: null, ...overrides };
 }
 
 const renderEs = (ui: React.ReactElement) =>
@@ -73,23 +75,23 @@ beforeEach(() => {
     vi.resetAllMocks();
 });
 
-describe("the junior's page", () => {
+describe("the pupil's page", () => {
     it("shows a skeleton, then says the audit does not apply", async () => {
         vi.mocked(api.getReviewAudit).mockResolvedValue({ applies: false, ready: false, columns: [], lint: [], audit: null });
         renderEs(<ReviewAuditPage reviewId="r1" />);
         expect(screen.getByLabelText("Cargando…")).toHaveAttribute("aria-busy", "true");
-        expect(await screen.findByText(/Esta auditoría es para personas en etapa junior/)).toBeInTheDocument();
+        expect(await screen.findByText(/Esta función es para pasantes y juniors/)).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Volver a la revisión" })).toHaveAttribute("href", "/tabular-reviews/r1");
-        expect(screen.queryByRole("button", { name: "Empezar la auditoría" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Empezar a revisar la muestra" })).toBeNull();
     });
 
     it("reads the load failure with notifyError and offers to retry", async () => {
         vi.mocked(api.getReviewAudit).mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce(state());
         renderEs(<ReviewAuditPage reviewId="r1" />);
         expect(await screen.findByText("No se pudo cargar.")).toBeInTheDocument();
-        expect(notifyError).toHaveBeenCalledWith(expect.any(Error), { action: "cargar la auditoría", operation: "training.read" });
+        expect(notifyError).toHaveBeenCalledWith(expect.any(Error), { action: "cargar la muestra", operation: "training.read" });
         fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-        expect(await screen.findByRole("heading", { name: "Auditoría a mano" })).toBeInTheDocument();
+        expect(await screen.findByRole("heading", { name: "Muestra para revisar a mano" })).toBeInTheDocument();
     });
 
     it("reviews the questions with plain-text notes and starts the audit", async () => {
@@ -100,17 +102,36 @@ describe("the junior's page", () => {
         expect(screen.getByText("Columna 2 no tiene nombre.")).toBeInTheDocument();
         expect(screen.getByText("Instrucción: Resume la cláusula de rescisión del contrato")).toBeInTheDocument();
         expect(screen.getByText("Sin instrucción")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "Empezar la auditoría" }));
+        fireEvent.click(screen.getByRole("button", { name: "Empezar a revisar la muestra" }));
         expect(await screen.findByText("Marcaste 0 de 2.")).toBeInTheDocument();
         expect(screen.getByText("LiTT eligió 2 respuestas", { exact: false })).toBeInTheDocument();
+    });
+
+    it("folds the notes on the questions for a pasante, and keeps them open for a junior", async () => {
+        vi.mocked(api.getReviewAudit).mockResolvedValue(state({ stage: "pasante" }));
+        const view = renderEs(<ReviewAuditPage reviewId="r1" />);
+        const summary = await screen.findByText("Observaciones sobre tus preguntas (1)");
+        const details = summary.closest("details") as HTMLDetailsElement;
+        expect(details.open).toBe(false);
+        expect(screen.queryByRole("heading", { name: "Tus preguntas" })).toBeNull();
+        // The sample comes first; the notes open on click.
+        expect(screen.getByRole("button", { name: "Empezar a revisar la muestra" })).toBeInTheDocument();
+        fireEvent.click(summary);
+        expect(details.open).toBe(true);
+        expect(within(details).getByText(/no tiene formato de respuesta/)).toBeInTheDocument();
+        view.unmount();
+        vi.mocked(api.getReviewAudit).mockResolvedValue(state({ stage: "junior" }));
+        renderEs(<ReviewAuditPage reviewId="r1" />);
+        expect(await screen.findByRole("heading", { name: "Tus preguntas" })).toBeInTheDocument();
+        expect(screen.queryByText(/Observaciones sobre tus preguntas/)).toBeNull();
     });
 
     it("says there is nothing to audit before the review is generated", async () => {
         vi.mocked(api.getReviewAudit).mockResolvedValue(state({ ready: false, lint: [] }));
         renderEs(<ReviewAuditPage reviewId="r1" />);
-        expect(await screen.findByText(/Primero genera la revisión/)).toBeInTheDocument();
+        expect(await screen.findByText(/Primero genera la tabla/)).toBeInTheDocument();
         expect(screen.getByText(/Sin observaciones/)).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "Empezar la auditoría" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Empezar a revisar la muestra" })).toBeNull();
     });
 
     it("shows each answer with its cited passage and saves a mark with its note", async () => {
@@ -132,7 +153,7 @@ describe("the junior's page", () => {
             }),
         );
         expect(await screen.findByText("Marcaste 1 de 2.")).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Terminar la auditoría" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Terminar la revisión de la muestra" })).toBeDisabled();
         // A long unbroken answer is shown whole and wraps.
         expect(screen.getByText(LONG).className).toContain("break-words");
     });
@@ -167,13 +188,13 @@ describe("the junior's page", () => {
             evaluation: { outcome: "needs_work", note: "Precisa el plazo", evaluated_at: "2026-11-09T10:00:00.000Z" },
         });
         renderEs(<ReviewAuditPage reviewId="r1" />);
-        const finish = await screen.findByRole("button", { name: "Terminar la auditoría" });
+        const finish = await screen.findByRole("button", { name: "Terminar la revisión de la muestra" });
         expect(finish).toBeEnabled();
         fireEvent.click(finish);
         expect(await screen.findByRole("heading", { name: "Tu resultado" })).toBeInTheDocument();
         expect(screen.getByText("“Rescisión”: marcadas 1, incorrectas 1, incompletas 0.")).toBeInTheDocument();
         expect(screen.getByText("Columna 2: marcadas 1, incorrectas 0, incompletas 0.")).toBeInTheDocument();
-        expect(screen.getByText(/Terminaste esta auditoría el/)).toBeInTheDocument();
+        expect(screen.getByText(/Terminaste de revisar esta muestra el/)).toBeInTheDocument();
         expect(screen.getByText("Lo que dijo tu mentor: Por mejorar")).toBeInTheDocument();
         expect(screen.getByText("Precisa el plazo")).toBeInTheDocument();
         // A finished audit cannot be marked any more.
@@ -228,14 +249,14 @@ describe("the mentor's section", () => {
         expect(await screen.findByText("No se pudo cargar.")).toBeInTheDocument();
         expect(notifyError).toHaveBeenCalledWith(expect.any(Error), { action: "cargar las revisiones masivas", operation: "training.manage" });
         fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-        expect(await screen.findByText("Este aprendiz todavía no tiene auditorías.")).toBeInTheDocument();
+        expect(await screen.findByText("Este aprendiz todavía no ha revisado ninguna muestra.")).toBeInTheDocument();
     });
 
     it("counts the audits of matters the mentor cannot open without showing them", async () => {
         vi.mocked(api.getPupilReviewAudits).mockResolvedValue(listed([], 2));
         renderEs(<MentorReviewAudits orgId="o1" pupilId="p1" />);
-        expect(await screen.findByText(/2 auditorías son de revisiones en asuntos que no puedes abrir/)).toBeInTheDocument();
-        expect(screen.queryByText("Este aprendiz todavía no tiene auditorías.")).toBeNull();
+        expect(await screen.findByText(/2 muestras revisadas son de tablas en asuntos que no puedes abrir/)).toBeInTheDocument();
+        expect(screen.queryByText("Este aprendiz todavía no ha revisado ninguna muestra.")).toBeNull();
     });
 
     it("waits for the pupil to finish and shows the sample as marked", async () => {
@@ -248,7 +269,7 @@ describe("the mentor's section", () => {
         expect(screen.getByText("Su marca: correcta")).toBeInTheDocument();
         expect(screen.getByText("Sin marcar todavía")).toBeInTheDocument();
         expect(screen.getByText("bien")).toBeInTheDocument();
-        expect(screen.getByText("Podrás evaluarla cuando el aprendiz termine la auditoría.")).toBeInTheDocument();
+        expect(screen.getByText("Podrás evaluarla cuando el aprendiz termine de revisar la muestra.")).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Guardar evaluación" })).toBeNull();
     });
 
@@ -341,7 +362,7 @@ describe("the mentor's section", () => {
         renderEs(<MentorReviewAudits orgId="o1" pupilId="p1" />);
         expect(await screen.findByText(/Vencida: la revisión se volvió a generar/)).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Guardar evaluación" })).toBeNull();
-        expect(screen.queryByText("Podrás evaluarla cuando el aprendiz termine la auditoría.")).toBeNull();
+        expect(screen.queryByText("Podrás evaluarla cuando el aprendiz termine de revisar la muestra.")).toBeNull();
     });
 });
 
@@ -357,22 +378,64 @@ describe("splitReasoning", () => {
 });
 
 describe("useReviewAuditEntry", () => {
-    it("is true only for a review the caller audits, and quiet when it cannot know", async () => {
-        vi.mocked(api.getReviewAudit).mockResolvedValue(state());
+    it("says what the caller audits and offers, and is quiet when it cannot know", async () => {
+        vi.mocked(api.getReviewAudit).mockResolvedValue(state({ stage: "pasante", sample_size: 5 }));
         const yes = renderHook(() => useReviewAuditEntry("r1"));
-        await waitFor(() => expect(yes.result.current).toBe(true));
+        await waitFor(() => expect(yes.result.current).toEqual({ applies: true, stage: "pasante", sampleSize: 5 }));
         vi.mocked(api.getReviewAudit).mockResolvedValue(state({ applies: false }));
         const no = renderHook(() => useReviewAuditEntry("r2"));
         await waitFor(() => expect(api.getReviewAudit).toHaveBeenCalledWith("r2"));
-        expect(no.result.current).toBe(false);
+        expect(no.result.current).toEqual(NONE);
         vi.mocked(api.getReviewAudit).mockRejectedValue(new Error("x"));
         const failed = renderHook(() => useReviewAuditEntry("r3"));
         await waitFor(() => expect(api.getReviewAudit).toHaveBeenCalledWith("r3"));
-        expect(failed.result.current).toBe(false);
+        expect(failed.result.current).toEqual(NONE);
         const off = renderHook(() => useReviewAuditEntry("r4", false));
-        expect(off.result.current).toBe(false);
+        expect(off.result.current).toEqual(NONE);
         expect(api.getReviewAudit).not.toHaveBeenCalledWith("r4");
-        // The answer belongs to its review: another id is false until it answers.
-        yes.rerender();
+    });
+
+    it("asks again when the review finishes generating, so the offer counts the finished cells", async () => {
+        vi.mocked(api.getReviewAudit).mockResolvedValueOnce(state({ stage: "pasante", sample_size: null }));
+        const hook = renderHook(({ key }) => useReviewAuditEntry("r1", true, key), { initialProps: { key: true } });
+        await waitFor(() => expect(hook.result.current.applies).toBe(true));
+        expect(hook.result.current.sampleSize).toBeNull();
+        vi.mocked(api.getReviewAudit).mockResolvedValueOnce(state({ stage: "pasante", sample_size: 7 }));
+        hook.rerender({ key: false });
+        await waitFor(() => expect(hook.result.current.sampleSize).toBe(7));
+        expect(api.getReviewAudit).toHaveBeenCalledTimes(2);
+    });
+});
+
+const NONE = { applies: false, stage: null, sampleSize: null };
+
+describe("the audit offer on the review", () => {
+    beforeEach(() => window.localStorage.clear());
+
+    it("says what is asked, why, and that it is optional, with one way in and one way out", () => {
+        renderEs(<ReviewAuditOffer reviewId="r1" sampleSize={8} />);
+        const note = screen.getByRole("note");
+        expect(note).toHaveTextContent(
+            "Revisa una muestra de 8 celdas: así aprendes a verificar lo que extrajo la IA. Opcional.",
+        );
+        expect(within(note).getByRole("link", { name: "Revisar la muestra" })).toHaveAttribute("href", "/tabular-reviews/r1/audit");
+        expect(within(note).getAllByRole("button")).toHaveLength(1);
+        expect(within(note).getAllByRole("link")).toHaveLength(1);
+    });
+
+    it("counts one cell in the singular", () => {
+        renderEs(<ReviewAuditOffer reviewId="r1" sampleSize={1} />);
+        expect(screen.getByRole("note")).toHaveTextContent("Revisa una muestra de 1 celda:");
+    });
+
+    it("goes away with «Ahora no» and stays away on this device, per review", () => {
+        const first = renderEs(<ReviewAuditOffer reviewId="r1" sampleSize={8} />);
+        fireEvent.click(screen.getByRole("button", { name: "Ahora no" }));
+        expect(screen.queryByRole("note")).toBeNull();
+        first.unmount();
+        renderEs(<ReviewAuditOffer reviewId="r1" sampleSize={8} />);
+        expect(screen.queryByRole("note")).toBeNull();
+        renderEs(<ReviewAuditOffer reviewId="r2" sampleSize={8} />);
+        expect(screen.getByRole("note")).toBeInTheDocument();
     });
 });

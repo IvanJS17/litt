@@ -448,6 +448,21 @@ export async function consumeAssistantTurnStream(
           continue;
         }
 
+        // «Mientras LiTT trabaja»: the answer is made and held until the
+        // pupil's stance is stored. The frames carry no word of it.
+        if (data.type === "training_hold") {
+          const state = data.state;
+          const messageId = data.messageId;
+          if (typeof messageId === "string") turn.identifyUserMessage(messageId);
+          turn.setTrainingHold(
+            (state === "preparing" || state === "ready") &&
+              typeof messageId === "string"
+              ? { state, messageId }
+              : null,
+          );
+          continue;
+        }
+
         if (data.type === "content_done") {
           turn.setLoadingCitations(true);
           continue;

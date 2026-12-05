@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import esMX from "../../../../../packages/i18n/messages/es-MX.json";
+import enUS from "../../../../../packages/i18n/messages/en-US.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -140,5 +141,38 @@ describe("UserMessage written by a connected app", () => {
             </IntlClientProvider>,
         );
         expect(screen.queryByText(/^Desde /)).toBeNull();
+    });
+});
+
+// «Mientras LiTT trabaja»: a held answer that was lost before the stance
+// (a restart, the run's 4 h limit) is said under the question, never silence.
+describe("UserMessage whose held answer was lost", () => {
+    it("says so under the question, in es-MX", () => {
+        render(
+            <IntlClientProvider locale="es-MX" messages={esMX}>
+                <UserMessage content="¿Procede la rescisión?" answerLost />
+            </IntlClientProvider>,
+        );
+        const line = screen.getByText("La respuesta se perdió antes de que dieras tu postura. Vuelve a preguntar.");
+        expect(line.tagName).toBe("P");
+        expect(line.compareDocumentPosition(screen.getByText("¿Procede la rescisión?")) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    });
+
+    it("says so in en-US", () => {
+        render(
+            <IntlClientProvider locale="en-US" messages={enUS}>
+                <UserMessage content="Is it justified?" answerLost />
+            </IntlClientProvider>,
+        );
+        expect(screen.getByText("The answer was lost before you gave your position. Ask again.")).toBeInTheDocument();
+    });
+
+    it("says nothing of it on any other question", () => {
+        render(
+            <IntlClientProvider locale="es-MX" messages={esMX}>
+                <UserMessage content="hola" />
+            </IntlClientProvider>,
+        );
+        expect(screen.queryByText(/se perdió/)).toBeNull();
     });
 });
