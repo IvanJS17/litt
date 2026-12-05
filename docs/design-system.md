@@ -1080,7 +1080,7 @@ rest).
 
 Every feature explains itself the same way, from one catalog (`guides.<id>.*`
 in the interface catalog, ids in `components/guides/guideCatalog.ts`): the
-twelve feature guides (`legal_sources` among them) and the two role guides (`pupil`, `mentor`). One generic
+thirteen feature guides (`legal_sources` among them) and the two role guides (`pupil`, `mentor`). One generic
 `FeatureGuideModal` renders any of them (a dialog on a desktop, a bottom sheet
 on a phone, the shared `Modal`); a new guide is its texts plus its id, never a
 component. A test fails if an id lacks its es-MX or en-US text.
@@ -1098,9 +1098,14 @@ component. A test fails if an id lacks its es-MX or en-US text.
   training gets the pupil guide's hint (`role:<stage>`), open on their stage.
   Ajustes › Conectores has one more, `legal_sources:connect`, only when the
   workspace turned ContextLex MX on and the person has not connected it yet.
-- **Two more «¿Qué es esto?»:** next to «Fuentes legales» (`LegalSourcesSwitch`,
-  opens `legal_sources`) and next to «Mi capacidad» (`PersonCapacitySettings`,
-  opens `donna_requests`).
+  Reporte has one too, `retainer_report:results` (opens `donna_retainer_report`),
+  only for whoever can generate the report: the Word carries results only, the
+  internal counts are in Panel.
+- **Four more «¿Qué es esto?»:** next to «Fuentes legales» (`LegalSourcesSwitch`,
+  opens `legal_sources`), next to «Mi capacidad» (`PersonCapacitySettings`,
+  opens `donna_requests`), next to the title of Panel (`MatterPanel`, opens
+  `donna_retainer_report`) and next to «Buzón de solicitudes»
+  (`EmailIntakeSettings`, opens `donna_email_intake`).
 - **Ayuda** (`/help`, last item of the sidebar) lists every guide. The pupil
   guide opens on the person's stage (from `GET /training/me`), sits at the top
   of Ajustes › Mi formación, and the mentor guide is behind «¿Cómo funciona?»

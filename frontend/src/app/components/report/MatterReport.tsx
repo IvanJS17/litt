@@ -1,5 +1,6 @@
 "use client";
 
+import { GuideHint } from "@/app/components/guides/GuideHint";
 import { GuideTrigger } from "@/app/components/guides/GuideTrigger";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
@@ -147,6 +148,10 @@ export function MatterReport({ projectId, matterId }: { projectId: string; matte
             <p className="mt-1 text-sm font-medium text-gray-900">{t("retainerReport.disclaimer")}</p>
           </div>
         </header>
+
+        {canGenerate ? (
+          <GuideHint hint="retainer_report:results" guide="donna_retainer_report" message={t("guides.ui.hintRetainerReport")} />
+        ) : null}
 
         {loadFailed ? (
           <section className={`${LIQUID_SUBTLE_PANEL_SURFACE_CLASS} space-y-3 p-5`} role="alert">

@@ -231,3 +231,13 @@ describe("EmailIntakeSettings", () => {
     expect(await screen.findByText("There is no email waiting for review.")).toBeInTheDocument();
   });
 });
+
+describe("the guide of the mailbox", () => {
+  it("opens «Donna: requests mailbox» from «What is this?» next to the title", async () => {
+    const user = userEvent.setup();
+    render(<EmailIntakeSettings orgId="org-1" />);
+    await screen.findByLabelText("IMAP server");
+    await user.click(screen.getByRole("button", { name: "What is this?" }));
+    expect(await screen.findByRole("dialog", { name: "Donna: requests mailbox" })).toBeInTheDocument();
+  });
+});
