@@ -1051,6 +1051,7 @@ function ChatInputForChatImpl(
                             className="mx-4 mt-4"
                             kind={messageKind}
                             signals={kindProposal.signals}
+                            message={value}
                             text={trainingText.kindLine}
                             onSwitch={setKindChoice}
                             disabled={!composerOpen}

@@ -34,6 +34,15 @@ describe("TrainingKindLineUI", () => {
     expect(screen.getByRole("status")).not.toHaveTextContent("folio");
   });
 
+  it("names the signal words as the person wrote them, with accents", () => {
+    line({
+      message: "Revisa la transcripción del RFC",
+      signals: { files: 0, verbs: ["revisa"], objects: ["rfc", "transcripcion"], judgment: [] },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("“revisa”, “rfc”, “transcripción”");
+    expect(screen.getByRole("status")).not.toHaveTextContent("transcripcion");
+  });
+
   it("switches to criterion with one button that names what it switches to", () => {
     const onSwitch = vi.fn();
     line({ onSwitch });
