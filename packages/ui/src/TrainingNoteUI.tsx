@@ -137,6 +137,13 @@ export function TrainingNoteUI({
   const question = note.foundation_question?.trim() || null;
   const foundation = note.foundation ?? null;
   const closed = note.mode === "counterpart_close";
+  // The fixed «why» line under the basis. It already says the conclusion matched
+  // and the basis did not, so the older «right for the wrong reason» sentence is
+  // drawn only when this line is not (no question to point at).
+  const why =
+    foundation && foundation !== "solid" && question && (verdict === "coincide" || note.right_for_wrong_reason)
+      ? text.foundationWhy[foundation]
+      : null;
   // A hint or counterpart turn is recorded pending and settles as skipped once
   // its answer is delivered; one still pending was aborted. It has no contrast
   // to wait for or to fail. A round's closing contrast that stays pending past
@@ -205,12 +212,8 @@ export function TrainingNoteUI({
                   {text.foundation(text.foundations[foundation])}
                 </p>
               ) : null}
-              {foundation && foundation !== "solid" && verdict === "coincide" && question ? (
-                <p className="mt-1 break-words text-sm text-foreground">
-                  {text.foundationWhy[foundation]}
-                </p>
-              ) : null}
-              {note.right_for_wrong_reason ? (
+              {why ? <p className="mt-1 break-words text-sm text-foreground">{why}</p> : null}
+              {note.right_for_wrong_reason && !why ? (
                 <p className="mt-1 break-words text-sm text-foreground">
                   {text.rightForWrongReason}
                 </p>

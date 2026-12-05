@@ -60,11 +60,19 @@ import {
     WorkflowAppliedBlock,
 } from "./message/EventBlocks";
 
+import type { TrainingNoteView } from "@mike/ui";
+import { TrainingResultStrip } from "./TrainingResultStrip";
+
 const EMPTY_CITATIONS: Citation[] = [];
 const NO_FINDINGS_HOST = { messageId: undefined, persisted: false } as const;
 
 interface Props {
     events?: AssistantEvent[];
+    /**
+     * LiTT training: the private result of the question this answers, drawn
+     * after the answer as one folded line (never above it).
+     */
+    trainingNote?: TrainingNoteView;
     isStreaming?: boolean;
     /**
      * The response has paused to ask the user for input or approval and is
@@ -153,6 +161,7 @@ function AssistantMessageImpl({
     awaitingInput = false,
     isError = false,
     errorMessage,
+    trainingNote,
     citations = EMPTY_CITATIONS,
     reviewRefs,
     findings: findingsHost = NO_FINDINGS_HOST,
@@ -1161,6 +1170,10 @@ function AssistantMessageImpl({
                         </span>
                     )}
                 </div>
+                {/* LiTT training: the result of the question, after the answer. */}
+                {trainingNote && !isStreaming && (
+                    <TrainingResultStrip note={trainingNote} className="mt-3 w-full" />
+                )}
             </div>
         </div>
     );

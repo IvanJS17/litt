@@ -873,7 +873,6 @@ export function ProjectChatPanel({
                                         }
                                     >
                                         <UserMessage
-                                            trainingNote={trainingNotes.get(i)}
                                             content={msg.content ?? ""}
                                             files={msg.files}
                                             workflow={msg.workflow}
@@ -902,6 +901,7 @@ export function ProjectChatPanel({
                                             i === pendingAskInputIndex
                                         }
                                         isError={!!msg.error}
+                                        trainingNote={trainingNotes.get(i - 1)}
                                         citations={msg.citations}
                                         reviewRefs={reviewRefsOf(msg)}
                                         findings={{ messageId: msg.id, persisted: true }}

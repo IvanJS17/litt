@@ -1198,7 +1198,6 @@ export function AssistantChatColumn({
                                             >
                                                 {msg.role === "user" ? (
                                                     <UserMessage
-                                                        trainingNote={trainingNotes.get(i)}
                                                         content={msg.content ?? ""}
                                                         files={msg.files}
                                                         workflow={msg.workflow}
@@ -1247,6 +1246,7 @@ export function AssistantChatColumn({
                                                             i === pendingAskInputIndex
                                                         }
                                                         isError={!!msg.error}
+                                                        trainingNote={trainingNotes.get(i - 1)}
                                                         errorMessage={
                                                             typeof msg.error ===
                                                             "string"

@@ -6,12 +6,26 @@ import {
   trainingLevelLineText,
   trainingModesText,
   trainingNoteText,
+  trainingResultStripText,
   type TrainingTranslate,
 } from "./trainingText";
 
 // Test support: a translator that answers with the English words the catalog
 // has, so component tests read like the screen without a provider.
 const WORDS: Record<string, string> = {
+  "strip.region": "Your position against the answer",
+  "strip.show": "See where",
+  "strip.hide": "Hide",
+  "strip.pending": "LiTT is comparing your approach with the answer…",
+  "strip.failed": "Your approach couldn't be compared with the answer.",
+  "strip.ready": "LiTT compared your approach with the answer.",
+  "strip.lineCoincide": "You matched.",
+  "strip.lineCoincideSolid": "You matched, with solid support.",
+  "strip.lineCoincideWeak": "You matched, with weak support.",
+  "strip.lineCoincideWrong": "You matched, but on something that doesn't support it.",
+  "strip.lineParcial": "You matched in part.",
+  "strip.lineParcialBasis": "You matched in the conclusion, not in the support.",
+  "strip.lineNoCoincide": "You didn't match this time.",
   "level.l2Line": "Level 2: you already stated your position in this chat, so LiTT answers right away.",
   "level.l2OptIn": "State my position anyway",
   "kind.criterionTitle": "Judgment question: LiTT will ask for your position",
@@ -164,3 +178,4 @@ export const answerText = noteText.answer;
 export const kindLineText = trainingKindLineText(fakeTranslate);
 export const levelLineText = trainingLevelLineText(fakeTranslate);
 export const findingsLabels = trainingFindingsLabels(fakeTranslate);
+export const stripText = trainingResultStripText(fakeTranslate);

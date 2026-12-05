@@ -369,6 +369,7 @@ describe("TRChatPanel header", () => {
         );
         vi.mocked(getTabularChatMessages).mockResolvedValue([
             { id: "m1", chat_id: "chat-1", role: "user", content: "Saved question", created_at: "2026-09-29" },
+            { id: "m2", chat_id: "chat-1", role: "assistant", content: [{ type: "content", text: "Saved answer" }], created_at: "2026-09-29" },
         ]);
         vi.mocked(getTrainingTurnNotes).mockResolvedValue([
             {
@@ -391,7 +392,13 @@ describe("TRChatPanel header", () => {
         const { container } = render(
             <TRChatPanel reviewId="review-1" projectId="p1" initialChatId="chat-1" onCitationClick={vi.fn()} />,
         );
-        expect(await screen.findByText("Mi planteamiento guardado")).toBeInTheDocument();
+        // The result is one folded line after the answer, never above it.
+        const line = await screen.findByText("You matched in part.");
+        expect(screen.getByText("Saved answer").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByText("Saved question").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByText("Mi planteamiento guardado")).not.toBeVisible();
+        await user.click(screen.getByRole("button", { name: "See where" }));
+        expect(screen.getByText("Mi planteamiento guardado")).toBeVisible();
         expect(screen.getByText("Coincide en lo esencial.")).toBeInTheDocument();
         // The verdict and the optional basis question come with the note, answered in it.
         expect(screen.getByText("Your mark: I doubt it")).toBeInTheDocument();

@@ -44,6 +44,8 @@ import type {
   EditRuntimeState,
   WordAssistantMessage as WordAssistantTurn,
 } from "../../lib/wordChatTypes";
+import type { TrainingNoteView } from "@mike/ui";
+import { TrainingResultStrip } from "./TrainingResultStrip";
 import { useTranslations } from "use-intl";
 
 interface AssistantMessageProps {
@@ -53,6 +55,13 @@ interface AssistantMessageProps {
   reviewRefs?: readonly number[];
   /** Whether the server keeps this chat: a review task's findings are saved there only then. */
   findingsPersisted?: boolean;
+  /**
+   * LiTT training: the private result of the question this answers, drawn
+   * after the answer as one folded line (never above it).
+   */
+  trainingNote?: TrainingNoteView;
+  /** The height of the floating composer: opening the training detail scrolls it clear. */
+  trainingRevealInset?: number;
   minHeight?: React.CSSProperties["minHeight"];
   editStateByKey: Readonly<Record<string, EditRuntimeState>>;
   onApplyEdit: (key: string) => void;
@@ -122,6 +131,8 @@ function AssistantMessageImpl({
   isStreaming,
   reviewRefs,
   findingsPersisted = false,
+  trainingNote,
+  trainingRevealInset,
   minHeight,
   editStateByKey,
   onApplyEdit,
@@ -513,6 +524,10 @@ function AssistantMessageImpl({
           >
             {error}
           </p>
+        )}
+        {/* LiTT training: the result of the question, after the answer. */}
+        {trainingNote && !isStreaming && (
+          <TrainingResultStrip note={trainingNote} revealInset={trainingRevealInset} className="w-full" />
         )}
       </div>
     </div>

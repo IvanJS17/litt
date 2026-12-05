@@ -2,6 +2,7 @@ import type { TrainingAttemptFieldText } from "./TrainingAttemptFieldUI";
 import type { TrainingConfidenceText } from "./TrainingConfidenceUI";
 import type { TrainingModesText, TrainingRung } from "./TrainingModesUI";
 import type { TrainingNoteText } from "./TrainingNoteUI";
+import type { TrainingResultStripText } from "./TrainingResultStripUI";
 import type { TrainingKindLineText } from "./TrainingKindLineUI";
 import type { TrainingLevelLineText } from "./TrainingLevelLineUI";
 import type { TrainingFindingsLabels } from "./TrainingFindingsUI";
@@ -130,6 +131,19 @@ export type TrainingTurnKey =
   | `${Turn}.noteRightForWrongReason`
   | `${Turn}.noteVerdictHeading`
   | `${Turn}.noteVerdictHeadingByMentor`
+  | `${Turn}.strip.failed`
+  | `${Turn}.strip.hide`
+  | `${Turn}.strip.lineCoincide`
+  | `${Turn}.strip.lineCoincideSolid`
+  | `${Turn}.strip.lineCoincideWeak`
+  | `${Turn}.strip.lineCoincideWrong`
+  | `${Turn}.strip.lineNoCoincide`
+  | `${Turn}.strip.lineParcial`
+  | `${Turn}.strip.lineParcialBasis`
+  | `${Turn}.strip.pending`
+  | `${Turn}.strip.ready`
+  | `${Turn}.strip.region`
+  | `${Turn}.strip.show`
   | `${Turn}.passLater`
   | `${Turn}.passToday`
   | `${Turn}.verdicts.coincide`
@@ -237,6 +251,33 @@ export function trainingNoteText(t: TrainingTranslate): TrainingNoteText {
       edit: t("training.criterion.turn.answerEdit"),
       editLabel: t("training.criterion.turn.answerEditLabel"),
     },
+  };
+}
+
+const STRIP_KEYS = [
+  "failed", "hide", "lineCoincide", "lineCoincideSolid", "lineCoincideWeak", "lineCoincideWrong",
+  "lineNoCoincide", "lineParcial", "lineParcialBasis", "pending", "ready", "region", "show",
+] as const;
+
+export function trainingResultStripText(t: TrainingTranslate): TrainingResultStripText {
+  const k = (name: (typeof STRIP_KEYS)[number]) => t(`training.criterion.turn.strip.${name}`);
+  return {
+    region: k("region"),
+    show: k("show"),
+    hide: k("hide"),
+    pending: k("pending"),
+    failed: k("failed"),
+    ready: k("ready"),
+    lines: {
+      coincide: k("lineCoincide"),
+      coincideSolid: k("lineCoincideSolid"),
+      coincideWeak: k("lineCoincideWeak"),
+      coincideWrong: k("lineCoincideWrong"),
+      parcial: k("lineParcial"),
+      parcialBasis: k("lineParcialBasis"),
+      noCoincide: k("lineNoCoincide"),
+    },
+    note: trainingNoteText(t),
   };
 }
 

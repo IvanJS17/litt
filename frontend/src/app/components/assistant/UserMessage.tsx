@@ -15,9 +15,6 @@ import {
     parseExcerpts,
     type MessageExcerpt,
 } from "@mike/client";
-import { TrainingNoteUI, type TrainingNoteView } from "@mike/ui";
-import { useTrainingText } from "@/app/hooks/useTrainingText";
-import { useFoundationAnswer } from "@/app/hooks/useFoundationAnswer";
 import { useTranslations } from "next-intl";
 
 interface Props {
@@ -31,8 +28,6 @@ interface Props {
     onFileClick?: (file: MessageFile) => void;
     /** Reveals the workflow this message ran, in the workflow modal. */
     onWorkflowClick?: (workflow: { id: string; title: string }) => void;
-    /** LiTT training: the private note beside this message, if any. */
-    trainingNote?: TrainingNoteView;
 }
 
 export function UserMessage({
@@ -43,11 +38,8 @@ export function UserMessage({
     fromApp,
     onFileClick,
     onWorkflowClick,
-    trainingNote,
 }: Props) {
     const t = useTranslations();
-    const trainingText = useTrainingText();
-    const answerFoundation = useFoundationAnswer(trainingNote);
     const hasFiles = files && files.length > 0;
     // Passages quoted from an earlier response travel as leading blockquotes;
     // here they are pills that open the passage, as in the composer.
@@ -138,14 +130,6 @@ export function UserMessage({
                         ? t("shared.sidebarChatItem.fromApp", { app: fromApp.name })
                         : t("assistant.userMessage.fromUnnamedApp")}
                 </p>
-            )}
-            {trainingNote && (
-                <TrainingNoteUI
-                    note={trainingNote}
-                    text={trainingText.note}
-                    onAnswer={answerFoundation}
-                    className="w-full max-w-[80%]"
-                />
             )}
             <ExcerptModalUI
                 excerpt={openExcerpt}

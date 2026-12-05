@@ -75,6 +75,7 @@ export * from "./trainingFocus";
 export * from "./trainingText";
 export * from "./TrainingFoundationAnswerUI";
 export * from "./TrainingNoteUI";
+export * from "./TrainingResultStripUI";
 export * from "./TrainingHeldNoteUI";
 export * from "./useTrainingTurnNotes";
 export * from "./BackingPanelUI";
