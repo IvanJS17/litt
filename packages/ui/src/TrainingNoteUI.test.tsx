@@ -2,9 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TrainingNoteUI } from "./TrainingNoteUI";
 import { noteText } from "./trainingTestText";
-import { requestTrainingReply } from "./trainingReply";
-
-vi.mock("./trainingReply", () => ({ requestTrainingReply: vi.fn() }));
 
 afterEach(() => vi.clearAllMocks());
 
@@ -163,27 +160,57 @@ describe("TrainingNoteUI", () => {
     expect(screen.getByText("Basis: wrong")).toBeInTheDocument();
   });
 
-  it("offers «Responder» on the basis question and takes it to the chat's composer", () => {
+  // Elvia's words (docs/training.md): «Responder» looked like a new query.
+  it("calls the basis question optional, not a new query, and no longer offers «Responder»", () => {
     note({
       ...ready,
-      chat_id: "chat-9",
+      id: "n1",
       effective_verdict: "coincide",
       foundation: "weak",
       foundation_question: "  ¿En qué precepto se apoya?  ",
     });
-    expect(screen.getByRole("heading", { name: "A question about your basis" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "To sharpen your judgement · optional" })).toBeInTheDocument();
     expect(screen.getByText("¿En qué precepto se apoya?")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Reply to the question about your basis" }));
-    expect(requestTrainingReply).toHaveBeenCalledWith("¿En qué precepto se apoya?", "chat-9");
-    expect(screen.getByRole("button")).toHaveAttribute("type", "button");
+    expect(screen.getByText(/This is not a new query\./)).toBeInTheDocument();
+    expect(screen.getByText(/You don't have to answer it to keep using the chat\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reply/ })).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("lets the host decide where the answer goes", () => {
-    const onReply = vi.fn();
-    note({ ...ready, foundation_question: "¿Por qué?" }, { onReply });
-    fireEvent.click(screen.getByRole("button"));
-    expect(onReply).toHaveBeenCalledWith("¿Por qué?");
-    expect(requestTrainingReply).not.toHaveBeenCalled();
+  it("offers «Contestar aquí» when the host can save the answer, and saves it for the note", async () => {
+    const onAnswer = vi.fn(async () => {});
+    note({ ...ready, id: "n1", foundation_question: "¿Por qué?" }, { onAnswer });
+    fireEvent.click(screen.getByRole("button", { name: "Answer the question about your basis here" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Your answer to this question" }), {
+      target: { value: "Porque la cláusula lo exige." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save answer" }));
+    expect(onAnswer).toHaveBeenCalledWith("n1", "Porque la cláusula lo exige.");
+    expect(await screen.findByText("Answer saved. Your mentor will see it in your review.")).toBeInTheDocument();
+  });
+
+  it("shows the answer already saved on the note", () => {
+    note(
+      { ...ready, id: "n1", foundation_question: "¿Por qué?", foundation_answer: "Por la cláusula quinta." },
+      { onAnswer: vi.fn() },
+    );
+    expect(screen.getByText("Por la cláusula quinta.")).toBeInTheDocument();
+    expect(screen.getByText("Answer saved. Your mentor will see it in your review.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["weak", "Your conclusion matches, but the reason you gave isn't enough to support it. The question below helps you review it."],
+    ["wrong", "Your conclusion matches, but you rested it on something that doesn't support it. The question below helps you find it."],
+  ] as const)("explains a %s basis in one fixed line next to «Basis: …»", (foundation, line) => {
+    note({ ...ready, effective_verdict: "coincide", foundation, foundation_question: "¿Por qué?" });
+    expect(screen.getByText(`Basis: ${foundation}`)).toBeInTheDocument();
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it("adds no line to a solid basis", () => {
+    note({ ...ready, effective_verdict: "coincide", foundation: "solid" });
+    expect(screen.getByText("Basis: solid")).toBeInTheDocument();
+    expect(screen.queryByText(/The question below helps you/)).toBeNull();
   });
 
   it("draws no question while the contrast is not ready", () => {

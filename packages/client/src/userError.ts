@@ -371,6 +371,10 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // a hint has no contrast to correct.
     training_confidence_required: "validation",
     training_note_not_judgeable: "conflict",
+    // The answer to a basis question is written in the note: only a note that
+    // has a question takes one, and not once the mentor reviewed the work.
+    training_note_no_question: "conflict",
+    training_answer_locked: "conflict",
     // --- Training layer 3, card 2 codes (end) ---
     // --- Training layer 3, card 4 codes (begin) ---
     // The retake of a weak topic: one at a time, only for a topic that is weak

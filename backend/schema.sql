@@ -18323,6 +18323,10 @@ create table if not exists public.training_turn_notes (
   answer_unverified boolean not null default false,
   mode text,
   step smallint,
+  -- 20261205_01_litt_training_foundation_answer.sql: the answer to
+  -- foundation_question, written in the note.
+  foundation_answer text,
+  foundation_answered_at timestamptz,
   constraint training_turn_notes_member_fkey foreign key (org_id, trainee_user_id)
     references public.org_members(org_id, user_id) on delete cascade,
   constraint training_turn_notes_one_chat check (
@@ -18356,6 +18360,10 @@ create table if not exists public.training_turn_notes (
         and char_length(foundation_question) between 1 and 500
       )
     )
+  ),
+  constraint training_turn_notes_foundation_answer_check check (
+    (foundation_answer is null) = (foundation_answered_at is null)
+    and (foundation_answer is null or char_length(foundation_answer) between 10 and 2000)
   ),
   constraint training_turn_notes_topics_check check (
     public.training_topics_valid(topics)
@@ -25239,5 +25247,6 @@ insert into public.schema_migrations (filename) values
   ('20261204_05_litt_request_type_formative.sql'),
   ('20261204_06_litt_report_sent_quarter.sql'),
   ('20261204_07_litt_email_intake.sql'),
-  ('20261204_08_litt_edit_resolution_record.sql')
+  ('20261204_08_litt_edit_resolution_record.sql'),
+  ('20261205_01_litt_training_foundation_answer.sql')
 on conflict (filename) do nothing;

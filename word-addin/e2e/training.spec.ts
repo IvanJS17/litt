@@ -30,7 +30,7 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
       {
         id: "note-1",
         org_id: "org-1",
-        trainee_user_id: "user-1",
+        trainee_user_id: "test-user-id",
         chat_id: "training-chat",
         message_id: "user-message-1",
         attempt: ATTEMPT,
@@ -46,6 +46,11 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
         foundation_question: QUESTION,
       },
     ],
+  });
+  await addin.mockApiJson("PUT", "**/training-notes/note-1/foundation-answer", {
+    id: "note-1",
+    foundation_answer: "Por la cláusula quinta, que enumera la mora como causa.",
+    foundation_answered_at: "2026-11-06T12:05:00Z",
   });
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
@@ -89,8 +94,8 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   // One mark per approach: the next one starts without it.
   await expect(group.getByRole("radio", { name: "Fairly sure" })).not.toBeChecked();
 
-  // «Reply» quotes the question in the approach field and puts the cursor there.
-  const reply = note.getByRole("button", { name: "Reply to the question about your basis" });
+  // «Answer here» answers in the note: the composer is not touched and no turn is made.
+  const reply = note.getByRole("button", { name: "Answer the question about your basis here" });
   // The floating composer must not cover the button the note offers.
   await expect
     .poll(() =>
@@ -104,9 +109,26 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
       }),
     )
     .toBe(true);
+  await expect(note.getByRole("button", { name: /Reply/ })).toHaveCount(0);
   await reply.click();
-  await expect(field).toHaveValue(`> ${QUESTION}\n\n`);
-  await expect(field).toBeFocused();
+  const answerBox = note.getByRole("textbox", { name: "Your answer to this question" });
+  await expect(answerBox).toBeFocused();
+  await expect(field).toHaveValue("");
+  await expect(page.getByLabel("Your approach (2–3 lines)")).toHaveCount(1);
+  await note.getByRole("button", { name: "Save answer" }).click();
+  await expect(note.getByRole("alert")).toHaveText("Write your answer to save it, or press Cancel.");
+  const saved = page.waitForRequest(
+    (request) => request.method() === "PUT" && request.url().includes("/training-notes/note-1/foundation-answer"),
+  );
+  await answerBox.fill("Por la cláusula quinta, que enumera la mora como causa.");
+  await note.getByRole("button", { name: "Save answer" }).click();
+  expect((await saved).postDataJSON()).toEqual({
+    answer: "Por la cláusula quinta, que enumera la mora como causa.",
+  });
+  await expect(
+    note.getByText("Answer saved. Your mentor will see it in your review."),
+  ).toBeVisible();
+  await expect(field).toHaveValue("");
 });
 
 test("the thermometer is asked only when the server asks for it", async ({
@@ -322,7 +344,7 @@ test("a refused turn puts back the attached document (once) and the playbook", a
 
 // ── The note and the floating composer ───────────────────────────────────
 // A short pane: the composer (approach + thermometer) covers most of it, so a
-// tall note's «Reply» only clears the composer if the thread is scrolled for it.
+// tall note's «Answer here» only clears the composer if the thread is scrolled for it.
 
 const LONG_ANSWER = Array.from(
   { length: 30 },
@@ -334,7 +356,7 @@ function turnNote(status: "pending" | "ready") {
   return {
     id: "note-1",
     org_id: "org-1",
-    trainee_user_id: "user-1",
+    trainee_user_id: "test-user-id",
     chat_id: "scroll-chat",
     message_id: "user-message-1",
     attempt: ATTEMPT,
@@ -438,7 +460,7 @@ test("a note that grows from pending to ready is shown again above the composer"
   await expect(note.getByText("Generating contrast…")).toBeVisible();
   ready = true;
   // The pending note polls every 5 s.
-  const reply = note.getByRole("button", { name: "Reply to the question about your basis" });
+  const reply = note.getByRole("button", { name: "Answer the question about your basis here" });
   await expect(reply).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => isClear(reply)).toBe(true);
 });
@@ -477,7 +499,7 @@ test("tabbing to a control under the composer scrolls it into view and stays the
 }) => {
   await openNotedTurn(addin, page, () => turnNote("ready"));
   const note = page.getByRole("region", { name: "Private training notes" });
-  const reply = note.getByRole("button", { name: "Reply to the question about your basis" });
+  const reply = note.getByRole("button", { name: "Answer the question about your basis here" });
   await expect(reply).toBeVisible();
   // The person went down to read the answer, then tabs back to the note.
   await page.mouse.move(200, 120);

@@ -35,6 +35,9 @@ export type NoteRow = {
     verdict?: TrainingVerdict | null;
     verdict_source?: TrainingVerdictSource | null;
     foundation?: TrainingFoundation | null;
+    /** The question about the basis and the pupil's own answer to it, when there is one. */
+    foundation_question?: string | null;
+    foundation_answer?: string | null;
     mode?: string | null;
     step?: number | null;
 };
@@ -47,7 +50,7 @@ export type Work = {
 };
 
 const NOTE_COLUMNS =
-    "id, org_id, trainee_user_id, chat_id, word_chat_id, tabular_chat_id, message_id, attempt, contrast, contrast_status, created_at, confidence, verdict, verdict_source, foundation, mode, step";
+    "id, org_id, trainee_user_id, chat_id, word_chat_id, tabular_chat_id, message_id, attempt, contrast, contrast_status, created_at, confidence, verdict, verdict_source, foundation, foundation_question, foundation_answer, mode, step";
 
 /** The pupil's turn notes in one organization; with `work`, only that chat's. */
 export async function loadTraineeNotes(
@@ -269,11 +272,24 @@ export function computeWorkLines(args: {
     citationsUnverified: number;
     criterion: ReturnType<typeof computeCriterionLines>;
 } {
-    const proposed = args.notes.slice(-REVIEW_MAX_NOTES).map((note) => ({
+    const covered = args.notes.slice(-REVIEW_MAX_NOTES);
+    const proposed: TrainingReviewItem[] = covered.map((note) => ({
         source: "attempt",
         text: clip(note.attempt.trim(), PROPOSED_MAX_CHARS),
         ref: note.id,
     }));
+    // What the pupil answered to the question about their basis, with the
+    // question: computed from the notes, never generated.
+    for (const note of covered) {
+        const answer = note.foundation_answer?.trim();
+        if (!answer) continue;
+        const question = note.foundation_question?.trim();
+        proposed.push({
+            source: "foundation_answer",
+            text: `Contestó: ${clip(answer, PROPOSED_MAX_CHARS)}${question ? ` (a la pregunta «${clip(question, 200)}»)` : ""}`,
+            ref: note.id,
+        });
+    }
 
     const unverified: TrainingReviewItem[] = [];
     const seen = new Set<string>();

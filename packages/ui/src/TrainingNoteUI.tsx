@@ -5,13 +5,17 @@ import type {
   TrainingTurnMode,
   TrainingVerdictValue,
 } from "@mike/contracts";
-import { requestTrainingReply } from "./trainingReply";
+import {
+  TrainingFoundationAnswerUI,
+  type TrainingFoundationAnswerText,
+} from "./TrainingFoundationAnswerUI";
 
 // LiTT training (docs/training.md): the private note beside a pasante's chat
 // turn — what they wrote before asking ("Tu planteamiento"), how sure they
 // said they were, how the answer compares ("Contraste con tu planteamiento")
 // with the verdict and, when the conclusion matched on a weak basis, one
-// question about that basis with «Responder». Rendered by the web chats and
+// optional question about that basis, answered in the note itself
+// («Contestar aquí»: never a new turn, never the composer). Rendered by the web chats and
 // the Word add-in; the host passes the words. Only the author and their
 // current mentor are served the note; this component only draws it. Status is
 // carried by text, never by colour alone, and the verdict is a coincidence
@@ -24,7 +28,10 @@ export interface TrainingNoteView {
   contrast: string | null;
   /** `skipped`: a turn with nothing to contrast; the contrast block is not drawn. */
   contrast_status: "pending" | "ready" | "failed" | "skipped";
-  /** The chat of the note: where «Responder» takes the question. */
+  /** The note's id: the answer to its question is saved for it. */
+  id?: string;
+  /** The note's author: only they can answer. */
+  trainee_user_id?: string;
   chat_id?: string;
   /** When the note was recorded; a round-closing note is judged lost from it. */
   created_at?: string;
@@ -37,8 +44,10 @@ export interface TrainingNoteView {
   /** The conclusion matched but the reasoning did not. */
   right_for_wrong_reason?: boolean;
   foundation?: "solid" | "weak" | "wrong" | null;
-  /** One question about the basis, to answer in the next turn. */
+  /** One optional question about the basis. */
   foundation_question?: string | null;
+  /** What the pasante answered to it, written in the note. */
+  foundation_answer?: string | null;
   /** A hint or a turn of a round with the counterparty's lawyer (card 6); absent on plain turns. */
   mode?: TrainingTurnMode | null;
   /** The rung of the hint, or the turn of the round. */
@@ -78,10 +87,12 @@ export interface TrainingNoteText {
   /** "Basis: {basis}" */
   foundation: (basis: string) => string;
   foundations: Record<"solid" | "weak" | "wrong", string>;
+  /** One fixed line under «Basis: …» for a basis that is not solid. */
+  foundationWhy: Record<"weak" | "wrong", string>;
   questionHeading: string;
-  reply: string;
-  /** The accessible name of «Responder». */
-  replyLabel: string;
+  /** Under the question: it is not a new query, who reads the answer, and that it is optional. */
+  questionExplain: string;
+  answer: TrainingFoundationAnswerText;
 }
 
 /**
@@ -109,13 +120,16 @@ export function isUndeliveredModeNote(
 export function TrainingNoteUI({
   note,
   text,
-  onReply,
+  onAnswer,
   className,
 }: {
   note: TrainingNoteView;
   text: TrainingNoteText;
-  /** Overrides where «Responder» takes the question (the composer of the chat by default). */
-  onReply?: (question: string) => void;
+  /**
+   * Saves the answer to the question, for the note. Only the host of the
+   * note's author passes it; without it the answer is only read.
+   */
+  onAnswer?: (noteId: string, answer: string) => Promise<void>;
   className?: string;
 }) {
   const ready = note.contrast_status === "ready" && !!note.contrast;
@@ -191,6 +205,11 @@ export function TrainingNoteUI({
                   {text.foundation(text.foundations[foundation])}
                 </p>
               ) : null}
+              {foundation && foundation !== "solid" ? (
+                <p className="mt-1 break-words text-sm text-foreground">
+                  {text.foundationWhy[foundation]}
+                </p>
+              ) : null}
               {note.right_for_wrong_reason ? (
                 <p className="mt-1 break-words text-sm text-foreground">
                   {text.rightForWrongReason}
@@ -204,18 +223,18 @@ export function TrainingNoteUI({
               <p className="mt-1 whitespace-pre-wrap break-words text-sm text-foreground">
                 {question}
               </p>
-              <button
-                type="button"
-                aria-label={text.replyLabel}
-                onClick={() =>
-                  onReply
-                    ? onReply(question)
-                    : requestTrainingReply(question, note.chat_id)
-                }
-                className="mt-2 rounded-md px-2 py-1 text-sm font-medium text-interactive underline underline-offset-2 hover:text-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              >
-                {text.reply}
-              </button>
+              <p className="mt-1 break-words text-xs text-muted-foreground">
+                {text.questionExplain}
+              </p>
+              {note.id ? (
+                <TrainingFoundationAnswerUI
+                  noteId={note.id}
+                  saved={note.foundation_answer ?? null}
+                  text={text.answer}
+                  onAnswer={onAnswer}
+                  className="mt-2"
+                />
+              ) : null}
             </div>
           ) : null}
         </div>
