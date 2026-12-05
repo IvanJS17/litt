@@ -7,10 +7,21 @@
 //     PUT    /mailbox                connect or replace the mailbox (tried first)
 //     DELETE /mailbox                disconnect: the credential is deleted
 //     POST   /rules                  { kind: sender|domain, pattern, project_id, matter_id }
+//     PATCH  /rules/:ruleId          { direct: boolean }: the rule sends verified mail straight to Donna (off by default)
 //     DELETE /rules/:ruleId
+//     GET    /authorizations         who may connect a personal mailbox
+//     PUT    /authorizations/:userId authorize a member (never a pupil)
+//     DELETE /authorizations/:userId revoke: the personal mailbox and its credential are deleted
 //     GET    /messages               the «Por revisar» inbox (sender, subject, date, attachment names)
 //     POST   /messages/:messageId/assign    accept into { project_id, matter_id }
 //     POST   /messages/:messageId/discard   deletes the waiting message
+//
+// /orgs/:orgId/email-intake/personal: a member an owner or admin authorized. Records only mail a
+// rule of that person matches (docs/email-intake.md).
+//     GET    /personal               the person's mailbox, rules and matters
+//     PUT    /personal/mailbox       DELETE /personal/mailbox
+//     POST   /personal/rules         DELETE /personal/rules/:ruleId
+//     GET    /personal/messages      POST /personal/messages/:messageId/assign|discard
 //
 // Thin handlers: parse, call the facade, map the ServiceResult.
 
@@ -20,8 +31,20 @@ import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import {
+  addPersonalRule,
   addRule,
   assignMessage,
+  assignPersonalMessage,
+  authorizeMember,
+  connectPersonalMailbox,
+  deletePersonalRule,
+  disconnectPersonalMailbox,
+  discardPersonalMessage,
+  getPersonalSettings,
+  listAuthorizations,
+  listPersonalInbox,
+  revokeMember,
+  setRuleDirect,
   connectMailbox,
   deleteRule,
   disconnectMailbox,
@@ -75,6 +98,54 @@ emailIntakeRouter.post("/rules", requireAuth, requireMfaIfEnrolled, asyncRoute(a
 
 emailIntakeRouter.delete("/rules/:ruleId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   send(res, await deleteRule(createServerSupabase(), { ...actor(req, res), ruleId: req.params.ruleId }));
+}));
+
+emailIntakeRouter.patch("/rules/:ruleId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await setRuleDirect(createServerSupabase(), { ...actor(req, res), ruleId: req.params.ruleId, body: req.body }));
+}));
+
+emailIntakeRouter.get("/authorizations", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await listAuthorizations(createServerSupabase(), actor(req, res)));
+}));
+
+emailIntakeRouter.put("/authorizations/:userId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await authorizeMember(createServerSupabase(), { ...actor(req, res), targetUserId: req.params.userId }));
+}));
+
+emailIntakeRouter.delete("/authorizations/:userId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await revokeMember(createServerSupabase(), { ...actor(req, res), targetUserId: req.params.userId }));
+}));
+
+emailIntakeRouter.get("/personal", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await getPersonalSettings(createServerSupabase(), actor(req, res)));
+}));
+
+emailIntakeRouter.put("/personal/mailbox", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await connectPersonalMailbox(createServerSupabase(), { ...actor(req, res), body: req.body }));
+}));
+
+emailIntakeRouter.delete("/personal/mailbox", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await disconnectPersonalMailbox(createServerSupabase(), actor(req, res)));
+}));
+
+emailIntakeRouter.post("/personal/rules", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await addPersonalRule(createServerSupabase(), { ...actor(req, res), body: req.body }), 201);
+}));
+
+emailIntakeRouter.delete("/personal/rules/:ruleId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await deletePersonalRule(createServerSupabase(), { ...actor(req, res), ruleId: req.params.ruleId }));
+}));
+
+emailIntakeRouter.get("/personal/messages", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await listPersonalInbox(createServerSupabase(), actor(req, res)));
+}));
+
+emailIntakeRouter.post("/personal/messages/:messageId/assign", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await assignPersonalMessage(createServerSupabase(), { ...actor(req, res), messageId: req.params.messageId, body: req.body }), 202);
+}));
+
+emailIntakeRouter.post("/personal/messages/:messageId/discard", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await discardPersonalMessage(createServerSupabase(), { ...actor(req, res), messageId: req.params.messageId }));
 }));
 
 emailIntakeRouter.get("/messages", requireAuth, asyncRoute(async (req, res) => {

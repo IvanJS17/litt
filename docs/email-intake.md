@@ -1,42 +1,66 @@
-# Requests mailbox over IMAP (Donna, layer 5, slice 1)
+# Requests mailbox over IMAP (Donna, layer 5, slices 1 and 2)
 
-**Status:** In production since 2026-12-04. No flag: it does nothing until an owner or admin connects a mailbox.
+**Status:** In production since 2026-12-04 (slice 1, PR #464). Slice 2
+(the owner's decisions E1, E3 and E4 below: direct rules, authorized personal
+mailboxes, automatic trusted authserv-id) is built in a later pull request and is
+not deployed until that one is. No flag: it does nothing until an owner or admin
+connects a mailbox.
 
 A firm connects **one dedicated mailbox** (for example `solicitudes@firm.mx`, never a
 lawyer's personal email). LiTT reads the new mail of its **inbox only** and holds
 each message **«Por revisar»** in the firm's intake inbox (owners and admins),
 outside every client matter. **A lawyer accepts it** (one click into the matter a
 rule suggested, or another matter); only then is a **draft request** made in that
-matter. **Nothing is ever sent back**: no reply, no receipt, no flag, move or
-deletion in the mailbox. Donna only proposes, as she does for a request made by hand.
+matter. The one exception is a rule an owner or admin switched to **direct to
+Donna** (E1, below). **Nothing is ever sent back**: no reply, no receipt, no flag,
+move or deletion in the mailbox. Donna only proposes, as she does for a request
+made by hand.
 
 ## Decisions (owner, 2026-12-04)
 
 - IMAP comes before Gmail: firms use IMAP. It is built in parallel to WhatsApp.
-- Nothing is answered automatically; a lawyer reviews; Donna only proposes.
+- Nothing is answered automatically; Donna only proposes.
 - The firm is the controller of the mail and LiTT its processor; the mailbox
   provider is the firm's, not a LiTT sub-processor. The conditions of the legal
   opinion are kept in the product: a dedicated mailbox (the screen says so), the
   inbox only, new mail only, every message «Por revisar» until a lawyer accepts
-  it (Donna and AI providers do not read it before), no reply, and the credential
-  deleted when the mailbox is disconnected. The screen shows the legal text U2
-  (private `textos-propuestos.md`) with one change: its 30-day deletion sentence
-  is replaced by «stays «Por revisar» until a person discards it», because
-  retention is not decided (next section).
+  it (Donna and AI providers do not read it before; E1 is the one exception), no
+  reply, and the credential deleted when the mailbox is disconnected. The screen
+  shows the legal text U2 (private `textos-propuestos.md`) with two changes: its
+  30-day deletion sentence is replaced by «stays «Por revisar» until a person
+  discards it» (E2), and «a lawyer accepts it» has the exception of E1.
 
-## Not decided by the owner (safe defaults here)
+### Owner decisions of 2026-12-04 (night), quoted
 
-- **Direct routing by rule is NOT built.** A rule is a *suggestion*: it
-  pre-selects the matter in the «Por revisar» inbox. Whether a rule may send mail
-  straight to a matter, without a lawyer's acceptance, is an open decision of the
-  owner; it conflicts with legal condition R4-3 and with U2. If it is approved, it
-  would be one switch per rule at the poll, as a separate change.
-- **Retention is undecided (TD-008).** There is **no automatic deletion**: a
-  message waits «Por revisar» until a person accepts it or discards it. The legal
-  draft asks for 30 days (R4-4), but `docs/TECHNICAL_DEBT.md` TD-008 forbids adding
-  automatic deletion of real data without a recorded decision, and there is none.
-  Until there is, a waiting message is kept (sender, subject, date, size and
-  attachment names; never a body).
+- **E1, direct to Donna by rule.** A rule may send mail **directly to Donna
+  without a lawyer's acceptance**, through a **per-rule switch** set by an owner
+  or admin (**off by default**). It is effective **only when the sender is
+  verified**; mail that matches no direct rule stays «Por revisar». The acting
+  identity of the delivered request is **the rule's creator** (recorded); if that
+  person lost access at delivery time, the mail goes back to «Por revisar». This
+  replaces the legal draft's «a lawyer accepts it» for these rules (it conflicted
+  with R4-3 and U2; the owner decided). The in-app U2 text, es-MX and en-US, says
+  exactly this.
+- **E2, no automatic deletion.** Kept as is (TD-008): a message waits «Por
+  revisar» until a person accepts or discards it. The legal draft asks for 30 days
+  (R4-4), but TD-008 forbids automatic deletion of real data without a recorded
+  decision, and the decision is to keep it as is. A waiting message keeps its
+  sender, subject, date, size and attachment names; never a body.
+- **E3, authorized personal mailboxes.** An owner or admin can **authorize
+  specific members** to connect their **personal mailbox**, with their **own
+  rules**, created by that member, for matters where they are owner or editor.
+  From a personal mailbox LiTT **records only messages whose verified sender
+  matches one of that person's rules**; every other message is never recorded or
+  read (not even its headers are stored: only the position advances). People
+  without authorization use only the firm's mailbox. **Revoking** the
+  authorization disconnects the mailbox and deletes the credential. Authorization
+  and connection ask the second factor when the account has one
+  (`requireMfaIfEnrolled`). **Pupils cannot be authorized.**
+- **E4, verification is backend-only for users.** When the IMAP host is a known
+  provider, the trusted authserv-id is filled in automatically (Flow, 3);
+  Microsoft 365's host is filled in with the unverifiable sentinel instead,
+  never a guessed domain; every other host keeps the host-domain default, and
+  the owner can still override it in an advanced field.
 
 ## What MikeGC had (and what was reused)
 
@@ -97,9 +121,10 @@ than seven days before they were added. `imapflow` is created with
    firm, so a copy is recorded once. Automatic mail is skipped. A row holds
    sender, subject, date, size, attachment names (at most 10) and whether the
    sender was verified; **never a body or an attachment**. Every row starts
-   `pending`, **«Por revisar»**: no request exists and nothing is queued.
-   - **Verified** is only a hint shown to the reviewer. `senderAuthenticated`
-     reads **only an `Authentication-Results` header whose authserv-id is the
+   `pending`, **«Por revisar»**: no request exists and nothing is queued, except a
+   message a direct rule sends (step 4).
+   - **Verified** is a hint shown to the reviewer, and the condition for a direct
+     rule. `senderAuthenticated` reads **only an `Authentication-Results` header whose authserv-id is the
      mailbox's trusted authserv-id** (the same name, or a name under it:
      `mx.firm.mx` under `firm.mx`), and only the **topmost** one of those. A
      header a sender wrote, with another authserv-id or none, is never read, so a
@@ -113,13 +138,40 @@ than seven days before they were added. `imapflow` is created with
      Providers that name themselves otherwise (Gmail uses `mx.google.com`) need
      it typed; until then their mail is simply not marked verified. Residual
      risk: if the provider adds no header of its own and a sender guesses the
-     configured id, the sender's header would be read. That is why verified is a
-     hint and never a gate. Changing it means connecting the mailbox again.
-4. **Suggest.** A firm rule (`email_intake_rules`: one sender address or one
-   domain, subdomains included, the exact sender wins) **pre-selects** a matter
-   (`suggested_matter_id`, `suggested_rule_id`), **only when the sender is
-   verified**. It does not move the message, queue anything, or give Donna the
-   message.
+     configured id, the sender's header would be read. Changing it means
+     connecting the mailbox again.
+     **Known providers (E4).** When the IMAP host is exactly one of these, the id is
+     filled in by the backend and nobody types it: `imap.gmail.com` and
+     `imap.googlemail.com` (Gmail, Google Workspace) → `mx.google.com`;
+     `imap.zoho.com` and `imappro.zoho.com` → `mx.zohomail.com`. Any other host
+     keeps the host-domain default, **except Microsoft 365, which has no id to
+     fill in:** Microsoft Learn ("Anti-spam message headers") documents
+     Exchange Online's `Authentication-Results` as starting at `spf=…` with no
+     authserv-id, so its header names nobody and is never believed; mail
+     through Microsoft 365 (`outlook.office365.com`, `outlook.office.com`, and
+     the regional `outlook.office.de`, `outlook.office365.us`) is not marked
+     verified (so no direct rule applies to it) until Microsoft documents a
+     name, on a connection made today or stored from before this sentinel
+     existed. Zoho's name comes from the headers Zoho sends
+     (`mx.zohomail.com`), not from a Zoho page that names it; its regional
+     hosts are not filled in.
+     Verified is a hint for review, and the condition for a direct rule.
+4. **Suggest, or send direct.** A firm rule (`email_intake_rules`: one sender
+   address or one domain, subdomains included, the exact sender wins) **pre-selects**
+   a matter (`suggested_matter_id`, `suggested_rule_id`), **only when the sender is
+   verified**. With the rule's **direct switch off (the default)** it does not move
+   the message, queue anything, or give Donna the message.
+   With the switch **on** (`PATCH /rules/:ruleId { direct }`, owner or admin, second
+   factor, audited `email_intake.rule_direct_changed`) and the sender verified, the
+   poll checks that **the rule's creator** (`created_by`) can still write in the
+   matter and, if so, records the message as `delivering` with `accepted_by` = the
+   creator and `delivered_by_rule` = true, queues the delivery and audits
+   `email_intake.message_routed_by_rule` (ids only). If the creator cannot, or the
+   job cannot be queued, the message is recorded «Por revisar». The delivery job
+   checks the creator again; if they lost access by then, the message returns to
+   «Por revisar» (`access_denied`) and is no longer marked as sent by a rule.
+   A rule is never direct when it is created, and only a rule of the firm's mailbox
+   can be.
 5. **The «Por revisar» inbox** is read by owners and admins (`GET .../messages`):
    sender, subject, date, attachment names and the suggested matter (shown only
    to someone who can write in it). No body. One person either
@@ -132,12 +184,13 @@ than seven days before they were added. `imapflow` is created with
      `email_intake.message_discarded` is recorded in the insert-only audit, with
      ids only. The mailbox itself is untouched.
 
-   Until accepted, **nobody reads the message body, not Donna or an AI
+   Until accepted (or sent by a direct rule, for a verified sender), **nobody reads the message body, not Donna or an AI
    provider.** If the job cannot be queued the message goes back «Por revisar»
    with the code `queue_failed`. A delivered message keeps only a row with no
    sender, subject or attachment names.
-6. **Deliver** (job `email_intake.deliver`, only after acceptance). The lawyer who
-   accepted must **still be an owner or editor of a private retainer matter** at
+6. **Deliver** (job `email_intake.deliver`, after acceptance or by a direct rule).
+   The person the request is made for (the lawyer who accepted, or the rule's
+   creator) must **still be an owner or editor of a private retainer matter** at
    that moment, or the message goes back to the inbox with a reason. The message
    is read from the mailbox (never beyond 20 MB), decoded by the **isolated parser
    process** (`mailParse` operation; `mailparser` never runs in the API process),
@@ -162,13 +215,38 @@ than seven days before they were added. `imapflow` is created with
    again, and after the last try the message returns with `parser_busy`.
 7. **Disconnect** (`DELETE .../mailbox`): the credential row is deleted at
    once, with the messages waiting for review. The mailbox itself is untouched.
+8. **Personal mailboxes (E3)**, `/orgs/:orgId/email-intake/personal/*`:
+   - An owner or admin authorizes (`PUT /authorizations/:userId`) or revokes
+     (`DELETE /authorizations/:userId`) a member; `GET /authorizations` lists who.
+     A pupil (`training_pupils`) is refused with `422 email_intake_pupil_not_allowed`;
+     a person who is not in the firm is `404`. Audited `email_intake.personal_authorized`
+     and `email_intake.personal_revoked`.
+   - The authorized member has `GET /personal`, `PUT|DELETE /personal/mailbox`,
+     `POST|DELETE /personal/rules`, `GET /personal/messages` and
+     `POST /personal/messages/:id/assign|discard`. Anyone else (not authorized, or a
+     pupil) gets `403 email_intake_personal_not_authorized`. Rules are the member's
+     own (`mailbox_user_id` = them), for matters where they are owner or editor, and
+     never direct. The credential is encrypted exactly like the firm's.
+   - Each personal mailbox is polled by its own job (`email_intake.poll` with the
+     person's id), read-only, new mail only, headers only. **A message is recorded
+     only if its sender is verified and one of that person's rules names it**;
+     otherwise nothing of it is stored (no sender, subject, size, attachment names
+     or key): only the mailbox's position advances. A recorded message is «Por
+     revisar» **for that person only** (the firm's inbox lists the firm's mailbox
+     only), and they accept it into a matter they write in; delivery reads it with
+     their credential.
+   - **Revoking** deletes the authorization, the personal mailbox row (the
+     credential), and the messages waiting or being delivered. The poll also checks,
+     every time, that the person is still in the firm, still authorized and not a
+     pupil; if not, it deletes the credential and reads nothing.
 
 ## Who can do what
 
 | Who | |
 |---|---|
-| Owner or admin of the firm | everything above. A matter's name is shown only to someone who can open it. |
-| Any other member (a pupil included) | `403 org_admin_required` on every route |
+| Owner or admin of the firm | everything above, including the direct switch and the authorizations. A matter's name is shown only to someone who can open it. |
+| A member an owner or admin authorized (not a pupil) | the `/personal` routes, for their own mailbox, rules and messages only |
+| Any other member (a pupil included) | `403 org_admin_required` on the firm's routes; `403 email_intake_personal_not_authorized` on `/personal` |
 | Not in the firm; a personal space | `404` |
 
 Every write asks `requireMfaIfEnrolled`. Every route authenticates with
@@ -176,14 +254,22 @@ Every write asks `requireMfaIfEnrolled`. Every route authenticates with
 
 ## Data
 
-Migration `20261204_07_litt_email_intake.sql` (also in `schema.sql` and its
+Migration `20261204_12_litt_email_intake_rules_personal.sql` (also in `schema.sql`
+and its ledger) adds `email_intake_rules.direct` (default false; a check keeps it
+off for personal rules) and `mailbox_user_id` (a rule is now unique per mailbox),
+`email_intake_messages.mailbox_user_id` and `delivered_by_rule`, and the tables
+`email_intake_authorizations` and `email_intake_personal_mailboxes` (same
+encrypted credential, RLS on, `service_role` only). Migration
+`20261204_07_litt_email_intake.sql` (also in `schema.sql` and its
 ledger, before `20261204_08`): `email_intake_mailboxes` (one per firm, with
 `authserv_id` and no folder), `email_intake_rules`, `email_intake_messages` (with
 `suggested_matter_id`, `suggested_rule_id`, `accepted_by`, `attachment_names`,
 `items_done`), and `'email_intake'` as a `document_versions.source`. RLS is on
 with no policy and the browser has no privilege: only `service_role` reads and
 writes. Every change (connect, disconnect, rule added or removed, message
-accepted, discarded or delivered, a poll that received mail) is one `audit_events`
+accepted, discarded or delivered, routed by a direct rule, the direct switch changed, a
+member authorized or revoked, a personal mailbox connected or disconnected, a poll
+that received mail) is one `audit_events`
 row (insert-only) with ids, hosts and counts, never a password, sender, subject or
 text.
 
@@ -206,8 +292,9 @@ and bounds document text (`promptFence`).
 ## Tests
 
 `backend/src/modules/email-intake/__tests__/` (pure rules and the trusted
-authserv-id, the IMAP adapter against a mocked client, settings, polling, inbox,
-delivery, routes with step-up and roles, the migration text),
+authserv-id of known providers, the IMAP adapter against a mocked client, settings,
+polling, direct delivery by rule, personal mailboxes and authorizations, inbox,
+delivery, routes with step-up and roles, the migration texts),
 `backend/src/modules/documents/__tests__/documents.emailIntake.test.ts` (repeated
 names, the storage limit), `backend/src/lib/extraction/__tests__/mailParse.test.ts`
 (a real MIME through `mailparser`), and
@@ -217,5 +304,5 @@ names, the storage limit), `backend/src/lib/extraction/__tests__/mailParse.test.
 ## Not here
 
 Gmail and Outlook APIs, IDLE, replies or receipts, reading the inbox history,
-personal mailboxes, an inbox body preview, direct delivery by rule (owner
-decision pending), any automatic deletion (TD-008), WhatsApp (another slice).
+an inbox body preview, a direct rule on a personal mailbox, any automatic
+deletion (TD-008), WhatsApp (another slice).

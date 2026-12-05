@@ -41,6 +41,8 @@ export const MATTER_NOT_ELIGIBLE_CODE = "email_intake_matter_not_eligible";
 export const MESSAGE_NOT_PENDING_CODE = "email_intake_message_not_pending";
 export const ORG_ADMIN_REQUIRED_CODE = "org_admin_required";
 export const TEST_TOO_SOON_CODE = "email_intake_test_too_soon";
+export const NOT_AUTHORIZED_CODE = "email_intake_personal_not_authorized";
+export const PUPIL_NOT_ALLOWED_CODE = "email_intake_pupil_not_allowed";
 
 /** Why a mailbox is not working, as stored (never the server's own words). */
 export type MailboxErrorCode = "auth" | "connect" | "tls" | "folder" | "limit" | "other";
@@ -87,6 +89,54 @@ export function defaultAuthservId(host: string): string {
   return labels.length > 2 ? labels.slice(1).join(".") : labels.join(".");
 }
 
+/**
+ * Providers that name themselves in Authentication-Results, by the IMAP hosts
+ * they serve (exact host, never a suffix). Gmail and Google Workspace stamp
+ * `mx.google.com`; Zoho stamps `mx.zohomail.com`. Microsoft 365 is absent on
+ * purpose: Exchange Online's Authentication-Results header carries no
+ * authserv-id (Microsoft Learn, "Anti-spam message headers"), so there is
+ * nothing to believe. It is not simply left out of this list, because that
+ * alone would let `defaultAuthservId` invent `office365.com` from the IMAP
+ * host and believe a header the sender wrote; see `UNVERIFIABLE_HOSTS` below.
+ */
+const KNOWN_PROVIDERS: { hosts: string[]; authservId: string }[] = [
+  { hosts: ["imap.gmail.com", "imap.googlemail.com"], authservId: "mx.google.com" },
+  { hosts: ["imap.zoho.com", "imappro.zoho.com"], authservId: "mx.zohomail.com" },
+];
+
+/** The authserv-id of a known provider's IMAP host, or null when the host is not one. */
+export function knownAuthservId(host: string): string | null {
+  const name = host.trim().toLowerCase();
+  return KNOWN_PROVIDERS.find((provider) => provider.hosts.includes(name))?.authservId ?? null;
+}
+
+/**
+ * A trusted authserv-id that names a mail system able to add it. Stored for a
+ * mailbox whose provider's Authentication-Results carries no authserv-id of
+ * its own (Microsoft 365), so there is no name to default to and none is
+ * invented. `senderAuthenticated` checks for this exact value before it reads
+ * any header, not by matching it against the header's own text: a sender who
+ * copies this very string into a header they write still gets `false`,
+ * because that comparison never happens for this value.
+ */
+export const UNVERIFIABLE_AUTHSERV_ID = "unverifiable.invalid";
+
+/**
+ * IMAP hosts of providers whose Authentication-Results header carries no
+ * authserv-id (exact host, never a suffix): the worldwide Exchange Online
+ * hosts and the regional ones Microsoft documents for Germany and the US
+ * government cloud. A host outside this exact list falls back to
+ * `defaultAuthservId`, which is correct for a non-Microsoft provider but
+ * would invent an id for an unlisted Microsoft 365 regional endpoint; add it
+ * here rather than relying on a suffix match.
+ */
+const UNVERIFIABLE_HOSTS = ["outlook.office365.com", "outlook.office.com", "outlook.office.de", "outlook.office365.us"];
+
+/** Whether `host` is a provider with no authserv-id of its own to default to. */
+export function isUnverifiableHost(host: string): boolean {
+  return UNVERIFIABLE_HOSTS.includes(host.trim().toLowerCase());
+}
+
 /** The settings a person types: host, port, security, user, app password and the trusted authserv-id. */
 export function parseMailboxSettings(body: unknown): Parsed<MailboxSettings> {
   if (typeof body !== "object" || body === null || Array.isArray(body))
@@ -105,7 +155,10 @@ export function parseMailboxSettings(body: unknown): Parsed<MailboxSettings> {
   // A password is kept exactly as typed: spaces inside an app password are part of it.
   const password = typeof record.password === "string" && record.password.length >= 1 && record.password.length <= 512 ? record.password : null;
   if (!password) return { ok: false, detail: "password is required." };
-  const authservId = record.authserv_id == null || record.authserv_id === "" ? defaultAuthservId(host) : (text(record.authserv_id, 253)?.toLowerCase() ?? null);
+  const authservId =
+    record.authserv_id == null || record.authserv_id === ""
+      ? (knownAuthservId(host) ?? (isUnverifiableHost(host) ? UNVERIFIABLE_AUTHSERV_ID : defaultAuthservId(host)))
+      : (text(record.authserv_id, 253)?.toLowerCase() ?? null);
   if (!authservId || !HOST.test(authservId)) return { ok: false, detail: "authserv_id must be a server name." };
   return { ok: true, value: { host, port, security, username, password, authservId } };
 }
@@ -130,7 +183,7 @@ export function normalizePattern(kind: EmailIntakeRuleKind, value: unknown): str
   return domain.length <= 253 && DOMAIN.test(domain) ? domain : null;
 }
 
-export type RuleRow = { id: string; kind: EmailIntakeRuleKind; pattern: string; matter_id: string };
+export type RuleRow = { id: string; kind: EmailIntakeRuleKind; pattern: string; matter_id: string; created_by?: string | null; direct?: boolean };
 
 /**
  * The rule that sends this sender's mail to a matter. A rule for the exact

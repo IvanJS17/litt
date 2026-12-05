@@ -2,9 +2,10 @@
  * Delivering one received email to a matter (docs/email-intake.md): a lawyer
  * accepted it from the «Por revisar» inbox. No request exists before that.
  *
- * - The lawyer who accepted must still be able to write in the matter now. If
- *   not, or if anything cannot be done, the message goes back to review with a
- *   reason; nothing is lost.
+ * - The person the request is made for (the lawyer who accepted it, or the
+ *   creator of the direct rule that sent it) must still be able to write in the
+ *   matter now. If not, or if anything cannot be done, the message goes back to
+ *   review with a reason; nothing is lost.
  * - The message is read from the mailbox at this moment, one at a time, never
  *   beyond MAX_MESSAGE_BYTES, and decoded in the isolated parser process.
  * - The text and the allowed attachments become documents of the matter (the
@@ -30,6 +31,7 @@ import { BlockedHostError, imapMailbox } from "./emailIntake.imap";
 import { clip, cleanText } from "./emailIntake.headers";
 import { returnToReview } from "./emailIntake.inbox";
 import { openPassword } from "./emailIntake.secrets";
+import { mailboxTable, ofMailbox } from "./emailIntake.scope";
 import {
   MailboxError,
   MAX_ATTACHMENT_BYTES,
@@ -67,6 +69,8 @@ type MessageRow = {
   matter_id: string | null;
   request_id: string | null;
   accepted_by: string | null;
+  mailbox_user_id: string | null;
+  delivered_by_rule: boolean | null;
   items_done: number | null;
   attachments_kept: number | null;
 };
@@ -108,7 +112,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
   if (!messageId) return { skipped: "no_message" };
   const { data, error } = await db
     .from("email_intake_messages")
-    .select("id, org_id, uid, uid_validity, received_at, from_address, subject, status, matter_id, request_id, accepted_by, items_done, attachments_kept")
+    .select("id, org_id, uid, uid_validity, received_at, from_address, subject, status, matter_id, request_id, accepted_by, mailbox_user_id, delivered_by_rule, items_done, attachments_kept")
     .eq("id", messageId)
     .maybeSingle();
   if (error) throw new AppError("email_intake.deliver_read_failed", "[email-intake] message read failed", { cause: error });
@@ -129,11 +133,11 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
   if (access.data.organizationId !== row.org_id) return sendBack(db, row, "matter_unavailable");
 
   // Read the message from the mailbox.
-  const { data: mailboxData, error: mailboxError } = await db
-    .from("email_intake_mailboxes")
-    .select("host, port, security, username, password_encrypted, password_iv, password_tag")
-    .eq("org_id", row.org_id)
-    .maybeSingle();
+  const scope = { orgId: row.org_id, userId: row.mailbox_user_id };
+  const { data: mailboxData, error: mailboxError } = await ofMailbox(
+    db.from(mailboxTable(scope)).select("host, port, security, username, password_encrypted, password_iv, password_tag"),
+    scope,
+  ).maybeSingle();
   if (mailboxError) throw new AppError("email_intake.deliver_read_failed", "[email-intake] mailbox read failed", { cause: mailboxError });
   const mailbox = mailboxData as
     | { host: string; port: number; security: "tls" | "starttls"; username: string; password_encrypted: string; password_iv: string; password_tag: string }
@@ -271,6 +275,8 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
       matter_id: row.matter_id,
       request_id: requestId,
       accepted_by: row.accepted_by,
+      by_rule: row.delivered_by_rule === true,
+      ...(row.mailbox_user_id ? { personal: true } : {}),
       attachments_kept: kept,
       attachments_left_out: leftOut,
     },
