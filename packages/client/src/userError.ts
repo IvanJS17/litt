@@ -396,6 +396,9 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     training_hint_limit_reached: "validation",
     training_counterpart_rounds_done: "validation",
     // --- Training layer 3, card 6 codes (end) ---
+    // The mentor removed the option of marking a message as a verification
+    // task: the pasante asks it as a criterion question. Retrying cannot help.
+    training_verification_not_allowed: "validation",
     // A pasante's version leaves LiTT only once approved for its current
     // bytes. Retrying cannot help, so the server's detail is shown as-is.
     training_approval_required: "validation",

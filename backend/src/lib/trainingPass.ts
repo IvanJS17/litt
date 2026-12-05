@@ -12,6 +12,7 @@
 
 import type { TrainingStage } from "@mike/contracts";
 import { resolveTrainingStage, type TrainingScope } from "./training";
+import { owesAttempt } from "./trainingTurn/attempt";
 import type { Db } from "./supabase";
 
 /** The shortest pass a mentor may grant. */
@@ -31,7 +32,7 @@ export type TurnTraining = {
     passActive: boolean;
     /** When the pass in force ends (the latest, when several are). */
     passExpiresAt: string | null;
-    /** Whether the turn must carry the pupil's own attempt. */
+    /** Whether a criterion turn at level 1 must carry the pupil's own attempt (the meaning clients that predate the kinds know). */
     attemptRequired: boolean;
 };
 
@@ -116,7 +117,7 @@ export async function resolveTurnTraining(
         stage,
         passActive,
         passExpiresAt,
-        attemptRequired: stage === "pasante" && !passActive,
+        attemptRequired: owesAttempt({ stage, passActive, kind: "criterion", level: 1, chatHasCriterionAttempt: false }),
     };
 }
 

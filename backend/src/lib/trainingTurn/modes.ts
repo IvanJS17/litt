@@ -129,6 +129,10 @@ export function noteChatOf(surface: string, chatId: string | null): { surface: T
 export const modesBehavior: TrainingBehavior = async (resolved, plan) => {
     const mode = readMode(resolved.body.mode);
     if (mode === null) return plan;
+    // A verification task owes no approach, so there is nothing to give a hint
+    // about or to put to the counterparty's lawyer.
+    if (plan.kind === "verification")
+        return NOT_ALLOWED("Esta ayuda no está disponible en una tarea de revisión. Pásala a pregunta de criterio si la necesitas.");
     // A mode the server does not know (or a later card's) is not allowed here.
     if (mode === undefined) return NOT_ALLOWED();
     // A junior's criteria contrast (./criteria.ts) has its own rules.

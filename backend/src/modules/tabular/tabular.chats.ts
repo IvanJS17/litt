@@ -709,6 +709,8 @@ export async function prepareTabularChat(
         confidence?: unknown;
         /** LiTT training: a hint or a counterpart turn the author asks for (the server decides the step). */
         trainingMode?: unknown;
+        /** LiTT training: the pasante's own choice of "criterion" or "verification" for this message (the server decides what is allowed). */
+        messageKind?: unknown;
         /** The connected app this turn comes from: its message is stored with the app's mark. */
         origin?: ChatOrigin;
     },
@@ -931,7 +933,8 @@ export async function prepareTabularChat(
             surface: "tabular",
             userId,
             scope: { orgId: review.org_id ?? null, projectId: review.project_id ?? null },
-            body: { attempt: args.attempt, confidence: args.confidence, training_mode: args.trainingMode },
+            body: { attempt: args.attempt, confidence: args.confidence, training_mode: args.trainingMode, message_kind: args.messageKind },
+            message: { text: lastUserContent, fileCount: 0 },
             chatId,
         });
         if (!begun.ok)

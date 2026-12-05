@@ -704,6 +704,8 @@ export async function prepareWordChatStream(
     confidence?: unknown;
     /** LiTT training: a hint or a counterpart turn the author asks for (the server decides the step). */
     trainingMode?: unknown;
+  /** LiTT training: the pasante's own choice of "criterion" or "verification" for this message. */
+  messageKind?: unknown;
   },
 ): Promise<
   | { ok: true; prepared: PreparedWordChatStream }
@@ -778,7 +780,9 @@ export async function prepareWordChatStream(
         surface: "word",
         userId,
         scope: { orgId: null },
-        body: { attempt: args.attempt, confidence: args.confidence, training_mode: args.trainingMode },
+        body: { attempt: args.attempt, confidence: args.confidence, training_mode: args.trainingMode, message_kind: args.messageKind },
+        // The open document counts as one of the message's documents.
+        message: { text: lastUser.content ?? "", fileCount: (lastUser.files?.length ?? 0) + 1 },
         chatId: persistChat ? chatId : null,
         persisted: persistChat,
       });

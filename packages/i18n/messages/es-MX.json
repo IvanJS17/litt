@@ -1638,6 +1638,7 @@
       "training_review_audit_stale": "La revisión se volvió a generar después de que empezaste esta auditoría. Elige una muestra nueva.",
       "training_review_in_progress": "Esto ya se está generando.",
       "training_review_key_required": "Agrega una llave para tu modelo en Ajustes → Mis llaves de IA para generar revisiones, preguntas y retomas.",
+      "training_verification_not_allowed": "Tu mentor no tiene habilitada la tarea de revisión para ti. Haz tu pregunta como pregunta de criterio.",
       "untrusted_origin": "El origen de la solicitud no está permitido.",
       "upload_incomplete": "El archivo que subiste aún no está disponible.",
       "upload_session_control_rate_limit": "Demasiadas solicitudes de carga. Inténtalo de nuevo más tarde.",

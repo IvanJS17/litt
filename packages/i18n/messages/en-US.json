@@ -1638,6 +1638,7 @@
       "training_review_audit_stale": "The review was regenerated after you began this audit. Draw a new sample.",
       "training_review_in_progress": "This is already being generated.",
       "training_review_key_required": "Add a key for your model in Settings → My AI keys to generate reviews, questions and retakes.",
+      "training_verification_not_allowed": "Your mentor has not enabled verification tasks for you. Ask it as a criterion question.",
       "untrusted_origin": "The request origin is not allowed.",
       "upload_incomplete": "The uploaded file isn't available yet.",
       "upload_session_control_rate_limit": "Too many upload requests. Try again later.",

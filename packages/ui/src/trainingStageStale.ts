@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 // LiTT training: the server refused a turn with training_attempt_required,
 // training_confidence_required or a refused mode (training_mode_not_allowed,
-// training_hint_limit_reached, training_counterpart_rounds_done), so what a composer showed (an urgency pass
+// training_hint_limit_reached, training_counterpart_rounds_done, training_verification_not_allowed), so what a composer showed (an urgency pass
 // that just ended, the thermometer) is out of date. The chat hook and the
 // composers are different parts of the screen, in the web app and in the Word
 // add-in alike, so they talk through one window event.
@@ -20,7 +20,9 @@ export function isTrainingRefusalCode(code: unknown): boolean {
     // that is no longer open): what the composer showed is out of date.
     code === "training_mode_not_allowed" ||
     code === "training_hint_limit_reached" ||
-    code === "training_counterpart_rounds_done"
+    code === "training_counterpart_rounds_done" ||
+    // The composer offered a verification task the mentor has since removed.
+    code === "training_verification_not_allowed"
   );
 }
 

@@ -13,6 +13,8 @@ export type TrainingBody = {
     attempt: unknown;
     /** The raw `confidence`; checked by the confidence behavior. */
     confidence: unknown;
+    /** The raw `message_kind`: the pasante's own choice of «criterion» or «verification»; checked by the kind behavior. */
+    messageKind: unknown;
     /** The raw `training_mode`; checked against the stage by the modes behavior. */
     mode: unknown;
     /** The raw `criteria_routes`: the two routes of a criteria contrast; checked by criteria.ts. */
@@ -21,6 +23,20 @@ export type TrainingBody = {
     criteriaExplanation: unknown;
     /** Reserved for later cards; always null today. */
     divergence: null;
+};
+
+/** What kind of message a turn is: a criterion question owes the pasante's approach; a verification task owes none. */
+export type TrainingMessageKind = "criterion" | "verification";
+
+/** What the fixed rules (or a scope that marks verification) proposed; recorded with the turn, never trusted from the client. */
+export type TrainingKindProposal = {
+    kind: TrainingMessageKind;
+    /** `rules`: the word lists decided; `scope`: the firm or the mentor marked it (a later card). */
+    by: "rules" | "scope";
+    /** The scope that applied, if one did. */
+    scopeId: string | null;
+    /** List words and counts only, never free text of the message. */
+    signals: { files: number; verbs: string[]; objects: string[]; judgment: string[] };
 };
 
 /** The pasante's own mark on their approach: 1 «casi adivino» to 4 «seguro». */
@@ -128,6 +144,14 @@ export type TrainingTurnPlan = {
     /** The raw effective stage: the one the output lock uses. */
     stage: TrainingStage | null;
     passActive: boolean;
+    /** The kind of this turn (kindBehavior); every turn but a pasante's verification is a criterion turn. */
+    kind: TrainingMessageKind;
+    /** The pasante's level in the practice area of the turn, 1 or 2 (a criterion turn at level 2 asks for less). */
+    level: 1 | 2;
+    /** Whether this turn owed the approach (owesAttempt); recorded to measure approaches asked and given. */
+    attemptOwed: boolean;
+    /** What the server proposed for a pasante's message; null for anybody else. */
+    kindProposal: TrainingKindProposal | null;
     /** The pupil's own approach, trimmed; null when the turn needs none. */
     attempt: string | null;
     /** The thermometer mark, when the turn owes an attempt; otherwise null. */
@@ -165,6 +189,8 @@ export type ResolvedTurn = {
     persisted: boolean;
     surface: TrainingSurface;
     body: TrainingBody;
+    /** What the new message says, for the fixed rules of the kind: its text and how many documents it carries. */
+    message: { text: string; fileCount: number };
     stage: TrainingTurnPlan["stage"];
     passActive: boolean;
     orgId: string | null;

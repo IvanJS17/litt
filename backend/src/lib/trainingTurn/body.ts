@@ -12,6 +12,7 @@ export function readTrainingBody(body: unknown): TrainingBody {
     return {
         attempt: record.attempt,
         confidence: record.confidence,
+        messageKind: record.message_kind,
         mode: record.training_mode,
         criteriaRoutes: record.criteria_routes,
         criteriaExplanation: record.criteria_explanation,

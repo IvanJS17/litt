@@ -890,6 +890,14 @@ export interface TrainingEffectiveStage {
     next_hint_level?: 1 | 2 | 3 | null;
     /** The step the next counterpart turn would take, or null when the round is full or none is open. */
     counterpart_next_step?: 1 | 2 | 3 | null;
+    /**
+     * Whether a pasante may mark a message as a verification task (the
+     * mentor can remove the option). False for anybody else. Absent from
+     * servers older than the message kinds. The server decides again on every
+     * turn (`message_kind`: "criterion" or "verification"; a missing one is a
+     * criterion turn).
+     */
+    verification_allowed?: boolean;
 }
 
 // --- Training layer 3, card 4: own map, calibration and retake (begin) ---

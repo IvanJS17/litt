@@ -30,7 +30,7 @@ Training has three layers, all integrated into `main`:
 | Foundations | [Concepts](#concepts), [Who sees what](#who-sees-what), [Data](#data), [Rules](#rules), [API](#api), [Settings](#settings) |
 | Layer 1 | [«Tu turno primero»](#tu-turno-primero), [The pasante seal and its approval](#the-pasante-seal-and-its-approval-layer-1b) |
 | Layer 2 | [Supervision data](#supervision-data-layer-2): [two-minute review](#the-two-minute-review), [urgency pass](#urgency-pass), [oral defense](#oral-defense), [promotion by evidence](#promotion-by-evidence), [mentor panel](#the-mentor-panel-and-lo-que-mi-mentor-ve-de-mí) |
-| Layer 3, the turn | [Criterion: verdict, thermometer and basis](#criterion-verdict-thermometer-and-basis-layer-3), [Hints and the counterparty's lawyer](#hints-and-the-counterpartys-lawyer-layer-3), [Methodology annex](#methodology-annex-junior), [Accountability mode](#accountability-mode-layer-3-junior), [Criteria contrast](#criteria-contrast-layer-3-junior) |
+| Layer 3, the turn | [Criterion: verdict, thermometer and basis](#criterion-verdict-thermometer-and-basis-layer-3), [Hints and the counterparty's lawyer](#hints-and-the-counterpartys-lawyer-layer-3), [Verification tasks](#verification-tasks-layer-3-tu-postura), [Methodology annex](#methodology-annex-junior), [Accountability mode](#accountability-mode-layer-3-junior), [Criteria contrast](#criteria-contrast-layer-3-junior) |
 | Layer 3, the pupil | [Own map, calibration and retake](#own-map-calibration-and-retake-layer-3), [Periodic full reading](#periodic-full-reading-layer-3), [Bulk review designer](#bulk-review-designer-layer-3), [Authorship of the work](#authorship-of-the-work-layer-3) |
 | Layer 4 | [Layer 4: gym](#layer-4-gym) |
 | Layer 3, the firm | [From correction to rule](#from-correction-to-rule-layer-3), [The firm's criteria](#one-mold-of-criterion-the-firms-criteria-layer-3) |
@@ -191,6 +191,7 @@ follows the sources of what it was made from. In the export:
 | `training_pupils` | 1 | `as_pupil` | deleted with the membership |
 | `training_stages` | 1 | `stages` | deleted with the pupil row |
 | `training_turn_notes` | 1 | `turn_notes` | deleted with the membership and with the chat |
+| `training_turn_kinds` | 3 | `turn_kinds` | deleted with the membership and with the chat |
 | `training_work_reviews` | 2 | `work_reviews` | deleted with the membership and with the chat |
 | `training_defenses` | 2 | `defenses` | deleted with the membership |
 | `training_urgency_passes` | 2 | `urgency_passes` | deleted with the pupil row |
@@ -415,7 +416,7 @@ counted as the turn counts them. The server decides again on every turn.
 | Route | Purpose |
 |---|---|
 | `GET /training/me` | the caller's mentor, stages and mentor role, per organization |
-| `GET /training/stage?org_id=&project_id=` or `?surface=word[&storage=local]` | the caller's effective stage where a turn would run, whether a turn there needs their attempt (`attempt_required`) and their thermometer mark (`confidence_required`, layer 3), the urgency pass in force there (`urgency_pass`, layer 2) and, with `&chat_id=`, the modes open now (`modes`, `next_hint_level`, `counterpart_next_step`, layer 3 hints; the server cannot tell a local Word chat, so the Word client sends `storage=local` and gets no modes; `criteria_contrast` and `criteria_explain` are announced only for the chat and the project chat, never for `surface=tabular` or Word); the client only uses it to decide what to show |
+| `GET /training/stage?org_id=&project_id=` or `?surface=word[&storage=local]` | the caller's effective stage where a turn would run, whether a turn there needs their attempt (`attempt_required`) and their thermometer mark (`confidence_required`, layer 3), the urgency pass in force there (`urgency_pass`, layer 2), whether their mentor left them the option of verification tasks (`verification_allowed`, «Tu postura») and, with `&chat_id=`, the modes open now (`modes`, `next_hint_level`, `counterpart_next_step`, layer 3 hints; the server cannot tell a local Word chat, so the Word client sends `storage=local` and gets no modes; `criteria_contrast` and `criteria_explain` are announced only for the chat and the project chat, never for `surface=tabular` or Word); the client only uses it to decide what to show |
 | `PUT /orgs/:orgId/training/pupils/:userId/notes/:noteId/verdict` | the current mentor corrects the verdict of a turn (layer 3) |
 | `GET /training/me/criterion?org_id=` | the caller's own map, calibration, hint counts and retakes (layer 3) |
 | `POST /training/me/retakes`, `PUT /training/me/retakes/:id/answer` | the caller asks for the retake of a weak topic and answers it (layer 3) |
@@ -484,7 +485,8 @@ The four surfaces do not repeat this logic: each calls `lib/trainingTurn`
   `toolPolicy`, `afterTurn`). It throws if the stage cannot be read, and each
   surface answers its own internal error.
 - `recordTrainingNote` writes the pending note once the user message is saved
-  (nothing without an attempt, an organization or a persisted message).
+  (nothing without an attempt, an organization or a persisted message) and,
+  for a pasante's turn, the row of its kind (see «Verification tasks»).
 - `finishTrainingTurn` launches the contrast once the answer is durable and the
   turn did not end in an error.
 - `readTrainingBody` reads the training fields of a request body and ignores
@@ -646,6 +648,91 @@ text).
   (`legalReferences`).
 - **No model call:** the calculation runs in the process; the BYOK route of the
   conversation is the only model involved (the one that invoked the tool).
+
+## Verification tasks (layer 3, «Tu postura»)
+
+A pasante's message is one of two kinds. A **criterion** question owes their own
+approach first («Tu turno primero»). A **verification** task (checking
+spelling, an RFC, cross-references or a transcription across documents) owes
+none: mechanical checking builds no judgment, and asking for 60 characters of
+approach before it only teaches people to type filler. On screen it is
+«Tarea de revisión»; in code it is `verification`, because «review» already
+names the two-minute review, the reviewed works and `training_review_audits`.
+
+Only a **pasante** has the choice. A junior's or a lawyer's turn is unchanged,
+and a `message_kind` they send is ignored.
+
+### What the server decides
+
+- The body may carry `message_kind`: `"criterion"` or `"verification"`. **A
+  missing or unknown value is a criterion turn**, so a client that does not show
+  the choice behaves as before. The pasante may always choose criterion (it
+  asks for more training, never less). Choosing `verification` needs the option,
+  and without it the answer is `400 training_verification_not_allowed`
+  (listed in `CODE_KINDS`; the composer reads the stage again, as for the other
+  refusals).
+- **The option** is `training_pupils.verification_allowed` (on by default). The
+  current mentor can remove it (a later slice); `GET /training/stage` tells the
+  pasante through `verification_allowed`, false for anybody who is not a
+  pasante. Without the option the fixed rules stop proposing verification.
+- **What a turn owes** is one pure function, `owesAttempt` in
+  `lib/trainingTurn/attempt.ts`: a pasante, no urgency pass in force, a
+  criterion turn, and level 1. (Today every pasante is at level 1; the function
+  already takes the level and whether the chat has a criterion attempt, for the
+  per-practice levels that come in a later slice.) A verification turn reads no `attempt` and no
+  `confidence` and leaves no note and no contrast. `attempt_required` in
+  `GET /training/stage` keeps the meaning clients that predate the kinds know
+  («a criterion turn there owes the approach»).
+- **Modes.** `hint`, `counterpart` and `counterpart_close` are for criterion
+  turns: in a verification turn they answer `400 training_mode_not_allowed`.
+- **The seal does not change.** The plan still says `pasante`; a draft written
+  in a verification turn leaves sealed and needs approval like any other
+  (`trainingUrgencyPass.lock.test.ts`).
+- **A proposal.** The server recomputes what the fixed rules propose and
+  records it (`proposed_kind`), so the proposal can be measured; it never
+  believes a proposal sent by the client. The order is: a scope that marks
+  verification (a later slice) → the fixed rules, only if the pasante has the
+  option → criterion.
+
+### The fixed rules
+
+`proposeMessageKind({ text, fileCount, locale })` is a pure function with no
+model call. The text is lower-cased, accents are removed and punctuation is
+read as a space, and the lists match whole words or phrases only. It proposes
+verification when no **judgment cue** matches and either a **verb** and an
+**object** match, or a verb matches and the message carries two documents or
+more. Anything else is criterion. «Revisa este contrato» with one document stays
+criterion on purpose: in doubt, criterion (a wrong criterion costs one approach;
+a wrong verification costs a chance to build judgment). In Word the open
+document counts as one of the message's documents.
+
+There are two copies, `packages/client/src/trainingKind.ts` (the composer shows
+the proposal before sending) and `backend/src/lib/trainingTurn/kind.ts` (the
+server's own); `packages/training-kind/cases.json` holds the word lists and the
+cases, and both test suites walk it, so the copies cannot drift. The server does
+not know the person's language: it proposes verification when either locale's
+lists do.
+
+### What is recorded
+
+Every turn of a pasante in a chat the server keeps leaves a row in
+`training_turn_kinds` (one per message), with or without an approach:
+
+| Column | Meaning |
+|---|---|
+| `message_id` (unique), `org_id`, `trainee_user_id`, one of `chat_id` / `word_chat_id` / `tabular_chat_id` | as `training_turn_notes` |
+| `kind`, `proposed_kind`, `proposed_via` | what was used, what the server proposed, and `rules` or `scope` |
+| `scope_id` | the scope that marked it, once scopes exist; null |
+| `signals` | words of the fixed lists and counts only (`{"files":3,"verbs":["revisa"],"objects":["rfc"],"judgment":[]}`), never text of the message |
+| `level` | 1 or 2 at the time of the turn |
+| `attempt_owed`, `attempt_given` | to measure approaches asked and given |
+| `findings_status` | `none` today; findings come in a later slice |
+
+It is learning data like the notes: it hangs from `org_members` with
+`on delete cascade`, has RLS on and no browser grant, goes with the chat, and is
+exported as `turn_kinds`. A Word chat kept on the device leaves no row, as it
+leaves no note. A row that cannot be written fails the turn (500) instead of
+hiding it.
 
 ## Layer 4: gym
 

@@ -258,3 +258,28 @@ describe("D4: which rule each place reads", () => {
         expect(wired.match(/resolveWordTrainingStage\(/g)).toHaveLength(1);
     });
 });
+
+describe("a verification task and the output lock", () => {
+    it("owes no approach, yet the pasante's draft still leaves sealed and needs approval", async () => {
+        const { db, tables } = setup();
+        tables.organizations = [{ id: ORG, kind: "team", deleted_at: null }];
+        tables.training_pupils = [{ org_id: ORG, trainee_user_id: PUPIL, verification_allowed: true }];
+        const begun = await beginTrainingTurn(db, {
+            surface: "project_chat",
+            userId: PUPIL,
+            scope: { orgId: ORG, projectId: PROJECT },
+            body: { message_kind: "verification" },
+            message: { text: "Revisa las faltas de ortografía", fileCount: 3 },
+            chatId: null,
+        });
+        // The turn owes nothing, and the plan still names the pasante stage the seal uses.
+        expect(begun).toMatchObject({ ok: true, plan: { kind: "verification", attempt: null, stage: "pasante" } });
+
+        const version = await writeVersion(db, tables);
+        expect(version).toMatchObject({ training_stage: "pasante", training_author_user_id: PUPIL });
+        expect(await assertReleasable(db, version.id as string)).toMatchObject({
+            ok: false,
+            code: "training_approval_required",
+        });
+    });
+});
