@@ -123,6 +123,36 @@ describe("every reader of a matter's documents names the Papelera", () => {
         expect(Object.values(NOT_A_READER).filter((reason) => reason.trim().length < 20)).toEqual([]);
     });
 
+    // TRUSTED text readers. `loadVersionTextState` (lib/documentTextCache.ts) is documented as a trusted
+    // internal read: it does NOT ask whether the document may be read (unlike document_text_access), so
+    // each caller has to. A file that calls it must carry trashed_at, or go through one of the checks
+    // that refuse a Papelera document (findLiveVersion, ensureDocAccess and its siblings,
+    // filterAccessibleDocumentIds), or be named below with its reason.
+    const TRUSTED_TEXT_READERS = ["loadVersionTextState", "readTextSlices"];
+    const REFUSES_PAPELERA = /trashed_at|trashedAmong\(|findLiveVersion|ensureDocAccess|ensureDocumentAccess|createDocumentAccessChecker|filterAccessibleDocumentIds|document_text_access/;
+    const TRUSTED_READ_ALLOWED: Record<string, string> = {
+        "modules/email-intake/emailIntake.deliver.ts": "waits for the text of the email body the intake itself has just stored as a new document of the matter: it cannot be in the Papelera yet, and the text read here goes nowhere",
+        "modules/chat/engine/tools/documentOps.ts": "read_document reads only the files the turn's context named, which contextBuilders built through ensureDocAccess and the trashed_at filter",
+    };
+    const trustedReaders = walkSources(root)
+        .map((path) => relative(root, path))
+        .filter((file) => file !== "lib/documentTextCache.ts")
+        .filter((file) => TRUSTED_TEXT_READERS.some((name) => new RegExp(`\\b${name}\\(`).test(strip(read(file)))));
+
+    it("every caller of a trusted text read refuses a Papelera document, or is named with its reason", () => {
+        const open = trustedReaders.filter((file) => !REFUSES_PAPELERA.test(strip(read(file))) && !(file in TRUSTED_READ_ALLOWED));
+        expect(open, "the text of a Papelera document must not reach a model: filter trashed_at (or go through findLiveVersion / ensureDocAccess) in this file").toEqual([]);
+        const stale = Object.keys(TRUSTED_READ_ALLOWED).filter((file) => !trustedReaders.includes(file) || REFUSES_PAPELERA.test(strip(read(file))));
+        expect(stale, "remove entries that now carry the check or no longer read trusted text").toEqual([]);
+        expect(Object.values(TRUSTED_READ_ALLOWED).filter((reason) => reason.trim().length < 20)).toEqual([]);
+    });
+
+    it("sees the callers it is meant to judge (the scan itself is not empty)", () => {
+        expect(trustedReaders).toEqual(
+            expect.arrayContaining(["modules/requests/requests.triage.run.ts", "modules/radar/radar.suggest.ts", "modules/tabular/tabular.rows.ts"]),
+        );
+    });
+
     it("the database functions that search or count a matter's documents leave it out", () => {
         const migration = strip(readFileSync(join(root, "..", "migrations", "20261206_10_litt_matter_papelera.sql"), "utf8"));
         const functions = migration.split(/create or replace function /).slice(1);
@@ -165,6 +195,7 @@ describe("nothing empties the Papelera by itself", () => {
             "modules/projects/projects.organize.ts",
             "modules/projects/projects.export.ts",
             "modules/projects/projects.crud.ts",
+            "lib/trashedDocuments.ts",
             "application/exports/buildExport.ts",
             "application/exports/buildJsonExport.ts",
             "lib/recovery/persistence/supabaseAiReadRepository.ts",
