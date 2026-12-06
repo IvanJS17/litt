@@ -35,6 +35,8 @@ export const MCP_AAL2_ACTIONS: Readonly<Record<string, readonly string[]>> = {
         "POST /:chatId/access (chat/chat.routes.ts chatRouter)",
         "DELETE /:chatId/access/:email (chat/chat.routes.ts chatRouter)",
     ],
+    create_playbook: ["POST / (playbooks/playbooks.routes.ts playbooksRouter)"],
+    update_playbook: ["PUT /:playbookId (playbooks/playbooks.routes.ts playbooksRouter)"],
 };
 
 export const MFA_CONNECTION_REQUIRED = "mfa_connection_required";

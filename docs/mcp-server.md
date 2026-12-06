@@ -318,6 +318,8 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `export_document` | `litt.write` | `destructiveHint: false`, `idempotentHint: true`, strict audit | Takes ONE document's file (a version; the current one by default) out of LiTT into the conversation, in two steps inside the chat; see «Exporting one document». |
 | `share_matter` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | Gives (`add`, with a `role`) or takes away (`remove`) one firm member's access to a matter through `grantProjectAccess` / `revokeProjectAccess`, the services behind `POST` and `DELETE /projects/:id/access`. Only owners of the matter; only firm workspaces; the person must be a member of the same firm, otherwise `not_found` (a stranger and an unknown address answer the same). See «Second factor». |
 | `share_chat` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | The same for a conversation (`grantChatAccess` / `revokeChatAccess`); a conversation of a matter answers `access_inherited` (use `share_matter`). |
+| `create_playbook` | `litt.write` | additive (`destructiveHint: false`), strict audit, `mfa: aal2` | `createPlaybook`, the service behind `POST /playbooks`: a playbook with one blank rule, private unless `visibility: organization` (firms only). Returns `id`, `content_hash`, `url`. Firm playbooks are refused to a person in training. |
+| `update_playbook` | `litt.write` | `idempotentHint: true`, strict audit, `mfa: aal2` | `updatePlaybookContent` (`PUT /playbooks/:id`): edits name, details, rules and topics as a patch: a rule is matched by id and a field the edit leaves out keeps its value; text that exists is never emptied (`would_empty_rules`); source references are the server's. Needs `base_hash` = the `content_hash` that `get_playbook` returned (else `playbook_changed`, nothing written) and every existing rule and topic with its id (else `would_remove_rules`: Claude never deletes). Does not change readiness or who can open it. |
 | `remove_document` | `litt.write` | `destructiveHint: true`, strict audit | «Removes» ONE document of a matter by moving it to the matter's Papelera (`documents.trash.ts`). Deletes nothing: the row, versions and file stay, hidden from every read until restored. Needs the right to delete the document in LiTT; the matter's index document cannot be removed. |
 | `restore_document` | `litt.write` | `destructiveHint: false`, strict audit | Brings it back to the folder it was in (top level if that folder is gone), within 30 days. |
 | `list_matter_trash` | `litt.read` | read-only | The matter's Papelera: id, name, when and from where, until when it can be undone. File names are untrusted data. |
@@ -646,7 +648,7 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, 73 tools, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, 75 tools, no delete or download tool).
 
 ### Exporting one document (`mcp.tools.exportDocument.ts`)
 
@@ -747,6 +749,19 @@ recipient no message when it shares, so neither does the tool. Nothing is delete
 access. The audit is the strict `mcp.share_*` row before the call and an insert-only `mcp.matter_access_granted|revoked`
 or `mcp.chat_access_granted|revoked` row after it, with `channel: mcp`, the grant, the other person's user id (not the
 address) and the role. Tests: `mcp.tools.sharing.routes.test.ts`, `mcp.mfaGate.test.ts`, `mcp.catalog.test.ts`.
+
+### Writing playbooks (`mcp.tools.playbookWrites.ts`)
+
+`create_playbook` and `update_playbook` do what the playbook editor saves, through the same services; both routes ask
+the second factor in the web, so both declare `mfa: "aal2"` (see «Second factor»). `get_playbook` now returns
+`content_hash`, the hash of the rules (`playbookContentHash`, the one mode B prepares a review on and checks again when
+the review is saved): an edit changes it, so a review prepared on the old rules answers `playbook_changed` when
+submitted, and an edit made on a stale read is refused before writing. An edit that would leave out a rule or topic
+is `would_remove_rules`. The edit is a patch (rules matched by id; a field left out keeps its value; source references stay), and text that exists is never emptied (`would_empty_rules`); a ready playbook that could no longer run a review is refused (`would_break_playbook`). A pasante or junior in any stage is `training_stage_refused` for a firm's playbook; the
+service's own rule (`playbooks_firm_trainee`, `hasTrainingStageIn`) stays behind it. Audit: the strict `mcp.*` row and
+an insert-only `mcp.playbook_created|updated` row with `channel: mcp` and the hash before and after, never the rules.
+Not built: `create_playbook_draft` (the questionnaire draft, which spends a model key) and import. Tests:
+`mcp.tools.playbookWrites.routes.test.ts`, `mcp.catalog.test.ts`.
 
 ## Tables
 

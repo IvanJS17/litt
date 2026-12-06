@@ -2497,6 +2497,16 @@
             "i4": "Files up to 5 MB. A larger one is downloaded in LiTT.",
             "i5": "Every export is recorded: who, which document and version, and the size. Never the content."
           }
+        },
+        "s7": {
+          "heading": "Playbooks from the chat",
+          "items": {
+            "i1": "Ask your app to create a playbook or to edit one you can edit: change a rule, add one, adjust a position.",
+            "i2": "Your app tells you what it will change and asks you before it does. The same two-step verification rule as for sharing applies.",
+            "i3": "If the playbook changed after your app read it, nothing is written and the app reads it again. A review that was prepared on the old rules is refused when it is saved.",
+            "i4": "It never removes rules: to delete a rule or a topic, do it in LiTT. It does not mark a playbook ready or change who can open it.",
+            "i5": "In a firm, a pasante or junior cannot write the firm’s playbooks, from here or in LiTT."
+          }
         }
       }
     },
@@ -7143,7 +7153,9 @@
         "list_matter_trash": "List a matter's Papelera",
         "export_document": "Export one document's file",
         "share_matter": "Share a matter with a person of the firm",
-        "share_chat": "Share a conversation with a person of the firm"
+        "share_chat": "Share a conversation with a person of the firm",
+        "create_playbook": "Create a playbook",
+        "update_playbook": "Edit a playbook"
       }
     },
     "storage": {
