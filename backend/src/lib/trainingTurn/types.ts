@@ -156,6 +156,8 @@ export type TrainingTurnPlan = {
     level: 1 | 2;
     /** Whether this turn owed the approach (owesAttempt); recorded to measure approaches asked and given. */
     attemptOwed: boolean;
+    /** A mode turn that carries no approach of its own builds on the one the chat already holds (modes.ts): `attempt` is that one. */
+    attemptInherited?: boolean;
     /** What the server proposed for a pasante's message; null for anybody else. */
     kindProposal: TrainingKindProposal | null;
     /** The pupil's own approach, trimmed; null when the turn needs none (or owes it and sends it later, see holdAnswer). */

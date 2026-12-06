@@ -1632,11 +1632,18 @@ describe("pupil training over MCP: message_kind, limits, suggestion and result",
         as("apprentice");
         makeApprentice();
         const token = await connect();
+        // The mock records every call to startChatTurn, refused or not: what a
+        // refusal must not leave is a chat or a message.
+        const chatsBefore = tables().chats.length;
+        const messagesBefore = tables().chat_messages.length;
         for (const attempt of ["mi enfoque", "x".repeat(59)]) {
             const reply = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC, attempt });
             expect(reply, `${attempt.length} chars`).toMatchObject({ ok: false, code: "training_attempt_required" });
             expect(reply.data.suggested_action).toContain("Ask the person for their own position");
         }
+        // A refusal does not start a turn.
+        expect(tables().chats).toHaveLength(chatsBefore);
+        expect(tables().chat_messages).toHaveLength(messagesBefore);
         for (const attempt of ["x".repeat(60), "x".repeat(4000)])
             expect((await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt })).ok, `${attempt.length} chars`).toBe(true);
     });

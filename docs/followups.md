@@ -50,6 +50,12 @@ not re-checked.
 - #410: the allow-list of the dependency gate, `scripts/audit-allowlist.json`, is empty (`[]`), and each test of
   `scripts/audit-gate.test.mjs` states the allow-list it runs with; the picomatch entry the status document
   once named no longer exists.
+- #498: `word-addin` forces `tar` 8 with an override, and tar 8 is incompatible with teamsfx-core's
+  `nodeInstaller.extractTar` (`extract()` returns a Promise there, not a stream). That copy never runs: the `atk`
+  CLI is a webpack bundle with its own fx-core and its own tar 7.5.19, so it never loads `node_modules/tar`, and
+  `npm audit` cannot see inside the bundle. If `atk` stops shipping bundled, or something requires
+  `node_modules/@microsoft/teamsfx-core` (for example a major bump of `office-addin-debugging`), review this
+  override before trusting it.
 - #411: the API process and the standalone worker end on an uncaught exception or an unhandled rejection: a
   sanitized report line, the error itself in the local log, a wind-down with a deadline and exit code 1, also
   when a termination signal arrives during the wind-down (`installUnexpectedErrorHandlers`,
