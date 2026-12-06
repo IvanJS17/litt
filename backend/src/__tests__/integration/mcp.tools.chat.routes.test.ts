@@ -79,8 +79,12 @@ vi.mock("../../modules/chat/chat.turn", async (importOriginal) => {
                 }
             }
             // "Tu turno primero": an apprentice's new message carries their own approach.
-            if (orgId && tables().training_stages.some((t) => t.org_id === orgId && t.trainee_user_id === userId) && !parsed.training.attempt)
-                return refuse(400, "Write your own approach first.", "training_attempt_required");
+            // The server's own check (lib/training), not a copy of it.
+            if (orgId) {
+                const stageRow = tables().training_stages.find((t) => t.org_id === orgId && t.trainee_user_id === userId);
+                const checked = checkTrainingTurn((stageRow?.stage as "pasante" | undefined) ?? null, parsed.training.attempt);
+                if (!checked.ok) return refuse(checked.status, checked.detail, checked.code);
+            }
             if (!chatId) {
                 chatId = randomUUID();
                 const now = new Date().toISOString();
@@ -94,7 +98,7 @@ vi.mock("../../modules/chat/chat.turn", async (importOriginal) => {
             const now = new Date().toISOString();
             tables().chat_messages.push(
                 { id: inputId, chat_id: chatId, role: "user", content: messages[messages.length - 1].content, author_user_id: userId, created_at: now },
-                { id: assistantId, chat_id: chatId, role: "assistant", content: null, citations: null, author_user_id: userId, created_at: new Date(Date.now() + 1).toISOString() },
+                { id: assistantId, chat_id: chatId, role: "assistant", content: null, citations: null, author_user_id: userId, memory_input_message_id: inputId, created_at: new Date(Date.now() + 1).toISOString() },
             );
             return { ok: true as const, started: { userId, userEmail: args.userEmail, requestId: undefined, run, prepared: { chatId, memoryTurn: null }, turnMessageId: assistantId } };
         }),
@@ -130,6 +134,8 @@ import { app } from "../../app";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
 import { resetMcpChatOutcomesForTests } from "../../modules/mcp/mcp.chatSink";
 import { resetAssistantTurnRunsForTests } from "../../lib/assistantTurnRuns";
+import { checkTrainingTurn } from "../../lib/training";
+import { unwrapUntrusted } from "../../modules/mcp/mcp.toolkit";
 import { loadChatHistory } from "../../modules/chat/chat.history";
 import { enrichWithPriorEvents } from "../../modules/chat/engine/contextBuilders";
 import {
@@ -1613,15 +1619,24 @@ describe("pupil training over MCP: message_kind, limits, suggestion and result",
         expect(h.started).toHaveLength(before);
     });
 
-    it("takes a position of the server's own length: 60 to 4,000 characters", async () => {
+    it("leaves the 60-character minimum to the server: a short attempt is not the schema's to reject", async () => {
+        const stage = (level: string) => tables().training_stages.push({ org_id: ORG, trainee_user_id: PEOPLE.apprentice.id, stage: level, practice: null });
+        as("apprentice");
+        stage("junior");
+        const junior = await connect();
+        expect((await callTool(junior, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt: "mi enfoque" })).ok).toBe(true);
+        expect((await callTool(junior, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt: "x".repeat(4001) })).ok).toBe(false);
+    });
+
+    it("gives the pupil's short attempt the server's refusal, with its suggested_action", async () => {
         as("apprentice");
         makeApprentice();
         const token = await connect();
-        for (const attempt of ["mi enfoque", "x".repeat(59), "x".repeat(4001)]) {
-            const reply = await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt });
-            expect(reply.ok, `${attempt.length} chars`).toBe(false);
+        for (const attempt of ["mi enfoque", "x".repeat(59)]) {
+            const reply = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC, attempt });
+            expect(reply, `${attempt.length} chars`).toMatchObject({ ok: false, code: "training_attempt_required" });
+            expect(reply.data.suggested_action).toContain("Ask the person for their own position");
         }
-        expect(h.started).toHaveLength(0);
         for (const attempt of ["x".repeat(60), "x".repeat(4000)])
             expect((await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt })).ok, `${attempt.length} chars`).toBe(true);
     });
@@ -1647,7 +1662,8 @@ describe("pupil training over MCP: message_kind, limits, suggestion and result",
             expect(tool.description, name).toContain("never write it for them");
             expect(tool.description, name).toContain("message_kind 'verification'");
             expect(tool.inputSchema.properties.message_kind.enum, name).toEqual(["criterion", "verification", "consultation"]);
-            expect(tool.inputSchema.properties.attempt, name).toMatchObject({ minLength: 60, maxLength: 4000 });
+            expect(tool.inputSchema.properties.attempt, name).toMatchObject({ maxLength: 4000 });
+            expect(tool.inputSchema.properties.attempt, name).not.toHaveProperty("minLength");
         }
     });
 
@@ -1665,7 +1681,30 @@ describe("pupil training over MCP: message_kind, limits, suggestion and result",
             await sleep(30);
             noteFor(PEOPLE.apprentice.id, started.data.chat_id as string);
             const turn = await callTool(token, "get_chat_turn", { chat_id: started.data.chat_id, turn_id: started.data.turn_id });
-            expect(turn.data.training_result).toEqual({ status: "ready", line: "Coincidiste, con un apoyo flojo.", missing: "El plazo de prórroga.", next_step: "Revisa la cláusula tercera." });
+            const result = turn.data.training_result as { status: string; line: string; missing: string; next_step: string };
+            expect(result).toMatchObject({ status: "ready", line: "Coincidiste, con un apoyo flojo." });
+            // Model-written text goes back fenced as untrusted data, like every other MCP output.
+            expect(result.missing).toMatch(/^<<<LITT_UNTRUSTED_DOCUMENT_TEXT /);
+            expect(unwrapUntrusted(result.missing)).toBe("El plazo de prórroga.");
+            expect(result.next_step).toMatch(/^<<<LITT_UNTRUSTED_DOCUMENT_TEXT /);
+            expect(unwrapUntrusted(result.next_step)).toBe("Revisa la cláusula tercera.");
+        });
+
+        it("links the answer to its question by memory_input_message_id, not by the order of the clock", async () => {
+            as("apprentice");
+            makeApprentice();
+            const token = await connect();
+            const started = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC, attempt: POSITION, confidence: 3 });
+            await sleep(30);
+            const chatId = started.data.chat_id as string;
+            noteFor(PEOPLE.apprentice.id, chatId);
+            // A later message of the person sits between the question and the answer by created_at.
+            const assistant = tables().chat_messages.find((m) => m.id === started.data.turn_id)!;
+            const at = Date.parse(assistant.created_at as string);
+            assistant.created_at = new Date(at + 1000).toISOString();
+            tables().chat_messages.push({ id: randomUUID(), chat_id: chatId, role: "user", content: "otra cosa", author_user_id: PEOPLE.apprentice.id, created_at: new Date(at + 500).toISOString() });
+            const turn = await callTool(token, "get_chat_turn", { chat_id: chatId, turn_id: started.data.turn_id });
+            expect(turn.data.training_result).toMatchObject({ status: "ready" });
         });
 
         it("says it will appear in LiTT while the comparison is still being made", async () => {

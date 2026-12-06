@@ -23,6 +23,7 @@ import {
     type TrainingVerdict,
     type TrainingVerdictSource,
 } from "../../lib/trainingVerdict";
+import { untrusted } from "./mcp.toolkit";
 import type { McpCall } from "./mcp.tools";
 
 const OWN_POSITION =
@@ -103,16 +104,13 @@ export async function trainingResult(
     try {
         const { data: messages, error } = await call.db
             .from(args.table)
-            .select("id, role, created_at")
+            .select("id, role, memory_input_message_id")
             .eq("chat_id", args.chatId);
         if (error || !messages) return null;
-        const rows = messages as { id: string; role: string; created_at: string }[];
+        const rows = messages as { id: string; role: string; memory_input_message_id: string | null }[];
         const assistant = rows.find((row) => row.id === args.assistantMessageId && row.role === "assistant");
-        if (!assistant) return null;
-        // The newest message of the person's before this answer.
-        const asked = rows
-            .filter((row) => row.role === "user" && row.created_at <= assistant.created_at)
-            .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+        // The question this answer replies to is the one the row names, not the one the clock suggests.
+        const asked = assistant?.memory_input_message_id ? rows.find((row) => row.id === assistant.memory_input_message_id && row.role === "user") : null;
         if (!asked) return null;
         const { data, error: noteError } = await call.db
             .from("training_turn_notes")
@@ -130,8 +128,8 @@ export async function trainingResult(
         return {
             status,
             line,
-            ...(status === "ready" && note.missing ? { missing: note.missing } : {}),
-            ...(status === "ready" && note.next_step ? { next_step: note.next_step } : {}),
+            ...(status === "ready" && note.missing ? { missing: untrusted(note.missing) } : {}),
+            ...(status === "ready" && note.next_step ? { next_step: untrusted(note.next_step) } : {}),
             ...(status === "pending"
                 ? { note: "The comparison with the person's own position is made after the answer. It appears in LiTT under the answer, and here once ready (get_chat_turn)." }
                 : {}),

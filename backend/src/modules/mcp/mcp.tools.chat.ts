@@ -75,11 +75,11 @@ const CITATION_QUOTE_CHARS = 400;
 export const attemptSchema = z
     .string()
     .trim()
-    .min(TRAINING_ATTEMPT_MIN_CHARS)
+    // Only the ceiling is the schema's: the server decides who owes a position and checks its minimum, and its refusal carries the suggested_action.
     .max(TRAINING_ATTEMPT_MAX_CHARS)
     .optional()
     .describe(
-        `Only for an apprentice (\"Tu turno primero\") on a question of judgment: the person's OWN position on the question, in their own words (${TRAINING_ATTEMPT_MIN_CHARS}-${TRAINING_ATTEMPT_MAX_CHARS} characters), written before LiTT answers. Ask the person for it; never write it for them. Others leave it out.`,
+        `Only for an apprentice (\"Tu turno primero\") on a question of judgment: the person's OWN position on the question, in their own words (${TRAINING_ATTEMPT_MIN_CHARS} to ${TRAINING_ATTEMPT_MAX_CHARS} characters), written before LiTT answers. Ask the person for it; never write it for them. Others leave it out.`,
     );
 export const confidenceSchema = z
     .number()
