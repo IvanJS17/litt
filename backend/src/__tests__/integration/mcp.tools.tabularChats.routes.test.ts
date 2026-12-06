@@ -611,7 +611,7 @@ describe("parity: the review chat tools allow and deny what the web's review cha
                 if (person === "apprentice") makeApprentice();
                 const fenced = person === "narrow";
                 const token = await connect({ workspaces: person === "outsider" || person === "narrow" ? [ORG2] : [ORG] });
-                const own = person === "apprentice" ? { attempt: "mi enfoque", confidence: 2 } : {};
+                const own = person === "apprentice" ? { attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 2 } : {};
                 const rule = REVIEW_RULES[reviewId][person];
 
                 const rest = {
@@ -653,9 +653,17 @@ describe("parity: the review chat tools allow and deny what the web's review cha
         expect(web.status).toBe(400);
         expect(web.body.code).toBe("training_attempt_required");
         expect(await callTool(token, "send_tabular_chat_message", { review_id: REVIEW_PUBLIC, message: "hola" })).toMatchObject({ ok: false, code: "training_attempt_required" });
-        const ok = await callTool(token, "send_tabular_chat_message", { review_id: REVIEW_PUBLIC, message: "hola", attempt: "mi enfoque", confidence: 3 });
+        const ok = await callTool(token, "send_tabular_chat_message", { review_id: REVIEW_PUBLIC, message: "hola", attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 3 });
         expect(ok.ok).toBe(true);
-        expect(h.started.at(-1)!.parsed.training).toMatchObject({ attempt: "mi enfoque", confidence: 3 });
+        expect(h.started.at(-1)!.parsed.training).toMatchObject({ attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 3 });
+    });
+
+    it("passes message_kind to the review chat's turn (a consultation of the table)", async () => {
+        as("apprentice");
+        makeApprentice();
+        const token = await connect();
+        expect((await callTool(token, "send_tabular_chat_message", { review_id: REVIEW_PUBLIC, message: "¿Cuántos contratos hay?", attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", message_kind: "consultation" })).ok).toBe(true);
+        expect(h.started.at(-1)!.parsed.training).toMatchObject({ messageKind: "consultation" });
     });
 
     it("an unknown review answers the same as one the person cannot open", async () => {

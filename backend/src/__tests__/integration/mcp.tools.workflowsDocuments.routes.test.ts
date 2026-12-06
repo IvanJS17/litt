@@ -751,10 +751,19 @@ describe("run_workflow: assistant workflow", () => {
         const refused = await callTool(token, "run_workflow", { workflow_id: WF_ASSIST });
         expect(refused.code).toBe("training_attempt_required");
         expect(tables().chats).toHaveLength(0);
-        const out = await callTool(token, "run_workflow", { workflow_id: WF_ASSIST, attempt: "Yo revisaría la renta y el plazo.", confidence: 2 });
+        const out = await callTool(token, "run_workflow", { workflow_id: WF_ASSIST, attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 2 });
         expect(out.ok).toBe(true);
-        expect(h.started[1].parsed.training).toMatchObject({ attempt: "Yo revisaría la renta y el plazo." });
+        expect(h.started[1].parsed.training).toMatchObject({ attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga." });
         expect(callRows("run_workflow").map((r) => r.mode)).toEqual(["A", "A"]);
+    });
+
+    it("passes message_kind to the workflow's turn", async () => {
+        as("apprentice");
+        makeApprentice();
+        const token = await connect();
+        const out = await callTool(token, "run_workflow", { workflow_id: WF_ASSIST, attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", message_kind: "verification" });
+        expect(out.ok).toBe(true);
+        expect(h.started.at(-1)!.parsed.training).toMatchObject({ messageKind: "verification" });
     });
 
     it("refuses a workflow the person cannot open, another firm's, and one outside the workspace it runs in", async () => {
@@ -931,7 +940,7 @@ describe("run_quick_action", () => {
         makeApprentice();
         const token = await connect();
         expect((await callTool(token, "run_quick_action", { quick_action_id: "eeeeeeee-1000-4000-8000-000000000009" })).code).toBe("training_attempt_required");
-        expect((await callTool(token, "run_quick_action", { quick_action_id: "eeeeeeee-1000-4000-8000-000000000009", attempt: "Mi enfoque." })).ok).toBe(true);
+        expect((await callTool(token, "run_quick_action", { quick_action_id: "eeeeeeee-1000-4000-8000-000000000009", attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga." })).ok).toBe(true);
     });
 
     it("applies the matter's rules and the connection's fence", async () => {

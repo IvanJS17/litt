@@ -969,6 +969,37 @@ and a `message_kind` they send is ignored.
   verification (a later slice) → the fixed rules, only if the pasante has the
   option → criterion.
 
+### Connected apps (MCP)
+
+The chat tools of a connected app (`start_chat`, `send_chat_message`,
+`start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`,
+`run_workflow`, `run_quick_action`) go through the same server rules, so a
+pupil asking from Claude is not treated differently from the web:
+
+- They accept an optional `message_kind` (`criterion`, `verification`,
+  `consultation`) and send it as the body's `message_kind`. The server decides
+  as above (no new policy): a review task or look-up marked `verification` owes
+  no position; where the mentor removed the option the call is refused with
+  `training_verification_not_allowed` (`training_consultation_not_allowed` for
+  a tabular consultation of a judgment question). A missing kind is a criterion
+  turn.
+- `attempt` is 60–4,000 characters, the server's own limits, and `confidence` is
+  1–4. The tool descriptions tell the model the position is the person's own
+  words: it asks for it and does not write it.
+- A refusal (`training_attempt_required`, the two codes above) carries a
+  `suggested_action` in the same field the other codes use: ask the person for
+  their own position, do not write it for them.
+- A completed answer carries `training_result` for the pupil whose note it is,
+  and for nobody else: the strip's one line («Coincidiste…», «Esta vez no
+  coincidiste.»), «Te faltó» and «Qué hacer» when ready; while the comparison
+  is still being made it says it will appear in LiTT (and `get_chat_turn`
+  returns it once ready). It is the data the pupil already sees under the answer
+  in LiTT; a hint or a turn with nothing to compare gives none. The lines are in
+  `mcp.training.ts` and a test keeps them equal to the es-MX catalog.
+- **No hold over MCP.** The «Mientras LiTT trabaja» flow (`attempt_later`, the
+  answer held until the stance is stored) is not offered: these tools are
+  synchronous, so the position always comes before the answer.
+
 ### The fixed rules
 
 `proposeMessageKind({ text, fileCount, locale })` is a pure function with no

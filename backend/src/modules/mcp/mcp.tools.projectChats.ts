@@ -33,6 +33,8 @@ import { createMcpChatSink } from "./mcp.chatSink";
 import { clientNameOf } from "./mcp.grants";
 import {
     attemptSchema,
+    messageKindSchema,
+    TRAINING_DESCRIPTION,
     chatAccess,
     chatReader,
     chatWorkspace,
@@ -77,6 +79,7 @@ async function runProjectTurn(
         credentialRef?: string;
         attempt?: string;
         confidence?: number;
+        messageKind?: string;
     },
 ) {
     const files = await attachedDocuments(call, args.documentIds);
@@ -96,6 +99,7 @@ async function runProjectTurn(
         // "Tu turno primero": an apprentice brings their own approach first.
         ...(args.attempt ? { attempt: args.attempt } : {}),
         ...(args.confidence ? { confidence: args.confidence } : {}),
+        ...(args.messageKind ? { message_kind: args.messageKind } : {}),
     });
     if (!parsed.ok) throw new McpToolError("invalid_request", parsed.detail);
     // The web writes the person's message before it finds the thread busy; a
@@ -135,7 +139,7 @@ export const startProjectChat = defineMcpTool({
     name: "start_project_chat",
     title: "Start a conversation in a matter with LiTT's assistant",
     description:
-        "Starts a new conversation with the assistant of a matter, the one LiTT's web app opens inside a matter, and sends its first message. It sees the matter's documents, can list and read them and answers with citations. It uses LiTT's model for that workspace with the workspace's key (in a firm's workspace the firm's key first, then the person's own where the firm allows personal keys; in the personal workspace the person's own; the deployment's key where LiTT offers one and neither exists); the model is fixed for the conversation and LiTT never switches to another one. The conversation appears in the person's LiTT history marked as coming from this app. Waits a short while; if the answer is not ready the status is 'generating': follow it with get_chat_turn (use send_project_chat_message for the next message).",
+        "Starts a new conversation with the assistant of a matter, the one LiTT's web app opens inside a matter, and sends its first message. It sees the matter's documents, can list and read them and answers with citations. It uses LiTT's model for that workspace with the workspace's key (in a firm's workspace the firm's key first, then the person's own where the firm allows personal keys; in the personal workspace the person's own; the deployment's key where LiTT offers one and neither exists); the model is fixed for the conversation and LiTT never switches to another one. The conversation appears in the person's LiTT history marked as coming from this app. Waits a short while; if the answer is not ready the status is 'generating': follow it with get_chat_turn (use send_project_chat_message for the next message)." + TRAINING_DESCRIPTION,
     inputSchema: z.object({
         matter_id: idSchema("matter_id").describe("A matter from find_matters."),
         message: messageSchema,
@@ -144,6 +148,7 @@ export const startProjectChat = defineMcpTool({
         credential_ref: z.string().trim().min(1).max(200).optional().describe("Which saved key to use: the person's own or the firm's. Leave it out and LiTT uses the workspace's default key."),
         attempt: attemptSchema,
         confidence: confidenceSchema,
+        message_kind: messageKindSchema,
     }),
     scope: "litt.chat",
     lane: "write",
@@ -166,6 +171,7 @@ export const startProjectChat = defineMcpTool({
                 credentialRef: args.credential_ref,
                 attempt: args.attempt,
                 confidence: args.confidence,
+                messageKind: args.message_kind,
             }),
         ),
 });
@@ -174,13 +180,14 @@ export const sendProjectChatMessage = defineMcpTool({
     name: "send_project_chat_message",
     title: "Send a message in a matter's conversation",
     description:
-        "Sends a message in an existing conversation of a matter (one from start_project_chat or list_chats with a matter_id) and gets the matter assistant's answer. The conversation keeps its model and key. Only one answer is written at a time: while one is being generated the call is refused with turn_in_progress. Waits a short while; if the answer is not ready the status is 'generating': follow it with get_chat_turn. A conversation that belongs to no matter takes send_chat_message instead.",
+        "Sends a message in an existing conversation of a matter (one from start_project_chat or list_chats with a matter_id) and gets the matter assistant's answer. The conversation keeps its model and key. Only one answer is written at a time: while one is being generated the call is refused with turn_in_progress. Waits a short while; if the answer is not ready the status is 'generating': follow it with get_chat_turn. A conversation that belongs to no matter takes send_chat_message instead." + TRAINING_DESCRIPTION,
     inputSchema: z.object({
         chat_id: idSchema("chat_id"),
         message: messageSchema,
         document_ids: documentIdsSchema,
         attempt: attemptSchema,
         confidence: confidenceSchema,
+        message_kind: messageKindSchema,
     }),
     scope: "litt.chat",
     lane: "write",
@@ -207,6 +214,7 @@ export const sendProjectChatMessage = defineMcpTool({
                 documentIds: args.document_ids,
                 attempt: args.attempt,
                 confidence: args.confidence,
+                messageKind: args.message_kind,
             }),
         );
     },
