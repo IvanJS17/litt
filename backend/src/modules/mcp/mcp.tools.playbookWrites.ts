@@ -3,12 +3,15 @@
 //
 // - `create_playbook` starts a playbook, with one blank rule (private to the person unless they say
 //   `organization`) through `createPlaybook`, the service behind `POST /playbooks`.
-// - `update_playbook` replaces a playbook's rules through `updatePlaybookContent`
-//   (`PUT /playbooks/:id`). It names the `content_hash` the person's AI read
+// - `update_playbook` edits a playbook through `updatePlaybookContent` (`PUT
+//   /playbooks/:id`) as a PATCH: a rule is matched by its id, a field the edit
+//   leaves out keeps its value (standard, fallbacks, guidance, required, ...), a
+//   field it sends changes, and source references stay as the server has them. It names the `content_hash` the person's AI read
 //   (`get_playbook`): a playbook that changed since is `playbook_changed`, and
 //   nothing is written. A review prepared on the old rules is refused the same
 //   way when it is saved (the hash is the one the review is checked against).
-// - A rule keeps its text (`would_empty_rules`) and a playbook a review can run on stays runnable
+// - Text that exists is never emptied (`would_empty_rules`: a null or blank name, concept,
+//   guidance, position, topic name, or fewer positions/conditions/actions) and a playbook a review can run on stays runnable
 //   (`would_break_playbook`), checked here before the one write.
 // - Nothing is deleted. An edit that leaves out a rule or topic the playbook has
 //   is refused (`would_remove_rules`): removing rules is done in LiTT. The
@@ -111,20 +114,125 @@ function idsOf(content: { rules?: { id?: string }[]; topics?: { id?: string; rul
     ].filter((id): id is string => !!id);
 }
 
-type ServiceRule = { id?: string; name: string; concept: string };
-const rulesOf = (c: ReturnType<typeof toServiceContent>): ServiceRule[] => [...c.rules, ...c.topics.flatMap((t) => t.rules)];
+type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const isBlank = (value: unknown): boolean => typeof value === "string" && !value.trim();
 
-/** A rule keeps its text: a name or concept left empty (or only spaces) is never written. */
-function refuseEmptyRules(content: ReturnType<typeof toServiceContent>, existing: Set<string>): void {
-    const blank = rulesOf(content).filter((r) => !r.name.trim() || !r.concept.trim());
-    if (blank.length === 0) return;
-    if (blank.some((r) => r.id && existing.has(r.id)))
-        throw new McpToolError(
-            "would_empty_rules",
-            "This edit would leave a rule that exists without a name or without its concept, and its text could not be recovered. Nothing was written.",
-            "Edit the rule's text instead: send the new name and concept, never an empty one. To remove a rule, the person does it in LiTT.",
-        );
-    throw new McpToolError("invalid_request", "Every rule needs a name and a concept.", "Give each new rule a name and a concept.");
+/** The refusal for an edit that would take text a rule has away. Nothing is written. */
+function emptied(what: string): never {
+    throw new McpToolError(
+        "would_empty_rules",
+        `This edit would empty ${what}, and that text could not be recovered. Nothing was written.`,
+        "Edit the text instead: send other non-empty text, or leave the field out to keep it as it is. To remove text, the person does it in LiTT.",
+    );
+}
+const incomplete = (what: string): never => {
+    throw new McpToolError("invalid_request", `${what} cannot be empty.`, "Give it a name and its text.");
+};
+
+/** A position the edit sends, over the one the rule has at that place. A clause keeps what the server owns (its source references). */
+function mergePosition(existing: Obj | null | undefined, sent: Obj, where: string): Obj {
+    if (isBlank(sent.name) || isBlank(sent.criteria)) return existing ? emptied(`the ${where}`) : incomplete(`The ${where}`);
+    const out: Obj = { ...(existing ?? {}), ...sent };
+    if (sent.sampleClauses) {
+        const old: Obj[] = existing?.sampleClauses ?? [];
+        if (sent.sampleClauses.length < old.length) emptied(`sample clauses of the ${where}`);
+        out.sampleClauses = sent.sampleClauses.map((clause: Obj, i: number) => {
+            if (isBlank(clause.text)) return old[i] ? emptied(`a sample clause of the ${where}`) : incomplete("A sample clause");
+            return { ...(old[i] ?? {}), ...clause };
+        });
+    }
+    return out;
+}
+
+/**
+ * A rule the edit sends, over the rule the playbook has (same id): PATCH. A field the edit leaves out keeps its value;
+ * a field it sends changes, but never to nothing; source references are the server's and stay.
+ */
+function mergeRule(existing: Obj, sent: Obj): Obj {
+    const out: Obj = { ...existing };
+    for (const [key, value] of Object.entries(sent)) {
+        switch (key) {
+            case "id":
+            case "sourceRefs":
+                break;
+            case "name":
+            case "concept":
+                if (isBlank(value)) emptied(`the ${key} of the rule «${String(existing.name).slice(0, 80)}»`);
+                out[key] = value;
+                break;
+            case "guidance":
+                if (isBlank(value) && !isBlank(existing.guidance ?? "")) emptied("a rule's guidance");
+                out.guidance = value;
+                break;
+            case "standard":
+                if (value === null) {
+                    if (existing.standard) emptied("a rule's standard position");
+                    out.standard = null;
+                } else out.standard = mergePosition(existing.standard, value as Obj, "standard position");
+                break;
+            case "fallbacks":
+            case "unacceptable": {
+                const old: Obj[] = existing[key] ?? [];
+                const list = value as Obj[];
+                if (list.length < old.length) emptied(`positions of a rule (${key})`);
+                out[key] = list.map((position, i) => mergePosition(old[i], position, `${key} position`));
+                break;
+            }
+            case "conditions":
+            case "actions": {
+                const old: unknown[] = existing[key] ?? [];
+                const list = value as Obj[];
+                if (list.length < old.length || list.some((item) => isBlank(item) || isBlank((item as Obj)?.instruction)))
+                    emptied(`the ${key} of a rule`);
+                out[key] = list;
+                break;
+            }
+            default:
+                out[key] = value; // scope, required: an explicit change
+        }
+    }
+    return out;
+}
+
+/** A rule the playbook does not have yet: it needs its name and concept. */
+function newRule(sent: Obj): Obj {
+    if (isBlank(sent.name) || isBlank(sent.concept)) incomplete("A new rule's name and concept");
+    return sent;
+}
+
+/**
+ * The edit (only what the model sent) over what the playbook has: the content that is written. Refuses, before any
+ * write, to take away text that exists (`would_empty_rules`).
+ */
+function applyPatch(current: Obj, sent: ReturnType<typeof toServiceContent>): Obj {
+    const rules = new Map<string, Obj>();
+    for (const rule of current.rules ?? []) if (rule.id) rules.set(rule.id, rule);
+    const topics = new Map<string, Obj>();
+    for (const topic of current.topics ?? []) {
+        if (topic.id) topics.set(topic.id, topic);
+        for (const rule of topic.rules ?? []) if (rule.id) rules.set(rule.id, rule);
+    }
+    const rule = (r: Obj) => (r.id && rules.has(r.id) ? mergeRule(rules.get(r.id)!, r) : newRule(r));
+    const out: Obj = { ...current };
+    if (isBlank(sent.name)) emptied("the playbook's name");
+    out.name = sent.name;
+    for (const key of ["description", "representedParty"] as const) {
+        if (sent[key] === undefined) continue;
+        if (isBlank(sent[key]) && !isBlank(current[key] ?? "")) emptied(`the playbook's ${key}`);
+        out[key] = sent[key];
+    }
+    for (const key of ["documentTypes", "jurisdictions"] as const) {
+        if (sent[key] === undefined) continue;
+        if (sent[key]!.length < (current[key] ?? []).length) emptied(`the playbook's ${key}`);
+        out[key] = sent[key];
+    }
+    out.rules = sent.rules.map(rule);
+    out.topics = sent.topics.map((topic) => {
+        const old = topic.id ? topics.get(topic.id) : undefined;
+        if (isBlank(topic.name)) return old ? emptied("a topic's name") : incomplete("A topic's name");
+        return { ...(old ?? {}), ...topic, rules: topic.rules.map(rule) };
+    });
+    return out;
 }
 
 /** A person in training does not write a playbook of the firm from a connected application. */
@@ -199,7 +307,7 @@ export const updatePlaybookTool = defineMcpTool({
     name: "update_playbook",
     title: "Edit a playbook",
     description:
-        "Replaces a playbook's content (name, details, rules and topics) with the content given. Read it with get_playbook first and send back every rule and topic WITH its id: one that is left out is refused (would_remove_rules), because removing rules is done in LiTT. Give base_hash = the content_hash get_playbook returned; if the playbook changed since, nothing is written (playbook_changed) and you read it again. Tell the person which rules change and wait for their yes before calling. Needs edit rights on the playbook. It does not change who can open the playbook. If the person has two-step verification on in LiTT, this works only on a connection made with it; otherwise the answer tells them to reconnect once.",
+        "Edits a playbook: send every rule and topic WITH its id, and for each rule only the fields to change (name and concept are required; a field left out keeps its value, and text is never emptied: would_empty_rules). Read it with get_playbook first: one that is left out is refused (would_remove_rules), because removing rules is done in LiTT. Give base_hash = the content_hash get_playbook returned; if the playbook changed since, nothing is written (playbook_changed) and you read it again. Tell the person which rules change and wait for their yes before calling. Needs edit rights on the playbook. It does not change who can open the playbook. If the person has two-step verification on in LiTT, this works only on a connection made with it; otherwise the answer tells them to reconnect once.",
     inputSchema: z.object({
         playbook_id: idSchema("playbook_id"),
         base_hash: z.string().regex(/^[0-9a-f]{64}$/, "base_hash is the content_hash get_playbook returned").describe("The content_hash of the playbook as you read it."),
@@ -228,8 +336,8 @@ export const updatePlaybookTool = defineMcpTool({
                 "The playbook changed after you read it, so nothing was written.",
                 "Call get_playbook again and apply the change to what it returns.",
             );
-        const content = toServiceContent(args.content);
-        const kept = new Set(idsOf(content));
+        const sent = toServiceContent(args.content);
+        const kept = new Set(idsOf(sent));
         const left = idsOf(current.content as Parameters<typeof idsOf>[0]).filter((id) => !kept.has(id));
         if (left.length > 0)
             throw new McpToolError(
@@ -237,7 +345,8 @@ export const updatePlaybookTool = defineMcpTool({
                 `This edit would remove ${left.length} rule${left.length === 1 ? "" : "s"} or topic${left.length === 1 ? "" : "s"} the playbook has. Claude never deletes.`,
                 "Send every rule and topic with its id as get_playbook returned it, changed as asked. To remove one, the person does it in LiTT.",
             );
-        refuseEmptyRules(content, new Set(idsOf(current.content as Parameters<typeof idsOf>[0])));
+        // Patch: what the edit leaves out stays; what it sends changes but never to nothing.
+        const content = applyPatch(current.content as Obj, sent);
         // A playbook a review can run on must still be one afterwards (the readiness check the review makes).
         if (playbookIsRunnable(current.content) && !playbookIsRunnable(content))
             throw new McpToolError(

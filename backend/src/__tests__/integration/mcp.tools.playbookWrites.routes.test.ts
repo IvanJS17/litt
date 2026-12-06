@@ -389,12 +389,12 @@ describe("update_playbook never leaves a ready playbook unrunnable", () => {
         expect(same()).toBe(before);
     });
 
-    it("refuses an edit after which a ready playbook could not run a review (an emptied position), nothing written", async () => {
+    it("refuses to blank a rule's existing position on a ready playbook, nothing written", async () => {
         as("owner");
         const token = await connect({ scopes: SCOPES });
         const before = same();
         const out = await edit(token, [{ id: RULE_RENT, name: "Renta", concept: "Texto.", standard: { name: "", criteria: "" } }, { id: RULE_TERM, name: "Plazo", concept: "Un año." }]);
-        expect(out).toMatchObject({ ok: false, code: "would_break_playbook" });
+        expect(out).toMatchObject({ ok: false, code: "would_empty_rules" });
         expect(same()).toBe(before);
     });
 
@@ -413,5 +413,103 @@ describe("update_playbook never leaves a ready playbook unrunnable", () => {
         const out = await edit(token, [{ id: RULE_RENT, name: "Renta", concept: "Cambiada.", standard: { name: "Estándar", criteria: "Renta fija." } }, { id: RULE_TERM, name: "Plazo", concept: "Un año." }]);
         expect(out.ok).toBe(true);
         expect((await callTool(token, "prepare_playbook_review", { playbook_id: PLAYBOOK_READY, document_id: DOC_PUBLIC })).ok).toBe(true);
+    });
+});
+
+describe("update_playbook is a patch: what the edit does not send stays", () => {
+    const TOPIC = "topic-contratos";
+    const RULE_IN_TOPIC = "rule-en-tema";
+    const pos = (name: string) => ({ name, criteria: `Criterio de ${name}`, sampleClauses: [{ text: `Cláusula de ${name}`, usage: "preferred", sourceRefs: ["P9"] }], });
+    /** A playbook with everything a rule can carry, as a firm would have written it. */
+    const seed = () => {
+        const content = playbookRow().content_json as { rules: Record<string, unknown>[]; topics: unknown[] };
+        Object.assign(content.rules[0], { required: true, guidance: "Guía importante.", standard: pos("Estándar"), fallbacks: [pos("Plan B")], unacceptable: [pos("Nunca")], conditions: ["Si hay aval"], actions: [{ scenario: "Falta", instruction: "Escalar" }], sourceRefs: ["P4", "P5"] });
+        content.topics = [{ id: TOPIC, name: "Contratos", rules: [{ id: RULE_IN_TOPIC, name: "Garantía", concept: "Depósito.", scope: "clause", required: false, guidance: "", standard: pos("Dep"), fallbacks: [], unacceptable: [], conditions: [], actions: [], sourceRefs: ["T2R3C1"] }] }];
+    };
+    const stored = () => playbookRow().content_json as { name: string; rules: Record<string, any>[]; topics: { id: string; name: string; rules: Record<string, any>[] }[] }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const send = async (token: string, content: object) => callTool(token, "update_playbook", { playbook_id: PLAYBOOK_READY, base_hash: (await read(token)).content_hash, content });
+    const echo = (over: Record<string, unknown> = {}, topics?: object[]) => ({
+        name: "Arrendamientos",
+        rules: [{ id: RULE_RENT, name: "Renta", concept: "La renta es fija.", ...over }, { id: RULE_TERM, name: "Plazo", concept: "Un año." }],
+        topics: topics ?? [{ id: TOPIC, name: "Contratos", rules: [{ id: RULE_IN_TOPIC, name: "Garantía", concept: "Depósito." }] }],
+    });
+    const setup = async () => { as("owner"); seed(); return connect({ scopes: SCOPES }); };
+
+    it("P5M: a minimal echo of {id, name, concept} changes the text only and keeps standard, required, guidance, fallbacks, conditions and actions", async () => {
+        const token = await setup();
+        const before = JSON.parse(JSON.stringify(stored().rules[0]));
+        const out = await send(token, echo({ concept: "La renta es fija y mensual." }));
+        expect(out.ok, JSON.stringify(out.data)).toBe(true);
+        const rule = stored().rules[0];
+        expect(rule.concept).toBe("La renta es fija y mensual.");
+        expect({ ...rule, concept: before.concept }).toMatchObject({ required: true, guidance: "Guía importante.", standard: before.standard, fallbacks: before.fallbacks, unacceptable: before.unacceptable, conditions: before.conditions, actions: before.actions });
+        expect(stored().topics[0].rules[0]).toMatchObject({ standard: expect.objectContaining({ name: "Dep" }) });
+    });
+
+    it("P12SR: sourceRefs of every rule, topic rule and sample clause survive any accepted edit, even when the model echoes everything", async () => {
+        const token = await setup();
+        const full = echo({ standard: { name: "Estándar", criteria: "Criterio de Estándar", sample_clauses: [{ text: "Cláusula de Estándar", usage: "preferred" }] }, required: true, guidance: "Guía importante." });
+        expect((await send(token, full)).ok).toBe(true);
+        expect(stored().rules[0].sourceRefs).toEqual(["P4", "P5"]);
+        expect(stored().rules[0].standard.sampleClauses[0].sourceRefs).toEqual(["P9"]);
+        expect(stored().topics[0].rules[0].sourceRefs).toEqual(["T2R3C1"]);
+    });
+
+    it.each([
+        ["P4S: standard null", { standard: null }],
+        ["a blank standard position", { standard: { name: " ", criteria: "" } }],
+        ["P13GD: guidance empty", { guidance: "" }],
+        ["guidance of spaces", { guidance: "  \n " }],
+        ["a fallback with no text", { fallbacks: [{ name: "", criteria: "" }] }],
+        ["fewer fallbacks than the rule has", { fallbacks: [] }],
+        ["fewer unacceptable positions", { unacceptable: [] }],
+        ["fewer conditions", { conditions: [] }],
+        ["fewer actions", { actions: [] }],
+    ])("%s on an existing rule: would_empty_rules, nothing written", async (_label, change) => {
+        const token = await setup();
+        const before = JSON.stringify(stored());
+        const out = await send(token, echo(change));
+        expect(out).toMatchObject({ ok: false, code: "would_empty_rules" });
+        expect(out.data.suggested_action).toMatch(/text/i);
+        expect(JSON.stringify(stored())).toBe(before);
+    });
+
+    it("P3T2: a topic name cannot be blanked, whether or not the playbook can run today", async () => {
+        const token = await setup();
+        // An unfinished position makes the playbook unrunnable today; the topic name must still not go.
+        stored().rules[0].standard = { name: "", criteria: "", sampleClauses: [] };
+        const before = JSON.stringify(stored());
+        for (const name of ["", "   "]) {
+            const out = await send(token, echo({}, [{ id: TOPIC, name, rules: [{ id: RULE_IN_TOPIC, name: "Garantía", concept: "Depósito." }] }]));
+            expect(out, JSON.stringify(name)).toMatchObject({ ok: false, code: "would_empty_rules" });
+        }
+        expect(JSON.stringify(stored())).toBe(before);
+    });
+
+    it("P10V: changing text to other non-empty text, and renaming, is allowed", async () => {
+        const token = await setup();
+        const out = await send(token, echo({ name: "Renta mensual", guidance: "Otra guía.", standard: { name: "Estándar", criteria: "Otro criterio." }, fallbacks: [{ name: "Plan B", criteria: "Otro plan." }] }, [{ id: TOPIC, name: "Contratos civiles", rules: [{ id: RULE_IN_TOPIC, name: "Garantía", concept: "Depósito." }] }]));
+        expect(out.ok, JSON.stringify(out.data)).toBe(true);
+        expect(stored().rules[0]).toMatchObject({ name: "Renta mensual", guidance: "Otra guía.", standard: { criteria: "Otro criterio." }, fallbacks: [{ name: "Plan B", criteria: "Otro plan." }], sourceRefs: ["P4", "P5"] });
+        expect(stored().topics[0].name).toBe("Contratos civiles");
+    });
+
+    it("P14MV: moving a rule between topics keeps its id, text, position and sourceRefs", async () => {
+        const token = await setup();
+        const out = await send(token, {
+            name: "Arrendamientos",
+            rules: [{ id: RULE_IN_TOPIC, name: "Garantía", concept: "Depósito." }, { id: RULE_TERM, name: "Plazo", concept: "Un año." }],
+            topics: [{ id: TOPIC, name: "Contratos", rules: [{ id: RULE_RENT, name: "Renta", concept: "La renta es fija." }] }],
+        });
+        expect(out.ok, JSON.stringify(out.data)).toBe(true);
+        const moved = stored().topics[0].rules[0];
+        expect(moved).toMatchObject({ id: RULE_RENT, required: true, guidance: "Guía importante.", sourceRefs: ["P4", "P5"], standard: { name: "Estándar" } });
+        expect(stored().rules.find((r) => r.id === RULE_IN_TOPIC)).toMatchObject({ sourceRefs: ["T2R3C1"], standard: { name: "Dep" } });
+    });
+
+    it("an explicit change of required (and of the scope) is allowed", async () => {
+        const token = await setup();
+        expect((await send(token, echo({ required: false, scope: "agreement" }))).ok).toBe(true);
+        expect(stored().rules[0]).toMatchObject({ required: false, scope: "agreement", guidance: "Guía importante." });
     });
 });
