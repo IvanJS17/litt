@@ -116,6 +116,7 @@ export async function applyTrackedEditsToDocument(params: {
       project_id: string | null;
       org_id?: string | null;
       workflow_id?: string | null;
+      trashed_at: string | null;
     },
     userId,
     userEmail,

@@ -74,34 +74,53 @@ const read = (file: string) => readFileSync(join(root, file), "utf8");
 const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
 describe("every reader of a matter's documents names the Papelera", () => {
-    // Where a document of a matter is read for people, a conversation, a review or a connected
-    // application, the read filters on trashed_at (or goes through ensureDocumentAccess / ensureDocAccess /
-    // filterAccessibleDocumentIds, which do). A reader added later is judged here.
-    const READERS = [
-        "lib/access.ts",
-        "modules/documents/documents.access.ts",
-        "modules/documents/documents.status.ts",
-        "modules/documents/documents.convert.ts",
-        "modules/documents/documents.download.ts",
-        "modules/documents/documents.edits.ts",
-        "modules/documents/documents.editResolution.ts",
-        "modules/documents/documents.trackedEdits.ts",
-        "modules/documents/documents.reviewPublication.ts",
-        "modules/downloads/downloads.service.ts",
-        "modules/playbooks/playbooks.operations.ts",
-        "modules/uploads/uploads.access.ts",
-        "modules/projects/projects.documents.ts",
-        "modules/projects/projects.organize.ts",
-        "modules/projects/projects.export.ts",
-        "modules/chat/engine/contextBuilders.ts",
-        "modules/tabular/tabular.rows.ts",
-        "modules/radar/radar.suggest.all.ts",
-        "modules/training-full-reading/trainingFullReading.pick.ts",
-        "modules/client-profile/client-profile.facts.ts",
-        "modules/client-profile/client-profile.source.ts",
-    ];
-    it.each(READERS)("%s", (file) => {
-        expect(strip(read(file)), `${file} reads documents of a matter: it must leave out trashed_at`).toMatch(/trashed_at/);
+    // Found by scanning, not by a list a reader has to be added to: every source file that selects
+    // or updates `documents` must carry `trashed_at` (a filter, or the column handed to the access
+    // check, which refuses a Papelera document). A file that omits it fails here, so the next
+    // omission is caught by CI. (The access check's parameter type also REQUIRES the column, so a
+    // caller that hands it a row without `trashed_at` does not compile.) A file that is allowed to
+    // omit it says why, below; each entry must still be needed.
+    const NOT_A_READER: Record<string, string> = {
+        "application/accounts/dataCleanup.ts": "account erasure: removes every document of the person, the Papelera's included",
+        "modules/orgs/orgs.dataCleanup.ts": "firm erasure: removes every document of the firm, the Papelera's included",
+        "modules/documents/documents.cleanup.ts": "bulk delete of a scope on erasure or project deletion: the Papelera goes with its matter",
+        "modules/documents/documents.cleanupJobs.ts": "storage cleanup after a delete: ids of rows being removed",
+        "modules/documents/documents.shared.ts": "the delete of one row, reached only from the delete paths that decide who may",
+        "modules/documents/documents.maintenance.ts": "marks a stuck processing row as errored; reads no content",
+        "modules/documents/documents.conversion.ts": "status updates of a conversion that was started on a live document",
+        "modules/documents/documents.lifecycle.ts": "reads org_id/project_id to place a version write; the callers check access first",
+        "modules/documents/documents.ocr.ts": "background OCR of a version already stored: reads org_id for the authorization stamp, serves nothing",
+        "modules/uploads/uploads.processing.ts": "creates and finishes the row of an upload in progress; nothing in the Papelera is uploading",
+        "modules/chat/engine/tools/documentOps.ts": "inserts a new document",
+        "modules/chat/engine/tools/toolDispatcher.ts": "inserts or rolls back documents it just created",
+        "modules/workflows/workflows.addons.ts": "creates a workflow add-on's own document",
+        "modules/library/library.service.ts": "the personal library: documents with no matter (project_id null) are never in a Papelera",
+        "modules/projects/projects.folders.ts": "folder delete/move: a Papelera document has no folder (folder_id is cleared when it moves there)",
+        "modules/tabular/tabular.reviews.ts": "rows are read only for ids that passed filterAccessibleDocumentIds, which refuses the Papelera",
+        "lib/chatReadAccess.ts": "answers whether a cited file is open, closed or gone from ids and placement; serves no content (a Papelera file is closed)",
+        "lib/documentWorkspace.ts": "which workspace a document sits in, for scoping; serves no content",
+        "lib/documentVersions.ts": "resolves current_version_id for a document the caller already passed access on",
+        "lib/trainingRelease.ts": "training seal lookup by version for documents the caller already passed access on",
+        "modules/platform/platform.stats.ts": "platform usage statistics by owner; no content",
+    };
+    const walkSources = (dir: string): string[] =>
+        readdirSync(dir).flatMap((entry) => {
+            const path = join(dir, entry);
+            if (entry === "node_modules" || entry === "__tests__" || entry === "dist") return [];
+            return statSync(path).isDirectory() ? walkSources(path) : /\.ts$/.test(entry) && !/\.test\.ts$/.test(entry) ? [path] : [];
+        });
+    const touchesDocuments = (source: string) => /\.from\(\s*["'`]documents["'`]\s*\)/.test(source);
+    const touching = walkSources(root).map((path) => relative(root, path)).filter((file) => touchesDocuments(strip(read(file))));
+
+    it("every file that reads documents carries trashed_at, or is named below with its reason", () => {
+        const omitting = touching.filter((file) => !/trashed_at/.test(strip(read(file))) && !(file in NOT_A_READER));
+        expect(omitting, "add the filter (or hand the column to the access check); a file that truly needs no filter goes in NOT_A_READER with a reason").toEqual([]);
+    });
+
+    it("keeps the allowance honest: each entry still touches documents without the filter, and says why", () => {
+        const stale = Object.keys(NOT_A_READER).filter((file) => !touching.includes(file) || /trashed_at/.test(strip(read(file))));
+        expect(stale, "remove entries that now carry the filter or no longer touch documents").toEqual([]);
+        expect(Object.values(NOT_A_READER).filter((reason) => reason.trim().length < 20)).toEqual([]);
     });
 
     it("the database functions that search or count a matter's documents leave it out", () => {
@@ -146,6 +165,13 @@ describe("nothing empties the Papelera by itself", () => {
             "modules/projects/projects.organize.ts",
             "modules/projects/projects.export.ts",
             "modules/projects/projects.crud.ts",
+            "application/exports/buildExport.ts",
+            "application/exports/buildJsonExport.ts",
+            "lib/recovery/persistence/supabaseAiReadRepository.ts",
+            "modules/documents/documents.rename.ts",
+            "modules/requests/requests.rounds.ts",
+            "modules/source-documents/sourceDocuments.reviewFoundations.ts",
+            "modules/workflows/workflows.assets.ts",
             "modules/chat/engine/contextBuilders.ts",
             "modules/tabular/tabular.rows.ts",
             "modules/radar/radar.suggest.all.ts",

@@ -122,7 +122,7 @@ export async function copyDocumentsToWorkflowAssets(
     // "One or more files could not be found" for a file the caller is
     // looking straight at.
     .select(
-      "id, user_id, project_id, org_id, workflow_id, current_version_id",
+      "id, user_id, project_id, org_id, workflow_id, current_version_id, trashed_at",
     )
     .in("id", documentIds);
   if (documentsError) {

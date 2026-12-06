@@ -126,6 +126,8 @@ type ExportResourceRow = Row & {
     org_id?: string | null;
     workflow_id?: string | null;
     archived_at?: string | null;
+    // Required: the access check refuses a Papelera document by this column.
+    trashed_at: string | null;
 };
 
 /**

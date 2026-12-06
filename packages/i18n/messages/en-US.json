@@ -2455,7 +2455,7 @@
         },
         "s2": {
           "heading": "What it does not do",
-          "body": "It does not share data with firms you did not authorize, does not let a trainee skip their training rules and does not hand over sealed drafts that are not approved. No tool deletes documents, versions or folders: removing a document moves it to the matter's Papelera, and only a person empties it, in LiTT."
+          "body": "It does not share data with firms you did not authorize, does not let a trainee skip their training rules and does not hand over sealed drafts that are not approved. No tool deletes documents, versions or folders: removing a document moves it to the matter's Papelera, and only a person empties it, in LiTT. None exports a whole matter or a zip."
         },
         "s3": {
           "heading": "How to start",
@@ -2486,6 +2486,16 @@
             "i3": "If you have two-step verification on, LiTT asks for your code once, when you connect the app, and not again for each action. If the app was connected without it, the action is refused and your app tells you to connect again.",
             "i4": "Taking someone’s access away applies on that person’s next action. LiTT records who shared with whom, from where, and the role.",
             "i5": "LiTT does not send a message to the person, as it does not in LiTT. If you are a pasante or junior in that workspace you cannot share from here."
+          }
+        },
+        "s6": {
+          "heading": "Exporting one document's file",
+          "items": {
+            "i1": "Ask it to export a document: only that one document's file goes into the conversation, never a whole matter and never a zip.",
+            "i2": "It takes two steps. First LiTT tells your app which file would leave (name, version, size), without sending anything, and your app asks you. The file goes into the conversation when you confirm. The confirmation expires after 10 minutes.",
+            "i3": "It follows the same rule as downloading in LiTT: you must be able to open the document, and a pasante’s draft that a mentor has not approved cannot leave.",
+            "i4": "Files up to 5 MB. A larger one is downloaded in LiTT.",
+            "i5": "Every export is recorded: who, which document and version, and the size. Never the content."
           }
         }
       }
@@ -7131,6 +7141,7 @@
         "remove_document": "Remove a document (to the Papelera)",
         "restore_document": "Restore a document from the Papelera",
         "list_matter_trash": "List a matter's Papelera",
+        "export_document": "Export one document's file",
         "share_matter": "Share a matter with a person of the firm",
         "share_chat": "Share a conversation with a person of the firm"
       }

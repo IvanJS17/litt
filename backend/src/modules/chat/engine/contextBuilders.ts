@@ -1793,6 +1793,7 @@ export async function buildDocContext(
       project_id: string | null;
       org_id?: string | null;
       workflow_id?: string | null;
+      trashed_at: string | null;
     }[];
     // ONE VERDICT PER CONTAINER, not per document. ensureDocAccess resolves
     // a document through its project, then its workflow, then its org — and

@@ -1,7 +1,8 @@
 // Read/serve paths for documents: inline display bytes, zip bundling, signed
 // download URLs, and the raw source bytes of a version.
 
-import { getSignedUrl, headFile } from "../../lib/storage";
+import { createHash } from "node:crypto";
+import { downloadFile, getSignedUrl, headFile } from "../../lib/storage";
 import {
     attachActiveVersionPaths,
     loadActiveVersion,
@@ -26,7 +27,7 @@ import {
     type SealStage,
     type TrainingApprovalRequired,
 } from "../../lib/trainingRelease";
-import type { ServiceFailure } from "../../lib/serviceResult";
+import { failure, internalFailure, type ServiceFailure } from "../../lib/serviceResult";
 
 /**
  * In-app views (/display, /file) stay open for a pasante's unapproved
@@ -120,7 +121,7 @@ type DownloadDocumentRow = {
     active_version_number?: number | null;
     content_sha256?: string | null;
     training_stage?: SealStage;
-    trashed_at?: string | null;
+    trashed_at: string | null;
 };
 
 /** One file to place in the archive, already named and sized. */
@@ -366,6 +367,49 @@ export async function resolveZipExportDocuments(
 // Signed download URL
 // ---------------------------------------------------------------------------
 
+/**
+ * The version of a document a person may take out of LiTT as a file: the
+ * document is openable by them, the version is live, and it is not a
+ * pasante's draft a mentor has not approved. The web's signed download link
+ * and the connected applications' single-document export both ask here, so
+ * they cannot differ.
+ */
+async function resolveDownloadableVersion(
+    documentId: string,
+    userId: string,
+    userEmail: string | undefined,
+    versionIdParam: string | null,
+    db: Db,
+): Promise<
+    | { ok: true; active: NonNullable<Awaited<ReturnType<typeof loadActiveVersion>>>; filename: string }
+    | { ok: false; kind: "not_found"; detail: string }
+    | ServiceFailure
+> {
+    const access = await ensureDocumentAccess(documentId, userId, userEmail, db);
+    if (!access.ok)
+        return { ok: false, kind: "not_found", detail: "Document not found" };
+
+    const active = await loadActiveVersion(documentId, db, versionIdParam);
+    if (!active)
+        return { ok: false, kind: "not_found", detail: "No file available" };
+
+    // A signed URL (or a file handed to a connected application) cannot be
+    // revoked once issued: the check is on issuing it, for the row actually
+    // resolved (?version_id= may name any live version).
+    const releasable = await assertVersionReleasable(db, active);
+    if (!releasable.ok) return releasable;
+
+    return {
+        ok: true,
+        active,
+        filename: downloadFilenameForVersion(
+            active.filename,
+            active.version_number,
+            active.source === "assistant_edit",
+        ),
+    };
+}
+
 export async function getDownloadUrl(
     documentId: string,
     userId: string,
@@ -378,24 +422,9 @@ export async function getDownloadUrl(
     | { ok: false; kind: "storage"; detail: string }
     | ServiceFailure
 > {
-    const access = await ensureDocumentAccess(documentId, userId, userEmail, db);
-    if (!access.ok)
-        return { ok: false, kind: "not_found", detail: "Document not found" };
-
-    const active = await loadActiveVersion(documentId, db, versionIdParam);
-    if (!active)
-        return { ok: false, kind: "not_found", detail: "No file available" };
-
-    // A signed URL cannot be revoked once issued: the check is on issuing it,
-    // for the row actually resolved (?version_id= may name any live version).
-    const releasable = await assertVersionReleasable(db, active);
-    if (!releasable.ok) return releasable;
-
-    const downloadFilename = downloadFilenameForVersion(
-        active.filename,
-        active.version_number,
-        active.source === "assistant_edit",
-    );
+    const resolved = await resolveDownloadableVersion(documentId, userId, userEmail, versionIdParam, db);
+    if (!resolved.ok) return resolved;
+    const { active, filename: downloadFilename } = resolved;
     const url = await getSignedUrl(active.storage_path, 3600, downloadFilename);
     if (!url)
         return { ok: false, kind: "storage", detail: "Storage not configured" };
@@ -411,6 +440,116 @@ export async function getDownloadUrl(
             // (docx-preview) without a follow-up round-trip.
             has_pdf_rendition: !!active.pdf_storage_path,
         },
+    };
+}
+
+// ---------------------------------------------------------------------------
+// One document's file, for a connected application
+// ---------------------------------------------------------------------------
+
+/**
+ * The most bytes one exported file may carry: the file travels inside one
+ * tool reply (base64, a third larger), so it is bounded well below what a
+ * conversation can hold. A larger file is downloaded in LiTT.
+ */
+export const DOCUMENT_EXPORT_MAX_BYTES = 5 * 1024 * 1024;
+
+export type DocumentExportFile = {
+    document_id: string;
+    version_id: string;
+    version_number: number | null;
+    /** The name the web's download gives the file. */
+    filename: string;
+    file_type: string | null;
+    size_bytes: number;
+    content_sha256: string | null;
+};
+
+type ExportAsk = { documentId: string; userId: string; userEmail: string | undefined; versionId?: string | null };
+
+async function locateExport(
+    db: Db,
+    ask: ExportAsk,
+): Promise<
+    | { ok: true; file: DocumentExportFile; storagePath: string }
+    | { ok: false; kind: "not_found"; detail: string }
+    | ServiceFailure
+> {
+    const resolved = await resolveDownloadableVersion(ask.documentId, ask.userId, ask.userEmail, ask.versionId ?? null, db);
+    if (!resolved.ok) return resolved;
+    const { active, filename } = resolved;
+    let metadata: Awaited<ReturnType<typeof headFile>>;
+    try {
+        metadata = await headFile(active.storage_path);
+    } catch (error) {
+        return internalFailure(error);
+    }
+    if (!metadata) return { ok: false, kind: "not_found", detail: "Document bytes not available" };
+    return {
+        ok: true,
+        storagePath: active.storage_path,
+        file: {
+            document_id: ask.documentId,
+            version_id: active.id,
+            version_number: active.version_number,
+            filename,
+            file_type: active.file_type,
+            size_bytes: metadata.size,
+            content_sha256: active.content_sha256,
+        },
+    };
+}
+
+/**
+ * What exporting this document's file would send, without reading it: the
+ * first step of the confirmation inside the chat. One document, one version.
+ */
+export async function describeDocumentExport(
+    db: Db,
+    ask: ExportAsk,
+): Promise<
+    | { ok: true; file: DocumentExportFile }
+    | { ok: false; kind: "not_found"; detail: string }
+    | ServiceFailure
+> {
+    const located = await locateExport(db, ask);
+    if (!located.ok) return located;
+    return { ok: true, file: located.file };
+}
+
+/**
+ * The bytes of that file. Every check runs again (access, seal, size); the
+ * bytes are only read, never stored, so no storage is asked for.
+ */
+export async function readDocumentExport(
+    db: Db,
+    ask: ExportAsk,
+): Promise<
+    | { ok: true; file: DocumentExportFile & { sha256: string }; bytes: Buffer }
+    | { ok: false; kind: "not_found"; detail: string }
+    | ServiceFailure
+> {
+    const located = await locateExport(db, ask);
+    if (!located.ok) return located;
+    const tooLarge = failure(
+        "validation",
+        "This file is larger than a conversation can carry. Download it in LiTT.",
+        "file_too_large",
+    );
+    if (located.file.size_bytes > DOCUMENT_EXPORT_MAX_BYTES) return tooLarge;
+    let buffer: ArrayBuffer | null;
+    try {
+        buffer = await downloadFile(located.storagePath);
+    } catch (error) {
+        return internalFailure(error);
+    }
+    if (!buffer) return { ok: false, kind: "not_found", detail: "Document bytes not available" };
+    if (buffer.byteLength > DOCUMENT_EXPORT_MAX_BYTES) return tooLarge;
+    const bytes = Buffer.from(buffer);
+    return {
+        ok: true,
+        bytes,
+        file: { ...located.file, size_bytes: bytes.byteLength, sha256: createHash("sha256").update(bytes).digest("hex") },
     };
 }
 

@@ -588,11 +588,11 @@ describe("Supabase AI read repository", () => {
 
   it.each([
     {
-      documents: { id: documentId, project_id: projectId },
+      documents: { id: documentId, project_id: projectId, trashed_at: null },
       workspaces: { organization_id: "org-1" },
     },
     {
-      documents: [{ id: documentId, project_id: projectId }],
+      documents: [{ id: documentId, project_id: projectId, trashed_at: null }],
       workspaces: [{ organization_id: "org-1" }],
     },
   ])(
@@ -637,7 +637,7 @@ describe("Supabase AI read repository", () => {
       });
       const documentQuery = database.from.mock.results[0].value;
       expect(documentQuery.select).toHaveBeenCalledWith(
-        "id,document_id,content_sha256,documents!document_id!inner(id,project_id)",
+        "id,document_id,content_sha256,documents!document_id!inner(id,project_id,trashed_at)",
       );
       expect(documentQuery.eq).toHaveBeenCalledWith("id", versionId);
       expect(documentQuery.maybeSingle).toHaveBeenCalled();
@@ -651,17 +651,18 @@ describe("Supabase AI read repository", () => {
   );
 
   it.each([
+    { documents: { id: documentId, project_id: projectId, trashed_at: "2026-12-01T00:00:00Z" }, workspaces: { organization_id: "org-1" } },
     { documents: [], workspaces: { organization_id: "org-1" } },
     {
       documents: [
-        { id: documentId, project_id: projectId },
-        { id: documentId, project_id: projectId },
+        { id: documentId, project_id: projectId, trashed_at: null },
+        { id: documentId, project_id: projectId, trashed_at: null },
       ],
       workspaces: { organization_id: "org-1" },
     },
-    { documents: { id: documentId, project_id: projectId }, workspaces: [] },
+    { documents: { id: documentId, project_id: projectId, trashed_at: null }, workspaces: [] },
     {
-      documents: { id: documentId, project_id: projectId },
+      documents: { id: documentId, project_id: projectId, trashed_at: null },
       workspaces: [{ organization_id: "org-1" }, { organization_id: "org-1" }],
     },
   ])(

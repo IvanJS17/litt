@@ -121,6 +121,7 @@ describe("MCP catalog", () => {
             "undo_last_organization",
             "remove_document", // one row: marks a document as in the Papelera
             "restore_document", // one row: brings it back
+            "export_document", // reads one stored file (at most 5 MB) and hands it back; nothing is stored
             "share_matter", // gives or takes one firm member's access on one matter, through the web's own service
             "share_chat", // the same on one conversation
         ]);
@@ -135,8 +136,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 72 tools: 60 up to the tracked changes, the seven that organize a matter's files, the two that share and the three of the Papelera", () => {
-        expect(MCP_TOOLS).toHaveLength(72);
+    it("offers 73 tools: 60 up to the tracked changes, the seven that organize a matter's files, the two that share, the one-document export and the three of the Papelera", () => {
+        expect(MCP_TOOLS).toHaveLength(73);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -171,7 +172,7 @@ describe("MCP catalog", () => {
     it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk; «remove» only moves to the Papelera", () => {
         const names = MCP_TOOLS.map((t) => t.name);
         // The only names with these words: each is checked below for what it does.
-        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export|purge|empty)(_|$)/.test(n)).sort()).toEqual(["list_matter_trash", "remove_document"]);
+        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export|purge|empty)(_|$)/.test(n)).sort()).toEqual(["export_document", "list_matter_trash", "remove_document"]);
     });
 
     it("classifies the Papelera tools: removing moves (destructive for the client, never a delete), restoring and listing never delete, nothing empties it", () => {
@@ -195,6 +196,19 @@ describe("MCP catalog", () => {
         const files = readdirSync(dir).filter((f) => /^mcp\..*\.ts$/.test(f) && !f.endsWith(".test.ts"));
         for (const file of files)
             expect(readFileSync(join(dir, file), "utf8"), file).not.toMatch(/\b(deleteDocument|purgeMatterDocument|deleteDocumentAndVersionFiles)\b/);
+    });
+
+    it("the one export is a single document behind a confirmation", () => {
+        const exporter = MCP_TOOLS.find((t) => t.name === "export_document")!;
+        // One document and its token; nothing that names a matter, a folder or a list.
+        expect(Object.keys(exporter.inputSchema.shape).sort()).toEqual(["confirm", "document_id", "version_id"]);
+        // It leaves the system, so it is no read: write lane, strict audit, never destructive.
+        expect(exporter).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
+        // No tool takes a list of documents, a folder or a whole matter in order to hand files out.
+        for (const tool of MCP_TOOLS) {
+            if (tool.name === "export_document") continue;
+            expect(tool.description, tool.name).not.toMatch(/\bzip\b|download (the )?(whole|entire|all)/i);
+        }
     });
 
     it("classifies the layer 2c tools: chats on litt.chat, the firm profile a strict read, all mode A, none destructive", () => {

@@ -33,7 +33,7 @@ const ITEM_COLUMNS =
 const PAGE_COLUMNS =
   "document_id,document_version_id,page,content,content_sha256";
 const SCOPE_DOCUMENT_COLUMNS =
-  "id,document_id,content_sha256,documents!document_id!inner(id,project_id)";
+  "id,document_id,content_sha256,documents!document_id!inner(id,project_id,trashed_at)";
 const SCOPE_MATTER_COLUMNS =
   "id,project_id,workspace_id,workspaces!inner(organization_id)";
 const SHA256_RE = /^[0-9a-f]{64}$/;
@@ -375,6 +375,8 @@ export function createBoundEvidenceResourceScopePort(
         if (
           row.id !== document_version_id ||
           documents.id !== row.document_id ||
+          // A document in the matter's Papelera is read by nothing until it is restored.
+          documents.trashed_at !== null ||
           documents.project_id !== bound.project_id ||
           matter.id !== bound.matter_id ||
           matter.project_id !== bound.project_id ||

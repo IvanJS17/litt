@@ -2455,7 +2455,7 @@
         },
         "s2": {
           "heading": "Qué no hace",
-          "body": "No comparte datos con despachos que no autorizaste, no deja que un aprendiz se salte las reglas de su formación y no entrega borradores sellados sin aprobar. Ninguna herramienta borra documentos, versiones ni carpetas: quitar un documento lo manda a la papelera del asunto, y solo una persona la vacía, en LiTT."
+          "body": "No comparte datos con despachos que no autorizaste, no deja que un aprendiz se salte las reglas de su formación y no entrega borradores sellados sin aprobar. Ninguna herramienta borra documentos, versiones ni carpetas: quitar un documento lo manda a la papelera del asunto, y solo una persona la vacía, en LiTT. Ninguna exporta un asunto completo ni un zip."
         },
         "s3": {
           "heading": "Cómo empezar",
@@ -2486,6 +2486,16 @@
             "i3": "Si tienes la verificación en dos pasos activada, LiTT te pide tu código una sola vez, al conectar la app, y no en cada acción. Si la app se conectó sin ella, la acción se rechaza y tu app te dice que la conectes de nuevo.",
             "i4": "Quitar el acceso a alguien se aplica en su siguiente acción. LiTT anota quién compartió con quién, desde dónde y con qué rol.",
             "i5": "LiTT no le manda un aviso a la persona, igual que en LiTT. Si eres pasante o junior en ese espacio, no puedes compartir desde aquí."
+          }
+        },
+        "s6": {
+          "heading": "Exportar el archivo de un documento",
+          "items": {
+            "i1": "Pídele que exporte un documento: solo el archivo de ese documento pasa a la conversación, nunca un asunto completo ni un zip.",
+            "i2": "Es en dos pasos. Primero LiTT le dice a tu app qué archivo saldría (nombre, versión y tamaño), sin enviar nada, y tu app te pregunta. El archivo pasa a la conversación cuando confirmas. La confirmación vence a los 10 minutos.",
+            "i3": "Sigue la misma regla que descargar en LiTT: tienes que poder abrir el documento, y un borrador de pasante que un mentor no ha aprobado no puede salir.",
+            "i4": "Archivos de hasta 5 MB. Uno más grande se descarga en LiTT.",
+            "i5": "Cada exportación queda registrada: quién, qué documento y versión, y el tamaño. Nunca el contenido."
           }
         }
       }
@@ -7131,6 +7141,7 @@
         "remove_document": "Quitar un documento (a la papelera)",
         "restore_document": "Restaurar un documento de la papelera",
         "list_matter_trash": "Ver la papelera de un asunto",
+        "export_document": "Exportar el archivo de un documento",
         "share_matter": "Compartir un asunto con alguien del despacho",
         "share_chat": "Compartir una conversación con alguien del despacho"
       }

@@ -42,6 +42,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 - [DOCX upload validation](docx-validation.md) — checks on DOCX uploads before storage and conversion. Shipped (no flag).
 - [Scan reading (OCR)](document-ocr.md) — LandingAI reading with the person's or firm's own key. Shipped; optional, no platform key.
 - [Matter Papelera](matter-papelera.md) — removed documents are kept, restorable, hidden from every read; emptied only by a person, never by time. Shipped with `remove_document`, `restore_document`, `list_matter_trash`.
+- [Export one document](document-export.md) — one document's file into Claude or ChatGPT, confirmed in the chat and recorded; never the matter or a zip. Built, not deployed.
 - [Split a case file](document-split.md) — one PDF into one file per document (layer 7). Shipped.
 - [Document text search](document-text-search.md) — derived text of every document version, used by agent search. Shipped (no flag).
 - [Search indexing](search-indexing.md) — the search-engine policy while the beta is closed. Shipped (robots policy, no flag).

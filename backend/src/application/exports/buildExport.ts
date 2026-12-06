@@ -119,6 +119,7 @@ async function buildDocumentsZipExport(db: Db, job: ExportBuildRequest, userId: 
         project_id: string | null;
         org_id?: string | null;
         workflow_id?: string | null;
+        trashed_at: string | null;
         current_version_id?: string | null;
         storage_path?: string | null;
         filename?: string | null;
@@ -134,7 +135,8 @@ async function buildDocumentsZipExport(db: Db, job: ExportBuildRequest, userId: 
             db
                 .from("documents")
                 .select(
-                    "id, current_version_id, user_id, project_id, org_id, workflow_id",
+                    // trashed_at: the access checker refuses a matter's Papelera document by it.
+                    "id, current_version_id, user_id, project_id, org_id, workflow_id, trashed_at",
                 )
                 .in("id", batch),
     );

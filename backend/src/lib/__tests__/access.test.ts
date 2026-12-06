@@ -275,6 +275,7 @@ describe("access helpers", () => {
             user_id: uploader,
             project_id: null,
             org_id: orgId,
+            trashed_at: null,
         });
         const open = (document: ReturnType<typeof doc>, user: string) =>
             ensureDocAccess(document, user, `${user}@example.com`, orgDb);
@@ -311,7 +312,7 @@ describe("access helpers", () => {
     it("allows document creators and readers of the containing project", async () => {
         await expect(
             ensureDocAccess(
-                { user_id: "owner", project_id: null },
+                { trashed_at: null, user_id: "owner", project_id: null },
                 "owner",
                 "owner@example.com",
                 db,
@@ -319,7 +320,7 @@ describe("access helpers", () => {
         ).resolves.toMatchObject({ ok: true, projectRole: "owner" });
         await expect(
             ensureDocAccess(
-                { user_id: "other-owner", project_id: "granted-project" },
+                { trashed_at: null, user_id: "other-owner", project_id: "granted-project" },
                 "reviewer",
                 "reviewer@example.com",
                 db,
@@ -327,7 +328,7 @@ describe("access helpers", () => {
         ).resolves.toMatchObject({ ok: true, projectRole: "editor" });
         await expect(
             ensureDocAccess(
-                { user_id: "other-owner", project_id: "private-project" },
+                { trashed_at: null, user_id: "other-owner", project_id: "private-project" },
                 "reviewer",
                 "reviewer@example.com",
                 db,
@@ -341,6 +342,7 @@ describe("access helpers", () => {
                 {
                     user_id: "other-owner",
                     project_id: null,
+                    trashed_at: null,
                     workflow_id: "shared-workflow",
                 },
                 "reviewer",
@@ -353,6 +355,7 @@ describe("access helpers", () => {
                 {
                     user_id: "other-owner",
                     project_id: null,
+                    trashed_at: null,
                     workflow_id: "editable-workflow",
                 },
                 "reviewer",
@@ -1137,7 +1140,7 @@ describe("org role inheritance", () => {
         });
         await expect(
             ensureDocAccess(
-                { user_id: "someone", project_id: "p", org_id: "org-1" },
+                { trashed_at: null, user_id: "someone", project_id: "p", org_id: "org-1" },
                 "u",
                 "u@firm.example",
                 crossDb,
@@ -2082,7 +2085,7 @@ describe("listAccessibleProjectIds with capped deny responses", () => {
 
 describe("explicit private organization access (not part of LiTT, C2)", () => {
     it("gives an admin no standing on a member's private item, even if the database would open it", async () => {
-        const row = { id: "item", user_id: "member", org_id: "org", project_id: null, visibility: "private" };
+        const row = { id: "item", user_id: "member", org_id: "org", project_id: null, visibility: "private", trashed_at: null };
         const db = makeDb({
             organizations: [{ id: "org", kind: "team" }],
             org_members: [{ org_id: "org", user_id: "admin", role: "admin" }, { org_id: "org", user_id: "member", role: "member" }],
@@ -2174,7 +2177,7 @@ describe("private matters (LiTT C2)", () => {
 
     it("documents, chats and reviews inside the matter follow it", async () => {
         const db = makeDb(tables());
-        const child = { id: "x", user_id: "owner", project_id: "open", org_id: "org" };
+        const child = { id: "x", user_id: "owner", project_id: "open", org_id: "org", trashed_at: null };
         expect(await ensureDocAccess(child, "owner", "owner@example.test", db)).toEqual({ ok: false });
         expect(await ensureChatAccess(child, "owner", "owner@example.test", db)).toEqual({ ok: false });
         expect(await ensureReviewAccess(child, "owner", "owner@example.test", db)).toEqual({ ok: false });

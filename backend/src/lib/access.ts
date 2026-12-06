@@ -783,7 +783,7 @@ export async function ensureDocAccess(
         // A document in a matter's Papelera is reached by nothing until it is
         // restored. A caller that selects the row carries this column; the
         // Papelera's own actions (documents.trash.ts) pass it as null.
-        trashed_at?: string | null;
+        trashed_at: string | null;
     },
     userId: string,
     userEmail: string | null | undefined,
@@ -1033,7 +1033,7 @@ export async function filterAccessibleDocumentIds(
         project_id: string | null;
         workflow_id?: string | null;
         org_id?: string | null;
-        trashed_at?: string | null;
+        trashed_at: string | null;
     };
     const accessibleIds: string[] = [];
     const check = createDocumentAccessChecker(userId, userEmail, db);
