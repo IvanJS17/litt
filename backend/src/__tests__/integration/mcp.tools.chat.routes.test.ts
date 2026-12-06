@@ -1641,7 +1641,7 @@ describe("pupil training over MCP: message_kind, limits, suggestion and result",
         as("owner");
         const token = await connect();
         const res = await rpc(token, "tools/list", {});
-        const tools = bodyOf(res).result.tools as { name: string; description: string; inputSchema: { properties: Record<string, { description?: string; enum?: string[]; minLength?: number; maxLength?: number }> } }[];
+        const tools = bodyOf(res).result!.tools as unknown as { name: string; description: string; inputSchema: { properties: Record<string, { description?: string; enum?: string[]; minLength?: number; maxLength?: number }> } }[];
         for (const name of ["start_chat", "send_chat_message", "start_project_chat", "send_project_chat_message", "send_tabular_chat_message", "run_workflow", "run_quick_action"]) {
             const tool = tools.find((t) => t.name === name)!;
             expect(tool.description, name).toContain("never write it for them");
