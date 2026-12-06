@@ -56,6 +56,7 @@ export {
     TRAINING_MODE_NOT_ALLOWED_CODE,
 } from "./modes";
 export { hasUnverifiedCitation } from "./unverified";
+export { createAnswerHold, readHeldStance, type AnswerHold } from "./hold";
 export { owesAttempt } from "./attempt";
 export { chatHoldsAttemptAnywhere } from "./level";
 export { readMessageKind, readVerificationAllowed, TRAINING_VERIFICATION_NOT_ALLOWED_CODE } from "./messageKind";
@@ -95,9 +96,35 @@ const attemptBehavior: Behavior = async (resolved, plan) => {
     // rules as an owed one when it comes, and is simply none when it does not.
     const voluntary = asksLess && !attemptOwed && typeof resolved.body.attempt === "string" && resolved.body.attempt.trim() !== "";
     const checked = attemptOwed || voluntary ? "pasante" : turnStage === "pasante" ? null : turnStage;
+    // «Mientras LiTT trabaja»: a turn that owes the stance may be sent with the
+    // question alone. The server makes the answer and holds it until the stance
+    // is stored (PUT /training-notes/turns/:messageId/attempt). A stance that
+    // comes with the question is taken as before.
+    if (attemptOwed && canHoldAnswer(resolved) && !hasText(resolved.body.attempt)) {
+        return {
+            ...plan,
+            attemptOwed,
+            holdAnswer: true,
+            // Only restricts: nothing that writes, asks or delegates may carry
+            // the held answer out through a side door.
+            toolPolicy: { ...plan.toolPolicy, allowDocumentMutation: false, includeAskInputs: false, noSubagents: true },
+        };
+    }
     const check = applyAttempt(checked, resolved.body.attempt);
     return check.ok ? { ...plan, attempt: check.attempt, attemptOwed } : check;
 };
+
+const hasText = (value: unknown): boolean => typeof value === "string" && value.trim() !== "";
+
+/** Whether this request may send the question first: it says so, the server keeps the chat, and it is a plain turn (no mode). */
+function canHoldAnswer(resolved: Resolved): boolean {
+    return (
+        resolved.body.attemptLater === true &&
+        resolved.persisted &&
+        resolved.surface !== "word" &&
+        (resolved.body.mode === undefined || resolved.body.mode === null || resolved.body.mode === "")
+    );
+}
 
 /** Whether the chat this turn continues already holds the pasante's approach. */
 async function holdsAttempt(resolved: Resolved): Promise<boolean> {
@@ -191,6 +218,7 @@ export async function beginTrainingTurn(
         attemptOwed: false,
         kindProposal: null,
         attempt: null,
+        holdAnswer: false,
         confidence: null,
         mode: null,
         step: null,

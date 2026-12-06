@@ -168,7 +168,7 @@ describe("checkTrainingTurn", () => {
     it("answers an attempt over 4000 characters with its own message", () => {
         const tooLong = checkTrainingTurn("pasante", "x".repeat(4001));
         expect(tooLong).toMatchObject({ ok: false, status: 400, code: "training_attempt_required" });
-        expect((tooLong as { detail: string }).detail).toContain("demasiado largo");
+        expect((tooLong as { detail: string }).detail).toContain("demasiado larga");
         expect((tooLong as { detail: string }).detail).not.toContain("mínimo");
         expect(checkTrainingTurn("pasante", "x".repeat(4000))).toMatchObject({ ok: true });
     });

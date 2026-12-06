@@ -502,6 +502,7 @@
       "rateLimitedWait": "This source is temporarily rate limited. Please try again in about {seconds, plural, one {# second} other {# seconds}}."
     },
     "userMessage": {
+      "answerLost": "The answer was lost before you gave your position. Ask again.",
       "fromUnnamedApp": "From a connected app",
       "openFilename": "Open {filename}",
       "openPlaybookTitle": "Open playbook {title}",
@@ -1648,6 +1649,8 @@
       "training_note_not_judgeable": "This turn has nothing to judge: a hint has no answer to compare with.",
       "training_note_no_question": "This note has no question to answer.",
       "training_answer_locked": "Your mentor already reviewed this work, so the answer can no longer be changed.",
+      "training_attempt_given": "You already set your position on this turn.",
+      "training_attempt_not_owed": "This turn did not ask for your position.",
       "training_pass_duplicate": "That pass has already been granted.",
       "training_pass_pupil_no_access": "Your pupil can't open this matter. Give them access before granting the pass.",
       "training_promotion_not_proposed": "LiTT no longer proposes this promotion. Reload to see the current evidence.",
@@ -1661,7 +1664,7 @@
       "training_retake_not_due": "That topic isn't due to be retaken right now.",
       "training_retake_not_open": "This retake isn't waiting for an answer.",
       "training_retake_source_gone": "The notes this question came from no longer exist, so it can't be judged. This retake was closed; you can ask for a new one.",
-      "training_review_audit_stale": "The review was regenerated after you began this audit. Draw a new sample.",
+      "training_review_audit_stale": "The table was regenerated after you began reviewing the sample. Draw a new sample.",
       "training_review_in_progress": "This is already being generated.",
       "training_review_key_required": "Add a key for your model in Settings → My AI keys to generate reviews, questions and retakes.",
       "training_verdict_invalid": "We couldn't save your verdict. Check that the note is at most 1000 characters and try again.",
@@ -2494,11 +2497,11 @@
       "tabs": {
         "pasante": {
           "label": "Intern",
-          "body": "Before LiTT answers a judgment question, you state your position in one or two lines. A review task asks for no position: you check LiTT’s findings instead. You have level 1 or 2 in each practice area, hints and the counterparty’s lawyer, and what you draft stays sealed until it is approved. The firm's playbooks are published by your mentor or a responsible lawyer; you make yours in your personal space."
+          "body": "Before LiTT answers a judgment question, you state your position in one or two lines. A review task asks for no position: you check LiTT’s findings instead. You have level 1 or 2 in each practice area, hints and the counterparty’s lawyer, and what you draft stays sealed until it is approved. In a tabular review you can audit a sample of cells to learn to verify what the AI extracted (optional). The firm's playbooks are published by your mentor or a responsible lawyer; you make yours in your personal space."
         },
         "junior": {
           "label": "Junior",
-          "body": "Direct AI responses, unsealed documents, Gym practice challenges, conclusion accountability panel, methodology calculator, monthly independent reading, and tabular auditing. The firm's playbooks are published by your mentor or a responsible lawyer; you make yours in your personal space."
+          "body": "Direct AI responses, unsealed documents, Gym practice challenges, conclusion accountability panel, methodology calculator, monthly independent reading, and reviewing a sample of a table’s cells. The firm's playbooks are published by your mentor or a responsible lawyer; you make yours in your personal space."
         }
       },
       "sections": {
@@ -2628,8 +2631,8 @@
         "s3": {
           "heading": "What changes at each stage",
           "items": {
-            "i1": "Pasante: before seeing the answer to a judgment question, states a position in one or two lines and says how sure they are (“No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”). A review task asks for no position: they check LiTT’s findings. All created or edited documents are sealed and require approval before export or download.",
-            "i2": "Junior: Direct AI answers, with no position asked. Activates Accountability mode (breakdown of up to 12 conclusions to verify citations and justify unbacked points), methodology calculator, monthly independent full reading, tabular question auditing, and subagent contrast."
+            "i1": "Pasante: before seeing the answer to a judgment question, states a position in one or two lines and says how sure they are (“No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”). A review task asks for no position: they check LiTT’s findings. All created or edited documents are sealed and require approval before export or download. In a tabular review they can also audit a sample of cells (optional).",
+            "i2": "Junior: Direct AI answers, with no position asked. Activates Accountability mode (breakdown of up to 12 conclusions to verify citations and justify unbacked points), methodology calculator, monthly independent full reading, reviewing a sample of a table’s cells (a pasante does it too), and subagent contrast."
           }
         },
         "s4": {
@@ -7825,10 +7828,10 @@
     "criterion": {
       "audit": {
         "actions": {
-          "finish": "finish the audit",
-          "load": "load the audit",
+          "finish": "finish reviewing the sample",
+          "load": "load the sample",
           "mark": "save your mark",
-          "start": "start the audit"
+          "start": "start reviewing the sample"
         },
         "backToReview": "Back to the review",
         "cell": {
@@ -7844,11 +7847,12 @@
           "withheld": "You cannot read the documents behind this answer, so it is not shown."
         },
         "codes": {
-          "stale": "The review was regenerated after you began this audit. Draw a new sample."
+          "stale": "The table was regenerated after you began reviewing the sample. Draw a new sample."
         },
         "design": {
           "clean": "No notes: every question has a name, a clear instruction and an answer format.",
           "column": "Column {number}",
+          "folded": "Notes on your questions ({count})",
           "instruction": "Instruction: {text}",
           "intro": "LiTT checks them with fixed rules, not with a model. These are notes, never blocks.",
           "noInstruction": "No instruction",
@@ -7859,7 +7863,7 @@
           "needs_work": "To improve",
           "title": "What your mentor said"
         },
-        "intro": "Check this review's questions, then audit a sample of its answers by hand. It is for your learning: nothing is blocked and no model is used here.",
+        "intro": "Review by hand a sample of this table’s answers: that is how you learn to verify what the AI extracted. You also see notes on the table’s questions. It is optional, blocks nothing and uses no model here.",
         "lint": {
           "duplicate_name": "{column} has the same name as {other}.",
           "empty_instruction": "{column} has no instruction.",
@@ -7884,12 +7888,12 @@
           },
           "clearMark": "Remove my mark",
           "codes": {
-            "stale": "The review was regenerated after this audit, so it can no longer be evaluated."
+            "stale": "The table was regenerated after this sample review, so it can no longer be evaluated."
           },
-          "empty": "This pupil has no audits yet.",
+          "empty": "This pupil has not reviewed any sample yet.",
           "evaluate": "Your evaluation",
           "evaluatedOn": "Evaluated on {date, date, medium}",
-          "intro": "The questions each pupil designed and the sample they audited by hand. You see a review only if you can open its matter. Your evaluation blocks nothing: it is evidence.",
+          "intro": "The questions each pupil designed and the sample they reviewed by hand. You see a review only if you can open its matter. Your evaluation blocks nothing: it is evidence.",
           "keepMark": "Keep their mark",
           "noteLabel": "Note for the pupil (optional)",
           "personMark": "Their mark: {mark}",
@@ -7903,28 +7907,33 @@
           "title": "Bulk reviews",
           "unmarked": "Not marked yet",
           "untitled": "Untitled review",
-          "waiting": "You can evaluate it once the pupil finishes the audit.",
+          "waiting": "You can evaluate it once the pupil finishes reviewing the sample.",
           "withheld": "You cannot read the documents behind this answer, so it is not shown.",
-          "withoutAccess": "{count, plural, one {# audit is on a review in a matter you cannot open.} other {# audits are on reviews in matters you cannot open.}} The owner of the matter can give you access.",
+          "withoutAccess": "{count, plural, one {# sample review is on a table in a matter you cannot open.} other {# sample reviews are on tables in matters you cannot open.}} The owner of the matter can give you access.",
           "yourMark": "Your mark"
         },
-        "menu": "Audit questions",
-        "notApplies": "This audit is for people at the junior stage who work in a matter. You have no audit to do on this review.",
-        "pageTitle": "Audit your review",
+        "menu": "Review a sample",
+        "notApplies": "This is for interns and juniors who work in a matter. You have no sample to review on this table.",
+        "offer": {
+          "dismiss": "Not now",
+          "start": "Review the sample",
+          "text": "Review a sample of {count, plural, one {# cell} other {# cells}}: that is how you learn to verify what the AI extracted. Optional."
+        },
+        "pageTitle": "Review a sample of your table",
         "result": {
           "column": "{column}: {marked} marked, {incorrect} incorrect, {incomplete} incomplete.",
-          "done": "You finished this audit on {date, date, medium}.",
+          "done": "You finished reviewing this sample on {date, date, medium}.",
           "title": "Your result"
         },
         "sample": {
-          "finish": "Finish the audit",
+          "finish": "Finish reviewing the sample",
           "intro": "{count, plural, one {LiTT drew # answer} other {LiTT drew # answers}}, spread across the columns. You do not choose them. Read the cited passage and mark each one.",
-          "notReady": "Generate the review first: there are no finished answers to audit yet.",
+          "notReady": "Generate the table first: there are no finished answers to draw a sample from yet.",
           "progress": "You marked {done} of {total}.",
-          "stale": "The review was regenerated after you began this audit, so it expired. Draw a new sample to audit again.",
-          "start": "Start the audit",
+          "stale": "The table was regenerated after you began reviewing this sample, so it expired. Draw a new sample to review again.",
+          "start": "Start reviewing the sample",
           "startAnother": "Draw a new sample",
-          "title": "Audit by hand"
+          "title": "Sample to review by hand"
         }
       },
       "authorship": {
@@ -8032,9 +8041,14 @@
         "private": "Only you and your mentor",
         "progress": "How complete your position is",
         "reveal": "See the answer",
+        "saveFailed": "Your position could not be saved. Check that it is complete and try again.",
+        "sendNoteHeld": "When you send, LiTT starts preparing the answer and, meanwhile, asks for your position. You'll see it once you set it.",
         "title": "Before you see the answer: what would you say?",
         "titleVoluntary": "Your position, because you chose to state it",
-        "why": "Write what you think follows and why. When you send it, LiTT answers and then you'll see where you matched and what you missed."
+        "why": "Write what you think follows and why. When you send it, LiTT answers and then you'll see where you matched and what you missed.",
+        "workingPreparing": "LiTT is already working on your question. Write what you think follows and why; once you set it you'll see the answer and where you matched.",
+        "workingReady": "The answer is ready. Set your position and you'll see it right away.",
+        "workingSaved": "Position saved. Showing the answer\u2026"
       },
       "contrast": {
         "actions": {
@@ -8968,7 +8982,7 @@
         "accept": "accept the promotion",
         "load": "load the promotion"
       },
-      "audits": "Evaluated review audits: {count} ({adequate} adequate, {needsWork} need work)",
+      "audits": "Evaluated sample reviews: {count} ({adequate} adequate, {needsWork} need work)",
       "blocked": {
         "general_stage_remains": "Their stage for every practice area would still apply, so removing this one would not make them a lawyer in it.",
         "not_approved_after": "A defense was not approved after the last approved one.",
@@ -8994,7 +9008,7 @@
       "proposed": "LiTT proposes this promotion.",
       "readings": "Full readings handed in: {count}",
       "versions": "Approved drafts: {count}",
-      "withoutAccess": "Evidence in matters you cannot open is only counted, not shown. Marked turns: {turns}. Audits: {audits}. Readings: {readings}.",
+      "withoutAccess": "Evidence in matters you cannot open is only counted, not shown. Marked turns: {turns}. Sample reviews: {audits}. Readings: {readings}.",
       "works": "Reviewed works: {count} of {required}",
       "thePupil": "the pupil"
     },
@@ -9162,7 +9176,11 @@
       "hidden": "{count, plural, one {# piece of work in a matter you can't open: only counted.} other {# pieces of work in matters you can't open: only counted.}}",
       "actions": {
         "load": "load “To review”"
-      }
+      },
+      "metaAudit": "Sample review · finished {date, date, medium}",
+      "reasonAudit": "Sample review finished: waiting for your evaluation",
+      "reasonAuditFlagged": "{count, plural, one {# cell marked incorrect or incomplete} other {# cells marked incorrect or incomplete}}",
+      "reviewAuditAria": "Evaluate {name}'s sample review: {title}"
     },
     "route": {
       "chip": "Pasante · Level {n}",

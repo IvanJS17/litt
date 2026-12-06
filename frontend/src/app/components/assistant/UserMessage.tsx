@@ -28,6 +28,11 @@ interface Props {
     onFileClick?: (file: MessageFile) => void;
     /** Reveals the workflow this message ran, in the workflow modal. */
     onWorkflowClick?: (workflow: { id: string; title: string }) => void;
+    /**
+     * LiTT training («Mientras LiTT trabaja»): the answer held for this
+     * question was lost before the stance; one line under it says so.
+     */
+    answerLost?: boolean;
 }
 
 export function UserMessage({
@@ -38,6 +43,7 @@ export function UserMessage({
     fromApp,
     onFileClick,
     onWorkflowClick,
+    answerLost = false,
 }: Props) {
     const t = useTranslations();
     const hasFiles = files && files.length > 0;
@@ -124,6 +130,11 @@ export function UserMessage({
                     />
                 )}
             </div>
+            {answerLost && (
+                <p className="max-w-[80%] break-words text-right text-xs text-gray-600">
+                    {t("assistant.userMessage.answerLost")}
+                </p>
+            )}
             {fromApp && (
                 <p className="max-w-[80%] break-words text-right text-xs text-gray-500">
                     {fromApp.name

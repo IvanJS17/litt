@@ -874,6 +874,7 @@ export function ProjectChatPanel({
                                     >
                                         <UserMessage
                                             content={msg.content ?? ""}
+                                            answerLost={msg.trainingAnswerLost === true}
                                             files={msg.files}
                                             workflow={msg.workflow}
                                             fromApp={msg.fromApp}
@@ -973,6 +974,7 @@ export function ProjectChatPanel({
                             >
                                 <ChatInput
                                     trainingTurns
+                                    stanceLater
                                     key={`${activeChatId || "new"}:${composerResetKey}`}
                                     ref={chatInputRef}
                                     onSubmit={handleSubmit}

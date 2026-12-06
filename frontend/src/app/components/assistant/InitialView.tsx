@@ -90,6 +90,7 @@ export function InitialView({
                 <ChatGuideHint className="mb-3" />
                 <ChatInput
                     trainingTurns
+                    stanceLater
                     ref={chatInputRef}
                     onSubmit={onSubmit}
                     onDocumentClick={onDocumentClick}

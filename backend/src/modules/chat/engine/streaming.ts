@@ -285,6 +285,19 @@ export function throwIfTurnStopped(
     throw new AssistantStreamAbortError(result.fullText, result.events);
 }
 
+/**
+ * A turn that ends before the pupil's stance (stopped, failed) must not save
+ * the answer it was holding (lib/trainingTurn/hold.ts): the text and events
+ * the error carries are the held answer. Cleared in place; any other error
+ * carries none.
+ */
+export function withoutHeldText(error: unknown): void {
+  if (error instanceof AssistantStreamError) {
+    error.fullText = "";
+    error.events = [];
+  }
+}
+
 class AssistantStreamAskInputsPause extends Error {
   constructor() {
     super("Waiting for user input.");

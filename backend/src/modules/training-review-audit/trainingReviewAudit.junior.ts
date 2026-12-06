@@ -1,10 +1,10 @@
-// The junior's side of the bulk review designer (docs/training.md): the code
+// The pupil's side of the bulk review designer (docs/training.md): the code
 // review of the questions of a tabular review, a sample of its cells drawn by
 // the server and marked by hand, and the end of the audit.
 //
 // Who: only a person who may open the review and whose stage in its matter is
-// `junior` (the stage is not a permission: it adds nothing to what they can
-// already open). For anyone else the write routes answer 404 as for a review
+// `pasante` or `junior` (the stage is not a permission: it adds nothing to
+// what they can already open). For anyone else the write routes answer 404 as for a review
 // that does not exist; the read says `applies: false`. The sample is the
 // server's: the person does not choose it. The row holds identifiers, a short
 // digest and the marks, never the content of a cell. No model is called.
@@ -58,11 +58,13 @@ type Actor = { userId: string; userEmail: string | null; reviewId: unknown };
 type Context = {
     review: { id: string; org_id: string; project_id: string | null; columns_config: unknown; running: boolean };
     applies: boolean;
+    /** The stage the audit is done as; null when it does not apply. */
+    stage: "pasante" | "junior" | null;
 };
 
 const notFound = () => failure("not_found", NOT_FOUND);
 
-/** The review the person may open, and whether they audit it as a junior. */
+/** The review the person may open, and whether they audit it (as a pasante or a junior). */
 async function loadContext(db: Db, actor: Actor): Promise<ServiceResult<Context>> {
     if (typeof actor.reviewId !== "string" || !isUuid(actor.reviewId)) return notFound();
     const { data, error } = await db
@@ -103,7 +105,8 @@ async function loadContext(db: Db, actor: Actor): Promise<ServiceResult<Context>
             columns_config: review.columns_config,
             running,
         },
-        applies: stage === "junior",
+        applies: stage === "pasante" || stage === "junior",
+        stage: stage === "pasante" || stage === "junior" ? stage : null,
     });
 }
 
@@ -145,6 +148,29 @@ async function view(db: Db, row: AuditRow, cells: CellRow[], actor: Actor): Prom
     return serializeAudit(db, row, cells, { userId: actor.userId, userEmail: actor.userEmail });
 }
 
+/** The finished cells the person can read and a sample may be drawn from. */
+async function sampleCandidates(
+    db: Db,
+    ctx: Context,
+    actor: Actor,
+    loaded?: CellRow[],
+): Promise<ServiceResult<CellRow[]>> {
+    const cells = loaded ? ok(loaded) : await loadReviewCells(db, ctx.review.id);
+    if (!cells.ok) return cells;
+    try {
+        const rows = await loadReviewRows(db, ctx.review.id);
+        const allowed = await filterReadableReviewRows(db, rows, [], actor.userId, actor.userEmail);
+        const readable = new Set(allowed.rows.map((row) => row.id));
+        return ok(
+            cells.data.filter(
+                (cell) => cell.status === "done" && readable.has(cell.row_id) && readCell(cell.content) !== null,
+            ),
+        );
+    } catch (error) {
+        return internalFailure(error);
+    }
+}
+
 /** GET /tabular-review/:reviewId/training-audit */
 export async function getReviewAudit(db: Db, actor: Actor): Promise<ServiceResult<TrainingReviewAuditState>> {
     const ctx = await loadContext(db, actor);
@@ -169,8 +195,18 @@ export async function getReviewAudit(db: Db, actor: Actor): Promise<ServiceResul
         .eq("status", "done")
         .limit(1);
     if (error) return internalFailure(error);
+    // How many cells a new sample would hold, for the offer on the review
+    // page. Only asked while there is no live audit to show instead.
+    let sampleCells: number | null = null;
+    if ((done ?? []).length > 0 && (!audit || audit.status === "stale")) {
+        const candidates = await sampleCandidates(db, ctx.data, actor);
+        if (!candidates.ok) return candidates;
+        sampleCells = sampleSize(candidates.data.length) || null;
+    }
     return ok({
         applies: true,
+        ...(ctx.data.stage ? { stage: ctx.data.stage } : {}),
+        sample_size: sampleCells,
         ready: (done ?? []).length > 0,
         columns: columns.map(({ index, name, prompt }) => ({ index, name, prompt })),
         lint,
@@ -202,17 +238,9 @@ export async function startReviewAudit(
 
     const cells = await loadReviewCells(db, ctx.data.review.id);
     if (!cells.ok) return cells;
-    let candidates: CellRow[];
-    try {
-        const rows = await loadReviewRows(db, ctx.data.review.id);
-        const allowed = await filterReadableReviewRows(db, rows, [], actor.userId, actor.userEmail);
-        const readable = new Set(allowed.rows.map((row) => row.id));
-        candidates = cells.data.filter(
-            (cell) => cell.status === "done" && readable.has(cell.row_id) && readCell(cell.content) !== null,
-        );
-    } catch (error) {
-        return internalFailure(error);
-    }
+    const found = await sampleCandidates(db, ctx.data, actor, cells.data);
+    if (!found.ok) return found;
+    const candidates = found.data;
     const size = sampleSize(candidates.length);
     if (size === 0) return failure("conflict", NOT_READY);
 

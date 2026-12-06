@@ -17,10 +17,12 @@ import {
     getMyTraining,
     getPupilPasses,
     getPupilPromotion,
+    getPupilReviewAudits,
     getPupilWorks,
     listOrgMembers,
     type OrgMember,
     type TrainingLevelEntry,
+    type TrainingPupilReviewAudits,
     type TrainingPupilWork,
 } from "@/app/lib/mikeApi";
 import { GymTab } from "../gym/GymTab";
@@ -52,6 +54,8 @@ type PupilSummary = {
     works: TrainingPupilWork[];
     hidden: number;
     levels: TrainingLevelEntry[];
+    /** The finished cell audits that wait for an evaluation come from here. */
+    audits: TrainingPupilReviewAudits["audits"];
 };
 type OrgPupils = { orgId: string; pupils: PupilSummary[] };
 
@@ -60,11 +64,13 @@ async function loadOrgPupils(orgId: string): Promise<OrgPupils> {
     const byId = new Map(members.map((member) => [member.user_id, member]));
     const pupils = await Promise.all(
         mine.pupils.map(async ({ user_id: userId }) => {
-            const [works, passes, promotion] = await Promise.all([
+            const [works, passes, promotion, audits] = await Promise.all([
                 getPupilWorks(orgId, userId),
                 getPupilPasses(orgId, userId),
                 // The levels are an addition: the list still loads without them.
                 getPupilPromotion(orgId, userId).catch(() => null),
+                // So are the cell audits: the Criterio tab still shows them if this fails.
+                getPupilReviewAudits(orgId, userId).catch(() => null),
             ]);
             const inForce = passes.passes.filter((pass) => passInForce(pass));
             return {
@@ -78,6 +84,7 @@ async function loadOrgPupils(orgId: string): Promise<OrgPupils> {
                 works: works.works,
                 hidden: works.works_without_access ?? 0,
                 levels: promotion?.levels ?? [],
+                audits: audits?.audits ?? [],
                 passEndsAt: inForce.reduce<string | null>(
                     (latest, pass) => (latest === null || pass.expires_at > latest ? pass.expires_at : latest),
                     null,
@@ -150,6 +157,7 @@ export function MentorPanel() {
                                     works: pupil.works,
                                     hidden: pupil.hidden,
                                     levels: pupil.levels,
+                                    audits: pupil.audits,
                                 }))}
                                 onOpen={(pupilId, tab) => {
                                     const pupil = org.pupils.find((row) => row.userId === pupilId);

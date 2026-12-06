@@ -1774,3 +1774,52 @@ describe("delegation", () => {
     ]);
   });
 });
+
+describe("«Mientras LiTT trabaja»: the frames that say the answer is held", () => {
+  it("records that the answer is being prepared, then ready, then none once it is let out, and draws nothing", async () => {
+    const turn = begin();
+    const seen: (string | null)[] = [];
+    turn.turn.subscribe(() => seen.push(turn.turn.trainingHold ? `${turn.turn.trainingHold.state}:${turn.turn.trainingHold.messageId}` : null));
+    await consumeAssistantTurnStream(
+      sseResponse([
+        frame(1, { type: "chat_id", chatId: "chat-a" }),
+        frame(2, { type: "training_hold", state: "preparing", messageId: "m1" }),
+        frame(3, { type: "training_hold", state: "ready", messageId: "m1" }),
+        frame(4, { type: "training_hold", state: "released", messageId: "m1" }),
+        frame(5, { type: "content_delta", text: "Respuesta" }),
+        "data: [DONE]\n\n",
+      ]),
+      { turn, sink: createTurnEventSink(turn, []), cursor: createTurnCursor("chat-a") },
+    );
+    expect(seen.filter((entry) => entry !== undefined).slice(0, 4)).toContain("preparing:m1");
+    expect(turn.turn.userMessage?.id).toBe("m1");
+    expect(seen).toContain("ready:m1");
+    expect(turn.turn.trainingHold).toBeNull();
+    expect(text(turn.turn.assistant)).toBe("Respuesta");
+  });
+
+  it("ignores a hold frame that names no message or an unknown state", async () => {
+    const turn = begin();
+    await consumeAssistantTurnStream(
+      sseResponse([
+        frame(1, { type: "training_hold", state: "preparing" }),
+        frame(2, { type: "training_hold", state: "soon", messageId: "m1" }),
+        "data: [DONE]\n\n",
+      ]),
+      { turn, sink: createTurnEventSink(turn, []), cursor: createTurnCursor("chat-a") },
+    );
+    expect(turn.turn.trainingHold).toBeNull();
+  });
+
+  it("clears the hold when the turn ends, however it ends", async () => {
+    const turn = begin();
+    await consumeAssistantTurnStream(
+      sseResponse([frame(1, { type: "training_hold", state: "preparing", messageId: "m1" })]),
+      { turn, sink: createTurnEventSink(turn, []), cursor: createTurnCursor("chat-a") },
+    );
+    expect(turn.turn.trainingHold).toEqual({ state: "preparing", messageId: "m1" });
+    turn.finish();
+    expect(turn.turn.trainingHold).toBeNull();
+  });
+});
+

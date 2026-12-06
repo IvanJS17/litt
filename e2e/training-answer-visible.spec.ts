@@ -5,10 +5,11 @@ import type { Page, Route } from "@playwright/test";
 // one folded line AFTER the answer, so it never pushes the answer off screen and
 // never moves it when it arrives.
 //
-// «Tu postura»: the composer of a person in training is a normal composer. Sending
-// a question holds the send and opens ONE card (sentence starters, the position,
-// a bar, «See the answer»); it never covers the answer, and it is gone once the
-// answer is on screen. The server is answered from here; layout is the real browser's.
+// «Tu postura» / «Mientras LiTT trabaja»: the composer of a person in training is a
+// normal composer. The question goes at once (the server holds the answer until the
+// stance is stored; see training-while-litt-works.spec.ts for the held turn). Here the
+// server answers at once, so these specs measure the answer and its result.
+// The server is answered from here; layout is the real browser's.
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -18,7 +19,7 @@ const APPROACH =
     "I would first check whether the fifth clause allows termination for breach, then whether notice was given in writing.";
 const QUESTION = "Is termination of the lease justified?";
 const POSITION = "Your position";
-const HEADS_UP = "When you send, LiTT will ask for your position before it answers.";
+const HEADS_UP = /starts preparing the answer and, meanwhile, asks for your position/;
 
 const PARAGRAPHS = [
     "Termination is available only if the breach is substantial and the tenant was given written notice with a reasonable time to cure it. Here the fifth clause lists late payment as a ground, so the first question is whether any rent was in fact unpaid when the notice was served.",
@@ -46,20 +47,12 @@ const json = (route: Route, body: unknown, status = 200) =>
 const BASIS_QUESTION = "Which provision of the lease makes late payment a ground for termination?";
 const BASIS_ANSWER = "Clause five of the lease, because it lists late payment as a ground.";
 
-/** Sends the question and gives the position in the card that opens: one decision per step. */
+/** Sends the question: it goes at once, with the stance to follow. */
 async function sendWithPosition(page: Page, question = QUESTION, shot?: (name: string) => Promise<unknown>) {
     const input = page.getByPlaceholder("How can I help?");
     await input.fill(question);
+    await shot?.("question-typed");
     await input.press("Enter");
-    const position = page.getByRole("textbox", { name: POSITION });
-    await expect(position).toBeVisible();
-    // The send is held: nothing went out and the question is still in the composer.
-    await expect(input).toHaveValue(question);
-    await shot?.("card-open");
-    await page.getByRole("radio", { name: "Pretty sure…" }).click();
-    await position.fill(APPROACH);
-    await shot?.("card-ready");
-    await page.getByRole("button", { name: "See the answer" }).click();
 }
 
 async function answerServer(page: Page, options: { basisQuestion?: boolean; holdNotes?: boolean } = {}) {
@@ -166,6 +159,8 @@ async function answerServer(page: Page, options: { basisQuestion?: boolean; hold
                 // The whole answer, in a few chunks, as one event stream.
                 const events = [
                     { type: "chat_id", chatId: CHAT_ID, assistantMessageId: "answer-1" },
+                    // What the server says of a turn whose stance follows: it names the user message.
+                    { type: "training_hold", state: "released", messageId: "user-1" },
                     ...PARAGRAPHS.flatMap((text, i) => [
                         { type: "content_delta", text: (i ? "\n\n" : "") + text },
                     ]),
@@ -276,65 +271,36 @@ for (const size of SIZES) {
         await shot("3-composer-after-answer");
         await input.fill("");
 
-        // 5. The send carried the approach and the mark.
+        // 5. The question went at once: the stance follows through its own route.
         expect(server.sent).toHaveLength(1);
-        expect(server.sent[0]).toMatchObject({ attempt: APPROACH });
-        expect(typeof server.sent[0].confidence).toBe("number");
+        expect(server.sent[0]).toMatchObject({ attempt_later: true });
+        expect(server.sent[0]).not.toHaveProperty("attempt");
         expect(errors).toEqual([]);
     });
 }
 
-// «Tu postura» in the user's language, on a laptop and on a phone: one card, a
-// decision per step, 44 px targets, nothing covering the question.
-test.describe("the stance card in es-MX", () => {
+// «Mientras LiTT trabaja» in the user's language, on a laptop and on a phone: the
+// composer says what sending does, and the question goes at once.
+test.describe("the composer in es-MX", () => {
     test.use({ locale: "es-MX" });
     for (const size of [
         { name: "1440x900", width: 1440, height: 900 },
         { name: "390x844", width: 390, height: 844 },
     ]) {
-        test(`one card, one decision per step, at ${size.name}`, async ({ page }) => {
+        test(`says what sending does and sends at once, at ${size.name}`, async ({ page }) => {
             const errors: string[] = [];
             page.on("pageerror", (error) => errors.push(error.message));
             await page.setViewportSize({ width: size.width, height: size.height });
             const server = await answerServer(page);
-            const shot = (name: string) => process.env.TRAINING_SHOTS
-                ? page.screenshot({ path: `${process.env.TRAINING_SHOTS}-es-MX-${size.name}-${name}.png`, fullPage: false })
-                : Promise.resolve(undefined);
-
             await page.goto(`/projects/${PROJECT_ID}/assistant/chat`);
             const input = page.getByPlaceholder("¿En qué te ayudo?");
-            // A normal composer: the question box, one line that says what sending does.
             await expect(input).toBeVisible();
-            await expect(page.getByText("Al enviar, LiTT te pedirá tu postura antes de responder.")).toBeVisible();
+            await expect(page.getByText(/Al enviar, LiTT empieza a preparar la respuesta y, mientras, te pide tu postura/)).toBeVisible();
             await expect(page.getByRole("textbox", { name: "Tu postura" })).toHaveCount(0);
-            await expect(page.getByRole("radiogroup")).toHaveCount(0);
-            await shot("1-composer");
-
             await input.fill("¿Procede la rescisión del contrato de arrendamiento?");
             await input.press("Enter");
-            const card = page.getByRole("region", { name: "Antes de ver la respuesta: ¿tú qué dirías?" });
-            await expect(card).toBeVisible();
-            expect(server.sent).toHaveLength(0);
-            // The whole card is on screen, and the four starters are 44 px targets.
-            const box = await card.boundingBox();
-            expect(box!.y).toBeGreaterThanOrEqual(0);
-            expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
-            for (const name of ["Ni idea, pero…", "Creo que…", "Casi seguro que…", "Sin duda,"]) {
-                const chip = card.getByRole("radio", { name }).locator("xpath=..");
-                const rect = await chip.boundingBox();
-                expect(rect!.height).toBeGreaterThanOrEqual(44);
-            }
-            await expect(page.getByText(/\d+\/60|Faltan \d+ caracteres/)).toHaveCount(0);
-            await shot("2-card-empty");
-
-            await card.getByRole("radio", { name: "Creo que…" }).click();
-            await card.getByRole("textbox", { name: "Tu postura" }).fill("Creo que sí procede, porque la cláusula quinta permite rescindir si no se paga.");
-            await shot("3-card-ready");
-            await card.getByRole("button", { name: "Ver la respuesta" }).click();
             await expect(page.getByText("In short: termination is defensible", { exact: false })).toBeVisible();
-            await expect(card).toHaveCount(0);
-            expect(server.sent[0]).toMatchObject({ confidence: 2 });
-            await shot("4-answer");
+            expect(server.sent[0]).toMatchObject({ attempt_later: true });
             expect(errors).toEqual([]);
         });
     }

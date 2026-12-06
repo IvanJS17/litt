@@ -1102,6 +1102,21 @@ describe("getChat message mapping", () => {
         expect(messages[0]).toMatchObject({ unreadable: true, unreadableReason: "source_unknown" });
     });
 
+    it("carries the server's word that a question's held answer was lost, and only on that question", async () => {
+        fetchMock.mockResolvedValue(
+            jsonResponse({
+                chat,
+                messages: [
+                    { id: "m1", chat_id: "c1", role: "user", content: "¿Procede?", training_answer_lost: true, created_at: "2026-01-01" },
+                    { id: "m2", chat_id: "c1", role: "user", content: "Otra", created_at: "2026-01-02" },
+                ],
+            }),
+        );
+        const { messages } = await getChat("c1");
+        expect(messages[0]).toMatchObject({ id: "m1", role: "user", trainingAnswerLost: true });
+        expect(messages[1]).not.toHaveProperty("trainingAnswerLost");
+    });
+
     it("carries the mark of a message a connected app wrote, and only that one", async () => {
         fetchMock.mockResolvedValue(
             jsonResponse({

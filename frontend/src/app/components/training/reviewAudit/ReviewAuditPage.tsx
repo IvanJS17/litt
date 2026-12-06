@@ -145,11 +145,8 @@ function DesignSection({ state }: { state: TrainingReviewAuditState }) {
     // one), the questions now.
     const live = state.audit && state.audit.status !== "stale" ? state.audit : null;
     const columns = live?.columns ?? state.columns;
-    return (
-        <section aria-labelledby="audit-design-title" className="space-y-3">
-            <h2 id="audit-design-title" className="text-base font-medium text-gray-900">
-                {t("design.title")}
-            </h2>
+    const body = (
+        <>
             <p className="text-sm text-gray-500">{t("design.intro")}</p>
             <GlassCardUI>
                 <div className="min-w-0 space-y-3 p-4">
@@ -157,6 +154,27 @@ function DesignSection({ state }: { state: TrainingReviewAuditState }) {
                     {columns.length > 0 && <ColumnList columns={columns} />}
                 </div>
             </GlassCardUI>
+        </>
+    );
+    // A pasante comes for the sample: the notes on the questions are folded
+    // into one line they can open. A junior sees them open, as before.
+    if (state.stage === "pasante") {
+        const notes = (live?.lint ?? state.lint).length;
+        return (
+            <details className="group min-w-0 space-y-3">
+                <summary className="cursor-pointer rounded text-sm font-medium text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                    {t("design.folded", { count: notes })}
+                </summary>
+                <div className="mt-3 space-y-3">{body}</div>
+            </details>
+        );
+    }
+    return (
+        <section aria-labelledby="audit-design-title" className="space-y-3">
+            <h2 id="audit-design-title" className="text-base font-medium text-gray-900">
+                {t("design.title")}
+            </h2>
+            {body}
         </section>
     );
 }
