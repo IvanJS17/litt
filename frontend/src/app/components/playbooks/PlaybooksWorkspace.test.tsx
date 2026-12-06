@@ -414,8 +414,9 @@ describe("playbooks page", () => {
     const note = await screen.findByRole("note");
     expect(note).toHaveTextContent("your mentor or a responsible lawyer publishes them");
     expect(screen.getByRole("button", { name: "New playbook" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    // W3: the empty state does not invite to create or import what is off.
+    expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Go to my personal space" }));
     expect(workspace.setWorkspace).toHaveBeenCalledWith("personal");
