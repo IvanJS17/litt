@@ -1580,6 +1580,7 @@
       "extraction_text_too_large": "That version’s text is too long to read in one go (up to 120,000 characters). Choose a shorter version.",
       "fact_already_decided": "This fact was already confirmed or rejected. Reload the profile to see its status.",
       "fact_stale": "The cited document changed or is no longer available, so this fact cannot be confirmed. Capture it again from the current version.",
+      "playbooks_firm_trainee": "The firm's playbooks set what the firm accepts: your mentor or a responsible lawyer publishes them. You can make yours in your personal space.",
       "firm_criteria_limit_reached": "Your firm holds as many criteria as it can. Remove one to write another.",
       "firm_criteria_rule_not_found": "That rule is not in a playbook of your firm that you can open.",
       "firm_profile_too_large": "The firm profile is too long to save. Shorten the description or remove some items.",
@@ -2510,11 +2511,11 @@
       "tabs": {
         "pasante": {
           "label": "Intern",
-          "body": "Before LiTT answers a judgment question, you state your position in one or two lines. A review task asks for no position: you check LiTT’s findings instead. You have level 1 or 2 in each practice area, hints and the counterparty’s lawyer, and what you draft stays sealed until it is approved. In a tabular review you can audit a sample of cells to learn to verify what the AI extracted (optional)."
+          "body": "Before LiTT answers a judgment question, you state your position in one or two lines. A review task asks for no position: you check LiTT’s findings instead. You have level 1 or 2 in each practice area, hints and the counterparty’s lawyer, and what you draft stays sealed until it is approved. In a tabular review you can audit a sample of cells to learn to verify what the AI extracted (optional). The firm's playbooks are published by your mentor or a responsible lawyer; you make yours in your personal space."
         },
         "junior": {
           "label": "Junior",
-          "body": "Direct AI responses, unsealed documents, Gym practice challenges, conclusion accountability panel, methodology calculator, monthly independent reading, and reviewing a sample of a table’s cells."
+          "body": "Direct AI responses, unsealed documents, Gym practice challenges, conclusion accountability panel, methodology calculator, monthly independent reading, and reviewing a sample of a table’s cells. The firm's playbooks are published by your mentor or a responsible lawyer; you make yours in your personal space."
         }
       },
       "sections": {
@@ -4471,6 +4472,10 @@
     "nameWithPreview": "{name} preview",
     "ndaMsa": "NDA, MSA",
     "needsReview": "Needs review",
+    "firmNotice": {
+      "goPersonal": "Go to my personal space",
+      "reason": "The firm's playbooks set what the firm accepts: your mentor or a responsible lawyer publishes them. You can make yours in your personal space."
+    },
     "newMenu": {
       "blank": "Start from scratch",
       "import": "Import from file",

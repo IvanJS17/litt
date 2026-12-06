@@ -31,6 +31,7 @@ import {
   PlaybookToolbar,
   type PlaybookView,
 } from "@/app/components/playbooks/PlaybookToolbar";
+import { PlaybookFirmNotice } from "@/app/components/playbooks/PlaybookFirmNotice";
 import { NewPlaybookModal } from "@/app/components/playbooks/NewPlaybookModal";
 import {
   NewPlaybookMenu,
@@ -403,8 +404,20 @@ function PlaybooksWorkspace() {
         : [],
     ),
   );
+  // A person in training does not write the firm's playbooks (server rule
+  // playbooks_firm_trainee): nothing of the firm's is offered as editable.
+  const firmLocked = isOrganization && configuration?.canWriteFirm === false;
+  // Owning a firm playbook still gives the role "owner" (reading who holds
+  // it stays open, see getPlaybookPeople/listPlaybookShares server-side),
+  // but a person in training may not manage its sharing or visibility.
+  const canManagePlaybookAccess = (
+    playbook: Pick<Playbook, "canManageAccess" | "orgId">,
+  ) => playbook.canManageAccess === true && !(firmLocked && playbook.orgId);
   const canEdit =
-    !!selected && selected.canEdit === true && !replacingIds.has(selected.id);
+    !!selected &&
+    selected.canEdit === true &&
+    !replacingIds.has(selected.id) &&
+    !(firmLocked && selected.orgId);
   // LiTT: a draft cannot be used in a review until an editor marks it ready.
   const isDraft = selected?.status === "draft";
   // LiTT training: an editor who supervises someone can turn their
@@ -425,7 +438,9 @@ function PlaybooksWorkspace() {
         : baseProvenance,
     [baseProvenance, reviewedSources],
   );
-  const canManageAccess = !!selected && selected.canManageAccess === true;
+  // Deleting one's own firm playbook stays allowed to a person in training
+  // (server rule editablePlaybook allowTrainee); only sharing it is locked.
+  const canDelete = !!selected && selected.canManageAccess === true;
   const checkedPlaybooks = visiblePlaybooks.filter((item) =>
     selectedIds.has(item.id),
   );
@@ -482,7 +497,9 @@ function PlaybooksWorkspace() {
     setShares([]);
     setSharesError(null);
     setAccessOpen(true);
-    if (playbook.canManageAccess) void refreshShares(playbook.id);
+    // A trainee owner of a firm playbook opens the roster read-only: the
+    // grants read is for its owners' write flow, not a passive view.
+    if (canManagePlaybookAccess(playbook)) void refreshShares(playbook.id);
   }
 
   /** Shows the new-run form on the Runs tab. */
@@ -1334,7 +1351,7 @@ function PlaybooksWorkspace() {
                                 {t("playbooks.replaceFromFile")}
                               </DropdownItem>
                             )}
-                            {canManageAccess && (
+                            {canDelete && (
                               <DropdownItem
                                 variant="destructive"
                                 onSelect={() => requestDelete()}
@@ -1403,7 +1420,8 @@ function PlaybooksWorkspace() {
                       type: "custom",
                       render: (
                         <NewPlaybookMenu
-                          disabled={loading || !!busy}
+                          disabled={loading || !!busy || firmLocked}
+                          disabledReason={t("playbooks.firmNotice.reason")}
                           models={playbookModels(playbooks)}
                           onModel={(source) => void copyModel(source)}
                           onQuestions={() => setIntakeOpen(true)}
@@ -1416,6 +1434,7 @@ function PlaybooksWorkspace() {
                 ]
         }
       />
+      {firmLocked && !selected && <PlaybookFirmNotice />}
       {linkedPlaybookLoading ? (
         <PlaybookPageSkeleton />
       ) : selected && content ? (
@@ -1611,6 +1630,7 @@ function PlaybooksWorkspace() {
               onRetry={() => void load()}
               onImport={() => openImport(null)}
               onCreate={() => setNewOpen(true)}
+              creationLocked={firmLocked}
               // Imports compiling on the server show as loading rows.
               compiling={imports.filter((attempt) =>
                 `${attempt.name ?? ""} ${attempt.filename}`
@@ -1689,7 +1709,7 @@ function PlaybooksWorkspace() {
             orgId: accessPlaybook.orgId,
             ownerLabel: t("playbooks.playbookOwners"),
             resourceNoun: "playbook",
-            canManage: accessPlaybook.canManageAccess,
+            canManage: canManagePlaybookAccess(accessPlaybook),
             visibility: accessPlaybook.visibility,
             // Members can view and run a public playbook; editing is given
             // person by person.

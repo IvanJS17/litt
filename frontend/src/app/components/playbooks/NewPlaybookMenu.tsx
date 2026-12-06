@@ -25,6 +25,7 @@ export function playbookModels(playbooks: Playbook[]): Playbook[] {
 
 export function NewPlaybookMenu({
   disabled,
+  disabledReason,
   models,
   onModel,
   onQuestions,
@@ -32,6 +33,8 @@ export function NewPlaybookMenu({
   onBlank,
 }: {
   disabled: boolean;
+  /** Why the menu is off, when it is off for a reason the person can read. */
+  disabledReason?: string;
   models: Playbook[];
   onModel: (playbook: Playbook) => void;
   onQuestions: () => void;
@@ -45,7 +48,7 @@ export function NewPlaybookMenu({
         <HeaderButtonUI
           iconOnly
           disabled={disabled}
-          title={t("trigger")}
+          title={disabled && disabledReason ? disabledReason : t("trigger")}
           aria-label={t("trigger")}
         >
           <Plus aria-hidden="true" className="h-4 w-4" />

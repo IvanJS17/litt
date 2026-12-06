@@ -1580,6 +1580,7 @@
       "extraction_text_too_large": "El texto de esa versión es demasiado largo para leerlo de una vez (hasta 120,000 caracteres). Elige una versión más corta.",
       "fact_already_decided": "Este dato ya se confirmó o se rechazó. Recarga la ficha para ver su estado.",
       "fact_stale": "El documento citado cambió o ya no está disponible, así que este dato no se puede confirmar. Captúralo de nuevo con la versión vigente.",
+      "playbooks_firm_trainee": "Los playbooks del despacho fijan qué acepta el despacho: los publica tu mentor o un abogado responsable. Puedes crear el tuyo en tu espacio personal.",
       "firm_criteria_limit_reached": "Tu despacho tiene todos los criterios que puede guardar. Quita uno para escribir otro.",
       "firm_criteria_rule_not_found": "Esa regla no está en un playbook de tu despacho que puedas abrir.",
       "firm_profile_too_large": "El perfil del despacho es demasiado largo para guardarlo. Acorta la descripción o quita algunos elementos.",
@@ -2510,11 +2511,11 @@
       "tabs": {
         "pasante": {
           "label": "Pasante",
-          "body": "Antes de que LiTT responda una pregunta de criterio, das tu postura en una o dos líneas. En una tarea de revisión no hay postura: revisas los hallazgos de LiTT. Tienes nivel 1 o 2 en cada materia, pistas y el abogado de la contraparte, y lo que redactas sale sellado hasta que lo aprueben. En una tabla de revisión puedes auditar una muestra de celdas para aprender a verificar lo que extrajo la IA (opcional)."
+          "body": "Antes de que LiTT responda una pregunta de criterio, das tu postura en una o dos líneas. En una tarea de revisión no hay postura: revisas los hallazgos de LiTT. Tienes nivel 1 o 2 en cada materia, pistas y el abogado de la contraparte, y lo que redactas sale sellado hasta que lo aprueben. En una tabla de revisión puedes auditar una muestra de celdas para aprender a verificar lo que extrajo la IA (opcional). Los playbooks del despacho los publica tu mentor o un abogado responsable; los tuyos los haces en tu espacio personal."
         },
         "junior": {
           "label": "Junior",
-          "body": "Respuesta directa de la IA, documentos sin sello, retos en el Gimnasio, panel de rendición de cuentas de conclusiones, anexo metodológico de cálculo, lectura mensual sin asistente y revisión de una muestra de celdas de las tablas."
+          "body": "Respuesta directa de la IA, documentos sin sello, retos en el Gimnasio, panel de rendición de cuentas de conclusiones, anexo metodológico de cálculo, lectura mensual sin asistente y revisión de una muestra de celdas de las tablas. Los playbooks del despacho los publica tu mentor o un abogado responsable; los tuyos los haces en tu espacio personal."
         }
       },
       "sections": {
@@ -4471,6 +4472,10 @@
     "nameWithPreview": "Vista previa de {name}",
     "ndaMsa": "NDA, MSA",
     "needsReview": "Requiere revisión",
+    "firmNotice": {
+      "goPersonal": "Ir a mi espacio personal",
+      "reason": "Los playbooks del despacho fijan qué acepta el despacho: los publica tu mentor o un abogado responsable. Puedes crear el tuyo en tu espacio personal."
+    },
     "newMenu": {
       "blank": "Desde cero",
       "import": "Importar archivo",

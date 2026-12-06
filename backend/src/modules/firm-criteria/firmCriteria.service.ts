@@ -26,6 +26,7 @@ import {
     type FirmCriterionRow,
     type ParsedFirmCriterion,
 } from "../../lib/firmCriteria";
+import { hasTrainingStageIn } from "../../lib/training";
 import { isPersonalOrg } from "../../lib/personalOrgs";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
@@ -45,14 +46,7 @@ async function member(db: Db, actor: Actor): Promise<ServiceResult<Member>> {
         if (await isPersonalOrg(db, actor.orgId)) return failure("not_found", NOT_FOUND);
         const role = await getOrgRole(actor.userId, actor.orgId, db);
         if (!role) return failure("not_found", NOT_FOUND);
-        const { data, error } = await db
-            .from("training_stages")
-            .select("practice")
-            .eq("org_id", actor.orgId)
-            .eq("trainee_user_id", actor.userId)
-            .limit(1);
-        if (error) throw error;
-        return ok({ orgId: actor.orgId, admin: isOrgAdmin(role), canWrite: (data ?? []).length === 0 });
+        return ok({ orgId: actor.orgId, admin: isOrgAdmin(role), canWrite: !(await hasTrainingStageIn(db, actor.userId, actor.orgId)) });
     } catch (error) {
         return internalFailure(error);
     }

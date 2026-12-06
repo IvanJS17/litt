@@ -189,6 +189,7 @@ vi.mock("@/app/contexts/UserProfileContext", () => ({
 const workspace = vi.hoisted(() => ({
   workspaceId: "personal",
   activeOrganization: null as { name: string } | null,
+  setWorkspace: vi.fn(),
 }));
 vi.mock("@/app/contexts/WorkspaceContext", () => ({
   PERSONAL_WORKSPACE: "personal",
@@ -397,6 +398,38 @@ describe("playbooks page", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("shows a person in training the firm's playbooks without create or import, and why", async () => {
+    workspace.workspaceId = "org-1";
+    workspace.activeOrganization = { name: "Firm" };
+    vi.mocked(listPlaybooks).mockResolvedValue([]);
+    vi.mocked(getPlaybookConfiguration).mockResolvedValue({
+      availableModelIds: [TEST_MODEL],
+      defaultModel: TEST_MODEL,
+      canWriteFirm: false,
+    });
+    render(<PlaybooksPage />);
+
+    const note = await screen.findByRole("note");
+    expect(note).toHaveTextContent("your mentor or a responsible lawyer publishes them");
+    expect(screen.getByRole("button", { name: "New playbook" })).toBeDisabled();
+    // W3: the empty state does not invite to create or import what is off.
+    expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Go to my personal space" }));
+    expect(workspace.setWorkspace).toHaveBeenCalledWith("personal");
+  });
+
+  it("offers create and import in the firm to a person who may write its playbooks", async () => {
+    workspace.workspaceId = "org-1";
+    workspace.activeOrganization = { name: "Firm" };
+    vi.mocked(listPlaybooks).mockResolvedValue([]);
+    render(<PlaybooksPage />);
+
+    expect(await screen.findByRole("button", { name: "Create" })).toBeEnabled();
+    expect(screen.queryByRole("note")).toBeNull();
   });
 
   it("gives each playbook its own page and opens it from its link", async () => {
@@ -1108,6 +1141,63 @@ describe("playbooks page", () => {
     expect(navigation.push).not.toHaveBeenCalled();
     expect(
       screen.getByRole("table", { name: "Playbooks", hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it("B1: opens People read-only for a trainee's own firm playbook, no alert", async () => {
+    workspace.workspaceId = "org-1";
+    workspace.activeOrganization = { name: "Firm" };
+    const firmBook = { ...playbook("pb-a", "Playbook A"), orgId: "org-1" };
+    vi.mocked(listPlaybooks).mockResolvedValue([firmBook]);
+    vi.mocked(getPlaybookConfiguration).mockResolvedValue({
+      availableModelIds: [TEST_MODEL],
+      defaultModel: TEST_MODEL,
+      canWriteFirm: false,
+    });
+    vi.mocked(getPlaybookPeople).mockResolvedValue({
+      scope: "organization",
+      owner: {
+        user_id: "u1",
+        email: "owner@example.com",
+        display_name: "Olive Owner",
+      },
+      members: [],
+    });
+    render(<PlaybooksPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Actions for Playbook A" }),
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "People" }));
+
+    expect(await screen.findByRole("dialog", { name: "People" })).toBeVisible();
+    // The grants read is the trainee write gate's own call: never made, so
+    // it can never 403 and paint the red alert AccessEditor shows for it.
+    expect(listPlaybookShares).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      await screen.findByRole("searchbox", { name: "People" }),
+    ).toBeDisabled();
+  });
+
+  it("W2: still offers Delete playbook to a trainee owning a firm playbook", async () => {
+    workspace.workspaceId = "org-1";
+    workspace.activeOrganization = { name: "Firm" };
+    const firmBook = { ...playbook("pb-a", "Playbook A"), orgId: "org-1" };
+    vi.mocked(listPlaybooks).mockResolvedValue([firmBook]);
+    vi.mocked(getPlaybookConfiguration).mockResolvedValue({
+      availableModelIds: [TEST_MODEL],
+      defaultModel: TEST_MODEL,
+      canWriteFirm: false,
+    });
+    render(<PlaybooksPage />);
+    await userEvent.click(
+      await screen.findByRole("link", { name: "Playbook A" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Playbook actions" }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Delete playbook" }),
     ).toBeInTheDocument();
   });
 

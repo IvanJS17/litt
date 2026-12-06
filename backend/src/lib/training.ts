@@ -87,6 +87,23 @@ export function pickEffectiveStage(
  * Where a turn happens. `orgId` null is the personal space, where nobody has
  * a stage. (Word has no organization or project: see resolveWordTrainingStage.)
  */
+/**
+ * Whether the person has a training stage of any practice area in the
+ * organization. The one question that decides who writes the firm's content
+ * (its criteria, its playbooks): someone with a stage does not. A read
+ * failure throws, so a failed read never reads as "no stage".
+ */
+export async function hasTrainingStageIn(db: Db, userId: string, orgId: string): Promise<boolean> {
+    const { data, error } = await db
+        .from("training_stages")
+        .select("practice")
+        .eq("org_id", orgId)
+        .eq("trainee_user_id", userId)
+        .limit(1);
+    if (error) throw readFailure(error);
+    return (data ?? []).length > 0;
+}
+
 export type TrainingScope = { orgId: string | null; projectId?: string | null };
 
 /**
