@@ -84,6 +84,23 @@
         "te parece",
         "vale la pena",
         "estrategia"
+      ],
+      "lookup": [
+        "cual es",
+        "cuales son",
+        "cuando",
+        "quien",
+        "quienes",
+        "cuanto",
+        "cuanta",
+        "cuantos",
+        "cuantas",
+        "donde",
+        "lista",
+        "enlista",
+        "extrae",
+        "extraer",
+        "dime"
       ]
     },
     "en-US": {
@@ -146,6 +163,18 @@
         "worth it",
         "strategy",
         "do you think"
+      ],
+      "lookup": [
+        "what is",
+        "what are",
+        "when",
+        "who",
+        "how much",
+        "how many",
+        "where",
+        "list",
+        "extract",
+        "tell me"
       ]
     }
   },
@@ -588,6 +617,312 @@
       "locale": "fr-FR",
       "kind": "consultation",
       "why": "locale desconocido: listas es-MX, sin indicio"
+    }
+  ],
+  "assistantCases": [
+    {
+      "text": "\u00bfCu\u00e1l es la renta mensual?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "dato puntual, sin indicio de criterio ni de revisi\u00f3n",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": []
+      }
+    },
+    {
+      "text": "\u00bfCu\u00e1ndo vence el contrato?",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "dato puntual: \u00abcu\u00e1ndo\u00bb",
+      "signals": {
+        "files": 1,
+        "verbs": [],
+        "objects": [],
+        "judgment": []
+      }
+    },
+    {
+      "text": "\u00bfQui\u00e9n firma por el arrendador?",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "dato puntual: \u00abqui\u00e9n\u00bb"
+    },
+    {
+      "text": "\u00bfCu\u00e1nto es el dep\u00f3sito en garant\u00eda?",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "dato puntual: \u00abcu\u00e1nto\u00bb"
+    },
+    {
+      "text": "\u00bfD\u00f3nde se paga la renta seg\u00fan el contrato?",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "dato puntual: \u00abd\u00f3nde\u00bb"
+    },
+    {
+      "text": "Lista las partes que firman el convenio",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "pide una lista"
+    },
+    {
+      "text": "Extrae las cantidades del anexo B",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "pide extraer un dato; \u00abextrae\u00bb no es verbo de revisi\u00f3n"
+    },
+    {
+      "text": "\u00bfCu\u00e1l es la mejor opci\u00f3n para renegociar la renta?",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "aunque pregunta \u00abcu\u00e1l es\u00bb, \u00abmejor opci\u00f3n\u00bb pide juicio",
+      "signals": {
+        "files": 1,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "mejor opcion"
+        ]
+      }
+    },
+    {
+      "text": "\u00bfCu\u00e1ndo puedo rescindir el contrato?",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "aunque pregunta \u00abcu\u00e1ndo\u00bb, \u00abpuedo\u00bb pide juicio",
+      "signals": {
+        "files": 1,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "puedo"
+        ]
+      }
+    },
+    {
+      "text": "\u00bfCu\u00e1l es el riesgo de la cl\u00e1usula de penalizaci\u00f3n?",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "\u00abriesgo\u00bb pide juicio",
+      "signals": {
+        "files": 1,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "riesgo"
+        ]
+      }
+    },
+    {
+      "text": "\u00bfCu\u00e1nto debo reclamar de da\u00f1os?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "\u00abdebo\u00bb pide juicio",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "debo"
+        ]
+      }
+    },
+    {
+      "text": "Verifica cu\u00e1ndo vence el contrato",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "verbo de revisi\u00f3n: no es consulta (y sin objeto no es tarea de revisi\u00f3n)",
+      "signals": {
+        "files": 1,
+        "verbs": [
+          "verifica"
+        ],
+        "objects": [],
+        "judgment": []
+      }
+    },
+    {
+      "text": "Revisa las fechas de vencimiento de estos contratos",
+      "files": 3,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "verbo, objeto y varios documentos: gana la tarea de revisi\u00f3n",
+      "signals": {
+        "files": 3,
+        "verbs": [
+          "revisa"
+        ],
+        "objects": [
+          "fechas"
+        ],
+        "judgment": []
+      }
+    },
+    {
+      "text": "\u00bfQu\u00e9 pasa si el arrendatario no paga?",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "sin indicio de consulta: \u00abqu\u00e9 pasa si\u00bb pide juicio",
+      "signals": {
+        "files": 1,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "que pasa si"
+        ]
+      }
+    },
+    {
+      "text": "Redacta una cl\u00e1usula de confidencialidad",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "sin indicio de consulta: por defecto, criterio",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": []
+      }
+    },
+    {
+      "text": "Expl\u00edcame la figura de la prescripci\u00f3n",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "explicar no es buscar un dato: por defecto, criterio",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": []
+      }
+    },
+    {
+      "text": "When does the lease expire?",
+      "files": 1,
+      "locale": "en-US",
+      "kind": "consultation",
+      "why": "single fact: \u00abwhen\u00bb"
+    },
+    {
+      "text": "Who signs for the landlord?",
+      "files": 1,
+      "locale": "en-US",
+      "kind": "consultation",
+      "why": "single fact: \u00abwho\u00bb"
+    },
+    {
+      "text": "How much is the security deposit?",
+      "files": 1,
+      "locale": "en-US",
+      "kind": "consultation",
+      "why": "single fact: \u00abhow much\u00bb"
+    },
+    {
+      "text": "List the parties to the agreement",
+      "files": 1,
+      "locale": "en-US",
+      "kind": "consultation",
+      "why": "asks for a list"
+    },
+    {
+      "text": "What is the risk of the penalty clause?",
+      "files": 1,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "\u00abrisk\u00bb asks for judgment",
+      "signals": {
+        "files": 1,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "risk"
+        ]
+      }
+    },
+    {
+      "text": "When can I terminate the lease?",
+      "files": 1,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "\u00abcan i\u00bb asks for judgment",
+      "signals": {
+        "files": 1,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "can i"
+        ]
+      }
+    },
+    {
+      "text": "Should we renegotiate? Who signs for the landlord?",
+      "files": 1,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "judgment word wins over \u00abwho\u00bb"
+    },
+    {
+      "text": "Check when the lease expires",
+      "files": 1,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "review verb: not a consultation (and no object, so not a review task)",
+      "signals": {
+        "files": 1,
+        "verbs": [
+          "check"
+        ],
+        "objects": [],
+        "judgment": []
+      }
+    },
+    {
+      "text": "Check the dates in these leases",
+      "files": 2,
+      "locale": "en-US",
+      "kind": "verification",
+      "why": "verb, object and several documents: the review task wins",
+      "signals": {
+        "files": 2,
+        "verbs": [
+          "check"
+        ],
+        "objects": [
+          "dates"
+        ],
+        "judgment": []
+      }
+    },
+    {
+      "text": "Draft a confidentiality clause",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "no look-up cue: criterion by default",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": []
+      }
     }
   ]
 }

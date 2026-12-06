@@ -22,18 +22,20 @@ export type TrainingKindSignals = {
 export type TrainingKindProposal = { kind: TrainingMessageKind; signals: TrainingKindSignals };
 
 /** The fixed lists, already normalised (lower case, no accents), per locale. */
-export const TRAINING_KIND_LISTS: Record<"es-MX" | "en-US", { verbs: string[]; objects: string[]; judgment: string[]; tabularJudgment: string[] }> = {
+export const TRAINING_KIND_LISTS: Record<"es-MX" | "en-US", { verbs: string[]; objects: string[]; judgment: string[]; tabularJudgment: string[]; lookup: string[] }> = {
     "es-MX": {
         verbs: ["revisa", "revisar", "verifica", "verificar", "compara", "comparar", "coteja", "cotejar", "checa", "checar", "corrige", "corregir", "valida", "validar", "confirma que", "busca errores", "detecta"],
         objects: ["ortografia", "errata", "erratas", "faltas", "rfc", "curp", "referencias", "referencias cruzadas", "remisiones", "transcripcion", "numeracion", "folio", "folios", "fechas", "montos", "cifras", "nombres", "coincidan", "coinciden", "cuadren", "formato", "consistencia"],
         judgment: ["puedo", "procede", "conviene", "es valido", "es legal", "que pasa si", "debo", "como argumento", "riesgo", "estrategia", "opinion", "nulo", "nulidad", "prescribe", "mejor via"],
         tabularJudgment: ["riesgo", "riesgos", "riesgoso", "riesgosa", "conviene", "convendria", "recomiendas", "recomendarias", "recomiendan", "recomendacion", "recomendable", "procede", "procederia", "deberiamos", "debo", "que harias", "que haria", "opinion", "mejor opcion", "te parece", "vale la pena", "estrategia"],
+        lookup: ["cual es", "cuales son", "cuando", "quien", "quienes", "cuanto", "cuanta", "cuantos", "cuantas", "donde", "lista", "enlista", "extrae", "extraer", "dime"],
     },
     "en-US": {
         verbs: ["review", "check", "verify", "compare", "cross-check", "proofread", "validate", "confirm that", "find errors", "spot"],
         objects: ["spelling", "typo", "typos", "rfc", "curp", "references", "cross-references", "transcription", "numbering", "dates", "amounts", "figures", "names", "match", "matches", "format", "consistency"],
         judgment: ["can i", "should", "is it valid", "is it legal", "what happens if", "how do i argue", "risk", "strategy", "opinion", "void", "best way"],
         tabularJudgment: ["risk", "risks", "risky", "should we", "should i", "recommend", "recommendation", "advisable", "what would you do", "opinion", "best option", "worth it", "strategy", "do you think"],
+        lookup: ["what is", "what are", "when", "who", "how much", "how many", "where", "list", "extract", "tell me"],
     },
 };
 
@@ -85,4 +87,27 @@ export function proposeTabularKind(args: { text: string; fileCount: number; loca
         kind: judgment.length > 0 ? "criterion" : "consultation",
         signals: { files, verbs: [], objects: [], judgment },
     };
+}
+
+/**
+ * What the assistant (general and matter chat) proposes (docs/training.md,
+ * "Look-up questions in the assistant"): a question that only looks a fact up
+ * («¿Cuál es la renta mensual?», «¿Cuándo vence el contrato?») is a
+ * consultation and owes no position, because looking a fact up does not form
+ * judgment. It needs a look-up word (`lookup`), no judgment word (either of
+ * the two lists) and no review verb; a review task (`proposeMessageKind`) wins
+ * over it, and anything else stays a criterion question, the assistant's
+ * default. When in doubt, criterion. The signals are list words and a count.
+ */
+export function proposeAssistantKind(args: { text: string; fileCount: number; locale: string }): TrainingKindProposal {
+    const base = proposeMessageKind(args);
+    if (base.kind === "verification") return base;
+    const lists = TRAINING_KIND_LISTS[args.locale.toLowerCase().startsWith("en") ? "en-US" : "es-MX"];
+    const haystack = normalize(args.text);
+    const judgment = [...new Set([...found(haystack, lists.judgment), ...found(haystack, lists.tabularJudgment)])];
+    const lookup = found(haystack, lists.lookup);
+    if (lookup.length > 0 && judgment.length === 0 && base.signals.verbs.length === 0) {
+        return { kind: "consultation", signals: { files: base.signals.files, verbs: [], objects: [], judgment: [] } };
+    }
+    return { kind: "criterion", signals: { ...base.signals, judgment } };
 }

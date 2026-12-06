@@ -141,8 +141,8 @@ describe("a pasante's turn in the tabular chat", () => {
         expect(turn.ok && turn.plan).toMatchObject({ kind: "criterion", stage: "junior", attempt: null });
     });
 
-    it("consultation is only a tabular kind: the other surfaces read it as no choice", async () => {
-        for (const surface of ["chat", "project_chat", "word"] as const) {
+    it("consultation means nothing in Word: it reads as no choice", async () => {
+        for (const surface of ["word"] as const) {
             const { db } = world();
             const turn = await begin(db, { message_kind: "consultation" }, { surface });
             expect(turn, surface).toMatchObject({ ok: false, code: TRAINING_ATTEMPT_REQUIRED_CODE });
@@ -167,5 +167,97 @@ describe("a pasante's turn in the tabular chat", () => {
                 signals: { files: 2, verbs: [], objects: [], judgment: ["riesgoso"] },
             }),
         ]);
+    });
+});
+
+// The assistant (general and matter chat): criterion by default; a pure look-up
+// question is proposed as a consultation (docs/training.md, "Look-up questions
+// in the assistant"). The server recomputes the proposal and validates a
+// consultation exactly as it does for the tabular chat.
+describe("a pasante's turn in the assistant: look-up questions", () => {
+    const PURE = "¿Cuál es la renta mensual?";
+    const EN_PURE = "When does the lease expire?";
+
+    for (const surface of ["chat", "project_chat"] as const) {
+        it(`${surface}: a pure look-up question is proposed as a consultation and sent as one with no option needed`, async () => {
+            const { db } = world({ allowed: false });
+            const turn = await begin(db, { message_kind: "consultation" }, { surface, text: PURE, files: 1 });
+            expect(turn.ok && turn.plan).toMatchObject({
+                kind: "consultation",
+                attempt: null,
+                confidence: null,
+                attemptOwed: false,
+                kindProposal: { kind: "consultation", by: "rules", signals: { files: 1, verbs: [], objects: [], judgment: [] } },
+            });
+            const english = await begin(db, { message_kind: "consultation" }, { surface, text: EN_PURE, files: 1 });
+            expect(english.ok && english.plan).toMatchObject({ kind: "consultation", kindProposal: { kind: "consultation" } });
+        });
+
+        it(`${surface}: a look-up question the client does not mark is still a criterion turn (the pupil's click decides)`, async () => {
+            const { db } = world();
+            expect(await begin(db, {}, { surface, text: PURE })).toMatchObject({ ok: false, code: TRAINING_ATTEMPT_REQUIRED_CODE });
+            const flipped = await begin(db, { message_kind: "criterion", attempt: GOOD, confidence: 2 }, { surface, text: PURE });
+            expect(flipped.ok && flipped.plan).toMatchObject({ kind: "criterion", attemptOwed: true, kindProposal: { kind: "consultation" } });
+        });
+
+        it(`${surface}: a consultation with a judgment signal needs the mentor's option, exactly as in the tabular chat`, async () => {
+            const judgment = "¿Cuándo puedo rescindir el contrato?";
+            const blocked = world({ allowed: false });
+            expect(await begin(blocked.db, { message_kind: "consultation" }, { surface, text: judgment })).toMatchObject({
+                ok: false,
+                status: 400,
+                code: TRAINING_CONSULTATION_NOT_ALLOWED_CODE,
+            });
+            const open = world();
+            const turn = await begin(open.db, { message_kind: "consultation" }, { surface, text: judgment });
+            expect(turn.ok && turn.plan).toMatchObject({
+                kind: "consultation",
+                attempt: null,
+                kindProposal: { kind: "criterion", signals: { judgment: ["puedo"] } },
+            });
+        });
+
+        it(`${surface}: a message with no look-up word is a criterion proposal, so a consultation of it needs the option`, async () => {
+            const blocked = world({ allowed: false });
+            expect(await begin(blocked.db, { message_kind: "consultation" }, { surface, text: "Redacta una cláusula de confidencialidad" })).toMatchObject({
+                ok: false,
+                code: TRAINING_CONSULTATION_NOT_ALLOWED_CODE,
+            });
+        });
+
+        it(`${surface}: a review task is still a review task, and a consultation of it needs the option`, async () => {
+            const open = world();
+            const review = await begin(open.db, { message_kind: "verification" }, { surface, text: REVIEW_TEXT, files: 4 });
+            expect(review.ok && review.plan).toMatchObject({ kind: "verification", kindProposal: { kind: "verification" } });
+            const blocked = world({ allowed: false });
+            expect(await begin(blocked.db, { message_kind: "consultation" }, { surface, text: REVIEW_TEXT, files: 4 })).toMatchObject({
+                ok: false,
+                code: TRAINING_CONSULTATION_NOT_ALLOWED_CODE,
+            });
+        });
+
+        it(`${surface}: a consultation refuses every mode`, async () => {
+            const { db } = world();
+            for (const mode of ["hint", "counterpart", "counterpart_close"]) {
+                const turn = await begin(db, { message_kind: "consultation", training_mode: mode }, { surface, text: PURE });
+                expect(turn).toMatchObject({ ok: false, status: 400, code: TRAINING_MODE_NOT_ALLOWED_CODE });
+            }
+        });
+    }
+
+    it("records the proposal of a look-up question with list words and counts only", async () => {
+        const { db, tables } = world();
+        const begun = await begin(db, { message_kind: "consultation" }, { surface: "chat", text: "¿Cuál es la renta de Juan Pérez SA?", files: 2 });
+        if (!begun.ok) throw new Error("refused");
+        await recordTrainingNote(db, { plan: begun.plan, userId: USER, chatId: CHAT, messageId: MESSAGE });
+        const [row] = tables.training_turn_kinds as Array<Record<string, unknown>>;
+        expect(row).toMatchObject({ kind: "consultation", proposed_kind: "consultation", attempt_owed: false, findings_status: "none" });
+        expect(JSON.stringify(row?.signals)).not.toContain("Pérez");
+    });
+
+    it("a junior is not changed", async () => {
+        const { db } = world({ stage: "junior" });
+        const turn = await begin(db, { message_kind: "consultation" }, { surface: "chat", text: PURE });
+        expect(turn.ok && turn.plan).toMatchObject({ kind: "criterion", stage: "junior", attempt: null });
     });
 });
