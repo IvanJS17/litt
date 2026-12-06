@@ -475,7 +475,11 @@ function ChatInputForChatImpl(
     const roundOpen = trainingTurn.modes.includes("counterpart_close");
     const roundOffered =
         counterpartOffer &&
-        needsAttempt &&
+        // Below an answer to a question that had a position: given or owed
+        // now (`needsAttempt`), or given earlier in this chat at level 2
+        // (`attemptSkipped`). Not below a review task or a consultation.
+        trainingTurn.attemptRequired &&
+        !verification &&
         !roundOpen &&
         trainingTurn.modes.includes("counterpart") &&
         trainingTurn.counterpartNextStep !== null;

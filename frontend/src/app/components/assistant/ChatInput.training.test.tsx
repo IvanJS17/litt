@@ -1035,6 +1035,56 @@ describe("ChatInput — nivel 2", () => {
         expect(card()).toBeInTheDocument();
     });
 
+    it("offers the counterparty's round below the answer that followed the chat's first position, with no position owed now", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(
+            level2({ modes: ["counterpart"] as Modes, counterpartNextStep: 1 as 1 | 2 | 3 | null }),
+        );
+        const onSubmit = vi.fn();
+        render(
+            <ChatInput
+                trainingTurns
+                projectId="p1"
+                chatKey="chat-1"
+                chatId="chat-1"
+                chatModel="gpt-6-luna"
+                onSubmit={onSubmit}
+                onCancel={vi.fn()}
+                isLoading={false}
+                counterpartOffer
+            />,
+        );
+        const offer = screen.getByRole("button", {
+            name: "Optional: test your position against the counterparty's lawyer",
+        });
+        // The round is a mode turn: it needs a question but no new position.
+        fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: "Procede por el impago." } });
+        fireEvent.click(offer);
+        expect(card()).toBeNull();
+        expect(onSubmit.mock.calls[0][0]).toMatchObject({ training_mode: "counterpart" });
+        expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("attempt");
+    });
+
+    it("does not offer the round at level 2 below a review task (nothing to defend)", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(
+            level2({ modes: ["counterpart"] as Modes, counterpartNextStep: 1 as 1 | 2 | 3 | null }),
+        );
+        render(
+            <ChatInput
+                trainingTurns
+                projectId="p1"
+                chatKey="chat-1"
+                chatId="chat-1"
+                chatModel="gpt-6-luna"
+                onSubmit={vi.fn()}
+                onCancel={vi.fn()}
+                isLoading={false}
+                counterpartOffer
+            />,
+        );
+        type("Check the spelling and the typos in the lease");
+        expect(screen.queryByRole("button", { name: /counterparty's lawyer/ })).toBeNull();
+    });
+
     it("asks level 1 for it on every question and says nothing about level 2", () => {
         vi.mocked(useTrainingStage).mockReturnValue(level2({ level: 1, criterionAttemptOwed: true }));
         renderComposer();
