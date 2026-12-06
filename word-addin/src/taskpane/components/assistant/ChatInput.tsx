@@ -370,8 +370,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       wasLoadingRef.current = isResponseLoading;
     }, [isResponseLoading]);
     // The modes are counted per chat: those of another chat wait for their own reading.
+    // An open round (or a hint) keeps its controls whether or not this turn
+    // owes a position: at level 2 none is owed after the chat's first.
     const modesState: TrainingModesState | null =
-      needsAttempt &&
+      stageOwesAttempt &&
+      !verification &&
       trainingModes &&
       trainingModes.chatId === trainingChatId &&
       trainingModes.state.modes.length > 0

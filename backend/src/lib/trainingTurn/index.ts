@@ -301,7 +301,7 @@ export async function recordTrainingNote(
             proposal: plan.kindProposal,
             level: plan.level,
             attemptOwed: plan.attemptOwed,
-            attemptGiven: !!plan.attempt,
+            attemptGiven: !!plan.attempt && !plan.attemptInherited,
         });
         if (!recorded.ok) return recorded;
     }

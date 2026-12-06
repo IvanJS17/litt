@@ -620,6 +620,10 @@ const SPANISH_SERVER_SENTENCE_CODES: ReadonlySet<string> = new Set([
     "firm_key_monthly_limit",
     "donna_monthly_cap",
     "donna_daily_cap",
+    // The training modes' refusals are Spanish sentences too (lib/trainingTurn/modes.ts).
+    "training_mode_not_allowed",
+    "training_hint_limit_reached",
+    "training_counterpart_rounds_done",
 ]);
 
 /** Limits that stay reached until a date or a person's action: trying again is refused again. */

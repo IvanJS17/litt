@@ -24,7 +24,8 @@ export function memoryDb(
     const from = (table: string) => {
         const rows = (tables[table] ??= []);
         const filters: ((row: Row) => boolean)[] = [];
-        let op: "select" | "insert" | "update" | "delete" = "select";
+        let op: "select" | "insert" | "upsert" | "update" | "delete" = "select";
+        let conflict: string[] = ["id"];
         let payload: Row | Row[] | undefined;
         let limit = Infinity;
         let skip = 0;
@@ -53,6 +54,17 @@ export function memoryDb(
                     return { data: null, error: { code: "23505", message: `duplicate key value violates unique constraint on ${table}` } };
                 rows.push(...inserted);
                 return { data: inserted.map(project), error: null };
+            }
+            if (op === "upsert") {
+                // As PostgREST's upsert: the row that repeats the conflict columns is updated, otherwise one is added.
+                const written = (Array.isArray(payload) ? payload : [payload!]).map((r) => {
+                    const existing = rows.find((row) => conflict.every((column) => row[column] === r[column]));
+                    if (existing) return Object.assign(existing, r);
+                    const added = { id: randomUUID(), ...r };
+                    rows.push(added);
+                    return added;
+                });
+                return { data: written.map(project), error: null };
             }
             if (op === "update") {
                 for (const row of matches) Object.assign(row, payload);
@@ -143,6 +155,12 @@ export function memoryDb(
             insert: (value: Row | Row[]) => {
                 op = "insert";
                 payload = value;
+                return builder;
+            },
+            upsert: (value: Row | Row[], options?: { onConflict?: string }) => {
+                op = "upsert";
+                payload = value;
+                conflict = options?.onConflict ? options.onConflict.split(",").map((c) => c.trim()) : ["id"];
                 return builder;
             },
             update: (value: Row) => {

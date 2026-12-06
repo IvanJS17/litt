@@ -127,6 +127,75 @@ export async function recordMcpResolution(
 }
 
 /**
+ * Who a person gave or took access to through a connected application: the
+ * firm member (by id, never by address), the role and the thing (a matter or a
+ * conversation). Insert-only. The tool writes it after the change; the strict
+ * row written before the call already names the person and the thing.
+ */
+export async function recordMcpAccessChange(
+    db: Db,
+    args: {
+        principal: McpPrincipal;
+        workspace: string | null;
+        kind: "matter" | "chat";
+        id: string;
+        action: "add" | "remove";
+        granteeUserId: string;
+        role: string | null;
+    },
+): Promise<void> {
+    await insertAuditEvent(db, {
+        userId: args.principal.userId,
+        orgId: args.workspace && args.workspace !== "personal" ? args.workspace : null,
+        action: `mcp.${args.kind}_access_${args.action === "add" ? "granted" : "revoked"}`,
+        surface: MCP_AUDIT_SURFACE,
+        projectId: args.kind === "matter" ? args.id : null,
+        chatId: args.kind === "chat" ? args.id : null,
+        detail: {
+            grant_id: args.principal.grantId,
+            client_id: args.principal.clientId,
+            workspace: args.workspace,
+            channel: "mcp",
+            grantee_user_id: args.granteeUserId,
+            role: args.role,
+        },
+    });
+}
+
+/**
+ * A playbook written through a connected application: which one, the
+ * hash of its rules before and after (the one a review is prepared against),
+ * never the rules. Insert-only.
+ */
+export async function recordMcpPlaybookWrite(
+    db: Db,
+    args: {
+        principal: McpPrincipal;
+        workspace: string | null;
+        playbookId: string;
+        action: "created" | "updated";
+        hashBefore: string | null;
+        hashAfter: string;
+    },
+): Promise<void> {
+    await insertAuditEvent(db, {
+        userId: args.principal.userId,
+        orgId: args.workspace && args.workspace !== "personal" ? args.workspace : null,
+        action: `mcp.playbook_${args.action}`,
+        surface: MCP_AUDIT_SURFACE,
+        detail: {
+            grant_id: args.principal.grantId,
+            client_id: args.principal.clientId,
+            workspace: args.workspace,
+            channel: "mcp",
+            playbook_id: args.playbookId,
+            hash_before: args.hashBefore,
+            hash_after: args.hashAfter,
+        },
+    });
+}
+
+/**
  * A document's file left LiTT for the client's application (design: «Claude
  * como LiTT», export one document at a time): who, which grant, which document
  * and version, how many bytes and their hash, the file's extension. Never the

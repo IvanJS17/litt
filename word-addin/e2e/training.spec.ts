@@ -730,6 +730,43 @@ test("a counterparty round waits for the position, takes its turns and is closed
   );
 });
 
+test("level 2: a round already open keeps its next turn and its close, and neither asks for a position", async ({
+  addin,
+  page,
+}) => {
+  await page.route("**/training/stage**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        stage: "pasante",
+        attempt_required: true,
+        confidence_required: true,
+        verification_allowed: true,
+        level: 2,
+        criterion_attempt_owed: false,
+        modes: ["counterpart", "counterpart_close"],
+        next_hint_level: null,
+        counterpart_next_step: 2,
+      }),
+    }),
+  );
+  await addin.mockChatStream(["2. Falta la notificación."], { chatId: "round2-chat" });
+  await addin.gotoTaskpane();
+  await addin.expectAuthedShell();
+
+  await openMore(page);
+  await expect(page.getByText("Turn 2 of 3 in this round.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Close the round" })).toBeVisible();
+  await page.getByPlaceholder("How can I help?").fill("Respondo la primera objeción.");
+  const request = page.waitForRequest("**/word-chat");
+  await page.getByRole("button", { name: "Test it against the counterparty's lawyer" }).click();
+  const body = (await request).postDataJSON();
+  expect(body.training_mode).toBe("counterpart");
+  expect(body.attempt).toBeUndefined();
+  await expect(positionField(page)).toHaveCount(0);
+});
+
 test("a chat kept on this device only is offered no hint and no round", async ({
   addin,
   page,

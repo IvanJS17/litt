@@ -10,6 +10,10 @@ connected-apps tool `export_document`. It is never the whole matter and never a 
   matter, folder or list argument.
 - **Confirmed inside the chat.** The first call sends nothing and says which file would leave; the second carries
   a token (10 minutes, bound to the person, the connection, the document and its version) and returns the file.
+  The token is for one operation, not single-use: repeating the same call inside the 10 minutes returns the same
+  file and writes another export record (it grants nothing new: same person, connection and version). Known
+  limit; if single-use is wanted it needs a nonce stored server-side.
+  If the stored content hash is empty, the content-change check is empty and the version id alone pins the file.
   Details and error codes: [mcp-server.md](mcp-server.md#exporting-one-document-mcptoolsexportdocumentts).
 - **Same rule as the web's download.** Whoever may open the document may export it, except a pasante's draft a mentor
   has not approved: `describeDocumentExport` and `readDocumentExport` in `documents.download.ts` share one check

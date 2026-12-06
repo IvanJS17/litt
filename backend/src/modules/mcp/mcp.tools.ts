@@ -39,6 +39,7 @@ import {
 import { authoriseAuditRefs } from "./mcp.auditRefs";
 import { takeGrantBudget, type McpLane } from "./mcp.limits";
 import { acquireHeavySlot, type HeavyClass, type HeavyHold, type HeavyLease } from "./mcp.heavy";
+import { assertAal2Grant } from "./mcp.mfaGate";
 import { loadConfirmedEmail, modeOf, type McpMode, type McpPrincipal } from "./mcp.principal";
 
 /**
@@ -136,6 +137,14 @@ export type McpToolSpec<S extends z.ZodObject = z.ZodObject> = {
     resolveWorkspace?: (args: z.infer<S>, call: McpCall) => Promise<string>;
     /** `B` = the client's own AI does the work; refused where the person is an apprentice. */
     mode?: McpMode;
+    /**
+     * `aal2`: the web asks for the second factor on the route this tool stands
+     * for (`requireMfaIfEnrolled`), and a tool call cannot answer that prompt.
+     * The grant answers it instead: it is enabled only for a connection made
+     * with the second factor (mcp.mfaGate.ts). Declared only by tools listed in
+     * MCP_AAL2_ACTIONS, and checked against the web's routes by the catalog test.
+     */
+    mfa?: "aal2";
     /** Ids a `strict` audit row records about the call (never names, text or secrets). */
     auditRefs?: (args: z.infer<S>) => McpAuditRefs;
     handler: (args: z.infer<S>, call: McpCall) => Promise<McpToolOutput>;
@@ -238,6 +247,14 @@ async function runToolInPrincipal(tool: AnyMcpTool, principal: McpPrincipal, arg
                 );
             }
             mode = modeOf(principal, workspace);
+        }
+        // The web's second factor, answered by the connection (before any audit row or work).
+        if (tool.mfa === "aal2") {
+            const refused = await assertAal2Grant(db, principal);
+            if (refused) {
+                await finish("denied", refused.code);
+                return failureOutput(refused.code, refused.message, refused.suggestedAction);
+            }
         }
         if (tool.mode === "B" && mode === "A") {
             await finish("denied", "mode_not_available");
