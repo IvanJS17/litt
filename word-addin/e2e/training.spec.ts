@@ -1038,3 +1038,33 @@ test("a cloud chat keeps promising the comparison and shows no «no comparison»
   await expect(page.getByText("Procede la rescisión.")).toBeVisible();
   await expect(page.getByTestId("training-no-comparison")).toHaveCount(0);
 });
+
+test("level 2 with review tasks allowed: one line only, the level line wins over the kind line", async ({
+  addin,
+  page,
+}) => {
+  await page.setViewportSize(PANE);
+  await page.route("**/training/stage**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        stage: "pasante",
+        attempt_required: true,
+        confidence_required: true,
+        verification_allowed: true,
+        level: 2,
+        criterion_attempt_owed: false,
+      }),
+    }),
+  );
+  await addin.mockChatStream(["Procede."], { chatId: "l2-chat" });
+  await addin.gotoTaskpane();
+  await addin.expectAuthedShell();
+  // The chat already holds a position: the question is a judgment one.
+  await page.getByPlaceholder("How can I help?").fill("¿Y si subarrendó el local?");
+  const lines = page.getByTestId("word-training-lines");
+  await expect(lines.getByText(/^Level 2: you already stated your position/)).toBeVisible({ timeout: 10_000 });
+  await expect(lines.getByRole("status").filter({ hasText: "Judgment question" })).toHaveCount(0);
+  await expect(lines.locator("> *")).toHaveCount(1);
+});

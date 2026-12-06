@@ -283,11 +283,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         }),
       [input, attachedDocuments.length, locale],
     );
-    const showKindLine = stageOwesAttempt && verificationAllowed && !kindComposerEmpty;
-    const messageKind: TrainingMessageKind = showKindLine
-      ? (kindChoice ?? kindProposal.kind)
-      : "criterion";
-    const verification = messageKind === "verification";
     // Level 2: after the chat's first criterion approach the block does not
     // open and a line says why; «Fijar mi postura de todos modos» opens it
     // and the approach is then voluntary (validated and contrasted by the
@@ -297,7 +292,15 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       stageOwesAttempt &&
       trainingLevel === 2 &&
       (!criterionOwed || trainingEarlierTurn);
-    const showLevelLine = attemptSkipped && !verification && !voluntaryAttempt;
+    const showLevelLine = attemptSkipped && !voluntaryAttempt;
+    // One line at a time: the level-2 line (no position is owed) wins; the
+    // kind line is shown only when it does not apply.
+    const showKindLine =
+      stageOwesAttempt && verificationAllowed && !kindComposerEmpty && !showLevelLine;
+    const messageKind: TrainingMessageKind = showKindLine
+      ? (kindChoice ?? kindProposal.kind)
+      : "criterion";
+    const verification = messageKind === "verification";
     const needsAttempt =
       stageOwesAttempt && !verification && (!attemptSkipped || voluntaryAttempt);
     const [attempt, setAttempt] = useState("");
