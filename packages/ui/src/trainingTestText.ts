@@ -104,6 +104,8 @@ const WORDS: Record<string, string> = {
   "modes.counterpartButton": "Test it against the counterparty's lawyer",
   "modes.counterpartExplain": "The AI plays the other side.",
   "modes.counterpartFull": "This round already had three turns.",
+  "modes.counterpartOffer": "Optional: test your position against the counterparty's lawyer",
+  "modes.counterpartWhat": "What is this?",
   "modes.hintButton": "Ask for a hint",
   "modes.hintExplain": "A hint never gives the answer.",
   "modes.more": "More ways to practice",

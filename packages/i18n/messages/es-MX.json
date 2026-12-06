@@ -8461,6 +8461,8 @@
         "counterpartButton": "Probar con el abogado de la contraparte",
         "counterpartExplain": "La IA hace de la otra parte y objeta tu postura; no responde a sus propias objeciones.",
         "counterpartFull": "La ronda ya tuvo tres turnos. Ciérrala para ver el contraste.",
+        "counterpartOffer": "Opcional: probar tu postura con el abogado de la contraparte",
+        "counterpartWhat": "¿Qué es esto?",
         "counterpartStatus": "Turno {step} de 3 de esta ronda.",
         "hintButton": "Pedir una pista",
         "hintExplain": "Una pista te orienta y nunca da la respuesta. Parte de tu postura y de tu pregunta.",

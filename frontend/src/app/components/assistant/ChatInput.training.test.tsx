@@ -560,8 +560,8 @@ describe("ChatInput — «Tu postura»", () => {
                     counterpartOffer
                 />,
             );
-            expect(screen.getByRole("button", { name: "Test it against the counterparty's lawyer" })).toBeDisabled();
-            fireEvent.click(screen.getByRole("button", { name: "Test it against the counterparty's lawyer" }));
+            expect(screen.getByRole("button", { name: "Optional: test your position against the counterparty's lawyer" })).toBeDisabled();
+            fireEvent.click(screen.getByRole("button", { name: "Optional: test your position against the counterparty's lawyer" }));
             expect(onSubmit).not.toHaveBeenCalled();
         });
 
@@ -590,13 +590,15 @@ describe("ChatInput — «Tu postura»", () => {
 
         describe("the counterparty's lawyer: offered below a criterion answer, outside the card", () => {
             const BUTTON = { name: "Test it against the counterparty's lawyer" };
+            const NONE = { name: /counterparty's lawyer/ };
+            const OFFER = { name: "Optional: test your position against the counterparty's lawyer" };
 
             it("is not offered in the empty composer, with or without a stage that opens it", () => {
                 vi.mocked(useTrainingStage).mockReturnValue(open);
                 renderComposer();
-                expect(screen.queryByRole("button", BUTTON)).toBeNull();
+                expect(screen.queryByRole("button", NONE)).toBeNull();
                 send(QUESTION);
-                expect(screen.queryByRole("button", BUTTON)).toBeNull();
+                expect(screen.queryByRole("button", NONE)).toBeNull();
             });
 
             it("is not offered below a review task or a consultation (nothing to defend yet)", () => {
@@ -606,14 +608,17 @@ describe("ChatInput — «Tu postura»", () => {
                     target: { value: "Check the spelling and the typos in the lease" },
                 });
                 expect(screen.getByRole("status")).toHaveTextContent("Review task");
-                expect(screen.queryByRole("button", BUTTON)).toBeNull();
+                expect(screen.queryByRole("button", NONE)).toBeNull();
             });
 
             it("is offered below a criterion answer, with what it is and its turn, outside the composer sheet", () => {
                 vi.mocked(useTrainingStage).mockReturnValue(open);
                 renderComposer(vi.fn(), true);
-                const round = screen.getByRole("button", BUTTON);
+                const round = screen.getByRole("button", OFFER);
                 expect(round).toBeEnabled();
+                // One quiet line: the explanation is folded behind «What is this?».
+                expect(screen.queryByText(/The AI plays the other side/)).toBeNull();
+                fireEvent.click(screen.getByRole("button", { name: "What is this?" }));
                 expect(screen.getByText(/The AI plays the other side/)).toBeInTheDocument();
                 send(QUESTION);
                 expect(card()?.contains(round)).toBe(false);
@@ -622,7 +627,7 @@ describe("ChatInput — «Tu postura»", () => {
             it("is not offered where the server opens no round", () => {
                 vi.mocked(useTrainingStage).mockReturnValue({ ...owed, modes: ["hint"] as Modes, nextHintLevel: 1 });
                 renderComposer(vi.fn(), true);
-                expect(screen.queryByRole("button", BUTTON)).toBeNull();
+                expect(screen.queryByRole("button", NONE)).toBeNull();
             });
 
             it("holds a round turn for the position, then sends it in its mode with the mark", () => {
@@ -631,7 +636,7 @@ describe("ChatInput — «Tu postura»", () => {
                 fireEvent.change(screen.getByPlaceholderText("How can I help?"), {
                     target: { value: "Procede por el impago." },
                 });
-                fireEvent.click(screen.getByRole("button", BUTTON));
+                fireEvent.click(screen.getByRole("button", OFFER));
                 expect(onSubmit).not.toHaveBeenCalled();
                 expect(card()).toBeInTheDocument();
                 choose("Pretty sure…");
@@ -655,7 +660,7 @@ describe("ChatInput — «Tu postura»", () => {
             it("asked with nothing written it says what to write, instead of failing silently", () => {
                 vi.mocked(useTrainingStage).mockReturnValue(open);
                 const onSubmit = renderComposer(vi.fn(), true);
-                fireEvent.click(screen.getByRole("button", BUTTON));
+                fireEvent.click(screen.getByRole("button", OFFER));
                 expect(onSubmit).not.toHaveBeenCalled();
                 expect(screen.getByRole("alert")).toHaveTextContent("Write your question first.");
             });
@@ -1155,7 +1160,7 @@ describe("ChatInput — consulta de datos en el asistente", () => {
         );
         renderComposer(vi.fn(), true);
         type(LOOKUP);
-        expect(screen.queryByRole("button", { name: "Test it against the counterparty's lawyer" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /counterparty's lawyer/ })).toBeNull();
     });
 
     it("names it in es-MX", () => {

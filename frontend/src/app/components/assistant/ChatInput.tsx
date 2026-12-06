@@ -1143,7 +1143,8 @@ function ChatInputForChatImpl(
                 {roundOffered ? (
                     <TrainingModesUI
                         id={`${trainingModesId}-offer`}
-                        className="px-4 pb-3"
+                        className="px-4 pb-1"
+                        compact
                         state={{ ...trainingTurn, modes: ["counterpart"] }}
                         text={trainingText.modes}
                         hideHint

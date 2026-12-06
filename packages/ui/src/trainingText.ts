@@ -109,6 +109,8 @@ export type TrainingTurnKey =
   | `${Modes}.counterpartButton`
   | `${Modes}.counterpartExplain`
   | `${Modes}.counterpartFull`
+  | `${Modes}.counterpartOffer`
+  | `${Modes}.counterpartWhat`
   | `${Modes}.counterpartStatus`
   | `${Modes}.hintButton`
   | `${Modes}.hintExplain`
@@ -315,6 +317,8 @@ export function trainingModesText(t: TrainingTranslate): TrainingModesText {
     counterpartStatus: (step: TrainingRung) =>
       t("training.criterion.modes.counterpartStatus", { step }),
     counterpartFull: t("training.criterion.modes.counterpartFull"),
+    counterpartOffer: t("training.criterion.modes.counterpartOffer"),
+    counterpartWhat: t("training.criterion.modes.counterpartWhat"),
     closeButton: t("training.criterion.modes.closeButton"),
     closeExplain: t("training.criterion.modes.closeExplain"),
   };

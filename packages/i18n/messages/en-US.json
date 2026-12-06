@@ -8461,6 +8461,8 @@
         "counterpartButton": "Test it against the counterparty's lawyer",
         "counterpartExplain": "The AI plays the other side and objects to your position; it doesn't answer its own objections.",
         "counterpartFull": "This round already had three turns. Close it to see the contrast.",
+        "counterpartOffer": "Optional: test your position against the counterparty's lawyer",
+        "counterpartWhat": "What is this?",
         "counterpartStatus": "Turn {step} of 3 in this round.",
         "hintButton": "Ask for a hint",
         "hintExplain": "A hint points the way and never gives the answer. It starts from your position and your question.",

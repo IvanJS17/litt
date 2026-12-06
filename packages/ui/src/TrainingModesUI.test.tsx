@@ -115,3 +115,29 @@ describe("TrainingModesUI without the hint (it lives in the stance card)", () =>
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+// The offer under a criterion answer is one quiet line: it must not take the
+// room of the answer it follows (the explanation is folded).
+describe("TrainingModesUI compact offer", () => {
+  const compact = () =>
+    modes({ modes: ["counterpart"], nextHintLevel: null, counterpartNextStep: 1 }, { hideHint: true, compact: true });
+
+  it("is one optional line, with the explanation folded behind «What is this?»", () => {
+    compact();
+    expect(screen.getByRole("button", { name: modesText.counterpartOffer })).toHaveAttribute("type", "button");
+    expect(screen.queryByText(/The AI plays the other side/)).toBeNull();
+    const what = screen.getByRole("button", { name: modesText.counterpartWhat });
+    expect(what).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(what);
+    expect(what).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/The AI plays the other side/)).toBeInTheDocument();
+    expect(screen.getByText(modesText.counterpartStatus(1))).toBeInTheDocument();
+  });
+
+  it("sends the round when the line is pressed", () => {
+    const onPick = vi.fn();
+    modes({ modes: ["counterpart"], nextHintLevel: null, counterpartNextStep: 1 }, { hideHint: true, compact: true, onPick });
+    fireEvent.click(screen.getByRole("button", { name: modesText.counterpartOffer }));
+    expect(onPick).toHaveBeenCalledWith("counterpart");
+  });
+});
