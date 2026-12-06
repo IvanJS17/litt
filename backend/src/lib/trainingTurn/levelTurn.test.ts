@@ -144,11 +144,37 @@ describe("level 2", () => {
         });
     });
 
-    it("refuses the modes when the turn carries no approach: there is nothing to give a hint about", async () => {
-        const { db } = world({ level: 2, notes: [note()] });
-        expect(await begin(db, { training_mode: "hint" })).toMatchObject({ ok: false, code: "training_mode_not_allowed" });
-        // With a voluntary approach the mode is a pasante's, as before.
-        const hint = await begin(db, { attempt: GOOD, training_mode: "hint" });
-        expect(hint.ok && hint.plan).toMatchObject({ mode: "hint" });
+    it("a mode turn with no new approach builds on the chat's own: the counterpart's round at level 2", async () => {
+        const stance = "b".repeat(TRAINING_ATTEMPT_MIN_CHARS + 5);
+        const { db } = world({ level: 2, notes: [note({ attempt: stance, mode: null, step: null })] });
+        const round = await begin(db, { training_mode: "counterpart" });
+        expect(round.ok && round.plan).toMatchObject({ mode: "counterpart", step: 1, attempt: stance, attemptOwed: false, attemptInherited: true });
+        // The round is a note of its own, so the ladder counts it (the third round is the last).
+        const hint = await begin(db, { training_mode: "hint" });
+        expect(hint.ok && hint.plan).toMatchObject({ mode: "hint", step: 1, attempt: stance, confidence: null });
     });
+
+    it("keeps the step and the ceiling when the stance is the chat's", async () => {
+        const rounds = [1, 2, 3].map((step) => note({ mode: "counterpart", step, contrast_status: "skipped" }));
+        const { db } = world({ level: 2, notes: [...rounds, note({ mode: null, step: null })] });
+        expect(await begin(db, { training_mode: "counterpart" })).toMatchObject({ ok: false, code: "training_counterpart_rounds_done" });
+        const two = world({ level: 2, notes: [note({ mode: "counterpart", step: 1, contrast_status: "skipped" }), note({ mode: null, step: null })] });
+        const next = await begin(two.db, { training_mode: "counterpart" });
+        expect(next.ok && next.plan).toMatchObject({ mode: "counterpart", step: 2 });
+    });
+
+    it("still refuses a mode with no approach when the chat holds none, or at level 1", async () => {
+        const empty = world({ level: 2, notes: [] });
+        expect(await begin(empty.db, { training_mode: "counterpart" })).toMatchObject({ ok: false, code: TRAINING_ATTEMPT_REQUIRED_CODE });
+        // Another chat's note is not this chat's stance.
+        const other = world({ level: 2, notes: [note({ chat_id: OTHER_CHAT })] });
+        expect(await begin(other.db, { training_mode: "counterpart" })).toMatchObject({ ok: false, code: TRAINING_ATTEMPT_REQUIRED_CODE });
+        const one = world({ level: 1, notes: [note()] });
+        expect(await begin(one.db, { training_mode: "hint" })).toMatchObject({ ok: false, code: TRAINING_ATTEMPT_REQUIRED_CODE });
+        // A voluntary approach is still taken as before.
+        const withNote = world({ level: 2, notes: [note()] });
+        const hint = await begin(withNote.db, { attempt: GOOD, training_mode: "hint" });
+        expect(hint.ok && hint.plan).toMatchObject({ mode: "hint", attempt: GOOD });
+    });
+
 });
