@@ -28,6 +28,7 @@ import { chatRouteColumns, recordChatEgress } from "../user/user.service";
 import { recordPlaybookAudit } from "./playbooks.audit";
 import { checkPlaybookDraftCitations } from "./playbooks.citationSupport";
 import {
+  assertNotTraineeForFirmPlaybooks,
   creationScope,
   enterImportStage,
   getPlaybook,
@@ -217,6 +218,7 @@ export async function beginPlaybookDraft(
     throw new PlaybookRequestError("El nombre del playbook es demasiado largo.");
   const parsedAttachments = parseAttachments(args.userId, args.attachments);
   const orgId = await creationScope(db, args.userId, args.workspace);
+  await assertNotTraineeForFirmPlaybooks(db, args.userId, orgId);
   const visibility = parseContentVisibility(args.visibility, orgId);
   if (!visibility.ok) throw new PlaybookRequestError(visibility.detail);
   const attachments = await checkAttachments(

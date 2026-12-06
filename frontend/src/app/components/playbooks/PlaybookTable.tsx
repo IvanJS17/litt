@@ -229,6 +229,7 @@ export function PlaybookTable({
   onRetry,
   onImport,
   onCreate,
+  creationLocked = false,
   compiling = [],
   showNewImports = true,
 }: PlaybookActionHandlers & {
@@ -243,6 +244,8 @@ export function PlaybookTable({
   onRetry: () => void;
   onImport: () => void;
   onCreate: () => void;
+  /** Create and import are shown off (the page says why). */
+  creationLocked?: boolean;
   /** Imports compiling on the server, drawn as loading rows. */
   compiling?: PlaybookImport[];
   /** A new import becomes the caller's own private playbook. */
@@ -580,14 +583,14 @@ export function PlaybookTable({
                     <PillButtonUI
                       tone="black"
                       onClick={onImport}
-                      disabled={disabled}
+                      disabled={disabled || creationLocked}
                     >
                       {t("playbooks.import")}
                     </PillButtonUI>
                     <PillButtonUI
                       tone="white"
                       onClick={onCreate}
-                      disabled={disabled}
+                      disabled={disabled || creationLocked}
                     >
                       {t("playbooks.create")}
                     </PillButtonUI>

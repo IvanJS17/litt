@@ -12,6 +12,8 @@ export function database(
   members: Row[] = [],
   profiles: Row[] = [],
   overrides: Row[] = [],
+  /** Further tables a test needs (for example training_stages). */
+  extraTables: Record<string, Row[]> = {},
 ) {
   // A fixture's shared_with becomes viewer grants, as the 20261017_04
   // migration moved them.
@@ -35,6 +37,7 @@ export function database(
       { id: OTHER, kind: "team" },
     ],
     playbook_runs: [],
+    ...extraTables,
   };
   const writes: { table: string; op: string; payload: Row }[] = [];
   const from = (table: string) => {

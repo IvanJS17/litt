@@ -478,6 +478,8 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // dissenting opinion has to name a rule of a playbook the author can open.
     // Retrying the same request cannot help.
     firm_criteria_limit_reached: "conflict",
+    // A person in training does not write the firm's playbooks (they make theirs in the personal space).
+    playbooks_firm_trainee: "forbidden",
     firm_criteria_rule_not_found: "validation",
     // --- Training layer 3, card 14 codes (end) ---
     // The rule changed after the change was proposed: reloading helps.

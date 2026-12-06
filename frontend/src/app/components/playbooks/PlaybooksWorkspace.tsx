@@ -31,6 +31,7 @@ import {
   PlaybookToolbar,
   type PlaybookView,
 } from "@/app/components/playbooks/PlaybookToolbar";
+import { PlaybookFirmNotice } from "@/app/components/playbooks/PlaybookFirmNotice";
 import { NewPlaybookModal } from "@/app/components/playbooks/NewPlaybookModal";
 import {
   NewPlaybookMenu,
@@ -403,8 +404,14 @@ function PlaybooksWorkspace() {
         : [],
     ),
   );
+  // A person in training does not write the firm's playbooks (server rule
+  // playbooks_firm_trainee): nothing of the firm's is offered as editable.
+  const firmLocked = isOrganization && configuration?.canWriteFirm === false;
   const canEdit =
-    !!selected && selected.canEdit === true && !replacingIds.has(selected.id);
+    !!selected &&
+    selected.canEdit === true &&
+    !replacingIds.has(selected.id) &&
+    !(firmLocked && selected.orgId);
   // LiTT: a draft cannot be used in a review until an editor marks it ready.
   const isDraft = selected?.status === "draft";
   // LiTT training: an editor who supervises someone can turn their
@@ -425,7 +432,10 @@ function PlaybooksWorkspace() {
         : baseProvenance,
     [baseProvenance, reviewedSources],
   );
-  const canManageAccess = !!selected && selected.canManageAccess === true;
+  const canManageAccess =
+    !!selected &&
+    selected.canManageAccess === true &&
+    !(firmLocked && selected.orgId);
   const checkedPlaybooks = visiblePlaybooks.filter((item) =>
     selectedIds.has(item.id),
   );
@@ -1403,7 +1413,8 @@ function PlaybooksWorkspace() {
                       type: "custom",
                       render: (
                         <NewPlaybookMenu
-                          disabled={loading || !!busy}
+                          disabled={loading || !!busy || firmLocked}
+                          disabledReason={t("playbooks.firmNotice.reason")}
                           models={playbookModels(playbooks)}
                           onModel={(source) => void copyModel(source)}
                           onQuestions={() => setIntakeOpen(true)}
@@ -1416,6 +1427,7 @@ function PlaybooksWorkspace() {
                 ]
         }
       />
+      {firmLocked && !selected && <PlaybookFirmNotice />}
       {linkedPlaybookLoading ? (
         <PlaybookPageSkeleton />
       ) : selected && content ? (
@@ -1611,6 +1623,7 @@ function PlaybooksWorkspace() {
               onRetry={() => void load()}
               onImport={() => openImport(null)}
               onCreate={() => setNewOpen(true)}
+              creationLocked={firmLocked}
               // Imports compiling on the server show as loading rows.
               compiling={imports.filter((attempt) =>
                 `${attempt.name ?? ""} ${attempt.filename}`

@@ -189,6 +189,7 @@ vi.mock("@/app/contexts/UserProfileContext", () => ({
 const workspace = vi.hoisted(() => ({
   workspaceId: "personal",
   activeOrganization: null as { name: string } | null,
+  setWorkspace: vi.fn(),
 }));
 vi.mock("@/app/contexts/WorkspaceContext", () => ({
   PERSONAL_WORKSPACE: "personal",
@@ -397,6 +398,37 @@ describe("playbooks page", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("shows a person in training the firm's playbooks without create or import, and why", async () => {
+    workspace.workspaceId = "org-1";
+    workspace.activeOrganization = { name: "Firm" };
+    vi.mocked(listPlaybooks).mockResolvedValue([]);
+    vi.mocked(getPlaybookConfiguration).mockResolvedValue({
+      availableModelIds: [TEST_MODEL],
+      defaultModel: TEST_MODEL,
+      canWriteFirm: false,
+    });
+    render(<PlaybooksPage />);
+
+    const note = await screen.findByRole("note");
+    expect(note).toHaveTextContent("your mentor or a responsible lawyer publishes them");
+    expect(screen.getByRole("button", { name: "New playbook" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Go to my personal space" }));
+    expect(workspace.setWorkspace).toHaveBeenCalledWith("personal");
+  });
+
+  it("offers create and import in the firm to a person who may write its playbooks", async () => {
+    workspace.workspaceId = "org-1";
+    workspace.activeOrganization = { name: "Firm" };
+    vi.mocked(listPlaybooks).mockResolvedValue([]);
+    render(<PlaybooksPage />);
+
+    expect(await screen.findByRole("button", { name: "Create" })).toBeEnabled();
+    expect(screen.queryByRole("note")).toBeNull();
   });
 
   it("gives each playbook its own page and opens it from its link", async () => {
