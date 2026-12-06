@@ -804,6 +804,26 @@ and its three-rung ladder when `hideHint` is off.)
 - **Word.** A chat kept on the device (`storage: "local"`) has no notes the
   server can count, which answers `training_mode_not_allowed`: no mode is
   offered there, and no `chat_id` is sent to the stage.
+- **Word, the lines of the composer.** Everything the Word composer says about
+  training sits **inside the composer sheet** (`data-testid="word-training-lines"`,
+  above the question box, on the sheet's own background), never floating over
+  the thread: at most one line at a time (the level-2 line when no position is owed,
+  else the review-task line, else «Al enviar, LiTT te pedirá tu postura…»), and the hint and
+  counterparty controls folded under «Más formas de practicar» (a native
+  disclosure; it opens by itself when a refusal needs to be read). The card
+  itself stays above the sheet with a bounded height (60 % of the pane, at most
+  26 rem) and scrolls inside itself, so it opens at its title at 350 px.
+- **Word, a chat kept on the device compares nothing and says so.** The stance
+  is still asked (there it is practice only: the position is never sent to the
+  server, so it is not compared and the mentor does not see it; the device keeps
+  it with the message and does not read it back). The card says so (`bet.whyLocal`: «Este
+  chat se guarda solo en este equipo: no habrá comparación y tu mentor no lo
+  verá. Escribirla igual te ayuda a pensar antes de leer.») instead of promising
+  «después verás en qué coincidiste», and under the answer one line says it again
+  (`turn.noComparison`: «Sin comparación: el chat está solo en este equipo. Para
+  verla, guarda los chats en la nube en Ajustes.»). The line shows for an answer
+  whose question carried a position in this session; a device-only chat reopened
+  later does not remember it, as it keeps no notes.
 - The private note names a hint's rung («Pista 2 de 3») and a counterpart
   turn; a closed round's contrast is headed «Cómo salió la ronda». A message
   just sent is matched to its note by approach **and mode**, since a hint keeps

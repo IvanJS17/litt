@@ -8058,6 +8058,7 @@
         "title": "Antes de ver la respuesta: ¿tú qué dirías?",
         "titleVoluntary": "Tu postura, porque quisiste fijarla",
         "why": "Escribe qué crees que resulta y por qué. Al enviarla, LiTT responde y después verás en qué coincidiste y qué te faltó.",
+        "whyLocal": "Escribe qué crees que resulta y por qué. Este chat se guarda solo en este equipo: no habrá comparación y tu mentor no lo verá. Escribirla igual te ayuda a pensar antes de leer.",
         "workingPreparing": "LiTT ya está trabajando en tu pregunta. Escribe qué crees que resulta y por qué; al fijarla verás la respuesta y en qué coincidiste.",
         "workingReady": "La respuesta ya está lista. Fija tu postura y la verás de inmediato.",
         "workingSaved": "Postura guardada. Mostrando la respuesta…"
@@ -8444,6 +8445,7 @@
         "hintExplain": "Una pista te orienta y nunca da la respuesta. Parte de tu postura y de tu pregunta.",
         "hintNext": "Sigue: pista {level} de 3, {name}.",
         "hintsDone": "Ya pediste las tres pistas de esta conversación. Envía tu consulta para ver la respuesta.",
+        "more": "Más formas de practicar",
         "needsQuestion": "Escribe primero tu pregunta.",
         "region": "Ayudas para este turno",
         "rungState": {
@@ -8596,6 +8598,7 @@
           "weak": "débil",
           "wrong": "equivocado"
         },
+        "noComparison": "Sin comparación: el chat está solo en este equipo. Para verla, guarda los chats en la nube en Ajustes.",
         "noteAttemptHeading": "La postura que enviaste",
         "noteCloseHeading": "Cómo salió la ronda",
         "noteConfidence": "Cómo lo dijiste: {level}",

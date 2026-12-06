@@ -8058,6 +8058,7 @@
         "title": "Before you see the answer: what would you say?",
         "titleVoluntary": "Your position, because you chose to state it",
         "why": "Write what you think follows and why. When you send it, LiTT answers and then you'll see where you matched and what you missed.",
+        "whyLocal": "Write what you think follows and why. This chat is kept only on this device: there will be no comparison and your mentor won't see it. Writing it anyway helps you think before you read.",
         "workingPreparing": "LiTT is already working on your question. Write what you think follows and why; once you set it you'll see the answer and where you matched.",
         "workingReady": "The answer is ready. Set your position and you'll see it right away.",
         "workingSaved": "Position saved. Showing the answer\u2026"
@@ -8444,6 +8445,7 @@
         "hintExplain": "A hint points the way and never gives the answer. It starts from your position and your question.",
         "hintNext": "Next: hint {level} of 3, {name}.",
         "hintsDone": "You already asked for all three hints in this conversation. Send your question to see the answer.",
+        "more": "More ways to practice",
         "needsQuestion": "Write your question first.",
         "region": "Help for this turn",
         "rungState": {
@@ -8596,6 +8598,7 @@
           "weak": "weak",
           "wrong": "wrong"
         },
+        "noComparison": "No comparison: this chat is only on this device. To get one, save chats in the cloud in Settings.",
         "noteAttemptHeading": "The position you sent",
         "noteCloseHeading": "How the round went",
         "noteConfidence": "How you said it: {level}",

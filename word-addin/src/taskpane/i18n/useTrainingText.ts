@@ -7,6 +7,8 @@ import {
   trainingKindLineText,
   trainingLevelLineText,
   trainingModesText,
+  trainingMoreText,
+  trainingNoComparisonText,
   trainingNeedsQuestionText,
   trainingNoteText,
   trainingResultStripText,
@@ -26,6 +28,8 @@ export function useTrainingText() {
     return {
       bet: trainingBetText(translate),
       modes: trainingModesText(translate),
+      more: trainingMoreText(translate),
+      noComparison: trainingNoComparisonText(translate),
       kindLine: trainingKindLineText(translate),
       levelLine: trainingLevelLineText(translate),
       closeMessage: trainingCloseMessage(translate),
