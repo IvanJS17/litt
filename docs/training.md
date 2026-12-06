@@ -597,6 +597,7 @@ question box, and what is owed is **one card with one decision**.
   and the stage; `useAssistantChat` is unchanged. (Phase 3 changes this on the
   web chat and the project chat: see «Mientras LiTT trabaja». The review chat and
   Word keep this behaviour.)
+- **The thread never sits under the header.** On a phone the chat page's header floats and wraps to a second row when a pupil's «Pasante · Nivel N» chip, + and … do not fit beside the workspace name; the thread starts below wherever the header ends (`useFloatingHeaderInset`).
 - **It opens at its title.** The card (both the one that holds the send and the one
   of «Mientras LiTT trabaja») is at most 60 % of the window high (28 rem at most),
   scrolls inside itself and, when it opens, scrolls itself to its top and into view
@@ -633,7 +634,9 @@ question box, and what is owed is **one card with one decision**.
   (they leave no position) and not after a hint or a turn of a round. The hosts say
   so with `counterpartOffer` (`offersCounterpart`, `packages/ui`: the last message is
   an answer whose question has its plain note); `ChatInput` draws the offer just above
-  the sheet. Asked with nothing written it says «Escribe primero tu pregunta.» and
+  the sheet as **one optional line** («Opcional: probar tu postura con el abogado de la
+  contraparte»), with what it is folded behind «¿Qué es esto?» (`TrainingModesUI`
+  `compact`): the end of the thread stops above it. Asked with nothing written it says «Escribe primero tu pregunta.» and
   sends nothing. A round already open (the server's `counterpart_close` is among the
   `modes`) keeps its next turn and «Cerrar la ronda» beside the composer, offer or
   not. Asking for it opens the card and the round goes out in its mode once the
