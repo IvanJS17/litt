@@ -23,7 +23,7 @@ type VersionRow = {
   filename: string | null;
   deleted_at: string | null;
 };
-type DocumentRow = { id: string; project_id: string | null; archived_at: string | null };
+type DocumentRow = { id: string; project_id: string | null; archived_at: string | null; trashed_at: string | null };
 
 /** A live version of a live document of this project, or null. */
 export async function findLiveVersion(
@@ -41,12 +41,12 @@ export async function findLiveVersion(
   if (!version || version.deleted_at) return ok(null);
   const { data: owner, error: ownerError } = await db
     .from("documents")
-    .select("id, project_id, archived_at")
+    .select("id, project_id, archived_at, trashed_at")
     .eq("id", version.document_id)
     .maybeSingle();
   if (ownerError) return internalFailure(ownerError);
   const document = owner as unknown as DocumentRow | null;
-  return ok(document && !document.archived_at && document.project_id === projectId ? version : null);
+  return ok(document && !document.archived_at && !document.trashed_at && document.project_id === projectId ? version : null);
 }
 
 /**
@@ -69,7 +69,7 @@ export async function readSources(
     const documents = await selectInBatches<DocumentRow>(
       "profile documents",
       versions.map((version) => version.document_id),
-      (batch) => db.from("documents").select("id, project_id, archived_at").in("id", batch),
+      (batch) => db.from("documents").select("id, project_id, archived_at, trashed_at").in("id", batch),
     );
     const documentById = new Map(documents.map((document) => [document.id, document]));
     const versionById = new Map(versions.map((version) => [version.id, version]));
@@ -77,7 +77,7 @@ export async function readSources(
       const version = versionById.get(versionId);
       const document = version ? documentById.get(version.document_id) : undefined;
       const base = { versionNumber: version?.version_number ?? null, filename: version?.filename ?? null, currentSha: null };
-      if (!version || version.deleted_at || !document || document.archived_at || document.project_id !== projectId)
+      if (!version || version.deleted_at || !document || document.archived_at || document.trashed_at || document.project_id !== projectId)
         return [versionId, { ...base, staleReason: "version_missing" }];
       const state = await loadVersionTextState(db, version.document_id, versionId);
       if (!state) return [versionId, { ...base, staleReason: "version_missing" }];

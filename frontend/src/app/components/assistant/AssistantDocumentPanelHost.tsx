@@ -5,7 +5,7 @@ import { AddDocumentsModal } from "@/app/components/modals/AddDocumentsModal";
 import { ConfirmPopup } from "@/app/components/popups/ConfirmPopup";
 import { WarningPopup } from "@/app/components/popups/WarningPopup";
 import {
-    deleteDocument,
+    removeDocument,
     getDocument,
     renameLibraryDocument,
     renameProjectDocument,
@@ -43,9 +43,9 @@ export function AssistantDocumentPanelHost({
         <>
             <ConfirmPopup
                 open={!!deleteTarget}
-                title={t("assistant.assistantDocumentPanelHost.deleteFile")}
-                message={t("assistant.assistantDocumentPanelHost.deleteTitleAndItsVersions", { title: deleteTarget?.title ?? t("assistant.assistantDocumentPanelHost.thisFile") })}
-                confirmLabel={t("assistant.assistantDocumentPanelHost.deleteFile2")}
+                title={t("assistant.assistantDocumentPanelHost.removeFile")}
+                message={t("assistant.assistantDocumentPanelHost.removeFileBody", { title: deleteTarget?.title ?? t("assistant.assistantDocumentPanelHost.thisFile") })}
+                confirmLabel={t("assistant.assistantDocumentPanelHost.removeFileConfirm")}
                 confirmVariant="danger"
                 confirmStatus={deletingDocument ? "loading" : "idle"}
                 onCancel={() => { if (!deletingDocument) setDeleteTarget(null); }}
@@ -60,7 +60,8 @@ export function AssistantDocumentPanelHost({
                                 setActionError({ title: t("assistant.assistantDocumentPanelHost.deleteFailed"), message: t("assistant.assistantDocumentPanelHost.youDoNotHavePermissionTo") });
                                 return;
                             }
-                            await deleteDocument(target.document_id);
+                            // A matter's file goes to its Papelera (restorable); it is deleted for good from there.
+                            await removeDocument(file);
                             setTabs((current) => {
                                 const remaining = current.filter((tab) => tab.document.document_id !== target.document_id);
                                 setActiveTabId((id) => remaining.some((tab) => tab.id === id) ? id : remaining[0]?.id ?? null);

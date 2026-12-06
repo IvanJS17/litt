@@ -33,7 +33,8 @@ import type { DateFormatter } from "@/app/lib/dateText";
 export type ProjectWorkspaceSection =
     | "documents"
     | "assistant"
-    | "reviews";
+    | "reviews"
+    | "trash";
 
 export type ProjectContextMenu = {
     x: number;
@@ -534,7 +535,9 @@ export function ProjectPageHeader({
                     ? [{ label: t("projects.projectPageParts.chats") }]
                     : activeSection === "reviews"
                       ? [{ label: t("projects.projectPageParts.tabularReviews") }]
-                      : (documentFolderBreadcrumbs ?? [])),
+                      : activeSection === "trash"
+                        ? [{ label: t("projects.projectPageParts.trash") }]
+                        : (documentFolderBreadcrumbs ?? [])),
             ]}
             actionGroups={[
                 [

@@ -89,6 +89,7 @@ async function currentVersions(db: Db, projectId: string): Promise<ServiceResult
     .select("id, current_version_id")
     .eq("project_id", projectId)
     .is("archived_at", null)
+    .is("trashed_at", null)
     .limit(MAX_READ_DOCUMENTS + 1);
   if (error) return internalFailure(error);
   const documents = ((data ?? []) as unknown as { id: string; current_version_id: string | null }[]).filter(

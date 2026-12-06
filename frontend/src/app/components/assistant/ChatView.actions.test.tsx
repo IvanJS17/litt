@@ -16,7 +16,7 @@ import {
     getDocument,
     renameProjectDocument,
     renameLibraryDocument,
-    deleteDocument,
+    removeDocument,
     getDocumentFile,
     getPlaybook,
     type Playbook,
@@ -110,7 +110,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     getDocument: vi.fn(),
     renameProjectDocument: vi.fn(),
     renameLibraryDocument: vi.fn(),
-    deleteDocument: vi.fn(),
+    removeDocument: vi.fn(),
     getDocumentFile: vi.fn(),
     getPlaybook: vi.fn(),
     listQuickActions: vi.fn().mockResolvedValue([]),
@@ -1055,11 +1055,11 @@ describe("assistant document tab actions", () => {
         fireEvent.click(screen.getByRole("button", { name: "Open Budget.xlsx" }));
         fireEvent.contextMenu(await screen.findByRole("tab", { name: "Budget.xlsx" }));
         fireEvent.click(await screen.findByRole("menuitem", { name: "Delete file" }));
-        expect(screen.getByRole("dialog", { name: "Delete file?" })).toBeVisible();
-        expect(deleteDocument).not.toHaveBeenCalled();
+        expect(screen.getByRole("dialog", { name: "Remove file?" })).toBeVisible();
+        expect(removeDocument).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
         expect(screen.getByRole("tab", { name: "Budget.xlsx" })).toBeVisible();
-        expect(deleteDocument).not.toHaveBeenCalled();
+        expect(removeDocument).not.toHaveBeenCalled();
     });
 
     it("hides destructive actions when the document is read-only", async () => {
@@ -1070,11 +1070,11 @@ describe("assistant document tab actions", () => {
         fireEvent.contextMenu(await screen.findByRole("tab", { name: "Budget.xlsx" }));
         expect(screen.queryByRole("menuitem", { name: "Delete file" })).toBeNull();
         expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
-        expect(deleteDocument).not.toHaveBeenCalled();
+        expect(removeDocument).not.toHaveBeenCalled();
     });
 
     it("keeps the tab on a failed deletion and closes it after success", async () => {
-        vi.mocked(deleteDocument)
+        vi.mocked(removeDocument)
             .mockRejectedValueOnce(new Error("private database details"))
             .mockResolvedValueOnce(undefined);
         renderView();
@@ -1085,7 +1085,7 @@ describe("assistant document tab actions", () => {
             await screen.findByRole("tab", { name: "Budget.xlsx" }),
         );
         fireEvent.click(await screen.findByRole("menuitem", { name: "Delete file" }));
-        fireEvent.click(screen.getByRole("button", { name: "Delete file" }));
+        fireEvent.click(screen.getByRole("button", { name: "Remove file" }));
         expect(
             await screen.findByText(
                 "This file could not be deleted. Please try again.",
@@ -1097,13 +1097,13 @@ describe("assistant document tab actions", () => {
         );
         fireEvent.contextMenu(screen.getByRole("tab", { name: "Budget.xlsx" }));
         fireEvent.click(await screen.findByRole("menuitem", { name: "Delete file" }));
-        fireEvent.click(screen.getByRole("button", { name: "Delete file" }));
+        fireEvent.click(screen.getByRole("button", { name: "Remove file" }));
         await waitFor(() =>
             expect(
                 screen.queryByRole("tab", { name: "Budget.xlsx" }),
             ).toBeNull(),
         );
-        expect(deleteDocument).toHaveBeenCalledWith("excel-1");
+        expect(removeDocument).toHaveBeenCalledWith(expect.objectContaining({ id: "excel-1" }));
     });
 });
 

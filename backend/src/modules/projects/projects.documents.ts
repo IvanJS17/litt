@@ -41,6 +41,8 @@ export async function listProjectDocuments(
     .from("documents")
     .select("*")
     .eq("project_id", projectId)
+    // What is in the matter's Papelera is not a document of the matter until it is restored.
+    .is("trashed_at", null)
     .order("created_at", { ascending: true });
   const docsTyped = (docs ?? []) as unknown as {
     id: string;
@@ -82,7 +84,9 @@ export async function getProjectDirectoryLevel(
   let documentsQuery = db
     .from("documents")
     .select("*")
-    .eq("project_id", projectId);
+    .eq("project_id", projectId)
+    // What is in the matter's Papelera is not a document of the matter until it is restored.
+    .is("trashed_at", null);
   let foldersQuery = db
     .from("project_subfolders")
     .select("*")
@@ -170,7 +174,7 @@ export async function assignOrCopyDocument(
     .eq("id", documentId)
     .eq("user_id", userId)
     .single();
-  if (!doc) return { ok: false, kind: "doc_not_found" };
+  if (!doc || (doc as { trashed_at?: string | null }).trashed_at) return { ok: false, kind: "doc_not_found" };
   // Authorship is provenance, not access. A document created inside an
   // organization matter stays the firm's: once its author leaves the org, is
   // denied the project, or loses their grant, `user_id = me` alone would

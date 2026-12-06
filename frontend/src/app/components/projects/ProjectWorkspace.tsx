@@ -158,6 +158,7 @@ function activeSectionFromSegments(
 ): ProjectWorkspaceSection {
     if (segments[0] === "assistant") return "assistant";
     if (segments[0] === "tabular-reviews") return "reviews";
+    if (segments[0] === "papelera") return "trash";
     return "documents";
 }
 
@@ -165,7 +166,7 @@ function shouldShowWorkspaceShell(segments: string[]) {
     if (segments.length === 0) return true;
     if (segments.length === 2 && segments[0] === "folders") return true;
     if (segments.length !== 1) return false;
-    return segments[0] === "assistant" || segments[0] === "tabular-reviews";
+    return segments[0] === "assistant" || segments[0] === "tabular-reviews" || segments[0] === "papelera";
 }
 
 export function ProjectWorkspaceProvider({
@@ -181,7 +182,7 @@ export function ProjectWorkspaceProvider({
     const [projectLoading, setProjectLoading] = useState(true);
     const [searchBySection, setSearchBySection] = useState<
         Record<ProjectWorkspaceSection, string>
-    >({ documents: "", assistant: "", reviews: "" });
+    >({ documents: "", assistant: "", reviews: "", trash: "" });
     const [projectChats, setProjectChats] = useState<Chat[] | null>(null);
     const [projectChatsLoading, setProjectChatsLoading] = useState(false);
     const [accessModalOpen, setAccessModalOpen] = useState(false);
@@ -801,6 +802,7 @@ export function ProjectSectionToolbar({
                           { id: "documents", label: t("projects.documents") },
                           { id: "assistant", label: t("projects.chats") },
                           { id: "reviews", label: t("projects.tabularReviews") },
+                          { id: "trash", label: t("projects.trash") },
                       ]
             }
             active={activeSection}
@@ -810,7 +812,9 @@ export function ProjectSectionToolbar({
                         ? `/projects/${projectId}/assistant`
                         : next === "reviews"
                           ? `/projects/${projectId}/tabular-reviews`
-                          : `/projects/${projectId}`;
+                          : next === "trash"
+                            ? `/projects/${projectId}/papelera`
+                            : `/projects/${projectId}`;
                 router.push(href);
             }}
             leading={

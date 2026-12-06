@@ -69,7 +69,9 @@ async function loadTree(db: Db, projectId: string): Promise<MatterTree> {
       .from("documents")
       .select("id, folder_id, current_version_id, created_at")
       .eq("project_id", projectId)
-      .is("archived_at", null),
+      .is("archived_at", null)
+      // The matter's tree and its index do not list what is in the Papelera.
+      .is("trashed_at", null),
   );
   const versions = new Map(
     (

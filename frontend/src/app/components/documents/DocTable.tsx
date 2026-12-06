@@ -229,6 +229,12 @@ interface DocTableOperations {
     moveDocument: (documentId: string, folderId: string | null) => Promise<Document>;
     renameDocument: (documentId: string, filename: string) => Promise<Document>;
     bulkDeleteDocuments?: (documentIds: string[]) => Promise<{ deletedIds: string[] }>;
+    /**
+     * A matter's documents are not deleted from the table: «Eliminar» moves them to
+     * the matter's Papelera, from where a person restores them or deletes them for
+     * good. Absent for the library, where deleting is as before.
+     */
+    trashDocument?: (documentId: string) => Promise<void>;
 }
 
 interface DocTableProps {
@@ -1532,7 +1538,8 @@ export function DocTable({
         const snapshot = docs;
         setDocuments((prev) => prev.filter((d) => d.id !== docId));
         try {
-            await deleteDocument(docId);
+            if (operations.trashDocument) await operations.trashDocument(docId);
+            else await deleteDocument(docId);
         } catch (error) {
             setDocuments((current) =>
                 restoreOptimisticallyDeletedRows(current, snapshot, [docId]),
@@ -3019,6 +3026,7 @@ export function DocTable({
                                                                     : undefined
                                                             }
                                                             onDelete={() => requestRemoveDoc(doc)}
+                                                            deleteLabel={operations.trashDocument ? t("documents.table.moveToTrash") : undefined}
                                                             deleteDisabled={!canDeleteDocument(doc)}
                                                         />
                                                     )
@@ -3604,7 +3612,7 @@ export function DocTable({
             // Keep destructive requests bounded for project tables, which do
             // not yet expose a collection-specific bulk endpoint. Failures
             // are reported in aggregate below.
-            deletedIds = (await settleBulkRequests(owned, deleteDocument))
+            deletedIds = (await settleBulkRequests(owned, operations.trashDocument ?? deleteDocument))
                 .succeeded;
         }
         const deletedIdSet = new Set(deletedIds);
@@ -4299,6 +4307,7 @@ export function DocTable({
                         : undefined
                 }
                 onDelete={() => requestRemoveDoc(menuDoc)}
+                deleteLabel={operations.trashDocument ? t("documents.table.moveToTrash") : undefined}
                 deleteDisabled={!canDeleteDocument(menuDoc)}
             />
         ) : (
@@ -4404,7 +4413,9 @@ export function DocTable({
         : 0;
     const pendingDeleteDocMessage = pendingDeleteDoc ? (
         <div className="space-y-2">
-            {pendingDeleteDocVersionCount > 1 ? (
+            {operations.trashDocument ? (
+                <p>{t.rich("documents.table.trashDoc", { b: strongText, name: pendingDeleteDoc.filename })}</p>
+            ) : pendingDeleteDocVersionCount > 1 ? (
                 <p>
                     {t.rich("documents.table.deleteDocWithVersions", {
                         b: strongText,
@@ -4525,6 +4536,9 @@ export function DocTable({
                                 summary: selectedDeleteSummary,
                             })}
                         </p>
+                        {operations.trashDocument && selectedStandaloneDocIds.length > 0 && (
+                            <p>{t("documents.table.trashSelectedNote")}</p>
+                        )}
                         {selectedFolderIds.size > 0 && (
                             <p>
                                 {t("documents.table.allNestedFoldersAndFilesContained")}
@@ -4557,10 +4571,10 @@ export function DocTable({
             />
             <ConfirmPopup
                 open={!!pendingDeleteDoc}
-                title={t("documents.table.deleteDocument")}
+                title={operations.trashDocument ? t("documents.table.trashDocumentTitle") : t("documents.table.deleteDocument")}
                 message={pendingDeleteDocMessage}
-                confirmLabel={t("documents.table.delete")}
-                confirmVariant="danger"
+                confirmLabel={operations.trashDocument ? t("documents.table.moveToTrash") : t("documents.table.delete")}
+                confirmVariant={operations.trashDocument ? "default" : "danger"}
                 confirmStatus={
                     pendingDeleteStatus === "deleting"
                         ? "loading"
@@ -5042,6 +5056,7 @@ export function DocTable({
                                                                                 void handleUploadNewVersion(doc)
                                                                             }
                                                                             onDelete={() => requestRemoveDoc(doc)}
+                                                                            deleteLabel={operations.trashDocument ? t("documents.table.moveToTrash") : undefined}
                                                                             deleteDisabled={!canDeleteDocument(doc)}
                                                                         />
                                                                     )

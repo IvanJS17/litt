@@ -10422,12 +10422,50 @@ $$;
 
 -- Server-only policy shared by find and read; counts and snippets use exactly
 -- the same permissions. Organization membership/denials are evaluated live.
+-- 20261206_10_litt_matter_papelera.sql: columns first, then the functions that filter on them
+-- Migration date: 2026-12-06
+--
+-- The matter's «Papelera» (design: «Claude como LiTT», decision Q5).
+--
+-- A document of a matter that a person (or Claude, for them) takes away is not
+-- deleted: it is marked as in the Papelera and hidden from every list, search,
+-- conversation, review and connected application until it is restored. Nothing
+-- here deletes anything and nothing ever empties the Papelera by itself: the
+-- «30 days» are only the window in which the person can undo with one click; after
+-- them the document stays here until a person deletes it for good (the web's
+-- existing delete, from the Papelera). No job reads these columns to purge.
+--
+-- documents.trashed_at / trashed_by / trashed_via ('web' or 'mcp', where it was
+--   done) / trashed_from_folder_id: when, by whom, from where and from which
+--   folder. The folder is kept here and folder_id is cleared, so deleting that
+--   folder later does not touch what is in the Papelera and a restore goes back
+--   to the folder if it still exists (the top level if not).
+-- The text and directory search functions, and the matter's document count,
+--   leave out what is in the Papelera. The storage the document uses is still
+--   counted: the Papelera does not free space by itself.
+--
+-- Re-runnable: columns and the index use if not exists; the constraint is dropped
+-- before it is created; the functions are replaced.
+
+alter table public.documents add column if not exists trashed_at timestamptz;
+alter table public.documents add column if not exists trashed_by uuid references auth.users(id) on delete set null;
+alter table public.documents add column if not exists trashed_via text;
+alter table public.documents add column if not exists trashed_from_folder_id uuid references public.project_subfolders(id) on delete set null;
+alter table public.documents drop constraint if exists documents_trash_check;
+alter table public.documents add constraint documents_trash_check check (
+  (trashed_at is null and trashed_by is null and trashed_via is null and trashed_from_folder_id is null)
+  or (trashed_at is not null and trashed_via is not null and trashed_via in ('web', 'mcp'))
+);
+create index if not exists idx_documents_project_trashed
+  on public.documents(project_id, trashed_at desc) where trashed_at is not null;
+
+
 create or replace function public.document_text_access(p_document_id uuid,p_user_id text,p_user_email text)
 returns boolean language sql stable set search_path=public,pg_temp as $$
   select exists(select 1 from public.documents d
     left join public.projects p on p.id=d.project_id
     left join public.workflows w on w.id=d.workflow_id
-    where d.id=p_document_id and d.archived_at is null and public.org_is_active(d.org_id)
+    where d.id=p_document_id and d.archived_at is null and d.trashed_at is null and public.org_is_active(d.org_id)
       and case
         when d.project_id is not null then public.project_access_role(p.id,p.user_id,p.org_id,p_user_id,p_user_email) is not null
         when d.workflow_id is not null then public.workflow_access_role(w.id,w.user_id,w.org_id,p_user_id,p_user_email) is not null
@@ -10444,7 +10482,13 @@ create or replace function public.find_document_text(
   p_project_id uuid default null,p_document_id uuid default null,p_version_id uuid default null,
   p_limit integer default 10,p_offset integer default 0
 ) returns jsonb language plpgsql stable security invoker set search_path=public,pg_temp as $$
-declare result jsonb; page_limit integer:=least(greatest(coalesce(p_limit,10),1),20);
+declare result jsonb; project_allowed boolean; page_limit integer:=least(greatest(coalesce(p_limit,10),1),20);
+  cov jsonb; elig jsonb; el jsonb; hits jsonb:='[]'::jsonb; found_n integer:=0; seen integer:=0; stopped boolean:=false;
+  blob bytea; nbytes integer; b0 integer; b1 integer; w1 integer; chars_before integer; hit_at integer;
+  needle text:=lower(p_query); needle_len integer:=char_length(lower(p_query));
+  piece constant integer:=65536;
+  budget_ms integer:=least(greatest(coalesce(nullif(current_setting('litt.text_search_budget_ms',true),'')::integer,3000),0),3000);
+  deadline timestamptz;
 begin
   if p_scope is null or p_scope not in ('project','library','templates','document') or p_query is null
     or char_length(trim(p_query))<2 or char_length(p_query)>500
@@ -10454,46 +10498,91 @@ begin
     or (p_version_id is not null and p_scope<>'document') then
     raise exception 'Invalid document search' using errcode='22023';
   end if;
+  deadline:=clock_timestamp()+make_interval(secs=>budget_ms/1000.0);
+  if p_scope='project' then
+    select public.project_access_role(p.id,p.user_id,p.org_id,p_user_id,p_user_email) is not null
+      into project_allowed from public.projects p where p.id=p_project_id;
+  end if;
   with eligible as materialized (
     select d.id document_id,d.library_kind,v.id version_id,v.version_number,v.filename,v.file_type,
       v.storage_path,v.text_revision
     from public.documents d join public.document_versions v on v.document_id=d.id
-    where d.archived_at is null and v.deleted_at is null
+    where d.archived_at is null and d.trashed_at is null and v.deleted_at is null
       and (case when p_version_id is null then v.id=d.current_version_id else v.id=p_version_id end)
-      and public.workspace_matches(coalesce(p_workspace,'personal'),d.org_id)
+      and (case when coalesce(p_workspace,'personal')='personal' then d.org_id is null else d.org_id=p_workspace::uuid end)
       and case p_scope
         when 'project' then d.project_id=p_project_id
-        when 'library' then d.project_id is null and d.workflow_id is null and d.library_kind='file' and d.user_id::text=p_user_id
-        when 'templates' then d.project_id is null and d.workflow_id is null and d.library_kind='template' and d.user_id::text=p_user_id
+        when 'library' then d.project_id is null and d.workflow_id is null and d.library_kind='file' and d.user_id=(case when p_user_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then p_user_id::uuid end)
+        when 'templates' then d.project_id is null and d.workflow_id is null and d.library_kind='template' and d.user_id=(case when p_user_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then p_user_id::uuid end)
         when 'document' then d.id=p_document_id
         else false end
-      and public.document_text_access(d.id,p_user_id,p_user_email)
+      and case when p_scope='project' then coalesce(project_allowed,false) and public.org_is_active(d.org_id)
+        else public.document_text_access(d.id,p_user_id,p_user_email) end
   ), coverage as (
     select count(*) total_versions,
       count(*) filter(where t.status='ready') indexed_versions,
       count(*) filter(where t.status='failed') failed_versions,
       count(*) filter(where t.status is null or t.status in ('pending','processing')) pending_versions,
       count(*) filter(where t.status='ready' and t.textless_page_count>0) versions_needing_ocr
-    from eligible e left join public.document_version_texts t
-      on t.version_id=e.version_id and t.source_revision=e.text_revision and t.extractor_version=1
-  ), hits as (
-    select e.*,t.text_content,strpos(lower(t.text_content),lower(p_query)) pos
-    from public.document_version_texts t join eligible e on e.version_id=t.version_id and e.text_revision=t.source_revision
-    where t.status='ready' and t.extractor_version=1 and lower(t.text_content) like
-      '%'||replace(replace(replace(lower(p_query),'\','\\'),'%','\%'),'_','\_')||'%' escape '\'
-    order by e.document_id,e.version_id limit page_limit+1 offset p_offset
-  ), page as (
-    select * from hits order by document_id,version_id limit page_limit
+    -- Each eligible version's text is one primary-key probe (OFFSET 0 keeps
+    -- the subquery from being flattened). Joined freely, a reused generic
+    -- plan scanned the text table, or its trigram index, across all tenants.
+    from eligible e left join lateral (
+      select item.status,item.textless_page_count from public.document_version_texts item
+      where item.version_id=e.version_id and item.source_revision=e.text_revision and item.extractor_version=1
+      offset 0
+    ) t on true
   )
-  select jsonb_build_object('coverage',(select to_jsonb(coverage) from coverage),
-    'next_offset',case when (select count(*) from hits)>page_limit then p_offset+page_limit else null end,
+  select (select to_jsonb(coverage) from coverage),
+    (select coalesce(jsonb_agg(to_jsonb(e) order by e.document_id,e.version_id),'[]'::jsonb) from eligible e)
+    into cov, elig;
+
+  -- The text of each eligible version is scanned in pieces of 64 KiB, each
+  -- extended by the phrase's length so a match across two pieces is found, and
+  -- the clock is checked between pieces: the cost of a search is bounded
+  -- whatever the stored text and the phrase.
+  for el in select value from jsonb_array_elements(elig) loop
+    exit when stopped or found_n>page_limit;
+    if clock_timestamp()>deadline then stopped:=true; exit; end if;
+    select convert_to(item.text_content,'UTF8') into blob from public.document_version_texts item
+      where item.version_id=(el->>'version_id')::uuid and item.source_revision=(el->>'text_revision')::uuid
+        and item.status='ready' and item.extractor_version=1;
+    if not found or blob is null then continue; end if;
+    nbytes:=octet_length(blob); b0:=0; chars_before:=0; hit_at:=null;
+    while b0<nbytes loop
+      if clock_timestamp()>deadline then stopped:=true; exit; end if;
+      b1:=least(b0+piece,nbytes);
+      while b1<nbytes and (get_byte(blob,b1)&192)=128 loop b1:=b1+1; end loop;
+      w1:=least(b1+4*needle_len,nbytes);
+      while w1<nbytes and (get_byte(blob,w1)&192)=128 loop w1:=w1+1; end loop;
+      hit_at:=strpos(lower(convert_from(substring(blob from b0+1 for w1-b0),'UTF8') collate "default"),needle);
+      if hit_at>0 then hit_at:=chars_before+hit_at; exit; end if;
+      hit_at:=null;
+      chars_before:=chars_before+char_length(lower(convert_from(substring(blob from b0+1 for b1-b0),'UTF8') collate "default"));
+      b0:=b1;
+    end loop;
+    if hit_at is not null then
+      seen:=seen+1;
+      if seen>p_offset then
+        hits:=hits||jsonb_build_array(el||jsonb_build_object('pos',hit_at));
+        found_n:=found_n+1;
+      end if;
+    end if;
+  end loop;
+
+  select jsonb_build_object('coverage',cov||jsonb_build_object('search_incomplete',stopped),
+    'next_offset',case when found_n>page_limit then p_offset+page_limit else null end,
     'matches',coalesce((select jsonb_agg(jsonb_build_object(
-      'document_id',document_id,'version_id',version_id,'version_number',version_number,
-      'revision',text_revision,'filename',filename,'file_type',file_type,'storage_path',storage_path,
-      'library_kind',library_kind,'start_char',pos-1,'end_char',pos-1+char_length(p_query),
-      'excerpt_start_char',greatest(pos-161,0),
-      'excerpt',substring(text_content from greatest(pos-160,1) for char_length(p_query)+320)
-    ) order by document_id,version_id) from page),'[]'::jsonb)) into result;
+      'document_id',m.value->>'document_id','version_id',m.value->>'version_id',
+      'version_number',m.value->'version_number','revision',m.value->>'text_revision',
+      'filename',m.value->>'filename','file_type',m.value->>'file_type','storage_path',m.value->>'storage_path',
+      'library_kind',m.value->>'library_kind','start_char',(m.value->>'pos')::integer-1,
+      'end_char',(m.value->>'pos')::integer-1+char_length(p_query),
+      'excerpt_start_char',greatest((m.value->>'pos')::integer-161,0),
+      'excerpt',(select substring(item.text_content from greatest((m.value->>'pos')::integer-160,1) for char_length(p_query)+320)
+        from public.document_version_texts item where item.version_id=(m.value->>'version_id')::uuid
+          and item.source_revision=(m.value->>'text_revision')::uuid)
+    ) order by m.ordinality) from jsonb_array_elements(hits) with ordinality m where m.ordinality<=page_limit),'[]'::jsonb)) into result;
   return result;
 end;
 $$;
@@ -10770,7 +10859,7 @@ as $$
   document_counts as (
     select d.project_id, count(*)::integer as document_count
     from public.documents d
-    where d.project_id in (select vp.id from visible_projects vp)
+    where d.project_id in (select vp.id from visible_projects vp) and d.trashed_at is null
     group by d.project_id
   ),
   chat_counts as (
@@ -10930,7 +11019,7 @@ as $$
   page as materialized (
     select * from (
       select vp.*,
-        case when p_sort_key = 'files' then (select count(*)::integer from public.documents d where d.project_id = vp.id) end as sort_document_count,
+        case when p_sort_key = 'files' then (select count(*)::integer from public.documents d where d.project_id = vp.id and d.trashed_at is null) end as sort_document_count,
         case when p_sort_key = 'chats' then (select count(*)::integer from public.chats c where c.project_id = vp.id) end as sort_chat_count,
         case when p_sort_key = 'reviews' then (select count(*)::integer from public.tabular_reviews tr where tr.project_id = vp.id) end as sort_review_count
       from visible_projects vp
@@ -10977,7 +11066,7 @@ as $$
     -- to render and silently collapsed to nothing.
     up.email as owner_email,
     vp.list_access_role as access_role,
-    coalesce(vp.sort_document_count, (select count(*)::integer from public.documents d where d.project_id = vp.id)) as document_count,
+    coalesce(vp.sort_document_count, (select count(*)::integer from public.documents d where d.project_id = vp.id and d.trashed_at is null)) as document_count,
     coalesce(vp.sort_chat_count, (select count(*)::integer from public.chats c where c.project_id = vp.id)) as chat_count,
     coalesce(vp.sort_review_count, (select count(*)::integer from public.tabular_reviews tr where tr.project_id = vp.id)) as review_count
   from page vp
@@ -12092,6 +12181,12 @@ create or replace function public.find_document_text(
   p_limit integer default 10,p_offset integer default 0
 ) returns jsonb language plpgsql stable security invoker set search_path=public,pg_temp as $$
 declare result jsonb; project_allowed boolean; page_limit integer:=least(greatest(coalesce(p_limit,10),1),20);
+  cov jsonb; elig jsonb; el jsonb; hits jsonb:='[]'::jsonb; found_n integer:=0; seen integer:=0; stopped boolean:=false;
+  blob bytea; nbytes integer; b0 integer; b1 integer; w1 integer; chars_before integer; hit_at integer;
+  needle text:=lower(p_query); needle_len integer:=char_length(lower(p_query));
+  piece constant integer:=65536;
+  budget_ms integer:=least(greatest(coalesce(nullif(current_setting('litt.text_search_budget_ms',true),'')::integer,3000),0),3000);
+  deadline timestamptz;
 begin
   if p_scope is null or p_scope not in ('project','library','templates','document') or p_query is null
     or char_length(trim(p_query))<2 or char_length(p_query)>500
@@ -12101,6 +12196,7 @@ begin
     or (p_version_id is not null and p_scope<>'document') then
     raise exception 'Invalid document search' using errcode='22023';
   end if;
+  deadline:=clock_timestamp()+make_interval(secs=>budget_ms/1000.0);
   if p_scope='project' then
     select public.project_access_role(p.id,p.user_id,p.org_id,p_user_id,p_user_email) is not null
       into project_allowed from public.projects p where p.id=p_project_id;
@@ -12109,7 +12205,7 @@ begin
     select d.id document_id,d.library_kind,v.id version_id,v.version_number,v.filename,v.file_type,
       v.storage_path,v.text_revision
     from public.documents d join public.document_versions v on v.document_id=d.id
-    where d.archived_at is null and v.deleted_at is null
+    where d.archived_at is null and d.trashed_at is null and v.deleted_at is null
       and (case when p_version_id is null then v.id=d.current_version_id else v.id=p_version_id end)
       and (case when coalesce(p_workspace,'personal')='personal' then d.org_id is null else d.org_id=p_workspace::uuid end)
       and case p_scope
@@ -12134,28 +12230,57 @@ begin
       where item.version_id=e.version_id and item.source_revision=e.text_revision and item.extractor_version=1
       offset 0
     ) t on true
-  ), hits as (
-    select e.*,t.text_content,strpos(lower(t.text_content),lower(p_query)) pos
-    from eligible e cross join lateral (
-      select item.text_content from public.document_version_texts item
-      where item.version_id=e.version_id and item.source_revision=e.text_revision
-        and item.status='ready' and item.extractor_version=1 and lower(item.text_content) like
-          '%'||replace(replace(replace(lower(p_query),'\','\\'),'%','\%'),'_','\_')||'%' escape '\'
-      offset 0
-    ) t
-    order by e.document_id,e.version_id limit page_limit+1 offset p_offset
-  ), page as (
-    select * from hits order by document_id,version_id limit page_limit
   )
-  select jsonb_build_object('coverage',(select to_jsonb(coverage) from coverage),
-    'next_offset',case when (select count(*) from hits)>page_limit then p_offset+page_limit else null end,
+  select (select to_jsonb(coverage) from coverage),
+    (select coalesce(jsonb_agg(to_jsonb(e) order by e.document_id,e.version_id),'[]'::jsonb) from eligible e)
+    into cov, elig;
+
+  -- The text of each eligible version is scanned in pieces of 64 KiB, each
+  -- extended by the phrase's length so a match across two pieces is found, and
+  -- the clock is checked between pieces: the cost of a search is bounded
+  -- whatever the stored text and the phrase.
+  for el in select value from jsonb_array_elements(elig) loop
+    exit when stopped or found_n>page_limit;
+    if clock_timestamp()>deadline then stopped:=true; exit; end if;
+    select convert_to(item.text_content,'UTF8') into blob from public.document_version_texts item
+      where item.version_id=(el->>'version_id')::uuid and item.source_revision=(el->>'text_revision')::uuid
+        and item.status='ready' and item.extractor_version=1;
+    if not found or blob is null then continue; end if;
+    nbytes:=octet_length(blob); b0:=0; chars_before:=0; hit_at:=null;
+    while b0<nbytes loop
+      if clock_timestamp()>deadline then stopped:=true; exit; end if;
+      b1:=least(b0+piece,nbytes);
+      while b1<nbytes and (get_byte(blob,b1)&192)=128 loop b1:=b1+1; end loop;
+      w1:=least(b1+4*needle_len,nbytes);
+      while w1<nbytes and (get_byte(blob,w1)&192)=128 loop w1:=w1+1; end loop;
+      hit_at:=strpos(lower(convert_from(substring(blob from b0+1 for w1-b0),'UTF8') collate "default"),needle);
+      if hit_at>0 then hit_at:=chars_before+hit_at; exit; end if;
+      hit_at:=null;
+      chars_before:=chars_before+char_length(lower(convert_from(substring(blob from b0+1 for b1-b0),'UTF8') collate "default"));
+      b0:=b1;
+    end loop;
+    if hit_at is not null then
+      seen:=seen+1;
+      if seen>p_offset then
+        hits:=hits||jsonb_build_array(el||jsonb_build_object('pos',hit_at));
+        found_n:=found_n+1;
+      end if;
+    end if;
+  end loop;
+
+  select jsonb_build_object('coverage',cov||jsonb_build_object('search_incomplete',stopped),
+    'next_offset',case when found_n>page_limit then p_offset+page_limit else null end,
     'matches',coalesce((select jsonb_agg(jsonb_build_object(
-      'document_id',document_id,'version_id',version_id,'version_number',version_number,
-      'revision',text_revision,'filename',filename,'file_type',file_type,'storage_path',storage_path,
-      'library_kind',library_kind,'start_char',pos-1,'end_char',pos-1+char_length(p_query),
-      'excerpt_start_char',greatest(pos-161,0),
-      'excerpt',substring(text_content from greatest(pos-160,1) for char_length(p_query)+320)
-    ) order by document_id,version_id) from page),'[]'::jsonb)) into result;
+      'document_id',m.value->>'document_id','version_id',m.value->>'version_id',
+      'version_number',m.value->'version_number','revision',m.value->>'text_revision',
+      'filename',m.value->>'filename','file_type',m.value->>'file_type','storage_path',m.value->>'storage_path',
+      'library_kind',m.value->>'library_kind','start_char',(m.value->>'pos')::integer-1,
+      'end_char',(m.value->>'pos')::integer-1+char_length(p_query),
+      'excerpt_start_char',greatest((m.value->>'pos')::integer-161,0),
+      'excerpt',(select substring(item.text_content from greatest((m.value->>'pos')::integer-160,1) for char_length(p_query)+320)
+        from public.document_version_texts item where item.version_id=(m.value->>'version_id')::uuid
+          and item.source_revision=(m.value->>'text_revision')::uuid)
+    ) order by m.ordinality) from jsonb_array_elements(hits) with ordinality m where m.ordinality<=page_limit),'[]'::jsonb)) into result;
   return result;
 end;
 $$;
@@ -12386,7 +12511,7 @@ create or replace function public.search_project_directory(
     select p.* from reachable p cross join search s
     where strpos(lower(coalesce(p.name,'')),s.term)>0 or strpos(lower(coalesce(p.cm_number,'')),s.term)>0
       or exists(select 1 from public.documents d join public.document_versions v on v.id=d.current_version_id and v.deleted_at is null
-        where d.project_id=p.id and v.filename ilike s.pattern escape '\')
+        where d.project_id=p.id and d.trashed_at is null and v.filename ilike s.pattern escape '\')
     order by p.updated_at desc nulls last,p.id
     limit greatest(coalesce(p_limit,20),1)+1 offset greatest(coalesce(p_offset,0),0)
   ), page_documents as materialized (
@@ -12394,7 +12519,7 @@ create or replace function public.search_project_directory(
     cross join lateral (
       select item.* from public.documents item
       join public.document_versions v on v.id=item.current_version_id and v.deleted_at is null
-      where item.project_id=p.id and v.filename ilike s.pattern escape '\'
+      where item.project_id=p.id and item.trashed_at is null and v.filename ilike s.pattern escape '\'
       offset 0
     ) d
   ), grouped_documents as (
@@ -24069,7 +24194,7 @@ begin
     select d.id document_id,d.library_kind,v.id version_id,v.version_number,v.filename,v.file_type,
       v.storage_path,v.text_revision
     from public.documents d join public.document_versions v on v.document_id=d.id
-    where d.archived_at is null and v.deleted_at is null
+    where d.archived_at is null and d.trashed_at is null and v.deleted_at is null
       and (case when p_version_id is null then v.id=d.current_version_id else v.id=p_version_id end)
       and (case when coalesce(p_workspace,'personal')='personal' then d.org_id is null else d.org_id=p_workspace::uuid end)
       and case p_scope
@@ -25806,5 +25931,6 @@ insert into public.schema_migrations (filename) values
   ('20261205_14_litt_training_level_snooze.sql'),
   ('20261205_15_litt_training_what_was_missing.sql'),
   ('20261205_16_litt_email_intake_donna_failure_codes.sql'),
-  ('20261205_17_litt_training_consultation_kind.sql')
+  ('20261205_17_litt_training_consultation_kind.sql'),
+  ('20261206_10_litt_matter_papelera.sql')
 on conflict (filename) do nothing;

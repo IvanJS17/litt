@@ -156,7 +156,8 @@ export async function namesInContainer(db: Db, doc: DocRow, userId: string): Pro
         let query = db
             .from("documents")
             .select("id, current_version_id")
-            .is("archived_at", null);
+            .is("archived_at", null)
+            .is("trashed_at", null);
         if (doc.project_id) {
             query = query.eq("project_id", doc.project_id);
             return doc.folder_id ? query.eq("folder_id", doc.folder_id) : query.is("folder_id", null);

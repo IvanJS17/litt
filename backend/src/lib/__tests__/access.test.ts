@@ -4,6 +4,7 @@ import {
     canManageOrgRole,
     checkProjectAccess,
     checkWorkflowAccess,
+    createDocumentAccessChecker,
     creatorScopedAllowed,
     ensureChatAccess,
     ensureDocAccess,
@@ -11,6 +12,7 @@ import {
     filterAccessibleDocumentIds,
     isOrgAdmin,
     isOrgOwner,
+    keepReadableDerived,
     listAccessibleProjectIds,
     parseContentVisibility,
     resolveContentOrgId,
@@ -2233,4 +2235,36 @@ it("shares only an uploader's organisation-membership verdict within one documen
     expect(await filterAccessibleDocumentIds(docs.map(d => d.id), "reader", null, db)).toEqual(docs.map(d => d.id));
     expect(from.mock.calls.filter(([table]) => table === "organizations")).toHaveLength(1);
     expect(from.mock.calls.filter(([table]) => table === "org_members")).toHaveLength(1);
+});
+
+describe("a document in a matter's Papelera", () => {
+    const db = makeDb({
+        projects: [{ id: "matter", user_id: "owner", org_id: null }],
+        documents: [
+            { id: "live", user_id: "owner", project_id: "matter" },
+            { id: "away", user_id: "owner", project_id: "matter", trashed_at: "2026-12-01T00:00:00Z" },
+        ],
+    });
+    const row = (id: string, trashed_at: string | null) => ({ id, user_id: "owner", project_id: "matter", trashed_at });
+
+    it("is reached by no one, the matter's owner included, until it is restored", async () => {
+        await expect(ensureDocAccess(row("live", null), "owner", "owner@example.test", db)).resolves.toMatchObject({ ok: true });
+        await expect(ensureDocAccess(row("away", "2026-12-01T00:00:00Z"), "owner", "owner@example.test", db)).resolves.toEqual({ ok: false });
+    });
+
+    it("is refused by the batch checker even when a live document of the same matter was already judged", async () => {
+        const check = createDocumentAccessChecker("owner", "owner@example.test", db);
+        await expect(check(row("live", null))).resolves.toMatchObject({ ok: true });
+        await expect(check(row("away", "2026-12-01T00:00:00Z"))).resolves.toEqual({ ok: false });
+    });
+
+    it("is not readable by what was computed from it (a chat, a review cell, a memory line) until it is restored", async () => {
+        await expect(filterAccessibleDocumentIds(["live", "away"], "owner", "owner@example.test", db)).resolves.toEqual(["live"]);
+        const kept = await keepReadableDerived(db, { userId: "owner", userEmail: "owner@example.test" }, [
+            { text: "from a live document", sources: ["live"] },
+            { text: "from a document in the Papelera", sources: ["away"] },
+            { text: "from both", sources: ["live", "away"] },
+        ], (item) => item.sources);
+        expect(kept.map((item) => item.text)).toEqual(["from a live document"]);
+    });
 });

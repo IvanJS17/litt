@@ -2447,7 +2447,7 @@ async function loadReviewDocument(
   const missing = () => new PlaybookRequestError("Document not found.", 404);
   const { data: doc, error } = await db
     .from("documents")
-    .select("id, user_id, project_id, org_id, workflow_id")
+    .select("id, user_id, project_id, org_id, workflow_id, trashed_at")
     .eq("id", documentId)
     .maybeSingle();
   if (error) throw error;

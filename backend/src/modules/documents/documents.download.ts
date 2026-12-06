@@ -120,6 +120,7 @@ type DownloadDocumentRow = {
     active_version_number?: number | null;
     content_sha256?: string | null;
     training_stage?: SealStage;
+    trashed_at?: string | null;
 };
 
 /** One file to place in the archive, already named and sized. */
@@ -170,7 +171,7 @@ export async function resolveZipExportDocuments(
     // `.in()` exceeds the gateway's URL limit) and every read that can grow
     // with the selection is paged by id (a folder subtree can hold more than
     // max_rows documents, which used to be dropped without an error).
-    const DOCUMENT_COLUMNS = "id, current_version_id, user_id, project_id, org_id, workflow_id";
+    const DOCUMENT_COLUMNS = "id, current_version_id, user_id, project_id, org_id, workflow_id, trashed_at";
     type FolderRow = { id: string; project_id?: string; library_kind?: string; parent_folder_id: string | null };
     const documentsWhereIn = (column: "id" | "folder_id" | "library_folder_id", ids: string[]) =>
         selectInBatches<DownloadDocumentRow>("download documents", ids, (batch) =>
@@ -280,7 +281,8 @@ export async function resolveZipExportDocuments(
             access: await check(d),
         }),
     );
-    const docs = accessChecks.filter((x) => x.access.ok).map((x) => x.doc);
+    // What is in a matter's Papelera is not downloaded until it is restored.
+    const docs = accessChecks.filter((x) => x.access.ok && !x.doc.trashed_at).map((x) => x.doc);
     if (docs.length === 0)
         return { ok: false, kind: "not_found", detail: "No documents found" };
 

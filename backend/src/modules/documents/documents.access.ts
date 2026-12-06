@@ -1,6 +1,7 @@
 // Document access guards plus the list/delete operations that are pure
 // row-level concerns (no version/storage orchestration beyond cleanup).
 
+import { insertAuditEvent } from "../../lib/audit";
 import {
     attachActiveVersionPaths,
     attachLatestVersionNumbers,
@@ -23,6 +24,8 @@ type DocRow = {
     workflow_id?: string | null;
     current_version_id?: string | null;
     archived_at?: string | null;
+    // In a matter's Papelera: hidden from everything until restored (documents.trash.ts).
+    trashed_at?: string | null;
 };
 
 /**
@@ -38,18 +41,21 @@ export async function ensureDocumentAccess(
     userId: string,
     userEmail: string | undefined,
     db: Db,
-    opts: { select?: string } = {},
+    // `includeTrashed` is for the Papelera's own actions (restore, delete for good).
+    opts: { select?: string; includeTrashed?: boolean } = {},
 ): Promise<
     | { ok: true; doc: DocRow; isCreator: boolean; projectRole: ProjectRole }
     | { ok: false; kind: "not_found" | "forbidden" }
     | { ok: false; kind: "error"; error: unknown }
 > {
-    // The archived guard below reads archived_at, so a caller's own column
-    // list cannot leave it out.
-    const columns = opts.select ?? "id, user_id, project_id, org_id, workflow_id";
+    // The archived and Papelera guards below read archived_at and trashed_at, so
+    // a caller's own column list cannot leave them out.
+    const wanted = opts.select ?? "id, user_id, project_id, org_id, workflow_id";
+    const missing = ["archived_at", "trashed_at"].filter((column) => !new RegExp(`\\*|\\b${column}\\b`).test(wanted));
+    const columns = missing.length ? `${wanted}, ${missing.join(", ")}` : wanted;
     const { data: doc, error } = await db
         .from("documents")
-        .select(/\*|\barchived_at\b/.test(columns) ? columns : `${columns}, archived_at`)
+        .select(columns)
         .eq("id", documentId)
         .single();
     if (error && error.code !== "PGRST116")
@@ -58,7 +64,9 @@ export async function ensureDocumentAccess(
     // `select` is a dynamic string, so supabase-js can't derive the row type.
     const d = doc as unknown as DocRow;
     if (d.archived_at) return { ok: false, kind: "not_found" };
-    const access = await ensureDocAccess(d, userId, userEmail, db);
+    // What is in a matter's Papelera does not exist for anything but the Papelera.
+    if (d.trashed_at && !opts.includeTrashed) return { ok: false, kind: "not_found" };
+    const access = await ensureDocAccess({ ...d, trashed_at: null }, userId, userEmail, db);
     if (!access.ok) return { ok: false, kind: "forbidden" };
     return {
         ok: true,
@@ -136,25 +144,56 @@ export async function deleteDocument(
     userId: string,
     db: Db,
     userEmail?: string,
+    // The Papelera's own delete names the matter, so a document of another matter is not found.
+    opts: { projectId?: string } = {},
 ): Promise<
     | { ok: true }
     | { ok: false; kind?: undefined; error?: unknown }
     | { ok: false; kind: "forbidden"; detail: string; error?: undefined }
+    | { ok: false; kind: "not_in_trash"; detail: string; error?: undefined }
 > {
     const { data: doc } = await db
         .from("documents")
-        .select("id, user_id, project_id, org_id, workflow_id")
+        .select("id, user_id, project_id, org_id, workflow_id, current_version_id, trashed_at")
         .eq("id", documentId)
         .single();
     if (!doc) return { ok: false };
-    const access = await ensureDocAccess(doc as DocRow, userId, userEmail, db);
+    const row = doc as DocRow;
+    if (opts.projectId !== undefined && row.project_id !== opts.projectId) return { ok: false };
+    const access = await ensureDocAccess({ ...row, trashed_at: null }, userId, userEmail, db);
     if (!access.ok) return { ok: false };
-    if (!canManageDocument(access, doc as DocRow))
+    if (!canManageDocument(access, row))
         return {
             ok: false,
             kind: "forbidden",
             detail: "You do not have permission to delete this document.",
         };
+    // A matter's document is deleted for good only from its Papelera: moving it there first is the undo.
+    if (row.project_id && !row.trashed_at)
+        return {
+            ok: false,
+            kind: "not_in_trash",
+            detail: "Move this document to the Papelera first; it is deleted for good from there.",
+        };
+    // The record of who deleted what is written first: with no record, nothing is deleted.
+    if (row.project_id) {
+        try {
+            const [named] = await attachActiveVersionPaths(db, [{ ...row } as DocRow & { filename?: string | null }]);
+            await insertAuditEvent(db, {
+                userId,
+                userEmail: userEmail ?? null,
+                orgId: row.org_id ?? null,
+                action: "document.purged",
+                surface: "web",
+                projectId: row.project_id,
+                documentId,
+                title: (named as { filename?: string | null }).filename ?? "Untitled document",
+                detail: { via: "web", from: "papelera" },
+            });
+        } catch (error) {
+            return { ok: false, error };
+        }
+    }
 
     const result = await deleteDocumentAndVersionFiles(db, documentId);
     if (result.error) return { ok: false, error: result.error };

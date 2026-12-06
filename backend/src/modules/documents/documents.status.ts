@@ -19,7 +19,7 @@ export async function getDocumentStatuses(db: Db, args: {
     const result: Record<string, unknown>[] = [];
     try {
         for (const ids of chunkArray([...new Set(args.documentIds as string[])], 50)) {
-            const { data, error } = await db.from("documents").select("*").in("id", ids).is("archived_at", null);
+            const { data, error } = await db.from("documents").select("*").in("id", ids).is("archived_at", null).is("trashed_at", null);
             if (error) return internalFailure(error);
             type Row = Parameters<typeof check>[0] & { id: string; current_version_id?: string | null };
             const rows = (data ?? []) as Row[];

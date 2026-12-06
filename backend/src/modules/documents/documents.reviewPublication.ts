@@ -84,7 +84,7 @@ export async function prepareDocumentReviewEdits(db: Db, args: {
 }): Promise<PreparedReviewEdits | null> {
   if (!args.edits.length) return null;
   const { data: doc, error: docError } = await db.from("documents")
-    .select("id, user_id, project_id, org_id, workflow_id, current_version_id")
+    .select("id, user_id, project_id, org_id, workflow_id, current_version_id, trashed_at")
     .eq("id", args.documentId).maybeSingle();
   if (docError) throw docError;
   if (!doc) return null;

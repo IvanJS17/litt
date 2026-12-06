@@ -314,6 +314,9 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `propose_organization` | `litt.read` | read-only | A plan (new folders, moves, renames) by file name or the client's own `operations`, a numbered text and a `confirm_token`. Writes nothing. |
 | `apply_organization` | `litt.write` | `destructiveHint: true`, strict audit | Applies the confirmed plan: same operations, the token, an unchanged matter. |
 | `undo_last_organization` | `litt.write` | `destructiveHint: true`, strict audit | Reverts the last applied change by its ledger row; an item changed since is left. |
+| `remove_document` | `litt.write` | `destructiveHint: true`, strict audit | «Removes» ONE document of a matter by moving it to the matter's Papelera (`documents.trash.ts`). Deletes nothing: the row, versions and file stay, hidden from every read until restored. Needs the right to delete the document in LiTT; the matter's index document cannot be removed. |
+| `restore_document` | `litt.write` | `destructiveHint: false`, strict audit | Brings it back to the folder it was in (top level if that folder is gone), within 30 days. |
+| `list_matter_trash` | `litt.read` | read-only | The matter's Papelera: id, name, when and from where, until when it can be undone. File names are untrusted data. |
 
 **Workflows, quick actions, compare and convert** (`mcp.tools.workflows.ts`, `mcp.tools.documentOps.ts`; design §4.6, layer 2a). Same permission rules as the web, through the same facades: `workflows.service`, `quickActions.service`, `documents.service` (`compareDocuments`, `previewDocumentConversion`, `convertDocument`), `chat.turn` (via the chat tools' `runTurn`) and the tabular tools' `createReviewFor` / `runReviewFor`. `modules/mcp` queries no table. Only the connection's fence is added: a workflow, document or matter outside the workspaces the connection covers is `not_found`. Scopes: running is `litt.run`, like the playbook and tabular runs; because a run also does what a chat or a review creation does, an assistant workflow also needs `litt.chat` and a tabular one `litt.write`, so `run_workflow` never reaches what `start_chat` or `create_tabular_review` could not (`insufficient_scope` as a tool error, nothing created). Compare and convert write a new document: `litt.write`, write lane, strict audit before running. None of the eight has a mode B, so apprentices may use them: the runs go through "Tu turno primero" (`attempt`, `confidence`) and the sealed-draft rules like any chat. None sits on a route with `requireMfaIfEnrolled` (checked in the catalog test), so no tool of this slice is withheld for MFA. OCR and split are layer 2b, below.
 
@@ -601,7 +604,7 @@ revisions another author left inside the file (a counterparty's redline) are nev
 * **Nothing is deleted or overwritten.** `edit_document` and every decision write a NEW version (source
   `user_edit`, `base_version_id` = the version they were made on). The version that carried the tracked changes
   keeps its bytes and its changes, so the two can be compared and a decision undone. No tool of the catalog
-  deletes a document, a version or a folder (catalog test).
+  deletes a document, a version or a folder (catalog test). `remove_document` moves a document to the matter's Papelera and deletes nothing (see [matter-papelera.md](matter-papelera.md)).
 * **Two steps, inside the chat.** `resolve_document_changes` called without `confirm` changes nothing: it
   returns the changes it would decide (text clipped to 200 characters, as an untrusted block, up to 20: more are
   refused as `too_many_changes` so that the person is shown every one) and a `confirm_token`. The tool's
@@ -639,7 +642,7 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, 67 tools, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, 70 tools, no delete or download tool).
 
 ### Organizing a matter's files (`mcp.tools.organize.ts`)
 

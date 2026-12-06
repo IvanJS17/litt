@@ -72,7 +72,11 @@ function contextDatabase() {
         rows = rows.filter((row) => values.includes(row[field]));
         return query;
       }),
-      is: vi.fn((field: string, value: unknown) => query.eq(field, value)),
+      // A column the row does not carry is null, as in the table (trashed_at, archived_at).
+      is: vi.fn((field: string, value: unknown) => {
+        rows = rows.filter((row) => (row[field] ?? null) === value);
+        return query;
+      }),
       maybeSingle: () => Promise.resolve({ data: rows[0] ?? null, error: null }),
       then: (resolve: (value: unknown) => unknown) =>
         Promise.resolve({
@@ -153,6 +157,18 @@ describe("project chat document context", () => {
     expect(documentQueries.length).toBeGreaterThan(0);
     expect(documentQueries.every(([, query]) => query.in.mock.calls.length === 0)).toBe(true);
   });
+});
+
+it("leaves a matter's document in the Papelera out of the conversation, listed or attached, until it is restored", async () => {
+  const { db, documents } = contextDatabase();
+  Object.assign(documents[0], { trashed_at: "2026-12-01T00:00:00Z" });
+  const context = await buildProjectDocContext("p1", "u1", db, [{
+    role: "user", content: "read it", files: [{ filename: "project.pdf", document_id: "project-doc" }, { filename: "attachment.pdf", document_id: "attachment" }],
+  }]);
+  expect(Object.values(context.docIndex).map((doc) => doc.document_id)).toEqual(["attachment"]);
+  Object.assign(documents[0], { trashed_at: null });
+  const restored = await buildProjectDocContext("p1", "u1", db, []);
+  expect(Object.values(restored.docIndex).map((doc) => doc.document_id)).toContain("project-doc");
 });
 
 it("includes an attachment shared through the project caller's email", async () => {

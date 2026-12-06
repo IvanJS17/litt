@@ -4501,8 +4501,65 @@ export async function getDocument(documentId: string): Promise<Document> {
     return apiRequest<Document>("documents.directory", `/single-documents/${documentId}`);
 }
 
+/**
+ * Delete a document for good. A document of a matter is deleted only from the
+ * matter's Papelera (`deleteTrashedDocument`): the server answers 409 for one
+ * that is not there, so use `removeDocument` for a document that may be in a matter.
+ */
 export async function deleteDocument(documentId: string): Promise<void> {
     await apiRequest("documents.directory", `/single-documents/${documentId}`, { method: "DELETE" });
+}
+
+/** One document in a matter's Papelera. */
+export interface TrashedDocument {
+    document_id: string;
+    filename: string;
+    file_type: string | null;
+    size_bytes: number | null;
+    trashed_at: string;
+    trashed_via: "web" | "mcp" | null;
+    trashed_by_you: boolean;
+    /** Until when a connected application (or one click) undoes it: 30 days after it was moved. */
+    restorable_until: string;
+    within_undo_window: boolean;
+    from_folder_id: string | null;
+    from_folder_name: string | null;
+    can_restore: boolean;
+    can_delete: boolean;
+}
+
+/** What is in a matter's Papelera. Nothing in it is deleted by itself: the days only mark the undo window. */
+export async function listProjectTrash(
+    projectId: string,
+): Promise<{ entries: TrashedDocument[]; undo_days: number }> {
+    return apiRequest("documents.directory", `/projects/${projectId}/trash`);
+}
+
+/** Move a matter's document to its Papelera. Nothing is deleted. */
+export async function trashProjectDocument(projectId: string, documentId: string): Promise<void> {
+    await apiRequest("documents.directory", `/projects/${projectId}/documents/${documentId}/trash`, { method: "POST" });
+}
+
+/** Put a document back in the folder it came from. */
+export async function restoreProjectDocument(
+    projectId: string,
+    documentId: string,
+): Promise<{ filename: string; folder_id: string | null; folder_missing: boolean }> {
+    return apiRequest("documents.directory", `/projects/${projectId}/documents/${documentId}/restore`, { method: "POST" });
+}
+
+/** Delete for good a document that is in the matter's Papelera. */
+export async function deleteTrashedDocument(projectId: string, documentId: string): Promise<void> {
+    await apiRequest("documents.directory", `/projects/${projectId}/trash/${documentId}`, { method: "DELETE" });
+}
+
+/**
+ * «Remove» a document: a matter's document goes to its Papelera (restorable),
+ * anything else (the library) is deleted as before.
+ */
+export async function removeDocument(document: { id: string; project_id: string | null }): Promise<void> {
+    if (document.project_id) return trashProjectDocument(document.project_id, document.id);
+    return deleteDocument(document.id);
 }
 
 interface DocumentEditResolution {

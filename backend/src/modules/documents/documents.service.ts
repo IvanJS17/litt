@@ -31,6 +31,24 @@ export {
 } from "./documents.access";
 
 export {
+    trashDocument,
+    restoreDocument,
+    listTrashedDocuments,
+    withinUndoWindow,
+    TRASH_UNDO_DAYS,
+    ALREADY_IN_TRASH_CODE,
+    NOT_IN_TRASH_CODE,
+    NOT_IN_MATTER_CODE,
+    INDEX_DOCUMENT_CODE,
+    UNDO_WINDOW_PASSED_CODE,
+    MOVE_TO_TRASH_FIRST_CODE,
+    type TrashChannel,
+    type TrashedDocument,
+    type RestoredDocument,
+    type TrashListEntry,
+} from "./documents.trash";
+
+export {
     getDisplayableVersion,
     resolveZipExportDocuments,
     getDownloadUrl,

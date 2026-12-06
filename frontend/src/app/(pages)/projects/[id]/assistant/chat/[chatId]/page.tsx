@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import {
     UploadBatchError,
-    deleteDocument,
+    removeDocument,
     failedUploadMessage,
     getDocument,
     getProject,
@@ -1218,7 +1218,8 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 setDocumentDropError(t("projects.youDoNotHavePermission"));
                 return;
             }
-            await deleteDocument(docId);
+            // A matter's file goes to its Papelera (restorable); it is deleted for good from there.
+            await removeDocument(document);
         } catch (err) {
             // Keep the file and its live draft intact if deletion fails.
             console.error("Delete failed:", err);
@@ -1850,9 +1851,9 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             {documentViewers.confirmation}
             <ConfirmPopup
                 open={!!deleteTarget}
-                title={t("projects.deleteFile")}
-                message={t("projects.deleteFileAndVersions", { name: deleteTarget?.filename ?? t("projects.thisFile") })}
-                confirmLabel={t("projects.deleteFile2")}
+                title={t("projects.trashFile")}
+                message={t("projects.trashFileBody", { name: deleteTarget?.filename ?? t("projects.thisFile") })}
+                confirmLabel={t("documents.table.moveToTrash")}
                 confirmVariant="danger"
                 confirmStatus={deletingDocument ? "loading" : "idle"}
                 confirmDisabled={!canEditContent}

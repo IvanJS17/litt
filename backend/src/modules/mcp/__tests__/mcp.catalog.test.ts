@@ -119,6 +119,8 @@ describe("MCP catalog", () => {
             "rename_document", // one name, through the web's rename service
             "apply_organization", // at most 200 moves and renames of rows, one after the other
             "undo_last_organization",
+            "remove_document", // one row: marks a document as in the Papelera
+            "restore_document", // one row: brings it back
         ]);
         const actual: Record<string, "sync" | "background"> = {};
         for (const tool of MCP_TOOLS) {
@@ -131,8 +133,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 67 tools: 60 up to the tracked changes and the seven that organize a matter's files", () => {
-        expect(MCP_TOOLS).toHaveLength(67);
+    it("offers 70 tools: 60 up to the tracked changes, the seven that organize a matter's files and the three of the Papelera", () => {
+        expect(MCP_TOOLS).toHaveLength(70);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -164,9 +166,33 @@ describe("MCP catalog", () => {
         for (const name of ["edit_document", "list_document_changes", "resolve_document_changes"]) expect(byName(name).mode ?? "A", name).toBe("A");
     });
 
-    it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk", () => {
+    it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk; «remove» only moves to the Papelera", () => {
         const names = MCP_TOOLS.map((t) => t.name);
-        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export)(_|$)/.test(n))).toEqual([]);
+        // The only names with these words: each is checked below for what it does.
+        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export|purge|empty)(_|$)/.test(n)).sort()).toEqual(["list_matter_trash", "remove_document"]);
+    });
+
+    it("classifies the Papelera tools: removing moves (destructive for the client, never a delete), restoring and listing never delete, nothing empties it", () => {
+        const byName = (name: string) => MCP_TOOLS.find((t) => t.name === name)!;
+        expect(byName("remove_document")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: true, audit: "strict" });
+        expect(byName("restore_document")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
+        expect(byName("list_matter_trash")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true });
+        for (const name of ["remove_document", "restore_document", "list_matter_trash"]) expect(byName(name).mode ?? "A", name).toBe("A");
+        // Each names the matter and the one document: there is no argument that takes many or all.
+        expect(Object.keys(byName("remove_document").inputSchema.shape).sort()).toEqual(["document_id", "matter_id"]);
+        expect(Object.keys(byName("restore_document").inputSchema.shape).sort()).toEqual(["document_id", "matter_id"]);
+        // The description says it deletes nothing and who deletes for good.
+        expect(byName("remove_document").description).toMatch(/NOTHING IS DELETED/);
+        expect(byName("remove_document").description).toMatch(/Papelera/);
+        // No tool may mention emptying or purging the Papelera as something it does.
+        for (const tool of MCP_TOOLS) expect(tool.description, tool.name).not.toMatch(/empties the Papelera for you|permanently deletes|purges/i);
+    });
+
+    it("keeps every tool off the delete-for-good of a document and the Papelera's purge (a person does it in LiTT)", () => {
+        const dir = join(__dirname, "..");
+        const files = readdirSync(dir).filter((f) => /^mcp\..*\.ts$/.test(f) && !f.endsWith(".test.ts"));
+        for (const file of files)
+            expect(readFileSync(join(dir, file), "utf8"), file).not.toMatch(/\b(deleteDocument|purgeMatterDocument|deleteDocumentAndVersionFiles)\b/);
     });
 
     it("classifies the layer 2c tools: chats on litt.chat, the firm profile a strict read, all mode A, none destructive", () => {
