@@ -60,7 +60,7 @@ describe("MCP_AAL2_ACTIONS", () => {
     it("names, for every tool, the web routes it stands for", () => {
         for (const [tool, routes] of Object.entries(MCP_AAL2_ACTIONS)) {
             expect(tool).toMatch(/^[a-z_]+$/);
-            for (const route of routes) expect(route).toMatch(/^(POST|PUT|PATCH|DELETE) \/.+ \(\w+\/\w+\.routes\.ts \w+\)$/);
+            for (const route of routes) expect(route).toMatch(/^(POST|PUT|PATCH|DELETE) \/\S* \(\w+\/\w+\.routes\.ts \w+\)$/);
         }
     });
 });

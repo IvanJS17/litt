@@ -44,6 +44,26 @@ export type ClientReviewOptions = {
 
 export type ClientReviewRule = { id: string; name: string; topicId: string | null; topicName: string | null };
 
+/**
+ * Whether a review can run on this content: the check `readyPlaybook` makes
+ * before it (the strict schema: names, at least one rule, complete positions).
+ */
+export function playbookIsRunnable(raw: unknown): boolean {
+  return playbookContentSchema.safeParse(raw).success;
+}
+
+/**
+ * The hash of a playbook's rules, as a review is prepared against and as a
+ * saved review must still match (`playbook_changed`). Provenance (who drafted
+ * a rule) is not part of it. A playbook that does not yet pass the strict
+ * schema (a draft in progress) is hashed as stored.
+ */
+export function playbookContentHash(raw: unknown): string {
+  const strict = playbookContentSchema.safeParse(raw);
+  const content = (strict.success ? stableIds(strict.data) : raw) as PlaybookContent;
+  return crypto.createHash("sha256").update(JSON.stringify(stripProvenance(content))).digest("hex");
+}
+
 async function readyPlaybook(db: Db, userId: string, email: string | null | undefined, playbookId: string) {
   const playbook = await getPlaybook(userId, playbookId, db, email);
   assertPlaybookReady(playbook);
@@ -58,7 +78,7 @@ async function readyPlaybook(db: Db, userId: string, email: string | null | unde
     throw new PlaybookRequestError(
       "The playbook is too large for a complete review. Split it into smaller playbooks.",
     );
-  const hash = crypto.createHash("sha256").update(stripped).digest("hex");
+  const hash = playbookContentHash(parsed.data);
   return { playbook, content, hash };
 }
 
