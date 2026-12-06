@@ -486,7 +486,7 @@ describe("parity: the matter chat tools allow and deny what POST /projects/:id/c
                 const workspaces = person === "outsider" || person === "narrow" ? [ORG2] : [ORG];
                 const token = await connect({ workspaces });
                 const apprentice = person === "apprentice";
-                const own = apprentice ? { attempt: "mi enfoque", confidence: 2 } : {};
+                const own = apprentice ? { attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 2 } : {};
 
                 const web = await request(app).post(`/projects/${matter}/chat`).send({ messages: [{ role: "user", content: "hola" }], ...own });
                 const tool = await callTool(token, "start_project_chat", { message: "hola", matter_id: matter, ...own });
@@ -515,9 +515,18 @@ describe("parity: the matter chat tools allow and deny what POST /projects/:id/c
         expect(web.body.code).toBe("training_attempt_required");
         const tool = await callTool(token, "start_project_chat", { message: "hola", matter_id: PROJECT_PUBLIC });
         expect(tool).toMatchObject({ ok: false, code: "training_attempt_required" });
-        const withApproach = await callTool(token, "start_project_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt: "mi enfoque", confidence: 3 });
+        const withApproach = await callTool(token, "start_project_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 3 });
         expect(withApproach.ok).toBe(true);
-        expect(h.started.at(-1)!.parsed.training).toMatchObject({ attempt: "mi enfoque", confidence: 3 });
+        expect(h.started.at(-1)!.parsed.training).toMatchObject({ attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 3 });
+    });
+
+    it("passes message_kind to the matter chat's turn", async () => {
+        as("apprentice");
+        makeApprentice();
+        const token = await connect();
+        expect((await callTool(token, "start_project_chat", { message: "Revisa la ortografía", matter_id: PROJECT_PUBLIC, attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", message_kind: "verification" })).ok).toBe(true);
+        expect(h.started.at(-1)!.parsed.training).toMatchObject({ messageKind: "verification" });
+        expect((await callTool(token, "start_project_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", message_kind: "nope" })).ok).toBe(false);
     });
 
     it("send_project_chat_message matches the route for each person on the public matter's conversation", async () => {
@@ -526,7 +535,7 @@ describe("parity: the matter chat tools allow and deny what POST /projects/:id/c
             if (person === "apprentice" && tables().training_stages.length === 0) makeApprentice();
             const fenced = person === "narrow";
             const token = await connect({ workspaces: person === "outsider" || person === "narrow" ? [ORG2] : [ORG] });
-            const own = person === "apprentice" ? { attempt: "mi enfoque", confidence: 2 } : {};
+            const own = person === "apprentice" ? { attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 2 } : {};
             const web = await request(app).post(`/projects/${PROJECT_PUBLIC}/chat`).send({ chat_id: WEB_CHAT, messages: [{ role: "user", content: "hola" }], ...own });
             const tool = await callTool(token, "send_project_chat_message", { chat_id: WEB_CHAT, message: "hola", ...own });
             expect(tool.ok, `${person}: tool`).toBe(okStatus(web.status) && !fenced);

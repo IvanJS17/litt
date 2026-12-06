@@ -39,7 +39,7 @@ import {
     type TabularFailure,
 } from "../tabular/tabular.service";
 import { createMcpChatSink, turnErrorMessage } from "./mcp.chatSink";
-import { ANSWER_MAX_PAGE_CHARS, ANSWER_PAGE_CHARS, attemptSchema, confidenceSchema, messageSchema, presentTurn, turnCapabilities, turnConnectionCheck } from "./mcp.tools.chat";
+import { ANSWER_MAX_PAGE_CHARS, ANSWER_PAGE_CHARS, attemptSchema, confidenceSchema, messageKindSchema, messageSchema, TRAINING_DESCRIPTION, presentTurn, turnCapabilities, turnConnectionCheck } from "./mcp.tools.chat";
 import { refuse, reviewAnswerRelease, reviewChatRelease, reviewWorkspace } from "./mcp.tools.tabular";
 import { outsideConnectionError } from "./mcp.release";
 import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
@@ -139,7 +139,7 @@ export const sendTabularChatMessage = defineMcpTool({
     name: "send_tabular_chat_message",
     title: "Ask LiTT's assistant about a tabular review",
     description:
-        "Sends a message to LiTT's assistant in a tabular review's chat panel and gets its answer. The assistant reads the review's cells itself and cites them. Without chat_id it opens a new thread; with one (from list_tabular_chats or an earlier call) it continues that thread, which only its author can write to and which keeps its model and key. It uses the review's workspace and the workspace's key (in a firm's workspace the firm's key first, then the person's own where the firm allows personal keys; in the personal workspace the person's own; the deployment's key where LiTT offers one and neither exists); LiTT never switches models. Only one answer is written at a time: while one is being generated the call is refused with turn_in_progress. Waits a short while; if the answer is not ready the status is 'generating': follow it with get_tabular_chat_turn.",
+        "Sends a message to LiTT's assistant in a tabular review's chat panel and gets its answer. The assistant reads the review's cells itself and cites them. Without chat_id it opens a new thread; with one (from list_tabular_chats or an earlier call) it continues that thread, which only its author can write to and which keeps its model and key. It uses the review's workspace and the workspace's key (in a firm's workspace the firm's key first, then the person's own where the firm allows personal keys; in the personal workspace the person's own; the deployment's key where LiTT offers one and neither exists); LiTT never switches models. Only one answer is written at a time: while one is being generated the call is refused with turn_in_progress. Waits a short while; if the answer is not ready the status is 'generating': follow it with get_tabular_chat_turn." + TRAINING_DESCRIPTION,
     inputSchema: z.object({
         review_id: idSchema("review_id").describe("A review from list_tabular_reviews."),
         chat_id: idSchema("chat_id").optional().describe("A thread of this review from list_tabular_chats. Leave out to start a new one."),
@@ -148,6 +148,7 @@ export const sendTabularChatMessage = defineMcpTool({
         credential_ref: z.string().trim().min(1).max(200).optional().describe("New thread only: which saved key to use, the person's own or the firm's. Leave it out and LiTT uses the workspace's default key."),
         attempt: attemptSchema,
         confidence: confidenceSchema,
+        message_kind: messageKindSchema,
     }),
     scope: "litt.chat",
     lane: "write",
@@ -195,6 +196,7 @@ export const sendTabularChatMessage = defineMcpTool({
             ...(credentialRef ? { credential_ref: credentialRef } : {}),
             ...(args.attempt ? { attempt: args.attempt } : {}),
             ...(args.confidence ? { confidence: args.confidence } : {}),
+            ...(args.message_kind ? { message_kind: args.message_kind } : {}),
         });
         if (!parsed.ok) throw new McpToolError("invalid_request", parsed.detail);
 
@@ -235,7 +237,7 @@ export const sendTabularChatMessage = defineMcpTool({
         if (!state) throw serviceFailure("read review chat turn");
         return mcpText({
             review_id: args.review_id,
-            ...(await presentTurn(call, chatId, call.workspace!, state, { offset: 0, limitChars: ANSWER_PAGE_CHARS }, await reviewAnswerRelease(call, args.review_id, chatId, turnId))),
+            ...(await presentTurn(call, chatId, call.workspace!, state, { offset: 0, limitChars: ANSWER_PAGE_CHARS }, await reviewAnswerRelease(call, args.review_id, chatId, turnId), "tabular_review_chat_messages")),
         });
     },
 });
@@ -276,6 +278,7 @@ export const getTabularChatTurn = defineMcpTool({
                 state,
                 { offset: args.offset ?? 0, limitChars: args.limit_chars ?? ANSWER_PAGE_CHARS },
                 await reviewAnswerRelease(call, args.review_id, args.chat_id, args.turn_id),
+                "tabular_review_chat_messages",
             )),
         });
     },
