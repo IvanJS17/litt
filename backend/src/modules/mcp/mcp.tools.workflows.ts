@@ -39,7 +39,7 @@ import {
     listWorkflows,
 } from "../workflows/workflows.service";
 import { mcpConfig } from "./mcp.config";
-import { runTurn, startWorkspace } from "./mcp.tools.chat";
+import { attemptSchema, confidenceSchema, messageKindSchema, runTurn, startWorkspace, TRAINING_DESCRIPTION } from "./mcp.tools.chat";
 import { createReviewFor, runReviewFor } from "./mcp.tools.tabular";
 import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
 import {
@@ -64,21 +64,6 @@ const PROMPT_DEFAULT_CHARS = 30_000;
 const PROMPT_MAX_CHARS = 60_000;
 const MAX_CHAT_DOCUMENTS = 10;
 const MAX_REVIEW_DOCUMENTS = 200;
-
-const attemptSchema = z
-    .string()
-    .trim()
-    .min(1)
-    .max(10_000)
-    .optional()
-    .describe("Only for an apprentice (\"Tu turno primero\"): the person's own approach, written before LiTT answers. Others leave it out.");
-const confidenceSchema = z
-    .number()
-    .int()
-    .min(1)
-    .max(4)
-    .optional()
-    .describe("Only for an apprentice: how sure they are of their approach, 1 (unsure) to 4 (sure).");
 
 // ---------------------------------------------------------------------------
 // Reading a workflow
@@ -408,6 +393,7 @@ async function runAssistantWorkflow(
         credentialRef?: string;
         attempt?: string;
         confidence?: number;
+        messageKind?: string;
     },
 ) {
     needScope(call, "litt.chat", "Opening a conversation with LiTT's assistant");
@@ -424,6 +410,7 @@ async function runAssistantWorkflow(
         credentialRef: args.credentialRef,
         attempt: args.attempt,
         confidence: args.confidence,
+        messageKind: args.messageKind,
     });
     return {
         kind: "assistant",
@@ -437,7 +424,7 @@ export const runWorkflow = defineMcpTool({
     name: "run_workflow",
     title: "Run a workflow (LiTT)",
     description:
-        "Runs a workflow with LiTT's own engine and the workspace's key (in a firm's workspace the firm's key first, then the person's own where the firm allows personal keys; in the personal workspace the person's own; the deployment's key where LiTT offers one and neither exists) (LiTT does not switch models). An assistant workflow opens a conversation with LiTT's assistant with the workflow applied (and the documents attached) and returns chat_id and turn_id; if the answer is not ready the status is 'generating' and get_chat_turn follows it. A tabular workflow creates a tabular review from the workflow's columns over the given documents and starts it; get_tabular_run_status follows it. Needs litt.run, plus litt.chat for an assistant workflow or litt.write for a tabular one.",
+        "Runs a workflow with LiTT's own engine and the workspace's key (in a firm's workspace the firm's key first, then the person's own where the firm allows personal keys; in the personal workspace the person's own; the deployment's key where LiTT offers one and neither exists) (LiTT does not switch models). An assistant workflow opens a conversation with LiTT's assistant with the workflow applied (and the documents attached) and returns chat_id and turn_id; if the answer is not ready the status is 'generating' and get_chat_turn follows it. A tabular workflow creates a tabular review from the workflow's columns over the given documents and starts it; get_tabular_run_status follows it. Needs litt.run, plus litt.chat for an assistant workflow or litt.write for a tabular one." + TRAINING_DESCRIPTION,
     inputSchema: z.object({
         workflow_id: idSchema("workflow_id").describe("A workflow from list_workflows."),
         matter_id: idSchema("matter_id").optional().describe("Run it inside this matter (the conversation or review belongs to it)."),
@@ -453,6 +440,7 @@ export const runWorkflow = defineMcpTool({
         credential_ref: z.string().trim().min(1).max(200).optional().describe("Which saved key to use: the person's own or the firm's. Leave it out and LiTT uses the workspace's default key."),
         attempt: attemptSchema,
         confidence: confidenceSchema,
+        message_kind: messageKindSchema,
     }),
     scope: "litt.run",
     lane: "write",
@@ -485,6 +473,7 @@ export const runWorkflow = defineMcpTool({
                     credentialRef: args.credential_ref,
                     attempt: args.attempt,
                     confidence: args.confidence,
+                    messageKind: args.message_kind,
                 }),
             );
         }
@@ -539,7 +528,7 @@ export const runQuickAction = defineMcpTool({
     name: "run_quick_action",
     title: "Run a quick action (LiTT)",
     description:
-        "Runs one of the person's quick actions: opens a conversation with LiTT's assistant with the action's workflow applied and its ready-made request, with the document attached if one is given, using the workspace's key (in a firm's workspace the firm's key first, then the person's own where the firm allows personal keys; in the personal workspace the person's own; the deployment's key where LiTT offers one and neither exists) (LiTT does not switch models). Returns chat_id and turn_id; if the answer is not ready the status is 'generating' and get_chat_turn follows it. Needs litt.run and litt.chat.",
+        "Runs one of the person's quick actions: opens a conversation with LiTT's assistant with the action's workflow applied and its ready-made request, with the document attached if one is given, using the workspace's key (in a firm's workspace the firm's key first, then the person's own where the firm allows personal keys; in the personal workspace the person's own; the deployment's key where LiTT offers one and neither exists) (LiTT does not switch models). Returns chat_id and turn_id; if the answer is not ready the status is 'generating' and get_chat_turn follows it. Needs litt.run and litt.chat." + TRAINING_DESCRIPTION,
     inputSchema: z.object({
         quick_action_id: idSchema("quick_action_id").describe("A quick action from list_quick_actions."),
         document_id: idSchema("document_id").optional().describe("A document to attach, when the action expects one."),
@@ -550,6 +539,7 @@ export const runQuickAction = defineMcpTool({
         credential_ref: z.string().trim().min(1).max(200).optional().describe("Which saved key to use: the person's own or the firm's. Leave it out and LiTT uses the workspace's default key."),
         attempt: attemptSchema,
         confidence: confidenceSchema,
+        message_kind: messageKindSchema,
     }),
     scope: "litt.run",
     lane: "write",
@@ -587,6 +577,7 @@ export const runQuickAction = defineMcpTool({
                 credentialRef: args.credential_ref,
                 attempt: args.attempt,
                 confidence: args.confidence,
+                messageKind: args.message_kind,
             })),
         });
     },

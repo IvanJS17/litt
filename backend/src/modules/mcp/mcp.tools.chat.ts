@@ -36,6 +36,8 @@ import {
 import { createMcpChatSink, turnErrorMessage } from "./mcp.chatSink";
 import { recordMcpChatEgress } from "./mcp.calls";
 import { clientNameOf } from "./mcp.grants";
+import { trainingResult, trainingSuggestion } from "./mcp.training";
+import { TRAINING_ATTEMPT_MAX_CHARS, TRAINING_ATTEMPT_MIN_CHARS } from "../../lib/training";
 import { PERSONAL_WORKSPACE, revalidatePrincipal } from "./mcp.principal";
 import { chatReleases, chatTurnRelease, titleReleases, withheldFields, type Release } from "./mcp.release";
 import { defaultKeyFor, workspaceOrgId } from "./mcp.defaultKey";
@@ -73,17 +75,29 @@ const CITATION_QUOTE_CHARS = 400;
 export const attemptSchema = z
     .string()
     .trim()
-    .min(1)
-    .max(10_000)
+    .min(TRAINING_ATTEMPT_MIN_CHARS)
+    .max(TRAINING_ATTEMPT_MAX_CHARS)
     .optional()
-    .describe("Only for an apprentice (\"Tu turno primero\"): the person's own approach to the question, written before LiTT answers. Others leave it out.");
+    .describe(
+        `Only for an apprentice (\"Tu turno primero\") on a question of judgment: the person's OWN position on the question, in their own words (${TRAINING_ATTEMPT_MIN_CHARS}-${TRAINING_ATTEMPT_MAX_CHARS} characters), written before LiTT answers. Ask the person for it; never write it for them. Others leave it out.`,
+    );
 export const confidenceSchema = z
     .number()
     .int()
     .min(1)
     .max(4)
     .optional()
-    .describe("Only for an apprentice: how sure they are of their approach, 1 (unsure) to 4 (sure).");
+    .describe("Only for an apprentice, with their own position: how sure they are of it, 1 (unsure) to 4 (sure). Ask the person; do not choose it.");
+export const messageKindSchema = z
+    .enum(["criterion", "verification", "consultation"])
+    .optional()
+    .describe(
+        "What kind of message this is, so an apprentice is only asked for a position where it applies. 'criterion' (default): a question of judgment, which owes the person's own position first. 'verification': a review task or look-up (spelling, an RFC, cross-references between documents), which owes none; in a tabular review use 'consultation' for a question about the table that does not ask for judgment. LiTT checks it again: where the person's mentor has not allowed it, the call is refused and the position is required.",
+    );
+
+/** Appended to the description of every tool that sends a message to LiTT's assistant. */
+export const TRAINING_DESCRIPTION =
+    " For an apprentice (a person in training) a question of judgment needs their own position written first: pass it as attempt (and confidence 1-4), in the person's own words; ask them for it and never write it for them. A review task or a look-up (checking spelling, an RFC, cross-references) can be marked with message_kind 'verification' (in a tabular review, a question about the table that is not judgment is 'consultation'); LiTT checks it again and refuses it where the person's mentor has not allowed it. Here the position always comes before the answer. When the person's position has been compared with the answer, training_result gives the same one-line result they see in LiTT; otherwise it says it will appear there. Anyone else leaves attempt, confidence and message_kind out.";
 
 export const messageSchema = z
     .string()
@@ -137,7 +151,7 @@ export function startRefusal(failure: StartChatTurnFailure): never {
               ? "Add a key for that provider in LiTT's settings. LiTT does not switch models by itself."
               : code === "chat_route_pinned"
                 ? "A conversation keeps the model it started with; start a new conversation to use another."
-                : undefined;
+                : trainingSuggestion(code);
     throw new McpToolError(code, failure.detail, suggestion);
 }
 
@@ -189,6 +203,8 @@ export async function presentTurn(
     window: { offset: number; limitChars: number },
     /** Already decided by a caller whose answer is not judged on the chat's own messages (a review's thread). */
     given?: Release,
+    /** Where the thread's messages are kept (the tabular review's chat has its own). */
+    messageTable: "chat_messages" | "tabular_review_chat_messages" = "chat_messages",
 ) {
     // The one place that decides whether a stored answer leaves through this connection.
     const release = given ?? (state.text || state.citations.length || state.unreadable ? await chatTurnRelease(call, chatId, state.messageId) : { ok: true as const });
@@ -217,6 +233,8 @@ export async function presentTurn(
             messageId: state.messageId,
             characters: slice.slice.length + quotes.join("\n").length,
         });
+    // The result the person sees under the answer in LiTT; only their own, only once the answer is out.
+    const training = state.status === "completed" || state.status === "needs_input" ? await trainingResult(call, { table: messageTable, chatId, assistantMessageId: state.messageId }) : null;
     const nextStep =
         state.status === "generating"
             ? `The answer is still being written. Call get_chat_turn with this chat_id and turn_id in about ${POLL_AFTER_SECONDS} seconds.`
@@ -252,6 +270,7 @@ export async function presentTurn(
         // What the assistant did besides write: how many of each kind of event, no content.
         activity: state.events.filter((event) => event.type !== "content"),
         ...(errorMessage ? { error: errorMessage } : {}),
+        ...(training ? { training_result: training } : {}),
         ...(state.status === "generating" ? { poll_after_seconds: POLL_AFTER_SECONDS } : {}),
         ...(nextStep ? { next_step: nextStep } : {}),
         notice: UNTRUSTED_NOTICE,
@@ -279,6 +298,7 @@ export async function runTurn(
         credentialRef?: string;
         attempt?: string;
         confidence?: number;
+        messageKind?: string;
     },
 ) {
     const history = args.chatId ? await loadChatHistory(call.db, args.chatId, await chatReader(call)) : [];
@@ -303,6 +323,8 @@ export async function runTurn(
         // "Tu turno primero": an apprentice brings their own approach first.
         ...(args.attempt ? { attempt: args.attempt } : {}),
         ...(args.confidence ? { confidence: args.confidence } : {}),
+        // The pupil's own mark of the kind of message; the server decides again (lib/trainingTurn/messageKind.ts).
+        ...(args.messageKind ? { message_kind: args.messageKind } : {}),
     });
     if (!parsed.ok) throw new McpToolError("invalid_request", parsed.detail);
 
@@ -366,7 +388,7 @@ export const startChat = defineMcpTool({
     name: "start_chat",
     title: "Start a conversation with LiTT's assistant",
     description:
-        "Starts a new conversation with LiTT's own assistant and sends its first message. The assistant answers with LiTT's model for that workspace, using the workspace's key (in a firm's workspace the firm's key first, then the person's own where the firm allows personal keys; in the personal workspace the person's own; the deployment's key where LiTT offers one and neither exists); the model is fixed for the conversation and LiTT never switches to another one. Give matter_id to talk about a matter and its documents, otherwise the conversation belongs to the workspace. The conversation appears in the person's LiTT history marked as coming from this app. Waits a short while; if the answer is not ready the status is 'generating': follow it with get_chat_turn.",
+        "Starts a new conversation with LiTT's own assistant and sends its first message. The assistant answers with LiTT's model for that workspace, using the workspace's key (in a firm's workspace the firm's key first, then the person's own where the firm allows personal keys; in the personal workspace the person's own; the deployment's key where LiTT offers one and neither exists); the model is fixed for the conversation and LiTT never switches to another one. Give matter_id to talk about a matter and its documents, otherwise the conversation belongs to the workspace. The conversation appears in the person's LiTT history marked as coming from this app. Waits a short while; if the answer is not ready the status is 'generating': follow it with get_chat_turn." + TRAINING_DESCRIPTION,
     inputSchema: z.object({
         message: messageSchema,
         matter_id: idSchema("matter_id").optional().describe("A matter from find_matters, to talk about it and its documents."),
@@ -375,6 +397,7 @@ export const startChat = defineMcpTool({
         credential_ref: z.string().trim().min(1).max(200).optional().describe("Which saved key to use: the person's own or the firm's. Leave it out and LiTT uses the workspace's default key."),
         attempt: attemptSchema,
         confidence: confidenceSchema,
+        message_kind: messageKindSchema,
     }),
     scope: "litt.chat",
     lane: "write",
@@ -396,6 +419,7 @@ export const startChat = defineMcpTool({
                 credentialRef: args.credential_ref,
                 attempt: args.attempt,
                 confidence: args.confidence,
+                messageKind: args.message_kind,
             }),
         ),
 });
@@ -404,12 +428,13 @@ export const sendChatMessage = defineMcpTool({
     name: "send_chat_message",
     title: "Send a message to LiTT's assistant",
     description:
-        "Sends a message in an existing conversation (one from start_chat or list_chats) and gets LiTT's assistant's answer. The conversation keeps its model and key. Only one answer is written at a time: while one is being generated the call is refused with turn_in_progress. Waits a short while; if the answer is not ready the status is 'generating': follow it with get_chat_turn.",
+        "Sends a message in an existing conversation (one from start_chat or list_chats) and gets LiTT's assistant's answer. The conversation keeps its model and key. Only one answer is written at a time: while one is being generated the call is refused with turn_in_progress. Waits a short while; if the answer is not ready the status is 'generating': follow it with get_chat_turn." + TRAINING_DESCRIPTION,
     inputSchema: z.object({
         chat_id: idSchema("chat_id"),
         message: messageSchema,
         attempt: attemptSchema,
         confidence: confidenceSchema,
+        message_kind: messageKindSchema,
     }),
     scope: "litt.chat",
     lane: "write",
@@ -426,6 +451,7 @@ export const sendChatMessage = defineMcpTool({
                 message: args.message,
                 attempt: args.attempt,
                 confidence: args.confidence,
+                messageKind: args.message_kind,
             }),
         ),
 });

@@ -397,9 +397,9 @@ describe("start_chat", () => {
         const token = await connect();
         const without = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC });
         expect(without).toMatchObject({ ok: false, code: "training_attempt_required" });
-        const withApproach = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC, attempt: "Creo que es de un año.", confidence: 2 });
+        const withApproach = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC, attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 2 });
         expect(withApproach.ok).toBe(true);
-        expect(h.started.at(-1)!.parsed).toMatchObject({ training: { attempt: "Creo que es de un año.", confidence: 2 } });
+        expect(h.started.at(-1)!.parsed).toMatchObject({ training: { attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 2 } });
     });
 });
 
@@ -647,12 +647,12 @@ describe("parity: chat tools allow and deny what the web routes do", () => {
                 const rest = {
                     get: await request(app).get(`/chat/${chatId}`),
                     list: await request(app).get(`/chat?workspace=${ORG}`),
-                    send: await request(app).post("/chat").send({ chat_id: chatId, messages: [{ role: "user", content: "hola" }], ...(apprentice ? { attempt: "mi enfoque", confidence: 2 } : {}) }),
+                    send: await request(app).post("/chat").send({ chat_id: chatId, messages: [{ role: "user", content: "hola" }], ...(apprentice ? { attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 2 } : {}) }),
                 };
                 const tools = {
                     get: await callTool(token, "get_chat", { chat_id: chatId }),
                     turn: await callTool(token, "get_chat_turn", { chat_id: chatId, turn_id: "f0000000-0000-4000-8000-000000000002" }),
-                    send: await callTool(token, "send_chat_message", { chat_id: chatId, message: "hola", ...(apprentice ? { attempt: "mi enfoque", confidence: 2 } : {}) }),
+                    send: await callTool(token, "send_chat_message", { chat_id: chatId, message: "hola", ...(apprentice ? { attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 2 } : {}) }),
                     stop: await callTool(token, "stop_chat_turn", { chat_id: chatId, turn_id: randomUUID() }),
                 };
 
@@ -696,7 +696,7 @@ describe("parity: chat tools allow and deny what the web routes do", () => {
         const token = await connect();
         expect(await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PRIVATE })).toMatchObject({ ok: false });
         expect((await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC })).code).toBe("training_attempt_required");
-        expect((await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt: "mi enfoque", confidence: 3 })).ok).toBe(true);
+        expect((await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt: "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.", confidence: 3 })).ok).toBe(true);
     });
 
     it("an administrator outside the private matter cannot start a conversation in it", async () => {
@@ -1584,6 +1584,132 @@ describe("a conversation read after the reader lost access to the documents it w
             const web = await request(app).get(`/chat/${WEB_CHAT}`);
             const rows = (web.body.messages as { id: string; unreadable?: boolean }[]).filter((m) => m.id >= M(21));
             expect(rows.map((m) => [m.id.slice(-2), m.unreadable === true])).toEqual([["21", false], ["22", false], ["23", false], ["24", false]]);
+        });
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Training over a connected app: kind, limits, suggestion, result
+// ---------------------------------------------------------------------------
+
+describe("pupil training over MCP: message_kind, limits, suggestion and result", () => {
+    const POSITION = "Mi postura: el plazo es de un año porque el contrato lo fija así y no prevé prórroga.";
+
+    it("passes message_kind to the turn, so the server's own rules decide, and refuses a kind that does not exist", async () => {
+        as("apprentice");
+        makeApprentice();
+        const token = await connect();
+        const started = await callTool(token, "start_chat", { message: "Revisa la ortografía", matter_id: PROJECT_PUBLIC, attempt: POSITION, confidence: 2, message_kind: "verification" });
+        expect(started.ok).toBe(true);
+        expect(h.started.at(-1)!.parsed).toMatchObject({ training: { messageKind: "verification" } });
+        const sent = await callTool(token, "send_chat_message", { chat_id: started.data.chat_id, message: "otra", attempt: POSITION, message_kind: "consultation" });
+        expect(sent.ok).toBe(true);
+        expect(h.started.at(-1)!.parsed).toMatchObject({ training: { messageKind: "consultation" } });
+        const plain = await callTool(token, "send_chat_message", { chat_id: started.data.chat_id, message: "otra", attempt: POSITION });
+        expect(h.started.at(-1)!.parsed).toMatchObject({ training: { messageKind: undefined } });
+        expect(plain.ok).toBe(true);
+        const before = h.started.length;
+        expect((await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt: POSITION, message_kind: "judgment" })).ok).toBe(false);
+        expect(h.started).toHaveLength(before);
+    });
+
+    it("takes a position of the server's own length: 60 to 4,000 characters", async () => {
+        as("apprentice");
+        makeApprentice();
+        const token = await connect();
+        for (const attempt of ["mi enfoque", "x".repeat(59), "x".repeat(4001)]) {
+            const reply = await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt });
+            expect(reply.ok, `${attempt.length} chars`).toBe(false);
+        }
+        expect(h.started).toHaveLength(0);
+        for (const attempt of ["x".repeat(60), "x".repeat(4000)])
+            expect((await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt })).ok, `${attempt.length} chars`).toBe(true);
+    });
+
+    it("tells the model to ask the person for their own position when it is missing, and never to write it", async () => {
+        as("apprentice");
+        makeApprentice();
+        const token = await connect();
+        const reply = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC });
+        expect(reply).toMatchObject({ ok: false, code: "training_attempt_required" });
+        expect(reply.data.suggested_action).toContain("Ask the person for their own position");
+        expect(reply.data.suggested_action).toContain("do not write it for them");
+        expect(reply.data.suggested_action).toContain("message_kind");
+    });
+
+    it("says in every chat tool's description that the position is the person's own and that look-ups can be marked", async () => {
+        as("owner");
+        const token = await connect();
+        const res = await rpc(token, "tools/list", {});
+        const tools = bodyOf(res).result.tools as { name: string; description: string; inputSchema: { properties: Record<string, { description?: string; enum?: string[]; minLength?: number; maxLength?: number }> } }[];
+        for (const name of ["start_chat", "send_chat_message", "start_project_chat", "send_project_chat_message", "send_tabular_chat_message", "run_workflow", "run_quick_action"]) {
+            const tool = tools.find((t) => t.name === name)!;
+            expect(tool.description, name).toContain("never write it for them");
+            expect(tool.description, name).toContain("message_kind 'verification'");
+            expect(tool.inputSchema.properties.message_kind.enum, name).toEqual(["criterion", "verification", "consultation"]);
+            expect(tool.inputSchema.properties.attempt, name).toMatchObject({ minLength: 60, maxLength: 4000 });
+        }
+    });
+
+    describe("training_result", () => {
+        const noteFor = (traineeId: string, chatId: string, fields: Record<string, unknown> = {}) => {
+            const user = tables().chat_messages.find((m) => m.chat_id === chatId && m.role === "user")!;
+            tables().training_turn_notes.push({ id: randomUUID(), org_id: ORG, trainee_user_id: traineeId, chat_id: chatId, message_id: user.id, attempt: POSITION, contrast: "x", contrast_status: "ready", created_at: new Date().toISOString(), verdict: "coincide", verdict_source: "contrast", foundation: "weak", missing: "El plazo de prórroga.", next_step: "Revisa la cláusula tercera.", mode: null, ...fields });
+        };
+
+        it("gives the pupil the strip's own line, «Te faltó» and «Qué hacer», the same data the web shows them", async () => {
+            as("apprentice");
+            makeApprentice();
+            const token = await connect();
+            const started = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC, attempt: POSITION, confidence: 3 });
+            await sleep(30);
+            noteFor(PEOPLE.apprentice.id, started.data.chat_id as string);
+            const turn = await callTool(token, "get_chat_turn", { chat_id: started.data.chat_id, turn_id: started.data.turn_id });
+            expect(turn.data.training_result).toEqual({ status: "ready", line: "Coincidiste, con un apoyo flojo.", missing: "El plazo de prórroga.", next_step: "Revisa la cláusula tercera." });
+        });
+
+        it("says it will appear in LiTT while the comparison is still being made", async () => {
+            as("apprentice");
+            makeApprentice();
+            const token = await connect();
+            const started = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC, attempt: POSITION, confidence: 3 });
+            await sleep(30);
+            noteFor(PEOPLE.apprentice.id, started.data.chat_id as string, { contrast_status: "pending", verdict: null, foundation: null, missing: null, next_step: null });
+            const turn = await callTool(token, "get_chat_turn", { chat_id: started.data.chat_id, turn_id: started.data.turn_id });
+            expect(turn.data.training_result).toMatchObject({ status: "pending", line: "LiTT está comparando tu postura con la respuesta…" });
+            expect(String((turn.data.training_result as { note: string }).note)).toContain("appears in LiTT");
+        });
+
+        it("is never given to anybody but the pupil whose note it is: not to a mentor or a colleague reading the chat, not to a person without a note", async () => {
+            as("apprentice");
+            makeApprentice();
+            const pupil = await connect();
+            const started = await callTool(pupil, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC, attempt: POSITION, confidence: 3 });
+            await sleep(30);
+            noteFor(PEOPLE.apprentice.id, started.data.chat_id as string);
+            for (const who of ["owner", "admin"] as const) {
+                as(who);
+                const reader = await connect();
+                const turn = await callTool(reader, "get_chat_turn", { chat_id: started.data.chat_id, turn_id: started.data.turn_id });
+                if (turn.ok) expect(turn.raw, who).not.toContain("training_result");
+            }
+            as("owner");
+            const plain = await callTool(await connect(), "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC });
+            await sleep(30);
+            const own = await callTool(await connect(), "get_chat_turn", { chat_id: plain.data.chat_id, turn_id: plain.data.turn_id });
+            expect(own.ok).toBe(true);
+            expect(own.raw).not.toContain("training_result");
+        });
+
+        it("gives nothing for a hint or a turn with nothing to compare", async () => {
+            as("apprentice");
+            makeApprentice();
+            const token = await connect();
+            const started = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC, attempt: POSITION, confidence: 3 });
+            await sleep(30);
+            noteFor(PEOPLE.apprentice.id, started.data.chat_id as string, { contrast_status: "skipped", verdict: null });
+            const turn = await callTool(token, "get_chat_turn", { chat_id: started.data.chat_id, turn_id: started.data.turn_id });
+            expect(turn.raw).not.toContain("training_result");
         });
     });
 });

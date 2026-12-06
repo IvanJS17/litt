@@ -57,6 +57,8 @@ import { recordEgressOrFail } from "./mcp.tools.documents";
 /** Text of cells per page of read_tabular_cells (the whole result stays under the net). */
 const CELLS_PAGE_CHARS = 60_000;
 const MAX_CELLS_PAGE = 50;
+import { trainingSuggestion } from "./mcp.training";
+
 const MAX_DOCUMENTS = 200;
 const MAX_COLUMNS = 30;
 
@@ -110,7 +112,7 @@ function suggestion(code: string): string | undefined {
         case "missing_api_key":
             return "Name a model the workspace has a key for, or add the key in LiTT's settings. LiTT does not switch models by itself.";
         default:
-            return undefined;
+            return trainingSuggestion(code);
     }
 }
 

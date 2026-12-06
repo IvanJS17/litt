@@ -78,6 +78,7 @@ export function buildWorld() {
         // Everyone has accepted the current Terms unless a test says otherwise.
         user_profiles: Object.values(PEOPLE).map((p) => ({ user_id: p.id, terms_accepted_version: LEGAL_VERSION })),
         training_stages: [],
+        training_turn_notes: [],
         organizations: [
             { id: ORG, name: "Firm A", kind: "firm", deleted_at: null, authorization_epoch: 1, managed_accounts: false },
             { id: ORG2, name: "Firm B", kind: "firm", deleted_at: null, authorization_epoch: 1, managed_accounts: false },
