@@ -1,4 +1,5 @@
 import { listMcpGrants, revokeMcpGrant } from "./mikeApi";
+import { deleteTrashedDocument, listProjectTrash, removeDocument, restoreProjectDocument, trashProjectDocument } from "./mikeApi";
 import { listOrgPrivateContent, setOrgPrivateContentPermission, openOrgPrivateContent, closeOrgPrivateContent } from "./mikeApi";
 import { setUserProfilePhoto, listDeletedOrganizations, restoreOrganization } from "./mikeApi";
 import { listOrgDepartures, reassignOrgDepartureArchives, deleteOrgDepartureArchives } from "./mikeApi";
@@ -4494,4 +4495,33 @@ it("cache regression: merges a revision delta against the confirmed grid and acc
     expect(previous.cells).toEqual(first.cells);
     fetchMock.mockResolvedValueOnce(jsonResponse({ ...first, cells: [] }));
     expect((await getTabularReview("r", next)).cells).toEqual([]);
+});
+
+describe("a matter's Papelera", () => {
+    it("lists, trashes, restores and deletes for good through the matter's own paths", async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ entries: [], undo_days: 30 }));
+        await expect(listProjectTrash("p1")).resolves.toEqual({ entries: [], undo_days: 30 });
+        expect(lastFetchCall().url).toBe("/api/projects/p1/trash");
+        fetchMock.mockResolvedValueOnce(jsonResponse({}));
+        await trashProjectDocument("p1", "d1");
+        expect(lastFetchCall().url).toBe("/api/projects/p1/documents/d1/trash");
+        expect(lastFetchCall().init.method).toBe("POST");
+        fetchMock.mockResolvedValueOnce(jsonResponse({ filename: "a.docx", folder_id: null, folder_missing: true }));
+        await expect(restoreProjectDocument("p1", "d1")).resolves.toMatchObject({ folder_missing: true });
+        expect(lastFetchCall().url).toBe("/api/projects/p1/documents/d1/restore");
+        fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        await deleteTrashedDocument("p1", "d1");
+        expect(lastFetchCall().url).toBe("/api/projects/p1/trash/d1");
+        expect(lastFetchCall().init.method).toBe("DELETE");
+    });
+
+    it("«removes» a matter's document to the Papelera and deletes a library one", async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({}));
+        await removeDocument({ id: "d1", project_id: "p1" });
+        expect(lastFetchCall().url).toBe("/api/projects/p1/documents/d1/trash");
+        fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        await removeDocument({ id: "d2", project_id: null });
+        expect(lastFetchCall().url).toBe("/api/single-documents/d2");
+        expect(lastFetchCall().init.method).toBe("DELETE");
+    });
 });

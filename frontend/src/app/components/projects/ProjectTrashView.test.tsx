@@ -55,7 +55,7 @@ describe("ProjectTrashView", () => {
         expect(screen.getByText(/A connected app/)).toBeVisible();
         fireEvent.click(screen.getByRole("button", { name: /Restore Convenio/ }));
         await waitFor(() => expect(restoreProjectDocument).toHaveBeenCalledWith("p1", "d1"));
-        expect((await screen.findAllByText("The Trash is empty")).length).toBeGreaterThan(0);
+        expect(await screen.findByText("The Trash is empty")).toBeVisible();
     });
 
     it("keeps a document past the undo window and still lets it be restored", async () => {
@@ -64,7 +64,7 @@ describe("ProjectTrashView", () => {
             undo_days: 30,
         });
         render(<ProjectTrashView projectId="p1" />);
-        expect(await screen.findByText(/It stays here until a person deletes it/)).toBeVisible();
+        expect(await screen.findByText(/you can still restore it, until a person deletes it/)).toBeVisible();
         expect(screen.getByRole("button", { name: /Restore Convenio/ })).toBeEnabled();
     });
 

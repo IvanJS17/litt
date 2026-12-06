@@ -145,6 +145,7 @@ describe("nothing empties the Papelera by itself", () => {
             "modules/projects/projects.documents.ts",
             "modules/projects/projects.organize.ts",
             "modules/projects/projects.export.ts",
+            "modules/projects/projects.crud.ts",
             "modules/chat/engine/contextBuilders.ts",
             "modules/tabular/tabular.rows.ts",
             "modules/radar/radar.suggest.all.ts",

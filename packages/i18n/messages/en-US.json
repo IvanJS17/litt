@@ -4906,7 +4906,7 @@
       "byWeb": "Someone on the team, in LiTT",
       "byMcp": "A connected app (Claude or ChatGPT)",
       "undoOpen": "One click until {date}",
-      "undoPassed": "{days} days have passed. It stays here until a person deletes it.",
+      "undoPassed": "{days} days have passed. It stays here and you can still restore it, until a person deletes it.",
       "restore": "Restore",
       "restoring": "Restoring…",
       "deleteForever": "Delete for good",

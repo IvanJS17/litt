@@ -114,9 +114,9 @@ export function ProjectTrashView({ projectId }: { projectId: string }) {
             <ProjectSectionToolbar />
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-4 md:px-8">
                 <div className="mx-auto w-full max-w-4xl">
-                    <h2 className="font-serif text-xl text-gray-950">{t("projects.trashView.title")}</h2>
-                    <p className="mt-1 text-sm font-medium text-gray-800" aria-live="polite">
-                        {loading ? <SkeletonLine className="w-40" /> : t("projects.trashView.count", { count: total })}
+                    {/* The tab and the breadcrumb already say «Papelera»: the heading is the count, and nothing when it is empty (the empty state says it). */}
+                    <p className="text-sm font-medium text-gray-800" aria-live="polite">
+                        {loading ? <SkeletonLine className="w-40" /> : total > 0 ? t("projects.trashView.count", { count: total }) : null}
                     </p>
                     <p className="mt-2 max-w-2xl text-xs leading-relaxed text-gray-500">
                         {t("projects.trashView.note", { days: undoDays })}
