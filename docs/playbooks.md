@@ -86,6 +86,17 @@ The changes proposed for a copy are stored in `playbook_changes`, one row per
 rule added, modified or removed, each pending, accepted or rejected. They are
 deleted with their playbook and included in the account export.
 
+## Who writes the firm's playbooks (LiTT training)
+
+A person in training (a stage of any practice area in the firm) creates, imports,
+edits, copies into the firm, shares and publishes playbooks only in their **personal
+space**. In a firm workspace the server refuses them with `403 playbooks_firm_trainee`
+(the same rule as the firm's criteria; see `training.md`, «What a person in training
+cannot do»). They can still read and run the firm's playbooks and delete one they
+created. `GET /playbooks/configuration` returns `canWriteFirm`, and the page shows
+create and import off, with the reason, when it is `false`. Firm playbooks a pupil
+created earlier are left as they are.
+
 ## Browsing and editing
 
 The Playbooks table shows each playbook on one line, with its access, creator,

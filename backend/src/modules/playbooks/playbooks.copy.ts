@@ -9,6 +9,7 @@ import { parseContentVisibility } from "../../lib/access";
 import { createServerSupabase, type Db } from "../../lib/supabase";
 import { recordPlaybookAudit } from "./playbooks.audit";
 import {
+  assertNotTraineeForFirmPlaybooks,
   creationScope,
   getPlaybook,
   PlaybookRequestError,
@@ -106,6 +107,7 @@ export async function copyPlaybook(
     userId,
     raw.workspace ?? original.orgId ?? "personal",
   );
+  await assertNotTraineeForFirmPlaybooks(db, userId, orgId);
   const visibility = parseContentVisibility(raw.visibility, orgId);
   if (!visibility.ok) throw new PlaybookRequestError(visibility.detail);
   if (raw.name !== undefined && typeof raw.name !== "string")

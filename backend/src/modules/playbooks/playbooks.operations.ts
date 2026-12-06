@@ -59,6 +59,7 @@ import type { ExtractionOp } from "../../lib/extraction/ops";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
 import { isVersionHeld } from "../../lib/trainingRelease";
+import { hasTrainingStageIn } from "../../lib/training";
 import {
   prepareDocumentReviewEdits,
   discardUnpublishedReviewUpload,
@@ -944,6 +945,31 @@ function publicPlaybook(
   };
 }
 
+/** A person in training does not write the firm's playbooks (docs/training.md). */
+export const PLAYBOOKS_FIRM_TRAINEE_CODE = "playbooks_firm_trainee";
+
+/**
+ * The firm's playbooks fix what the firm accepts, as its criteria do, so the
+ * same rule governs both: a person with a training stage in the organization
+ * (hasTrainingStageIn, the check the criteria use) cannot create, import,
+ * edit, copy into, share or publish them. A personal playbook (no
+ * organization) is always allowed. Refused before anything is stored.
+ */
+export async function assertNotTraineeForFirmPlaybooks(
+  db: Db,
+  userId: string,
+  orgId: string | null,
+): Promise<void> {
+  if (!orgId) return;
+  if (!(await hasTrainingStageIn(db, userId, orgId)))
+    return;
+  throw new PlaybookRequestError(
+    "People in training cannot write the firm's playbooks: your mentor or a responsible lawyer publishes them. You can make yours in your personal space.",
+    403,
+    { code: PLAYBOOKS_FIRM_TRAINEE_CODE },
+  );
+}
+
 export async function creationScope(db: Db, userId: string, raw: unknown) {
   const result = await resolveWorkspaceFilter(db, userId, raw);
   if (!result.ok)
@@ -1202,6 +1228,8 @@ export async function editablePlaybook(
   db: Db,
   email?: string | null,
   required: "editor" | "owner" = "editor",
+  /** Deleting one's own firm playbook stays allowed to a person in training. */
+  options: { allowTrainee?: boolean } = {},
 ) {
   const playbook = await getPlaybook(userId, id, db, email);
   if (!hasPlaybookRole(playbook.role, required))
@@ -1211,6 +1239,8 @@ export async function editablePlaybook(
         : "You can view this playbook but not change it.",
       403,
     );
+  if (!options.allowTrainee)
+    await assertNotTraineeForFirmPlaybooks(db, userId, playbook.orgId);
   return playbook;
 }
 
@@ -1681,6 +1711,7 @@ export async function beginPlaybookImport(
     row.org_id = replacing
       ? replacing.orgId
       : await creationScope(db, args.userId, args.workspace);
+    await assertNotTraineeForFirmPlaybooks(db, args.userId, row.org_id);
     // Read after the attempt was inserted as running: an edit that lands
     // after this read is refused (updatePlaybookContent) once the value below
     // is recorded, or detected when the import saves.
@@ -1729,6 +1760,20 @@ export async function beginPlaybookImport(
       },
     };
   } catch (error) {
+    // The refusal is the answer, in its own words and code, not an import
+    // that failed: the attempt is closed and the refusal passes through.
+    if (
+      error instanceof PlaybookRequestError &&
+      error.code === PLAYBOOKS_FIRM_TRAINEE_CODE
+    ) {
+      await updateImportAttempt(db, attemptId, {
+        status: "failed",
+        stage,
+        error: error.message,
+        completed_at: new Date().toISOString(),
+      });
+      throw error;
+    }
     throw await recordImportFailure(db, attemptId, stage, error, {
       filename: args.filename,
       playbookId: args.playbookId ?? null,
@@ -2065,6 +2110,7 @@ export async function createPlaybook(
   email?: string | null,
 ): Promise<Playbook> {
   const orgId = await creationScope(db, userId, workspace);
+  await assertNotTraineeForFirmPlaybooks(db, userId, orgId);
   const visibility = parseContentVisibility(rawVisibility, orgId);
   if (!visibility.ok) throw new PlaybookRequestError(visibility.detail);
   const input =
@@ -3347,7 +3393,9 @@ export async function deletePlaybook(
   db: Db = createServerSupabase(),
   email?: string | null,
 ): Promise<void> {
-  const playbook = await editablePlaybook(userId, id, db, email, "owner");
+  const playbook = await editablePlaybook(userId, id, db, email, "owner", {
+    allowTrainee: true,
+  });
   const { data, error } = await db
     .from("playbooks")
     .select("source_storage_key")
@@ -3390,5 +3438,8 @@ export async function playbookConfiguration(
     db,
     orgId,
   );
-  return { availableModelIds, defaultModel };
+  // The page shows "create" and "import" disabled, with the reason, to a
+  // person in training in a firm (the server refuses them either way).
+  const canWriteFirm = !orgId || !(await hasTrainingStageIn(db, userId, orgId));
+  return { availableModelIds, defaultModel, canWriteFirm };
 }

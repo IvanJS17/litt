@@ -6237,6 +6237,8 @@ export interface PlaybookRun {
 export interface PlaybookConfiguration {
     availableModelIds: string[];
     defaultModel: string | null;
+    /** False for a person in training in a firm: the firm's playbooks are written by someone with authority. */
+    canWriteFirm?: boolean;
 }
 
 export async function getPlaybookConfiguration(

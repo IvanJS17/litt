@@ -16,6 +16,7 @@ export {
     playbookImportFileType,
     playbookCompilationTimeoutMs,
     createPlaybook,
+    PLAYBOOKS_FIRM_TRAINEE_CODE,
     listPlaybooks,
     getPlaybook,
     getPlaybookSource,

@@ -125,6 +125,18 @@ area, or the stage that covers all of them) cannot:
   read-only. Deciding which legal terms apply to a client is a responsible
   lawyer's judgment (owner decision 2026-11-19; see
   [`obligation-rules.md`](obligation-rules.md)).
+- create, import (from a file, a saved document or with questions), edit, copy into the firm,
+  share, or publish (mark ready or as a model) a **firm playbook**: `403`
+  `playbooks_firm_trainee`. The firm's playbooks fix what the firm accepts, as its criteria do, so
+  the same check governs both: a person with a stage of any practice area in the firm
+  (`hasTrainingStageIn`, `backend/src/lib/training.ts`, the one the firm's criteria use). Their
+  **personal** playbooks stay fully theirs (create, import, edit, share, copy a firm playbook into
+  the personal space), and running or reading a firm playbook stays open. They may still delete
+  a firm playbook they created. Firm playbooks a pupil created before this rule are left as they
+  are (no data change); the pupil cannot edit them until a mentor or a lawyer does. No MCP tool
+  writes playbooks (its seven playbook tools find, read, run and review), so none needed a change.
+  The playbooks page shows «Nuevo playbook», «Importar» and «Crear» off in the firm, with the
+  reason and a way to the personal space (`canWriteFirm` in `GET /playbooks/configuration`).
 - use MCP outside mode A (the workspace is mode A for them).
 
 ## Data
