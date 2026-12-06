@@ -26,7 +26,7 @@ import { reportError } from "../../lib/observability/report";
 import type { MailParseResult } from "../../lib/extraction/mailParse";
 import type { Db } from "../../lib/supabase";
 import { storeEmailIntakeDocument } from "../documents/documents.service";
-import { checkIntakeTarget, createIntakeRequest, linkIntakeDocuments, startIntakeTriage } from "../requests/requests.service";
+import { checkChannelRoute, checkIntakeTarget, createIntakeRequest, linkIntakeDocuments, startIntakeTriage } from "../requests/requests.service";
 import { BlockedHostError, imapMailbox } from "./emailIntake.imap";
 import { clip, cleanText } from "./emailIntake.headers";
 import { returnToReview } from "./emailIntake.inbox";
@@ -55,6 +55,8 @@ export type DeliverDeps = {
   sleep?: (ms: number) => Promise<void>;
   textWait?: { attempts: number; everyMs: number };
   triage?: typeof startIntakeTriage;
+  /** Whether Donna's channel work can run for the firm (its model, its key). */
+  channelGate?: typeof checkChannelRoute;
 };
 
 type MessageRow = {
@@ -131,6 +133,15 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
     return sendBack(db, row, access.kind === "forbidden" ? "access_denied" : "matter_unavailable");
   }
   if (access.data.organizationId !== row.org_id) return sendBack(db, row, "matter_unavailable");
+
+  // Mail a direct rule sent has no person behind it: Donna reads it only with the
+  // firm's «Modelo de Donna» on the firm's key. Without them the message goes back
+  // to the inbox, with the reason, before anything is read or stored.
+  const channel = row.delivered_by_rule === true;
+  if (channel && !row.request_id) {
+    const gate = await (deps.channelGate ?? checkChannelRoute)(db, { orgId: row.org_id, userId: row.accepted_by, projectId });
+    if (!gate.ok) return sendBack(db, row, gate.code);
+  }
 
   // Read the message from the mailbox.
   const scope = { orgId: row.org_id, userId: row.mailbox_user_id };
@@ -248,7 +259,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
     if (state?.text) break;
     await sleep(wait.everyMs);
   }
-  (deps.triage ?? startIntakeTriage)(db, { ...target, requestId, organizationId });
+  (deps.triage ?? startIntakeTriage)(db, { ...target, requestId, organizationId, ...(channel ? { channel: true } : {}) });
 
   await db
     .from("email_intake_messages")

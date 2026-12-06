@@ -461,7 +461,7 @@ counted as the turn counts them. The server decides again on every turn.
 
 | Route | Purpose |
 |---|---|
-| `GET /training/me` | the caller's mentor, stages and mentor role, per organization |
+| `GET /training/me` | the caller's mentor, stages and mentor role, per organization; with the mentor's `mentor_display_name` (the name only, never the email: a pupil may not be able to list the members), null when the mentor has set none |
 | `GET /training/stage?org_id=&project_id=` or `?surface=word[&storage=local]` | the caller's effective stage where a turn would run, whether a turn there needs their attempt (`attempt_required`) and their thermometer mark (`confidence_required`, layer 3), the urgency pass in force there (`urgency_pass`, layer 2), whether their mentor left them the option of verification tasks (`verification_allowed`, «Tu postura») and, with `&chat_id=`, the modes open now (`modes`, `next_hint_level`, `counterpart_next_step`, layer 3 hints; the server cannot tell a local Word chat, so the Word client sends `storage=local` and gets no modes; `criteria_contrast` and `criteria_explain` are announced only for the chat and the project chat, never for `surface=tabular` or Word); the client only uses it to decide what to show |
 | `PUT /training-notes/turns/:messageId/attempt` | the author gives the stance a turn owed and was sent without (`{ attempt, confidence }`, validated as one sent with the question; 409 `training_attempt_given` once, 409 `training_attempt_not_owed`; «Mientras LiTT trabaja») |
 | `PUT /orgs/:orgId/training/pupils/:userId/notes/:noteId/verdict` | the current mentor corrects the verdict of a turn (layer 3) |
@@ -816,6 +816,26 @@ and its three-rung ladder when `hideHint` is off.)
 - **Word.** A chat kept on the device (`storage: "local"`) has no notes the
   server can count, which answers `training_mode_not_allowed`: no mode is
   offered there, and no `chat_id` is sent to the stage.
+- **Word, the lines of the composer.** Everything the Word composer says about
+  training sits **inside the composer sheet** (`data-testid="word-training-lines"`,
+  above the question box, on the sheet's own background), never floating over
+  the thread: at most one line at a time (the level-2 line when no position is owed,
+  else the review-task line, else «Al enviar, LiTT te pedirá tu postura…»), and the hint and
+  counterparty controls folded under «Más formas de practicar» (a native
+  disclosure; it opens by itself when a refusal needs to be read). The card
+  itself stays above the sheet with a bounded height (60 % of the pane, at most
+  26 rem) and scrolls inside itself, so it opens at its title at 350 px.
+- **Word, a chat kept on the device compares nothing and says so.** The stance
+  is still asked (there it is practice only: the position is never sent to the
+  server, so it is not compared and the mentor does not see it; the device keeps
+  it with the message and does not read it back). The card says so (`bet.whyLocal`: «Este
+  chat se guarda solo en este equipo: no habrá comparación y tu mentor no lo
+  verá. Escribirla igual te ayuda a pensar antes de leer.») instead of promising
+  «después verás en qué coincidiste», and under the answer one line says it again
+  (`turn.noComparison`: «Sin comparación: el chat está solo en este equipo. Para
+  verla, guarda los chats en la nube en Ajustes.»). The line shows for an answer
+  whose question carried a position in this session; a device-only chat reopened
+  later does not remember it, as it keeps no notes.
 - The private note names a hint's rung («Pista 2 de 3») and a counterpart
   turn; a closed round's contrast is headed «Cómo salió la ronda». A message
   just sent is matched to its note by approach **and mode**, since a hint keeps
@@ -879,7 +899,8 @@ and a `message_kind` they send is ignored.
 
 ### What the server decides
 
-- The body may carry `message_kind`: `"criterion"` or `"verification"`. **A
+- The body may carry `message_kind`: `"criterion"`, `"verification"` or (only in
+  the tabular review's chat, see «The tabular review's chat») `"consultation"`. **A
   missing or unknown value is a criterion turn**, so a client that does not show
   the choice behaves as before. The pasante may always choose criterion (it
   asks for more training, never less). Choosing `verification` needs the option,
@@ -1267,13 +1288,17 @@ mentora»):
 «Pasante · Nivel N» (`TrainingRouteChip`, one `<TrainingRouteChip>` line in
 `ChatView.tsx`'s header group; nothing for a junior, a lawyer or outside an
 organization). One click opens «Tu ruta» (`TrainingRouteSheet`, the web `Modal`,
-a sheet on a phone), which reads `progress` when it opens, never before: what is
+a sheet on a phone), which reads `progress` (and, to know whether to link it, the
+pupil's gym attempts) when it opens, never before: what is
 expected in this chat now (level 1: in every judgment question; level 2: in the
 first of each chat), what changes at each level, the level of each practice area,
 «Tu avance hacia junior» as bars with `n de m` and what the mentor also sees,
 «Lo decide tu mentora. También cuándo cambias de nivel.», the next step (the first
 required count still missing, in plain words) and who sees it. It has no button
-but «Cerrar»: no decision and no suggestion. Without a mentor it says so.
+but «Cerrar»: no decision and no suggestion. Without a mentor it says so. When
+the mentor assigned gym practice that is not submitted yet, one link
+«Práctica asignada» goes to Ajustes › Formación › Mi formación › Gimnasio; it is
+only a link, and if reading the attempts fails the sheet simply omits it.
 
 ### What is recorded
 
@@ -1283,12 +1308,12 @@ Every turn of a pasante in a chat the server keeps leaves a row in
 | Column | Meaning |
 |---|---|
 | `message_id` (unique), `org_id`, `trainee_user_id`, one of `chat_id` / `word_chat_id` / `tabular_chat_id` | as `training_turn_notes` |
-| `kind`, `proposed_kind`, `proposed_via` | what was used, what the server proposed, and `rules` or `scope` |
+| `kind`, `proposed_kind`, `proposed_via` | what was used (`criterion`, `verification` or, in the tabular chat, `consultation`), what the server proposed, and `rules` or `scope` |
 | `scope_id` | the scope that marked it, once scopes exist; null |
 | `signals` | words of the fixed lists and counts only (`{"files":3,"verbs":["revisa"],"objects":["rfc"],"judgment":[]}`), never text of the message |
 | `level` | the pasante's level (1 or 2) at the time of the turn |
 | `attempt_owed`, `attempt_given` | to measure approaches asked and given |
-| `findings_status` | `none` (no findings, or a criterion turn), `pending` (a verification turn whose answer is not read yet), `parsed` (the findings were stored) or `unparsed` (the block could not be read) |
+| `findings_status` | `none` (no findings, or a criterion turn or a consultation), `pending` (a verification turn whose answer is not read yet), `parsed` (the findings were stored) or `unparsed` (the block could not be read) |
 
 It is learning data like the notes: it hangs from `org_members` with
 `on delete cascade`, has RLS on and no browser grant, goes with the chat, and is
@@ -1329,6 +1354,11 @@ against a clock, the paragraphs they think hold an error.
   `server_now` so the browser can compute its clock offset.
 - **No errors before submitting.** Until `submitted` the pupil receives only the
   paragraphs, the deadline, their findings and the hints already asked for.
+- **Before the clock.** The pupil's list opens an assigned attempt on a brief,
+  not on the case: «Encuentra los errores sembrados: marca el párrafo, di el tipo
+  y entrega. Tienes N min.» (N is the case's `time_limit_minutes`) and
+  «Empezar ahora». Only that button calls `POST …/start`; going back from the
+  brief starts nothing. An attempt already in progress opens directly.
 - **Hints.** `POST …/hint` reveals the next hint the mentor wrote, in the order
   of the errors, skipping paragraphs already marked (`409 training_gym_no_hint`
   when none is left). Never the explanation; the AI writes nothing in the gym.
@@ -1477,6 +1507,18 @@ The check runs on the version row each output actually resolves, so
 | `documents-zip` export (`POST /user/exports`) | the version is left out and named, with the reason, in `OMITIDOS.txt` inside the zip; a zip with only that list is still produced |
 | `GET /projects/:projectId/ai-executions/:executionId/review/approved-report` | `409` while the report of a pasante reviewer (sealed when produced) is not approved |
 | Drive publication of the approved report, and its reconcile | `409` before any claim or upload, although publication already fails closed outside the fake transport |
+
+**On screen, the lock is said, never silent.** In a document's menu (row
+menu, right-click menu and tab menu) a held version shows «Descargar»,
+«Convertir…» and «Comparar con…» **disabled**, with «Necesita la aprobación de
+tu mentor» as tooltip, accessible description and, in the row menu, a visible
+line (touch has no tooltip). Convert and Compare are listed only for the file
+types that have them. The server rules above are unchanged. Beside the mark
+«Borrador de pasante, pendiente de aprobación» one line says who decides: «Lo
+aprueba tu mentor.» to whoever may not approve; whoever may approve gets
+«Aprobar esta versión» as a secondary (white pill) button, with «Aprueba el
+contenido de esta versión» under it. In the document viewer at phone width the
+mark and that line also sit on the «Documento» tab, not only on «Detalles».
 
 **Not locked (viewing inside LiTT):** `GET /single-documents/:id/display` and
 `GET /single-documents/:id/file` (the pasante's own DOCX editor needs it)
@@ -1976,6 +2018,71 @@ privacy line («solo la persona y tú…»).
 The hook point is `lib/trainingTurn/accountability.ts`: a junior's plan carries
 its `afterTurn` hook, and the four surfaces pass the saved turn
 (`finishTrainingTurn`'s `turn`).
+
+### The tabular review's chat: consultation by default
+
+In a tabular review the table is the AI's work, and what a pasante does with it
+is **verify** it (the cell audit, see «Bulk review designer»). Asking a question
+about the table is a **consultation**, and asking for a position before every
+one of them teaches people to type filler. So, in `POST
+/tabular-review/:reviewId/chat`, a pasante's message is a `consultation` unless
+its words ask for judgment, which is a `criterion` question. Table generation
+has no position at all (as before).
+
+- **A third kind, not `verification`.** `verification` asks LiTT to close its
+  answer with a `litt-findings` block and stores the findings for the pasante
+  to decide on, and the mentor's supervision of verification work reads
+  `kind = 'verification'`. A consultation owes nothing **and requests
+  nothing**, and must not appear in that supervision. So `consultation` is its
+  own kind: `owesAttempt` is false for it (it is not `criterion`), no addendum
+  and no findings hook are added, and `modesBehavior` refuses hints and the
+  counterparty round (`training_mode_not_allowed`), as for a verification.
+  `training_turn_kinds.kind` and `proposed_kind` accept it (migration
+  `20261205_17_litt_training_consultation_kind.sql`); the other checks already
+  fit (`attempt_check`: only criterion owes or reads an approach;
+  `findings_check`: only verification carries findings).
+- **The rule** is `proposeTabularKind({ text, fileCount, locale })`, a pure
+  function with no model call, in the two copies of «The fixed rules»
+  (`packages/client/src/trainingKind.ts`, `backend/src/lib/trainingTurn/kind.ts`),
+  and `packages/training-kind/cases.json` drives both (`lists.*.tabularJudgment`
+  and `tabularCases`). It proposes `criterion` when a judgment word matches
+  (es-MX: riesgo, riesgoso, conviene, recomiendas, recomendarías, procede,
+  deberíamos, qué harías, opinión, mejor opción…; en-US: risk, risky, should we,
+  recommend, advisable, best option…), as whole words after removing accents,
+  and `consultation` otherwise. The signals are only the judgment words matched
+  and the document count. The server does not know the person's language: it
+  proposes criterion when either list does.
+- **What the server decides.** Only for a pasante, only on the tabular surface
+  (a junior or a lawyer is unchanged; on the other surfaces `consultation` is no
+  choice, like an unknown value).
+  - `message_kind: "criterion"` is always allowed (more training, never less).
+  - `message_kind: "consultation"` on a message whose words do not ask for
+    judgment is **always allowed, whatever the mentor's option says**: it is
+    not judgment, so it owes nothing.
+  - `message_kind: "consultation"` on a message that does ask for judgment skips
+    a position the pasante would owe. That needs the mentor's option
+    (`verification_allowed`, named «Puede marcar tareas de revisión y consultas» in the
+    mentor's panel, whose help text now also says it governs this): it covers
+    every way of skipping a position the rules say is owed. Without it: `400 training_consultation_not_allowed`.
+  - No `message_kind` (an older client) is a criterion turn, as before, and a
+    `verification` from an older client is read as a consultation here (a table
+    chat has no findings to read).
+  - The server recomputes the proposal and records it with the turn
+    (`proposed_kind`), never believing the client's.
+- **On screen.** The line above the composer (`TrainingKindLineUI`, the same one
+  with the other kinds) is shown to every pasante in the tabular chat once there
+  is text, and says what is expected: **«Consulta: sin postura»** («Pregunta
+  sobre la tabla, no pide tu criterio.», button «Es pregunta de criterio»), or
+  **«Pregunta de criterio: LiTT te pedirá tu postura»** with the words that
+  prompted it (button «Es una consulta», only where the mentor left the option;
+  otherwise no button). Sending a consultation opens no card and the request
+  carries `message_kind: "consultation"`; sending a judgment question opens
+  «Tu postura» as in the assistant and carries no `message_kind`. Level 2 rules
+  are unchanged for criterion turns. If a refusal arrives
+  (`training_consultation_not_allowed`) the composer reads the stage again and
+  the person sees why in a message.
+- **No line** for a junior, a lawyer, or from a server that does not say
+  `verification_allowed`: the composer behaves as before.
 
 ## Bulk review designer (layer 3)
 

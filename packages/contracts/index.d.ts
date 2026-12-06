@@ -860,6 +860,12 @@ export interface TrainingMembership {
     org_id: string;
     is_mentor: boolean;
     mentor_user_id: string | null;
+    /**
+     * The mentor's display name (the name only), sent with the stage because a
+     * pupil may not be able to list the organization's members. Null when the
+     * mentor has set none.
+     */
+    mentor_display_name?: string | null;
     stages: TrainingStageEntry[];
 }
 /** GET /training/stage: the caller's effective stage where a turn would run. */
@@ -1701,7 +1707,7 @@ export interface TrainingPupilWorks {
     /** Works in matters the mentor cannot open: counted, never shown. */
     works_without_access: number;
     generation: TrainingReviewGeneration;
-    /** «Puede marcar tareas de revisión» (training_pupils.verification_allowed). */
+    /** «Puede marcar tareas de revisión y consultas» (training_pupils.verification_allowed). */
     verification_allowed: boolean;
 }
 
@@ -3895,6 +3901,8 @@ export type EmailIntakeMessageFailure =
   | "storage_full"
   | "parser_busy"
   | "queue_failed"
+  | "donna_model_missing"
+  | "donna_key_missing"
   | "other";
 
 /** One message «Por revisar»: who, what about, when, attachment names. Never the body. */

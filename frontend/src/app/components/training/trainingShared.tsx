@@ -30,16 +30,22 @@ export function usePracticeOptionLabel() {
     return (practice: string) => practiceOptionLabel(practice, t);
 }
 
-/** A member's name and email, each on its own line and never truncated. */
+/**
+ * A member's name and email, each on its own line and never truncated.
+ * `fallbackName` is a name the server already sent (a pupil's mentor, whom
+ * the pupil may not be able to find in the member list); it never brings an email.
+ */
 export function MemberIdentity({
     member,
     userId,
+    fallbackName,
 }: {
     member: OrgMember | undefined;
     userId: string;
+    fallbackName?: string | null;
 }) {
     const t = useTranslations("training");
-    const name = member?.display_name?.trim();
+    const name = member?.display_name?.trim() || fallbackName?.trim() || undefined;
     const email = member?.email ?? null;
     return (
         <div className="min-w-0">

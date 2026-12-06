@@ -1511,7 +1511,9 @@
       "storage_full": "no queda espacio de almacenamiento.",
       "other": "un error inesperado.",
       "parser_busy": "el lector de correos estaba ocupado.",
-      "queue_failed": "no se pudo iniciar el envío."
+      "queue_failed": "no se pudo iniciar el envío.",
+      "donna_model_missing": "el despacho aún no elige el «Modelo de Donna».",
+      "donna_key_missing": "el despacho no tiene llave propia para su «Modelo de Donna»."
     },
     "sendToMatter": "Aceptar en el asunto elegido",
     "discard": "Descartar",
@@ -1544,7 +1546,9 @@
       "help": "Conecta tu propio buzón, permitido por un propietario o administrador del despacho. LiTT lee solo la bandeja de entrada y solo los correos que lleguen a partir de hoy, y registra solo el correo de un remitente que nombren tus reglas y que el sistema de correo del buzón haya verificado. Todo lo demás nunca se registra ni se lee: ni siquiera se guardan su remitente o su asunto. Lo registrado queda «Por revisar» para ti hasta que lo aceptes en un asunto donde seas propietario o editor. LiTT no responde nada. Si un propietario o administrador te revoca el permiso, el buzón se desconecta y se borra su contraseña.",
       "helpRules": "Sin una regla, de tu buzón no se registra nada.",
       "rulesHelp": "Una regla nombra el correo de un remitente, o de todo un dominio, y el asunto para el que se sugiere. Nunca va directo a Donna: tú lo aceptas. Un remitente exacto gana sobre su dominio."
-    }
+    },
+    "donnaNoModel": "El correo directo a Donna necesita un «Modelo de Donna» y no hay ninguno: vuelve a «Correos por revisar». <link>Elegir el modelo</link>",
+    "donnaNoKey": "El «Modelo de Donna» no tiene una llave propia del despacho: el correo directo vuelve a «Correos por revisar». <link>Revisar el modelo y las llaves</link>"
   },
   "errors": {
     "code": {
@@ -1634,6 +1638,7 @@
       "terms_version_mismatch": "Esos no son los Términos vigentes. Recarga la página e inténtalo de nuevo.",
       "training_approval_required": "Esta versión es un borrador de pasante: necesita aprobación antes de salir de LiTT.",
       "training_confidence_required": "Elige cómo lo dices («Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,») antes de ver la respuesta. Si no ves esas opciones, recarga la página.",
+      "training_consultation_not_allowed": "Tu mentor no tiene habilitado saltar tu postura en una pregunta de criterio. Fija tu postura y envía de nuevo.",
       "training_copy_needs_organization": "Este archivo es un borrador de pasante y solo puede copiarse a un flujo de trabajo de un despacho, donde alguien pueda aprobarlo.",
       "training_counterpart_rounds_done": "La ronda con la contraparte ya tuvo tres turnos. Ciérrala para ver el contraste.",
       "training_defense_already_recorded": "El resultado de esta defensa ya está registrado. Crea una defensa nueva para corregirlo.",
@@ -1844,6 +1849,14 @@
       "serviceAdmin": "<b>Tu despacho eligió el servicio de búsqueda</b> de su espacio: {service}. Cámbialo en <link>Modelos y búsqueda del despacho</link>.",
       "serviceMember": "<b>Tu despacho eligió el servicio de búsqueda</b> de su espacio: {service}. Pregunta a un propietario o administrador de {name}.",
       "default": "Por defecto del despacho: {model}"
+    },
+    "donna": {
+      "heading": "Modelo de Donna",
+      "label": "Modelo para el trabajo de canal",
+      "what": "¿Qué es esto? El modelo con el que Donna trabaja lo que llega sin una persona detrás (correo directo, grupos). Se cobra a la llave del despacho.",
+      "none": "Sin modelo de Donna",
+      "needsKey": "Guarda en Llaves del despacho una llave propia del despacho para elegir un modelo: Donna no usa la llave de ninguna persona para este trabajo.",
+      "noModel": "Sin modelo, el correo directo a Donna no se entrega: vuelve a Correos por revisar con el motivo."
     }
   },
   "history": {
@@ -2485,7 +2498,8 @@
           "items": {
             "i1": "En Ajustes › Preferencias de modelos puedes elegir otro, pero solo entre los que ofrece el despacho; si no, se usa el del despacho.",
             "i2": "El despacho decide si el asistente busca en la web en su espacio y con qué servicio. Tu espacio personal no cambia.",
-            "i3": "El modelo de cada conversación lo sigues eligiendo tú, en el selector."
+            "i3": "El modelo de cada conversación lo sigues eligiendo tú, en el selector.",
+            "i4": "El despacho también fija el «Modelo de Donna»: el modelo con el que Donna trabaja lo que llega sin una persona detrás (correo directo, grupos), siempre con la llave del despacho. Sin modelo o sin llave del despacho, ese correo vuelve a «Correos por revisar» con el motivo."
           }
         }
       }
@@ -2556,8 +2570,10 @@
             "i3": "Al final de la respuesta sale la tarjeta «Hallazgos de LiTT». Revisa cada uno contra el documento y marca «Correcto», «No es error» u «Otro». «Otro» abre una nota; en los otros dos puedes agregarla.",
             "i4": "Puedes seguir usando el chat sin terminar. Lo que no revises le aparece a tu mentor como «sin revisar».",
             "i5": "Tu mentor revisa lo que descartaste. Debajo del hallazgo verás si fue «bien descartado» o si «sí era error», con su nota si dejó una. Desde ahí esa decisión ya no cambia.",
-            "i6": "Lo que redactes en una tarea de revisión sale sellado igual que siempre. Si tu mentor apaga esta opción, ya no ves la línea y todo lo que preguntes pide postura.",
-            "i7": "En un chat de Word que solo está en tu equipo, tus decisiones no se guardan y tu mentor no las ve."
+            "i6": "Lo que redactes en una tarea de revisión sale sellado igual que siempre. Si tu mentor apaga esta opción, ya no puedes pasar una pregunta de criterio a tarea de revisión ni a consulta: todo lo que sea de criterio pide postura.",
+            "i7": "En un chat de Word que solo está en tu equipo, tus decisiones no se guardan y tu mentor no las ve.",
+            "i8": "En una tabla de revisión, lo normal es una consulta: preguntas sobre lo que la IA extrajo. La línea dice «Consulta: sin postura» y no se te pide nada antes de enviar.",
+            "i9": "Si tu pregunta pide criterio («¿es riesgoso…?», «¿conviene…?», «¿qué recomiendas…?»), la línea dice «Pregunta de criterio: LiTT te pedirá tu postura», con las palabras que lo motivaron. Cambia con un clic: «Es una consulta» o «Es pregunta de criterio». Si tu mentor apagó la opción, una pregunta de criterio siempre pide postura; una consulta nunca la pide."
           }
         },
         "s6": {
@@ -2573,7 +2589,7 @@
         "s7": {
           "heading": "El sello y la aprobación",
           "items": {
-            "i1": "Los documentos generados o editados por un pasante llevan un sello interno. Puedes editarlos en LiTT, pero su descarga o publicación está bloqueada hasta su aprobación.",
+            "i1": "Los documentos generados o editados por un pasante llevan un sello interno. Puedes editarlos en LiTT, pero su descarga o publicación está bloqueada hasta su aprobación. En el menú del documento, «Descargar», «Convertir» y «Comparar» aparecen desactivados con el motivo: «Necesita la aprobación de tu mentor».",
             "i2": "Un abogado editor del proyecto (sin etapa) o tu mentor actual pulsa «Aprobar esta versión» en el visor de documentos o en la pestaña Trabajos."
           }
         },
@@ -2581,7 +2597,7 @@
           "heading": "El Gimnasio",
           "items": {
             "i1": "Casos ficticios con párrafos numerados que te asigna tu mentor. Es un espacio de entrenamiento para fortalecer tu criterio, no un examen.",
-            "i2": "El tiempo límite lo controla el servidor. Tus hallazgos se guardan automáticamente; al vencer el plazo se entrega lo guardado.",
+            "i2": "Antes de empezar, la pantalla te dice qué se espera y cuántos minutos tienes; el reloj arranca solo cuando pulsas «Empezar ahora». El tiempo límite lo controla el servidor. Tus hallazgos se guardan automáticamente; al vencer el plazo se entrega lo guardado.",
             "i3": "«Pedir pista» revela la siguiente pista redactada por tu mentor y queda registrada en el conteo final sin darte la solución completa.",
             "i4": "No ves los errores sembrados hasta entregar. El resultado detalla encontrados, escapados con explicación del mentor, marcas donde no había error y pistas usadas. Solo tú y tu mentor pueden verlo."
           }
@@ -2669,7 +2685,7 @@
             "i1": "Al final de la respuesta, el pasante revisa cada hallazgo de LiTT y marca «Correcto», «No es error» u «Otro», con nota si quiere.",
             "i2": "En Trabajos ves sus decisiones. En cada hallazgo que descartó marcas «Bien descartado» o «Sí era error», y puedes dejarle una nota. Él la ve debajo del hallazgo y ya no puede cambiar esa decisión.",
             "i3": "No puedes marcar el trabajo como revisado mientras quede un descarte sin tu veredicto. «Sí era error» lo regresa a «Por revisar» hasta que lo marques otra vez.",
-            "i4": "«Puede marcar tareas de revisión», en Trabajos, viene encendido. Si lo apagas, LiTT ya no se las propone y el aprendiz da su postura en todo.",
+            "i4": "«Puede marcar tareas de revisión y consultas», en Trabajos, viene encendido. Si lo apagas, LiTT ya no se las propone y el aprendiz da su postura en todo. En una tabla de revisión, una pregunta de criterio también pide postura; las consultas sobre la tabla no la piden nunca.",
             "i5": "Lo que redacta en una tarea de revisión sale sellado igual que siempre."
           }
         },
@@ -7456,6 +7472,7 @@
       "activate": "Activar",
       "add": "Agregar",
       "clearResults": "Borrar resultados",
+      "convertHeld": "Convertir…",
       "deactivate": "Desactivar",
       "delete": "Borrar",
       "deleteThisItem": "borrar este elemento",
@@ -7463,6 +7480,7 @@
       "download": "Descargar",
       "editClientMatterKey": "Editar clave de cliente/asunto",
       "editDetails": "Editar detalles",
+      "needsMentorApproval": "Necesita la aprobación de tu mentor",
       "newSubfolder": "Nueva subcarpeta",
       "openRowActions": "Abrir acciones de la fila",
       "removeFromSubfolder": "Quitar de la subcarpeta",
@@ -7545,7 +7563,9 @@
       "toolbarActions": "Acciones de la barra de herramientas"
     },
     "trainingVersionStatus": {
-      "approveAction": "aprobar esta versión"
+      "approveAction": "aprobar esta versión",
+      "approveHint": "Aprueba el contenido de esta versión",
+      "whoApproves": "Lo aprueba tu mentor."
     },
     "types": {
       "caseNumber": "Caso {id}",
@@ -8046,6 +8066,7 @@
         "title": "Antes de ver la respuesta: ¿tú qué dirías?",
         "titleVoluntary": "Tu postura, porque quisiste fijarla",
         "why": "Escribe qué crees que resulta y por qué. Al enviarla, LiTT responde y después verás en qué coincidiste y qué te faltó.",
+        "whyLocal": "Escribe qué crees que resulta y por qué. Este chat se guarda solo en este equipo: no habrá comparación y tu mentor no lo verá. Escribirla igual te ayuda a pensar antes de leer.",
         "workingPreparing": "LiTT ya está trabajando en tu pregunta. Escribe qué crees que resulta y por qué; al fijarla verás la respuesta y en qué coincidiste.",
         "workingReady": "La respuesta ya está lista. Fija tu postura y la verás de inmediato.",
         "workingSaved": "Postura guardada. Mostrando la respuesta…"
@@ -8190,12 +8211,16 @@
         "why": "Por qué"
       },
       "kind": {
+        "consultationTitle": "Consulta: sin postura",
+        "consultationWhy": "Pregunta sobre la tabla, no pide tu criterio.",
         "criterionTitle": "Pregunta de criterio: LiTT te pedirá tu postura",
+        "judgmentWhyRules": "LiTT lo propone por {words}.",
         "reviewTitle": "Tarea de revisión: sin postura",
         "reviewWhyRules": "LiTT lo propone por {signals}.",
         "signalFiles": "{n, plural, one {# documento} other {# documentos}}",
         "signalWord": "«{word}»",
         "signalsAnd": "{files} y {words}",
+        "toConsultation": "Es una consulta",
         "toCriterion": "Es pregunta de criterio",
         "toReview": "Es tarea de revisión"
       },
@@ -8432,6 +8457,7 @@
         "hintExplain": "Una pista te orienta y nunca da la respuesta. Parte de tu postura y de tu pregunta.",
         "hintNext": "Sigue: pista {level} de 3, {name}.",
         "hintsDone": "Ya pediste las tres pistas de esta conversación. Envía tu consulta para ver la respuesta.",
+        "more": "Más formas de practicar",
         "needsQuestion": "Escribe primero tu pregunta.",
         "region": "Ayudas para este turno",
         "rungState": {
@@ -8584,6 +8610,7 @@
           "weak": "débil",
           "wrong": "equivocado"
         },
+        "noComparison": "Sin comparación: el chat está solo en este equipo. Para verla, guarda los chats en la nube en Ajustes.",
         "noteAttemptHeading": "La postura que enviaste",
         "noteCloseHeading": "Cómo salió la ronda",
         "noteConfidence": "Cómo lo dijiste: {level}",
@@ -8834,6 +8861,8 @@
           "submit": "entregar el intento"
         },
         "back": "Volver a mis intentos",
+        "beginNow": "Empezar ahora",
+        "brief": "Encuentra los errores sembrados: marca el párrafo, di el tipo y entrega. Tienes {count} min.",
         "confirmMessage": "Ya no podrás cambiar tus hallazgos y verás el resultado.",
         "confirmTitle": "¿Entregar este intento?",
         "continue": "Continuar",
@@ -8847,8 +8876,8 @@
         "markName": "Marcar el párrafo {number}",
         "note": "Nota (opcional)",
         "noteName": "Nota del párrafo {number}",
+        "open": "Abrir",
         "paragraphs": "Párrafos",
-        "start": "Empezar",
         "startName": "{action}: {title}",
         "submit": "Entregar",
         "timeLeft": "Tiempo restante: {time}",
@@ -9074,14 +9103,14 @@
       "untitled": "Trabajo sin título",
       "verification": {
         "actions": {
-          "allowed": "cambiar si puede marcar tareas de revisión",
+          "allowed": "cambiar si puede marcar tareas de revisión y consultas",
           "findings": "cargar los hallazgos",
           "verdict": "guardar tu veredicto"
         },
         "agree": "Bien descartado",
-        "allow": "Puede marcar tareas de revisión",
-        "allowOff": "LiTT ya no se las propone y el aprendiz no puede marcarlas: fija postura en todo, salvo en lo que tú o el despacho marquen como revisión.",
-        "allowOn": "LiTT se las propone y el aprendiz puede cambiar el tipo en cualquier sentido.",
+        "allow": "Puede marcar tareas de revisión y consultas",
+        "allowOff": "LiTT ya no se las propone y el aprendiz no puede marcarlas: fija postura en todo, salvo en lo que tú o el despacho marquen como revisión. En una tabla de revisión, una pregunta de criterio también pide postura; las consultas sobre la tabla no la piden.",
+        "allowOn": "LiTT se las propone y el aprendiz puede cambiar el tipo en cualquier sentido. En una tabla de revisión, también puede pasar una pregunta de criterio a consulta.",
         "colFinding": "Hallazgo de LiTT",
         "colPupil": "Aprendiz",
         "colYou": "Tú",
@@ -9228,7 +9257,8 @@
       "nextDefenses": "{count, plural, one {Una defensa oral que tu mentor apruebe suma: te falta #.} other {Una defensa oral que tu mentor apruebe suma: te faltan #.}}",
       "nextDone": "Ya tienes lo que se pide. Tu mentor decide cuándo pasas a junior.",
       "noMentor": "Todavía no tienes mentor asignado. Cuando lo tengas, aquí verás tu avance hacia junior.",
-      "private": "Solo tú y tu mentor ven esto. El despacho no."
+      "private": "Solo tú y tu mentor ven esto. El despacho no.",
+      "assignedPractice": "Práctica asignada"
     }
   },
   "ui": {

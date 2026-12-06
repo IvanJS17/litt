@@ -1511,7 +1511,9 @@
       "storage_full": "there is no storage space left.",
       "other": "an unexpected error.",
       "parser_busy": "the mail reader was busy.",
-      "queue_failed": "the delivery could not be started."
+      "queue_failed": "the delivery could not be started.",
+      "donna_model_missing": "the firm has not chosen the «Donna model» yet.",
+      "donna_key_missing": "the firm has no key of its own for its «Donna model»."
     },
     "sendToMatter": "Accept into the chosen matter",
     "discard": "Discard",
@@ -1544,7 +1546,9 @@
       "help": "Connect your own mailbox, allowed by an owner or admin of the firm. LiTT reads only the inbox, and only email that arrives from today on, and records only email from a sender your rules name that the mailbox's own mail system verified. Every other email is never recorded or read: not even its sender or subject is kept. What is recorded stays \"To review\" for you until you accept it into a matter where you are owner or editor. LiTT never replies. If an owner or admin revokes your permission, the mailbox is disconnected and its password deleted.",
       "helpRules": "Without a rule, nothing is recorded from your mailbox.",
       "rulesHelp": "A rule names the email of one sender, or of a whole domain, and the matter it is suggested for. It never goes directly to Donna: you accept it. An exact sender wins over its domain."
-    }
+    },
+    "donnaNoModel": "Mail sent direct to Donna needs a «Donna model» and none is set: it goes back to «Por revisar». <link>Choose the model</link>",
+    "donnaNoKey": "The «Donna model» has no key of the firm's own: mail sent direct goes back to «Por revisar». <link>Review the model and keys</link>"
   },
   "errors": {
     "code": {
@@ -1634,6 +1638,7 @@
       "terms_version_mismatch": "These are not the current Terms. Reload the page and try again.",
       "training_approval_required": "This version is a trainee's draft: it needs approval before it leaves LiTT.",
       "training_confidence_required": "Pick how you say it (“No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”) before you see the answer. If you don’t see those options, reload the page.",
+      "training_consultation_not_allowed": "Your mentor has not enabled skipping your position on a judgment question. State your position and send again.",
       "training_copy_needs_organization": "This file is a trainee's draft and can only be copied to an organization's workflow, where someone can approve it.",
       "training_counterpart_rounds_done": "This round with the counterparty's lawyer already had three turns. Close it to see the contrast.",
       "training_defense_already_recorded": "This defense's outcome is already recorded. Create a new defense to correct it.",
@@ -1844,6 +1849,14 @@
       "serviceAdmin": "<b>Your firm chose the search service</b> for its space: {service}. Change it in <link>Firm models and search</link>.",
       "serviceMember": "<b>Your firm chose the search service</b> for its space: {service}. Ask an owner or administrator of {name}.",
       "default": "Firm default: {model}"
+    },
+    "donna": {
+      "heading": "Donna model",
+      "label": "Model for channel work",
+      "what": "What is this? The model Donna uses for what arrives with no person behind it (direct email, groups). It is charged to the firm's key.",
+      "none": "No Donna model",
+      "needsKey": "Save a key of the firm's own in Firm keys to choose a model: Donna uses no person's key for this work.",
+      "noModel": "Without a model, mail sent direct to Donna is not delivered: it goes back to the review inbox with the reason."
     }
   },
   "history": {
@@ -2485,7 +2498,8 @@
           "items": {
             "i1": "Under Settings › Model preferences you can choose another one, but only among the ones the firm offers; otherwise the firm’s is used.",
             "i2": "The firm decides whether the assistant searches the web in its space, and with which service. Your personal space does not change.",
-            "i3": "You still choose the model of each conversation yourself, in the selector."
+            "i3": "You still choose the model of each conversation yourself, in the selector.",
+            "i4": "The firm also sets the «Donna model»: the model Donna uses for what arrives with no person behind it (direct email, groups), always on the firm's key. With no model or no firm key, that email goes back to «Por revisar» with the reason."
           }
         }
       }
@@ -2556,8 +2570,10 @@
             "i3": "At the end of the answer comes the “LiTT’s findings” card. Check each one against the document and mark “Correct”, “Not an error” or “Other”. “Other” opens a note; with the other two you can add one.",
             "i4": "You can keep using the chat without finishing. Anything you don’t review shows up for your mentor as “not reviewed”.",
             "i5": "Your mentor reviews what you dismissed. Under the finding you will see “rightly dismissed” or “it was an error”, with their note if they left one. From then on that decision doesn’t change.",
-            "i6": "What you draft in a review task stays sealed as always. If your mentor turns this option off, the line goes away and everything you ask needs a position.",
-            "i7": "In a Word chat kept only on your device, your decisions are not saved and your mentor doesn’t see them."
+            "i6": "What you draft in a review task stays sealed as always. If your mentor turns this option off, you can no longer switch a judgment question to a review task or a consultation: anything that asks for judgment needs a position.",
+            "i7": "In a Word chat kept only on your device, your decisions are not saved and your mentor doesn’t see them.",
+            "i8": "In a tabular review the usual message is a consultation: questions about what the AI extracted. The line says “Consultation: no position needed” and nothing is asked of you before you send.",
+            "i9": "If your question asks for judgment (“is it risky…?”, “should we…?”, “what do you recommend…?”), the line says “Judgment question: LiTT will ask for your position”, with the words that prompted it. One click switches it: “It’s a consultation” or “It’s a judgment question”. If your mentor turned the option off, a judgment question always asks for a position; a consultation never does."
           }
         },
         "s6": {
@@ -2573,7 +2589,7 @@
         "s7": {
           "heading": "The seal and approval",
           "items": {
-            "i1": "Documents created or edited by a pasante carry an internal training tag. You can edit them in LiTT, but external downloads are blocked until approved.",
+            "i1": "Documents created or edited by a pasante carry an internal training tag. You can edit them in LiTT, but external downloads are blocked until approved. In the document menu, “Download”, “Convert” and “Compare” show disabled with the reason: “Needs your mentor's approval”.",
             "i2": "A project editor lawyer (without a stage) or your current mentor clicks “Approve this version” in the document viewer or Works tab."
           }
         },
@@ -2581,7 +2597,7 @@
           "heading": "The Gym",
           "items": {
             "i1": "Fictitious cases with numbered paragraphs assigned by your mentor. It is a supportive training space to hone your judgment, not an exam.",
-            "i2": "The time limit is kept by the server. Your findings save continuously; when the timer expires, saved progress is submitted automatically.",
+            "i2": "Before you begin, the screen says what is expected and how many minutes you have; the clock starts only when you press “Start now”. The time limit is kept by the server. Your findings save continuously; when the timer expires, saved progress is submitted automatically.",
             "i3": "“Ask for a hint” reveals your mentor's next hint and is logged in the final score without giving away the answer.",
             "i4": "Seeded errors remain hidden until submission. Results breakdown found errors, missed errors with mentor explanations, unseeded flags, and hints used. Strictly private between you and your mentor."
           }
@@ -2669,7 +2685,7 @@
             "i1": "At the end of the answer, the pasante checks each of LiTT’s findings and marks “Correct”, “Not an error” or “Other”, with a note if they want.",
             "i2": "In Works you see their decisions. On each finding they dismissed you mark “Rightly dismissed” or “It was an error”, and you can leave them a note. They see it under the finding and can no longer change that decision.",
             "i3": "You can’t mark the work as reviewed while a dismissal is still without your verdict. “It was an error” sends it back to “To review” until you mark it again.",
-            "i4": "“Can mark review tasks”, in Works, starts on. If you turn it off, LiTT stops suggesting them and the pupil states a position on everything.",
+            "i4": "“Can mark review tasks and consultations”, in Works, starts on. If you turn it off, LiTT stops suggesting them and the pupil states a position on everything. In a tabular review, a judgment question also asks for a position; consultations about the table never do.",
             "i5": "What they draft in a review task stays sealed as always."
           }
         },
@@ -7456,6 +7472,7 @@
       "activate": "Activate",
       "add": "Add",
       "clearResults": "Clear results",
+      "convertHeld": "Convert…",
       "deactivate": "Deactivate",
       "delete": "Delete",
       "deleteThisItem": "delete this item",
@@ -7463,6 +7480,7 @@
       "download": "Download",
       "editClientMatterKey": "Edit CM No.",
       "editDetails": "Edit details",
+      "needsMentorApproval": "Needs your mentor's approval",
       "newSubfolder": "New subfolder",
       "openRowActions": "Open row actions",
       "removeFromSubfolder": "Remove from subfolder",
@@ -7545,7 +7563,9 @@
       "toolbarActions": "Toolbar actions"
     },
     "trainingVersionStatus": {
-      "approveAction": "approve this version"
+      "approveAction": "approve this version",
+      "approveHint": "Approves the content of this version",
+      "whoApproves": "Your mentor approves it."
     },
     "types": {
       "caseNumber": "Case {id}",
@@ -8046,6 +8066,7 @@
         "title": "Before you see the answer: what would you say?",
         "titleVoluntary": "Your position, because you chose to state it",
         "why": "Write what you think follows and why. When you send it, LiTT answers and then you'll see where you matched and what you missed.",
+        "whyLocal": "Write what you think follows and why. This chat is kept only on this device: there will be no comparison and your mentor won't see it. Writing it anyway helps you think before you read.",
         "workingPreparing": "LiTT is already working on your question. Write what you think follows and why; once you set it you'll see the answer and where you matched.",
         "workingReady": "The answer is ready. Set your position and you'll see it right away.",
         "workingSaved": "Position saved. Showing the answer\u2026"
@@ -8190,12 +8211,16 @@
         "why": "Why"
       },
       "kind": {
+        "consultationTitle": "Consultation: no position needed",
+        "consultationWhy": "It asks about the table, not for your judgment.",
         "criterionTitle": "Judgment question: LiTT will ask for your position",
+        "judgmentWhyRules": "LiTT suggests it because of {words}.",
         "reviewTitle": "Review task: no position needed",
         "reviewWhyRules": "LiTT suggests it because of {signals}.",
         "signalFiles": "{n, plural, one {# document} other {# documents}}",
         "signalWord": "“{word}”",
         "signalsAnd": "{files} and {words}",
+        "toConsultation": "It's a consultation",
         "toCriterion": "It's a judgment question",
         "toReview": "It's a review task"
       },
@@ -8432,6 +8457,7 @@
         "hintExplain": "A hint points the way and never gives the answer. It starts from your position and your question.",
         "hintNext": "Next: hint {level} of 3, {name}.",
         "hintsDone": "You already asked for all three hints in this conversation. Send your question to see the answer.",
+        "more": "More ways to practice",
         "needsQuestion": "Write your question first.",
         "region": "Help for this turn",
         "rungState": {
@@ -8584,6 +8610,7 @@
           "weak": "weak",
           "wrong": "wrong"
         },
+        "noComparison": "No comparison: this chat is only on this device. To get one, save chats in the cloud in Settings.",
         "noteAttemptHeading": "The position you sent",
         "noteCloseHeading": "How the round went",
         "noteConfidence": "How you said it: {level}",
@@ -8834,6 +8861,8 @@
           "submit": "submit the attempt"
         },
         "back": "Back to my attempts",
+        "beginNow": "Start now",
+        "brief": "Find the seeded errors: mark the paragraph, say the type and submit. You have {count} min.",
         "confirmMessage": "You will not be able to change your findings and you will see the result.",
         "confirmTitle": "Submit this attempt?",
         "continue": "Continue",
@@ -8847,8 +8876,8 @@
         "markName": "Mark paragraph {number}",
         "note": "Note (optional)",
         "noteName": "Note for paragraph {number}",
+        "open": "Open",
         "paragraphs": "Paragraphs",
-        "start": "Start",
         "startName": "{action}: {title}",
         "submit": "Submit",
         "timeLeft": "Time left: {time}",
@@ -9074,14 +9103,14 @@
       "untitled": "Untitled work",
       "verification": {
         "actions": {
-          "allowed": "change whether they can mark review tasks",
+          "allowed": "change whether they can mark review tasks and consultations",
           "findings": "load the findings",
           "verdict": "save your verdict"
         },
         "agree": "Rightly dismissed",
-        "allow": "Can mark review tasks",
-        "allowOff": "LiTT no longer suggests them and the pupil can't mark them: they state a position on everything, except what you or the firm mark as review work.",
-        "allowOn": "LiTT suggests them and the pupil can switch the type either way.",
+        "allow": "Can mark review tasks and consultations",
+        "allowOff": "LiTT no longer suggests them and the pupil can't mark them: they state a position on everything, except what you or the firm mark as review work. In a tabular review, a judgment question also asks for a position; consultations about the table do not.",
+        "allowOn": "LiTT suggests them and the pupil can switch the type either way. In a tabular review it can also switch a judgment question to a consultation.",
         "colFinding": "LiTT's finding",
         "colPupil": "Pupil",
         "colYou": "You",
@@ -9228,7 +9257,8 @@
       "nextDefenses": "{count, plural, one {An oral defense your mentor passes counts: # more to go.} other {An oral defense your mentor passes counts: # more to go.}}",
       "nextDone": "You have what is asked. Your mentor decides when you move to junior.",
       "noMentor": "You have no mentor assigned yet. Once you do, your progress toward junior shows here.",
-      "private": "Only you and your mentor see this. The firm doesn't."
+      "private": "Only you and your mentor see this. The firm doesn't.",
+      "assignedPractice": "Assigned practice"
     }
   },
   "ui": {

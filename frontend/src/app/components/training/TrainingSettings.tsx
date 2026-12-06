@@ -210,6 +210,7 @@ function MyTraining({ membership, orgName }: { membership: TrainingMembership; o
                     <MemberIdentity
                         member={members.get(membership.mentor_user_id!)}
                         userId={membership.mentor_user_id!}
+                        fallbackName={membership.mentor_display_name}
                     />
                 </div>
                 <div className="space-y-1">

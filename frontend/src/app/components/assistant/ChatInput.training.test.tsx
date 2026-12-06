@@ -70,10 +70,11 @@ const QUESTION = "¿Procede la rescisión?";
 const POSITION = "Your position";
 const REVEAL = "See the answer";
 
-function Composer({ onSubmit }: { onSubmit: (message: unknown) => void }) {
+function Composer({ onSubmit, kindSurface }: { onSubmit: (message: unknown) => void; kindSurface?: "tabular" }) {
     return (
         <ChatInput
             trainingTurns
+            trainingKindSurface={kindSurface}
             projectId="p1"
             chatKey="chat-1"
             chatId="chat-1"
@@ -782,6 +783,123 @@ describe("ChatInput — tarea de revisión", () => {
         send("Otra pregunta");
         expect(card()).toBeInTheDocument();
         expect(screen.queryByText(/Level 2/)).toBeNull();
+    });
+});
+
+// The tabular review's chat: a consultation by default, a judgment question
+// only when the words ask for judgment (docs/training.md, "Tabular review").
+describe("ChatInput — consulta de la revisión tabular", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+        profile();
+    });
+
+    const pasante = (over: Record<string, unknown> = {}) => ({
+        attemptRequired: true,
+        confidenceRequired: true,
+        urgencyPassExpiresAt: null,
+        stage: "pasante" as const,
+        verificationAllowed: true,
+        ...NO_MODES,
+        ...over,
+    });
+    const LOOKUP = "Which contracts have an arbitration clause?";
+    const JUDGMENT = "Is the payment term risky?";
+    const type = (text: string) =>
+        fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: text } });
+    const tabular = (onSubmit = vi.fn()) => {
+        render(<Composer onSubmit={onSubmit} kindSurface="tabular" />);
+        return onSubmit;
+    };
+
+    it("a question about the table is a consultation: names it, opens no card and sends message_kind consultation", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(pasante());
+        const onSubmit = tabular();
+        type(LOOKUP);
+        expect(screen.getByRole("status")).toHaveTextContent("Consultation: no position needed");
+        send(LOOKUP);
+        expect(card()).toBeNull();
+        const sent = onSubmit.mock.calls[0][0];
+        expect(sent).toHaveProperty("message_kind", "consultation");
+        expect(sent).not.toHaveProperty("attempt");
+        expect(sent).not.toHaveProperty("confidence");
+    });
+
+    it("a question that asks for judgment owes the position: the card opens, and no kind is sent", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(pasante());
+        const onSubmit = tabular();
+        type(JUDGMENT);
+        expect(screen.getByRole("status")).toHaveTextContent("Judgment question: LiTT will ask for your position");
+        expect(screen.getByRole("status")).toHaveTextContent("“risky”");
+        send(JUDGMENT);
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(card()).toBeInTheDocument();
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        reveal();
+        const sent = onSubmit.mock.calls[0][0];
+        expect(sent).toHaveProperty("attempt", ATTEMPT);
+        expect(sent).not.toHaveProperty("message_kind");
+    });
+
+    it("one click turns a consultation into a judgment question and back", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(pasante());
+        tabular();
+        type(LOOKUP);
+        fireEvent.click(screen.getByRole("button", { name: "It's a judgment question" }));
+        expect(screen.getByRole("status")).toHaveTextContent("Judgment question");
+        fireEvent.click(screen.getByRole("button", { name: "It's a consultation" }));
+        expect(screen.getByRole("status")).toHaveTextContent("Consultation: no position needed");
+    });
+
+    it("where the mentor removed the option, a judgment question cannot be turned into a consultation, but a consultation is still one", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(pasante({ verificationAllowed: false }));
+        const onSubmit = tabular();
+        type(JUDGMENT);
+        expect(screen.getByRole("status")).toHaveTextContent("Judgment question");
+        expect(screen.queryByRole("button", { name: "It's a consultation" })).toBeNull();
+        type(LOOKUP);
+        expect(screen.getByRole("status")).toHaveTextContent("Consultation: no position needed");
+        send(LOOKUP);
+        expect(onSubmit.mock.calls[0][0]).toHaveProperty("message_kind", "consultation");
+    });
+
+    it("shows nothing for a junior, or from a server that does not know the kinds", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(pasante({ verificationAllowed: undefined }));
+        const { unmount } = render(<Composer onSubmit={vi.fn()} kindSurface="tabular" />);
+        type(LOOKUP);
+        expect(screen.queryByRole("status")).toBeNull();
+        unmount();
+        vi.mocked(useTrainingStage).mockReturnValue(pasante({ attemptRequired: false, confidenceRequired: false, stage: "junior" }));
+        render(<Composer onSubmit={vi.fn()} kindSurface="tabular" />);
+        type(LOOKUP);
+        expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("the other surfaces keep their review task and judgment question", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(pasante());
+        render(<Composer onSubmit={vi.fn()} />);
+        type(LOOKUP);
+        expect(screen.getByRole("status")).toHaveTextContent("Judgment question: LiTT will ask for your position");
+        expect(screen.queryByText(/Consultation/)).toBeNull();
+    });
+
+    it("names the kinds in es-MX", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(pasante());
+        render(
+            <IntlClientProvider locale="es-MX" messages={esMX as never}>
+                <Composer onSubmit={vi.fn()} kindSurface="tabular" />
+            </IntlClientProvider>,
+        );
+        const box = screen.getByPlaceholderText("¿En qué te ayudo?");
+        fireEvent.change(box, { target: { value: "¿Qué plazo dice cada contrato?" } });
+        expect(screen.getByRole("status")).toHaveTextContent("Consulta: sin postura");
+        expect(screen.getByRole("button", { name: "Es pregunta de criterio" })).toBeInTheDocument();
+        fireEvent.change(box, { target: { value: "¿Es riesgoso el plazo de pago?" } });
+        expect(screen.getByRole("status")).toHaveTextContent("Pregunta de criterio: LiTT te pedirá tu postura");
+        expect(screen.getByRole("status")).toHaveTextContent("«riesgoso»");
+        expect(screen.getByRole("button", { name: "Es una consulta" })).toBeInTheDocument();
     });
 });
 

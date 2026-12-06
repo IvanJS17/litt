@@ -143,7 +143,7 @@ export async function getMyTraining(
     const entry = (orgId: string) => {
         let found = byOrg.get(orgId);
         if (!found) {
-            found = { org_id: orgId, is_mentor: false, mentor_user_id: null, stages: [] };
+            found = { org_id: orgId, is_mentor: false, mentor_user_id: null, mentor_display_name: null, stages: [] };
             byOrg.set(orgId, found);
         }
         return found;
@@ -153,6 +153,21 @@ export async function getMyTraining(
         entry(row.org_id).mentor_user_id = row.mentor_user_id;
     for (const row of (stages.data ?? []) as { org_id: string; practice: string | null; stage: TrainingStage }[])
         entry(row.org_id).stages.push({ practice: row.practice, stage: row.stage });
+    // The pupil may not be able to list the organization's members, so the
+    // server sends their mentor's name with the stage: the name only, never
+    // the email or anything else of the profile.
+    const mentorIds = [...new Set([...byOrg.values()].flatMap((m) => (m.mentor_user_id ? [m.mentor_user_id] : [])))];
+    if (mentorIds.length > 0) {
+        const profiles = await db.from("user_profiles").select("user_id, display_name").in("user_id", mentorIds);
+        if (profiles.error) return internalFailure(profiles.error);
+        const names = new Map<string, string>();
+        for (const row of (profiles.data ?? []) as { user_id: string; display_name: string | null }[]) {
+            const name = row.display_name?.trim();
+            if (name) names.set(row.user_id, name);
+        }
+        for (const m of byOrg.values())
+            if (m.mentor_user_id) m.mentor_display_name = names.get(m.mentor_user_id) ?? null;
+    }
     return ok({ memberships: [...byOrg.values()] });
 }
 

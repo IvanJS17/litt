@@ -24857,7 +24857,7 @@ create table if not exists public.email_intake_messages (
   request_id uuid,
   accepted_by uuid,
   -- Why a message is back in the inbox after a delivery failed.
-  failure_code text check (failure_code in ('matter_unavailable', 'access_denied', 'source_unavailable', 'too_large', 'unreadable', 'storage_full', 'parser_busy', 'queue_failed', 'other')),
+  failure_code text check (failure_code in ('matter_unavailable', 'access_denied', 'source_unavailable', 'too_large', 'unreadable', 'storage_full', 'parser_busy', 'queue_failed', 'donna_model_missing', 'donna_key_missing', 'other')),
   -- Documents (the text, then each attachment) already stored and linked: a retried delivery continues after them.
   items_done integer not null default 0 check (items_done >= 0),
   attachments_kept integer check (attachments_kept is null or attachments_kept >= 0),
@@ -25269,8 +25269,8 @@ create table if not exists public.training_turn_kinds (
     num_nonnulls(chat_id, word_chat_id, tabular_chat_id) = 1
   ),
   constraint training_turn_kinds_kind_check check (
-    kind in ('criterion', 'verification')
-    and proposed_kind in ('criterion', 'verification')
+    kind in ('criterion', 'verification', 'consultation')
+    and proposed_kind in ('criterion', 'verification', 'consultation')
     and proposed_via in ('rules', 'scope')
   ),
   constraint training_turn_kinds_level_check check (level in (1, 2)),
@@ -25804,5 +25804,7 @@ insert into public.schema_migrations (filename) values
   ('20261205_12_litt_training_verification_findings.sql'),
   ('20261205_13_litt_training_verification_reviewed.sql'),
   ('20261205_14_litt_training_level_snooze.sql'),
-  ('20261205_15_litt_training_what_was_missing.sql')
+  ('20261205_15_litt_training_what_was_missing.sql'),
+  ('20261205_16_litt_email_intake_donna_failure_codes.sql'),
+  ('20261205_17_litt_training_consultation_kind.sql')
 on conflict (filename) do nothing;

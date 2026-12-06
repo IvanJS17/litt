@@ -1,4 +1,4 @@
-import { ListChecks, Target } from "lucide-react";
+import { ListChecks, MessageCircleQuestion, Target } from "lucide-react";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { originalSignalWords, type TrainingKindSignals, type TrainingMessageKind } from "@mike/client";
@@ -26,6 +26,14 @@ export interface TrainingKindLineText {
   toReview: string;
   /** The button on a review line: "It's a judgment question". */
   toCriterion: string;
+  /** The tabular review's chat: "Consultation: no position needed". */
+  consultationTitle: string;
+  /** Why a consultation owes nothing: "It asks about the table, not for your judgment." */
+  consultationWhy: string;
+  /** The button on a judgment line of the tabular chat: "It's a consultation". */
+  toConsultation: string;
+  /** Why LiTT proposes a judgment question there: "LiTT suggests it because of “risky”."; empty when there is nothing to name. */
+  judgmentWhy: (words: readonly string[]) => string;
   /** Why LiTT proposes review: "LiTT suggests it because of 3 documents and “check”…"; empty when there is nothing to name. */
   reviewWhy: (signals: TrainingKindSignals) => string;
 }
@@ -37,6 +45,7 @@ export function TrainingKindLineUI({
   text,
   onSwitch,
   disabled = false,
+  alternative = "verification",
   className,
 }: {
   /** The kind the next message will be sent as. */
@@ -49,20 +58,41 @@ export function TrainingKindLineUI({
   /** The person picked the other kind. */
   onSwitch: (kind: TrainingMessageKind) => void;
   disabled?: boolean;
+  /**
+   * What the button of a judgment line switches to: "verification" (the review
+   * task, the default), "consultation" (the tabular review's chat) or null when
+   * the mentor does not let the pupil skip a position: no button then.
+   */
+  alternative?: "verification" | "consultation" | null;
   className?: string;
 }) {
   const review = kind === "verification";
+  const consultation = kind === "consultation";
   const shown =
     signals && message
       ? {
           ...signals,
           verbs: originalSignalWords(message, signals.verbs),
           objects: originalSignalWords(message, signals.objects),
+          judgment: originalSignalWords(message, signals.judgment),
         }
       : signals;
-  const why = review && shown ? text.reviewWhy(shown) : "";
-  const Icon = review ? ListChecks : Target;
-  const Other = review ? Target : ListChecks;
+  const why = review
+    ? shown
+      ? text.reviewWhy(shown)
+      : ""
+    : consultation
+      ? text.consultationWhy
+      : alternative !== "verification" && shown
+        ? text.judgmentWhy(shown.judgment)
+        : "";
+  const Icon = review ? ListChecks : consultation ? MessageCircleQuestion : Target;
+  // The button always names what it switches to: a consultation or a review
+  // task goes back to criterion; a judgment line goes where `alternative` says.
+  const target: TrainingMessageKind | null = review || consultation ? "criterion" : alternative;
+  const Other = target === "criterion" ? Target : target === "consultation" ? MessageCircleQuestion : ListChecks;
+  const buttonText = target === "criterion" ? text.toCriterion : target === "consultation" ? text.toConsultation : text.toReview;
+  const title = review ? text.reviewTitle : consultation ? text.consultationTitle : text.criterionTitle;
   return (
     <div
       role="status"
@@ -76,18 +106,20 @@ export function TrainingKindLineUI({
     >
       <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
         <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-        <span className="min-w-0 break-words">{review ? text.reviewTitle : text.criterionTitle}</span>
+        <span className="min-w-0 break-words">{title}</span>
       </span>
       {why ? <span className="min-w-0 break-words">{why}</span> : null}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => onSwitch(review ? "criterion" : "verification")}
-        className="ml-auto inline-flex min-h-6 items-center gap-1.5 rounded-md text-xs text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <Other aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-        {review ? text.toCriterion : text.toReview}
-      </button>
+      {target ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onSwitch(target)}
+          className="ml-auto inline-flex min-h-6 items-center gap-1.5 rounded-md text-xs text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Other aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          {buttonText}
+        </button>
+      ) : null}
     </div>
   );
 }

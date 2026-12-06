@@ -661,6 +661,18 @@ export function DocumentSidePanel({
                         fileType={selectedFileType}
                         versionNumber={selectedVersionNumber}
                     />
+                    {/* At 390 the details are another tab: a draft's mark and who
+                        approves it also go with the document itself. */}
+                    {isMobile && selectedHeld && (
+                        <TrainingVersionStatus
+                            className="mx-5 mb-2"
+                            documentId={doc.id}
+                            versionId={selectedVersionId}
+                            held
+                            canApprove={selectedVersion?.training_can_approve === true}
+                            onApproved={() => onTrainingApproved?.(doc.id)}
+                        />
+                    )}
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                         {selectedViewType === "spreadsheet" ? (
                             <SpreadsheetView

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharedCases from "../../training-kind/cases.json";
-import { TRAINING_KIND_LISTS, proposeMessageKind } from "./trainingKind";
+import { TRAINING_KIND_LISTS, proposeMessageKind, proposeTabularKind } from "./trainingKind";
 
 // Shared with backend/src/lib/trainingTurn/kind.test.ts: both walk the same
 // file so the two copies of the rule cannot drift. See
@@ -53,5 +53,32 @@ describe("proposeMessageKind (shared cases)", () => {
     it("defaults to the es-MX lists for an unknown locale and uses en-US lists for en-GB", () => {
         expect(proposeMessageKind({ text: "Revisa las fechas", fileCount: 0, locale: "fr-FR" }).kind).toBe("verification");
         expect(proposeMessageKind({ text: "Check the dates", fileCount: 0, locale: "en-GB" }).kind).toBe("verification");
+    });
+});
+
+type TabularCase = { text: string; files: number; locale: string; kind: "consultation" | "criterion"; why: string };
+
+// The tabular review's chat: a consultation unless the question asks for
+// judgment (docs/training.md, "Tabular review"). Same fixed rules, no model.
+describe("proposeTabularKind (shared cases)", () => {
+    for (const testCase of (sharedCases as unknown as { tabularCases: TabularCase[] }).tabularCases) {
+        it(`${testCase.locale}: ${JSON.stringify(testCase.text)} -> ${testCase.kind} (${testCase.why})`, () => {
+            const proposal = proposeTabularKind({ text: testCase.text, fileCount: testCase.files, locale: testCase.locale });
+            expect(proposal.kind).toBe(testCase.kind);
+        });
+    }
+
+    it("lists only judgment words as signals, never free text", () => {
+        const { signals } = proposeTabularKind({ text: "¿Es riesgoso el plazo de Juan Pérez SA de CV?", fileCount: 2, locale: "es-MX" });
+        expect(signals).toEqual({ files: 2, verbs: [], objects: [], judgment: ["riesgoso"] });
+    });
+
+    it("a consultation carries no signals but the document count", () => {
+        const { signals } = proposeTabularKind({ text: "¿Qué plazo dice cada contrato?", fileCount: 3, locale: "es-MX" });
+        expect(signals).toEqual({ files: 3, verbs: [], objects: [], judgment: [] });
+    });
+
+    it("does not match a judgment word inside another word", () => {
+        expect(proposeTabularKind({ text: "Lista los riesgosamente", fileCount: 0, locale: "es-MX" }).kind).toBe("consultation");
     });
 });

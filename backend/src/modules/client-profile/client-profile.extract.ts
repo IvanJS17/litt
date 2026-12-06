@@ -19,6 +19,7 @@ import { AppError } from "../../lib/appError";
 import { meteredCompletion } from "../../lib/aiCallUsage";
 import { completeText } from "../../lib/llm";
 import { reportError } from "../../lib/observability/report";
+import { DONNA_FIRM_KEY_REQUIRED_CODE, DONNA_MODEL_REQUIRED_CODE, loadFirmDefaults } from "../../lib/firmModelDefaults";
 import { loadOrgKeyScope } from "../../lib/providerCredentials/index";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
@@ -118,6 +119,44 @@ export async function resolveExtractionRoute(db: Db, args: { userId: string; org
     requestedCredentialRef: preselected?.credential_ref ?? null,
   });
   if (!governed.ok) return routeFailure(governed);
+  return ok({ route: { provider: governed.route.provider, model: governed.route.model }, resolved: governed });
+}
+
+/**
+ * The route of Donna's channel work: work with no person behind it (an email
+ * sent directly to her by a rule, later a group). It runs ONLY the firm's
+ * «Modelo de Donna» on the firm's own saved key, whatever model or key the
+ * acting person (the rule's creator) has chosen or owns. Without a Donna model,
+ * or without a key of the firm for it, it fails closed with its own code; there
+ * is no other route and no silent fallback (AGENTS.md rule 7). `userId` is the
+ * acting identity, who must still belong to the firm.
+ */
+export async function resolveDonnaChannelRoute(db: Db, args: { userId: string; orgId: string }): Promise<ServiceResult<ExtractionRoute>> {
+  if (!(await loadOrgKeyScope(args.userId, args.orgId, db)))
+    return failure("unprocessable", "The person Donna works for is no longer in the firm.", "missing_api_key");
+  let defaults;
+  try {
+    defaults = await loadFirmDefaults(db, args.orgId);
+  } catch (error) {
+    return internalFailure(error);
+  }
+  const model = defaults.donna_model;
+  if (!model)
+    return failure("unprocessable", "The firm has not chosen Donna's model for channel work.", DONNA_MODEL_REQUIRED_CODE);
+  const choices = await listChatCredentialOptions(db, { userId: args.userId, orgId: args.orgId, model });
+  const firmKey = choices?.options.find((option) => option.source === "organization");
+  if (!firmKey)
+    return failure("unprocessable", `The firm has no key of its own for ${model}.`, DONNA_FIRM_KEY_REQUIRED_CODE);
+  const governed = await governChatRoute(db, {
+    userId: args.userId,
+    orgId: args.orgId,
+    chat: null,
+    selectedModel: model,
+    requestedCredentialRef: firmKey.credential_ref,
+  });
+  if (!governed.ok) return failure("unprocessable", governed.detail, DONNA_FIRM_KEY_REQUIRED_CODE);
+  if (!governed.route.credentialRef.startsWith(`org:${args.orgId}:`))
+    return failure("unprocessable", `The firm has no key of its own for ${model}.`, DONNA_FIRM_KEY_REQUIRED_CODE);
   return ok({ route: { provider: governed.route.provider, model: governed.route.model }, resolved: governed });
 }
 

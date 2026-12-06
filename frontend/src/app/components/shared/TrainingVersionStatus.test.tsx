@@ -30,6 +30,18 @@ describe("TrainingVersionStatus", () => {
         render(<TrainingVersionStatus {...props} canApprove={false} />);
         expect(screen.getByText("Intern draft, pending approval")).toBeInTheDocument();
         expect(screen.queryByRole("button")).toBeNull();
+        // Says who decides, so the pupil is not left waiting on nobody.
+        expect(screen.getByText("Your mentor approves it.")).toBeInTheDocument();
+    });
+
+    it("gives the mentor a secondary button and says what approving covers", () => {
+        render(<TrainingVersionStatus {...props} />);
+        const button = screen.getByRole("button", { name: "Approve this version" });
+        expect(button).toHaveAccessibleDescription("Approves the content of this version");
+        expect(screen.getByText("Approves the content of this version")).toBeVisible();
+        // A pill (PillButtonUI, white tone), not plain text.
+        expect(button.className).toContain("rounded-full");
+        expect(screen.queryByText("Your mentor approves it.")).toBeNull();
     });
 
     it("approves the version and lets the host refresh", async () => {

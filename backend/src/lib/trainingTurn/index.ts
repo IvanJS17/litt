@@ -59,7 +59,12 @@ export { hasUnverifiedCitation } from "./unverified";
 export { createAnswerHold, readHeldStance, type AnswerHold } from "./hold";
 export { owesAttempt } from "./attempt";
 export { chatHoldsAttemptAnywhere } from "./level";
-export { readMessageKind, readVerificationAllowed, TRAINING_VERIFICATION_NOT_ALLOWED_CODE } from "./messageKind";
+export {
+    readMessageKind,
+    readVerificationAllowed,
+    TRAINING_CONSULTATION_NOT_ALLOWED_CODE,
+    TRAINING_VERIFICATION_NOT_ALLOWED_CODE,
+} from "./messageKind";
 export { FINDINGS_FENCE_LABEL, FINDINGS_LIMITS, readFindingsBlock } from "./verification";
 export { criteriaOpen, resolveCriteriaDelegation, unreadableSubagentRoutes } from "./criteriaContrast";
 export type {

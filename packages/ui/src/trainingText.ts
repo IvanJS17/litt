@@ -80,6 +80,7 @@ export type TrainingTurnKey =
   | `${Bet}.title`
   | `${Bet}.titleVoluntary`
   | `${Bet}.why`
+  | `${Bet}.whyLocal`
   | `${Bet}.workingPreparing`
   | `${Bet}.workingReady`
   | `${Bet}.workingSaved`
@@ -93,6 +94,10 @@ export type TrainingTurnKey =
   | `${Kind}.signalsAnd`
   | `${Kind}.toCriterion`
   | `${Kind}.toReview`
+  | `${Kind}.consultationTitle`
+  | `${Kind}.consultationWhy`
+  | `${Kind}.toConsultation`
+  | `${Kind}.judgmentWhyRules`
   | `${Modes}.closeButton`
   | `${Modes}.closeExplain`
   | `${Modes}.closeMessage`
@@ -104,6 +109,7 @@ export type TrainingTurnKey =
   | `${Modes}.hintExplain`
   | `${Modes}.hintNext`
   | `${Modes}.hintsDone`
+  | `${Modes}.more`
   | `${Modes}.needsQuestion`
   | `${Modes}.region`
   | `${Modes}.rungState.next`
@@ -120,6 +126,7 @@ export type TrainingTurnKey =
   | `${Turn}.foundations.solid`
   | `${Turn}.foundations.weak`
   | `${Turn}.foundations.wrong`
+  | `${Turn}.noComparison`
   | `${Turn}.noteAttemptHeading`
   | `${Turn}.noteConfidence`
   | `${Turn}.noteCloseHeading`
@@ -348,6 +355,16 @@ export function trainingKindLineText(t: TrainingTranslate): TrainingKindLineText
     reviewTitle: t("training.criterion.kind.reviewTitle"),
     toReview: t("training.criterion.kind.toReview"),
     toCriterion: t("training.criterion.kind.toCriterion"),
+    consultationTitle: t("training.criterion.kind.consultationTitle"),
+    consultationWhy: t("training.criterion.kind.consultationWhy"),
+    toConsultation: t("training.criterion.kind.toConsultation"),
+    judgmentWhy: (words: readonly string[]) => {
+      const list = words
+        .slice(0, TRAINING_KIND_MAX_SIGNAL_WORDS)
+        .map((word) => t("training.criterion.kind.signalWord", { word }))
+        .join(", ");
+      return list ? t("training.criterion.kind.judgmentWhyRules", { words: list }) : "";
+    },
     reviewWhy: (signals: TrainingKindSignals) => {
       const words = [...signals.verbs, ...signals.objects]
         .slice(0, TRAINING_KIND_MAX_SIGNAL_WORDS)
@@ -376,6 +393,7 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     title: b("title"),
     titleVoluntary: b("titleVoluntary"),
     why: b("why"),
+    whyLocal: b("whyLocal"),
     label: b("label"),
     placeholder: b("placeholder"),
     reveal: b("reveal"),
@@ -400,6 +418,16 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     workingSaved: b("workingSaved"),
     saveFailed: b("saveFailed"),
   };
+}
+
+/** Under the answer of a chat kept on this device: why there is no comparison. */
+export function trainingNoComparisonText(t: TrainingTranslate): string {
+  return t("training.criterion.turn.noComparison" as TrainingTurnKey);
+}
+
+/** The folded line that holds the optional ways to practise (hint, round). */
+export function trainingMoreText(t: TrainingTranslate): string {
+  return t("training.criterion.modes.more" as TrainingTurnKey);
 }
 
 /** The card of findings under a verification turn's answer. */

@@ -9,7 +9,7 @@ export {
   listMatterRequests,
   updateMatterRequest,
 } from "./requests.items";
-export { checkIntakeTarget, createIntakeRequest, linkIntakeDocuments, startIntakeTriage } from "./requests.intake";
+export { checkChannelRoute, checkIntakeTarget, createIntakeRequest, linkIntakeDocuments, startIntakeTriage } from "./requests.intake";
 export { getFirmRequestCounts } from "./requests.counts";
 export { getPersonCapacity, setPersonCapacity } from "./requests.capacity";
 export { getOwnLoad, getTeamLoad } from "./requests.load";

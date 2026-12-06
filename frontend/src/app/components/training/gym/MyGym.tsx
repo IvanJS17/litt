@@ -61,17 +61,35 @@ export function MyGym({ orgId }: { orgId: string }) {
         operation: "training.read",
     });
     const [open, setOpen] = useState<TrainingGymAttempt | null>(null);
+    // An assigned attempt is explained first; its clock starts only on «Empezar ahora».
+    const [briefing, setBriefing] = useState<TrainingGymAttempt | null>(null);
     const [busy, setBusy] = useState(false);
     const titleId = `my-gym-${orgId}`;
 
     const openAttempt = async (attempt: TrainingGymAttempt) => {
+        if (attempt.status === "assigned") {
+            setBriefing(attempt);
+            return;
+        }
         setBusy(true);
         try {
-            setOpen(
-                attempt.status === "assigned" ? await startGymAttempt(attempt.id) : await getMyGymAttempt(attempt.id),
-            );
+            setOpen(await getMyGymAttempt(attempt.id));
         } catch (error) {
             notifyError(error, { action: t("pupil.actions.open"), operation: "training.read" });
+            reload();
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const begin = async (attempt: TrainingGymAttempt) => {
+        setBusy(true);
+        try {
+            setOpen(await startGymAttempt(attempt.id));
+            setBriefing(null);
+        } catch (error) {
+            notifyError(error, { action: t("pupil.actions.open"), operation: "training.read" });
+            setBriefing(null);
             reload();
         } finally {
             setBusy(false);
@@ -96,6 +114,28 @@ export function MyGym({ orgId }: { orgId: string }) {
                         reload();
                     }}
                 />
+            ) : briefing ? (
+                <div className="min-w-0 space-y-4">
+                    <button
+                        type="button"
+                        onClick={() => setBriefing(null)}
+                        className="inline-flex items-center gap-1 rounded text-sm text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                        {t("pupil.back")}
+                    </button>
+                    <h4 className="break-words text-sm font-medium text-gray-900">{briefing.title}</h4>
+                    <p className="text-sm text-gray-700">{t("pupil.brief", { count: briefing.time_limit_minutes })}</p>
+                    <PillButtonUI
+                        type="button"
+                        tone="black"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void begin(briefing)}
+                    >
+                        {t("pupil.beginNow")}
+                    </PillButtonUI>
+                </div>
             ) : failed && !data ? (
                 <LoadFailed onRetry={reload} />
             ) : !data ? (
@@ -107,7 +147,7 @@ export function MyGym({ orgId }: { orgId: string }) {
                     {data.map((attempt) => {
                         const action =
                             attempt.status === "assigned"
-                                ? t("pupil.start")
+                                ? t("pupil.open")
                                 : attempt.status === "in_progress"
                                   ? t("pupil.continue")
                                   : t("pupil.viewResult");

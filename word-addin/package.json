@@ -83,7 +83,8 @@
     "@azure/msal-node": "^7.1.0",
     "@microsoft/teamsfx-core": {
       "glob": "14.0.6",
-      "path-scurry": "3.0.0"
+      "path-scurry": "3.0.0",
+      "tar": "8.0.2"
     }
   }
 }

@@ -72,6 +72,23 @@ to WebAssembly). It runs only in the **isolated parser process** as the
 needs a bundler). It reads its `.wasm` from `node_modules`; it opens no network
 connection (checked in the prototype with `--network none`).
 
+**Moving the engine.** A new Docxodus version can mark the same edit
+differently, so `backend/src/lib/__tests__/docxCompare.test.ts` holds the
+counts of tracked changes for each fixture pair, and Dependabot proposes
+`docxodus` in a pull request of its own (`.github/dependabot.yml`). Before
+changing the counts, compare the two redlines against the fixture documents
+and take the version only when its marks describe the edits better. Comparison
+of 2026-12-05, 15.1.0 against 17.1.0 (par3 unchanged):
+
+| Pair | 15.1.0 | 17.1.0 | Which matches the documents |
+| --- | --- | --- | --- |
+| `par1_arrendamiento` | ins 10, del 9, move marks 8 + 8 | ins 12, del 11, move marks 2 + 2 | 17.1.0: one clause (Maintenance) moved to the end; 15.1.0 marked four clauses as moved and hid the change of term (twelve to twenty-four months) inside a move |
+| `par2_servicios` | formatting 3 | formatting 1 | 17.1.0: one run became bold; 15.1.0 added two marks whose old and new formatting are the same |
+
+Accept-all and reject-all give the negotiated and the original text with
+either version. 17.1.0 was published on 2026-11-30, and a version is taken
+only when it is more than seven days old.
+
 - **Bounds:** each source is capped at 25 MB (as a conversion); the two travel
   to the parser as one buffer (≤ 50 MB, under the parser's 150 MB input cap);
   the redline that comes back is capped at 64 MB (binary results have their

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { PillButtonUI } from "@mike/ui";
 import type { TrainingMyProgress, TrainingMyProgressStage } from "@mike/contracts";
@@ -21,6 +22,7 @@ export function TrainingRouteSheet({
     progress,
     state,
     onRetry,
+    gymHref = null,
 }: {
     open: boolean;
     onClose: () => void;
@@ -29,6 +31,8 @@ export function TrainingRouteSheet({
     progress: TrainingMyProgress | null;
     state: RouteState;
     onRetry: () => void;
+    /** Where the gym practice the mentor assigned is; null when there is none. */
+    gymHref?: string | null;
 }) {
     const t = useTranslations("training.route");
     const tc = useTranslations("common");
@@ -118,6 +122,17 @@ export function TrainingRouteSheet({
                 {progress && <Progress progress={progress} />}
                 <p className="text-gray-900">{t("decides")}</p>
                 {progress && <NextStep progress={progress} />}
+                {gymHref && (
+                    <p>
+                        <Link
+                            href={gymHref}
+                            onClick={onClose}
+                            className="rounded font-medium text-interactive underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                        >
+                            {t("assignedPractice")}
+                        </Link>
+                    </p>
+                )}
                 <p className="text-gray-500">{t("private")}</p>
             </div>
         </Modal>

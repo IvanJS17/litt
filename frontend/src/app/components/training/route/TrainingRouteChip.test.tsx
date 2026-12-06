@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getMySupervision } from "@/app/lib/mikeApi";
+import { getMySupervision, listMyGymAttempts } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
 import { TrainingRouteChip } from "./TrainingRouteChip";
 
@@ -10,7 +10,7 @@ vi.mock("@/app/hooks/useTrainingStage", () => ({
     useTrainingStage: vi.fn(() => ({ stage: state.stage, level: state.level, attemptRequired: false, confidenceRequired: false, urgencyPassExpiresAt: null, modes: [], nextHintLevel: null, counterpartNextStep: null })),
 }));
 vi.mock("@/app/contexts/WorkspaceContext", () => ({ useWorkspaceOrgId: () => state.orgId }));
-vi.mock("@/app/lib/mikeApi", () => ({ getMySupervision: vi.fn() }));
+vi.mock("@/app/lib/mikeApi", () => ({ getMySupervision: vi.fn(), listMyGymAttempts: vi.fn() }));
 vi.mock("@/app/lib/userFacingError", () => ({ notifyError: vi.fn() }));
 
 const supervision = {
@@ -26,6 +26,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     state.stage = "pasante"; state.level = 1; state.orgId = "org-1";
     vi.mocked(getMySupervision).mockResolvedValue(supervision as never);
+    vi.mocked(listMyGymAttempts).mockResolvedValue([]);
 });
 
 describe("TrainingRouteChip", () => {
@@ -35,6 +36,19 @@ describe("TrainingRouteChip", () => {
         expect(await screen.findByRole("dialog", { name: "Your path" })).toBeInTheDocument();
         await waitFor(() => expect(screen.getByText("2 of 3")).toBeInTheDocument());
         expect(getMySupervision).toHaveBeenCalledWith("org-1");
+    });
+
+    it("links «Assigned practice» when the mentor assigned a gym case, and not otherwise", async () => {
+        vi.mocked(listMyGymAttempts).mockResolvedValue([{ id: "a1", status: "assigned" }, { id: "a2", status: "submitted" }] as never);
+        const { unmount } = render(<TrainingRouteChip projectId="p1" chatId="c1" />);
+        fireEvent.click(screen.getByRole("button", { name: "Pasante · Level 1" }));
+        expect(await screen.findByRole("link", { name: "Assigned practice" })).toHaveAttribute("href", "/settings/training#my-gym-org-1");
+        unmount();
+        vi.mocked(listMyGymAttempts).mockResolvedValue([{ id: "a2", status: "submitted" }] as never);
+        render(<TrainingRouteChip projectId="p1" chatId="c1" />);
+        fireEvent.click(screen.getByRole("button", { name: "Pasante · Level 1" }));
+        await screen.findByText("2 of 3");
+        expect(screen.queryByRole("link", { name: "Assigned practice" })).not.toBeInTheDocument();
     });
 
     it("shows the level of the chat's practice area", () => {

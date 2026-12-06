@@ -46,6 +46,7 @@ import type {
 } from "../../lib/wordChatTypes";
 import type { TrainingNoteView } from "@mike/ui";
 import { TrainingResultStrip } from "./TrainingResultStrip";
+import { useTrainingText } from "../../i18n/useTrainingText";
 import { useTranslations } from "use-intl";
 
 interface AssistantMessageProps {
@@ -60,6 +61,11 @@ interface AssistantMessageProps {
    * after the answer as one folded line (never above it).
    */
   trainingNote?: TrainingNoteView;
+  /**
+   * LiTT training: this answer came after a position in a chat kept on this
+   * device. Nothing is compared there, and a line under the answer says so.
+   */
+  trainingNoComparison?: boolean;
   /** The height of the floating composer: opening the training detail scrolls it clear. */
   trainingRevealInset?: number;
   minHeight?: React.CSSProperties["minHeight"];
@@ -132,6 +138,7 @@ function AssistantMessageImpl({
   reviewRefs,
   findingsPersisted = false,
   trainingNote,
+  trainingNoComparison,
   trainingRevealInset,
   minHeight,
   editStateByKey,
@@ -143,6 +150,7 @@ function AssistantMessageImpl({
   onLocateCitation,
 }: AssistantMessageProps): React.ReactElement {
   const t = useTranslations();
+  const trainingText = useTrainingText();
   // Citation chips render as reserved-fragment links; one delegated handler
   // on each prose block routes their clicks to Word instead of navigation.
   const handleCitationClick = React.useCallback(
@@ -526,6 +534,14 @@ function AssistantMessageImpl({
           </p>
         )}
         {/* LiTT training: the result of the question, after the answer. */}
+        {trainingNoComparison && !trainingNote && !isStreaming && (
+          <p
+            data-testid="training-no-comparison"
+            className="w-full text-xs text-muted-foreground"
+          >
+            {trainingText.noComparison}
+          </p>
+        )}
         {trainingNote && !isStreaming && (
           <TrainingResultStrip note={trainingNote} revealInset={trainingRevealInset} className="w-full" />
         )}

@@ -44,3 +44,10 @@ wrong verification costs a chance to build judgment. `locale` picks the lists
 `files` is the number of attached documents (in Word the open document counts
 as one). A case may add `signals` (`files` and the matched list entries); the
 signals are only list words and counts, never free text of the message.
+
+## The tabular review's chat
+
+`proposeTabularKind` (both copies) uses `lists.<locale>.tabularJudgment` and the
+`tabularCases` of the same file: `criterion` when a judgment word matches,
+`consultation` otherwise (docs/training.md, «The tabular review's chat»). Its
+signals are the matched judgment words and the document count only.

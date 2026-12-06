@@ -144,6 +144,36 @@ it("marks a pasante draft, hides its downloads and lets an approver approve it",
     approve.mockRestore();
 });
 
+it("shows the draft mark and who approves on the «Documento» tab at 390 too, not only in the details", () => {
+    const widthBefore = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+        render(
+            <DocumentSidePanel
+                doc={{ ...doc, training_held: true }}
+                readOnly
+                versions={[]}
+                versionsLoading={false}
+                onClose={vi.fn()}
+                onLoadVersions={vi.fn()}
+                onSelectVersion={vi.fn()}
+                onDownloadDocument={vi.fn()}
+                onDownloadVersion={vi.fn()}
+                onRenameVersion={vi.fn()}
+                onDeleteVersion={vi.fn()}
+                onUploadNewVersion={vi.fn()}
+                onReplaceVersion={vi.fn()}
+                onDelete={vi.fn()}
+            />,
+        );
+        // One in the document pane (shown) and one in the details pane (hidden here).
+        expect(screen.getAllByText("Intern draft, pending approval")).toHaveLength(2);
+        expect(screen.getAllByText("Your mentor approves it.")).toHaveLength(2);
+    } finally {
+        window.innerWidth = widthBefore;
+    }
+});
+
 it("speaks for the current version from the row before the versions load, and hides the read-only download", () => {
     render(
         <DocumentSidePanel

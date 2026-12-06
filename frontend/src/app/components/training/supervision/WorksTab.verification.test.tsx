@@ -203,10 +203,10 @@ describe("marking a verification work reviewed", () => {
     });
 });
 
-describe("«Puede marcar tareas de revisión»", () => {
+describe("«Puede marcar tareas de revisión y consultas»", () => {
     it("is a switch that says what each state means, and sends the change", async () => {
         render(<WorksTab orgId="org-1" pupilId="pupil-1" />);
-        const toggle = await screen.findByRole("switch", { name: "Can mark review tasks" });
+        const toggle = await screen.findByRole("switch", { name: "Can mark review tasks and consultations" });
         expect(toggle).toBeChecked();
         expect(screen.getByText(/LiTT suggests them and the pupil can switch the type either way/)).toBeInTheDocument();
         fireEvent.click(toggle);
@@ -216,7 +216,7 @@ describe("«Puede marcar tareas de revisión»", () => {
     it("shows the off state with its meaning", async () => {
         vi.mocked(api.getPupilWorks).mockResolvedValue(works([work()], { verification_allowed: false }));
         render(<WorksTab orgId="org-1" pupilId="pupil-1" />);
-        expect(await screen.findByRole("switch", { name: "Can mark review tasks" })).not.toBeChecked();
+        expect(await screen.findByRole("switch", { name: "Can mark review tasks and consultations" })).not.toBeChecked();
         expect(screen.getByText(/LiTT no longer suggests them/)).toBeInTheDocument();
     });
 });

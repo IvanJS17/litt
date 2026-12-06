@@ -2650,17 +2650,25 @@ export function DocTable({
         };
     }
 
-    /** The "Convert to…" entries of a document's menu; none for a draft the firm holds back. */
+    /** The "Convert to…" / "Compare with…" entries of a document's menu; a draft the firm holds back shows them disabled. */
     function convertActions(doc: Document) {
         const targets = conversionTargetsFor(doc.file_type);
+        // A pasante's draft keeps its entries, disabled with the reason.
+        if (isTrainingHeld(doc))
+            return {
+                heldActions: {
+                    convert: !!onConvertDoc && targets.length > 0,
+                    compare: !!onCompareDoc && canCompareFileType(doc.file_type),
+                },
+            };
         return {
-            ...(onConvertDoc && !isTrainingHeld(doc) && targets.length > 0
+            ...(onConvertDoc && targets.length > 0
                 ? {
                       convertTargets: targets,
                       onConvert: (target: DocumentConversionType) => onConvertDoc(doc, target),
                   }
                 : {}),
-            ...(onCompareDoc && !isTrainingHeld(doc) && canCompareFileType(doc.file_type)
+            ...(onCompareDoc && canCompareFileType(doc.file_type)
                 ? { onCompare: () => onCompareDoc(doc) }
                 : {}),
         };

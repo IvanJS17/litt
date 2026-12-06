@@ -39,6 +39,7 @@ const WORDS: Record<string, string> = {
   "bet.reveal": "See the answer",
   "bet.title": "Before you see the answer: what would you say?",
   "bet.titleVoluntary": "Your position, because you chose to state it",
+  "bet.whyLocal": "Write what you think follows and why. This chat is kept only on this device: there will be no comparison and your mentor won't see it. Writing it anyway helps you think before you read.",
   "bet.saveFailed": "Your position could not be saved. Check that it is complete and try again.",
   "bet.sendNoteHeld": "When you send, LiTT starts preparing the answer and, meanwhile, asks for your position. You'll see it once you set it.",
   "bet.workingPreparing": "LiTT is already working on your question. Write what you think follows and why; once you set it you'll see the answer and where you matched.",
@@ -66,6 +67,9 @@ const WORDS: Record<string, string> = {
   "kind.reviewTitle": "Review task: no position needed",
   "kind.toCriterion": "It's a judgment question",
   "kind.toReview": "It's a review task",
+  "kind.consultationTitle": "Consultation: no position needed",
+  "kind.consultationWhy": "It asks about the table, not for your judgment.",
+  "kind.toConsultation": "It's a consultation",
   "review.actionsSave": "save your decision",
   "review.addNote": "Add a note",
   "review.cancel": "Cancel",
@@ -97,6 +101,7 @@ const WORDS: Record<string, string> = {
   "modes.counterpartFull": "This round already had three turns.",
   "modes.hintButton": "Ask for a hint",
   "modes.hintExplain": "A hint never gives the answer.",
+  "modes.more": "More ways to practice",
   "modes.hintsDone": "You already asked for all three hints.",
   "modes.needsQuestion": "Write your question first.",
   "modes.region": "Help for this turn",
@@ -107,6 +112,7 @@ const WORDS: Record<string, string> = {
   "modes.rungs.review": "What to review",
   "modes.rungs.where": "Where to look",
   "modes.rungsLabel": "Rungs of the hint ladder",
+  noComparison: "No comparison: this chat is only on this device. To get one, save chats in the cloud in Settings.",
   noteCloseHeading: "How the round went",
   noteModeCounterpartClose: "Close of the round",
   "confidenceLevels.guess": "Almost a guess",
@@ -171,6 +177,8 @@ export const fakeTranslate: TrainingTranslate = (key, values) => {
       return `“${values?.word}”`;
     case "kind.signalsAnd":
       return `${values?.files} and ${values?.words}`;
+    case "kind.judgmentWhyRules":
+      return `LiTT suggests it because of ${values?.words}.`;
     case "kind.reviewWhyRules":
       return `LiTT suggests it because of ${values?.signals}.`;
     case "review.decisionGroup":
