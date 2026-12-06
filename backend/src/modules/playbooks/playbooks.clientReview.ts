@@ -45,6 +45,14 @@ export type ClientReviewOptions = {
 export type ClientReviewRule = { id: string; name: string; topicId: string | null; topicName: string | null };
 
 /**
+ * Whether a review can run on this content: the check `readyPlaybook` makes
+ * before it (the strict schema: names, at least one rule, complete positions).
+ */
+export function playbookIsRunnable(raw: unknown): boolean {
+  return playbookContentSchema.safeParse(raw).success;
+}
+
+/**
  * The hash of a playbook's rules, as a review is prepared against and as a
  * saved review must still match (`playbook_changed`). Provenance (who drafted
  * a rule) is not part of it. A playbook that does not yet pass the strict

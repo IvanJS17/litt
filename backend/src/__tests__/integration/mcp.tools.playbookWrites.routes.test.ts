@@ -358,3 +358,60 @@ describe("update_playbook", () => {
         expect(out.ok).toBe(false);
     });
 });
+
+describe("update_playbook never leaves a ready playbook unrunnable", () => {
+    const edit = async (token: string, rules: object[], extra: object = {}) =>
+        callTool(token, "update_playbook", { playbook_id: PLAYBOOK_READY, base_hash: (await read(token)).content_hash, content: NEW_CONTENT({ rules, ...extra }) });
+    const same = () => JSON.stringify(playbookRow().content_json);
+
+    it.each([
+        ["an empty name", { id: RULE_RENT, name: "", concept: "Texto." }],
+        ["an empty concept", { id: RULE_RENT, name: "Renta", concept: "" }],
+        ["a name of only spaces", { id: RULE_RENT, name: "   ", concept: "Texto." }],
+        ["a concept of only spaces", { id: RULE_RENT, name: "Renta", concept: " \n\t " }],
+    ])("refuses to blank an existing rule with %s: would_empty_rules, nothing written", async (_label, blank) => {
+        as("owner");
+        const token = await connect({ scopes: SCOPES });
+        const before = same();
+        const out = await edit(token, [blank, { id: RULE_TERM, name: "Plazo", concept: "Un año." }]);
+        expect(out).toMatchObject({ ok: false, code: "would_empty_rules" });
+        expect(out.data.suggested_action).toMatch(/text/i);
+        expect(same()).toBe(before);
+        expect(audits().some((a) => a.action === "mcp.playbook_updated")).toBe(false);
+    });
+
+    it("refuses a new rule with no name or concept, nothing written", async () => {
+        as("owner");
+        const token = await connect({ scopes: SCOPES });
+        const before = same();
+        const out = await edit(token, [...NEW_CONTENT().rules, { name: " ", concept: "x" }]);
+        expect(out.ok).toBe(false);
+        expect(same()).toBe(before);
+    });
+
+    it("refuses an edit after which a ready playbook could not run a review (an emptied position), nothing written", async () => {
+        as("owner");
+        const token = await connect({ scopes: SCOPES });
+        const before = same();
+        const out = await edit(token, [{ id: RULE_RENT, name: "Renta", concept: "Texto.", standard: { name: "", criteria: "" } }, { id: RULE_TERM, name: "Plazo", concept: "Un año." }]);
+        expect(out).toMatchObject({ ok: false, code: "would_break_playbook" });
+        expect(same()).toBe(before);
+    });
+
+    it("refuses an edit with a blank playbook name for a ready playbook", async () => {
+        as("owner");
+        const token = await connect({ scopes: SCOPES });
+        const before = same();
+        const out = await edit(token, NEW_CONTENT().rules, { name: "  " });
+        expect(out.ok).toBe(false);
+        expect(same()).toBe(before);
+    });
+
+    it("still accepts a valid edit, and the playbook can run a review afterwards", async () => {
+        as("owner");
+        const token = await connect({ scopes: SCOPES });
+        const out = await edit(token, [{ id: RULE_RENT, name: "Renta", concept: "Cambiada.", standard: { name: "Estándar", criteria: "Renta fija." } }, { id: RULE_TERM, name: "Plazo", concept: "Un año." }]);
+        expect(out.ok).toBe(true);
+        expect((await callTool(token, "prepare_playbook_review", { playbook_id: PLAYBOOK_READY, document_id: DOC_PUBLIC })).ok).toBe(true);
+    });
+});

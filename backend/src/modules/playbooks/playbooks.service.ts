@@ -45,6 +45,7 @@ export { withholdUnreadableRunRows } from "./playbooks.runAccess";
 export {
     preparePlaybookClientReview,
     playbookContentHash,
+    playbookIsRunnable,
     savePlaybookClientReview,
     CLIENT_AI_MODEL,
     type ClientFindingInput,

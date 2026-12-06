@@ -8,6 +8,8 @@
 //   (`get_playbook`): a playbook that changed since is `playbook_changed`, and
 //   nothing is written. A review prepared on the old rules is refused the same
 //   way when it is saved (the hash is the one the review is checked against).
+// - A rule keeps its text (`would_empty_rules`) and a playbook a review can run on stays runnable
+//   (`would_break_playbook`), checked here before the one write.
 // - Nothing is deleted. An edit that leaves out a rule or topic the playbook has
 //   is refused (`would_remove_rules`): removing rules is done in LiTT. The
 //   playbook's readiness and who can open it are not changed here.
@@ -23,6 +25,7 @@ import { z } from "zod";
 import {
     createPlaybook,
     playbookContentHash,
+    playbookIsRunnable,
     updatePlaybookContent,
 } from "../playbooks/playbooks.service";
 import { recordMcpPlaybookWrite } from "./mcp.calls";
@@ -106,6 +109,22 @@ function idsOf(content: { rules?: { id?: string }[]; topics?: { id?: string; rul
         ...(content.rules ?? []).map((r) => r.id),
         ...(content.topics ?? []).flatMap((t) => [t.id, ...(t.rules ?? []).map((r) => r.id)]),
     ].filter((id): id is string => !!id);
+}
+
+type ServiceRule = { id?: string; name: string; concept: string };
+const rulesOf = (c: ReturnType<typeof toServiceContent>): ServiceRule[] => [...c.rules, ...c.topics.flatMap((t) => t.rules)];
+
+/** A rule keeps its text: a name or concept left empty (or only spaces) is never written. */
+function refuseEmptyRules(content: ReturnType<typeof toServiceContent>, existing: Set<string>): void {
+    const blank = rulesOf(content).filter((r) => !r.name.trim() || !r.concept.trim());
+    if (blank.length === 0) return;
+    if (blank.some((r) => r.id && existing.has(r.id)))
+        throw new McpToolError(
+            "would_empty_rules",
+            "This edit would leave a rule that exists without a name or without its concept, and its text could not be recovered. Nothing was written.",
+            "Edit the rule's text instead: send the new name and concept, never an empty one. To remove a rule, the person does it in LiTT.",
+        );
+    throw new McpToolError("invalid_request", "Every rule needs a name and a concept.", "Give each new rule a name and a concept.");
 }
 
 /** A person in training does not write a playbook of the firm from a connected application. */
@@ -217,6 +236,14 @@ export const updatePlaybookTool = defineMcpTool({
                 "would_remove_rules",
                 `This edit would remove ${left.length} rule${left.length === 1 ? "" : "s"} or topic${left.length === 1 ? "" : "s"} the playbook has. Claude never deletes.`,
                 "Send every rule and topic with its id as get_playbook returned it, changed as asked. To remove one, the person does it in LiTT.",
+            );
+        refuseEmptyRules(content, new Set(idsOf(current.content as Parameters<typeof idsOf>[0])));
+        // A playbook a review can run on must still be one afterwards (the readiness check the review makes).
+        if (playbookIsRunnable(current.content) && !playbookIsRunnable(content))
+            throw new McpToolError(
+                "would_break_playbook",
+                "After this edit the playbook could no longer run a review (Complete the playbook name, rules, and positions). Nothing was written.",
+                "Fill in the name, every rule and every position you send (none empty), then try again.",
             );
         const updated = await guard(() => updatePlaybookContent(call.principal.userId, args.playbook_id, content, call.db, {}, email));
         const hashAfter = playbookContentHash(updated.content);
