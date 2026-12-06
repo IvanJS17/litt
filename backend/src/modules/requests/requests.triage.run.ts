@@ -33,7 +33,7 @@ import { reportError } from "../../lib/observability/report";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { locateQuote } from "../chat/chat.service";
-import { resolveExtractionRoute } from "../client-profile/client-profile.service";
+import { resolveDonnaChannelRoute, resolveExtractionRoute } from "../client-profile/client-profile.service";
 import { recordChatEgressOrThrow } from "../user/user.service";
 import { listAssignees } from "./requests.assignees";
 import { recordRequestEvent } from "./requests.events";
@@ -81,6 +81,12 @@ export type TriageContext = {
   matterId: string;
   requestId: string;
   trigger: "auto" | "manual";
+  /**
+   * Work with no person behind it (an email a direct rule delivered): the drafts
+   * run only on the firm's «Modelo de Donna» and the firm's key, never on the
+   * route of `userId`, who is only the acting identity of the request.
+   */
+  channel?: boolean;
 };
 
 export type TriageDeps = {
@@ -89,6 +95,7 @@ export type TriageDeps = {
   askJev?: typeof askJev;
   completeText?: typeof completeText;
   resolveRoute?: typeof resolveExtractionRoute;
+  resolveChannelRoute?: typeof resolveDonnaChannelRoute;
   now?: () => Date;
 };
 
@@ -218,6 +225,14 @@ type GenerativeOutcome = {
   quotesRejected: number;
 };
 
+/** The route of the drafts: the person's, or for channel work the firm's alone (no fallback either way). */
+export function resolveTriageRoute(db: Db, ctx: TriageContext, deps: TriageDeps) {
+  const ask = { userId: ctx.userId, orgId: ctx.orgId };
+  return ctx.channel
+    ? (deps.resolveChannelRoute ?? resolveDonnaChannelRoute)(db, ask)
+    : (deps.resolveRoute ?? resolveExtractionRoute)(db, ask);
+}
+
 async function draft(
   db: Db,
   ctx: TriageContext,
@@ -232,7 +247,7 @@ async function draft(
     quotesRejected: 0,
   });
   // The firm's route first, before anything is sent: no key, no call, no other route.
-  const routed = await (deps.resolveRoute ?? resolveExtractionRoute)(db, { userId: ctx.userId, orgId: ctx.orgId });
+  const routed = await resolveTriageRoute(db, ctx, deps);
   if (!routed.ok) return none("no_key");
   const { resolved } = routed.data;
   const route = { provider: resolved.route.provider, model: resolved.route.model };

@@ -41,6 +41,8 @@ vi.mock("@/app/hooks/useConfiguredModels", () => ({ useConfiguredModels: () => [
 
 const NOTHING_SET: OrgModelDefaults = {
   models: { title_model: null, tabular_model: null, memory_curator_model: null },
+  donna_model: null,
+  donna_status: "no_model",
   web_search: { enabled: true, backend: null },
   can_manage: true,
   effective_tabular_model: null,
@@ -51,7 +53,44 @@ beforeEach(() => {
   mocks.role = "owner";
   mocks.keys = null;
   mocks.get.mockResolvedValue(NOTHING_SET);
-  mocks.offered.mockResolvedValue(["claude-sonnet-5-5"]);
+  mocks.offered.mockResolvedValue({ models: ["claude-sonnet-5-5"], donnaModels: ["claude-sonnet-5-5"] });
+});
+
+describe("OrganizationModelsSearch: Donna's model", () => {
+  const rowOf = async () => (await screen.findByText("Model for channel work")).closest("div")!.parentElement!;
+
+  it("explains itself in one line and sets the one model of Donna's channel work, among those the firm's own key runs", async () => {
+    mocks.offered.mockResolvedValue({ models: ["claude-sonnet-5-5", "gpt-6.1-sol"], donnaModels: ["claude-sonnet-5-5"] });
+    mocks.update.mockResolvedValue({ ...NOTHING_SET, donna_model: "claude-sonnet-5-5", donna_status: "ready" });
+    const user = userEvent.setup();
+    render(<OrganizationModelsSearch />);
+    expect(await screen.findByText(/What is this\? The model Donna uses for what arrives with no person behind it/)).toBeInTheDocument();
+    const row = await rowOf();
+    const trigger = await waitFor(() => {
+      const button = within(row).getByRole("button");
+      expect(button).toBeEnabled();
+      return button;
+    });
+    await user.click(trigger);
+    expect(screen.queryByRole("menuitem", { name: /GPT/ })).toBeNull();
+    await user.click(await screen.findByRole("menuitem", { name: /Sonnet/ }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith("org-1", { donna_model: "claude-sonnet-5-5" }));
+  });
+
+  it("says the firm needs a key of its own when none can run Donna's model", async () => {
+    mocks.offered.mockResolvedValue({ models: ["claude-sonnet-5-5"], donnaModels: [] });
+    render(<OrganizationModelsSearch />);
+    expect(await screen.findByText(/Save a key of the firm's own in Firm keys/)).toBeInTheDocument();
+  });
+
+  it("says what happens with no model, and shows nothing of it to a member", async () => {
+    const { unmount } = render(<OrganizationModelsSearch />);
+    expect(await screen.findByText(/Without a model, mail sent direct to Donna is not delivered/)).toBeInTheDocument();
+    unmount();
+    mocks.role = "member";
+    render(<OrganizationModelsSearch />);
+    await waitFor(() => expect(screen.queryByText("Model for channel work")).toBeNull());
+  });
 });
 
 describe("OrganizationModelsSearch", () => {

@@ -12,6 +12,8 @@ vi.mock("@/app/contexts/WorkspaceContext", () => ({
 
 const NOTHING: OrgModelDefaults = {
   models: { title_model: null, tabular_model: null, memory_curator_model: null },
+  donna_model: null,
+  donna_status: "no_model",
   web_search: { enabled: true, backend: null },
   can_manage: false,
   effective_tabular_model: null,
@@ -20,6 +22,8 @@ const NOTHING: OrgModelDefaults = {
 const FIRM_SET_A_MODEL: OrgModelDefaults = {
   ...NOTHING,
   models: { ...NOTHING.models, title_model: "claude-haiku-4-5" },
+  donna_model: null,
+  donna_status: "no_model",
 };
 
 beforeEach(() => {

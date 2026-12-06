@@ -11,6 +11,8 @@
 // model is not touched: it is chosen per request and never falls back.
 
 import { builtInModelIds, resolveModel, type UserApiKeys } from "./llm";
+import { providerForModel } from "./llm/models";
+import { keyProviderFor } from "./modelKeyProvider";
 import { configuredModelSummaries } from "./llm/registry";
 import { hasApiKeyForModel } from "./modelSelection";
 import { isRouterModelSelected, type RouterModelSelections } from "./routerModels";
@@ -28,8 +30,18 @@ export const FIRM_MODEL_FIELDS = [
 ] as const;
 export type FirmModelField = (typeof FIRM_MODEL_FIELDS)[number];
 
+/** Why Donna's channel work cannot run for a firm (docs/email-intake.md). */
+export const DONNA_MODEL_REQUIRED_CODE = "donna_model_required";
+export const DONNA_FIRM_KEY_REQUIRED_CODE = "donna_firm_key_required";
+
 export type FirmModelSearchDefaults = {
     models: Partial<Record<FirmModelField, string>>;
+    /**
+     * «Modelo de Donna»: the one model Donna uses for work with no person
+     * behind it (an email sent directly to her, a group). Not an internal
+     * task default: a member's choices never fall back to it.
+     */
+    donna_model: string | null;
     web_search: {
         /** false: no one in the firm's workspace searches the web. */
         enabled: boolean;
@@ -40,6 +52,7 @@ export type FirmModelSearchDefaults = {
 
 export const NO_FIRM_DEFAULTS: FirmModelSearchDefaults = {
     models: {},
+    donna_model: null,
     web_search: { enabled: true, backend: null },
 };
 
@@ -60,8 +73,10 @@ export function parseFirmDefaults(stored: unknown): FirmModelSearchDefaults {
         !Array.isArray(record.web_search)
             ? (record.web_search as Record<string, unknown>)
             : {};
+    const donna = typeof record.donna_model === "string" ? record.donna_model.trim() : "";
     return {
         models,
+        donna_model: donna || null,
         web_search: {
             enabled: typeof search.enabled === "boolean" ? search.enabled : true,
             backend:
@@ -75,6 +90,7 @@ export function parseFirmDefaults(stored: unknown): FirmModelSearchDefaults {
 /** The object to store: only what differs from "the firm sets nothing". */
 export function toStoredFirmDefaults(defaults: FirmModelSearchDefaults): Record<string, unknown> {
     const stored: Record<string, unknown> = { ...defaults.models };
+    if (defaults.donna_model) stored.donna_model = defaults.donna_model;
     const { enabled, backend } = defaults.web_search;
     if (!enabled || backend) {
         stored.web_search = {
@@ -125,6 +141,35 @@ export function modelOffered(
     } catch {
         return false;
     }
+}
+
+/**
+ * Whether Donna's channel work may run `model`: it must be on offer AND run on
+ * a key the firm itself saved. The deployment's key and a person's key are
+ * never the firm's, and a model that needs no key is not charged to the firm.
+ */
+export function donnaModelOffered(
+    model: string,
+    apiKeys: UserApiKeys,
+    routerModels: RouterModelSelections,
+): boolean {
+    if (!modelOffered(model, apiKeys, routerModels)) return false;
+    try {
+        const keyProvider = keyProviderFor(providerForModel(model), model);
+        return !!keyProvider && apiKeys.keySources?.[keyProvider] === "org";
+    } catch {
+        return false;
+    }
+}
+
+/** The models Donna's channel work may be set to: see `donnaModelOffered`. */
+export function donnaOfferedModelIds(
+    apiKeys: UserApiKeys,
+    routerModels: RouterModelSelections,
+): string[] {
+    return offeredModelIds(apiKeys, routerModels).filter((model) =>
+        donnaModelOffered(model, apiKeys, routerModels),
+    );
 }
 
 /**

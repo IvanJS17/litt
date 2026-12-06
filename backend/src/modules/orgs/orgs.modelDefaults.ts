@@ -8,6 +8,8 @@
 import { getOrgRole, isOrgAdmin } from "../../lib/access";
 import { recordAudit } from "../../lib/audit";
 import {
+    donnaModelOffered,
+    donnaOfferedModelIds,
     FIRM_MODEL_FIELDS,
     loadFirmDefaults,
     offeredModelIds,
@@ -23,9 +25,18 @@ import type { Db } from "../../lib/supabase";
 import { getUserModelSettings } from "../user/user.service";
 import { isWebSearchBackend, type WebSearchBackend } from "../../lib/webSearch";
 
+export type DonnaStatus = "no_model" | "no_key" | "ready";
+
 export type OrgModelDefaultsView = {
     models: Record<FirmModelField, string | null>;
     web_search: { enabled: boolean; backend: WebSearchBackend | null };
+    /** «Modelo de Donna»: the model of her channel work (no person behind it), or null. */
+    donna_model: string | null;
+    /**
+     * Whether that work can run: `no_model` (none set), `no_key` (the firm has
+     * no key of its own for it: it fails closed) or `ready`.
+     */
+    donna_status: DonnaStatus;
     can_manage: boolean;
     /**
      * The tabular model this person gets in the firm's workspace (their own
@@ -40,12 +51,25 @@ async function effectiveTabularModel(db: Db, userId: string, orgId: string): Pro
     return (await getUserModelSettings(userId, db, { orgId })).tabular_model;
 }
 
+/** Whether Donna's channel work can run on the firm's own key now. */
+async function donnaStatus(db: Db, orgId: string, model: string | null): Promise<DonnaStatus> {
+    if (!model) return "no_model";
+    const [apiKeys, routerModels] = await Promise.all([
+        getFirmApiKeys(orgId, db),
+        getAllOrgRouterModels(orgId, db),
+    ]);
+    return donnaModelOffered(model, apiKeys, routerModels) ? "ready" : "no_key";
+}
+
 function toView(
     defaults: FirmModelSearchDefaults,
     canManage: boolean,
     effectiveTabular: string | null,
+    status: DonnaStatus,
 ): OrgModelDefaultsView {
     return {
+        donna_model: defaults.donna_model,
+        donna_status: status,
         models: Object.fromEntries(
             FIRM_MODEL_FIELDS.map((field) => [field, defaults.models[field] ?? null]),
         ) as OrgModelDefaultsView["models"],
@@ -58,12 +82,18 @@ function toView(
 const fail = (detail: string) => ({ ok: false as const, kind: "validation" as const, detail });
 
 /** The models the firm offers: its own keys and the deployment's, and its router lists. */
-async function loadOfferedModels(db: Db, orgId: string): Promise<string[]> {
+async function loadOfferedModels(
+    db: Db,
+    orgId: string,
+): Promise<{ models: string[]; donna: string[] }> {
     const [apiKeys, routerModels] = await Promise.all([
         getFirmApiKeys(orgId, db),
         getAllOrgRouterModels(orgId, db),
     ]);
-    return offeredModelIds(apiKeys, routerModels);
+    return {
+        models: offeredModelIds(apiKeys, routerModels),
+        donna: donnaOfferedModelIds(apiKeys, routerModels),
+    };
 }
 
 /**
@@ -73,12 +103,13 @@ async function loadOfferedModels(db: Db, orgId: string): Promise<string[]> {
 export async function getOrgOfferedModels(
     db: Db,
     params: { actorId: string; orgId: string },
-): Promise<OrgResult<{ models: string[] }>> {
+): Promise<OrgResult<{ models: string[]; donna_models: string[] }>> {
     const role = await getOrgRole(params.actorId, params.orgId, db);
     if (!role) return { ok: false, kind: "not_found" };
     if (!isOrgAdmin(role)) return { ok: false, kind: "forbidden" };
     try {
-        return { ok: true, models: await loadOfferedModels(db, params.orgId) };
+        const offered = await loadOfferedModels(db, params.orgId);
+        return { ok: true, models: offered.models, donna_models: offered.donna };
     } catch (error) {
         return { ok: false, kind: "db_error", detail: "Could not read the firm's models", error };
     }
@@ -95,7 +126,8 @@ export async function getOrgModelDefaults(
             loadFirmDefaults(db, params.orgId),
             effectiveTabularModel(db, params.actorId, params.orgId),
         ]);
-        return { ok: true, settings: toView(defaults, isOrgAdmin(role), effective) };
+        const status = await donnaStatus(db, params.orgId, defaults.donna_model);
+        return { ok: true, settings: toView(defaults, isOrgAdmin(role), effective, status) };
     } catch (error) {
         return { ok: false, kind: "db_error", detail: "Could not read the firm's settings", error };
     }
@@ -119,7 +151,7 @@ export async function setOrgModelDefaults(
     if (!body || typeof body !== "object" || Array.isArray(body))
         return fail("Expected a JSON object");
     const raw = body as Record<string, unknown>;
-    const allowed: string[] = [...FIRM_MODEL_FIELDS, "web_search"];
+    const allowed: string[] = [...FIRM_MODEL_FIELDS, "donna_model", "web_search"];
     const unknown = Object.keys(raw).find((key) => !allowed.includes(key));
     if (unknown) return fail(`Unsupported field: ${unknown}`);
     if (Object.keys(raw).length === 0) return fail(`Expected one of: ${allowed.join(", ")}`);
@@ -132,12 +164,22 @@ export async function setOrgModelDefaults(
     }
     const next: FirmModelSearchDefaults = {
         models: { ...current.models },
+        donna_model: current.donna_model,
         web_search: { ...current.web_search },
     };
 
     const named = FIRM_MODEL_FIELDS.filter((field) => raw[field] !== undefined && raw[field] !== null);
-    if (named.length > 0) {
-        const offered = await loadOfferedModels(db, params.orgId);
+    const donnaNamed = raw.donna_model !== undefined && raw.donna_model !== null;
+    if (named.length > 0 || donnaNamed) {
+        const { models: offered, donna: donnaOffered } = await loadOfferedModels(db, params.orgId);
+        if (donnaNamed) {
+            const value = raw.donna_model;
+            const model = typeof value === "string" ? resolveModel(value.trim(), "") : "";
+            if (!model) return fail("donna_model must be a model or null");
+            if (!donnaOffered.includes(model))
+                return fail(`donna_model: ${model} does not run on a key the firm saved. Save the firm's key for it first.`);
+            next.donna_model = model;
+        }
         for (const field of named) {
             const value = raw[field];
             const model = typeof value === "string" ? resolveModel(value.trim(), "") : "";
@@ -148,6 +190,7 @@ export async function setOrgModelDefaults(
         }
     }
     for (const field of FIRM_MODEL_FIELDS) if (raw[field] === null) delete next.models[field];
+    if (raw.donna_model === null) next.donna_model = null;
 
     if (raw.web_search !== undefined) {
         const search = raw.web_search;
@@ -202,5 +245,8 @@ export async function setOrgModelDefaults(
     });
     // The change is saved; a failure to read what applies to this person must not undo it.
     const effective = await effectiveTabularModel(db, params.actorId, params.orgId).catch(() => null);
-    return { ok: true, settings: toView(next, true, effective) };
+    const status = await donnaStatus(db, params.orgId, next.donna_model).catch(() =>
+        next.donna_model ? ("no_key" as const) : ("no_model" as const),
+    );
+    return { ok: true, settings: toView(next, true, effective, status) };
 }

@@ -3895,6 +3895,8 @@ export type EmailIntakeMessageFailure =
   | "storage_full"
   | "parser_busy"
   | "queue_failed"
+  | "donna_model_missing"
+  | "donna_key_missing"
   | "other";
 
 /** One message «Por revisar»: who, what about, when, attachment names. Never the body. */

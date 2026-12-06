@@ -66,7 +66,7 @@ export function OrganizationModelsSearch() {
   );
   const [saving, setSaving] = useState<string | null>(null);
   // The one list the server checks a default against; the pickers show it as it is.
-  const [offered, setOffered] = useState<string[] | null>(null);
+  const [offered, setOffered] = useState<{ models: string[]; donnaModels: string[] } | null>(null);
   const canManage = !!org && isOrgAdmin(org.role);
   const [offeredReload, setOfferedReload] = useState(0);
   useEffect(() => {
@@ -173,8 +173,44 @@ export function OrganizationModelsSearch() {
       })),
   ];
 
+  const donnaOptions = mergeConfiguredModelOptions(configuredModels, [...MODELS, ...routerOptions]);
+  const donnaModel = settings?.donna_model ?? "";
+  const donnaNeedsKey =
+    settings !== null && offered !== null && (settings.donna_status === "no_key" || offered.donnaModels.length === 0);
+
   return (
     <div className="space-y-8">
+      <section className="space-y-3" aria-labelledby="firm-donna-heading">
+        <SettingsHeading id="firm-donna-heading">{t("firmModels.donna.heading")}</SettingsHeading>
+        <GlassCardUI>
+          <SettingsRow layout="stacked">
+            <div className="space-y-1">
+              <SettingsLabel>{t("firmModels.donna.label")}</SettingsLabel>
+              <SettingsDescription>{t("firmModels.donna.what")}</SettingsDescription>
+            </div>
+            <ModelPreferenceDropdown
+              value={
+                donnaModel
+                  ? configuredModels.some((model) => model.id === donnaModel)
+                    ? donnaModel
+                    : canonicalModelId(donnaModel)
+                  : ""
+              }
+              options={donnaOptions}
+              offeredIds={offered?.donnaModels ?? []}
+              isSaving={saving === "donna_model" || settings === null || offered === null}
+              emptyOptionLabel={t("firmModels.donna.none")}
+              onChange={(id) => void save("donna_model", { donna_model: id || null })}
+            />
+            {donnaNeedsKey ? (
+              <SettingsNoticeLine icon="info">{t("firmModels.donna.needsKey")}</SettingsNoticeLine>
+            ) : settings?.donna_status === "no_model" ? (
+              <SettingsNoticeLine icon="info">{t("firmModels.donna.noModel")}</SettingsNoticeLine>
+            ) : null}
+          </SettingsRow>
+        </GlassCardUI>
+      </section>
+
       <section className="space-y-3" aria-labelledby="firm-models-heading">
         <SettingsHeading id="firm-models-heading">{t("firmModels.models.heading")}</SettingsHeading>
         <SettingsDescription>{t("firmModels.models.intro")}</SettingsDescription>
@@ -194,7 +230,7 @@ export function OrganizationModelsSearch() {
                     : ""
                 }
                 options={options}
-                offeredIds={offered ?? []}
+                offeredIds={offered?.models ?? []}
                 isSaving={saving === field || settings === null || offered === null}
                 emptyOptionLabel={t("firmModels.models.none")}
                 onChange={(id) => void save(field, { [field]: id || null })}
