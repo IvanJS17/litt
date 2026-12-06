@@ -2447,7 +2447,7 @@
         },
         "s2": {
           "heading": "What it does not do",
-          "body": "It does not share data with firms you did not authorize, does not let a trainee skip their training rules and does not hand over sealed drafts that are not approved. No tool deletes documents, versions or folders."
+          "body": "It does not share data with firms you did not authorize, does not let a trainee skip their training rules and does not hand over sealed drafts that are not approved. No tool deletes documents, versions or folders, and none exports a whole matter or a zip."
         },
         "s3": {
           "heading": "How to start",
@@ -2468,6 +2468,16 @@
             "i5": "If you tell your app not to ask again, LiTT still applies only the changes it showed you, keeps the previous version and records who decided.",
             "i6": "It only decides on the changes LiTT made. Changes by another author inside the file, such as the counterparty’s, do not appear here.",
             "i7": "You need edit rights on the document, and the connection needs the “Save, upload and edit” permission. If you are a pasante or junior in that workspace, you can see the pending changes but not edit or decide."
+          }
+        },
+        "s5": {
+          "heading": "Exporting one document's file",
+          "items": {
+            "i1": "Ask it to export a document: only that one document's file goes into the conversation, never a whole matter and never a zip.",
+            "i2": "It takes two steps. First LiTT tells your app which file would leave (name, version, size), without sending anything, and your app asks you. The file goes into the conversation when you confirm. The confirmation expires after 10 minutes.",
+            "i3": "It follows the same rule as downloading in LiTT: you must be able to open the document, and a pasante’s draft that a mentor has not approved cannot leave.",
+            "i4": "Files up to 5 MB. A larger one is downloaded in LiTT.",
+            "i5": "Every export is recorded: who, which document and version, and the size. Never the content."
           }
         }
       }
@@ -7072,7 +7082,8 @@
         "rename_document": "Rename a document",
         "propose_organization": "Propose how to organize a matter",
         "apply_organization": "Apply an organization plan",
-        "undo_last_organization": "Undo the last organization"
+        "undo_last_organization": "Undo the last organization",
+        "export_document": "Export one document's file"
       }
     },
     "storage": {

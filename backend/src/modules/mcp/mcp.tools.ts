@@ -63,7 +63,14 @@ export class McpToolError extends Error {
 }
 
 export type McpToolContent = { type: "text"; text: string };
-export type McpToolOutput = { content: McpToolContent[]; isError?: boolean };
+/** One file inside a result, the way the protocol puts a binary document there (an embedded resource). */
+export type McpToolFile = { uri: string; mimeType: string; blob: string };
+/**
+ * `file` is only for `export_document`: the person's one document, after their
+ * confirmation. `registerMcpTools` adds it to the reply as an embedded
+ * resource, after the text.
+ */
+export type McpToolOutput = { content: McpToolContent[]; isError?: boolean; file?: McpToolFile };
 
 /** What a handler gets besides its arguments. */
 export type McpCall = {
@@ -335,7 +342,10 @@ export function registerMcpTools(
                     openWorldHint: false,
                 },
             },
-            async (args: unknown) => runTool(tool, principal, args),
+            async (args: unknown) => {
+                const { file, ...output } = await runTool(tool, principal, args);
+                return file ? { ...output, content: [...output.content, { type: "resource" as const, resource: file }] } : output;
+            },
         );
     }
 }

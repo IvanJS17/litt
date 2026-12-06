@@ -2447,7 +2447,7 @@
         },
         "s2": {
           "heading": "Qué no hace",
-          "body": "No comparte datos con despachos que no autorizaste, no deja que un aprendiz se salte las reglas de su formación y no entrega borradores sellados sin aprobar. Ninguna herramienta borra documentos, versiones ni carpetas."
+          "body": "No comparte datos con despachos que no autorizaste, no deja que un aprendiz se salte las reglas de su formación y no entrega borradores sellados sin aprobar. Ninguna herramienta borra documentos, versiones ni carpetas, y ninguna exporta un asunto completo ni un zip."
         },
         "s3": {
           "heading": "Cómo empezar",
@@ -2468,6 +2468,16 @@
             "i5": "Si le pides a tu app que no vuelva a preguntar, LiTT igual aplica solo los cambios que te mostró, conserva la versión anterior y anota quién decidió.",
             "i6": "Solo decide sobre los cambios que hizo LiTT. Los de otro autor dentro del archivo, como los de la contraparte, no aparecen aquí.",
             "i7": "Necesitas permiso de edición en el documento, y la conexión necesita el permiso «Guardar, subir y editar». Si eres pasante o junior en ese espacio, puedes ver los cambios pendientes, pero no editar ni decidir."
+          }
+        },
+        "s5": {
+          "heading": "Exportar el archivo de un documento",
+          "items": {
+            "i1": "Pídele que exporte un documento: solo el archivo de ese documento pasa a la conversación, nunca un asunto completo ni un zip.",
+            "i2": "Es en dos pasos. Primero LiTT le dice a tu app qué archivo saldría (nombre, versión y tamaño), sin enviar nada, y tu app te pregunta. El archivo pasa a la conversación cuando confirmas. La confirmación vence a los 10 minutos.",
+            "i3": "Sigue la misma regla que descargar en LiTT: tienes que poder abrir el documento, y un borrador de pasante que un mentor no ha aprobado no puede salir.",
+            "i4": "Archivos de hasta 5 MB. Uno más grande se descarga en LiTT.",
+            "i5": "Cada exportación queda registrada: quién, qué documento y versión, y el tamaño. Nunca el contenido."
           }
         }
       }
@@ -7072,7 +7082,8 @@
         "rename_document": "Renombrar un documento",
         "propose_organization": "Proponer cómo ordenar un asunto",
         "apply_organization": "Aplicar un plan de orden",
-        "undo_last_organization": "Deshacer el último orden"
+        "undo_last_organization": "Deshacer el último orden",
+        "export_document": "Exportar el archivo de un documento"
       }
     },
     "storage": {
