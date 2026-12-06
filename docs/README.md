@@ -41,6 +41,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 - [Document comparison](document-compare.md) — two Word files into a new one with tracked changes. Shipped.
 - [DOCX upload validation](docx-validation.md) — checks on DOCX uploads before storage and conversion. Shipped (no flag).
 - [Scan reading (OCR)](document-ocr.md) — LandingAI reading with the person's or firm's own key. Shipped; optional, no platform key.
+- [Export one document](document-export.md) — one document's file into Claude or ChatGPT, confirmed in the chat and recorded; never the matter or a zip. Built, not deployed.
 - [Split a case file](document-split.md) — one PDF into one file per document (layer 7). Shipped.
 - [Document text search](document-text-search.md) — derived text of every document version, used by agent search. Shipped (no flag).
 - [Search indexing](search-indexing.md) — the search-engine policy while the beta is closed. Shipped (robots policy, no flag).

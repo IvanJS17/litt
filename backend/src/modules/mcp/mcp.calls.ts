@@ -195,6 +195,44 @@ export async function recordMcpPlaybookWrite(
     });
 }
 
+/**
+ * A document's file left LiTT for the client's application (design: «Claude
+ * como LiTT», export one document at a time): who, which grant, which document
+ * and version, how many bytes and their hash, the file's extension. Never the
+ * name or the bytes. It THROWS, and the tool writes it before the file is
+ * returned, so a file never leaves unrecorded.
+ */
+export async function recordMcpExport(
+    db: Db,
+    args: {
+        principal: McpPrincipal;
+        workspace: string | null;
+        documentId: string;
+        versionId: string;
+        bytes: number;
+        sha256: string;
+        extension: string | null;
+    },
+): Promise<void> {
+    await insertAuditEvent(db, {
+        userId: args.principal.userId,
+        orgId: args.workspace && args.workspace !== "personal" ? args.workspace : null,
+        action: "mcp.document_exported",
+        surface: MCP_AUDIT_SURFACE,
+        documentId: args.documentId,
+        detail: {
+            grant_id: args.principal.grantId,
+            client_id: args.principal.clientId,
+            workspace: args.workspace,
+            exported_via: "mcp",
+            version_id: args.versionId,
+            bytes: args.bytes,
+            sha256: args.sha256,
+            filename_ext: args.extension,
+        },
+    });
+}
+
 /** What a strict call refers to: ids only. */
 export type McpAuditRefs = {
     projectId?: string | null;

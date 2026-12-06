@@ -19,7 +19,7 @@ import {
 
 export const TICKET_TTL_SECONDS = 2 * 60 * 60;
 
-export type McpTicketKind = "playbook_review" | "edit_resolution";
+export type McpTicketKind = "playbook_review" | "edit_resolution" | "document_export";
 
 export type McpTicketClaims = ConfirmClaims<McpTicketKind>;
 

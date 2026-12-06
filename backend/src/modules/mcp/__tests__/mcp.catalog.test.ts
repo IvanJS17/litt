@@ -119,6 +119,7 @@ describe("MCP catalog", () => {
             "rename_document", // one name, through the web's rename service
             "apply_organization", // at most 200 moves and renames of rows, one after the other
             "undo_last_organization",
+            "export_document", // reads one stored file (at most 5 MB) and hands it back; nothing is stored
             "share_matter", // gives or takes one firm member's access on one matter, through the web's own service
             "share_chat", // the same on one conversation
         ]);
@@ -133,8 +134,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 69 tools: 60 up to the tracked changes, the seven that organize a matter's files and the two that share", () => {
-        expect(MCP_TOOLS).toHaveLength(69);
+    it("offers 70 tools: 60 up to the tracked changes, the seven that organize a matter's files, the two that share and the one-document export", () => {
+        expect(MCP_TOOLS).toHaveLength(70);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -166,9 +167,20 @@ describe("MCP catalog", () => {
         for (const name of ["edit_document", "list_document_changes", "resolve_document_changes"]) expect(byName(name).mode ?? "A", name).toBe("A");
     });
 
-    it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk", () => {
+    it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk; the one export is a single document behind a confirmation", () => {
         const names = MCP_TOOLS.map((t) => t.name);
-        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export)(_|$)/.test(n))).toEqual([]);
+        // The only names with these words: each is checked below for what it does.
+        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export)(_|$)/.test(n))).toEqual(["export_document"]);
+        const exporter = MCP_TOOLS.find((t) => t.name === "export_document")!;
+        // One document and its token; nothing that names a matter, a folder or a list.
+        expect(Object.keys(exporter.inputSchema.shape).sort()).toEqual(["confirm", "document_id", "version_id"]);
+        // It leaves the system, so it is no read: write lane, strict audit, never destructive.
+        expect(exporter).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
+        // No tool takes a list of documents, a folder or a whole matter in order to hand files out.
+        for (const tool of MCP_TOOLS) {
+            if (tool.name === "export_document") continue;
+            expect(tool.description, tool.name).not.toMatch(/\bzip\b|download (the )?(whole|entire|all)/i);
+        }
     });
 
     it("classifies the layer 2c tools: chats on litt.chat, the firm profile a strict read, all mode A, none destructive", () => {
