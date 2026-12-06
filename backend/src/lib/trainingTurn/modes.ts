@@ -126,7 +126,8 @@ export function noteChatOf(surface: string, chatId: string | null): { surface: T
     return { surface: surface === "project_chat" ? "chat" : (surface as TurnNoteSurface), chatId };
 }
 
-export const modesBehavior: TrainingBehavior = async (resolved, plan) => {
+export const modesBehavior: TrainingBehavior = async (resolved, planIn) => {
+    let plan = planIn;
     const mode = readMode(resolved.body.mode);
     if (mode === null) return plan;
     // A verification task owes no approach, so there is nothing to give a hint
@@ -142,7 +143,13 @@ export const modesBehavior: TrainingBehavior = async (resolved, plan) => {
     // Modes belong to a pasante who owes an approach: a pass, another stage or
     // no stage has none. A chat the server keeps no notes of (Word with local
     // storage) cannot count rungs, so it has no modes either.
-    if (!plan.attempt || resolved.stage !== "pasante" || resolved.passActive) return NOT_ALLOWED();
+    if (resolved.stage !== "pasante" || resolved.passActive) return NOT_ALLOWED();
+    // A turn that carries no approach of its own (level 2, after the chat's
+    // first one) builds on the chat's: the mode is the same, the approach is
+    // the pasante's earlier one. Only then; with nothing in the chat it stays
+    // refused. The rung and the ceiling are counted below, as for any turn.
+    const inherits = !plan.attempt;
+    if (inherits && !(plan.kind === "criterion" && plan.level === 2 && !plan.attemptOwed)) return NOT_ALLOWED();
     if (!resolved.persisted) return NOT_ALLOWED("Esta ayuda necesita que la conversación se guarde en el servidor.");
 
     const loaded = await loadLadderNotes(resolved.db, {
@@ -153,6 +160,12 @@ export const modesBehavior: TrainingBehavior = async (resolved, plan) => {
     // turn never goes on without the count.
     if (!loaded.ok) throw loaded.error;
     const ladder = ladderOf(loaded.notes);
+    if (inherits) {
+        const held = loaded.notes.find((n) => typeof n.attempt === "string" && n.attempt.trim() !== "")?.attempt;
+        if (!held) return NOT_ALLOWED();
+        plan = { ...plan, attempt: held, attemptInherited: true };
+    }
+    const own = plan.attempt as string;
 
     if (mode === "hint") {
         if (!ladder.hint)
@@ -175,6 +188,6 @@ export const modesBehavior: TrainingBehavior = async (resolved, plan) => {
     if (!ladder.counterpart.canClose) return NOT_ALLOWED("No hay una ronda con la contraparte que cerrar.");
     return {
         ...modePlan(plan, "counterpart_close", ladder.counterpart.turns as 1 | 2 | 3, COUNTERPART_CLOSE_ADDENDUM),
-        roundAttempts: [...ladder.counterpart.attempts, plan.attempt],
+        roundAttempts: [...ladder.counterpart.attempts, own],
     };
 };
