@@ -456,7 +456,7 @@ describe("DocTable and the training lock (docs/training.md)", () => {
         clearToasts();
     });
 
-    it("marks a pasante draft in plain text and offers no download for it or for a selection with it", async () => {
+    it("marks a pasante draft in plain text, lists its download disabled and offers none for a selection with it", async () => {
         const user = userEvent.setup();
         render(<Harness
             initialDocuments={[
@@ -468,7 +468,9 @@ describe("DocTable and the training lock (docs/training.md)", () => {
         expect(screen.getAllByText("Intern draft, pending approval")).toHaveLength(1);
 
         fireEvent.contextMenu(screen.getByText("Draft.pdf"), { clientX: 40, clientY: 40 });
-        expect(screen.queryByRole("menuitem", { name: "Download" })).toBeNull();
+        const held = screen.getByRole("menuitem", { name: "Download" });
+        expect(held).toHaveAttribute("aria-disabled", "true");
+        expect(held).toHaveAccessibleDescription("Needs your mentor's approval");
         await user.keyboard("{Escape}");
 
         fireEvent.contextMenu(screen.getByText("Final.pdf"), { clientX: 40, clientY: 40 });

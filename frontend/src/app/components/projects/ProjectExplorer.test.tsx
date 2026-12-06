@@ -86,12 +86,15 @@ describe("ProjectExplorer actions", () => {
     });
 
     // LiTT training (W3): a pasante's held draft is marked and not downloadable.
-    it("marks a held document in plain text and offers no download for it", () => {
+    it("marks a held document in plain text and shows its download disabled, with the reason", () => {
         const document = { id: "doc-1", filename: "Draft.docx", file_type: "docx", folder_id: null, training_held: true } as Document;
         render(<ProjectExplorer documents={[document]} onDocClick={vi.fn()} onDownloadDoc={vi.fn()} />);
         expect(screen.getByText("Intern draft, pending approval")).toBeInTheDocument();
         fireEvent.contextMenu(screen.getByText("Draft.docx"));
-        expect(screen.queryByRole("menuitem", { name: "Download" })).toBeNull();
+        // Listed but disabled, with the reason: never silently dropped.
+        const download = screen.getByRole("menuitem", { name: "Download" });
+        expect(download).toHaveAttribute("aria-disabled", "true");
+        expect(download).toHaveAttribute("title", "Needs your mentor's approval");
     });
 
     it("offers a folder download and disables it while another download starts", () => {

@@ -647,6 +647,7 @@ export const WorkflowAssets = forwardRef<
                   <RowActions
                     onView={() => view(file)}
                     onDownload={isTrainingHeld(file) ? undefined : () => void download(file)}
+                    heldActions={isTrainingHeld(file) ? { convert: false, compare: false } : undefined}
                     onUploadNewVersion={
                       readOnly
                         ? undefined

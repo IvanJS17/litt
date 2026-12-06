@@ -42,6 +42,7 @@ vi.mock("../../requests/requests.service", () => ({
     return { ok: true, data: null };
   }),
   startIntakeTriage: vi.fn(),
+  checkChannelRoute: vi.fn(async () => ({ ok: true })),
 }));
 
 import { readFileSync } from "node:fs";
@@ -324,6 +325,34 @@ describe("a message a direct rule sent (E1)", () => {
     await run();
     expect(h.created[0]).toMatchObject({ userId: OWNER });
     expect(h.audits.find((a) => a.action === "email_intake.message_delivered")).toMatchObject({ userId: OWNER, detail: { accepted_by: OWNER, by_rule: true } });
+  });
+
+  it("runs Donna as channel work: with the firm's route, never the creator's", async () => {
+    const channelGate = vi.fn(async () => ({ ok: true as const }));
+    await handleEmailIntakeDeliver(db.db, job({ messageId: id(700) }), { port: server, parse, sleep, triage, textWait: { attempts: 3, everyMs: 1 }, channelGate });
+    expect(channelGate).toHaveBeenCalledWith(db.db, expect.objectContaining({ userId: OWNER }));
+    expect(triage).toHaveBeenCalledWith(db.db, expect.objectContaining({ channel: true }));
+  });
+
+  it("without a Donna model or the firm's key goes back «Por revisar» with that reason, before anything is stored", async () => {
+    for (const code of ["donna_model_missing", "donna_key_missing"] as const) {
+      Object.assign(row(), { status: "delivering", matter_id: MATTER, accepted_by: OWNER, delivered_by_rule: true, failure_code: null });
+      const channelGate = vi.fn(async () => ({ ok: false as const, code }));
+      const result = await handleEmailIntakeDeliver(db.db, job({ messageId: id(700) }), { port: server, parse, sleep, triage, textWait: { attempts: 3, everyMs: 1 }, channelGate });
+      expect(result).toEqual({ returned: code });
+      expect(row()).toMatchObject({ status: "pending", failure_code: code, delivered_by_rule: false, from_address: "ana@client.com" });
+    }
+    expect(h.created).toEqual([]);
+    expect(h.stored).toEqual([]);
+    expect(triage).not.toHaveBeenCalled();
+  });
+
+  it("a message a lawyer accepted is person work: no channel gate, the lawyer's route", async () => {
+    Object.assign(row(), { delivered_by_rule: false });
+    const channelGate = vi.fn();
+    await handleEmailIntakeDeliver(db.db, job({ messageId: id(700) }), { port: server, parse, sleep, triage, textWait: { attempts: 3, everyMs: 1 }, channelGate });
+    expect(channelGate).not.toHaveBeenCalled();
+    expect(triage).toHaveBeenCalledWith(db.db, expect.not.objectContaining({ channel: true }));
   });
 
   it("when the creator lost access by the time of delivery, it goes back «Por revisar» with the suggestion kept and no longer marked as by rule", async () => {

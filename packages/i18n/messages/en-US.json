@@ -1511,7 +1511,9 @@
       "storage_full": "there is no storage space left.",
       "other": "an unexpected error.",
       "parser_busy": "the mail reader was busy.",
-      "queue_failed": "the delivery could not be started."
+      "queue_failed": "the delivery could not be started.",
+      "donna_model_missing": "the firm has not chosen the «Donna model» yet.",
+      "donna_key_missing": "the firm has no key of its own for its «Donna model»."
     },
     "sendToMatter": "Accept into the chosen matter",
     "discard": "Discard",
@@ -1544,7 +1546,9 @@
       "help": "Connect your own mailbox, allowed by an owner or admin of the firm. LiTT reads only the inbox, and only email that arrives from today on, and records only email from a sender your rules name that the mailbox's own mail system verified. Every other email is never recorded or read: not even its sender or subject is kept. What is recorded stays \"To review\" for you until you accept it into a matter where you are owner or editor. LiTT never replies. If an owner or admin revokes your permission, the mailbox is disconnected and its password deleted.",
       "helpRules": "Without a rule, nothing is recorded from your mailbox.",
       "rulesHelp": "A rule names the email of one sender, or of a whole domain, and the matter it is suggested for. It never goes directly to Donna: you accept it. An exact sender wins over its domain."
-    }
+    },
+    "donnaNoModel": "Mail sent direct to Donna needs a «Donna model» and none is set: it goes back to «Por revisar». <link>Choose the model</link>",
+    "donnaNoKey": "The «Donna model» has no key of the firm's own: mail sent direct goes back to «Por revisar». <link>Review the model and keys</link>"
   },
   "errors": {
     "code": {
@@ -1844,6 +1848,14 @@
       "serviceAdmin": "<b>Your firm chose the search service</b> for its space: {service}. Change it in <link>Firm models and search</link>.",
       "serviceMember": "<b>Your firm chose the search service</b> for its space: {service}. Ask an owner or administrator of {name}.",
       "default": "Firm default: {model}"
+    },
+    "donna": {
+      "heading": "Donna model",
+      "label": "Model for channel work",
+      "what": "What is this? The model Donna uses for what arrives with no person behind it (direct email, groups). It is charged to the firm's key.",
+      "none": "No Donna model",
+      "needsKey": "Save a key of the firm's own in Firm keys to choose a model: Donna uses no person's key for this work.",
+      "noModel": "Without a model, mail sent direct to Donna is not delivered: it goes back to the review inbox with the reason."
     }
   },
   "history": {
@@ -2485,7 +2497,8 @@
           "items": {
             "i1": "Under Settings › Model preferences you can choose another one, but only among the ones the firm offers; otherwise the firm’s is used.",
             "i2": "The firm decides whether the assistant searches the web in its space, and with which service. Your personal space does not change.",
-            "i3": "You still choose the model of each conversation yourself, in the selector."
+            "i3": "You still choose the model of each conversation yourself, in the selector.",
+            "i4": "The firm also sets the «Donna model»: the model Donna uses for what arrives with no person behind it (direct email, groups), always on the firm's key. With no model or no firm key, that email goes back to «Por revisar» with the reason."
           }
         }
       }
@@ -2575,7 +2588,7 @@
         "s7": {
           "heading": "The seal and approval",
           "items": {
-            "i1": "Documents created or edited by a pasante carry an internal training tag. You can edit them in LiTT, but external downloads are blocked until approved.",
+            "i1": "Documents created or edited by a pasante carry an internal training tag. You can edit them in LiTT, but external downloads are blocked until approved. In the document menu, “Download”, “Convert” and “Compare” show disabled with the reason: “Needs your mentor's approval”.",
             "i2": "A project editor lawyer (without a stage) or your current mentor clicks “Approve this version” in the document viewer or Works tab."
           }
         },
@@ -2583,7 +2596,7 @@
           "heading": "The Gym",
           "items": {
             "i1": "Fictitious cases with numbered paragraphs assigned by your mentor. It is a supportive training space to hone your judgment, not an exam.",
-            "i2": "The time limit is kept by the server. Your findings save continuously; when the timer expires, saved progress is submitted automatically.",
+            "i2": "Before you begin, the screen says what is expected and how many minutes you have; the clock starts only when you press “Start now”. The time limit is kept by the server. Your findings save continuously; when the timer expires, saved progress is submitted automatically.",
             "i3": "“Ask for a hint” reveals your mentor's next hint and is logged in the final score without giving away the answer.",
             "i4": "Seeded errors remain hidden until submission. Results breakdown found errors, missed errors with mentor explanations, unseeded flags, and hints used. Strictly private between you and your mentor."
           }
@@ -7454,6 +7467,7 @@
       "activate": "Activate",
       "add": "Add",
       "clearResults": "Clear results",
+      "convertHeld": "Convert…",
       "deactivate": "Deactivate",
       "delete": "Delete",
       "deleteThisItem": "delete this item",
@@ -7461,6 +7475,7 @@
       "download": "Download",
       "editClientMatterKey": "Edit CM No.",
       "editDetails": "Edit details",
+      "needsMentorApproval": "Needs your mentor's approval",
       "newSubfolder": "New subfolder",
       "openRowActions": "Open row actions",
       "removeFromSubfolder": "Remove from subfolder",
@@ -7543,7 +7558,9 @@
       "toolbarActions": "Toolbar actions"
     },
     "trainingVersionStatus": {
-      "approveAction": "approve this version"
+      "approveAction": "approve this version",
+      "approveHint": "Approves the content of this version",
+      "whoApproves": "Your mentor approves it."
     },
     "types": {
       "caseNumber": "Case {id}",
@@ -8836,6 +8853,8 @@
           "submit": "submit the attempt"
         },
         "back": "Back to my attempts",
+        "beginNow": "Start now",
+        "brief": "Find the seeded errors: mark the paragraph, say the type and submit. You have {count} min.",
         "confirmMessage": "You will not be able to change your findings and you will see the result.",
         "confirmTitle": "Submit this attempt?",
         "continue": "Continue",
@@ -8849,8 +8868,8 @@
         "markName": "Mark paragraph {number}",
         "note": "Note (optional)",
         "noteName": "Note for paragraph {number}",
+        "open": "Open",
         "paragraphs": "Paragraphs",
-        "start": "Start",
         "startName": "{action}: {title}",
         "submit": "Submit",
         "timeLeft": "Time left: {time}",
@@ -9230,7 +9249,8 @@
       "nextDefenses": "{count, plural, one {An oral defense your mentor passes counts: # more to go.} other {An oral defense your mentor passes counts: # more to go.}}",
       "nextDone": "You have what is asked. Your mentor decides when you move to junior.",
       "noMentor": "You have no mentor assigned yet. Once you do, your progress toward junior shows here.",
-      "private": "Only you and your mentor see this. The firm doesn't."
+      "private": "Only you and your mentor see this. The firm doesn't.",
+      "assignedPractice": "Assigned practice"
     }
   },
   "ui": {

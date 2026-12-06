@@ -562,7 +562,7 @@ orgsRouter.get(
 
 // GET /orgs/:orgId/model-defaults/offered — { models: [...] } the models the
 // firm offers: the list its picker shows and a default is checked against
-// (owner or admin).
+// (owner or admin), and `donna_models`, those that run on a key the firm saved.
 orgsRouter.get(
     "/:orgId/model-defaults/offered",
     requireOrgAuth,
@@ -573,12 +573,12 @@ orgsRouter.get(
             orgId: req.params.orgId,
         });
         if (!result.ok) return sendOrgFailure(res, result);
-        res.json({ models: result.models });
+        res.json({ models: result.models, donna_models: result.donna_models });
     }),
 );
 
 // PUT /orgs/:orgId/model-defaults — { title_model?, tabular_model?,
-// memory_curator_model? (a model or null), web_search?:
+// memory_curator_model?, donna_model? (a model or null), web_search?:
 // { enabled?, backend? } } (owner or admin; only what is sent changes).
 orgsRouter.put(
     "/:orgId/model-defaults",

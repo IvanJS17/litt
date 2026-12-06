@@ -30,6 +30,29 @@ made by hand.
   30-day deletion sentence is replaced by «stays «Por revisar» until a person
   discards it» (E2), and «a lawyer accepts it» has the exception of E1.
 
+### Who pays and which model runs a direct message (D-MODEL, 2026-12-05)
+
+A message a **direct rule** sends has no person behind it: the rule's creator is only
+the acting identity of the request. Donna's work on it (the strategy, the questions and
+the documents to draft; the classification stays with Jev on the platform's key) runs
+**only** on the firm's «Modelo de Donna» and the firm's own saved key
+(`resolveDonnaChannelRoute`; `TriageContext.channel`), never on the creator's chat
+model or key and never on the deployment's.
+
+- The owner or an administrator sets it in Ajustes del despacho › «Modelos y búsqueda
+  del despacho» (`PUT /orgs/:orgId/model-defaults { donna_model }`, second factor when
+  enrolled, one `org.model_search_defaults.changed` event with the old and the new
+  value). The server accepts only a model that runs on a key the firm itself saved.
+- **Fails closed.** Before reading or storing the message, the delivery job asks
+  (when Donna is on in the matter's project) whether the firm has a Donna model and a
+  key of its own for it. If not, the message goes back to «Por revisar» with the reason
+  `donna_model_missing` or `donna_key_missing` (shown as «Volvió a revisión: …»),
+  nothing stored, no other model tried.
+- A message a lawyer **accepted** is person work: Donna reads it on that lawyer's own
+  route, as for a request made by hand.
+- The email-intake settings show one line with a link to the model when a rule is
+  direct and the Donna model or its firm key is missing.
+
 ### Owner decisions of 2026-12-04 (night), quoted
 
 - **E1, direct to Donna by rule.** A rule may send mail **directly to Donna

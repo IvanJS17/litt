@@ -10,6 +10,8 @@ vi.mock("@/app/lib/userFacingError", () => ({ notifyError: notify }));
 
 const SETTINGS = {
   models: { title_model: "claude-haiku-4-5", tabular_model: null, memory_curator_model: null },
+  donna_model: null,
+  donna_status: "no_model",
   web_search: { enabled: false, backend: null },
   can_manage: false,
   effective_tabular_model: null,

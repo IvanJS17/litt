@@ -3,6 +3,7 @@ import {
     applyFirmDefaults,
     offeredModelIds,
     parseFirmDefaults,
+    toStoredFirmDefaults,
     type FirmModelSearchDefaults,
 } from "../firmModelDefaults";
 import { ROUTER_SLUGS, type RouterModelSelections } from "../routerModels";
@@ -25,6 +26,7 @@ const member = (over: Record<string, unknown> = {}) => ({
 });
 const firm = (over: Partial<FirmModelSearchDefaults> = {}): FirmModelSearchDefaults => ({
     models: {},
+    donna_model: null,
     web_search: { enabled: true, backend: null },
     ...over,
 });
@@ -121,7 +123,7 @@ describe("what the firm sets for its workspace", () => {
                 web_search: { enabled: false, backend: "nope" },
                 extra: true,
             }),
-        ).toEqual({ models: { title_model: "claude-haiku-4-5" }, web_search: { enabled: false, backend: null } });
+        ).toEqual({ models: { title_model: "claude-haiku-4-5" }, donna_model: null, web_search: { enabled: false, backend: null } });
         expect(parseFirmDefaults(null)).toEqual(firm());
     });
 
@@ -136,5 +138,18 @@ describe("what the firm sets for its workspace", () => {
         expect(withRouter).toEqual(["openrouter/vendor/model-a"]);
         // A router model outside the firm's list is not offered, key or not.
         expect(offeredModelIds({ openrouter: "k" }, NO_ROUTER_MODELS)).toEqual([]);
+    });
+});
+
+describe("the firm's Donna model", () => {
+    it("is stored beside the other settings, and is not a default a member's own choice falls back to", () => {
+        const stored = toStoredFirmDefaults(firm({ donna_model: "claude-sonnet-5-5" }));
+        expect(stored).toEqual({ donna_model: "claude-sonnet-5-5" });
+        expect(parseFirmDefaults(stored).donna_model).toBe("claude-sonnet-5-5");
+        expect(parseFirmDefaults({ donna_model: 7 }).donna_model).toBeNull();
+        const applied = applyFirmDefaults(member(), firm({ donna_model: "claude-sonnet-5-5" }), FIRM_KEYS, NO_ROUTER_MODELS);
+        expect(applied.title_model).toBeNull();
+        expect(applied.tabular_model).toBeNull();
+        expect(applied.memory_curator_model).toBeNull();
     });
 });
