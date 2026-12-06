@@ -288,7 +288,7 @@ test.describe("the composer in es-MX", () => {
         { name: "1440x900", width: 1440, height: 900 },
         { name: "390x844", width: 390, height: 844 },
     ]) {
-        test(`says what sending does and sends at once, at ${size.name}`, async ({ page }) => {
+        test(`has no fixed line and sends at once, at ${size.name}`, async ({ page }) => {
             const errors: string[] = [];
             page.on("pageerror", (error) => errors.push(error.message));
             await page.setViewportSize({ width: size.width, height: size.height });
@@ -296,7 +296,8 @@ test.describe("the composer in es-MX", () => {
             await page.goto(`/projects/${PROJECT_ID}/assistant/chat`);
             const input = page.getByPlaceholder("¿En qué te ayudo?");
             await expect(input).toBeVisible();
-            await expect(page.getByText(/Al enviar, LiTT empieza a preparar la respuesta y, mientras, te pide tu postura/)).toBeVisible();
+            // The empty composer says nothing fixed about the position.
+            await expect(page.getByText(/Al enviar, LiTT empieza a preparar la respuesta y, mientras, te pide tu postura/)).toHaveCount(0);
             await expect(page.getByRole("textbox", { name: "Tu postura" })).toHaveCount(0);
             await input.fill("¿Procede la rescisión del contrato de arrendamiento?");
             await input.press("Enter");
