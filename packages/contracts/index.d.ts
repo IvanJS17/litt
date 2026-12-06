@@ -860,6 +860,12 @@ export interface TrainingMembership {
     org_id: string;
     is_mentor: boolean;
     mentor_user_id: string | null;
+    /**
+     * The mentor's display name (the name only), sent with the stage because a
+     * pupil may not be able to list the organization's members. Null when the
+     * mentor has set none.
+     */
+    mentor_display_name?: string | null;
     stages: TrainingStageEntry[];
 }
 /** GET /training/stage: the caller's effective stage where a turn would run. */

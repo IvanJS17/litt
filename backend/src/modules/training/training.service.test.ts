@@ -91,6 +91,10 @@ beforeEach(() => {
         ],
         training_pupils: [],
         training_stages: [],
+        user_profiles: [
+            { user_id: MENTOR, display_name: " Marta Mentora ", email: "marta@example.test" },
+            { user_id: MENTOR2, display_name: null, email: "otro@example.test" },
+        ],
         projects: [{ id: PROJECT, org_id: ORG, practice: "Laboral" }],
         matters: [],
     });
@@ -440,12 +444,25 @@ describe("reads", () => {
                         org_id: ORG,
                         is_mentor: false,
                         mentor_user_id: MENTOR,
+                        mentor_display_name: "Marta Mentora",
                         stages: [{ practice: "laboral", stage: "pasante" }],
                     },
                 ],
             },
         });
         expect(await getMyTraining(state.db, { userId: MEMBER })).toEqual({ ok: true, data: { memberships: [] } });
+    });
+
+    it("sends only the mentor's name: never their email, null when they have none", async () => {
+        rows("training_pupils")[0].mentor_user_id = MENTOR2;
+        const result = await getMyTraining(state.db, { userId: PUPIL });
+        expect(result).toMatchObject({ ok: true, data: { memberships: [{ mentor_user_id: MENTOR2, mentor_display_name: null }] } });
+        expect(JSON.stringify(result)).not.toContain("example.test");
+        // A mentor with no mentor of their own gets no name.
+        expect(await getMyTraining(state.db, { userId: MENTOR })).toMatchObject({
+            ok: true,
+            data: { memberships: [{ is_mentor: true, mentor_user_id: null, mentor_display_name: null }] },
+        });
     });
 
     it("the mentor sees their pupils' stages and who they could take on", async () => {

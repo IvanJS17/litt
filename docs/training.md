@@ -449,7 +449,7 @@ counted as the turn counts them. The server decides again on every turn.
 
 | Route | Purpose |
 |---|---|
-| `GET /training/me` | the caller's mentor, stages and mentor role, per organization |
+| `GET /training/me` | the caller's mentor, stages and mentor role, per organization; with the mentor's `mentor_display_name` (the name only, never the email: a pupil may not be able to list the members), null when the mentor has set none |
 | `GET /training/stage?org_id=&project_id=` or `?surface=word[&storage=local]` | the caller's effective stage where a turn would run, whether a turn there needs their attempt (`attempt_required`) and their thermometer mark (`confidence_required`, layer 3), the urgency pass in force there (`urgency_pass`, layer 2), whether their mentor left them the option of verification tasks (`verification_allowed`, «Tu postura») and, with `&chat_id=`, the modes open now (`modes`, `next_hint_level`, `counterpart_next_step`, layer 3 hints; the server cannot tell a local Word chat, so the Word client sends `storage=local` and gets no modes; `criteria_contrast` and `criteria_explain` are announced only for the chat and the project chat, never for `surface=tabular` or Word); the client only uses it to decide what to show |
 | `PUT /training-notes/turns/:messageId/attempt` | the author gives the stance a turn owed and was sent without (`{ attempt, confidence }`, validated as one sent with the question; 409 `training_attempt_given` once, 409 `training_attempt_not_owed`; «Mientras LiTT trabaja») |
 | `PUT /orgs/:orgId/training/pupils/:userId/notes/:noteId/verdict` | the current mentor corrects the verdict of a turn (layer 3) |
@@ -1255,13 +1255,17 @@ mentora»):
 «Pasante · Nivel N» (`TrainingRouteChip`, one `<TrainingRouteChip>` line in
 `ChatView.tsx`'s header group; nothing for a junior, a lawyer or outside an
 organization). One click opens «Tu ruta» (`TrainingRouteSheet`, the web `Modal`,
-a sheet on a phone), which reads `progress` when it opens, never before: what is
+a sheet on a phone), which reads `progress` (and, to know whether to link it, the
+pupil's gym attempts) when it opens, never before: what is
 expected in this chat now (level 1: in every judgment question; level 2: in the
 first of each chat), what changes at each level, the level of each practice area,
 «Tu avance hacia junior» as bars with `n de m` and what the mentor also sees,
 «Lo decide tu mentora. También cuándo cambias de nivel.», the next step (the first
 required count still missing, in plain words) and who sees it. It has no button
-but «Cerrar»: no decision and no suggestion. Without a mentor it says so.
+but «Cerrar»: no decision and no suggestion. Without a mentor it says so. When
+the mentor assigned gym practice that is not submitted yet, one link
+«Práctica asignada» goes to Ajustes › Formación › Mi formación › Gimnasio; it is
+only a link, and if reading the attempts fails the sheet simply omits it.
 
 ### What is recorded
 
@@ -1317,6 +1321,11 @@ against a clock, the paragraphs they think hold an error.
   `server_now` so the browser can compute its clock offset.
 - **No errors before submitting.** Until `submitted` the pupil receives only the
   paragraphs, the deadline, their findings and the hints already asked for.
+- **Before the clock.** The pupil's list opens an assigned attempt on a brief,
+  not on the case: «Encuentra los errores sembrados: marca el párrafo, di el tipo
+  y entrega. Tienes N min.» (N is the case's `time_limit_minutes`) and
+  «Empezar ahora». Only that button calls `POST …/start`; going back from the
+  brief starts nothing. An attempt already in progress opens directly.
 - **Hints.** `POST …/hint` reveals the next hint the mentor wrote, in the order
   of the errors, skipping paragraphs already marked (`409 training_gym_no_hint`
   when none is left). Never the explanation; the AI writes nothing in the gym.
@@ -1465,6 +1474,18 @@ The check runs on the version row each output actually resolves, so
 | `documents-zip` export (`POST /user/exports`) | the version is left out and named, with the reason, in `OMITIDOS.txt` inside the zip; a zip with only that list is still produced |
 | `GET /projects/:projectId/ai-executions/:executionId/review/approved-report` | `409` while the report of a pasante reviewer (sealed when produced) is not approved |
 | Drive publication of the approved report, and its reconcile | `409` before any claim or upload, although publication already fails closed outside the fake transport |
+
+**On screen, the lock is said, never silent.** In a document's menu (row
+menu, right-click menu and tab menu) a held version shows «Descargar»,
+«Convertir…» and «Comparar con…» **disabled**, with «Necesita la aprobación de
+tu mentor» as tooltip, accessible description and, in the row menu, a visible
+line (touch has no tooltip). Convert and Compare are listed only for the file
+types that have them. The server rules above are unchanged. Beside the mark
+«Borrador de pasante, pendiente de aprobación» one line says who decides: «Lo
+aprueba tu mentor.» to whoever may not approve; whoever may approve gets
+«Aprobar esta versión» as a secondary (white pill) button, with «Aprueba el
+contenido de esta versión» under it. In the document viewer at phone width the
+mark and that line also sit on the «Documento» tab, not only on «Detalles».
 
 **Not locked (viewing inside LiTT):** `GET /single-documents/:id/display` and
 `GET /single-documents/:id/file` (the pasante's own DOCX editor needs it)

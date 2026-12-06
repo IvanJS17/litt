@@ -101,6 +101,27 @@ describe("mobile page header", () => {
         expect(badge?.nextElementSibling).toHaveClass("shrink-0");
     });
 
+    // A long firm name beside the three project tabs was squeezed to a few
+    // letters per line (docs/design-system.md, content-fitting rules): the row
+    // wraps and the label keeps room to read, instead of shrinking to nothing.
+    it.each([
+        "/assistant/chat/chat-1",
+        "/projects/project-1/assistant/chat/chat-1",
+    ])("lets the header wrap and gives the workspace label room to read on %s", (pathname) => {
+        navigation.pathname = pathname;
+        render(
+            <MikeLayout>
+                <div>Chat</div>
+            </MikeLayout>,
+        );
+
+        const header = document.querySelector('[data-slot="mobile-header"]');
+        expect(header).toHaveClass("flex-wrap");
+        const badge = document.querySelector('[data-slot="workspace-badge"]');
+        expect(badge).toHaveClass("basis-40", "grow");
+        expect(badge?.className).not.toContain("overflow-hidden");
+    });
+
     it("keeps the header clear of the notch and the shell clear of the home indicator", () => {
         render(
             <MikeLayout>

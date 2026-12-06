@@ -115,6 +115,22 @@ describe("Ajustes → Formación", () => {
         expect(screen.getByRole("link", { name: "Criteria contrast" })).toHaveAttribute("href", "/settings/training/contrast");
     });
 
+    it("shows the mentor's name from the server when the pupil cannot list the members", async () => {
+        vi.mocked(api.listOrgMembers).mockRejectedValue(new Error("forbidden"));
+        vi.mocked(api.getMyTraining).mockResolvedValue([
+            {
+                org_id: "org-1",
+                is_mentor: false,
+                mentor_user_id: "mentor-1",
+                mentor_display_name: "Marta Mentora",
+                stages: [{ practice: null, stage: "pasante" }],
+            },
+        ]);
+        render(<TrainingSettings />);
+        expect(await screen.findByText("Marta Mentora")).toBeInTheDocument();
+        expect(screen.queryByText("Member")).toBeNull();
+    });
+
     it("tells a lawyer they have no training", async () => {
         vi.mocked(api.getMyTraining).mockResolvedValue([]);
         render(<TrainingSettings />);

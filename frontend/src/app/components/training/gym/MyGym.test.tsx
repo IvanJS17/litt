@@ -104,4 +104,45 @@ describe("Gimnasio del pupilo", () => {
         expect(await screen.findByText("Resultado")).toBeInTheDocument();
         expect(screen.queryByText(/Se acabó el tiempo/)).not.toBeInTheDocument();
     });
+
+    it("says what is expected before the clock, and starts it only on «Empezar ahora»", async () => {
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        const assigned = attempt({ status: "assigned", started_at: null, deadline_at: null, time_limit_minutes: 20 });
+        vi.mocked(api.listMyGymAttempts).mockResolvedValue([assigned]);
+        vi.mocked(api.startGymAttempt).mockResolvedValue(attempt({ time_limit_minutes: 20 }));
+        render(
+            <IntlClientProvider locale="es-MX" messages={esMX}>
+                <MyGym orgId="org-1" />
+            </IntlClientProvider>,
+        );
+        await user.click(await screen.findByRole("button", { name: /Abrir/ }));
+        expect(
+            await screen.findByText(
+                "Encuentra los errores sembrados: marca el párrafo, di el tipo y entrega. Tienes 20 min.",
+            ),
+        ).toBeInTheDocument();
+        // Nothing has started: no request, no clock, no paragraphs to mark yet.
+        expect(api.startGymAttempt).not.toHaveBeenCalled();
+        expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+        expect(screen.queryByText("Primer párrafo.")).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "Empezar ahora" }));
+        expect(api.startGymAttempt).toHaveBeenCalledExactlyOnceWith("a1");
+        expect(await screen.findByRole("timer")).toBeInTheDocument();
+        expect(screen.getByText("Primer párrafo.")).toBeInTheDocument();
+    });
+
+    it("lets the pupil go back from the brief without starting anything", async () => {
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        vi.mocked(api.listMyGymAttempts).mockResolvedValue([attempt({ status: "assigned", started_at: null, deadline_at: null })]);
+        render(
+            <IntlClientProvider locale="es-MX" messages={esMX}>
+                <MyGym orgId="org-1" />
+            </IntlClientProvider>,
+        );
+        await user.click(await screen.findByRole("button", { name: /Abrir/ }));
+        await user.click(await screen.findByRole("button", { name: /Volver/ }));
+        expect(await screen.findByRole("button", { name: /Abrir/ })).toBeInTheDocument();
+        expect(api.startGymAttempt).not.toHaveBeenCalled();
+    });
 });

@@ -48,6 +48,34 @@ describe("RowActions", () => {
         ).not.toBeInTheDocument();
     });
 
+    it("shows a held draft's download, convert and compare disabled, with the reason", async () => {
+        const user = userEvent.setup();
+        const onSelect = vi.fn();
+        render(<RowActions onView={onSelect} heldActions={{ convert: true, compare: true }} />);
+
+        await user.click(screen.getByRole("button", { name: "Open row actions" }));
+
+        for (const name of ["Download", "Convert…", "Compare with…"]) {
+            const item = screen.getByRole("menuitem", { name });
+            expect(item).toHaveAttribute("aria-disabled", "true");
+            expect(item).toHaveAccessibleDescription("Needs your mentor's approval");
+            expect(item).toHaveAttribute("title", "Needs your mentor's approval");
+        }
+        // The reason is on screen too, for touch, where a tooltip never shows.
+        expect(screen.getAllByText("Needs your mentor's approval").some((node) => node.tagName === "P")).toBe(true);
+        await user.click(screen.getByRole("menuitem", { name: "Download" }));
+        expect(screen.getByRole("menu")).toBeInTheDocument();
+    });
+
+    it("omits convert and compare for a held file that has none", async () => {
+        const user = userEvent.setup();
+        render(<RowActions heldActions={{ convert: false, compare: false }} />);
+        await user.click(screen.getByRole("button", { name: "Open row actions" }));
+        expect(screen.getByRole("menuitem", { name: "Download" })).toHaveAttribute("aria-disabled", "true");
+        expect(screen.queryByRole("menuitem", { name: "Convert…" })).toBeNull();
+        expect(screen.queryByRole("menuitem", { name: "Compare with…" })).toBeNull();
+    });
+
     it("offers and runs a deselect-rows action", async () => {
         const user = userEvent.setup();
         const onDeselect = vi.fn();

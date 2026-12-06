@@ -48,6 +48,12 @@ export interface DocumentActions {
     };
     /** Compare with another Word file of the project (Word files only). */
     compare?: { onCompare: () => void };
+    /**
+     * LiTT training: a pasante's draft may not leave LiTT yet. Download (and
+     * Convert/Compare where the file has them) are listed disabled, with the
+     * reason, instead of vanishing.
+     */
+    held?: { convert: boolean; compare: boolean };
     addToChatDisabled?: boolean;
     downloading?: boolean;
 }
@@ -60,6 +66,8 @@ export function documentContextMenuItems(
         onRename?: () => void;
     },
 ): HeaderActionsMenuItem[] {
+    const heldReason = t("shared.rowActions.needsMentorApproval");
+    const heldItem = { disabled: true, disabledReason: heldReason, onSelect: () => undefined };
     return [
         ...(actions.onOpen
             ? [{ label: t("shared.documentTabActions.open"), icon: FileText, onSelect: actions.onOpen }]
@@ -72,6 +80,17 @@ export function documentContextMenuItems(
                       onSelect: actions.onAddToChat,
                       disabled: actions.addToChatDisabled,
                   },
+              ]
+            : []),
+        ...(actions.held
+            ? [
+                  { ...heldItem, label: t("shared.documentTabActions.download"), icon: Download },
+                  ...(actions.held.convert
+                      ? [{ ...heldItem, id: "convert-held", label: t("shared.rowActions.convertHeld"), icon: FileOutput }]
+                      : []),
+                  ...(actions.held.compare
+                      ? [{ ...heldItem, id: "compare-held", label: t("documents.compare.action"), icon: GitCompare }]
+                      : []),
               ]
             : []),
         ...(actions.onDownload
@@ -300,10 +319,12 @@ export function DocumentTabActions({
                 }}
             >
                 {items.map(
-                    ({ label, icon: Icon, onSelect, disabled, variant }) => (
+                    ({ label, icon: Icon, onSelect, disabled, disabledReason, variant }) => (
                         <DropdownItem
                             key={label}
                             disabled={disabled}
+                            title={disabledReason}
+                            aria-description={disabledReason}
                             variant={
                                 variant === "danger" ? "destructive" : "default"
                             }

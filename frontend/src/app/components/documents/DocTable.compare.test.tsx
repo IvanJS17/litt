@@ -81,7 +81,7 @@ describe("DocTable Compare with…", () => {
         ["Contrato.docx", ["Compare with…"]],
         ["Notas.md", []],
         ["Escritura.pdf", []],
-        ["Borrador.docx", []],
+        ["Borrador.docx", ["Compare with…"]], // held: listed, disabled
     ])("offers %s: %j", async (name, expected) => {
         render(<Harness />);
         const { menu } = await openMenu(name);
