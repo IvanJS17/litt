@@ -3,7 +3,12 @@
 // copy (backend/src/lib/trainingTurn/kind.ts); packages/training-kind/cases.json
 // keeps the two honest. Framework-free: the composer calls it while typing.
 
-export type TrainingMessageKind = "criterion" | "verification";
+/**
+ * `consultation` is a question about the table of a tabular review that asks
+ * for no judgment: the pasante owes no position, and LiTT is asked for no
+ * findings (docs/training.md, "Tabular review").
+ */
+export type TrainingMessageKind = "criterion" | "verification" | "consultation";
 
 /** What the rule saw: list words that matched and a count, never free text of the message. */
 export type TrainingKindSignals = {
@@ -16,16 +21,18 @@ export type TrainingKindSignals = {
 export type TrainingKindProposal = { kind: TrainingMessageKind; signals: TrainingKindSignals };
 
 /** The fixed lists, already normalised (lower case, no accents), per locale. */
-export const TRAINING_KIND_LISTS: Record<"es-MX" | "en-US", { verbs: string[]; objects: string[]; judgment: string[] }> = {
+export const TRAINING_KIND_LISTS: Record<"es-MX" | "en-US", { verbs: string[]; objects: string[]; judgment: string[]; tabularJudgment: string[] }> = {
     "es-MX": {
         verbs: ["revisa", "revisar", "verifica", "verificar", "compara", "comparar", "coteja", "cotejar", "checa", "checar", "corrige", "corregir", "valida", "validar", "confirma que", "busca errores", "detecta"],
         objects: ["ortografia", "errata", "erratas", "faltas", "rfc", "curp", "referencias", "referencias cruzadas", "remisiones", "transcripcion", "numeracion", "folio", "folios", "fechas", "montos", "cifras", "nombres", "coincidan", "coinciden", "cuadren", "formato", "consistencia"],
         judgment: ["puedo", "procede", "conviene", "es valido", "es legal", "que pasa si", "debo", "como argumento", "riesgo", "estrategia", "opinion", "nulo", "nulidad", "prescribe", "mejor via"],
+        tabularJudgment: ["riesgo", "riesgos", "riesgoso", "riesgosa", "conviene", "convendria", "recomiendas", "recomendarias", "recomiendan", "recomendacion", "recomendable", "procede", "procederia", "deberiamos", "debo", "que harias", "que haria", "opinion", "mejor opcion", "te parece", "vale la pena", "estrategia"],
     },
     "en-US": {
         verbs: ["review", "check", "verify", "compare", "cross-check", "proofread", "validate", "confirm that", "find errors", "spot"],
         objects: ["spelling", "typo", "typos", "rfc", "curp", "references", "cross-references", "transcription", "numbering", "dates", "amounts", "figures", "names", "match", "matches", "format", "consistency"],
         judgment: ["can i", "should", "is it valid", "is it legal", "what happens if", "how do i argue", "risk", "strategy", "opinion", "void", "best way"],
+        tabularJudgment: ["risk", "risks", "risky", "should we", "should i", "recommend", "recommendation", "advisable", "what would you do", "opinion", "best option", "worth it", "strategy", "do you think"],
     },
 };
 
@@ -85,4 +92,24 @@ export function originalSignalWords(text: string, words: readonly string[]): str
         }
         return word;
     });
+}
+
+/**
+ * What a tabular review's chat proposes (docs/training.md, "Tabular review"):
+ * a consultation by default, a criterion question only when the message asks
+ * for judgment (a word of the `tabularJudgment` list). The table is the AI's
+ * work, so a question about it needs no position of its own; asking what to do
+ * about it does. Fixed rules, no model call; when the words are not there it
+ * is a consultation, because a wrong consultation costs one question's worth
+ * of position and the pasante can switch it with one click.
+ */
+export function proposeTabularKind(args: { text: string; fileCount: number; locale: string }): TrainingKindProposal {
+    const lists = TRAINING_KIND_LISTS[args.locale.toLowerCase().startsWith("en") ? "en-US" : "es-MX"];
+    const haystack = normalize(args.text);
+    const files = Number.isFinite(args.fileCount) ? Math.max(0, Math.floor(args.fileCount)) : 0;
+    const judgment = found(haystack, lists.tabularJudgment);
+    return {
+        kind: judgment.length > 0 ? "criterion" : "consultation",
+        signals: { files, verbs: [], objects: [], judgment },
+    };
 }

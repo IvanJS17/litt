@@ -3080,7 +3080,7 @@ export async function setFindingVerdict(
     );
 }
 
-/** «Puede marcar tareas de revisión». */
+/** «Puede marcar tareas de revisión y consultas». */
 export async function setPupilVerificationAllowed(orgId: string, userId: string, allowed: boolean) {
     return supervisionWrite<{ verification_allowed: boolean }>(
         `${pupilPath(orgId, userId)}/verification-allowed`,

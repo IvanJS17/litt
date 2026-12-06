@@ -409,6 +409,9 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // The mentor removed the option of marking a message as a verification
     // task: the pasante asks it as a criterion question. Retrying cannot help.
     training_verification_not_allowed: "validation",
+    // The same option on the tabular review's chat: the mentor removed the
+    // pasante's way of skipping their position on a judgment question.
+    training_consultation_not_allowed: "validation",
     // A pasante's version leaves LiTT only once approved for its current
     // bytes. Retrying cannot help, so the server's detail is shown as-is.
     training_approval_required: "validation",
@@ -424,7 +427,7 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     training_findings_pending: "conflict",
     // A verdict on a dismissed finding the server cannot take (unknown
     // verdict or field, a note over 1000 characters), and the switch
-    // «Puede marcar tareas de revisión» with anything but a boolean.
+    // «Puede marcar tareas de revisión y consultas» with anything but a boolean.
     training_verdict_invalid: "validation",
     training_verification_allowed_invalid: "validation",
     // Nobody could approve a pasante's draft outside an organization, so it

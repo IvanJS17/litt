@@ -2180,6 +2180,7 @@ export function TRChatPanel({
                     hideWorkflowButton
                     offerCredentialChoice={false}
                     trainingTurns
+                    trainingKindSurface="tabular"
                     projectId={projectId}
                     chatModel={currentChatModel}
                     chatReasoningLevel={currentChatReasoningLevel}

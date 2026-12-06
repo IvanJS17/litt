@@ -79,4 +79,46 @@ describe("TrainingKindLineUI", () => {
       "LiTT suggests it because of 2 documents.",
     );
   });
+
+  // The tabular review's chat (docs/training.md, "Tabular review").
+  describe("on the tabular chat", () => {
+    const NONE: TrainingKindSignals = { files: 3, verbs: [], objects: [], judgment: [] };
+
+    it("a consultation says no position is needed, says why, and offers the judgment question", () => {
+      const onSwitch = vi.fn();
+      line({ kind: "consultation", signals: NONE, onSwitch });
+      const status = screen.getByRole("status");
+      expect(status).toHaveAttribute("data-training-kind", "consultation");
+      expect(status).toHaveTextContent("Consultation: no position needed");
+      expect(status).toHaveTextContent("It asks about the table, not for your judgment.");
+      fireEvent.click(screen.getByRole("button", { name: "It's a judgment question" }));
+      expect(onSwitch).toHaveBeenCalledWith("criterion");
+    });
+
+    it("a judgment question says which words made it one and offers the consultation", () => {
+      const onSwitch = vi.fn();
+      line({
+        kind: "criterion",
+        alternative: "consultation",
+        message: "¿Es riesgoso el plazo?",
+        signals: { files: 0, verbs: [], objects: [], judgment: ["riesgoso"] },
+        onSwitch,
+      });
+      const status = screen.getByRole("status");
+      expect(status).toHaveTextContent("Judgment question: LiTT will ask for your position");
+      expect(status).toHaveTextContent("LiTT suggests it because of “riesgoso”.");
+      fireEvent.click(screen.getByRole("button", { name: "It's a consultation" }));
+      expect(onSwitch).toHaveBeenCalledWith("consultation");
+    });
+
+    it("a judgment question the mentor does not let skip has no button, and still says why", () => {
+      line({
+        kind: "criterion",
+        alternative: null,
+        signals: { files: 0, verbs: [], objects: [], judgment: ["conviene"] },
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("because of “conviene”");
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+  });
 });

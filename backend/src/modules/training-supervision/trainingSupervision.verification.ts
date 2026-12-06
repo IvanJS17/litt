@@ -322,7 +322,7 @@ export async function setFindingVerdict(
     return ok(present(written));
 }
 
-/** PUT …/verification-allowed: «Puede marcar tareas de revisión», the current mentor's switch. */
+/** PUT …/verification-allowed: «Puede marcar tareas de revisión y consultas», the current mentor's switch. */
 export async function setVerificationAllowed(
     db: Db,
     args: Actor & { body: unknown },

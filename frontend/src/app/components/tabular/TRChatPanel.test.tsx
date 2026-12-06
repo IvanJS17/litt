@@ -40,7 +40,9 @@ vi.mock("../assistant/ChatInput", () => ({
         canSend = true,
         chatKey,
         chatId,
+        trainingKindSurface,
     }: {
+        trainingKindSurface?: string;
         chatKey?: string | null;
         chatId?: string | null;
         onSubmit: (message: {
@@ -55,7 +57,7 @@ vi.mock("../assistant/ChatInput", () => ({
         canSend?: boolean;
     }) => (
         <>
-            <output data-testid="composer-ids" data-chat-key={chatKey ?? ""} data-chat-id={chatId ?? ""} />
+            <output data-testid="composer-ids" data-chat-key={chatKey ?? ""} data-chat-id={chatId ?? ""} data-kind-surface={trainingKindSurface ?? ""} />
             <button
                 type="button"
                 disabled={!canSend}
@@ -124,6 +126,11 @@ describe("TRChatPanel header", () => {
         clearToasts();
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
+    });
+
+    it("tells the composer it is the tabular review's chat, where a question is a consultation unless it asks for judgment", async () => {
+        render(<TRChatPanel reviewId="review-1" initialChatId="chat-1" onCitationClick={vi.fn()} />);
+        expect(await screen.findByTestId("composer-ids", {}, { timeout: 5000 })).toHaveAttribute("data-kind-surface", "tabular");
     });
 
     it("ignores an initial history response after switching to another thread", async () => {

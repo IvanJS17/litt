@@ -1707,7 +1707,7 @@ export interface TrainingPupilWorks {
     /** Works in matters the mentor cannot open: counted, never shown. */
     works_without_access: number;
     generation: TrainingReviewGeneration;
-    /** «Puede marcar tareas de revisión» (training_pupils.verification_allowed). */
+    /** «Puede marcar tareas de revisión y consultas» (training_pupils.verification_allowed). */
     verification_allowed: boolean;
 }
 

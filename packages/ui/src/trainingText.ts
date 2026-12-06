@@ -94,6 +94,10 @@ export type TrainingTurnKey =
   | `${Kind}.signalsAnd`
   | `${Kind}.toCriterion`
   | `${Kind}.toReview`
+  | `${Kind}.consultationTitle`
+  | `${Kind}.consultationWhy`
+  | `${Kind}.toConsultation`
+  | `${Kind}.judgmentWhyRules`
   | `${Modes}.closeButton`
   | `${Modes}.closeExplain`
   | `${Modes}.closeMessage`
@@ -351,6 +355,16 @@ export function trainingKindLineText(t: TrainingTranslate): TrainingKindLineText
     reviewTitle: t("training.criterion.kind.reviewTitle"),
     toReview: t("training.criterion.kind.toReview"),
     toCriterion: t("training.criterion.kind.toCriterion"),
+    consultationTitle: t("training.criterion.kind.consultationTitle"),
+    consultationWhy: t("training.criterion.kind.consultationWhy"),
+    toConsultation: t("training.criterion.kind.toConsultation"),
+    judgmentWhy: (words: readonly string[]) => {
+      const list = words
+        .slice(0, TRAINING_KIND_MAX_SIGNAL_WORDS)
+        .map((word) => t("training.criterion.kind.signalWord", { word }))
+        .join(", ");
+      return list ? t("training.criterion.kind.judgmentWhyRules", { words: list }) : "";
+    },
     reviewWhy: (signals: TrainingKindSignals) => {
       const words = [...signals.verbs, ...signals.objects]
         .slice(0, TRAINING_KIND_MAX_SIGNAL_WORDS)

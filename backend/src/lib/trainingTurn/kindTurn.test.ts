@@ -143,8 +143,8 @@ describe("message kind of a pasante's turn", () => {
         expect(turn.ok && turn.plan).toMatchObject({ kind: "criterion", stage: "junior", attempt: null });
     });
 
-    it("works the same on every surface, Word included", async () => {
-        for (const surface of ["chat", "project_chat", "tabular", "word"] as const) {
+    it("works the same on every surface but the tabular review's chat (kindTabular.test.ts), Word included", async () => {
+        for (const surface of ["chat", "project_chat", "word"] as const) {
             const { db } = world();
             const turn = await begin(db, { message_kind: "verification" }, { surface, text: REVIEW_TEXT, files: 4 });
             expect(turn.ok && turn.plan, surface).toMatchObject({ kind: "verification", attempt: null });
@@ -209,7 +209,7 @@ describe("recordTrainingNote and the kind of the turn", () => {
     it("a Word chat and a tabular chat use their own column", async () => {
         for (const [surface, column] of [["word", "word_chat_id"], ["tabular", "tabular_chat_id"]] as const) {
             const { db, tables } = world();
-            const begun = await begin(db, { message_kind: "verification" }, { surface, text: REVIEW_TEXT, files: 4 });
+            const begun = await begin(db, { message_kind: surface === "tabular" ? "consultation" : "verification" }, { surface, text: REVIEW_TEXT, files: 4 });
             if (!begun.ok) throw new Error("refused");
             await recordTrainingNote(db, { plan: begun.plan, userId: USER, chatId: CHAT, messageId: MESSAGE });
             expect(tables.training_turn_kinds[0]).toMatchObject({ [column]: CHAT });

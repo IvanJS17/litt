@@ -67,6 +67,9 @@ const WORDS: Record<string, string> = {
   "kind.reviewTitle": "Review task: no position needed",
   "kind.toCriterion": "It's a judgment question",
   "kind.toReview": "It's a review task",
+  "kind.consultationTitle": "Consultation: no position needed",
+  "kind.consultationWhy": "It asks about the table, not for your judgment.",
+  "kind.toConsultation": "It's a consultation",
   "review.actionsSave": "save your decision",
   "review.addNote": "Add a note",
   "review.cancel": "Cancel",
@@ -174,6 +177,8 @@ export const fakeTranslate: TrainingTranslate = (key, values) => {
       return `“${values?.word}”`;
     case "kind.signalsAnd":
       return `${values?.files} and ${values?.words}`;
+    case "kind.judgmentWhyRules":
+      return `LiTT suggests it because of ${values?.words}.`;
     case "kind.reviewWhyRules":
       return `LiTT suggests it because of ${values?.signals}.`;
     case "review.decisionGroup":

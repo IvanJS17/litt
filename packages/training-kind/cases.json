@@ -60,6 +60,30 @@
         "nulidad",
         "prescribe",
         "mejor via"
+      ],
+      "tabularJudgment": [
+        "riesgo",
+        "riesgos",
+        "riesgoso",
+        "riesgosa",
+        "conviene",
+        "convendria",
+        "recomiendas",
+        "recomendarias",
+        "recomiendan",
+        "recomendacion",
+        "recomendable",
+        "procede",
+        "procederia",
+        "deberiamos",
+        "debo",
+        "que harias",
+        "que haria",
+        "opinion",
+        "mejor opcion",
+        "te parece",
+        "vale la pena",
+        "estrategia"
       ]
     },
     "en-US": {
@@ -106,12 +130,28 @@
         "opinion",
         "void",
         "best way"
+      ],
+      "tabularJudgment": [
+        "risk",
+        "risks",
+        "risky",
+        "should we",
+        "should i",
+        "recommend",
+        "recommendation",
+        "advisable",
+        "what would you do",
+        "opinion",
+        "best option",
+        "worth it",
+        "strategy",
+        "do you think"
       ]
     }
   },
   "cases": [
     {
-      "text": "Revisa las faltas de ortografía en estos documentos",
+      "text": "Revisa las faltas de ortograf\u00eda en estos documentos",
       "files": 4,
       "locale": "es-MX",
       "kind": "verification",
@@ -129,14 +169,14 @@
       }
     },
     {
-      "text": "Revisa si estos títulos de acciones hacen sentido con los estatutos",
+      "text": "Revisa si estos t\u00edtulos de acciones hacen sentido con los estatutos",
       "files": 2,
       "locale": "es-MX",
       "kind": "verification",
       "why": "verbo y dos documentos, sin objeto"
     },
     {
-      "text": "Verifica que el RFC del arrendatario esté bien en el contrato",
+      "text": "Verifica que el RFC del arrendatario est\u00e9 bien en el contrato",
       "files": 1,
       "locale": "es-MX",
       "kind": "verification",
@@ -171,18 +211,18 @@
       }
     },
     {
-      "text": "Revisa si los títulos de acciones hacen sentido con los estatutos. Verifica que el RFC de la sociedad esté bien, que la transcripción del acta coincida y si hay alguna errata.",
+      "text": "Revisa si los t\u00edtulos de acciones hacen sentido con los estatutos. Verifica que el RFC de la sociedad est\u00e9 bien, que la transcripci\u00f3n del acta coincida y si hay alguna errata.",
       "files": 3,
       "locale": "es-MX",
       "kind": "verification",
-      "why": "el ejemplo del diseño: títulos contra estatutos, RFC, transcripción, errata"
+      "why": "el ejemplo del dise\u00f1o: t\u00edtulos contra estatutos, RFC, transcripci\u00f3n, errata"
     },
     {
-      "text": "Revisa si procede la rescisión con estos documentos",
+      "text": "Revisa si procede la rescisi\u00f3n con estos documentos",
       "files": 3,
       "locale": "es-MX",
       "kind": "criterion",
-      "why": "el indicio «procede» anula",
+      "why": "el indicio \u00abprocede\u00bb anula",
       "signals": {
         "files": 3,
         "verbs": [
@@ -195,18 +235,18 @@
       }
     },
     {
-      "text": "¿Puedo dar por terminado el contrato si no pagó octubre?",
+      "text": "\u00bfPuedo dar por terminado el contrato si no pag\u00f3 octubre?",
       "files": 0,
       "locale": "es-MX",
       "kind": "criterion",
       "why": "indicio de criterio, sin verbo"
     },
     {
-      "text": "¿Qué riesgo hay si firmamos sin la cláusula de no competencia?",
+      "text": "\u00bfQu\u00e9 riesgo hay si firmamos sin la cl\u00e1usula de no competencia?",
       "files": 1,
       "locale": "es-MX",
       "kind": "criterion",
-      "why": "indicio «riesgo»"
+      "why": "indicio \u00abriesgo\u00bb"
     },
     {
       "text": "Revisa este contrato",
@@ -240,18 +280,18 @@
       "why": "judgment cue"
     },
     {
-      "text": "Ortografía",
+      "text": "Ortograf\u00eda",
       "files": 0,
       "locale": "es-MX",
       "kind": "criterion",
       "why": "objeto sin verbo"
     },
     {
-      "text": "REVISA LA ORTOGRAFÍA DEL CONTRATO",
+      "text": "REVISA LA ORTOGRAF\u00cdA DEL CONTRATO",
       "files": 1,
       "locale": "es-MX",
       "kind": "verification",
-      "why": "mayúsculas y acentos se normalizan"
+      "why": "may\u00fasculas y acentos se normalizan"
     },
     {
       "text": "Revisa la ortografia",
@@ -275,11 +315,11 @@
       "why": "verbo y un solo documento"
     },
     {
-      "text": "Revisa la numeración, y dime si conviene presentarlo",
+      "text": "Revisa la numeraci\u00f3n, y dime si conviene presentarlo",
       "files": 2,
       "locale": "es-MX",
       "kind": "criterion",
-      "why": "«conviene» anula aunque haya verbo y objeto"
+      "why": "\u00abconviene\u00bb anula aunque haya verbo y objeto"
     },
     {
       "text": "Corrige los montos del anexo",
@@ -303,25 +343,25 @@
       "why": "objeto sin verbo aunque haya documentos"
     },
     {
-      "text": "Preguntó si el formato es legal",
+      "text": "Pregunt\u00f3 si el formato es legal",
       "files": 0,
       "locale": "es-MX",
       "kind": "criterion",
-      "why": "«es legal» es indicio; sin verbo"
+      "why": "\u00abes legal\u00bb es indicio; sin verbo"
     },
     {
       "text": "El proceso nulo requiere revisar las fechas",
       "files": 1,
       "locale": "es-MX",
       "kind": "criterion",
-      "why": "el indicio «nulo» anula"
+      "why": "el indicio \u00abnulo\u00bb anula"
     },
     {
       "text": "Descubre la errata",
       "files": 0,
       "locale": "es-MX",
       "kind": "criterion",
-      "why": "«descubre» no está en la lista: objeto sin verbo"
+      "why": "\u00abdescubre\u00bb no est\u00e1 en la lista: objeto sin verbo"
     },
     {
       "text": "Compara los folios del acta con los del libro",
@@ -370,7 +410,7 @@
       "files": 0,
       "locale": "es-MX",
       "kind": "criterion",
-      "why": "«chequea» no está en la lista; «cuadren» sin verbo: criterio"
+      "why": "\u00abchequea\u00bb no est\u00e1 en la lista; \u00abcuadren\u00bb sin verbo: criterio"
     },
     {
       "text": "Spelling check please",
@@ -380,11 +420,174 @@
       "why": "object and verb"
     },
     {
-      "text": "Revisa la ortografía",
+      "text": "Revisa la ortograf\u00eda",
       "files": 0,
       "locale": "en-US",
       "kind": "criterion",
       "why": "en-US no aplica las listas de es-MX"
+    }
+  ],
+  "tabularCases": [
+    {
+      "text": "\u00bfQu\u00e9 plazo de entrega dice cada contrato?",
+      "files": 3,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "pregunta de consulta, sin indicio de criterio"
+    },
+    {
+      "text": "Resume la cl\u00e1usula de penalizaci\u00f3n de la columna 4",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "resumen, sin indicio"
+    },
+    {
+      "text": "\u00bfPor qu\u00e9 la celda de rentas dice 12 meses?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "explicar una celda no es juicio"
+    },
+    {
+      "text": "\u00bfQu\u00e9 contratos tienen cl\u00e1usula de confidencialidad?",
+      "files": 5,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "varios documentos, sin indicio"
+    },
+    {
+      "text": "Revisa las fechas de vigencia",
+      "files": 4,
+      "locale": "es-MX",
+      "kind": "consultation",
+      "why": "revisi\u00f3n mec\u00e1nica: en la tabla no pide postura"
+    },
+    {
+      "text": "\u00bfEs riesgoso el plazo de pago de estos contratos?",
+      "files": 3,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio \u00abriesgoso\u00bb"
+    },
+    {
+      "text": "\u00bfQu\u00e9 riesgo hay en la cl\u00e1usula de terminaci\u00f3n anticipada?",
+      "files": 3,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio \u00abriesgo\u00bb"
+    },
+    {
+      "text": "\u00bfQu\u00e9 recomendar\u00edas hacer con el contrato de Acme?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio \u00abrecomendar\u00edas\u00bb"
+    },
+    {
+      "text": "\u00bfConviene firmar con el proveedor B?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio \u00abconviene\u00bb"
+    },
+    {
+      "text": "\u00bfProcede la rescisi\u00f3n seg\u00fan estas cl\u00e1usulas?",
+      "files": 3,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio \u00abprocede\u00bb"
+    },
+    {
+      "text": "\u00bfDeber\u00edamos aceptar esta penalizaci\u00f3n?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio \u00abdeber\u00edamos\u00bb"
+    },
+    {
+      "text": "\u00bfQu\u00e9 har\u00edas t\u00fa con el arrendamiento de la sucursal norte?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio \u00abqu\u00e9 har\u00edas\u00bb"
+    },
+    {
+      "text": "Dame tu opini\u00f3n sobre la cl\u00e1usula de exclusividad",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio \u00abopini\u00f3n\u00bb"
+    },
+    {
+      "text": "\u00bfCu\u00e1l es la mejor opci\u00f3n entre estos tres contratos?",
+      "files": 3,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "indicio \u00abmejor opci\u00f3n\u00bb"
+    },
+    {
+      "text": "Which contracts include an arbitration clause?",
+      "files": 4,
+      "locale": "en-US",
+      "kind": "consultation",
+      "why": "lookup, no judgment cue"
+    },
+    {
+      "text": "What is the notice period in column 3?",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "consultation",
+      "why": "lookup, no judgment cue"
+    },
+    {
+      "text": "Check the dates in this table",
+      "files": 3,
+      "locale": "en-US",
+      "kind": "consultation",
+      "why": "mechanical check: no stance on a table"
+    },
+    {
+      "text": "Is the payment term risky?",
+      "files": 2,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "judgment cue \u00abrisky\u00bb"
+    },
+    {
+      "text": "Should we renegotiate the Acme lease?",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "judgment cue \u00abshould we\u00bb"
+    },
+    {
+      "text": "Would you recommend signing with vendor B?",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "judgment cue \u00abrecommend\u00bb"
+    },
+    {
+      "text": "Is it advisable to accept this penalty?",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "judgment cue \u00abadvisable\u00bb"
+    },
+    {
+      "text": "What is the best option among these three leases?",
+      "files": 3,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "judgment cue \u00abbest option\u00bb"
+    },
+    {
+      "text": "Dame los montos de la columna 2",
+      "files": 0,
+      "locale": "fr-FR",
+      "kind": "consultation",
+      "why": "locale desconocido: listas es-MX, sin indicio"
     }
   ]
 }
