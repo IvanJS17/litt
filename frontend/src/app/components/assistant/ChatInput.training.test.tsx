@@ -1064,6 +1064,38 @@ describe("ChatInput — nivel 2", () => {
         expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("attempt");
     });
 
+    describe("a round already open at level 2 (no position owed now)", () => {
+        const open2 = () =>
+            level2({
+                modes: ["counterpart", "counterpart_close"] as Modes,
+                counterpartNextStep: 2 as 1 | 2 | 3 | null,
+            });
+
+        it("keeps «Turno 2 de 3» and «Cerrar la ronda» beside the composer; turn 2 goes in its mode with no position", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(open2());
+            const onSubmit = renderComposer();
+            expect(screen.getByRole("button", { name: "Close the round" })).toBeInTheDocument();
+            const next = screen.getByRole("button", { name: "Test it against the counterparty's lawyer" });
+            expect(screen.getByText("Turn 2 of 3 in this round.")).toBeInTheDocument();
+            type("Respondo la primera objeción.");
+            fireEvent.click(next);
+            expect(card()).toBeNull();
+            expect(onSubmit).toHaveBeenCalledTimes(1);
+            expect(onSubmit.mock.calls[0][0]).toMatchObject({ training_mode: "counterpart" });
+            expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("attempt");
+        });
+
+        it("closes the round with no position and no card", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(open2());
+            const onSubmit = renderComposer();
+            fireEvent.click(screen.getByRole("button", { name: "Close the round" }));
+            expect(card()).toBeNull();
+            expect(onSubmit).toHaveBeenCalledTimes(1);
+            expect(onSubmit.mock.calls[0][0]).toMatchObject({ training_mode: "counterpart_close" });
+            expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("attempt");
+        });
+    });
+
     it("does not offer the round at level 2 below a review task (nothing to defend)", () => {
         vi.mocked(useTrainingStage).mockReturnValue(
             level2({ modes: ["counterpart"] as Modes, counterpartNextStep: 1 as 1 | 2 | 3 | null }),
