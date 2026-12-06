@@ -110,7 +110,13 @@ export async function listPlaybookShares(
   playbookId: string,
   db: Db = createServerSupabase(),
 ): Promise<PlaybookShare[]> {
-  const playbook = await editablePlaybook(userId, playbookId, db, userEmail, "owner");
+  // Reading who a playbook is shared with is for its owners, same as
+  // sharing it, but it is not itself a write: a person in training who owns
+  // a firm playbook (editablePlaybook's trainee gate) still reads its
+  // grants, even though they cannot change them.
+  const playbook = await editablePlaybook(userId, playbookId, db, userEmail, "owner", {
+    allowTrainee: true,
+  });
   if (playbook.orgId) {
     const listed = await orgRoster(db, playbook);
     if (!listed.ok) throw new Error(listed.detail);

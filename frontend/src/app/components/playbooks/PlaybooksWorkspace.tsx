@@ -407,6 +407,12 @@ function PlaybooksWorkspace() {
   // A person in training does not write the firm's playbooks (server rule
   // playbooks_firm_trainee): nothing of the firm's is offered as editable.
   const firmLocked = isOrganization && configuration?.canWriteFirm === false;
+  // Owning a firm playbook still gives the role "owner" (reading who holds
+  // it stays open, see getPlaybookPeople/listPlaybookShares server-side),
+  // but a person in training may not manage its sharing or visibility.
+  const canManagePlaybookAccess = (
+    playbook: Pick<Playbook, "canManageAccess" | "orgId">,
+  ) => playbook.canManageAccess === true && !(firmLocked && playbook.orgId);
   const canEdit =
     !!selected &&
     selected.canEdit === true &&
@@ -432,10 +438,9 @@ function PlaybooksWorkspace() {
         : baseProvenance,
     [baseProvenance, reviewedSources],
   );
-  const canManageAccess =
-    !!selected &&
-    selected.canManageAccess === true &&
-    !(firmLocked && selected.orgId);
+  // Deleting one's own firm playbook stays allowed to a person in training
+  // (server rule editablePlaybook allowTrainee); only sharing it is locked.
+  const canDelete = !!selected && selected.canManageAccess === true;
   const checkedPlaybooks = visiblePlaybooks.filter((item) =>
     selectedIds.has(item.id),
   );
@@ -492,7 +497,9 @@ function PlaybooksWorkspace() {
     setShares([]);
     setSharesError(null);
     setAccessOpen(true);
-    if (playbook.canManageAccess) void refreshShares(playbook.id);
+    // A trainee owner of a firm playbook opens the roster read-only: the
+    // grants read is for its owners' write flow, not a passive view.
+    if (canManagePlaybookAccess(playbook)) void refreshShares(playbook.id);
   }
 
   /** Shows the new-run form on the Runs tab. */
@@ -1344,7 +1351,7 @@ function PlaybooksWorkspace() {
                                 {t("playbooks.replaceFromFile")}
                               </DropdownItem>
                             )}
-                            {canManageAccess && (
+                            {canDelete && (
                               <DropdownItem
                                 variant="destructive"
                                 onSelect={() => requestDelete()}
@@ -1702,7 +1709,7 @@ function PlaybooksWorkspace() {
             orgId: accessPlaybook.orgId,
             ownerLabel: t("playbooks.playbookOwners"),
             resourceNoun: "playbook",
-            canManage: accessPlaybook.canManageAccess,
+            canManage: canManagePlaybookAccess(accessPlaybook),
             visibility: accessPlaybook.visibility,
             // Members can view and run a public playbook; editing is given
             // person by person.

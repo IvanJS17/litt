@@ -574,10 +574,13 @@ export function PlaybookTable({
                     ? t("playbooks.playbooksSharedWithYourEmail")
                     : emptyContext === "public"
                       ? t("playbooks.playbooksMadePublicToThis")
-                      : t("playbooks.turnAWordNegotiationGuide")
+                      : creationLocked
+                        ? t("playbooks.firmNotice.reason")
+                        : t("playbooks.turnAWordNegotiationGuide")
               }
               action={
                 !filtered &&
+                !creationLocked &&
                 emptyContext !== "shared" && (
                   <div className="flex items-center gap-2">
                     <PillButtonUI

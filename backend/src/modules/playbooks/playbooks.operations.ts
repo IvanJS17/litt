@@ -1676,6 +1676,23 @@ export async function beginPlaybookImport(
   const attemptId = crypto.randomUUID();
   const model = args.model.trim();
   let stage: PlaybookImportStage = enterImportStage("validating_file");
+
+  if (!playbookImportFileType(args.filename))
+    throw new PlaybookRequestError(
+      "Playbook import requires a .docx or .pdf file.",
+    );
+  if (!args.size) throw new PlaybookRequestError("The uploaded playbook is empty.");
+
+  // Resolve the replace target and the trainee gate before anything is
+  // recorded as running: a refusal here leaves no import attempt behind.
+  const replacing = args.playbookId
+    ? await editablePlaybook(args.userId, args.playbookId, db, args.userEmail)
+    : null;
+  const orgId = replacing
+    ? replacing.orgId
+    : await creationScope(db, args.userId, args.workspace);
+  await assertNotTraineeForFirmPlaybooks(db, args.userId, orgId);
+
   const row = {
     id: attemptId,
     user_id: args.userId,
@@ -1686,7 +1703,7 @@ export async function beginPlaybookImport(
     stage: stage as PlaybookImportStage,
     error: null,
     playbook_id: args.playbookId ?? null,
-    org_id: null as string | null,
+    org_id: orgId as string | null,
     started_at: now,
     completed_at: null,
     created_at: now,
@@ -1696,22 +1713,6 @@ export async function beginPlaybookImport(
   if (attempt.error) throw attempt.error;
 
   try {
-    if (!playbookImportFileType(args.filename))
-      throw new PlaybookRequestError(
-        "Playbook import requires a .docx or .pdf file.",
-      );
-    if (!args.size)
-      throw new PlaybookRequestError("The uploaded playbook is empty.");
-
-    // Resolve the replace target first. An unknown or unowned playbook must
-    // fail before the import spends a model call on it.
-    const replacing = args.playbookId
-      ? await editablePlaybook(args.userId, args.playbookId, db, args.userEmail)
-      : null;
-    row.org_id = replacing
-      ? replacing.orgId
-      : await creationScope(db, args.userId, args.workspace);
-    await assertNotTraineeForFirmPlaybooks(db, args.userId, row.org_id);
     // Read after the attempt was inserted as running: an edit that lands
     // after this read is refused (updatePlaybookContent) once the value below
     // is recorded, or detected when the import saves.
@@ -1760,20 +1761,6 @@ export async function beginPlaybookImport(
       },
     };
   } catch (error) {
-    // The refusal is the answer, in its own words and code, not an import
-    // that failed: the attempt is closed and the refusal passes through.
-    if (
-      error instanceof PlaybookRequestError &&
-      error.code === PLAYBOOKS_FIRM_TRAINEE_CODE
-    ) {
-      await updateImportAttempt(db, attemptId, {
-        status: "failed",
-        stage,
-        error: error.message,
-        completed_at: new Date().toISOString(),
-      });
-      throw error;
-    }
     throw await recordImportFailure(db, attemptId, stage, error, {
       filename: args.filename,
       playbookId: args.playbookId ?? null,

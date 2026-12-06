@@ -1143,6 +1143,63 @@ describe("playbooks page", () => {
     ).toBeInTheDocument();
   });
 
+  it("B1: opens People read-only for a trainee's own firm playbook, no alert", async () => {
+    workspace.workspaceId = "org-1";
+    workspace.activeOrganization = { name: "Firm" };
+    const firmBook = { ...playbook("pb-a", "Playbook A"), orgId: "org-1" };
+    vi.mocked(listPlaybooks).mockResolvedValue([firmBook]);
+    vi.mocked(getPlaybookConfiguration).mockResolvedValue({
+      availableModelIds: [TEST_MODEL],
+      defaultModel: TEST_MODEL,
+      canWriteFirm: false,
+    });
+    vi.mocked(getPlaybookPeople).mockResolvedValue({
+      scope: "organization",
+      owner: {
+        user_id: "u1",
+        email: "owner@example.com",
+        display_name: "Olive Owner",
+      },
+      members: [],
+    });
+    render(<PlaybooksPage />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Actions for Playbook A" }),
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "People" }));
+
+    expect(await screen.findByRole("dialog", { name: "People" })).toBeVisible();
+    // The grants read is the trainee write gate's own call: never made, so
+    // it can never 403 and paint the red alert AccessEditor shows for it.
+    expect(listPlaybookShares).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      await screen.findByRole("searchbox", { name: "People" }),
+    ).toBeDisabled();
+  });
+
+  it("W2: still offers Delete playbook to a trainee owning a firm playbook", async () => {
+    workspace.workspaceId = "org-1";
+    workspace.activeOrganization = { name: "Firm" };
+    const firmBook = { ...playbook("pb-a", "Playbook A"), orgId: "org-1" };
+    vi.mocked(listPlaybooks).mockResolvedValue([firmBook]);
+    vi.mocked(getPlaybookConfiguration).mockResolvedValue({
+      availableModelIds: [TEST_MODEL],
+      defaultModel: TEST_MODEL,
+      canWriteFirm: false,
+    });
+    render(<PlaybooksPage />);
+    await userEvent.click(
+      await screen.findByRole("link", { name: "Playbook A" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Playbook actions" }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Delete playbook" }),
+    ).toBeInTheDocument();
+  });
+
   it("confirms and deletes only the context-menu row while preserving other selections", async () => {
     render(<PlaybooksPage />);
     await userEvent.click(
