@@ -81,6 +81,10 @@ export type TrainingTurnKey =
   | `${Bet}.titleVoluntary`
   | `${Bet}.why`
   | `${Bet}.whyLocal`
+  | `${Bet}.workflowRun.title`
+  | `${Bet}.workflowRun.workingPreparing`
+  | `${Bet}.workflowRun.workingReady`
+  | `${Bet}.workflowRun.workingSaved`
   | `${Bet}.workingPreparing`
   | `${Bet}.workingReady`
   | `${Bet}.workingSaved`
@@ -96,6 +100,7 @@ export type TrainingTurnKey =
   | `${Kind}.toReview`
   | `${Kind}.consultationTitle`
   | `${Kind}.consultationWhy`
+  | `${Kind}.consultationWhyLookup`
   | `${Kind}.toConsultation`
   | `${Kind}.judgmentWhyRules`
   | `${Modes}.closeButton`
@@ -357,6 +362,7 @@ export function trainingKindLineText(t: TrainingTranslate): TrainingKindLineText
     toCriterion: t("training.criterion.kind.toCriterion"),
     consultationTitle: t("training.criterion.kind.consultationTitle"),
     consultationWhy: t("training.criterion.kind.consultationWhy"),
+    consultationWhyLookup: t("training.criterion.kind.consultationWhyLookup"),
     toConsultation: t("training.criterion.kind.toConsultation"),
     judgmentWhy: (words: readonly string[]) => {
       const list = words
@@ -417,6 +423,12 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     workingReady: b("workingReady"),
     workingSaved: b("workingSaved"),
     saveFailed: b("saveFailed"),
+    workflow: {
+      title: b("workflowRun.title"),
+      workingPreparing: b("workflowRun.workingPreparing"),
+      workingReady: b("workflowRun.workingReady"),
+      workingSaved: b("workflowRun.workingSaved"),
+    },
   };
 }
 

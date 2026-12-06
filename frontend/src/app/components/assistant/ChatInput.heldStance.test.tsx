@@ -71,11 +71,20 @@ const QUESTION = "¿Procede la rescisión?";
 const POSITION = "Your position";
 const REVEAL = "See the answer";
 
-function Composer({ onSubmit, stanceLater = true }: { onSubmit: (message: unknown) => void; stanceLater?: boolean }) {
+function Composer({
+    onSubmit,
+    stanceLater = true,
+    workflowRun = false,
+}: {
+    onSubmit: (message: unknown) => void;
+    stanceLater?: boolean;
+    workflowRun?: boolean;
+}) {
     return (
         <ChatInput
             trainingTurns
             stanceLater={stanceLater}
+            stanceWorkflowRun={workflowRun}
             projectId="p1"
             chatKey="chat-1"
             chatId="chat-1"
@@ -135,11 +144,57 @@ describe("ChatInput — «Mientras LiTT trabaja»", () => {
 
     const owed = { attemptRequired: true, confidenceRequired: true, urgencyPassExpiresAt: null, ...NO_MODES };
 
-    it("says before sending that LiTT starts and asks for the position meanwhile", () => {
+    it("the empty composer says nothing fixed about the position: the kind line speaks once there is a message", () => {
         vi.mocked(useTrainingStage).mockReturnValue(owed);
         renderComposer();
-        expect(screen.getByText(/starts preparing the answer and, meanwhile, asks for your position/)).toBeInTheDocument();
+        expect(screen.queryByText(/starts preparing the answer and, meanwhile, asks for your position/)).toBeNull();
         expect(screen.queryByText("When you send, LiTT will ask for your position before it answers.")).toBeNull();
+        expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    // The chat page sent a workflow's message for the person: the card is about
+    // its work (a draft), and the question it asks fits.
+    it("a workflow's held message gets a card about its work, not about an answer", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        vi.mocked(useTrainingStanceHold).mockReturnValue(PREPARING);
+        render(<Composer onSubmit={vi.fn()} workflowRun />);
+        expect(screen.getByRole("heading", { name: "Before you see what LiTT prepares: what should it say?" })).toBeInTheDocument();
+        expect(screen.getByText(/LiTT is already preparing the workflow's work/)).toBeInTheDocument();
+        expect(screen.queryByText(/already working on your question/)).toBeNull();
+        expect(screen.queryByText("Before you see the answer: what would you say?")).toBeNull();
+    });
+
+    it("an ordinary held question keeps the card about its answer", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        vi.mocked(useTrainingStanceHold).mockReturnValue(PREPARING);
+        render(<Composer onSubmit={vi.fn()} />);
+        expect(screen.getByRole("heading", { name: "Before you see the answer: what would you say?" })).toBeInTheDocument();
+    });
+
+    // Row 1 of the audit: in a short composer (the matter chat, a phone) the
+    // card used to open cut off under its title.
+    it("opens at its title: bounded in height, scrolling inside itself, brought into view", () => {
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        vi.mocked(useTrainingStanceHold).mockReturnValue(PREPARING);
+        render(<Composer onSubmit={vi.fn()} />);
+        const held = screen.getByRole("region", { name: "Before you see the answer: what would you say?" });
+        expect(held).toHaveClass("overflow-y-auto");
+        expect(held.className).toMatch(/max-h-\[/);
+        expect(scrollIntoView).toHaveBeenCalled();
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    });
+
+    it("the card that holds the send opens at its title too", () => {
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        render(<Composer onSubmit={vi.fn()} stanceLater={false} />);
+        send(QUESTION);
+        expect(card()).toHaveClass("overflow-y-auto");
+        expect(scrollIntoView).toHaveBeenCalled();
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     });
 
     it("sends the question at once, with no position, and opens no card by itself", () => {
@@ -226,7 +281,8 @@ describe("ChatInput — «Mientras LiTT trabaja»", () => {
     it("keeps today's way where the host cannot hold an answer: the send waits for the position", () => {
         vi.mocked(useTrainingStage).mockReturnValue(owed);
         const { onSubmit } = renderComposer(vi.fn(), false);
-        expect(screen.getByText("When you send, LiTT will ask for your position before it answers.")).toBeInTheDocument();
+        // No fixed line in the empty composer: the kind line speaks once there is a message.
+        expect(screen.queryByText("When you send, LiTT will ask for your position before it answers.")).toBeNull();
         send(QUESTION);
         expect(onSubmit).not.toHaveBeenCalled();
         expect(card()).toBeInTheDocument();

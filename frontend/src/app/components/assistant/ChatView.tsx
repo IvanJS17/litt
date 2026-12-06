@@ -69,7 +69,7 @@ import { useChatHistoryContext } from "@/app/contexts/ChatHistoryContext";
 import { usePageChrome } from "@/app/contexts/PageChromeContext";
 import { DocumentWorkspaceScope } from "@/app/contexts/WorkspaceContext";
 import { useItemWorkspace } from "@/app/hooks/useItemWorkspace";
-import { matchTrainingNotes, useTrainingTurnNotes } from "@mike/ui";
+import { matchTrainingNotes, offersCounterpart, useTrainingTurnNotes } from "@mike/ui";
 import { BackingSlot } from "@/app/components/training/criterion/BackingPanel";
 import { useWebTrainingBacking } from "@/app/hooks/useWebTrainingBacking";
 import { resolvePanelDocumentVersionResult } from "./panelDocumentVersion";
@@ -1385,6 +1385,8 @@ export function AssistantChatColumn({
                                             <ChatInput
                                                 trainingTurns
                                                 stanceLater
+                                                counterpartOffer={offersCounterpart(messages, trainingNotes, isResponseLoading)}
+                                                stanceWorkflowRun={[...messages].reverse().find((entry) => entry.role === "user")?.workflow !== undefined}
                                                 // A project chat opened here takes the stage of
                                                 // its project's practice area, as in the project.
                                                 projectId={permissionChat?.project_id ?? undefined}

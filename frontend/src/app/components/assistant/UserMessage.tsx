@@ -35,6 +35,15 @@ interface Props {
     answerLost?: boolean;
 }
 
+/** What the workflow modal sends for the model; the bubble does not repeat it. */
+const WORKFLOW_INSTRUCTION = "implement workflow";
+
+/** What the person wrote: a workflow's fixed instruction is the workflow's name in the chip, not text. */
+function writtenBody(body: string, workflow: Props["workflow"]): string {
+    if (!workflow || !body.startsWith(WORKFLOW_INSTRUCTION)) return body;
+    return body.slice(WORKFLOW_INSTRUCTION.length).trim();
+}
+
 export function UserMessage({
     content,
     files,
@@ -49,7 +58,8 @@ export function UserMessage({
     const hasFiles = files && files.length > 0;
     // Passages quoted from an earlier response travel as leading blockquotes;
     // here they are pills that open the passage, as in the composer.
-    const { excerpts, body } = parseExcerpts(content);
+    const { excerpts, body: rawBody } = parseExcerpts(content);
+    const body = writtenBody(rawBody, workflow);
     const [openExcerpt, setOpenExcerpt] = useState<MessageExcerpt | null>(
         null,
     );

@@ -75,6 +75,7 @@ import {
     CitationPillUI,
     type TrainingNoteView,
     matchTrainingNotes,
+    offersCounterpart,
     useTrainingTurnNotes,
     withSafeMarkdownImages,
 } from "@mike/ui";
@@ -2181,6 +2182,7 @@ export function TRChatPanel({
                     offerCredentialChoice={false}
                     trainingTurns
                     trainingKindSurface="tabular"
+                    counterpartOffer={offersCounterpart(messages, trainingNotes, isLoading)}
                     projectId={projectId}
                     chatModel={currentChatModel}
                     chatReasoningLevel={currentChatReasoningLevel}

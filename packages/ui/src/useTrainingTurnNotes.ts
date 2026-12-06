@@ -166,3 +166,23 @@ export function matchTrainingNotes(
     }
     return matched;
 }
+
+/**
+ * Whether the round with the counterparty's lawyer is offered now: the last
+ * message is a finished answer to a plain criterion turn (the pupil gave a
+ * position, so its note exists and is no hint and no turn of a round). A review
+ * task and a consultation leave no note, so nothing is offered under them; an
+ * empty chat, a running answer and the pupil's own last message offer nothing
+ * either. `notes` is what `matchTrainingNotes` returned for the same messages.
+ */
+export function offersCounterpart(
+    messages: readonly { role: string }[],
+    notes: ReadonlyMap<number, Pick<TrainingTurnNote, "mode">>,
+    busy: boolean,
+): boolean {
+    if (busy) return false;
+    const last = messages.length - 1;
+    if (last < 1 || messages[last]?.role !== "assistant" || messages[last - 1]?.role !== "user") return false;
+    const note = notes.get(last - 1);
+    return !!note && !note.mode;
+}

@@ -248,6 +248,13 @@ function UseWorkflowModalForWorkspace({ workflow, onClose, skipSelect = false }:
                     content,
                     files: files.length > 0 ? files : undefined,
                     workflow: { id: wf.id, title: wf.metadata.title },
+                    // The chat page sends this message for the person. Where a
+                    // position is owed the question goes first and the stance
+                    // card takes the position while LiTT works, as it does for
+                    // the composer's send («Mientras LiTT trabaja»); where none
+                    // is owed the server ignores it. Without it the server
+                    // refused the turn and the chat showed a red error.
+                    attempt_later: true,
                 },
             ]);
             handleClose();

@@ -582,10 +582,11 @@ controls. A pupil found the assistant almost unusable because every message
 opened a screen asking for many things at once. Now the composer is the plain
 question box, and what is owed is **one card with one decision**.
 
-- **Before sending.** Nothing but the question box and one plain line, when the
-  stage says `attempt_required` and no kind or level line is shown: «Al enviar,
-  LiTT te pedirá tu postura antes de responder.» Typing or clicking opens
-  nothing; the kind line (review tasks) and the level-2 line behave as before.
+- **Before sending.** Nothing but the question box: the empty composer carries no
+  fixed line about the position (it used to say «Al enviar, LiTT te pedirá tu
+  postura…», which the kind line says again, with its reason, as soon as there is
+  something typed). Typing or clicking opens nothing; the kind line (review tasks,
+  consultations) and the level-2 line behave as before.
 - **Sending holds the send.** Sending a question that owes a position (the
   server's `attempt_required`, unchanged) does not send it: it opens
   `TrainingBetCardUI` (`packages/ui`) with the question still in the box, and the
@@ -596,6 +597,12 @@ question box, and what is owed is **one card with one decision**.
   and the stage; `useAssistantChat` is unchanged. (Phase 3 changes this on the
   web chat and the project chat: see «Mientras LiTT trabaja». The review chat and
   Word keep this behaviour.)
+- **It opens at its title.** The card (both the one that holds the send and the one
+  of «Mientras LiTT trabaja») is at most 60 % of the window high (28 rem at most),
+  scrolls inside itself and, when it opens, scrolls itself to its top and into view
+  (`revealOnOpen`, `TRAINING_CARD_CLASS` in `ChatInput`). In the matter chat and
+  at 390 px the title used to be cut off by a composer short of room. (Word keeps
+  its own bound, below.)
 - **The card.** «Antes de ver la respuesta: ¿tú qué dirías?» with one line that
   says why, four **sentence starters** that are the thermometer («Ni idea,
   pero…» 1, «Creo que…» 2, «Casi seguro que…» 3, «Sin duda,» 4: a native radio
@@ -620,10 +627,19 @@ question box, and what is owed is **one card with one decision**.
   2 de 3»; «Ya usaste las 3 pistas.» at the end. The hint's reply is still a turn
   in the thread until phase 4.
 - **The counterparty's lawyer** is out of the card: `TrainingModesUI` (now
-  `hideHint`) draws only the round, as a quiet action beside the composer. Asking
-  for it before the position opens the card and the round goes out in its mode once
-  the position is given; the round's turns owe a position and a mark like any
-  turn.
+  `hideHint`) draws only the round. It is offered **under a criterion answer** (like
+  the result strip), as the next step, and nowhere else: not in the empty composer
+  (before there is anything to defend), not after a review task or a consultation
+  (they leave no position) and not after a hint or a turn of a round. The hosts say
+  so with `counterpartOffer` (`offersCounterpart`, `packages/ui`: the last message is
+  an answer whose question has its plain note); `ChatInput` draws the offer just above
+  the sheet. Asked with nothing written it says «Escribe primero tu pregunta.» and
+  sends nothing. A round already open (the server's `counterpart_close` is among the
+  `modes`) keeps its next turn and «Cerrar la ronda» beside the composer, offer or
+  not. Asking for it opens the card and the round goes out in its mode once the
+  position is given; the round's turns owe a position and a mark like any turn. The
+  server's rules for the round (`modes`, three turns, the close) are unchanged. In
+  Word the round stays folded under «Más formas de practicar» (see below).
 - **Leaving and returning.** «Cambiar mi pregunta» closes the card and keeps
   everything; a sent turn (but not a hint) closes it and the next question opens a
   fresh one. The server's `training_attempt_required` /
@@ -713,16 +729,35 @@ usual 10 minutes (it has no answer to contrast). Memory consolidation of a held 
 runs when it is released, like any other turn.
 
 **On screen.** `ChatInput` (`stanceLater`, web chat, project chat and the first
-message of a new chat) sends the question with `attempt_later: true`, no position, and
-the line above the composer says so («Al enviar, LiTT empieza a preparar la respuesta y,
-mientras, te pide tu postura»). The card (`TrainingBetCardUI`, `working`) is drawn
+message of a new chat) sends the question with `attempt_later: true` and no position
+(the empty composer says nothing fixed about it; the kind line speaks once there is a
+message). The card (`TrainingBetCardUI`, `working`) is drawn
 only while the turn's record says it is held (`useTrainingStanceHold`, from the
 `training_hold` frames, so it is true after a reload and in a second tab): «LiTT ya
 está trabajando…» for `preparing`, «La respuesta ya está lista» for `ready`,
 «Postura guardada. Mostrando la respuesta…» after the PUT. The line «Al enviarla,
 LiTT responde» and the way back to the question («Cambiar mi pregunta») go while the
 card is held, since the question has gone; nothing says LiTT is working before the
-server says so. The review chat (`TRChatPanel`) and Word keep today's behaviour (the
+server says so.
+
+**A chat started from a workflow.** «Usar» a workflow and «Iniciar chat»
+(`UseWorkflowModal`) creates the chat and hands its first message to the chat page,
+which sends it for the person. That message goes the way the composer's send goes:
+it carries `attempt_later: true`, so where a stance is owed the server holds the
+answer and the card takes the stance while LiTT works, and where none is owed
+(a lawyer, a junior, level 2 after the first position) the server ignores it. Before
+this the message went with no stance and the server answered `400
+training_attempt_required`, which the chat showed as a red «No fue posible obtener una
+respuesta» with «Contactar soporte». The turn stays a **criterion turn** whatever the
+workflow does (a draft too: deciding what a letter must say is judgment); only the
+words change. The bubble carries the workflow's name (its chip) and only what the person
+added: the fixed instruction `implement workflow`, which the model reads, is not drawn
+(`UserMessage`). The card, held for a message that has a workflow, is about its work:
+«Antes de ver lo que prepara LiTT: ¿qué debería decir?», «LiTT ya está preparando el
+trabajo del flujo…», «El trabajo ya está listo…», «Postura guardada. Mostrando el
+trabajo…» (`training.criterion.bet.workflowRun.*`, `stanceWorkflowRun`).
+
+The review chat (`TRChatPanel`) and Word keep today's behaviour (the
 send waits for the stance): Word because its turns run client tools that edit the
 document through the pane, which cannot be held without hanging the tool loop, and
 because a local chat has nowhere to store the stance.
@@ -899,8 +934,10 @@ and a `message_kind` they send is ignored.
 
 ### What the server decides
 
-- The body may carry `message_kind`: `"criterion"`, `"verification"` or (only in
-  the tabular review's chat, see «The tabular review's chat») `"consultation"`. **A
+- The body may carry `message_kind`: `"criterion"`, `"verification"` or (in the
+  tabular review's chat, see «The tabular review's chat», and in the assistant's
+  chat and the matter chat, see «Look-up questions in the assistant»)
+  `"consultation"`. **A
   missing or unknown value is a criterion turn**, so a client that does not show
   the choice behaves as before. The pasante may always choose criterion (it
   asks for more training, never less). Choosing `verification` needs the option,
@@ -1308,7 +1345,7 @@ Every turn of a pasante in a chat the server keeps leaves a row in
 | Column | Meaning |
 |---|---|
 | `message_id` (unique), `org_id`, `trainee_user_id`, one of `chat_id` / `word_chat_id` / `tabular_chat_id` | as `training_turn_notes` |
-| `kind`, `proposed_kind`, `proposed_via` | what was used (`criterion`, `verification` or, in the tabular chat, `consultation`), what the server proposed, and `rules` or `scope` |
+| `kind`, `proposed_kind`, `proposed_via` | what was used (`criterion`, `verification` or, in the tabular chat and for a look-up question in the assistant, `consultation`), what the server proposed, and `rules` or `scope` |
 | `scope_id` | the scope that marked it, once scopes exist; null |
 | `signals` | words of the fixed lists and counts only (`{"files":3,"verbs":["revisa"],"objects":["rfc"],"judgment":[]}`), never text of the message |
 | `level` | the pasante's level (1 or 2) at the time of the turn |
@@ -2083,6 +2120,51 @@ has no position at all (as before).
   the person sees why in a message.
 - **No line** for a junior, a lawyer, or from a server that does not say
   `verification_allowed`: the composer behaves as before.
+
+### Look-up questions in the assistant: a consultation, with criterion as the default
+
+The owner's rule is «postura solo cuando la tarea pide juicio». In the assistant (the
+general chat and the matter chat) most questions ask for judgment, so the default stays
+**criterion**; but a question that only looks a fact up («¿Cuál es la renta mensual?»,
+«¿Cuándo vence el contrato?») forms no judgment, and asking for a position before it
+teaches people to type filler. So the fixed rules also propose `consultation` there,
+**only** when all of this holds:
+
+- the message has a **look-up word** (`lists.<locale>.lookup`: es-MX cuál es, cuáles
+  son, cuándo, quién, cuánto, dónde, lista, extrae, dime…; en-US what is, when, who,
+  how much, where, list, extract, tell me…);
+- it has **no judgment word** from either list (`judgment` or `tabularJudgment`);
+- it has **no review verb** (`verbs`), and the review-task rule does not propose
+  `verification` (a review task wins over a consultation).
+
+Anything else is `criterion`. When in doubt, criterion: a wrong consultation costs one
+question's worth of position, and the pupil flips it with one click.
+
+- **The rule** is `proposeAssistantKind({ text, fileCount, locale })` in the two copies
+  (`packages/client/src/trainingKind.ts`, `backend/src/lib/trainingTurn/kind.ts`),
+  with `lists.*.lookup` and `assistantCases` in `packages/training-kind/cases.json`,
+  which both copies' tests walk. Its signals are list words and the document count,
+  never free text; a consultation carries none but the count. The server does not know
+  the person's language: it proposes a review task when either list does, otherwise
+  criterion when either finds a judgment word or a review verb, otherwise a
+  consultation when either finds a look-up word.
+- **What the server decides** (`kindBehavior`, only for a pasante, only on `chat` and
+  `project_chat`; Word reads `consultation` as no choice): exactly as in the tabular
+  chat. `message_kind: "consultation"` on a message the rules propose as a consultation
+  is always allowed, whatever the mentor's option says; on one they propose as
+  criterion (a judgment word, or no look-up word at all) it skips a position and needs
+  the option (`verification_allowed`), else `400 training_consultation_not_allowed`.
+  Without the option the rules stop proposing a review task but still propose a
+  consultation. A consultation owes no approach and asks for no findings, and refuses
+  every mode (`training_mode_not_allowed`). No `message_kind` is a criterion turn, as
+  before. The proposal is recorded with the turn (`proposed_kind`).
+- **On screen.** The same line as the tabular chat's, with its own reason: **«Consulta:
+  sin postura»** and «Busca un dato; no pide tu criterio.» (`kind.consultationWhyLookup`),
+  with «Es pregunta de criterio» to flip it. A criterion line keeps «Es tarea de
+  revisión» where the mentor left the option; where they removed it, a criterion line
+  has nothing to switch to and is not drawn (a consultation line is, because it needs no
+  option). Sending a consultation opens no card and carries `message_kind:
+  "consultation"`; no counterparty round is offered after it.
 
 ## Bulk review designer (layer 3)
 

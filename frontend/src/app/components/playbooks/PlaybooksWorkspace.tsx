@@ -1710,6 +1710,12 @@ function PlaybooksWorkspace() {
             ownerLabel: t("playbooks.playbookOwners"),
             resourceNoun: "playbook",
             canManage: canManagePlaybookAccess(accessPlaybook),
+            // A pupil reads who holds a firm playbook; the search for people
+            // to share it with gives way to who does.
+            readOnlyNote:
+              firmLocked && accessPlaybook.orgId
+                ? t("playbooks.pupilCannotShare")
+                : undefined,
             visibility: accessPlaybook.visibility,
             // Members can view and run a public playbook; editing is given
             // person by person.

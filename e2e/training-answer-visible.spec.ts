@@ -200,7 +200,8 @@ for (const size of SIZES) {
         // 1. A new chat is a normal composer: no field, no thermometer, no counter.
         await expect(page.getByRole("textbox", { name: POSITION })).toHaveCount(0);
         await expect(page.getByRole("radiogroup")).toHaveCount(0);
-        await expect(page.getByText(HEADS_UP)).toBeVisible();
+        // The empty composer says nothing fixed about the position.
+        await expect(page.getByText(HEADS_UP)).toHaveCount(0);
         await shot("1-new-chat");
         await sendWithPosition(page, QUESTION, (name) => shot(`1-${name}`));
 
@@ -260,10 +261,10 @@ for (const size of SIZES) {
             firstLines.bottom > composerRect.top;
         expect(overlaps).toBe(false);
 
-        // The card is gone with the send; the composer is a normal one and says what sending will do.
+        // The card is gone with the send; the composer is a normal one with no fixed line.
         await expect(page.getByRole("textbox", { name: POSITION })).toHaveCount(0);
         await expect(page.getByRole("radiogroup")).toHaveCount(0);
-        await expect(page.getByText(HEADS_UP)).toBeVisible();
+        await expect(page.getByText(HEADS_UP)).toHaveCount(0);
         // Typing or clicking in the composer opens nothing: only sending does.
         await input.click();
         await input.fill("¿");

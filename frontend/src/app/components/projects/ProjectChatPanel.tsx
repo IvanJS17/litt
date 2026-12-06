@@ -27,7 +27,7 @@ import {
 } from "@/app/lib/chatActivity";
 import { useAssistantChat } from "@/app/hooks/useAssistantChat";
 import { useChatReviewRefs } from "@/app/hooks/useChatReviewRefs";
-import { matchTrainingNotes, useTrainingTurnNotes } from "@mike/ui";
+import { matchTrainingNotes, offersCounterpart, useTrainingTurnNotes } from "@mike/ui";
 import { BackingSlot } from "@/app/components/training/criterion/BackingPanel";
 import { useWebTrainingBacking } from "@/app/hooks/useWebTrainingBacking";
 import { useAssistantMessageLayout } from "@/app/hooks/useAssistantMessageLayout";
@@ -975,6 +975,8 @@ export function ProjectChatPanel({
                                 <ChatInput
                                     trainingTurns
                                     stanceLater
+                                    counterpartOffer={offersCounterpart(messages, trainingNotes, isResponseLoading)}
+                                    stanceWorkflowRun={[...messages].reverse().find((entry) => entry.role === "user")?.workflow !== undefined}
                                     key={`${activeChatId || "new"}:${composerResetKey}`}
                                     ref={chatInputRef}
                                     onSubmit={handleSubmit}

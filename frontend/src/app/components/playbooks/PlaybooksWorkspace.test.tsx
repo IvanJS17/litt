@@ -1174,9 +1174,15 @@ describe("playbooks page", () => {
     // it can never 403 and paint the red alert AccessEditor shows for it.
     expect(listPlaybookShares).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
+    // A disabled search invites a click that cannot work: a pupil reads who
+    // holds the playbook and is told who shares it.
+    expect(await screen.findByText("Olive Owner")).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).toBeNull();
     expect(
-      await screen.findByRole("searchbox", { name: "People" }),
-    ).toBeDisabled();
+      screen.getByText(
+        "Only your mentor or a responsible lawyer shares the firm's playbooks.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("W2: still offers Delete playbook to a trainee owning a firm playbook", async () => {
