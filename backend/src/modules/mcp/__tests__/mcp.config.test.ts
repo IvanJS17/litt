@@ -11,6 +11,7 @@ const SETTINGS: { name: string; read: (c: Config) => number; fallback: number; u
     { name: "LITT_MCP_ACCESS_TTL_SECONDS", read: (c) => c.accessTtlSeconds, fallback: 3600, unit: 1 },
     { name: "LITT_MCP_REFRESH_TTL_DAYS", read: (c) => c.refreshTtlSeconds, fallback: 30 * 86_400, unit: 86_400 },
     { name: "LITT_MCP_GRANT_MAX_DAYS", read: (c) => c.grantMaxAgeSeconds, fallback: 90 * 86_400, unit: 86_400 },
+    { name: "LITT_MCP_MFA_MAX_AGE_HOURS", read: (c) => c.mfaMaxAgeSeconds, fallback: 168 * 3_600, unit: 3_600 },
     { name: "LITT_MCP_UNAPPROVED_CLIENTS_MAX", read: (c) => c.unapprovedClientsMax, fallback: 10_000, unit: 1 },
     { name: "RATE_LIMIT_MCP_GRANT_READ_MAX", read: (c) => c.rateLimits.readMax, fallback: 120, unit: 1 },
     { name: "RATE_LIMIT_MCP_GRANT_READ_WINDOW_SECONDS", read: (c) => c.rateLimits.readWindowMs, fallback: 60_000, unit: 1000 },

@@ -76,7 +76,7 @@ export function buildWorld() {
         mcp_tool_calls: [],
         audit_events: [],
         // Everyone has accepted the current Terms unless a test says otherwise.
-        user_profiles: Object.values(PEOPLE).map((p) => ({ user_id: p.id, terms_accepted_version: LEGAL_VERSION })),
+        user_profiles: Object.values(PEOPLE).map((p) => ({ user_id: p.id, email: p.email, terms_accepted_version: LEGAL_VERSION })),
         training_stages: [],
         training_turn_notes: [],
         organizations: [
@@ -159,6 +159,8 @@ export function buildWorld() {
     const world = memoryDb(tables);
     const base = world.db as unknown as { from: (t: string) => unknown; rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
     const emails = new Map<string, string>(Object.values(PEOPLE).map((p) => [p.id, p.email]));
+    // The people who have a verified second factor enrolled (the auth service lists it on the user).
+    const withSecondFactor = new Set<string>();
 
     const usage = { usedBytes: 0, limitBytes: 10 ** 12 };
     const rpcs: Record<string, (args: Record<string, unknown>) => Promise<unknown> | unknown> = {
@@ -320,7 +322,7 @@ export function buildWorld() {
         auth: {
             admin: {
                 getUserById: async (id: string) => ({
-                    data: { user: emails.has(id) ? { id, email: emails.get(id), email_confirmed_at: "2026-01-01T00:00:00Z" } : null },
+                    data: { user: emails.has(id) ? { id, email: emails.get(id), email_confirmed_at: "2026-01-01T00:00:00Z", factors: withSecondFactor.has(id) ? [{ id: "f1", status: "verified", factor_type: "totp" }] : [] } : null },
                     error: null,
                 }),
             },
@@ -328,5 +330,5 @@ export function buildWorld() {
         },
     } as unknown as Db;
 
-    return { db, tables, failNext: world.failNext, usage };
+    return { db, tables, failNext: world.failNext, usage, withSecondFactor };
 }

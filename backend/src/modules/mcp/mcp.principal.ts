@@ -50,6 +50,12 @@ export type McpPrincipal = {
     personalWorkspaceDisabled: boolean;
     /** Whether the person has accepted the current Terms; without it no tool, resource or prompt answers. */
     termsAccepted: boolean;
+    /**
+     * When the person passed the second factor (`aal2`) in connecting this
+     * application, from the grant; null when they had none enrolled then.
+     * Only mcp.mfaGate.ts reads it.
+     */
+    mfaVerifiedAt?: string | null;
 };
 
 export type Denial = {
@@ -180,6 +186,7 @@ export async function revalidatePrincipal(db: Db, grantId: string): Promise<Reva
             mode: workspaces.some((w) => w.mode === "A") ? "A" : "B",
             personalWorkspaceDisabled,
             termsAccepted: hasAcceptedCurrentTerms(account?.terms_accepted_version),
+            mfaVerifiedAt: grant.mfa_verified_at,
         },
     };
 }

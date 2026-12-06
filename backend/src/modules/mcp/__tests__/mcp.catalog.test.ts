@@ -119,6 +119,8 @@ describe("MCP catalog", () => {
             "rename_document", // one name, through the web's rename service
             "apply_organization", // at most 200 moves and renames of rows, one after the other
             "undo_last_organization",
+            "share_matter", // gives or takes one firm member's access on one matter, through the web's own service
+            "share_chat", // the same on one conversation
         ]);
         const actual: Record<string, "sync" | "background"> = {};
         for (const tool of MCP_TOOLS) {
@@ -131,8 +133,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 67 tools: 60 up to the tracked changes and the seven that organize a matter's files", () => {
-        expect(MCP_TOOLS).toHaveLength(67);
+    it("offers 69 tools: 60 up to the tracked changes, the seven that organize a matter's files and the two that share", () => {
+        expect(MCP_TOOLS).toHaveLength(69);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -289,12 +291,49 @@ describe("MCP catalog", () => {
         expect(guardedRoutes([{ file: "x/x.routes.ts", name: "xRouter", stack: router.stack as unknown as Found["stack"] }])).toEqual(["POST /a (x/x.routes.ts xRouter)", "POST /b (x/x.routes.ts xRouter)"]);
     });
 
-    it("keeps every tool, toolkit, prompt and resource off the service functions the guarded routes call (design §6.3)", () => {
+    // The ONE exception to the rule above (Q6, option A of the plan «Claude como LiTT»): a tool whose web route asks the
+    // second factor may call that route's service when the CONNECTION answers the factor instead (`mfa: "aal2"`, enforced
+    // for every call by the tool runner before anything is audited or run: mcp.mfaGate.ts). The reason it is safe: the
+    // consent screen requires `aal2` of a person who has a factor and the grant records it; a call on a connection made
+    // without it is refused while the person has a factor. So the exception is narrow and listed twice, on purpose:
+    // MCP_AAL2_ACTIONS (tool -> web routes it stands for, each checked against the live routers below) and the functions
+    // each file may use here.
+    const AAL2_TOOL_FILES: Record<string, readonly string[]> = {
+        "mcp.tools.sharing.ts": ["grantProjectAccess", "revokeProjectAccess", "grantChatAccess", "revokeChatAccess"],
+    };
+    const AAL2_ROUTE_FILES = ["projects/projects.routes.ts", "chat/chat.routes.ts"];
+
+    it("keeps every tool, toolkit, prompt and resource off the service functions the guarded routes call, except the tools that answer the second factor with the connection (design §6.3)", () => {
         const dir = join(__dirname, "..");
         const files = readdirSync(dir).filter((f) => /\.ts$/.test(f) && !NOT_TOOLS.has(f));
         expect(files.length).toBeGreaterThan(20);
-        const names = new RegExp(`\\b(${GUARDED_SERVICE_FUNCTIONS.join("|")})\\b`);
-        for (const file of files) expect(readFileSync(join(dir, file), "utf8"), file).not.toMatch(names);
+        for (const file of files) {
+            const allowed = new Set(AAL2_TOOL_FILES[file] ?? []);
+            const names = new RegExp(`\\b(${GUARDED_SERVICE_FUNCTIONS.filter((fn) => !allowed.has(fn)).join("|")})\\b`);
+            expect(readFileSync(join(dir, file), "utf8"), file).not.toMatch(names);
+        }
+        // What the exception allows is guarded service functions, and nothing outside the list the web guards.
+        for (const fns of Object.values(AAL2_TOOL_FILES)) for (const fn of fns) expect(GUARDED_SERVICE_FUNCTIONS, fn).toContain(fn);
+    });
+
+    it("lets only tools that declare the second factor (mfa: aal2) call a guarded service, and only those listed for a guarded web route", async () => {
+        const { MCP_AAL2_ACTIONS } = await import("../mcp.mfaGate.js");
+        const declared = MCP_TOOLS.filter((t) => t.mfa === "aal2").map((t) => t.name).sort();
+        expect(declared, "a tool that declares mfa: aal2 must be in MCP_AAL2_ACTIONS, and the reverse").toEqual(Object.keys(MCP_AAL2_ACTIONS).sort());
+        // Every tool defined in a file that may call a guarded service is itself declared.
+        for (const file of Object.keys(AAL2_TOOL_FILES)) {
+            const names = [...readFileSync(join(__dirname, "..", file), "utf8").matchAll(/^\s{4}name: "([a-z_]+)",$/gm)].map((m) => m[1]);
+            expect(names.length, file).toBeGreaterThan(0);
+            for (const name of names) expect(declared, `${file}: ${name} calls a guarded service, so it must declare mfa: "aal2"`).toContain(name);
+        }
+        // Every web route a tool stands for exists and asks the second factor (the live guard, not a copy of it).
+        const guarded = new Set(guardedRoutes(await routers(AAL2_ROUTE_FILES)));
+        for (const [tool, routes] of Object.entries(MCP_AAL2_ACTIONS)) {
+            expect(routes.length, tool).toBeGreaterThan(0);
+            for (const route of routes) expect(guarded, `${tool} stands on ${route}, which no longer asks for the second factor`).toContain(route);
+        }
+        // Each tool's refusal is a write: never read-only, always behind the write scope.
+        for (const tool of MCP_TOOLS.filter((t) => t.mfa)) expect(tool, tool.name).toMatchObject({ readOnly: false, lane: "write", scope: "litt.write", audit: "strict" });
     });
 
     it("keeps the firm profile's read route (the one get_firm_profile and its resource stand on) free of the guard, and its write route guarded", async () => {

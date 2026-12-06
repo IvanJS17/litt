@@ -31,6 +31,8 @@ export type McpConfig = {
     accessTtlSeconds: number;
     refreshTtlSeconds: number;
     grantMaxAgeSeconds: number;
+    /** How long after the two-step check at connection the actions that ask for it in the web stay enabled. */
+    mfaMaxAgeSeconds: number;
     codeTtlSeconds: number;
     requestTtlSeconds: number;
     /** Client rows (dynamic or metadata-document) that no connection refers to now; at this number no new one is created. */
@@ -108,6 +110,7 @@ export function mcpConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
         accessTtlSeconds: positiveInt(env, "LITT_MCP_ACCESS_TTL_SECONDS", 3600, MAX_ACCESS_TTL_SECONDS),
         refreshTtlSeconds: positiveInt(env, "LITT_MCP_REFRESH_TTL_DAYS", 30, MAX_DAYS) * 86_400,
         grantMaxAgeSeconds: positiveInt(env, "LITT_MCP_GRANT_MAX_DAYS", 90, MAX_DAYS) * 86_400,
+        mfaMaxAgeSeconds: positiveInt(env, "LITT_MCP_MFA_MAX_AGE_HOURS", 168, MAX_DAYS * 24) * 3_600,
         codeTtlSeconds: 60,
         requestTtlSeconds: 600,
         unapprovedClientsMax: positiveInt(env, "LITT_MCP_UNAPPROVED_CLIENTS_MAX", 10_000),

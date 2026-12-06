@@ -1,7 +1,7 @@
 // The tools /mcp offers. Each one is declared with defineMcpTool in a
 // mcp.tools.<topic>.ts file (context, matters, documents, uploads, playbooks,
 // tabular, chat, projectChats, tabularChats, firmProfile, donna, workflows,
-// documentOps, scans, documentChanges, organize) and listed here. They get scope enforcement, the
+// documentOps, scans, documentChanges, organize, sharing) and listed here. They get scope enforcement, the
 // per-grant budget, the live workspace check and the audit from mcp.tools.ts.
 
 import { z } from "zod";
@@ -88,6 +88,7 @@ import {
     renameDocumentTool,
     undoLastOrganizationTool,
 } from "./mcp.tools.organize";
+import { shareChatTool, shareMatterTool } from "./mcp.tools.sharing";
 import { completeDocumentUpload, getUploadStatus, requestDocumentUpload } from "./mcp.tools.uploads";
 
 export const whoami = defineMcpTool({
@@ -108,6 +109,8 @@ export const whoami = defineMcpTool({
             workspaces: principal.workspaces.map((w) => w.id),
             default_workspace: principal.defaultWorkspace,
             mode: principal.mode,
+            // Whether this connection was made with two-step verification (what share_* and playbook writes ask of a person who has it).
+            two_step_verified: !!principal.mfaVerifiedAt,
             workspace_modes: Object.fromEntries(principal.workspaces.map((w) => [w.id, w.mode])),
         }),
 });
@@ -180,4 +183,6 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     proposeOrganizationTool,
     applyOrganizationTool,
     undoLastOrganizationTool,
+    shareMatterTool,
+    shareChatTool,
 ];
