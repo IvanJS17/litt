@@ -80,7 +80,7 @@ describe("training routes", () => {
         const me = await request(app).get("/training/me");
         expect(me.status).toBe(200);
         expect(me.body.memberships).toEqual([
-            { org_id: ORG, is_mentor: true, mentor_user_id: null, stages: [] },
+            { org_id: ORG, is_mentor: true, mentor_user_id: null, mentor_display_name: null, stages: [] },
         ]);
     });
 
