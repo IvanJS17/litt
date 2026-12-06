@@ -205,7 +205,7 @@ new write tool that is neither heavy nor listed as a light write):
 | --- | --- |
 | `background` (the work outlives the call; the slot stays until it ends) | `run_playbook_review`, `run_tabular_review`, `start_chat`, `send_chat_message`, `start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`, `run_workflow`, `run_quick_action`, `read_scanned_document` |
 | `sync` (the work is the call; the slot is released when the handler settles, whether it succeeds, fails or aborts) | `compare_documents`, `convert_document`, `propose_case_file_split`, `create_split_documents` |
-| light (no slot) | every read, and `create_matter`, `create_note_document`, `edit_document`, `resolve_document_changes`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
+| light (no slot) | every read, and `create_matter`, `create_note_document`, `edit_document`, `resolve_document_changes`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `export_document` (one stored file, at most 5 MB, read and handed back), `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
 
 A background tool tells the wrapper its job is running with
 `call.heavy.hold(probe)`; the probe reads state that already exists: the chat,
@@ -315,6 +315,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `propose_organization` | `litt.read` | read-only | A plan (new folders, moves, renames) by file name or the client's own `operations`, a numbered text and a `confirm_token`. Writes nothing. |
 | `apply_organization` | `litt.write` | `destructiveHint: true`, strict audit | Applies the confirmed plan: same operations, the token, an unchanged matter. |
 | `undo_last_organization` | `litt.write` | `destructiveHint: true`, strict audit | Reverts the last applied change by its ledger row; an item changed since is left. |
+| `export_document` | `litt.write` | `destructiveHint: false`, `idempotentHint: true`, strict audit | Takes ONE document's file (a version; the current one by default) out of LiTT into the conversation, in two steps inside the chat; see «Exporting one document». |
 | `share_matter` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | Gives (`add`, with a `role`) or takes away (`remove`) one firm member's access to a matter through `grantProjectAccess` / `revokeProjectAccess`, the services behind `POST` and `DELETE /projects/:id/access`. Only owners of the matter; only firm workspaces; the person must be a member of the same firm, otherwise `not_found` (a stranger and an unknown address answer the same). See «Second factor». |
 | `share_chat` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | The same for a conversation (`grantChatAccess` / `revokeChatAccess`); a conversation of a matter answers `access_inherited` (use `share_matter`). |
 | `create_playbook` | `litt.write` | additive (`destructiveHint: false`), strict audit, `mfa: aal2` | `createPlaybook`, the service behind `POST /playbooks`: a playbook with one blank rule, private unless `visibility: organization` (firms only). Returns `id`, `content_hash`, `url`. Firm playbooks are refused to a person in training. |
@@ -644,7 +645,48 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, 71 tools, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, 72 tools, no delete or download tool).
+
+### Exporting one document (`mcp.tools.exportDocument.ts`)
+
+`export_document` puts ONE document's file, in its own format (Word, PDF…), into the conversation. Reading a
+document already sends its text to the client's AI; what is new is the file, so it has its own confirmation and its
+own record (decision Q4 of the plan «Claude como LiTT»).
+
+* **One document, never the case file.** The tool takes a `document_id`, an optional `version_id` and the token. It
+  has no matter, folder or list argument and builds no archive: the whole matter cannot leave this way, and
+  `mcp.catalog.test.ts` pins the three arguments. The web's zip download is not reachable from a tool.
+* **Two steps, inside the chat.** Without `confirm` it sends nothing: it answers the file that would leave (name,
+  version, size) and a `confirm_token` (`mcp.tickets.ts`, kind `document_export`), valid 10 minutes, bound to the
+  person, the connection (grant), the workspace, the document and its version. The tool's description and
+  `next_step` tell the client's AI to say which file would leave and ask the person. The second call carries the
+  token. A different person, connection, document or version is `confirmation_invalid`; an old token
+  `confirmation_expired`; a document with a new current version, or a version whose content hash changed,
+  `document_version_conflict`. In each, no file is read into the reply and no export is recorded.
+* **Limit, stated plainly.** `confirm` can be written by the model; the server's guarantees are the exact version
+  and content hash the token fixes, the record, and the web's access rules below. `destructiveHint` is `false`
+  (nothing in LiTT changes), so the client's own prompt is not guaranteed.
+* **Same rule as the web's download.** `describeDocumentExport` and `readDocumentExport` (`documents.download.ts`)
+  share one check with the signed download link (`getDownloadUrl`): the person must be able to open the document
+  and the version must be live and not a pasante's draft a mentor has not approved (`training_approval_required`,
+  sealed bytes never leave). A person who cannot open it, or whose connection does not cover its workspace, gets
+  `not_found`. A person in training may export what the web lets them download. The permission is `litt.write`
+  (write lane): a connection that only reads cannot export.
+* **Size.** At most 5 MB (`DOCUMENT_EXPORT_MAX_BYTES`), checked before and after the read (`file_too_large`: download
+  it in LiTT). The file comes back as an embedded MCP resource (`blob` in base64) after the text part, with the
+  file's SHA-256. [VERIFICAR] with a real Claude and ChatGPT how each presents an embedded file.
+* **Recorded.** Every call writes the strict `mcp.export_document` audit row before running. The second step also
+  inserts an `audit_events` row `mcp.document_exported` (`surface = 'mcp'`, `exported_via: 'mcp'`): grant, client,
+  document, version, byte count, SHA-256 and the file's extension; never the name or the bytes. It is written before
+  the file is returned; with no record, nothing leaves (`audit_unavailable`).
+* **No stored bytes.** The bytes are read from storage and returned; nothing is written to storage, so the storage
+  limit (AGENTS rule 15) is not asked for. `keepReadableDerived` (rule 2) does not apply: the file is the stored
+  document, not content computed from documents.
+* **MFA.** The tool is on no route that asks for the second factor and calls none of the guarded services; exporting a
+  file does not change who can reach something (AGENTS rule 1).
+* **Tests.** `mcp.tools.exportDocument.test.ts` (two steps, binding, expiry, stale version and hash, record before
+  return, size, training stage, one document, wire shape), `documents.exportFile.test.ts` (the seal and access rule
+  shared with the web's download, size), `mcp.catalog.test.ts`.
 
 ### Organizing a matter's files (`mcp.tools.organize.ts`)
 
@@ -668,7 +710,7 @@ matter. The full description, the ledger and the index are in [organize-matter.m
   service behind a guarded route).
 * **Tests.** `mcp.tools.organize.test.ts` (the tools), `projects/__tests__/organize.test.ts` and
   `organizePlan.test.ts` (plan, apply, ledger, undo, index, landing folder), `organizeTools.test.ts` (chat),
-  `mcp.catalog.test.ts` (classification, no delete or download tool).
+  `mcp.catalog.test.ts` (classification, no delete tool, no bulk download).
 
 ### Second factor, answered by the connection (`mcp.mfaGate.ts`)
 

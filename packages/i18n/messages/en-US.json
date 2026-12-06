@@ -2447,7 +2447,7 @@
         },
         "s2": {
           "heading": "What it does not do",
-          "body": "It does not share data with firms you did not authorize, does not let a trainee skip their training rules and does not hand over sealed drafts that are not approved. No tool deletes documents, versions or folders."
+          "body": "It does not share data with firms you did not authorize, does not let a trainee skip their training rules and does not hand over sealed drafts that are not approved. No tool deletes documents, versions or folders, and none exports a whole matter or a zip."
         },
         "s3": {
           "heading": "How to start",
@@ -2481,6 +2481,16 @@
           }
         },
         "s6": {
+          "heading": "Exporting one document's file",
+          "items": {
+            "i1": "Ask it to export a document: only that one document's file goes into the conversation, never a whole matter and never a zip.",
+            "i2": "It takes two steps. First LiTT tells your app which file would leave (name, version, size), without sending anything, and your app asks you. The file goes into the conversation when you confirm. The confirmation expires after 10 minutes.",
+            "i3": "It follows the same rule as downloading in LiTT: you must be able to open the document, and a pasante’s draft that a mentor has not approved cannot leave.",
+            "i4": "Files up to 5 MB. A larger one is downloaded in LiTT.",
+            "i5": "Every export is recorded: who, which document and version, and the size. Never the content."
+          }
+        },
+        "s7": {
           "heading": "Playbooks from the chat",
           "items": {
             "i1": "Ask your app to create a playbook or to edit one you can edit: change a rule, add one, adjust a position.",
@@ -7093,6 +7103,7 @@
         "propose_organization": "Propose how to organize a matter",
         "apply_organization": "Apply an organization plan",
         "undo_last_organization": "Undo the last organization",
+        "export_document": "Export one document's file",
         "share_matter": "Share a matter with a person of the firm",
         "share_chat": "Share a conversation with a person of the firm",
         "create_playbook": "Create a playbook",

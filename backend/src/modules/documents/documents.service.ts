@@ -34,6 +34,9 @@ export {
     getDisplayableVersion,
     resolveZipExportDocuments,
     getDownloadUrl,
+    describeDocumentExport,
+    readDocumentExport,
+    DOCUMENT_EXPORT_MAX_BYTES,
     getFileStreamSource,
 } from "./documents.download";
 

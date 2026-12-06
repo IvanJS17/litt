@@ -2447,7 +2447,7 @@
         },
         "s2": {
           "heading": "Qué no hace",
-          "body": "No comparte datos con despachos que no autorizaste, no deja que un aprendiz se salte las reglas de su formación y no entrega borradores sellados sin aprobar. Ninguna herramienta borra documentos, versiones ni carpetas."
+          "body": "No comparte datos con despachos que no autorizaste, no deja que un aprendiz se salte las reglas de su formación y no entrega borradores sellados sin aprobar. Ninguna herramienta borra documentos, versiones ni carpetas, y ninguna exporta un asunto completo ni un zip."
         },
         "s3": {
           "heading": "Cómo empezar",
@@ -2481,6 +2481,16 @@
           }
         },
         "s6": {
+          "heading": "Exportar el archivo de un documento",
+          "items": {
+            "i1": "Pídele que exporte un documento: solo el archivo de ese documento pasa a la conversación, nunca un asunto completo ni un zip.",
+            "i2": "Es en dos pasos. Primero LiTT le dice a tu app qué archivo saldría (nombre, versión y tamaño), sin enviar nada, y tu app te pregunta. El archivo pasa a la conversación cuando confirmas. La confirmación vence a los 10 minutos.",
+            "i3": "Sigue la misma regla que descargar en LiTT: tienes que poder abrir el documento, y un borrador de pasante que un mentor no ha aprobado no puede salir.",
+            "i4": "Archivos de hasta 5 MB. Uno más grande se descarga en LiTT.",
+            "i5": "Cada exportación queda registrada: quién, qué documento y versión, y el tamaño. Nunca el contenido."
+          }
+        },
+        "s7": {
           "heading": "Playbooks desde el chat",
           "items": {
             "i1": "Pídele a tu app que cree un playbook o que edite uno que puedes editar: cambiar una regla, agregar otra, ajustar una postura.",
@@ -7093,6 +7103,7 @@
         "propose_organization": "Proponer cómo ordenar un asunto",
         "apply_organization": "Aplicar un plan de orden",
         "undo_last_organization": "Deshacer el último orden",
+        "export_document": "Exportar el archivo de un documento",
         "share_matter": "Compartir un asunto con alguien del despacho",
         "share_chat": "Compartir una conversación con alguien del despacho",
         "create_playbook": "Crear un playbook",
