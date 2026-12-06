@@ -18,7 +18,7 @@
 // any other transport can read the run, or the persisted message, instead.
 
 import { randomUUID } from "node:crypto";
-import { finishTrainingTurn, readTrainingBody, trainingEnginePlan } from "../../lib/trainingTurn";
+import { createAnswerHold, finishTrainingTurn, readTrainingBody, trainingEnginePlan } from "../../lib/trainingTurn";
 import { StreamRunLimitError, stopOutcomeFrame } from "../../lib/streamRuns";
 import { startAssistantTurnRun, type AssistantTurnRun } from "../../lib/assistantTurnRuns";
 import { parseCredentialRef } from "../user/user.service";
@@ -34,6 +34,7 @@ import {
     stripTransientAssistantEvents,
     TABULAR_TOOLS,
     throwIfTurnStopped,
+    withoutHeldText,
     type ChatMessage,
     startedByConnectedApp,
     type ToolCapability,
@@ -207,6 +208,7 @@ export async function startTabularChatTurn(
         requestedTimeZone: parsed.timeZone,
         attempt: parsed.training.attempt,
         confidence: parsed.training.confidence,
+        attemptLater: parsed.training.attemptLater,
         trainingMode: parsed.training.mode,
         messageKind: parsed.training.messageKind,
         origin: args.origin,
@@ -313,6 +315,21 @@ export async function runTabularChatTurn(
     let memoryTurnScheduled = false;
     const releaseMemoryFence = () => releaseTabularChatMemory(db, chatId, memoryTurn);
     const write = sink.write;
+    // «Mientras LiTT trabaja»: a turn that owes a stance and was sent
+    // without it makes the answer and lets none of it out until the
+    // stance is stored (lib/trainingTurn/hold.ts).
+    const hold =
+        trainingPlan?.holdAnswer && inputMessageId
+            ? createAnswerHold({
+                  db,
+                  userMessageId: inputMessageId,
+                  write: sink.write,
+                  signal: sink.signal,
+                  touch: sink.touch ?? (() => {}),
+              })
+            : null;
+    // The note the stance made, once it exists; the contrast needs it.
+    let stanceNote = trainingNote;
 
     if (chatId && sink.id) {
         write(
@@ -322,6 +339,7 @@ export async function runTabularChatTurn(
                 turnId: sink.id,
             })}\n\n`,
         );
+        hold?.begin();
     }
 
     // Whether the finished answer was stored, once it was. A stop that is seen
@@ -336,7 +354,7 @@ export async function runTabularChatTurn(
             docIndex: {},
             userId,
             db,
-            write,
+            write: hold ? hold.write : write,
             extraTools: TABULAR_TOOLS,
             allowedCapabilities: started.allowedCapabilities,
             connectionCheck: started.connectionCheck,
@@ -359,6 +377,14 @@ export async function runTabularChatTurn(
         // A stream that returns after the turn was stopped must not be saved
         // as a completed answer: the abort handler below stores the stop.
         throwIfTurnStopped(sink.signal, { fullText, events });
+
+        // The answer is made. It is shown, saved and contrasted only once the
+        // pupil's stance is stored; a stop before that ends the turn as
+        // stopped with nothing of the answer (the catch below).
+        if (hold) {
+            stanceNote = (await hold.awaitStance()) ?? stanceNote;
+            throwIfTurnStopped(sink.signal, { fullText: "", events: [] });
+        }
 
         const persistedEvents = stripTransientAssistantEvents(events);
         const annotations = extractTabularAnnotations(fullText, tabularStore);
@@ -397,7 +423,7 @@ export async function runTabularChatTurn(
             // conversation's own model and credential. It cannot fail the turn.
             finishTrainingTurn(db, {
                 plan: trainingPlan,
-                note: trainingNote,
+                note: stanceNote,
                 completed:
                     assistantSaved &&
                     !persistedEvents.some((event) => event.type === "error"),
@@ -460,6 +486,8 @@ export async function runTabularChatTurn(
         }
         write("data: [DONE]\n\n");
     } catch (err) {
+        // Before the stance, the turn saves nothing of the held answer.
+        if (hold && !hold.released) withoutHeldText(err);
         if (isAbortError(err)) {
             console.log("[tabular/chat] turn stopped", { chatId });
             if (chatId && err instanceof AssistantStreamError) {

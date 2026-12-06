@@ -181,7 +181,7 @@ beforeEach(() => {
     vi.mocked(recordAudit).mockClear();
 });
 
-describe("the junior's design review and sample", () => {
+describe("the design review and sample, for a pasante or a junior", () => {
     it("reviews the questions without a model", async () => {
         const response = await as(PUPIL).get(audit);
         expect(response.status).toBe(200);
@@ -365,14 +365,58 @@ describe("marks and completion", () => {
 });
 
 describe("who audits", () => {
-    it("is for a junior only; a pasante or someone with no stage gets nothing", async () => {
+    it("is for a pasante or a junior; someone with no stage gets nothing", async () => {
         h.reviewAccess.add(PASANTE);
-        const read = await as(PASANTE).get(audit);
-        expect(read.body).toEqual({ applies: false, ready: false, columns: [], lint: [], audit: null });
-        expect((await as(PASANTE).post(audit).send({})).status).toBe(404);
-        expect((await as(OWNER).get(audit)).body.applies).toBe(false);
+        expect((await as(PASANTE).get(audit)).body).toMatchObject({ applies: true, stage: "pasante" });
+        expect((await as(PUPIL).get(audit)).body).toMatchObject({ applies: true, stage: "junior" });
+        const none = await as(OWNER).get(audit);
+        expect(none.body).toEqual({ applies: false, ready: false, columns: [], lint: [], audit: null });
         expect((await as(OWNER).post(audit).send({})).status).toBe(404);
         expect(rows()).toHaveLength(0);
+    });
+
+    it("gives a pasante the same sample, marks, end and trail as a junior", async () => {
+        h.reviewAccess.add(PASANTE);
+        const read = await as(PASANTE).get(audit);
+        expect(read.body.ready).toBe(true);
+        // 36 finished cells: 10 % rounds up to 4, and the sample is never under 5.
+        expect(read.body.sample_size).toBe(5);
+        const started = await as(PASANTE).post(audit).send({});
+        expect(started.status).toBe(201);
+        expect(started.body.cells).toHaveLength(5);
+        for (const cell of started.body.cells) {
+            const marked = await as(PASANTE).put(`${audit}/cells/${key(cell)}`).send({ mark: "incomplete" });
+            expect(marked.status).toBe(200);
+        }
+        const done = await as(PASANTE).post(`${audit}/complete`).send({});
+        expect(done.status).toBe(200);
+        expect(done.body.status).toBe("complete");
+        expect(rows()[0]).toMatchObject({ trainee_user_id: PASANTE, status: "complete" });
+        expect(JSON.stringify(rows()[0].sample)).not.toContain(CELL_SECRET);
+        expect(vi.mocked(recordAudit).mock.calls.map(([, entry]) => entry.action)).toEqual([
+            "training.review_audit_started",
+            "training.review_audit_completed",
+        ]);
+        // Their mentor lists it and evaluates it, as for a junior.
+        const listed = await as(MENTOR).get(`/orgs/${ORG}/training/pupils/${PASANTE}/review-audits`);
+        expect(listed.status).toBe(200);
+        expect(listed.body.audits).toHaveLength(1);
+        const evaluated = await as(MENTOR)
+            .put(`/orgs/${ORG}/training/pupils/${PASANTE}/review-audits/${done.body.id}/evaluation`)
+            .send({ outcome: "adequate" });
+        expect(evaluated.status).toBe(200);
+    });
+
+    it("says the sample size of the cells the person can read, and none when nothing is finished", async () => {
+        h.unreadable.set(PUPIL, new Set(Array.from({ length: ROWS - 2 }, (_, r) => rowId(r))));
+        // Two readable rows, six finished cells: the floor of five applies.
+        expect((await as(PUPIL).get(audit)).body.sample_size).toBe(5);
+        h.unreadable.set(PUPIL, new Set(Array.from({ length: ROWS }, (_, r) => rowId(r))));
+        expect((await as(PUPIL).get(audit)).body.sample_size).toBeNull();
+        h.unreadable = new Map();
+        h.state!.tables.tabular_cells = h.state!.tables.tabular_cells.map((cell) => ({ ...cell, status: "pending" }));
+        const empty = await as(PUPIL).get(audit);
+        expect(empty.body).toMatchObject({ applies: true, ready: false, sample_size: null });
     });
 
     it("gives a stage no access to a review the person cannot open", async () => {

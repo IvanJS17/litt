@@ -42,6 +42,9 @@ vi.mock("../../../lib/trainingTurn", async (importOriginal) => ({
 import { resetAssistantTurnRunsForTests } from "../../../lib/assistantTurnRuns";
 import { MAX_LIVE_RUNS_PER_USER, startStreamRun } from "../../../lib/streamRuns";
 import type { Db } from "../../../lib/supabase";
+import { memoryDb } from "../../../__tests__/helpers/memoryDb";
+import { setHoldPollMsForTests } from "../../../lib/trainingTurn/hold";
+import { insertAssistantMessage } from "../projectChat.prepare";
 import { scheduleMemoryConsolidation } from "../../../lib/memory/schedule";
 import {
     parseProjectChatRequest,
@@ -183,5 +186,59 @@ describe("runProjectChatTurn", () => {
         const web = await start();
         await runProjectChatTurn(db, web, sinkOf(web));
         expect(mocks.runLLMStream.mock.calls[1][0].allowedCapabilities).toBeUndefined();
+    });
+});
+
+// «Mientras LiTT trabaja»: not a word of a held answer, streamed or saved,
+// before the stance is stored (see chat.turn.test.ts for the chat's own).
+describe("a held training turn in a matter chat", () => {
+    const ANSWER = "LA RESPUESTA SECRETA";
+    const STANCE = "Creo que procede la rescisión porque la renta no se pagó y la cláusula quinta lo permite.";
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+
+    async function held() {
+        setHoldPollMsForTests(5);
+        const base = (await mocks.prepareProjectChatStream()) as { prepared: Record<string, unknown> };
+        mocks.prepareProjectChatStream.mockResolvedValue({
+            ok: true,
+            prepared: { ...base.prepared, trainingPlan: { holdAnswer: true, toolPolicy: {}, afterTurn: [] } },
+        });
+        mocks.runLLMStream.mockImplementation(async (params: { write: (frame: string) => void }) => {
+            params.write(`data: ${JSON.stringify({ type: "content_delta", text: ANSWER })}\n\n`);
+            return { fullText: ANSWER, events: [{ type: "content", text: ANSWER }], citations: [] };
+        });
+        const started = await start();
+        const frames: string[] = [];
+        const controller = new AbortController();
+        const heldSink = { ...sinkOf(started), signal: controller.signal, write: (frame: string) => (frames.push(frame), true) };
+        vi.mocked(insertAssistantMessage).mockClear();
+        return { started, frames, controller, heldSink };
+    }
+
+    it("streams and saves nothing of the answer until the stance is stored, then lets it out", async () => {
+        const { started, frames, heldSink } = await held();
+        const { db: heldDb, tables } = memoryDb({ training_turn_notes: [] });
+        const turn = runProjectChatTurn(heldDb, started, heldSink);
+        await settle();
+        expect(frames.join("")).not.toContain(ANSWER);
+        expect(frames.join("")).toContain('"state":"preparing"');
+        expect(insertAssistantMessage).not.toHaveBeenCalled();
+
+        tables.training_turn_notes.push({ id: "n1", message_id: started.inputMessageId, attempt: STANCE });
+        await turn;
+        expect(frames.join("")).toContain(ANSWER);
+        setHoldPollMsForTests(null);
+    });
+
+    it("saves none of the held text when the turn is stopped before the stance", async () => {
+        const { started, frames, controller, heldSink } = await held();
+        const { db: heldDb } = memoryDb({ training_turn_notes: [] });
+        const turn = runProjectChatTurn(heldDb, started, heldSink);
+        await settle();
+        controller.abort();
+        await turn;
+        expect(frames.join("")).not.toContain(ANSWER);
+        expect(JSON.stringify(vi.mocked(insertAssistantMessage).mock.calls)).not.toContain(ANSWER);
+        setHoldPollMsForTests(null);
     });
 });

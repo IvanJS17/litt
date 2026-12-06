@@ -231,6 +231,32 @@ describe("withLiveTurn", () => {
     const transcript = [user("hello"), assistant("")];
     expect(withLiveTurn(transcript, live)).toEqual([transcript[0], live.assistant]);
   });
+  it("gives the sender's own question the id the server named, so its training note is found", () => {
+    // «Mientras LiTT trabaja»: a question sent with its stance to follow
+    // carries no attempt, so only the id can match its note. The sender's
+    // list holds its own copy of the question; the turn learns the id.
+    const handle = beginAssistantTurn(undefined, {
+      userMessage: user("hello"),
+      assistant: assistant("", "answer-1"),
+      cancel: vi.fn(),
+    });
+    handle.identifyUserMessage("u1");
+    const live = handle.turn;
+    const earlier = [user("earlier", "u0"), assistant("Earlier", "answer-0")];
+    expect(withLiveTurn([...earlier, user("hello"), assistant("")], live)).toEqual([
+      ...earlier,
+      user("hello", "u1"),
+      live.assistant,
+    ]);
+    expect(withLiveTurn([user("hello"), assistant("", "answer-1")], live)).toEqual([
+      user("hello", "u1"),
+      live.assistant,
+    ]);
+    // Another question, or one that already has its id, is left as it is.
+    expect(withLiveTurn([user("other"), assistant("")], live)).toEqual([user("other"), live.assistant]);
+    expect(withLiveTurn([user("hello", "u9"), assistant("")], live)).toEqual([user("hello", "u9"), live.assistant]);
+    handle.finish();
+  });
   it("appends the answer after the user row the server already stored", () => {
     // History hides the reserved assistant row until it has content, so the
     // loaded transcript ends with the user's question.
@@ -380,5 +406,51 @@ describe("resuming a server-owned turn after a reload", () => {
     expect(live.finished).toBe(true);
     expect(live.assistant.error).toBe("Sorry, something went wrong.");
     streamChatTurnMock.mockReset();
+  });
+});
+
+describe("«Mientras LiTT trabaja»: the hold on a turn", () => {
+  it("publishes a hold once, and not again for the same hold", () => {
+    const turn = begin("hold-a");
+    const seen: unknown[] = [];
+    turn.turn.subscribe(() => seen.push(turn.turn.trainingHold));
+    turn.setTrainingHold({ state: "preparing", messageId: "m1" });
+    turn.setTrainingHold({ state: "preparing", messageId: "m1" });
+    turn.setTrainingHold({ state: "ready", messageId: "m1" });
+    turn.setTrainingHold(null);
+    turn.setTrainingHold(null);
+    expect(seen).toEqual([
+      { state: "preparing", messageId: "m1" },
+      { state: "ready", messageId: "m1" },
+      null,
+    ]);
+    turn.finish();
+  });
+
+  it("learns the id of the user message from the server, so its note is found by id", () => {
+    const turn = begin("hold-b");
+    turn.identifyUserMessage("user-9");
+    expect(turn.turn.userMessage?.id).toBe("user-9");
+    const published: number[] = [];
+    turn.turn.subscribe(() => published.push(1));
+    turn.identifyUserMessage("user-9");
+    expect(published).toHaveLength(0);
+    turn.finish();
+    turn.identifyUserMessage("user-10");
+    expect(turn.turn.userMessage?.id).toBe("user-9");
+  });
+
+  it("ignores a hold that arrives after the turn has finished", () => {
+    const turn = begin("hold-d");
+    turn.finish();
+    turn.setTrainingHold({ state: "preparing", messageId: "m1" });
+    expect(turn.turn.trainingHold).toBeNull();
+  });
+
+  it("has no user message to name when the turn continues an answer", () => {
+    const turn = beginAssistantTurn("hold-c", { userMessage: null, assistant: assistant(""), cancel: vi.fn() });
+    turn.identifyUserMessage("user-9");
+    expect(turn.turn.userMessage).toBeNull();
+    turn.finish();
   });
 });

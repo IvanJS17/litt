@@ -451,6 +451,7 @@ counted as the turn counts them. The server decides again on every turn.
 |---|---|
 | `GET /training/me` | the caller's mentor, stages and mentor role, per organization |
 | `GET /training/stage?org_id=&project_id=` or `?surface=word[&storage=local]` | the caller's effective stage where a turn would run, whether a turn there needs their attempt (`attempt_required`) and their thermometer mark (`confidence_required`, layer 3), the urgency pass in force there (`urgency_pass`, layer 2), whether their mentor left them the option of verification tasks (`verification_allowed`, «Tu postura») and, with `&chat_id=`, the modes open now (`modes`, `next_hint_level`, `counterpart_next_step`, layer 3 hints; the server cannot tell a local Word chat, so the Word client sends `storage=local` and gets no modes; `criteria_contrast` and `criteria_explain` are announced only for the chat and the project chat, never for `surface=tabular` or Word); the client only uses it to decide what to show |
+| `PUT /training-notes/turns/:messageId/attempt` | the author gives the stance a turn owed and was sent without (`{ attempt, confidence }`, validated as one sent with the question; 409 `training_attempt_given` once, 409 `training_attempt_not_owed`; «Mientras LiTT trabaja») |
 | `PUT /orgs/:orgId/training/pupils/:userId/notes/:noteId/verdict` | the current mentor corrects the verdict of a turn (layer 3) |
 | `GET /training/me/criterion?org_id=` | the caller's own map, calibration, hint counts and retakes (layer 3) |
 | `POST /training/me/retakes`, `PUT /training/me/retakes/:id/answer` | the caller asks for the retake of a weak topic and answers it (layer 3) |
@@ -580,7 +581,9 @@ question box, and what is owed is **one card with one decision**.
   composer, not in the thread: until the server accepts a question first and the
   position later (phase 3 of the redesign), the question cannot be in the thread
   yet. The hold lives in `ChatInput` (web and Word), which already owned the send
-  and the stage; `useAssistantChat` is unchanged.
+  and the stage; `useAssistantChat` is unchanged. (Phase 3 changes this on the
+  web chat and the project chat: see «Mientras LiTT trabaja». The review chat and
+  Word keep this behaviour.)
 - **The card.** «Antes de ver la respuesta: ¿tú qué dirías?» with one line that
   says why, four **sentence starters** that are the thermometer («Ni idea,
   pero…» 1, «Creo que…» 2, «Casi seguro que…» 3, «Sin duda,» 4: a native radio
@@ -626,6 +629,91 @@ question box, and what is owed is **one card with one decision**.
   from the assistant's chat list, asks with that project (`project_id`), so it
   shows the stage for the project's practice area. Neither the position nor the
   mark survive in the composer draft of the side chat.
+
+### «Mientras LiTT trabaja»: the question first, the stance while LiTT works (phase 3)
+
+The pupil sends the question at once; LiTT starts the answer and holds it; the
+pupil gives the stance in the card; the answer is shown, and contrasted, only
+after the stance is stored. The pedagogy is the same rule as before (the pupil
+commits to a position BEFORE seeing the answer), now enforced on the server for
+a turn whose stance comes later: **the answer must not reach the pupil by any
+road until the stance is stored** (not the stream, not the stored message, not a
+replay for a reader who attaches later). LiTT may generate it meanwhile.
+
+**The request.** A turn that owes a stance may carry `attempt_later: true` and no
+`attempt` (`lib/trainingTurn`: `attemptBehavior`). Then the plan is `holdAnswer`:
+`attemptOwed` stays true, `attempt` is null, no note is made, and the turn's kind
+row (`training_turn_kinds`) says `attempt_owed` and not `attempt_given`. Only a
+pasante's plain criterion turn qualifies, on a chat the server keeps, and not in
+Word: with an `attempt` it is taken as before (nothing is held); in a mode (a hint,
+a round) it is not deferrable and the stance is required as before; a verification
+task, an urgency pass, a junior and a level-2 question after the first owe none, so
+nothing is held for them; without the flag the server answers 400
+`training_attempt_required` exactly as it always did. A held turn is restricted
+(only restricts): `allowDocumentMutation: false`, `includeAskInputs: false`,
+`noSubagents: true`, so no document, question, approval or subagent row can carry
+the held answer out through a side door.
+
+**The hold** (`lib/trainingTurn/hold.ts`, used by the chat, project chat and
+review chat turns). The engine writes into `hold.write`, not into the run: only
+the frames that carry no answer pass (`chat_id`, `chat_title`, keep-alive
+comments); every other frame is kept in memory, in order. The hold says
+`training_hold` with `state: preparing` (and the user `messageId` the stance is
+for) when it starts and `ready` when the answer is made; neither carries a word of
+it. The stored message is the surface's reserved assistant row, which holds no
+content (and is not shown) until the turn saves it, and the turn saves it only
+after the stance. When the generation ends, `awaitStance` polls (1.5 s, touching
+the run so the idle deadline does not end it) for the note of the user message.
+When it exists, the hold says `released`, lets the kept frames out in order and the
+turn ends as any other: the same save, the same contrast (which needs the stance:
+`finishTrainingTurn` receives the note the stance made), the same `[DONE]`. A turn
+stopped, or failed, before the stance saves what the turn says and never the held
+text (`withoutHeldText`). The stream is the run of the turn, so a reload resumes it
+and replays only the frames the hold let out.
+
+**The stance** (`PUT /training-notes/turns/:messageId/attempt`,
+`putTurnAttempt`). By the turn's author only (anyone else, and an id that is not a
+turn of theirs, gets the 404 of an unknown turn, writes nothing), while the matter
+can be opened. Validated exactly as one sent with the question (60 to 4000
+characters, the starter included; a mark 1 to 4). It makes the turn's private note,
+pending, the same one a stance sent with the question makes, and sets
+`attempt_given`. One stance per turn (the note is unique per message): a second is
+409 `training_attempt_given`; a turn that owed none is 409
+`training_attempt_not_owed`. `training.stance_given` is audited with ids only. No
+migration: `training_turn_notes` and `training_turn_kinds` already hold everything.
+
+**If the stance never comes** (TD-008: nothing real is deleted automatically). The
+answer lives only in the process that made it. While the run lives (at most 4
+hours, `MAX_RUN_LIFETIME_MS`) the answer stays held and the pupil keeps seeing the
+card, also after a reload; the run is one per chat, so the chat takes no other turn
+meanwhile (Stop ends it). If the run ends first (Stop, the lifetime, a restart),
+the held answer is gone: nothing that was ever shown or stored is lost, the pupil's
+question and any stance given stay, and they ask again. The chat says so instead of
+showing nothing: `GET /chat/:chatId` marks with `training_answer_lost: true` each of
+the reader's questions whose turn kind still says `attempt_owed` and not
+`attempt_given` (`withLostHeldAnswers`), except the chat's last question while a turn
+of the chat is live (it is the one being held). The answer is saved only after the
+stance, so such a question has no answer by construction. Under it, one line: «La
+respuesta se perdió antes de que dieras tu postura. Vuelve a preguntar.»
+(`assistant.userMessage.answerLost`). The note of a stance given
+to a turn that has no live hold stays `pending` and is reported as failed after the
+usual 10 minutes (it has no answer to contrast). Memory consolidation of a held turn
+runs when it is released, like any other turn.
+
+**On screen.** `ChatInput` (`stanceLater`, web chat, project chat and the first
+message of a new chat) sends the question with `attempt_later: true`, no position, and
+the line above the composer says so («Al enviar, LiTT empieza a preparar la respuesta y,
+mientras, te pide tu postura»). The card (`TrainingBetCardUI`, `working`) is drawn
+only while the turn's record says it is held (`useTrainingStanceHold`, from the
+`training_hold` frames, so it is true after a reload and in a second tab): «LiTT ya
+está trabajando…» for `preparing`, «La respuesta ya está lista» for `ready`,
+«Postura guardada. Mostrando la respuesta…» after the PUT. The line «Al enviarla,
+LiTT responde» and the way back to the question («Cambiar mi pregunta») go while the
+card is held, since the question has gone; nothing says LiTT is working before the
+server says so. The review chat (`TRChatPanel`) and Word keep today's behaviour (the
+send waits for the stance): Word because its turns run client tools that edit the
+document through the pane, which cannot be held without hanging the tool loop, and
+because a local chat has nowhere to store the stance.
 
 ### The result under the answer («La respuesta primero»)
 
@@ -719,15 +807,16 @@ and its three-rung ladder when `hideHint` is off.)
 - **Word, the lines of the composer.** Everything the Word composer says about
   training sits **inside the composer sheet** (`data-testid="word-training-lines"`,
   above the question box, on the sheet's own background), never floating over
-  the thread: at most one line at a time (the review-task line, else the level-2
-  line, else «Al enviar, LiTT te pedirá tu postura…»), and the hint and
+  the thread: at most one line at a time (the level-2 line when no position is owed,
+  else the review-task line, else «Al enviar, LiTT te pedirá tu postura…»), and the hint and
   counterparty controls folded under «Más formas de practicar» (a native
   disclosure; it opens by itself when a refusal needs to be read). The card
   itself stays above the sheet with a bounded height (60 % of the pane, at most
   26 rem) and scrolls inside itself, so it opens at its title at 350 px.
 - **Word, a chat kept on the device compares nothing and says so.** The stance
-  is still asked (there it is practice only: the position is not saved, not
-  compared and not seen by the mentor). The card says so (`bet.whyLocal`: «Este
+  is still asked (there it is practice only: the position is never sent to the
+  server, so it is not compared and the mentor does not see it; the device keeps
+  it with the message and does not read it back). The card says so (`bet.whyLocal`: «Este
   chat se guarda solo en este equipo: no habrá comparación y tu mentor no lo
   verá. Escribirla igual te ayuda a pensar antes de leer.») instead of promising
   «después verás en qué coincidiste», and under the answer one line says it again
@@ -1138,7 +1227,13 @@ review task («Tarea de revisión», «Revisó X de Y», «Descartó N», «N si
 revisar», «Un descarte era error», «Confirmó todo en segundos», «La marcó el
 aprendiz; LiTT proponía criterio») plus, for any work, «Aún sin resumen
 revisado», «Hay trabajo nuevo desde tu última revisión» and «N borradores
-sellados esperan tu aprobación». «Revisar» opens that pupil's Trabajos. Works in
+sellados esperan tu aprobación». «Revisar» opens that pupil's Trabajos. A **finished cell audit** (a pasante's
+or a junior's, `status complete`, no evaluation yet) is one more item, dated by
+when it was finished, with the reasons «Auditoría de celdas terminada: espera tu
+evaluación» and, if any, «N celdas marcadas incorrectas o incompletas» (counts
+only); its «Revisar» opens the pupil's Criterio tab, where it is evaluated. An
+open or expired audit is not listed. If the audits cannot be read the list
+still loads without them. Works in
 matters the mentor cannot open are only counted. If the levels cannot be read
 the list still loads, without suggestions.
 
@@ -1290,8 +1385,8 @@ against a clock, the paragraphs they think hold an error.
 - **Settings → Formación**, layer 3, per organization: «Mi criterio» (the map,
   the calibration and the retakes), the notice and the page of the monthly full
   reading (`/settings/training/reading/[readingId]`), and the criteria contrast
-  (`/settings/training/contrast`). A tabular review's menu offers «Auditar
-  preguntas» (`/tabular-reviews/[id]/audit`) to a junior.
+  (`/settings/training/contrast`). A tabular review's menu offers «Revisar
+  una muestra» (`/tabular-reviews/[id]/audit`) to a pasante or a junior.
 - **Firm's settings → Formación → Criterios del despacho**: the firm's criteria, read by everybody in
   the firm and written by those without a stage. `/settings/firm-criteria` no longer
   exists as a tab; it redirects to the active firm's page.
@@ -1892,9 +1987,12 @@ its `afterTurn` hook, and the four surfaces pass the saved turn
 
 ## Bulk review designer (layer 3)
 
-A junior who designs a tabular review's questions gets a review of them and
-audits by hand a sample of its answers. It applies to a review the person can
-open and whose matter gives them the stage `junior`. The stage is not a
+A pasante or a junior who works on a tabular review gets a review of its
+questions and audits by hand a sample of its answers: the table is the AI's
+work, and checking a sample is how a pasante learns to verify it. It applies to
+a review the person can open and whose matter gives them the stage `pasante` or
+`junior`; the sample, the marks, the mentor's evaluation, the privacy and the
+audit trail are the same for both. The stage is not a
 permission: it adds no access, and the review keeps the permissions it
 already has. For anyone else the read answers `applies: false` and the writes
 answer 404. No model is involved: the design review and the sample are code
@@ -1947,15 +2045,30 @@ answer 404. No model is involved: the design review and the sample are code
 
 | Route | Who |
 |---|---|
-| `GET/POST /tabular-review/:reviewId/training-audit` | the junior: the design review and the audit; start (200 if one is live, 201 if drawn) |
-| `PUT …/training-audit/cells/:rowId:columnIndex` | the junior: `{ mark, note? }` while the audit is open |
-| `POST …/training-audit/complete` | the junior, once every cell is marked |
+| `GET/POST /tabular-review/:reviewId/training-audit` | the pasante or junior: the design review and the audit; start (200 if one is live, 201 if drawn) |
+| `PUT …/training-audit/cells/:rowId:columnIndex` | the pasante or junior: `{ mark, note? }` while the audit is open |
+| `POST …/training-audit/complete` | the pasante or junior, once every cell is marked |
 | `GET /orgs/:orgId/training/pupils/:userId/review-audits` | the current mentor |
 | `PUT …/review-audits/:id/evaluation` | the current mentor: `{ outcome, note?, corrections? }` on a finished audit |
 
 `training_review_audit_stale` (409) is the only code the client acts on. In the
 web app the page is `/tabular-reviews/:id/audit`, offered in the review's
-menu («Auditar preguntas») only when the read says `applies`. The mentor's
+menu («Revisar una muestra») only when the read says `applies`. The read also
+says `stage` and `sample_size` (how many cells a new sample would hold; null
+when nothing can be drawn or an audit is already live).
+
+**The offer to a pasante.** Once the table has finished generating (the page
+asks again when a run ends), a pasante sees one line on the review, above the
+table: «Revisa una muestra de N celdas: así aprendes a verificar lo que extrajo
+la IA. Opcional.», with «Revisar la muestra» (a link to the audit page; it
+starts nothing: the sample is drawn there) and «Ahora no» (closes it for good on
+this device, per review, like a guide hint). It is optional and blocks nothing. The page is titled «Revisa una muestra de tu
+tabla»; one name everywhere. `sample_size` and the sample the page then shows
+are both `sampleSize(candidates.length)`, so the offer's N is the page's N. For
+a pasante the page folds «Observaciones sobre tus preguntas (N)» (opens on
+click) so the sample comes first; a junior sees them open.
+It is not shown to a junior, with an audit already started or finished, or
+without finished cells. The mentor's
 section is `MentorReviewAudits`, mounted in the mentor panel's «Criterio» tab.
 
 ## From correction to rule (layer 3)
@@ -2481,7 +2594,7 @@ it shows, and what it does not:
 
 | Surface | In Word | Notes |
 |---|---|---|
-| «Tu postura» card (starters, position, bar) | yes | for a pasante with an approach owed; the Word stage is the most junior one with practice «all» (see «Concepts»); the urgency pass is never honored there |
+| «Tu postura» card (starters, position, bar) | yes, holding the send (no «Mientras LiTT trabaja»: client tools and local chats cannot hold an answer) | for a pasante with an approach owed; the Word stage is the most junior one with practice «all» (see «Concepts»); the urgency pass is never honored there |
 | Hints and the counterparty's lawyer | yes, for a chat saved in the cloud | a chat with `storage: "local"` has no notes the server can count: no mode is offered and the stage is read with `storage=local` and no `chat_id` |
 | Result under the answer (one folded line; mark, verdict, basis, hint rung inside) | yes, for a cloud chat | read from `/training-notes/chats/:chatId`; a local chat keeps none; the same `TrainingResultStripUI` as the web |
 | «Criterios consultados» | yes | the same panel and the server's `firm_criteria` event; a local chat keeps the event on the device with the message |

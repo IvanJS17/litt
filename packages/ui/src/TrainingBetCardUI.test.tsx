@@ -27,6 +27,7 @@ function Harness({
   needsConfidence,
   voluntary,
   onBack,
+  working,
 }: {
   start?: string;
   startConfidence?: TrainingConfidenceLevel | null;
@@ -37,6 +38,7 @@ function Harness({
   needsConfidence?: boolean;
   voluntary?: boolean;
   onBack?: () => void;
+  working?: "preparing" | "ready" | "saved" | null;
 }) {
   const [attempt, setAttempt] = useState(start);
   const [confidence, setConfidence] = useState<TrainingConfidenceLevel | null>(startConfidence);
@@ -55,6 +57,7 @@ function Harness({
         needsConfidence={needsConfidence}
         voluntary={voluntary}
         onBack={onBack}
+        working={working}
         text={betText}
       />
       <output data-testid="state">{JSON.stringify({ attempt, confidence })}</output>
@@ -276,5 +279,49 @@ describe("the card as a whole", () => {
     for (const name of ["See the answer", "Change my question", "Ask for a hint"])
       expect(screen.getByRole("button", { name }).className).toMatch(/focus-visible:ring/);
     expect(screen.getByRole("textbox", { name: "Your position" }).className).toMatch(/focus-visible:ring/);
+  });
+});
+
+describe("while LiTT works on the answer", () => {
+  const SENT = /When you send it, LiTT answers/;
+
+  it("keeps the line that says LiTT answers when you send, until the question has been sent", () => {
+    render(<Harness />);
+    expect(screen.getByText(SENT)).toBeInTheDocument();
+    expect(screen.queryByText(/already working/)).not.toBeInTheDocument();
+  });
+
+  it("says LiTT is working only once told so, and then no longer says it answers on sending", () => {
+    render(<Harness working="preparing" />);
+    expect(screen.getByText(/LiTT is already working on your question/)).toBeInTheDocument();
+    expect(screen.queryByText(SENT)).not.toBeInTheDocument();
+  });
+
+  it("says the answer is ready, and that the position was saved", () => {
+    const { rerender } = render(<Harness working="ready" />);
+    expect(screen.getByText("The answer is ready. Set your position and you'll see it right away.")).toBeInTheDocument();
+    rerender(<Harness working="saved" />);
+    expect(screen.getByText("Position saved. Showing the answer…")).toBeInTheDocument();
+  });
+
+  it("offers no way back to the question and no hint: the question has gone", () => {
+    render(<Harness working="preparing" onBack={() => {}} hint={{ level: 1, next: 1, onAsk: () => {} }} />);
+    expect(screen.queryByRole("button", { name: "Change my question" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ask for a hint" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "See the answer" })).toBeEnabled();
+  });
+
+  it("keeps the position field and the starters usable, and reveals through the same button", () => {
+    const onReveal = vi.fn();
+    render(<Harness working="ready" onReveal={onReveal} />);
+    fireEvent.click(screen.getByRole("radio", { name: "I think…" }));
+    fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
+    expect(onReveal).toHaveBeenCalled();
+  });
+
+  it("locks the card once the position was saved", () => {
+    render(<Harness working="saved" />);
+    expect(screen.getByRole("button", { name: "See the answer" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Your position" })).toBeDisabled();
   });
 });

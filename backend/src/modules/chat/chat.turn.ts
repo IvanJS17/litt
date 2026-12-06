@@ -46,6 +46,7 @@ import {
     startedByConnectedApp,
     type ToolCapability,
     throwIfTurnStopped,
+    withoutHeldText,
     writeApprovedConnectorFrames,
     parseChatMessages,
     parseOptionalAskInputsResponse,
@@ -61,6 +62,7 @@ import {
 import { devLog } from "./engine/types";
 import { isReported, reportError } from "../../lib/observability/report";
 import {
+    createAnswerHold,
     finishTrainingTurn,
     readTrainingBody,
     trainingEnginePlan,
@@ -274,6 +276,7 @@ export async function startChatTurn(
         requestedOrgId: parsed.orgId,
         attempt: parsed.training.attempt,
         confidence: parsed.training.confidence,
+        attemptLater: parsed.training.attemptLater,
         trainingMode: parsed.training.mode,
         messageKind: parsed.training.messageKind,
         trainingCriteria: {
@@ -433,6 +436,7 @@ export async function runChatTurn(
         requestId,
         askInputsResponse,
         assistantMessageId,
+        inputMessageId,
         turnMessageId,
         subagentRuns,
     } = started;
@@ -469,6 +473,21 @@ export async function runChatTurn(
 
     try {
         const write = sink.write;
+        // «Mientras LiTT trabaja»: a turn that owes a stance and was sent
+        // without it makes the answer and lets none of it out until the
+        // stance is stored (lib/trainingTurn/hold.ts).
+        const hold =
+            trainingPlan?.holdAnswer && inputMessageId
+                ? createAnswerHold({
+                      db,
+                      userMessageId: inputMessageId,
+                      write: sink.write,
+                      signal: sink.signal,
+                      touch: sink.touch,
+                  })
+                : null;
+        // The note the stance made, once it exists; the contrast needs it.
+        let stanceNote = trainingNote;
         const updateReservedAssistantMessage =
             createReservedAssistantMessageUpdater({
                 db,
@@ -495,6 +514,7 @@ export async function runChatTurn(
                     ...(assistantMessageId ? { assistantMessageId } : {}),
                 })}\n\n`,
             );
+            hold?.begin();
             writeApprovedConnectorFrames(write, approvalEvents);
 
             const shouldGenerateTitle =
@@ -563,7 +583,7 @@ export async function runChatTurn(
                 userId,
                 userEmail,
                 db,
-                write,
+                write: hold ? hold.write : write,
                 allowDocumentMutation,
                 allowedCapabilities: started.allowedCapabilities,
                 connectionCheck: started.connectionCheck,
@@ -619,6 +639,14 @@ export async function runChatTurn(
                 );
                 write("data: [DONE]\n\n");
                 return;
+            }
+
+            // The answer is made. It is shown, saved and contrasted only once
+            // the pupil's stance is stored; a stop before that ends the turn
+            // as stopped with nothing of the answer (the catch below).
+            if (hold) {
+                stanceNote = (await hold.awaitStance()) ?? stanceNote;
+                throwIfTurnStopped(sink.signal, { fullText: "", events: [] });
             }
 
             const persistedEvents = stripTransientAssistantEvents(events);
@@ -740,7 +768,7 @@ export async function runChatTurn(
             // conversation's own model and credential. It cannot fail the turn.
             finishTrainingTurn(db, {
                 plan: trainingPlan,
-                note: trainingNote,
+                note: stanceNote,
                 completed: !persistedEvents.some((event) => event.type === "error"),
                 answer: fullText ?? "",
                 model: selectedModel,
@@ -774,6 +802,8 @@ export async function runChatTurn(
             );
             write("data: [DONE]\n\n");
         } catch (err) {
+            // Before the stance, the turn saves nothing of the held answer.
+            if (hold && !hold.released) withoutHeldText(err);
             // The title ran in parallel with the reply; only now is it known
             // whether its failure is the reply's failure seen twice.
             await abortable(titlePromise, sink.signal).catch(() => {});
