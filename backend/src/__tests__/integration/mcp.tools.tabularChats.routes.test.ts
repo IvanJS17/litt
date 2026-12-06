@@ -86,8 +86,12 @@ vi.mock("../../modules/tabular/tabular.chatTurn", async (importOriginal) => {
             if (!can(access.projectRole, "content.edit")) return failure("forbidden", REVIEW_EDIT_FORBIDDEN);
             const orgId = (review.org_id as string | null) ?? null;
             // "Tu turno primero": an apprentice's turn carries their own approach.
-            if (orgId && tables().training_stages.some((t) => t.org_id === orgId && t.trainee_user_id === userId) && !parsed.training.attempt)
-                return statusFailure(400, { code: "training_attempt_required", detail: "Write your own approach first." });
+            // The server's own check (lib/training), not a copy of it.
+            if (orgId) {
+                const stageRow = tables().training_stages.find((t) => t.org_id === orgId && t.trainee_user_id === userId);
+                const checked = checkTrainingTurn((stageRow?.stage as "pasante" | undefined) ?? null, parsed.training.attempt);
+                if (!checked.ok) return statusFailure(checked.status, { code: checked.code, detail: checked.detail });
+            }
             // The thread must be this review's and the requester's; otherwise the web starts a new one.
             let chatId: string | null = parsed.chatId ?? null;
             const existing = chatId ? tables().tabular_review_chats.find((c) => c.id === chatId) : undefined;
@@ -135,6 +139,7 @@ vi.mock("../../modules/tabular/tabular.chatTurn", async (importOriginal) => {
 });
 
 import { app } from "../../app";
+import { checkTrainingTurn } from "../../lib/training";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
 import { resetMcpChatOutcomesForTests } from "../../modules/mcp/mcp.chatSink";
 import { resetAssistantTurnRunsForTests, startAssistantTurnRun } from "../../lib/assistantTurnRuns";

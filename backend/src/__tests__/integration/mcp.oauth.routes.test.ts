@@ -863,6 +863,7 @@ describe("/mcp", () => {
             workspaces: ["personal", "11111111-1111-4111-8111-111111111111"],
             default_workspace: "personal",
             mode: "B",
+            two_step_verified: false,
             workspace_modes: { personal: "B", "11111111-1111-4111-8111-111111111111": "B" },
         });
     });

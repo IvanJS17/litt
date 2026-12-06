@@ -81,8 +81,12 @@ vi.mock("../../modules/project-chat/projectChat.turn", async (importOriginal) =>
             if (!can(writeRole, "content.edit")) return refuse(403, "You do not have permission to write in this project.");
             const orgId = (project.project.org_id as string | null) ?? null;
             // "Tu turno primero": an apprentice's new message carries their own approach.
-            if (orgId && tables().training_stages.some((t) => t.org_id === orgId && t.trainee_user_id === userId) && !parsed.training.attempt)
-                return refuse(400, "Write your own approach first.", "training_attempt_required");
+            // The server's own check (lib/training), not a copy of it.
+            if (orgId) {
+                const stageRow = tables().training_stages.find((t) => t.org_id === orgId && t.trainee_user_id === userId);
+                const checked = checkTrainingTurn((stageRow?.stage as "pasante" | undefined) ?? null, parsed.training.attempt);
+                if (!checked.ok) return refuse(checked.status, checked.detail, checked.code);
+            }
             if (!chatId) {
                 chatId = randomUUID();
                 const now = new Date().toISOString();
@@ -122,6 +126,7 @@ vi.mock("../../modules/project-chat/projectChat.turn", async (importOriginal) =>
 });
 
 import { app } from "../../app";
+import { checkTrainingTurn } from "../../lib/training";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
 import { resetMcpChatOutcomesForTests } from "../../modules/mcp/mcp.chatSink";
 import { resetAssistantTurnRunsForTests } from "../../lib/assistantTurnRuns";

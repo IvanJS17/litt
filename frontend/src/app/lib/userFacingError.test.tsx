@@ -47,6 +47,19 @@ describe("userFacingApiError", () => {
         }
     });
 
+    it("says training_mode_not_allowed as a plain sentence, in the interface language, never the raw detail", async () => {
+        const error = new MikeApiError({
+            status: 400,
+            code: "training_mode_not_allowed",
+            message: "Esta ayuda no está disponible en este turno. Recarga la página si la ves.",
+        });
+        configureClientLocale("en-US", await loadMessages("en-US"));
+        expect(userFacingApiError(error, "Fallback")).toBe("This help isn't available for this turn. Reload the page if you still see it.");
+        configureClientLocale("es-MX", await loadMessages("es-MX"));
+        expect(userFacingApiError(error, "Fallback")).toBe("Esta ayuda no está disponible en este turno. Recarga la página si todavía la ves.");
+        configureClientLocale(SOURCE_LOCALE, SOURCE_MESSAGES);
+    });
+
     it("shows the intentional schema_out_of_date and upstream_unavailable messages despite the 5xx status", () => {
         const error = new MikeApiError({
             status: 503,

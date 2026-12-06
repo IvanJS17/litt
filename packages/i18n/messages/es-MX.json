@@ -2477,6 +2477,16 @@
             "i6": "Solo decide sobre los cambios que hizo LiTT. Los de otro autor dentro del archivo, como los de la contraparte, no aparecen aquí.",
             "i7": "Necesitas permiso de edición en el documento, y la conexión necesita el permiso «Guardar, subir y editar». Si eres pasante o junior en ese espacio, puedes ver los cambios pendientes, pero no editar ni decidir."
           }
+        },
+        "s5": {
+          "heading": "Compartir desde el chat",
+          "items": {
+            "i1": "Pídele a tu app que comparta un asunto o una conversación con alguien de tu despacho, o que deje de compartirla. Solo personas del mismo despacho; cualquier otra aparece como no encontrada.",
+            "i2": "Tu app te pide confirmar con quién y con qué rol antes de hacerlo. Necesitas ser propietario del asunto o de la conversación, como en LiTT.",
+            "i3": "Si tienes la verificación en dos pasos activada, LiTT te pide tu código una sola vez, al conectar la app, y no en cada acción. Si la app se conectó sin ella, la acción se rechaza y tu app te dice que la conectes de nuevo.",
+            "i4": "Quitar el acceso a alguien se aplica en su siguiente acción. LiTT anota quién compartió con quién, desde dónde y con qué rol.",
+            "i5": "LiTT no le manda un aviso a la persona, igual que en LiTT. Si eres pasante o junior en ese espacio, no puedes compartir desde aquí."
+          }
         }
       }
     },
@@ -7120,7 +7130,9 @@
         "undo_last_organization": "Deshacer el último orden",
         "remove_document": "Quitar un documento (a la papelera)",
         "restore_document": "Restaurar un documento de la papelera",
-        "list_matter_trash": "Ver la papelera de un asunto"
+        "list_matter_trash": "Ver la papelera de un asunto",
+        "share_matter": "Compartir un asunto con alguien del despacho",
+        "share_chat": "Compartir una conversación con alguien del despacho"
       }
     },
     "storage": {

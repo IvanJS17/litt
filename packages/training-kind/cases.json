@@ -59,7 +59,12 @@
         "nulo",
         "nulidad",
         "prescribe",
-        "mejor via"
+        "mejor via",
+        "mejor manera",
+        "mejor camino",
+        "via mas rapida",
+        "probabilidad",
+        "probabilidades"
       ],
       "tabularJudgment": [
         "riesgo",
@@ -146,7 +151,13 @@
         "strategy",
         "opinion",
         "void",
-        "best way"
+        "best way",
+        "best path",
+        "best route",
+        "fastest way",
+        "fastest route",
+        "probability",
+        "probabilities"
       ],
       "tabularJudgment": [
         "risk",
@@ -922,6 +933,126 @@
         "verbs": [],
         "objects": [],
         "judgment": []
+      }
+    },
+    {
+      "text": "\u00bfCu\u00e1l es la mejor manera de despedir a un empleado?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "consejo: \u00abmejor manera\u00bb",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "mejor manera"
+        ]
+      }
+    },
+    {
+      "text": "\u00bfCu\u00e1l es la v\u00eda m\u00e1s r\u00e1pida para embargar el inmueble?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "consejo: \u00abv\u00eda m\u00e1s r\u00e1pida\u00bb",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "via mas rapida"
+        ]
+      }
+    },
+    {
+      "text": "\u00bfCu\u00e1l es la probabilidad de ganar el juicio?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "pron\u00f3stico: \u00abprobabilidad\u00bb",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "probabilidad"
+        ]
+      }
+    },
+    {
+      "text": "\u00bfCu\u00e1l es el mejor camino para demandar el pago?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "consejo: \u00abmejor camino\u00bb",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "mejor camino"
+        ]
+      }
+    },
+    {
+      "text": "What is the best way to terminate an employee?",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "advice: \u00abbest way\u00bb",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "best way"
+        ]
+      }
+    },
+    {
+      "text": "What is the fastest way to foreclose on the property?",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "advice: \u00abfastest way\u00bb",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "fastest way"
+        ]
+      }
+    },
+    {
+      "text": "What is the probability of winning the case?",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "forecast: \u00abprobability\u00bb",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "probability"
+        ]
+      }
+    },
+    {
+      "text": "What is the best path to sue for payment?",
+      "files": 0,
+      "locale": "en-US",
+      "kind": "criterion",
+      "why": "advice: \u00abbest path\u00bb",
+      "signals": {
+        "files": 0,
+        "verbs": [],
+        "objects": [],
+        "judgment": [
+          "best path"
+        ]
       }
     }
   ]

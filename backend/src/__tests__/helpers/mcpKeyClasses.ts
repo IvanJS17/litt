@@ -33,6 +33,7 @@ const classes = {
         "edit_document", "list_document_changes", "resolve_document_changes",
         "list_matter_tree", "create_folder", "move_documents", "rename_document", "propose_organization", "apply_organization", "undo_last_organization",
         "remove_document", "restore_document", "list_matter_trash",
+        "share_matter", "share_chat",
     ],
 } as const satisfies Record<KeyClass, readonly string[]>;
 

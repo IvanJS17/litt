@@ -274,7 +274,7 @@ describe("tools/list for chat", () => {
         as("owner");
         const token = await connect();
         const listed = bodyOf(await rpc(token, "tools/list")).result!.tools as { name: string; annotations: Record<string, boolean> }[];
-        const chat = Object.fromEntries(listed.filter((t) => /chat/.test(t.name) && !/project_chat|tabular_chat/.test(t.name)).map((t) => [t.name, t.annotations]));
+        const chat = Object.fromEntries(listed.filter((t) => /chat/.test(t.name) && t.name !== "share_chat" && !/project_chat|tabular_chat/.test(t.name)).map((t) => [t.name, t.annotations]));
         expect(Object.keys(chat).sort()).toEqual(["get_chat", "get_chat_turn", "list_chats", "send_chat_message", "start_chat", "stop_chat_turn"]);
         for (const name of ["get_chat", "get_chat_turn", "list_chats"]) expect(chat[name]).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
         for (const name of ["start_chat", "send_chat_message", "stop_chat_turn"]) expect(chat[name]).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: false });
@@ -284,7 +284,7 @@ describe("tools/list for chat", () => {
         as("owner");
         const token = await connect({ scopes: ["litt.read", "litt.run", "litt.write"] });
         const listed = bodyOf(await rpc(token, "tools/list")).result!.tools as { name: string }[];
-        expect(listed.some((t) => /chat/.test(t.name))).toBe(false);
+        expect(listed.some((t) => /chat/.test(t.name) && t.name !== "share_chat")).toBe(false);
         const refused = await rpc(token, "tools/call", { name: "start_chat", arguments: { message: "hola" } });
         expect(refused.status).toBe(403);
         expect(refused.headers["www-authenticate"]).toContain('scope="litt.chat"');
@@ -1632,11 +1632,18 @@ describe("pupil training over MCP: message_kind, limits, suggestion and result",
         as("apprentice");
         makeApprentice();
         const token = await connect();
+        // The mock records every call to startChatTurn, refused or not: what a
+        // refusal must not leave is a chat or a message.
+        const chatsBefore = tables().chats.length;
+        const messagesBefore = tables().chat_messages.length;
         for (const attempt of ["mi enfoque", "x".repeat(59)]) {
             const reply = await callTool(token, "start_chat", { message: "¿Plazo?", matter_id: PROJECT_PUBLIC, attempt });
             expect(reply, `${attempt.length} chars`).toMatchObject({ ok: false, code: "training_attempt_required" });
             expect(reply.data.suggested_action).toContain("Ask the person for their own position");
         }
+        // A refusal does not start a turn.
+        expect(tables().chats).toHaveLength(chatsBefore);
+        expect(tables().chat_messages).toHaveLength(messagesBefore);
         for (const attempt of ["x".repeat(60), "x".repeat(4000)])
             expect((await callTool(token, "start_chat", { message: "hola", matter_id: PROJECT_PUBLIC, attempt })).ok, `${attempt.length} chars`).toBe(true);
     });

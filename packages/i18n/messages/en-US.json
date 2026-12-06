@@ -2477,6 +2477,16 @@
             "i6": "It only decides on the changes LiTT made. Changes by another author inside the file, such as the counterparty’s, do not appear here.",
             "i7": "You need edit rights on the document, and the connection needs the “Save, upload and edit” permission. If you are a pasante or junior in that workspace, you can see the pending changes but not edit or decide."
           }
+        },
+        "s5": {
+          "heading": "Sharing from the chat",
+          "items": {
+            "i1": "Ask your app to share a matter or a conversation with a person of your firm, or to stop sharing it. Only people in the same firm; anyone else comes back as not found.",
+            "i2": "Your app asks you to confirm who and with which role before it does it. You need to be an owner of the matter or the conversation, as in LiTT.",
+            "i3": "If you have two-step verification on, LiTT asks for your code once, when you connect the app, and not again for each action. If the app was connected without it, the action is refused and your app tells you to connect again.",
+            "i4": "Taking someone’s access away applies on that person’s next action. LiTT records who shared with whom, from where, and the role.",
+            "i5": "LiTT does not send a message to the person, as it does not in LiTT. If you are a pasante or junior in that workspace you cannot share from here."
+          }
         }
       }
     },
@@ -7120,7 +7130,9 @@
         "undo_last_organization": "Undo the last organization",
         "remove_document": "Remove a document (to the Papelera)",
         "restore_document": "Restore a document from the Papelera",
-        "list_matter_trash": "List a matter's Papelera"
+        "list_matter_trash": "List a matter's Papelera",
+        "share_matter": "Share a matter with a person of the firm",
+        "share_chat": "Share a conversation with a person of the firm"
       }
     },
     "storage": {

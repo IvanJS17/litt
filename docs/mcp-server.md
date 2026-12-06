@@ -26,6 +26,7 @@ route answers: the requests fall through to the normal 404.
 | `LITT_MCP_ACCESS_TTL_SECONDS` | 3600 | Access-token lifetime. |
 | `LITT_MCP_REFRESH_TTL_DAYS` | 30 | Refresh-token lifetime (each refresh issues a new one). |
 | `LITT_MCP_GRANT_MAX_DAYS` | 90 | Absolute life of a connection; after it the person connects again. |
+| `LITT_MCP_MFA_MAX_AGE_HOURS` | 168 | How long after the two-step check at connection the actions the web guards with it (sharing) stay enabled; then the person reconnects. |
 | `RATE_LIMIT_MCP_GRANT_READ_MAX` / `RATE_LIMIT_MCP_GRANT_READ_WINDOW_SECONDS` | 120 / 60 | Read budget of one connection. |
 | `LITT_MCP_HEAVY_PER_USER` / `LITT_MCP_HEAVY_GLOBAL` | 2 / 4 | Heavy jobs started from MCP that may run at once per person and in the whole process (design §9.4; see «Heavy-job cap»). |
 | `RATE_LIMIT_MCP_GRANT_WRITE_MAX` / `RATE_LIMIT_MCP_GRANT_WRITE_WINDOW_MINUTES` | 30 / 15 | Budget of one connection for calls that write, run an engine, spend or chat. |
@@ -104,7 +105,7 @@ its Caddy block are infrastructure and are not part of the backend.
 `/oauth/authorize` sends the browser to `/connect/authorize?request=<id>` in the
 web app. The person must be signed in (the login page returns to the request)
 and, when they have two-step verification enrolled, must have verified it
-(`aal2`); the consent records that. The page shows the app, the address it will
+(`aal2`); the consent records that in the connection (`mcp_grants.mfa_verified_at`, set only when they had a factor and passed it), which is what «Second factor» below reads. The page shows the app, the address it will
 return to (with a warning when the app runs on the person's own machine), the
 permissions asked and the workspaces the person may choose (Personal, unless
 their firm manages the account, and each firm they belong to). One connection
@@ -314,6 +315,8 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `propose_organization` | `litt.read` | read-only | A plan (new folders, moves, renames) by file name or the client's own `operations`, a numbered text and a `confirm_token`. Writes nothing. |
 | `apply_organization` | `litt.write` | `destructiveHint: true`, strict audit | Applies the confirmed plan: same operations, the token, an unchanged matter. |
 | `undo_last_organization` | `litt.write` | `destructiveHint: true`, strict audit | Reverts the last applied change by its ledger row; an item changed since is left. |
+| `share_matter` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | Gives (`add`, with a `role`) or takes away (`remove`) one firm member's access to a matter through `grantProjectAccess` / `revokeProjectAccess`, the services behind `POST` and `DELETE /projects/:id/access`. Only owners of the matter; only firm workspaces; the person must be a member of the same firm, otherwise `not_found` (a stranger and an unknown address answer the same). See «Second factor». |
+| `share_chat` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | The same for a conversation (`grantChatAccess` / `revokeChatAccess`); a conversation of a matter answers `access_inherited` (use `share_matter`). |
 | `remove_document` | `litt.write` | `destructiveHint: true`, strict audit | «Removes» ONE document of a matter by moving it to the matter's Papelera (`documents.trash.ts`). Deletes nothing: the row, versions and file stay, hidden from every read until restored. Needs the right to delete the document in LiTT; the matter's index document cannot be removed. |
 | `restore_document` | `litt.write` | `destructiveHint: false`, strict audit | Brings it back to the folder it was in (top level if that folder is gone), within 30 days. |
 | `list_matter_trash` | `litt.read` | read-only | The matter's Papelera: id, name, when and from where, until when it can be undone. File names are untrusted data. |
@@ -642,7 +645,7 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, 70 tools, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, 72 tools, no delete or download tool).
 
 ### Organizing a matter's files (`mcp.tools.organize.ts`)
 
@@ -667,6 +670,41 @@ matter. The full description, the ledger and the index are in [organize-matter.m
 * **Tests.** `mcp.tools.organize.test.ts` (the tools), `projects/__tests__/organize.test.ts` and
   `organizePlan.test.ts` (plan, apply, ledger, undo, index, landing folder), `organizeTools.test.ts` (chat),
   `mcp.catalog.test.ts` (classification, no delete or download tool).
+
+### Second factor, answered by the connection (`mcp.mfaGate.ts`)
+
+The web guards some routes with `requireMfaIfEnrolled` (AGENTS rule 1): a person with a second factor enrolled must
+have passed it in the session; a person with none is not asked. A tool call is not a web request and cannot answer
+that prompt, and a code is never asked for in the conversation. So the question is put **once, when the application is
+connected**: the consent route already requires `aal2` of whoever has a factor, and the grant records it
+(`mcp_grants.mfa_verified_at`; no new column or migration).
+
+* **The rule, on every call, live** (tools that declare `mfa: "aal2"`, run by the tool runner before the audit row and
+  before any work): the connection was made with the factor and not longer ago than `LITT_MCP_MFA_MAX_AGE_HOURS`
+  (default 168, one week) → enabled; otherwise, if the person has a verified factor **now** → refused with
+  `mfa_connection_required` and a `suggested_action` that asks them to reconnect the app (it asks for the code once);
+  otherwise (no factor, which the web does not ask about either) → enabled. A factor the person turns on after
+  connecting makes the next call refuse until they reconnect. If the factors cannot be read the call fails (closed).
+* **Short life.** The access token lasts one hour (`LITT_MCP_ACCESS_TTL_SECONDS`, 3600) and the refresh token 30
+  days; the second-factor window above is the cap for these actions.
+* **Which actions: one list.** `MCP_AAL2_ACTIONS` names each tool and the web route(s) it stands for. `mcp.catalog.test.ts`
+  reads those routes' guard from the live routers (a tool cannot stand on a route that stopped asking for the factor),
+  requires every tool of a file that may call a guarded service to declare `mfa: "aal2"`, and keeps every other file off
+  the guarded service functions. This is the one deliberate exception to «no tool calls a service behind a guarded
+  route»; today: `share_matter`, `share_chat`.
+* `whoami` says `two_step_verified`.
+
+### Sharing a matter or a conversation (`mcp.tools.sharing.ts`)
+
+The «Personas» dialog of LiTT, from the connected app. Same services and rules as the web: only an owner can change
+who has access; only inside a firm workspace (a personal matter or chat is `not_in_firm`); the person must belong to
+the same firm (`findOrgMemberByEmail`: not a member and no such address are the same `not_found`); a conversation of a
+matter follows the matter (`access_inherited`). A pasante or junior in any stage is `training_stage_refused`. Removing
+access applies on that person's next call: access is read on every request, nothing is cached. The web sends the
+recipient no message when it shares, so neither does the tool. Nothing is deleted: `remove` takes away one person's
+access. The audit is the strict `mcp.share_*` row before the call and an insert-only `mcp.matter_access_granted|revoked`
+or `mcp.chat_access_granted|revoked` row after it, with `channel: mcp`, the grant, the other person's user id (not the
+address) and the role. Tests: `mcp.tools.sharing.routes.test.ts`, `mcp.mfaGate.test.ts`, `mcp.catalog.test.ts`.
 
 ## Tables
 
