@@ -317,6 +317,8 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `undo_last_organization` | `litt.write` | `destructiveHint: true`, strict audit | Reverts the last applied change by its ledger row; an item changed since is left. |
 | `share_matter` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | Gives (`add`, with a `role`) or takes away (`remove`) one firm member's access to a matter through `grantProjectAccess` / `revokeProjectAccess`, the services behind `POST` and `DELETE /projects/:id/access`. Only owners of the matter; only firm workspaces; the person must be a member of the same firm, otherwise `not_found` (a stranger and an unknown address answer the same). See «Second factor». |
 | `share_chat` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | The same for a conversation (`grantChatAccess` / `revokeChatAccess`); a conversation of a matter answers `access_inherited` (use `share_matter`). |
+| `create_playbook` | `litt.write` | additive (`destructiveHint: false`), strict audit, `mfa: aal2` | `createPlaybook`, the service behind `POST /playbooks`: a playbook with one blank rule, private unless `visibility: organization` (firms only). Returns `id`, `content_hash`, `url`. Firm playbooks are refused to a person in training. |
+| `update_playbook` | `litt.write` | `idempotentHint: true`, strict audit, `mfa: aal2` | `updatePlaybookContent` (`PUT /playbooks/:id`): replaces name, details, rules and topics. Needs `base_hash` = the `content_hash` that `get_playbook` returned (else `playbook_changed`, nothing written) and every existing rule and topic with its id (else `would_remove_rules`: Claude never deletes). Does not change readiness or who can open it. |
 
 **Workflows, quick actions, compare and convert** (`mcp.tools.workflows.ts`, `mcp.tools.documentOps.ts`; design §4.6, layer 2a). Same permission rules as the web, through the same facades: `workflows.service`, `quickActions.service`, `documents.service` (`compareDocuments`, `previewDocumentConversion`, `convertDocument`), `chat.turn` (via the chat tools' `runTurn`) and the tabular tools' `createReviewFor` / `runReviewFor`. `modules/mcp` queries no table. Only the connection's fence is added: a workflow, document or matter outside the workspaces the connection covers is `not_found`. Scopes: running is `litt.run`, like the playbook and tabular runs; because a run also does what a chat or a review creation does, an assistant workflow also needs `litt.chat` and a tabular one `litt.write`, so `run_workflow` never reaches what `start_chat` or `create_tabular_review` could not (`insufficient_scope` as a tool error, nothing created). Compare and convert write a new document: `litt.write`, write lane, strict audit before running. None of the eight has a mode B, so apprentices may use them: the runs go through "Tu turno primero" (`attempt`, `confidence`) and the sealed-draft rules like any chat. None sits on a route with `requireMfaIfEnrolled` (checked in the catalog test), so no tool of this slice is withheld for MFA. OCR and split are layer 2b, below.
 
@@ -642,7 +644,7 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, 69 tools, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, 71 tools, no delete or download tool).
 
 ### Organizing a matter's files (`mcp.tools.organize.ts`)
 
@@ -702,6 +704,19 @@ recipient no message when it shares, so neither does the tool. Nothing is delete
 access. The audit is the strict `mcp.share_*` row before the call and an insert-only `mcp.matter_access_granted|revoked`
 or `mcp.chat_access_granted|revoked` row after it, with `channel: mcp`, the grant, the other person's user id (not the
 address) and the role. Tests: `mcp.tools.sharing.routes.test.ts`, `mcp.mfaGate.test.ts`, `mcp.catalog.test.ts`.
+
+### Writing playbooks (`mcp.tools.playbookWrites.ts`)
+
+`create_playbook` and `update_playbook` do what the playbook editor saves, through the same services; both routes ask
+the second factor in the web, so both declare `mfa: "aal2"` (see «Second factor»). `get_playbook` now returns
+`content_hash`, the hash of the rules (`playbookContentHash`, the one mode B prepares a review on and checks again when
+the review is saved): an edit changes it, so a review prepared on the old rules answers `playbook_changed` when
+submitted, and an edit made on a stale read is refused before writing. An edit that would leave out a rule or topic
+is `would_remove_rules`. A pasante or junior in any stage is `training_stage_refused` for a firm's playbook; the
+service's own rule (`playbooks_firm_trainee`, `hasTrainingStageIn`) stays behind it. Audit: the strict `mcp.*` row and
+an insert-only `mcp.playbook_created|updated` row with `channel: mcp` and the hash before and after, never the rules.
+Not built: `create_playbook_draft` (the questionnaire draft, which spends a model key) and import. Tests:
+`mcp.tools.playbookWrites.routes.test.ts`, `mcp.catalog.test.ts`.
 
 ## Tables
 

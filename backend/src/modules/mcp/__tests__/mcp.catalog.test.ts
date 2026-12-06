@@ -121,6 +121,8 @@ describe("MCP catalog", () => {
             "undo_last_organization",
             "share_matter", // gives or takes one firm member's access on one matter, through the web's own service
             "share_chat", // the same on one conversation
+            "create_playbook", // one row, like POST /playbooks
+            "update_playbook", // one playbook's content, like PUT /playbooks/:id
         ]);
         const actual: Record<string, "sync" | "background"> = {};
         for (const tool of MCP_TOOLS) {
@@ -133,8 +135,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 69 tools: 60 up to the tracked changes, the seven that organize a matter's files and the two that share", () => {
-        expect(MCP_TOOLS).toHaveLength(69);
+    it("offers 71 tools: 60 up to the tracked changes, the seven that organize a matter's files, the two that share and the two that write a playbook", () => {
+        expect(MCP_TOOLS).toHaveLength(71);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -300,8 +302,9 @@ describe("MCP catalog", () => {
     // each file may use here.
     const AAL2_TOOL_FILES: Record<string, readonly string[]> = {
         "mcp.tools.sharing.ts": ["grantProjectAccess", "revokeProjectAccess", "grantChatAccess", "revokeChatAccess"],
+        "mcp.tools.playbookWrites.ts": ["createPlaybook", "updatePlaybookContent"],
     };
-    const AAL2_ROUTE_FILES = ["projects/projects.routes.ts", "chat/chat.routes.ts"];
+    const AAL2_ROUTE_FILES = ["projects/projects.routes.ts", "chat/chat.routes.ts", "playbooks/playbooks.routes.ts"];
 
     it("keeps every tool, toolkit, prompt and resource off the service functions the guarded routes call, except the tools that answer the second factor with the connection (design §6.3)", () => {
         const dir = join(__dirname, "..");
