@@ -175,4 +175,31 @@ describe("UserMessage whose held answer was lost", () => {
         );
         expect(screen.queryByText(/se perdió/)).toBeNull();
     });
+
+    // A workflow starts a chat with a fixed instruction the model reads; the
+    // person does not wrote it, so the bubble carries the workflow's name and
+    // only what the person added.
+    it("names the workflow and hides its fixed instruction", () => {
+        render(
+            <UserMessage content="implement workflow" workflow={{ id: "wf-1", title: "Carta de rescisión" }} />,
+        );
+        expect(screen.queryByText("implement workflow")).toBeNull();
+        expect(screen.getByText("Carta de rescisión")).toBeInTheDocument();
+    });
+
+    it("shows what the person added to a workflow, without the fixed instruction", () => {
+        render(
+            <UserMessage
+                content={"implement workflow\nPara Comercializadora Ruiz."}
+                workflow={{ id: "wf-1", title: "Carta de rescisión" }}
+            />,
+        );
+        expect(screen.getByText("Para Comercializadora Ruiz.")).toBeInTheDocument();
+        expect(screen.queryByText(/implement workflow/)).toBeNull();
+    });
+
+    it("keeps the words of a message that is not a workflow's", () => {
+        render(<UserMessage content="implement workflow" />);
+        expect(screen.getByText("implement workflow")).toBeInTheDocument();
+    });
 });

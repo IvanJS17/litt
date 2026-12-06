@@ -28,6 +28,8 @@ function Harness({
   voluntary,
   onBack,
   working,
+  workflowRun,
+  reveal,
 }: {
   start?: string;
   startConfidence?: TrainingConfidenceLevel | null;
@@ -39,6 +41,8 @@ function Harness({
   voluntary?: boolean;
   onBack?: () => void;
   working?: "preparing" | "ready" | "saved" | null;
+  workflowRun?: boolean;
+  reveal?: boolean;
 }) {
   const [attempt, setAttempt] = useState(start);
   const [confidence, setConfidence] = useState<TrainingConfidenceLevel | null>(startConfidence);
@@ -58,6 +62,8 @@ function Harness({
         voluntary={voluntary}
         onBack={onBack}
         working={working}
+        workflowRun={workflowRun}
+        revealOnOpen={reveal}
         text={betText}
       />
       <output data-testid="state">{JSON.stringify({ attempt, confidence })}</output>
@@ -323,5 +329,43 @@ describe("while LiTT works on the answer", () => {
     render(<Harness working="saved" />);
     expect(screen.getByRole("button", { name: "See the answer" })).toBeDisabled();
     expect(screen.getByRole("textbox", { name: "Your position" })).toBeDisabled();
+  });
+});
+
+// A chat started from a workflow: the work is a draft, so the card speaks of
+// what it should say, not of an answer to a question.
+describe("a card for a workflow's work", () => {
+  it("names the work instead of an answer, in the title and in every state", () => {
+    const { rerender } = render(<Harness workflowRun working="preparing" />);
+    expect(screen.getByRole("heading", { name: betText.workflow.title })).toBeInTheDocument();
+    expect(screen.queryByText(betText.title)).not.toBeInTheDocument();
+    expect(screen.getByText(betText.workflow.workingPreparing)).toBeInTheDocument();
+    rerender(<Harness workflowRun working="ready" />);
+    expect(screen.getByText(betText.workflow.workingReady)).toBeInTheDocument();
+    rerender(<Harness workflowRun working="saved" />);
+    expect(screen.getByText(betText.workflow.workingSaved)).toBeInTheDocument();
+  });
+
+  it("keeps the ordinary words for an ordinary question", () => {
+    render(<Harness working="preparing" />);
+    expect(screen.getByRole("heading", { name: betText.title })).toBeInTheDocument();
+  });
+});
+
+// Row 1 of the audit: the card opens at its title, however short the room.
+describe("opening at its title", () => {
+  it("scrolls itself into view and to its top when it opens, if asked", () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    render(<Harness reveal />);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(screen.getByRole("region", { name: betText.title }).scrollTop).toBe(0);
+  });
+
+  it("scrolls nothing when not asked", () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    render(<Harness />);
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });

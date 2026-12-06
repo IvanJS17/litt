@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { clsx } from "clsx";
 import { Check, Eye, Lightbulb, Lock } from "lucide-react";
 import { twMerge } from "tailwind-merge";
@@ -86,6 +86,16 @@ export interface TrainingBetText {
   workingSaved: string;
   /** The position could not be saved. */
   saveFailed: string;
+  /**
+   * The words where the chat was started from a workflow: its work is a draft,
+   * so the card asks what it should say, and says «el trabajo», not «la respuesta».
+   */
+  workflow: {
+    title: string;
+    workingPreparing: string;
+    workingReady: string;
+    workingSaved: string;
+  };
 }
 
 /**
@@ -174,6 +184,8 @@ export function TrainingBetCardUI({
   showHold = false,
   holdKind,
   disabled = false,
+  workflowRun = false,
+  revealOnOpen = false,
   text,
   className,
 }: {
@@ -203,10 +215,27 @@ export function TrainingBetCardUI({
   /** What was refused: the send, or a hint. */
   holdKind?: "reveal" | "hint";
   disabled?: boolean;
+  /** The chat was started from a workflow: the card speaks of its work (a draft), not of an answer. */
+  workflowRun?: boolean;
+  /**
+   * The card has just opened inside a composer that may be short of room:
+   * scroll it into view and to its own top, so it starts with its title.
+   */
+  revealOnOpen?: boolean;
   text: TrainingBetText;
   className?: string;
 }) {
   const reactId = useId();
+  const cardRef = useRef<HTMLElement>(null);
+  // Opening is the moment the title must be in view: a composer short of room
+  // (the matter chat, a phone) used to cut it off. Runs once, when it opens.
+  useEffect(() => {
+    if (!revealOnOpen) return;
+    const card = cardRef.current;
+    if (!card) return;
+    card.scrollTop = 0;
+    card.scrollIntoView?.({ block: "nearest" });
+  }, [revealOnOpen]);
   const titleId = `${id}-title`;
   const fieldId = `${id}-field`;
   const groupId = `${id}-group`;
@@ -236,6 +265,7 @@ export function TrainingBetCardUI({
   };
   return (
     <section
+      ref={cardRef}
       aria-labelledby={titleId}
       data-slot="training-bet-card"
       className={twMerge(
@@ -246,15 +276,15 @@ export function TrainingBetCardUI({
       )}
     >
       <h3 id={titleId} className="min-w-0 break-words text-sm font-semibold text-foreground">
-        {voluntary ? text.titleVoluntary : text.title}
+        {voluntary ? text.titleVoluntary : workflowRun ? text.workflow.title : text.title}
       </h3>
       <p className="min-w-0 break-words text-sm text-muted-foreground">
         {working === "preparing"
-          ? text.workingPreparing
+          ? (workflowRun ? text.workflow : text).workingPreparing
           : working === "ready"
-            ? text.workingReady
+            ? (workflowRun ? text.workflow : text).workingReady
             : working === "saved"
-              ? text.workingSaved
+              ? (workflowRun ? text.workflow : text).workingSaved
               : text.why}
       </p>
 

@@ -69,7 +69,7 @@ import { useChatHistoryContext } from "@/app/contexts/ChatHistoryContext";
 import { usePageChrome } from "@/app/contexts/PageChromeContext";
 import { DocumentWorkspaceScope } from "@/app/contexts/WorkspaceContext";
 import { useItemWorkspace } from "@/app/hooks/useItemWorkspace";
-import { matchTrainingNotes, useTrainingTurnNotes } from "@mike/ui";
+import { matchTrainingNotes, offersCounterpart, useTrainingTurnNotes } from "@mike/ui";
 import { BackingSlot } from "@/app/components/training/criterion/BackingPanel";
 import { useWebTrainingBacking } from "@/app/hooks/useWebTrainingBacking";
 import { resolvePanelDocumentVersionResult } from "./panelDocumentVersion";
@@ -78,6 +78,7 @@ import {
     HeaderActionsMenu,
     type HeaderActionsMenuItem,
 } from "@/app/components/shared/HeaderActionsMenu";
+import { useFloatingHeaderInset } from "@/app/hooks/useFloatingHeaderInset";
 import { TrainingRouteChip } from "@/app/components/training/route/TrainingRouteChip";
 import { PermissionDeniedPopup } from "@/app/components/popups/PermissionDeniedPopup";
 import { RenameModal } from "@/app/components/modals/RenameModal";
@@ -560,6 +561,14 @@ export function AssistantChatColumn({
         fadeHeight,
     } = useComposerInset(DEFAULT_ASSISTANT_BOTTOM_PADDING);
 
+    // On a phone the floating header can wrap to a second row; the thread
+    // starts below wherever it really ends (see useFloatingHeaderInset).
+    const topPadding = useFloatingHeaderInset(isSideChat ? null : mobileActionsContainer, CHAT_MESSAGE_TOP_PADDING, MOBILE_BREAKPOINT_PX);
+    const topPaddingRef = useRef(topPadding);
+    useEffect(() => {
+        topPaddingRef.current = topPadding;
+    }, [topPadding]);
+
     useEffect(() => {
         const container = messagesContainerRef.current;
         const userMessage = latestUserMessageRef.current;
@@ -575,7 +584,7 @@ export function AssistantChatColumn({
                 `${Math.max(
                     0,
                     container.clientHeight -
-                        CHAT_MESSAGE_TOP_PADDING -
+                        topPadding -
                         userMessage.offsetHeight -
                         // One list gap before the response and one before
                         // the trailing scroll anchor (messagesEndRef).
@@ -589,7 +598,7 @@ export function AssistantChatColumn({
         observer.observe(container);
         observer.observe(userMessage);
         return () => observer.disconnect();
-    }, [messages.length, messagesBottomPadding]);
+    }, [messages.length, messagesBottomPadding, topPadding]);
 
     const isInitialView = Boolean(onInitialSubmit);
     useEffect(() => {
@@ -695,7 +704,7 @@ export function AssistantChatColumn({
                     container.scrollTo({
                         top: Math.max(
                             0,
-                            messageTop - CHAT_MESSAGE_TOP_PADDING,
+                            messageTop - topPaddingRef.current,
                         ),
                         behavior,
                     });
@@ -1130,7 +1139,7 @@ export function AssistantChatColumn({
                                 data-slot="chat-messages-content"
                                 className="w-full max-w-4xl mx-auto px-6 md:px-8 min-h-full flex flex-col relative"
                                 style={{
-                                    paddingTop: CHAT_MESSAGE_TOP_PADDING,
+                                    paddingTop: topPadding,
                                     paddingBottom: messagesBottomPadding,
                                 }}
                             >
@@ -1385,6 +1394,8 @@ export function AssistantChatColumn({
                                             <ChatInput
                                                 trainingTurns
                                                 stanceLater
+                                                counterpartOffer={offersCounterpart(messages, trainingNotes, isResponseLoading)}
+                                                stanceWorkflowRun={[...messages].reverse().find((entry) => entry.role === "user")?.workflow !== undefined}
                                                 // A project chat opened here takes the stage of
                                                 // its project's practice area, as in the project.
                                                 projectId={permissionChat?.project_id ?? undefined}

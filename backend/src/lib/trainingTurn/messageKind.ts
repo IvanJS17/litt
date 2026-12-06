@@ -17,11 +17,17 @@
 //     position on a judgment question), never where they propose consultation;
 //   - an older client's `verification` is read as a consultation there, and a
 //     client that names no kind keeps getting criterion, as before;
-//   - `consultation` means nothing on the other surfaces: no choice at all.
+//   - the assistant's chat and the matter chat have a consultation too, for a
+//     pure look-up question only («¿Cuál es la renta mensual?»): the rules
+//     propose it when the message has a look-up word and no judgment word and
+//     no review verb, and criterion otherwise. It is validated exactly as in
+//     the tabular chat (a consultation of what the rules propose as criterion
+//     needs the option). The assistant's default stays criterion;
+//   - `consultation` means nothing in Word: no choice at all.
 // The server also recomputes what the fixed rules propose and records it with
 // the turn, so the proposal is measured without believing the client.
 
-import { proposeMessageKind, proposeTabularKind } from "./kind";
+import { proposeAssistantKind, proposeMessageKind, proposeTabularKind } from "./kind";
 import type { Db } from "../supabase";
 import type {
     TrainingBehavior,
@@ -77,6 +83,21 @@ function proposeTabularOnServer(text: string, fileCount: number): TrainingKindPr
     return { kind: proposal.kind, by: "rules", scopeId: null, signals: proposal.signals };
 }
 
+/**
+ * What the server proposes for the assistant's message (general and matter
+ * chat): a review task when either language's rules say so; a consultation
+ * only when a look-up word is there and neither language finds a judgment word
+ * or a review verb; criterion otherwise.
+ */
+function proposeAssistantOnServer(text: string, fileCount: number): TrainingKindProposal {
+    const both = [proposeAssistantKind({ text, fileCount, locale: "es-MX" }), proposeAssistantKind({ text, fileCount, locale: "en-US" })];
+    const [es] = both;
+    const review = both.find((p) => p.kind === "verification");
+    const holdsBack = both.find((p) => p.signals.judgment.length > 0 || p.signals.verbs.length > 0);
+    const proposal = review ?? holdsBack ?? both.find((p) => p.kind === "consultation") ?? es;
+    return { kind: proposal.kind, by: "rules", scopeId: null, signals: proposal.signals };
+}
+
 const CONSULTATION_NOT_ALLOWED: TrainingTurnFailure = {
     ok: false,
     status: 400,
@@ -106,11 +127,21 @@ export const kindBehavior: TrainingBehavior = async (resolved, plan) => {
         if (consulting && tabular.kind === "criterion" && !allowed) return CONSULTATION_NOT_ALLOWED;
         return { ...plan, kind: consulting ? "consultation" : "criterion", kindProposal: tabular };
     }
-    const rules = proposeOnServer(resolved.message.text, resolved.message.fileCount);
-    // Without the option the rules stop proposing it (a scope would still).
-    const kindProposal: TrainingKindProposal = allowed ? rules : { ...rules, kind: "criterion" };
-    // «consultation» belongs to the tabular chat: elsewhere it is no choice.
+    // The assistant's chats (general and matter) also have a consultation, for a look-up question.
+    const assistant = resolved.surface === "chat" || resolved.surface === "project_chat";
+    const rules = assistant
+        ? proposeAssistantOnServer(resolved.message.text, resolved.message.fileCount)
+        : proposeOnServer(resolved.message.text, resolved.message.fileCount);
+    // Without the option the rules stop proposing a review task (a scope would still).
+    const kindProposal: TrainingKindProposal = allowed || rules.kind !== "verification" ? rules : { ...rules, kind: "criterion" };
     const named = readMessageKind(resolved.body.messageKind);
+    if (assistant && named === "consultation") {
+        // As in the tabular chat: a consultation of what the rules propose as
+        // criterion skips a position, which is the option the mentor may remove.
+        if (kindProposal.kind === "criterion" && !allowed) return CONSULTATION_NOT_ALLOWED;
+        return { ...plan, kind: "consultation", kindProposal };
+    }
+    // «consultation» is no choice elsewhere (Word).
     const chosen = named === "consultation" ? null : named;
     if (chosen === "verification" && !allowed) return NOT_ALLOWED;
     return { ...plan, kind: chosen ?? "criterion", kindProposal };

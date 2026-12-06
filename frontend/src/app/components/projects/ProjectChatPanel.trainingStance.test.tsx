@@ -125,6 +125,7 @@ const PASANTE: TrainingEffectiveStage = {
     stage: "pasante",
     attempt_required: true,
     confidence_required: true,
+    verification_allowed: true,
     urgency_pass: null,
     modes: ["hint", "counterpart"],
     next_hint_level: 1,
@@ -228,8 +229,11 @@ async function openedChat() {
     render(<Panel chatId="chat-1" />);
     await screen.findByText(QUESTION);
     await waitFor(() => expect(privateNote()).not.toBeNull());
-    // The notes and the stage are two reads: wait for the line the stage draws.
-    await screen.findByText(/starts preparing the answer and, meanwhile, asks for your position/);
+    // The notes and the stage are two reads: wait for the line the stage draws
+    // once there is something typed (the empty composer says nothing fixed).
+    fireEvent.change(box(), { target: { value: "x" } });
+    await screen.findByText(/Judgment question: LiTT will ask for your position/);
+    fireEvent.change(box(), { target: { value: "" } });
 }
 
 describe("ProjectChatPanel — the stance card", () => {
@@ -262,7 +266,7 @@ describe("ProjectChatPanel — the stance card", () => {
         } as unknown as Awaited<ReturnType<typeof loadAssistantChat>>);
     });
 
-    it("a chat with messages and nothing typed: a normal composer, one plain line, no field and no thermometer", async () => {
+    it("a chat with messages and nothing typed: a normal composer, no fixed line, no field and no thermometer", async () => {
         await openedChat();
         expect(positionField()).toBeNull();
         expect(screen.queryByRole("radiogroup")).toBeNull();
@@ -298,7 +302,7 @@ describe("ProjectChatPanel — the stance card", () => {
     it("a send from a restored draft goes at once too", async () => {
         const draftStore: ComposerDraftStore = new Map([["chat-1", { value: QUESTION, attachedDocs: [] }]]);
         render(<Panel chatId="chat-1" draftStore={draftStore} />);
-        await screen.findByText(/starts preparing the answer and, meanwhile, asks for your position/);
+        await screen.findByText(/Judgment question: LiTT will ask for your position/);
         fireEvent.click(screen.getByRole("button", { name: "Send message" }));
         expect(chatState.sent).toHaveLength(1);
         expect(chatState.sent[0]).toMatchObject({ content: QUESTION, attempt_later: true });

@@ -93,7 +93,7 @@ import {
 } from "@/app/lib/documentUploadValidation";
 import { userFacingApiError } from "@/app/lib/userFacingError";
 import {
-    proposeMessageKind,
+    proposeAssistantKind,
     proposeTabularKind,
     serializeExcerpts,
     type MessageExcerpt,
@@ -209,6 +209,20 @@ interface Props {
      * stance, as before (a host whose server path cannot hold an answer).
      */
     stanceLater?: boolean;
+    /**
+     * LiTT training: the last thing in the thread is a finished criterion
+     * answer (one the pupil gave a position for), so the round with the
+     * counterparty's lawyer is offered under it, as the next step. Absent
+     * everywhere else: the empty composer and what follows a review task or a
+     * consultation offer no round. A round already open keeps its own controls.
+     */
+    counterpartOffer?: boolean;
+    /**
+     * LiTT training: the message the stance is held for started from a workflow
+     * (the workflow modal sent it), so the card asks what the work should say
+     * instead of calling it an answer to a question.
+     */
+    stanceWorkflowRun?: boolean;
 }
 
 /**
@@ -247,6 +261,13 @@ function placeholderFor({
  */
 const TRAINING_ATTEMPT_ID = "chat-training-attempt";
 
+/**
+ * The card of «Tu postura» inside the composer: no taller than 60 % of the
+ * window (28 rem at most) and scrolling inside itself, so a composer short of
+ * room (the matter chat, a phone) never cuts its title off.
+ */
+const TRAINING_CARD_CLASS = "mx-3.5 mt-3.5 max-h-[min(60dvh,28rem)] overflow-y-auto";
+
 function ChatInputForChatImpl(
     {
         onSubmit,
@@ -272,6 +293,8 @@ function ChatInputForChatImpl(
         trainingTurns = false,
         trainingKindSurface,
         stanceLater = false,
+        counterpartOffer = false,
+        stanceWorkflowRun = false,
     }: Props,
     ref: ForwardedRef<ChatInputHandle>,
 ) {
@@ -389,22 +412,22 @@ function ChatInputForChatImpl(
     // documents as they change; the pasante can switch it with one button
     // when the mentor has left them the option. The server decides again.
     const tabularKinds = trainingKindSurface === "tabular";
+    // The assistant's look-up question is a consultation too (docs/training.md,
+    // "Look-up questions in the assistant"): it needs no option, so a server that
+    // says the option is off still gets the line when the rules propose one.
     const kindOffered =
         trainingTurns &&
         trainingTurn.attemptRequired &&
         trainingTurn.stage === "pasante" &&
-        // A server older than the kinds does not say; the tabular chat's
-        // consultation needs one that does.
-        (tabularKinds
-            ? trainingTurn.verificationAllowed !== undefined
-            : trainingTurn.verificationAllowed === true);
+        // A server older than the kinds does not say; the consultation needs one that does.
+        trainingTurn.verificationAllowed !== undefined;
     const [kindChoice, setKindChoice] = useState<TrainingMessageKind | null>(null);
     const kindComposerEmpty = value.trim() === "" && attachedDocs.length === 0;
     // A switch belongs to the message being written: an emptied composer starts from the rule again.
     if (kindComposerEmpty && kindChoice !== null) setKindChoice(null);
     const kindProposal = useMemo(
         () =>
-            (tabularKinds ? proposeTabularKind : proposeMessageKind)({
+            (tabularKinds ? proposeTabularKind : proposeAssistantKind)({
                 text: value,
                 fileCount: attachedDocs.length,
                 locale,
@@ -412,12 +435,16 @@ function ChatInputForChatImpl(
         [value, attachedDocs.length, locale, tabularKinds],
     );
     // The line speaks once there is something to classify.
-    const showKindLine = kindOffered && !kindComposerEmpty;
-    // On the tabular chat a judgment question can become a consultation only
-    // where the mentor left the option; a consultation can always become one.
+    // Where the mentor removed the option, only a consultation (which skips
+    // nothing) is worth a line in the assistant: a criterion line there would
+    // offer nothing to switch to.
     const mayConsult = trainingTurn.verificationAllowed === true;
+    const showKindLine =
+        kindOffered && !kindComposerEmpty && (tabularKinds || mayConsult || kindProposal.kind === "consultation");
+    // A judgment question can become a consultation only where the mentor left
+    // the option; a consultation can always become a judgment question.
     const proposedKind: TrainingMessageKind =
-        tabularKinds && kindProposal.kind === "criterion" && kindChoice === "consultation" && !mayConsult
+        kindProposal.kind === "criterion" && kindChoice === "consultation" && !mayConsult
             ? "criterion"
             : (kindChoice ?? kindProposal.kind);
     const messageKind: TrainingMessageKind = showKindLine ? proposedKind : "criterion";
@@ -442,6 +469,16 @@ function ChatInputForChatImpl(
     const trainingInstanceId = useId();
     const trainingAttemptId = `${TRAINING_ATTEMPT_ID}-${trainingInstanceId}`;
     const trainingModesId = `chat-training-modes-${trainingInstanceId}`;
+    // The round with the counterparty's lawyer is offered under a criterion
+    // answer (`counterpartOffer`), never in the empty composer. Once a round is
+    // open its next turn and its close sit beside the composer.
+    const roundOpen = trainingTurn.modes.includes("counterpart_close");
+    const roundOffered =
+        counterpartOffer &&
+        needsAttempt &&
+        !roundOpen &&
+        trainingTurn.modes.includes("counterpart") &&
+        trainingTurn.counterpartNextStep !== null;
     const [attempt, setAttempt] = useState("");
     const [confidence, setConfidence] = useState<TrainingConfidenceLevel | null>(
         null,
@@ -1103,6 +1140,19 @@ function ChatInputForChatImpl(
                         onSelect={selectSlashWorkflow}
                     />
                 )}
+                {roundOffered ? (
+                    <TrainingModesUI
+                        id={`${trainingModesId}-offer`}
+                        className="px-4 pb-1"
+                        compact
+                        state={{ ...trainingTurn, modes: ["counterpart"] }}
+                        text={trainingText.modes}
+                        hideHint
+                        onPick={handleMode}
+                        disabled={!composerOpen || isLoading}
+                        error={modeError && !stanceOpen ? trainingText.needsQuestion : null}
+                    />
+                ) : null}
                 <div
                     className={cn(
                         COMPOSER_SURFACE_WEB_RADIUS_CLASS,
@@ -1119,7 +1169,8 @@ function ChatInputForChatImpl(
                             message={value}
                             text={trainingText.kindLine}
                             onSwitch={setKindChoice}
-                            alternative={tabularKinds ? (mayConsult ? "consultation" : null) : "verification"}
+                            alternative={tabularKinds ? (mayConsult ? "consultation" : null) : mayConsult ? "verification" : null}
+                            lookup={!tabularKinds}
                             disabled={!composerOpen}
                         />
                     ) : null}
@@ -1229,7 +1280,9 @@ function ChatInputForChatImpl(
                         <>
                             <TrainingBetCardUI
                                 id={trainingAttemptId}
-                                className="mx-3.5 mt-3.5"
+                                className={TRAINING_CARD_CLASS}
+                                revealOnOpen
+                                workflowRun={stanceWorkflowRun}
                                 attempt={attempt}
                                 onAttemptChange={(next) => {
                                     setAttempt(next);
@@ -1259,66 +1312,59 @@ function ChatInputForChatImpl(
                                 </p>
                             ) : null}
                         </>
-                    ) : needsAttempt ? (
-                        stanceOpen ? (
-                            <>
-                                <TrainingBetCardUI
-                                    id={trainingAttemptId}
-                                    className="mx-3.5 mt-3.5"
-                                    attempt={attempt}
-                                    onAttemptChange={(next) => {
-                                        setAttempt(next);
-                                        setHoldKind(null);
-                                    }}
-                                    confidence={confidence}
-                                    onConfidenceChange={(level) => {
-                                        setConfidence(level);
-                                        setHoldKind(null);
-                                    }}
-                                    needsConfidence={needsConfidence}
-                                    voluntary={voluntaryAttempt && attemptSkipped}
-                                    hint={
-                                        trainingTurn.modes.length > 0
-                                            ? {
-                                                  level:
-                                                      trainingTurn.level === 2
-                                                          ? 2
-                                                          : 1,
-                                                  next: trainingTurn.modes.includes("hint") ? trainingTurn.nextHintLevel : null,
-                                                  onAsk: () =>
-                                                      handleMode("hint"),
-                                              }
-                                            : null
-                                    }
-                                    showHold={holdKind !== null}
-                                    holdKind={holdKind ?? undefined}
-                                    disabled={!composerOpen || isLoading}
-                                    onReveal={handleSubmit}
-                                    onBack={() => {
-                                        setStanceOpen(false);
-                                        setStanceMode(null);
-                                        setHoldKind(null);
-                                    }}
-                                    text={trainingText.bet}
-                                />
-                                {modeError ? (
-                                    <p
-                                        role="alert"
-                                        className="mx-4 mt-2 text-xs text-destructive"
-                                    >
-                                        {trainingText.needsQuestion}
-                                    </p>
-                                ) : null}
-                            </>
-                        ) : !showKindLine && !showLevelLine ? (
-                            <p className="mx-4 mt-4 text-xs text-muted-foreground">
-                                {stanceLater
-                                    ? trainingText.bet.sendNoteHeld
-                                    : trainingText.bet.sendNote}
-                            </p>
-                        ) : null
+                    ) : needsAttempt && stanceOpen ? (
+                        <>
+                            <TrainingBetCardUI
+                                id={trainingAttemptId}
+                                className={TRAINING_CARD_CLASS}
+                                revealOnOpen
+                                attempt={attempt}
+                                onAttemptChange={(next) => {
+                                    setAttempt(next);
+                                    setHoldKind(null);
+                                }}
+                                confidence={confidence}
+                                onConfidenceChange={(level) => {
+                                    setConfidence(level);
+                                    setHoldKind(null);
+                                }}
+                                needsConfidence={needsConfidence}
+                                voluntary={voluntaryAttempt && attemptSkipped}
+                                hint={
+                                    trainingTurn.modes.length > 0
+                                        ? {
+                                              level:
+                                                  trainingTurn.level === 2
+                                                      ? 2
+                                                      : 1,
+                                              next: trainingTurn.modes.includes("hint") ? trainingTurn.nextHintLevel : null,
+                                              onAsk: () =>
+                                                  handleMode("hint"),
+                                          }
+                                        : null
+                                }
+                                showHold={holdKind !== null}
+                                holdKind={holdKind ?? undefined}
+                                disabled={!composerOpen || isLoading}
+                                onReveal={handleSubmit}
+                                onBack={() => {
+                                    setStanceOpen(false);
+                                    setStanceMode(null);
+                                    setHoldKind(null);
+                                }}
+                                text={trainingText.bet}
+                            />
+                            {modeError ? (
+                                <p
+                                    role="alert"
+                                    className="mx-4 mt-2 text-xs text-destructive"
+                                >
+                                    {trainingText.needsQuestion}
+                                </p>
+                            ) : null}
+                        </>
                     ) : null}
-                    {needsAttempt && trainingTurn.modes.length > 0 ? (
+                    {needsAttempt && roundOpen ? (
                         <TrainingModesUI
                             id={trainingModesId}
                             className="px-4 pt-3"

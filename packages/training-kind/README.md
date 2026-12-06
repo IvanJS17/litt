@@ -6,7 +6,7 @@ first) or a **verification** task (mechanical checking: no approach owed; see
 `docs/training.md`, "Verification tasks"). It is data, not code: it has no
 build step and nothing imports it at runtime.
 
-The rule exists twice, on purpose:
+The rule exists twice, on purpose (the same pair holds `proposeTabularKind` and `proposeAssistantKind` below):
 
 | Copy | Used for |
 | --- | --- |
@@ -51,3 +51,13 @@ signals are only list words and counts, never free text of the message.
 `tabularCases` of the same file: `criterion` when a judgment word matches,
 `consultation` otherwise (docs/training.md, «The tabular review's chat»). Its
 signals are the matched judgment words and the document count only.
+
+## The assistant's look-up questions
+
+`proposeAssistantKind` (both copies) uses `lists.<locale>.lookup` and the
+`assistantCases` of the same file: `consultation` when the message has a look-up
+word and no judgment word (`judgment` or `tabularJudgment`) and no review verb, a
+review task (`verification`) when `proposeMessageKind` says so, `criterion` otherwise
+(docs/training.md, «Look-up questions in the assistant»). Its signals are the
+matched judgment words and the document count only; a consultation carries just the
+count.

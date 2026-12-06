@@ -117,7 +117,7 @@ for (const size of SIZES) {
             await page.goto(`/projects/${PROJECT_ID}/assistant/chat`);
             const input = page.getByPlaceholder("How can I help?");
             await expect(input).toBeVisible();
-            await expect(page.getByText(/starts preparing the answer and, meanwhile, asks for your position/)).toBeVisible();
+            await expect(page.getByText(/starts preparing the answer and, meanwhile, asks for your position/)).toHaveCount(0);
             await shot("1-before-sending");
 
             // 1. The question goes at once, with no stance and no waiting card.

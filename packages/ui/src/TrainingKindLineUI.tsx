@@ -30,6 +30,8 @@ export interface TrainingKindLineText {
   consultationTitle: string;
   /** Why a consultation owes nothing: "It asks about the table, not for your judgment." */
   consultationWhy: string;
+  /** The same in the assistant, where a consultation is a look-up: "It looks a fact up; it does not ask for your judgment." */
+  consultationWhyLookup: string;
   /** The button on a judgment line of the tabular chat: "It's a consultation". */
   toConsultation: string;
   /** Why LiTT proposes a judgment question there: "LiTT suggests it because of “risky”."; empty when there is nothing to name. */
@@ -46,6 +48,7 @@ export function TrainingKindLineUI({
   onSwitch,
   disabled = false,
   alternative = "verification",
+  lookup = false,
   className,
 }: {
   /** The kind the next message will be sent as. */
@@ -64,6 +67,8 @@ export function TrainingKindLineUI({
    * the mentor does not let the pupil skip a position: no button then.
    */
   alternative?: "verification" | "consultation" | null;
+  /** A consultation in the assistant (a look-up question), not about the tabular review's table. */
+  lookup?: boolean;
   className?: string;
 }) {
   const review = kind === "verification";
@@ -82,7 +87,9 @@ export function TrainingKindLineUI({
       ? text.reviewWhy(shown)
       : ""
     : consultation
-      ? text.consultationWhy
+      ? lookup
+        ? text.consultationWhyLookup
+        : text.consultationWhy
       : alternative !== "verification" && shown
         ? text.judgmentWhy(shown.judgment)
         : "";

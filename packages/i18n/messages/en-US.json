@@ -2511,7 +2511,7 @@
       "tabs": {
         "pasante": {
           "label": "Intern",
-          "body": "Before LiTT answers a judgment question, you state your position in one or two lines. A review task asks for no position: you check LiTT’s findings instead. You have level 1 or 2 in each practice area, hints and the counterparty’s lawyer, and what you draft stays sealed until it is approved. In a tabular review you can audit a sample of cells to learn to verify what the AI extracted (optional). The firm's playbooks are published by your mentor or a responsible lawyer; you make yours in your personal space."
+          "body": "Before LiTT answers a judgment question, you state your position in one or two lines. A review task asks for no position: you check LiTT’s findings instead. Neither does a question that only looks a fact up (“What is the monthly rent?”): it is a consultation and LiTT answers directly. You have level 1 or 2 in each practice area, hints and the counterparty’s lawyer, and what you draft stays sealed until it is approved. In a tabular review you can audit a sample of cells to learn to verify what the AI extracted (optional). The firm's playbooks are published by your mentor or a responsible lawyer; you make yours in your personal space."
         },
         "junior": {
           "label": "Junior",
@@ -2542,14 +2542,15 @@
         },
         "s3": {
           "heading": "Your position",
-          "body": "For pasantes, on judgment questions. You write your question as in any chat. When you send it, LiTT holds it and asks for your position before answering.",
+          "body": "For pasantes, on judgment questions. You write your question as in any chat. As you type, a line tells you whether it is a judgment question, a review task or a look-up consultation, and one click changes it. If it is a judgment question, when you send it LiTT asks for your position before showing the answer.",
           "items": {
             "i1": "The card asks “what would you say?”. Write in one or two lines what you think follows and why. There is no counter: a bar tells you what is missing and says “Ready.” when it is done.",
             "i2": "Start with the opener that says how sure you are: “No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”. Typing it yourself counts too.",
             "i3": "“See the answer” sends your question with your position. If something is missing, the card tells you what. “Change my question” closes the card and keeps what you wrote.",
             "i4": "If you don’t know where to start, ask for a hint from the card. There are up to 3, each more concrete (focus, where to look, what to review), and none gives you the conclusion. To ask for one you need to have written your position, even if it is “No idea, but…”.",
-            "i5": "“Test it against the counterparty’s lawyer” sits beside the text box, outside the card. The AI objects to your position for up to 3 turns, and when you close the round you see what you held, what you conceded and what you left undefended. Each turn of the round asks for your position too.",
-            "i6": "If your mentor grants you an urgency pass, no position is asked in that matter while it lasts. The pass does not apply in Word."
+            "i5": "“Test it against the counterparty’s lawyer” appears under a judgment answer: not before your first question, and not after a review task or a consultation, because there is no position to defend. The AI objects to your position for up to 3 turns, and when you close the round you see what you held, what you conceded and what you left undefended. Each turn of the round asks for your position too.",
+            "i6": "If your mentor grants you an urgency pass, no position is asked in that matter while it lasts. The pass does not apply in Word.",
+            "i7": "If you start a chat from a workflow, the chat opens by itself and the card asks what the work should say while LiTT prepares it. You have nothing else to write or send."
           }
         },
         "s4": {
@@ -4534,6 +4535,7 @@
     "playbookNameOptional": "Playbook name (optional)",
     "playbookOwners": "Playbook owners",
     "playbookPeople": "Playbook people",
+    "pupilCannotShare": "Only your mentor or a responsible lawyer shares the firm's playbooks.",
     "playbookRuns": "Playbook runs",
     "playbookToolbar": "Playbook toolbar",
     "playbookView": "Playbook view",
@@ -8067,6 +8069,12 @@
         "titleVoluntary": "Your position, because you chose to state it",
         "why": "Write what you think follows and why. When you send it, LiTT answers and then you'll see where you matched and what you missed.",
         "whyLocal": "Write what you think follows and why. This chat is kept only on this device: there will be no comparison and your mentor won't see it. Writing it anyway helps you think before you read.",
+        "workflowRun": {
+          "title": "Before you see what LiTT prepares: what should it say?",
+          "workingPreparing": "LiTT is already preparing the workflow's work. Write what it should say and what you rely on, in a line or two; once you set your position you'll see the result and where you matched.",
+          "workingReady": "The work is ready. Set your position and you'll see it right away.",
+          "workingSaved": "Position saved. Showing the work\u2026"
+        },
         "workingPreparing": "LiTT is already working on your question. Write what you think follows and why; once you set it you'll see the answer and where you matched.",
         "workingReady": "The answer is ready. Set your position and you'll see it right away.",
         "workingSaved": "Position saved. Showing the answer\u2026"
@@ -8213,6 +8221,7 @@
       "kind": {
         "consultationTitle": "Consultation: no position needed",
         "consultationWhy": "It asks about the table, not for your judgment.",
+        "consultationWhyLookup": "It looks a fact up; it does not ask for your judgment.",
         "criterionTitle": "Judgment question: LiTT will ask for your position",
         "judgmentWhyRules": "LiTT suggests it because of {words}.",
         "reviewTitle": "Review task: no position needed",
@@ -8452,6 +8461,8 @@
         "counterpartButton": "Test it against the counterparty's lawyer",
         "counterpartExplain": "The AI plays the other side and objects to your position; it doesn't answer its own objections.",
         "counterpartFull": "This round already had three turns. Close it to see the contrast.",
+        "counterpartOffer": "Optional: test your position against the counterparty's lawyer",
+        "counterpartWhat": "What is this?",
         "counterpartStatus": "Turn {step} of 3 in this round.",
         "hintButton": "Ask for a hint",
         "hintExplain": "A hint points the way and never gives the answer. It starts from your position and your question.",

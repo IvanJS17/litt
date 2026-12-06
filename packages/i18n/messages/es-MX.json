@@ -2511,7 +2511,7 @@
       "tabs": {
         "pasante": {
           "label": "Pasante",
-          "body": "Antes de que LiTT responda una pregunta de criterio, das tu postura en una o dos líneas. En una tarea de revisión no hay postura: revisas los hallazgos de LiTT. Tienes nivel 1 o 2 en cada materia, pistas y el abogado de la contraparte, y lo que redactas sale sellado hasta que lo aprueben. En una tabla de revisión puedes auditar una muestra de celdas para aprender a verificar lo que extrajo la IA (opcional). Los playbooks del despacho los publica tu mentor o un abogado responsable; los tuyos los haces en tu espacio personal."
+          "body": "Antes de que LiTT responda una pregunta de criterio, das tu postura en una o dos líneas. En una tarea de revisión no hay postura: revisas los hallazgos de LiTT. Tampoco la hay cuando solo buscas un dato («¿Cuál es la renta mensual?»): es una consulta y LiTT responde directo. Tienes nivel 1 o 2 en cada materia, pistas y el abogado de la contraparte, y lo que redactas sale sellado hasta que lo aprueben. En una tabla de revisión puedes auditar una muestra de celdas para aprender a verificar lo que extrajo la IA (opcional). Los playbooks del despacho los publica tu mentor o un abogado responsable; los tuyos los haces en tu espacio personal."
         },
         "junior": {
           "label": "Junior",
@@ -2542,14 +2542,15 @@
         },
         "s3": {
           "heading": "Tu postura",
-          "body": "Es para pasantes, en las preguntas de criterio. Escribes tu pregunta como en cualquier chat. Al enviarla, LiTT la detiene y te pide tu postura antes de responder.",
+          "body": "Es para pasantes, en las preguntas de criterio. Escribes tu pregunta como en cualquier chat. Al escribir, una línea te dice si es pregunta de criterio, tarea de revisión o consulta de un dato; con un clic la cambias. Si es de criterio, al enviarla LiTT te pide tu postura antes de mostrar la respuesta.",
           "items": {
             "i1": "La tarjeta pregunta «¿tú qué dirías?». Escribe en una o dos líneas qué crees que resulta y por qué. No hay contador: una barra te va diciendo qué falta y dice «Lista.» cuando ya está.",
             "i2": "Empieza con el arranque que diga qué tan seguro estás: «Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,». Si lo escribes a mano, cuenta igual.",
             "i3": "«Ver la respuesta» envía tu pregunta con tu postura. Si falta algo, la tarjeta te dice qué. «Cambiar mi pregunta» cierra la tarjeta y no borra lo que escribiste.",
             "i4": "Si no sabes por dónde empezar, pide una pista desde la tarjeta. Son hasta 3, cada una más concreta (enfoque, dónde buscar, qué revisar), y ninguna te da la conclusión. Para pedirla tienes que haber escrito tu postura, aunque sea «Ni idea, pero…».",
-            "i5": "«Probar con el abogado de la contraparte» está junto al cuadro de texto, fuera de la tarjeta. La IA objeta tu postura hasta en 3 turnos, y al cerrar la ronda ves qué sostuviste, qué concediste y qué te faltó defender. Cada turno de la ronda también pide tu postura.",
-            "i6": "Si tu mentor te da un pase de urgencia, en ese asunto no se pide postura mientras dure. En Word el pase no aplica."
+            "i5": "«Probar con el abogado de la contraparte» aparece debajo de una respuesta de criterio: no antes de tu primera pregunta ni después de una tarea de revisión o una consulta, porque no hay postura que defender. La IA objeta tu postura hasta en 3 turnos, y al cerrar la ronda ves qué sostuviste, qué concediste y qué te faltó defender. Cada turno de la ronda también pide tu postura.",
+            "i6": "Si tu mentor te da un pase de urgencia, en ese asunto no se pide postura mientras dure. En Word el pase no aplica.",
+            "i7": "Si inicias un chat desde un flujo de trabajo, el chat se abre solo y la tarjeta te pregunta qué debería decir el trabajo mientras LiTT lo prepara. No tienes que escribir ni enviar nada más."
           }
         },
         "s4": {
@@ -4534,6 +4535,7 @@
     "playbookNameOptional": "Nombre del playbook (opcional)",
     "playbookOwners": "Propietarios del playbook",
     "playbookPeople": "Personas del playbook",
+    "pupilCannotShare": "Solo tu mentor o un abogado responsable comparte los playbooks del despacho.",
     "playbookRuns": "Ejecuciones del playbook",
     "playbookToolbar": "Barra de herramientas del playbook",
     "playbookView": "Vista del playbook",
@@ -8067,6 +8069,12 @@
         "titleVoluntary": "Tu postura, porque quisiste fijarla",
         "why": "Escribe qué crees que resulta y por qué. Al enviarla, LiTT responde y después verás en qué coincidiste y qué te faltó.",
         "whyLocal": "Escribe qué crees que resulta y por qué. Este chat se guarda solo en este equipo: no habrá comparación y tu mentor no lo verá. Escribirla igual te ayuda a pensar antes de leer.",
+        "workflowRun": {
+          "title": "Antes de ver lo que prepara LiTT: ¿qué debería decir?",
+          "workingPreparing": "LiTT ya está preparando el trabajo del flujo. Escribe qué debería decir y en qué te apoyas, en una o dos líneas; al fijar tu postura verás el resultado y en qué coincidiste.",
+          "workingReady": "El trabajo ya está listo. Fija tu postura y lo verás de inmediato.",
+          "workingSaved": "Postura guardada. Mostrando el trabajo…"
+        },
         "workingPreparing": "LiTT ya está trabajando en tu pregunta. Escribe qué crees que resulta y por qué; al fijarla verás la respuesta y en qué coincidiste.",
         "workingReady": "La respuesta ya está lista. Fija tu postura y la verás de inmediato.",
         "workingSaved": "Postura guardada. Mostrando la respuesta…"
@@ -8213,6 +8221,7 @@
       "kind": {
         "consultationTitle": "Consulta: sin postura",
         "consultationWhy": "Pregunta sobre la tabla, no pide tu criterio.",
+        "consultationWhyLookup": "Busca un dato; no pide tu criterio.",
         "criterionTitle": "Pregunta de criterio: LiTT te pedirá tu postura",
         "judgmentWhyRules": "LiTT lo propone por {words}.",
         "reviewTitle": "Tarea de revisión: sin postura",
@@ -8452,6 +8461,8 @@
         "counterpartButton": "Probar con el abogado de la contraparte",
         "counterpartExplain": "La IA hace de la otra parte y objeta tu postura; no responde a sus propias objeciones.",
         "counterpartFull": "La ronda ya tuvo tres turnos. Ciérrala para ver el contraste.",
+        "counterpartOffer": "Opcional: probar tu postura con el abogado de la contraparte",
+        "counterpartWhat": "¿Qué es esto?",
         "counterpartStatus": "Turno {step} de 3 de esta ronda.",
         "hintButton": "Pedir una pista",
         "hintExplain": "Una pista te orienta y nunca da la respuesta. Parte de tu postura y de tu pregunta.",

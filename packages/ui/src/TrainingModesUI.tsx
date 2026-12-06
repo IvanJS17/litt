@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import { Check } from "lucide-react";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -46,6 +49,10 @@ export interface TrainingModesText {
   rungState: { used: string; next: string; pending: string };
   counterpartButton: string;
   counterpartExplain: string;
+  /** The compact offer under a criterion answer: «Opcional: probar tu postura con el abogado de la contraparte». */
+  counterpartOffer: string;
+  /** The small control that unfolds the explanation of the compact offer: «¿Qué es esto?». */
+  counterpartWhat: string;
   /** "Turn {step} of 3 with the counterparty's lawyer" */
   counterpartStatus: (step: TrainingRung) => string;
   /** Said when the round is full and only closing it is left. */
@@ -95,6 +102,7 @@ export function TrainingModesUI({
   disabled = false,
   error,
   hideHint = false,
+  compact = false,
   className,
 }: {
   /** Unique within the page; the descriptions are named after it. */
@@ -111,14 +119,60 @@ export function TrainingModesUI({
    * with the counterparty's lawyer is drawn, and nothing at all when none is open.
    */
   hideHint?: boolean;
+  /**
+   * The round as one optional line (with its explanation folded behind
+   * «¿Qué es esto?»), for under a criterion answer, where it must not take the
+   * room of the answer it follows.
+   */
+  compact?: boolean;
   className?: string;
 }) {
+  const [explained, setExplained] = useState(false);
   const hint = !hideHint && state.modes.includes("hint") && state.nextHintLevel !== null;
   const counterpart =
     state.modes.includes("counterpart") && state.counterpartNextStep !== null;
   const close = state.modes.includes("counterpart_close");
   if (state.modes.length === 0) return null;
   if (hideHint && !state.modes.some((mode) => mode === "counterpart" || mode === "counterpart_close")) return null;
+
+  if (compact && counterpart && state.counterpartNextStep !== null) {
+    const whyId = `${id}-why`;
+    return (
+      <section aria-label={text.region} className={twMerge(clsx("flex min-w-0 flex-col gap-1", className))}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+          <button
+            type="button"
+            disabled={disabled}
+            aria-describedby={clsx(error && `${id}-error`)}
+            onClick={() => onPick("counterpart")}
+            className="min-h-8 min-w-0 rounded-md text-left font-medium text-foreground underline underline-offset-2 hover:text-interactive focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {text.counterpartOffer}
+          </button>
+          <button
+            type="button"
+            aria-expanded={explained}
+            aria-controls={whyId}
+            onClick={() => setExplained((open) => !open)}
+            className="min-h-8 rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50"
+          >
+            {text.counterpartWhat}
+          </button>
+        </div>
+        {explained ? (
+          <p id={whyId} className="text-xs text-muted-foreground">
+            {text.counterpartExplain}{" "}
+            <span className="font-medium text-foreground">{text.counterpartStatus(state.counterpartNextStep)}</span>
+          </p>
+        ) : null}
+        {error ? (
+          <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </section>
+    );
+  }
 
   const hintId = `${id}-hint`;
   const counterpartId = `${id}-counterpart`;

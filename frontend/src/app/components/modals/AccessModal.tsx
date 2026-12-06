@@ -53,6 +53,11 @@ export interface AccessControls {
      */
     publicMemberRole?: "editor" | "viewer";
     /**
+     * For a roster the caller may only read and that says who can change it:
+     * the member search is left out and this line stands where it was.
+     */
+    readOnlyNote?: string;
+    /**
      * A failure the owner of this modal wants shown beside the roster rather
      * than in place of it — a refused grants fetch, say, which leaves the
      * people list perfectly loadable but management impossible. It shares the
@@ -438,6 +443,7 @@ export function AccessModal({
                         error={error ?? access.error ?? grantsError}
                         visibility={access.visibility ?? "private"}
                         publicMemberRole={access.publicMemberRole}
+                        readOnlyNote={canManage ? null : (access.readOnlyNote ?? null)}
                         onAssign={(member, role) =>
                             changeRole(member, role)
                         }

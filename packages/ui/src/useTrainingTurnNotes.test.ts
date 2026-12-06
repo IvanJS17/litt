@@ -7,6 +7,7 @@ import {
     TRAINING_NOTES_POLL_MAX_MS,
     TRAINING_NOTES_POLL_MS,
     matchTrainingNotes,
+    offersCounterpart,
     useTrainingTurnNotes,
 } from "./useTrainingTurnNotes";
 
@@ -363,5 +364,36 @@ describe("isUndeliveredModeNote", () => {
         expect(isUndeliveredModeNote({ ...closing, contrast_status: "ready" }, at + TRAINING_NOTE_STALE_MS)).toBe(false);
         expect(isUndeliveredModeNote({ mode: null, contrast_status: "pending", created_at }, at + TRAINING_NOTE_STALE_MS)).toBe(false);
         expect(isUndeliveredModeNote({ mode: "counterpart_close", contrast_status: "pending" }, at)).toBe(false);
+    });
+});
+
+describe("offersCounterpart", () => {
+    const thread = (...roles: string[]) => roles.map((role) => ({ role }));
+    const matched = (entries: Array<[number, TrainingTurnNote]>) => new Map<number, TrainingTurnNote>(entries);
+
+    it("offers the round under a finished criterion answer: the last message is the answer to a turn that has its note", () => {
+        const messages = thread("user", "assistant");
+        expect(offersCounterpart(messages, matched([[0, note("n1", "m1")]]), false)).toBe(true);
+    });
+
+    it("offers nothing in a new chat, or while an answer is arriving", () => {
+        expect(offersCounterpart([], new Map(), false)).toBe(false);
+        expect(offersCounterpart(thread("user", "assistant"), matched([[0, note("n1", "m1")]]), true)).toBe(false);
+    });
+
+    it("offers nothing under a review task or a consultation: they leave no note", () => {
+        expect(offersCounterpart(thread("user", "assistant"), new Map(), false)).toBe(false);
+    });
+
+    it("offers nothing when the last message is the pupil's own, or an older answer is not the last", () => {
+        expect(offersCounterpart(thread("user", "assistant", "user"), matched([[0, note("n1", "m1")]]), false)).toBe(false);
+        expect(offersCounterpart(thread("user", "assistant", "user", "assistant"), matched([[0, note("n1", "m1")]]), false)).toBe(false);
+    });
+
+    it("offers nothing under a hint or a turn of a round: the round has its own controls", () => {
+        const hint = { ...note("n1", "m1"), mode: "hint" as const, step: 1 as const };
+        const round = { ...note("n2", "m1"), mode: "counterpart" as const, step: 1 as const };
+        expect(offersCounterpart(thread("user", "assistant"), matched([[0, hint]]), false)).toBe(false);
+        expect(offersCounterpart(thread("user", "assistant"), matched([[0, round]]), false)).toBe(false);
     });
 });

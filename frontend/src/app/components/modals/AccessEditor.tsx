@@ -503,6 +503,7 @@ export function OrganizationAccessEditor({
     currentUserEmail,
     visibility = "private",
     publicMemberRole = "editor",
+    readOnlyNote = null,
     onAssign,
     onRemove,
 }: {
@@ -540,6 +541,12 @@ export function OrganizationAccessEditor({
      * so editing is handed out person by person as on a private item.
      */
     publicMemberRole?: "editor" | "viewer";
+    /**
+     * A roster that is only to be read, and that says who changes it: the
+     * member search (disabled, it would invite a click that cannot work) is
+     * left out and this line takes its place.
+     */
+    readOnlyNote?: string | null;
     onAssign: (
         member: AccessRow,
         role: AccessAssignmentRole,
@@ -630,7 +637,7 @@ export function OrganizationAccessEditor({
     // A wall only means something on a public item; on a private one, not
     // being added is the wall. An existing list is still shown, so that
     // making the item public again is not a surprise.
-    const showDenySection = isPublic || denyCount > 0;
+    const showDenySection = (isPublic || denyCount > 0) && !readOnlyNote;
 
     return (
         <div
@@ -638,7 +645,9 @@ export function OrganizationAccessEditor({
             className="flex min-h-0 flex-1 flex-col gap-4 pb-1"
         >
             <section className="space-y-2">
-                {pickOwners ? (
+                {readOnlyNote ? (
+                    <p className="text-sm text-gray-600">{readOnlyNote}</p>
+                ) : pickOwners ? (
                     <OrganizationMemberPicker
                         id="organization-owner-picker"
                         label={ownerLabel}

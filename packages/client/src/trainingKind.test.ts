@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharedCases from "../../training-kind/cases.json";
-import { TRAINING_KIND_LISTS, proposeMessageKind, proposeTabularKind } from "./trainingKind";
+import { TRAINING_KIND_LISTS, proposeAssistantKind, proposeMessageKind, proposeTabularKind } from "./trainingKind";
 
 // Shared with backend/src/lib/trainingTurn/kind.test.ts: both walk the same
 // file so the two copies of the rule cannot drift. See
@@ -80,5 +80,52 @@ describe("proposeTabularKind (shared cases)", () => {
 
     it("does not match a judgment word inside another word", () => {
         expect(proposeTabularKind({ text: "Lista los riesgosamente", fileCount: 0, locale: "es-MX" }).kind).toBe("consultation");
+    });
+});
+
+type AssistantCase = {
+    text: string;
+    files: number;
+    locale: string;
+    kind: "consultation" | "criterion" | "verification";
+    why: string;
+    signals?: { files: number; verbs: string[]; objects: string[]; judgment: string[] };
+};
+
+// The assistant (general and matter chat): criterion by default, a consultation
+// only for a pure look-up question (docs/training.md, "Look-up questions in the
+// assistant"). Same fixed rules, no model; the tabular chat's rules are unchanged.
+describe("proposeAssistantKind (shared cases)", () => {
+    for (const testCase of (sharedCases as unknown as { assistantCases: AssistantCase[] }).assistantCases) {
+        it(`${testCase.locale}: ${JSON.stringify(testCase.text)} + ${testCase.files} files -> ${testCase.kind} (${testCase.why})`, () => {
+            const proposal = proposeAssistantKind({ text: testCase.text, fileCount: testCase.files, locale: testCase.locale });
+            expect(proposal.kind).toBe(testCase.kind);
+            if (testCase.signals) expect(proposal.signals).toEqual(testCase.signals);
+        });
+    }
+
+    it("never proposes a consultation for a message with a review verb, even with a look-up word", () => {
+        expect(proposeAssistantKind({ text: "Compara cuándo vence cada contrato", fileCount: 2, locale: "es-MX" }).kind).toBe("verification");
+        expect(proposeAssistantKind({ text: "Compara cuándo vence el contrato", fileCount: 1, locale: "es-MX" }).kind).toBe("criterion");
+    });
+
+    it("reads the judgment words of both lists (the assistant's and the tabular chat's)", () => {
+        expect(proposeAssistantKind({ text: "¿Cuál es la mejor opción?", fileCount: 0, locale: "es-MX" }).kind).toBe("criterion");
+        expect(proposeAssistantKind({ text: "¿Cuándo debo notificar?", fileCount: 0, locale: "es-MX" }).kind).toBe("criterion");
+        expect(proposeAssistantKind({ text: "Who should we notify?", fileCount: 0, locale: "en-US" }).kind).toBe("criterion");
+    });
+
+    it("a consultation carries no signals but the document count, never free text", () => {
+        const { signals } = proposeAssistantKind({ text: "¿Cuál es la renta de Juan Pérez SA de CV?", fileCount: 2, locale: "es-MX" });
+        expect(signals).toEqual({ files: 2, verbs: [], objects: [], judgment: [] });
+    });
+
+    it("does not match a look-up word inside another word", () => {
+        expect(proposeAssistantKind({ text: "Explica la listadora", fileCount: 0, locale: "es-MX" }).kind).toBe("criterion");
+    });
+
+    it("leaves the tabular chat's rule alone: a question with no look-up word is still a consultation there", () => {
+        expect(proposeTabularKind({ text: "Resume la penalización", fileCount: 0, locale: "es-MX" }).kind).toBe("consultation");
+        expect(proposeAssistantKind({ text: "Resume la penalización", fileCount: 0, locale: "es-MX" }).kind).toBe("criterion");
     });
 });

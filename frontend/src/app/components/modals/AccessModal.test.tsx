@@ -69,6 +69,7 @@ function accessResponse() {
 }
 
 function renderRoleAware(overrides?: {
+    readOnlyNote?: string;
     canManage?: boolean;
     orgId?: string | null;
     onGrant?: (email: string, role: string) => Promise<void>;
@@ -91,6 +92,7 @@ function renderRoleAware(overrides?: {
                 ],
                 orgId: overrides?.orgId ?? null,
                 canManage: overrides?.canManage ?? true,
+                readOnlyNote: overrides?.readOnlyNote,
                 onGrant: onGrant as never,
                 onRevoke,
             }}
@@ -608,6 +610,21 @@ describe("AccessModal — per-recipient roles", () => {
         expect(
             screen.queryByRole("button", { name: /Role for the new recipient/ }),
         ).not.toBeInTheDocument();
+    });
+
+    it("a read-only roster with a note hides the member search and says who shares instead", async () => {
+        renderRoleAware({
+            orgId: "org-1",
+            canManage: false,
+            readOnlyNote: "Only your mentor shares this.",
+        });
+        expect(await screen.findByText("Only your mentor shares this.")).toBeInTheDocument();
+        expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    });
+
+    it("a read-only roster with no note keeps the disabled search, as before", async () => {
+        renderRoleAware({ orgId: "org-1", canManage: false });
+        expect(await screen.findByRole("searchbox", { name: "People" })).toBeDisabled();
     });
 
     it("shows an organization's private item, shared only with its members", async () => {
