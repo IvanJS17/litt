@@ -11,6 +11,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     listOrgs: vi.fn(),
     getProject: vi.fn(),
+    getTrainingReviewMarks: vi.fn().mockResolvedValue({ project_ids: [], request_type_ids: [] }),
 }));
 
 vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
@@ -358,6 +359,21 @@ describe("Donna's switch in the project details", () => {
         vi.clearAllMocks();
         vi.mocked(listOrgs).mockResolvedValue([{ id: "org-1", name: "Elite Law LLP" } as never]);
         vi.mocked(getProject).mockResolvedValue({ ...project, donna_enabled: true } as never);
+    });
+
+    it("scrolls the body, not the card, so the training switch stays inside the fixed-height modal", async () => {
+        render(<ProjectDetailsModal open project={project} canEdit onClose={vi.fn()} onSave={vi.fn()} />);
+        const donna = await screen.findByRole("switch", { name: "Turn on Donna in this project" });
+        await waitFor(() => expect(document.querySelector("[data-slot=review-mark]")).not.toBeNull());
+        const body = donna.closest("[data-modal-scroll]") as HTMLElement | null;
+        expect(body).not.toBeNull();
+        expect(body).toHaveAttribute("data-modal-scroll", "vertical");
+        expect(body).toHaveClass("overflow-y-auto");
+        const mark = document.querySelector("[data-slot=review-mark]") as HTMLElement | null;
+        expect(mark).not.toBeNull();
+        expect(body).toContainElement(mark);
+        // The footer action sits outside the scroller, so it stays visible.
+        expect(body).not.toContainElement(screen.getByRole("button", { name: "Update" }));
     });
 
     it("reads the project's setting, and sends only the change when the owner turns it off", async () => {

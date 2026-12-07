@@ -833,7 +833,7 @@ export function OrganizationDepartedMembers({
           onClick: () => void reassign(),
         }}
       >
-        <div className="space-y-4 pb-4">
+        <div data-modal-scroll="vertical" className="min-h-0 overflow-y-auto space-y-4 pb-4">
           <p className="text-sm text-gray-700 [overflow-wrap:anywhere]">
             {t("organizations.organizationDepartedMembers.chooseWhoTakesOverLabelProjects", { label: reassigning?.label ?? "" })}
           </p>

@@ -234,7 +234,7 @@ export function ProjectDetailsModal({
             cancelAction={canEdit ? undefined : false}
         >
             {mfa.popup}
-            <div className="flex min-h-0 flex-1 flex-col gap-6 py-1">
+            <div data-modal-scroll="vertical" className="flex min-h-0 flex-1 overflow-y-auto flex-col gap-6 py-1">
                 <div>
                     <FieldLabel htmlFor="project-details-name">
                         {t("projects.projectName")}

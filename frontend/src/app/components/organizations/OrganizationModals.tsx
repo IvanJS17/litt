@@ -173,7 +173,7 @@ export function CreateOrganizationModal({
           disabled: (!trimmedName && !createdOrg) || creating,
         }}
       >
-        <div className="space-y-5 py-1">
+        <div data-modal-scroll="vertical" className="min-h-0 overflow-y-auto space-y-5 py-1">
           <div>
             <FieldLabel htmlFor="new-organization-name">
               {t("organizations.organizationModals.organizationName")}
@@ -394,7 +394,7 @@ export function InviteOrganizationMemberModal({
         }
         cancelAction={false}
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-5 py-1">
+        <div data-modal-scroll="vertical" className="flex min-h-0 flex-1 overflow-y-auto flex-col gap-5 py-1">
           <div>
             {invitableRoles.length > 1 ? (
               <>
