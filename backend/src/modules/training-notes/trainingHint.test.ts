@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDb } from "../../__tests__/helpers/memoryDb";
 import { TRAINING_ATTEMPT_MIN_CHARS } from "../../lib/training";
 import { ladderOf, loadLadderNotes, UNVERIFIED_LEGAL_FOOTER } from "../../lib/trainingHint";
-import { askTrainingHint, TRAINING_HINT_QUESTION_REQUIRED_CODE, type HintDeps } from "./trainingHint.service";
+import { askTrainingHint, TRAINING_HINT_QUESTION_REQUIRED_CODE, type HintDeps } from "./trainingHint";
 
 const ORG = "00000000-0000-4000-8000-000000000010";
 const PROJECT = "00000000-0000-4000-8000-000000000020";

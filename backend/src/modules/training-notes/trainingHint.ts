@@ -13,7 +13,7 @@
 // its egress recorded first; there is no other route. A failure spends no rung.
 
 import { randomUUID } from "node:crypto";
-import { recordChatEgress, loadPinnedChatRoute, chatRouteOf } from "../user/user.chatRoute";
+import { recordChatEgress, loadPinnedChatRoute, chatRouteOf } from "../user/user.service";
 import { completeText, type UserApiKeys } from "../../lib/llm";
 import { legalReferences } from "../../lib/legalReferences";
 import { promptNonce, fenced } from "../../lib/promptFence";

@@ -1007,7 +1007,7 @@ question stays in the composer and the position in the card. It is still one run
 of the ladder of three, counted by the server.
 
 - **Route.** `POST /training-notes/hints` `{ chat_id, attempt, question }` →
-  `{ id, step, text, next_hint_level }` (`modules/training-notes/trainingHint.service.ts`).
+  `{ id, step, text, next_hint_level }` (`modules/training-notes/trainingHint.ts`).
   The same people as the hint turn: a pasante with no urgency pass, in their own
   chat, in a matter they can open (`404` otherwise); `400 training_mode_not_allowed`
   for anybody else. The position is the pupil's own words (60 characters, the same

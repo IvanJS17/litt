@@ -11,8 +11,7 @@ import { sendServiceFailure } from "../../lib/serviceResult";
 import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth } from "../../middleware/auth";
-import { getChatTurnNotes, putFoundationAnswer, putTurnAttempt } from "./trainingNotes.service";
-import { askTrainingHint } from "./trainingHint.service";
+import { askTrainingHint, getChatTurnNotes, putFoundationAnswer, putTurnAttempt } from "./trainingNotes.service";
 
 export const trainingNotesRouter = Router();
 
