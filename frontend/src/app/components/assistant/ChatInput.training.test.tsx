@@ -837,6 +837,65 @@ describe("ChatInput — tarea de revisión", () => {
         expect(screen.getByRole("button", { name: "Es pregunta de criterio" })).toBeInTheDocument();
     });
 
+    describe("work marked as review by a mentor, owner or admin", () => {
+        const JUDGMENT_Q = "Is the payment term risky?";
+
+        it("says so in one plain line, before anything is typed", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(pasante({ reviewMarked: true }));
+            renderComposer();
+            expect(screen.getByTestId("training-review-marked")).toHaveTextContent(
+                "In this matter, your mentor marked the work as review.",
+            );
+        });
+
+        it("says nothing where nothing is marked", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(pasante());
+            renderComposer();
+            expect(screen.queryByTestId("training-review-marked")).toBeNull();
+        });
+
+        it("makes even a judgment question a review task by default: no card, and the kind is named to the server", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(pasante({ reviewMarked: true }));
+            const onSubmit = renderComposer();
+            type(JUDGMENT_Q);
+            expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
+            // The line above already said why; the kind line does not repeat a reason.
+            expect(screen.getByRole("status")).not.toHaveTextContent("LiTT suggests it because");
+            send(JUDGMENT_Q);
+            expect(card()).toBeNull();
+            const sent = onSubmit.mock.calls[0][0];
+            expect(sent).toHaveProperty("message_kind", "verification");
+            expect(sent).not.toHaveProperty("attempt");
+        });
+
+        it("lets the pasante switch to a judgment question with one click, and then the card opens and the server is told", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(pasante({ reviewMarked: true }));
+            const onSubmit = renderComposer();
+            type(JUDGMENT_Q);
+            fireEvent.click(screen.getByRole("button", { name: "It's a judgment question" }));
+            expect(screen.getByRole("status")).toHaveTextContent("Judgment question: LiTT will ask for your position");
+            send(JUDGMENT_Q);
+            expect(card()).toBeInTheDocument();
+            choose("Pretty sure…");
+            writePosition(ATTEMPT);
+            reveal();
+            // Without this the server's default (review) would apply to a message the pupil chose to think through.
+            expect(onSubmit.mock.calls[0][0]).toHaveProperty("message_kind", "criterion");
+        });
+
+        it("in es-MX says it as the owner wrote it", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(pasante({ reviewMarked: true }));
+            render(
+                <IntlClientProvider locale="es-MX" messages={esMX as never}>
+                    <Composer onSubmit={vi.fn()} />
+                </IntlClientProvider>,
+            );
+            expect(screen.getByTestId("training-review-marked")).toHaveTextContent(
+                "En este asunto, tu mentor marcó el trabajo como revisión.",
+            );
+        });
+    });
+
     it("asks level 1 for the position on every criterion question", () => {
         vi.mocked(useTrainingStage).mockReturnValue(pasante({ level: 1, criterionAttemptOwed: true }));
         const onSubmit = renderComposer();

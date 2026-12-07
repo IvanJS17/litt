@@ -46,8 +46,10 @@ function trailingRun(newestFirst: readonly LadderNote[], mode: LadderMode): Ladd
 
 /** The rung the next hint would be, or null once the ladder is used up. */
 export function nextHintLevel(newestFirst: readonly LadderNote[]): HintLevel | null {
-    const used = trailingRun(newestFirst, "hint").length;
-    return used >= HINT_MAX_LEVEL ? null : ((used + 1) as HintLevel);
+    const run = trailingRun(newestFirst, "hint");
+    // The lowest free rung, not a count: a rung released below another one (a hint from the card that failed) leaves a gap.
+    const taken = new Set(run.map((note) => note.step));
+    return run.length >= HINT_MAX_LEVEL ? null : (([1, 2, 3] as const).find((rung) => !taken.has(rung)) ?? null);
 }
 
 export type CounterpartState = {

@@ -123,7 +123,7 @@ function ConvertDocumentDialog({
                 disabled: !preview || !!preview.blocked || converting,
             }}
         >
-            <div className="space-y-4 text-sm text-gray-700">
+            <div data-modal-scroll="vertical" className="min-h-0 overflow-y-auto space-y-4 text-sm text-gray-700">
                 <p className="[overflow-wrap:anywhere]">
                     {t("documents.convert.heading", {
                         filename,

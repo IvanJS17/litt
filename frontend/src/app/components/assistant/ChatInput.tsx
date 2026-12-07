@@ -427,15 +427,18 @@ function ChatInputForChatImpl(
     const kindComposerEmpty = value.trim() === "" && attachedDocs.length === 0;
     // A switch belongs to the message being written: an emptied composer starts from the rule again.
     if (kindComposerEmpty && kindChoice !== null) setKindChoice(null);
-    const kindProposal = useMemo(
-        () =>
-            (tabularKinds ? proposeTabularKind : proposeAssistantKind)({
-                text: value,
-                fileCount: attachedDocs.length,
-                locale,
-            }),
-        [value, attachedDocs.length, locale, tabularKinds],
-    );
+    // A mentor, owner or admin marked the work here as review: the default of a
+    // turn is a review task (a consultation in the tabular chat) and the pupil
+    // switches it with the same button. The server applies the same mark.
+    const reviewMarked = kindOffered && trainingTurn.reviewMarked === true;
+    const kindProposal = useMemo(() => {
+        const rules = (tabularKinds ? proposeTabularKind : proposeAssistantKind)({
+            text: value,
+            fileCount: attachedDocs.length,
+            locale,
+        });
+        return reviewMarked && rules.kind === "criterion" ? { ...rules, kind: tabularKinds ? ("consultation" as const) : ("verification" as const) } : rules;
+    }, [value, attachedDocs.length, locale, tabularKinds, reviewMarked]);
     // The line speaks once there is something to classify.
     // Where the mentor removed the option, only a consultation (which skips
     // nothing) is worth a line in the assistant: a criterion line there would
@@ -1107,7 +1110,8 @@ function ChatInputForChatImpl(
             ...(sendFirst ? { attempt_later: true } : {}),
             ...(rated && confidence !== null ? { confidence } : {}),
             ...(turnMode ? { training_mode: turnMode } : {}),
-            ...(verification ? { message_kind: messageKind as "verification" | "consultation" } : {}),
+            // In a marked matter the server's default is review: the pupil's switch to a judgment question is said out loud.
+            ...(verification || reviewMarked ? { message_kind: messageKind } : {}),
         });
     };
 
@@ -1221,9 +1225,15 @@ function ChatInputForChatImpl(
                 >
                     {/* What is switched on (workflow, playbook), then what is
                         attached (documents, uploads, quoted passages). */}
+                    {reviewMarked ? (
+                        <p data-testid="training-review-marked" className="mx-4 mt-4 text-xs text-muted-foreground">
+                            {trainingText.kindLine.markedLine}
+                        </p>
+                    ) : null}
                     {showKindLine ? (
                         <TrainingKindLineUI
-                            className="mx-4 mt-4"
+                            marked={reviewMarked}
+                            className={reviewMarked ? "mx-4 mt-2" : "mx-4 mt-4"}
                             kind={messageKind}
                             signals={kindProposal.signals}
                             message={value}

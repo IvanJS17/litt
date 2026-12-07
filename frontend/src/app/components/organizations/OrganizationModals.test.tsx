@@ -163,6 +163,22 @@ describe("InviteOrganizationMemberModal", () => {
   });
 });
 
+describe("modal bodies scroll inside the fixed-height card", () => {
+  it("scrolls the invite body", () => {
+    render(<InviteOrganizationMemberModal open org={org} invitations={[]} onClose={vi.fn()} onChanged={vi.fn()} />);
+    const body = screen.getByPlaceholderText("Invite by email…").closest("[data-modal-scroll]");
+    expect(body).toHaveAttribute("data-modal-scroll", "vertical");
+    expect(body).toHaveClass("overflow-y-auto");
+  });
+
+  it("scrolls the create body", () => {
+    render(<CreateOrganizationModal open onClose={vi.fn()} onCreated={vi.fn()} />);
+    const body = screen.getByPlaceholderText("Add member by email…").closest("[data-modal-scroll]");
+    expect(body).toHaveAttribute("data-modal-scroll", "vertical");
+    expect(body).toHaveClass("overflow-y-auto");
+  });
+});
+
 describe("CreateOrganizationModal: invitations that did not go out", () => {
   const refusal = (status: number, code: string) =>
     new MikeApiError({ message: "raw backend text", status, code });
