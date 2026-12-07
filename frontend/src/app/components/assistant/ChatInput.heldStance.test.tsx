@@ -358,7 +358,7 @@ describe("ChatInput — «Mientras LiTT trabaja»", () => {
         vi.mocked(useTrainingStage).mockReturnValue(owed);
         vi.mocked(useTrainingStanceHold).mockReturnValue(PREPARING);
         renderComposer();
-        const box = screen.getByPlaceholderText("Your question was sent. Set your position in the card to see the answer.");
+        const box = screen.getByPlaceholderText("Your question was sent. Set your position above.");
         expect(box).toHaveAttribute("readonly");
     });
 });

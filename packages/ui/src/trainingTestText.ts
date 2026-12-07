@@ -44,7 +44,7 @@ const WORDS: Record<string, string> = {
   "bet.roundReveal": "Send my answer",
   "bet.notReview": "It was a review task",
   "bet.switchedToReview": "Done: it is a review task. Showing the answer…",
-  "bet.composerHeld": "Your question was sent. Set your position in the card above to see the answer.",
+  "bet.composerHeld": "Your question was sent. Set your position above.",
   "bet.notReviewWhy": "If you asked LiTT to check something, you don't need to set a position: LiTT shows the answer as it is.",
   "bet.notReviewFailed": "Couldn't switch it to a review task. Try again or set your position.",
   "bet.saveFailed": "Your position could not be saved. Check that it is complete and try again.",

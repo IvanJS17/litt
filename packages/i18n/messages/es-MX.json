@@ -8189,7 +8189,7 @@
         "notReviewWhy": "Si pedías revisar algo (ortografía, un RFC, referencias), no necesitas fijar tu postura: LiTT te muestra la respuesta tal cual.",
         "notReviewFailed": "No se pudo pasar a tarea de revisión. Inténtalo de nuevo o fija tu postura.",
         "switchedToReview": "Listo: es tarea de revisión. Mostrando la respuesta…",
-        "composerHeld": "Tu pregunta ya se envió. Fija tu postura en la tarjeta para ver la respuesta."
+        "composerHeld": "Ya se envió tu pregunta. Fija tu postura arriba."
       },
       "contrast": {
         "actions": {
