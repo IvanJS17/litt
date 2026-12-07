@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastViewportUI, clearToasts } from "@mike/ui";
 import { configureClientLocale } from "@mike/client";
 import { SOURCE_LOCALE, SOURCE_MESSAGES, loadMessages } from "@litt/i18n";
+import { stepUpCancelled } from "./stepUpRunner";
 import { MikeApiError, SCHEMA_OUT_OF_DATE_MESSAGE, UPSTREAM_UNAVAILABLE_MESSAGE } from "./mikeApi";
 import {
     errorCode,
@@ -307,7 +308,19 @@ describe("notifyError", () => {
         ).toBeNull();
     });
 
-    it("stays silent for a cancellation", () => {
+    it("stays silent for a declined step-up prompt", () => {
+        render(<ToastViewportUI />);
+        const result: { described: ReturnType<typeof notifyError> } = {
+            described: undefined as unknown as null,
+        };
+        act(() => {
+            result.described = notifyError(stepUpCancelled());
+        });
+        expect(result.described).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("reports a real abort as a failure, even one named AbortError", () => {
         render(<ToastViewportUI />);
         const result: { described: ReturnType<typeof notifyError> } = {
             described: undefined as unknown as null,
@@ -315,10 +328,11 @@ describe("notifyError", () => {
         act(() => {
             result.described = notifyError(
                 new DOMException("aborted", "AbortError"),
+                { action: "Delete the folder" },
             );
         });
-        expect(result.described).toBeNull();
-        expect(screen.queryByRole("alert")).toBeNull();
+        expect(result.described).not.toBeNull();
+        expect(screen.getByRole("alert")).toBeInTheDocument();
     });
 
     it("collapses repeated failures sharing a dedupe key", () => {
