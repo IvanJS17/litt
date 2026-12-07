@@ -18,6 +18,7 @@ import type {
 import { getProject, listOrgs, type Org } from "@/app/lib/mikeApi";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { userFacingApiError } from "@/app/lib/userFacingError";
+import { ReviewMarkField } from "@/app/components/training/ReviewMarkField";
 import { ProjectPracticeField } from "./ProjectPracticeField";
 import { useTranslations } from "next-intl";
 
@@ -357,6 +358,10 @@ export function ProjectDetailsModal({
                             {canEdit ? t("donna.project.help") : t("donna.project.readOnly")}
                         </p>
                     </div>
+                ) : null}
+
+                {project.org_id ? (
+                    <ReviewMarkField orgId={project.org_id} scope="project" targetId={project.id} />
                 ) : null}
             </div>
         </Modal>

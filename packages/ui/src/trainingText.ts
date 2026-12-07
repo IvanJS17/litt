@@ -102,6 +102,7 @@ export type TrainingTurnKey =
   | `${Kind}.consultationWhy`
   | `${Kind}.consultationWhyLookup`
   | `${Kind}.toConsultation`
+  | `${Kind}.markedLine`
   | `${Kind}.judgmentWhyRules`
   | `${Modes}.closeButton`
   | `${Modes}.closeExplain`
@@ -368,6 +369,7 @@ export function trainingKindLineText(t: TrainingTranslate): TrainingKindLineText
     consultationWhy: t("training.criterion.kind.consultationWhy"),
     consultationWhyLookup: t("training.criterion.kind.consultationWhyLookup"),
     toConsultation: t("training.criterion.kind.toConsultation"),
+    markedLine: t("training.criterion.kind.markedLine"),
     judgmentWhy: (words: readonly string[]) => {
       const list = words
         .slice(0, TRAINING_KIND_MAX_SIGNAL_WORDS)
