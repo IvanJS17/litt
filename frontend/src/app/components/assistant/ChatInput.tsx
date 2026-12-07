@@ -48,6 +48,7 @@ import type {
     TrainingTurnMode,
 } from "@mike/contracts";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
+import { getAssistantTurn } from "@/app/lib/assistantTurns";
 import { useTrainingStanceHold } from "@/app/hooks/useTrainingStanceHold";
 import { useTrainingText } from "@/app/hooks/useTrainingText";
 import {
@@ -78,6 +79,7 @@ import {
 import {
     UploadBatchError,
     failedUploadMessage,
+    askTrainingHint,
     listWorkflows,
     putTrainingTurnAttempt,
     uploadProjectDocuments,
@@ -91,7 +93,7 @@ import {
     formatUnsupportedDocumentWarning,
     partitionSupportedDocumentFiles,
 } from "@/app/lib/documentUploadValidation";
-import { userFacingApiError } from "@/app/lib/userFacingError";
+import { errorCode, userFacingApiError } from "@/app/lib/userFacingError";
 import {
     proposeAssistantKind,
     proposeTabularKind,
@@ -532,6 +534,7 @@ function ChatInputForChatImpl(
                 confidence,
             });
             setStanceSavedFor(stanceHold.messageId);
+            resetGivenHints();
             setAttempt("");
             setConfidence(null);
             setHoldKind(null);
@@ -541,6 +544,58 @@ function ChatInputForChatImpl(
             setStanceSaving(false);
         }
     };
+    // «Pistas sin turno»: a hint asked from inside the card is no chat turn. It
+    // shows in the card, the question and the position stay, and the server
+    // counts it in the same ladder of three. `hintNext` is the rung the server
+    // said comes next (undefined until a hint was given from this card).
+    const [givenHints, setGivenHints] = useState<{ step: number; text: string }[]>([]);
+    const [hintNext, setHintNext] = useState<1 | 2 | 3 | null | undefined>(undefined);
+    const [hintBusy, setHintBusy] = useState(false);
+    const [hintFailed, setHintFailed] = useState(false);
+    const resetGivenHints = () => {
+        setGivenHints([]);
+        setHintNext(undefined);
+        setHintFailed(false);
+    };
+    const askCardHint = async (question: string) => {
+        if (!chatId || hintBusy) return;
+        if (!isTrainingAttemptReady(attempt)) {
+            setHoldKind("hint");
+            return;
+        }
+        setHintBusy(true);
+        setHintFailed(false);
+        try {
+            const hint = await askTrainingHint({ chat_id: chatId, attempt: attempt.trim(), question: question.trim() });
+            setGivenHints((given) => [...given, { step: hint.step, text: hint.text }]);
+            setHintNext(hint.next_hint_level);
+            setHoldKind(null);
+        } catch (error) {
+            // The three were already used (another tab, or a hint in flight): say so, never «try again».
+            if (errorCode(error) === "training_hint_limit_reached") setHintNext(null);
+            else setHintFailed(true);
+        } finally {
+            setHintBusy(false);
+        }
+    };
+    const hintOpen = trainingTurn.modes.includes("hint");
+    const nextRung = hintNext !== undefined ? hintNext : hintOpen ? trainingTurn.nextHintLevel : null;
+    // The held card: the question already went, so its text is the turn's own.
+    const heldQuestion = (() => {
+        const content = chatId ? getAssistantTurn(chatId)?.userMessage?.content : null;
+        return typeof content === "string" ? content : "";
+    })();
+    const heldHint =
+        (hintOpen || givenHints.length > 0) && heldQuestion.trim() !== "" && chatId
+            ? {
+                  level: (trainingTurn.level === 2 ? 2 : 1) as 1 | 2,
+                  next: nextRung,
+                  onAsk: () => void askCardHint(heldQuestion),
+                  given: givenHints,
+                  busy: hintBusy,
+                  failed: hintFailed,
+              }
+            : null;
     // Listened for whether or not the stage asks for a position yet: a
     // refusal that arrives before (or because) the stage was stale must find
     // the card open once the stage is read again.
@@ -1033,6 +1088,7 @@ function ChatInputForChatImpl(
         // view, and asked unrated: both stay, and so does the card, for the
         // turn that follows. Any other turn starts the next position afresh.
         if (turnMode !== "hint") {
+            resetGivenHints();
             setAttempt("");
             setConfidence(null);
             setStanceOpen(false);
@@ -1312,7 +1368,8 @@ function ChatInputForChatImpl(
                                 needsConfidence
                                 working={stanceSaved ? "saved" : stanceHold.state}
                                 showHold={holdKind !== null}
-                                holdKind="reveal"
+                                holdKind={holdKind ?? "reveal"}
+                                hint={heldHint}
                                 disabled={stanceSaving}
                                 onReveal={() => void giveStance()}
                                 text={trainingText.bet}
@@ -1345,15 +1402,22 @@ function ChatInputForChatImpl(
                                 needsConfidence={needsConfidence}
                                 voluntary={voluntaryAttempt && attemptSkipped}
                                 hint={
-                                    trainingTurn.modes.length > 0
+                                    trainingTurn.modes.length > 0 || givenHints.length > 0
                                         ? {
                                               level:
                                                   trainingTurn.level === 2
                                                       ? 2
                                                       : 1,
-                                              next: trainingTurn.modes.includes("hint") ? trainingTurn.nextHintLevel : null,
-                                              onAsk: () =>
-                                                  handleMode("hint"),
+                                              next: nextRung,
+                                              // With a chat to count against the hint stays in the card; a chat that does not exist yet has no ladder, so it is a turn there.
+                                              onAsk: () => {
+                                                  if (!chatId) return handleMode("hint");
+                                                  if (!value.trim()) return setModeErrorAt(value);
+                                                  void askCardHint(value);
+                                              },
+                                              given: givenHints,
+                                              busy: hintBusy,
+                                              failed: hintFailed,
                                           }
                                         : null
                                 }

@@ -24,6 +24,9 @@ const WORDS: Record<string, string> = {
   "bet.hintOffer": "If you don't know where to start, there's a hint.",
   "bet.hintShow": "Show hint {n} of 3",
   "bet.hintsUsed": "You've used all 3 hints.",
+  "bet.hintGiven": "Hint {n} of 3",
+  "bet.hintWorking": "Preparing your hint…",
+  "bet.hintFailed": "We couldn't prepare the hint. None was used; try again.",
   "bet.holdHedge": "Pick how you say it: “No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”.",
   "bet.holdHint": "To ask for a hint, first write your position, even with doubt: “No idea, but…”.",
   "bet.holdText": "To see the answer, write your full position: what you think follows and why.",
@@ -162,6 +165,8 @@ const WORDS: Record<string, string> = {
 export const fakeTranslate: TrainingTranslate = (key, values) => {
   const name = key.replace("training.criterion.turn.", "").replace("training.criterion.", "");
   switch (name) {
+    case "bet.hintGiven":
+      return `Hint ${values?.n} of 3`;
     case "bet.hintShow":
       return `Show hint ${values?.n} of 3`;
     case "modes.hintNext":

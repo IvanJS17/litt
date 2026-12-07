@@ -70,6 +70,12 @@ export interface TrainingBetText {
   /** After a hint was given. */
   hintMore: string;
   hintsUsed: string;
+  /** «Pista {n} de 3», over a hint shown in the card. */
+  hintGiven: (n: number) => string;
+  /** While the hint is being prepared. */
+  hintWorking: string;
+  /** The hint could not be prepared; none was used. Said calmly, never as an alert. */
+  hintFailed: string;
   /** «Solo tú y tu mentor» */
   private: string;
   /** Back to the question, to change it. */
@@ -167,6 +173,12 @@ export interface TrainingBetHint {
   /** The rung the next hint would be; null when the ladder is used up. */
   next: 1 | 2 | 3 | null;
   onAsk: () => void;
+  /** Hints already given from this card (no chat turn), oldest first. */
+  given?: readonly { step: number; text: string }[];
+  /** A hint is being prepared. */
+  busy?: boolean;
+  /** The last ask failed and used no rung. */
+  failed?: boolean;
 }
 
 export function TrainingBetCardUI({
@@ -416,8 +428,23 @@ export function TrainingBetCardUI({
         </span>
       </div>
 
-      {hint && !working ? (
+      {hint && working !== "saved" ? (
         <div data-slot="training-bet-hint" className="flex min-w-0 flex-col items-start gap-1 border-t border-border pt-3">
+          {hint.given?.map((given) => (
+            <div key={given.step} data-slot="training-bet-hint-text" className="min-w-0 space-y-0.5">
+              <p className="text-xs font-medium text-foreground">{text.hintGiven(given.step)}</p>
+              <p className="min-w-0 whitespace-pre-line break-words text-sm text-foreground">{given.text}</p>
+            </div>
+          ))}
+          {hint.busy ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {text.hintWorking}
+            </p>
+          ) : hint.failed ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {text.hintFailed}
+            </p>
+          ) : null}
           {hint.next === null ? (
             <p className="text-xs text-muted-foreground">{text.hintsUsed}</p>
           ) : (
@@ -431,7 +458,7 @@ export function TrainingBetCardUI({
               ) : null}
               <button
                 type="button"
-                disabled={locked}
+                disabled={locked || hint.busy === true}
                 onClick={hint.onAsk}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
               >

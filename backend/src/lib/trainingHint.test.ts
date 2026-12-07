@@ -26,6 +26,9 @@ describe("the hint ladder", () => {
         // The full answer starts the ladder over.
         [[n("hint", 1), n("hint", 2), n("hint", 3), n()], 1],
         [[n("hint", 1), n(), n("hint", 1)], 2],
+        // A rung released below another leaves a gap: the lowest free one is next, not a count.
+        [[n("hint", 2)], 1],
+        [[n("hint", 1), n("hint", 3)], 2],
         // A counterpart turn is not a rung.
         [[n("hint", 1), n("counterpart", 1)], 1],
     ] as const)("%j → next rung %s", (oldestFirst, expected) => {

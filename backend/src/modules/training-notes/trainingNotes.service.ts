@@ -449,3 +449,6 @@ export async function putTurnAttempt(
     });
     return ok({ id: created.note.id, message_id: args.messageId, chat_id: chatId });
 }
+
+// A hint asked from the card, with no chat turn (docs/training.md, "Hints without a turn").
+export { askTrainingHint } from "./trainingHint";
