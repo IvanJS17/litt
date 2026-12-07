@@ -3,6 +3,7 @@ import esMX from "../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useUserProfile } from "@/app/contexts/UserProfileContext";
+import { askTrainingHint } from "@/app/lib/mikeApi";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
 import { putFoundationAnswer } from "@/app/lib/mikeApi";
 import { ChatInput } from "./ChatInput";
@@ -20,6 +21,7 @@ vi.mock("@/app/lib/mikeApi", () => ({
     uploadProjectDocument: vi.fn(),
     uploadStandaloneDocument: vi.fn(),
     putFoundationAnswer: vi.fn(async () => ({})),
+    askTrainingHint: vi.fn(),
 }));
 vi.mock("@/app/hooks/useTrainingStage", () => ({
     useTrainingStage: vi.fn(() => ({
@@ -486,19 +488,19 @@ describe("ChatInput — «Tu postura»", () => {
             expect(screen.getByRole("button", { name: "Ask for a hint" })).toBeInTheDocument();
         });
 
-        it("sends a hint unrated: the position is required, the mark is not, and the position stays for the next turn", () => {
+        it("asks a hint from the card with no turn: the question and the position stay, and the hint shows in the card", async () => {
             vi.mocked(useTrainingStage).mockReturnValue(open);
+            vi.mocked(askTrainingHint).mockResolvedValue({ id: "h1", step: 1, text: "Piensa en la figura.", next_hint_level: 2 });
             const onSubmit = renderComposer();
             send(QUESTION);
             writePosition(ATTEMPT);
             fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
-            expect(onSubmit).toHaveBeenCalledTimes(1);
-            const sent = onSubmit.mock.calls[0][0];
-            expect(sent).toMatchObject({ content: QUESTION, attempt: ATTEMPT, training_mode: "hint" });
-            expect(sent).not.toHaveProperty("confidence");
-            expect(screen.getByPlaceholderText("How can I help?")).toHaveValue("");
-            // The card stays, with the position it had.
+            expect(await screen.findByText("Piensa en la figura.")).toBeInTheDocument();
+            expect(askTrainingHint).toHaveBeenCalledWith({ chat_id: "chat-1", attempt: ATTEMPT, question: QUESTION });
+            expect(onSubmit).not.toHaveBeenCalled();
+            expect(screen.getByPlaceholderText("How can I help?")).toHaveValue(QUESTION);
             expect(positionField()).toHaveValue(ATTEMPT);
+            expect(screen.getByRole("button", { name: "Show hint 2 of 3" })).toBeInTheDocument();
         });
 
         it("says the three hints are used when the server keeps the round open but no longer offers a hint", () => {
@@ -517,18 +519,19 @@ describe("ChatInput — «Tu postura»", () => {
             expect(screen.getByRole("button", { name: "Show hint 2 of 3" })).toBeInTheDocument();
         });
 
-        it("keeps a mark already given through a hint, and sends it with the full answer", () => {
+        it("keeps a mark already given through a hint, and sends it with the full answer", async () => {
             vi.mocked(useTrainingStage).mockReturnValue(open);
+            vi.mocked(askTrainingHint).mockResolvedValue({ id: "h1", step: 1, text: "Piensa en la figura.", next_hint_level: 2 });
             const onSubmit = renderComposer();
             send(QUESTION);
             writePosition(ATTEMPT);
             choose("No doubt,");
             fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
-            expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("confidence");
-            fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: QUESTION } });
+            await screen.findByText("Piensa en la figura.");
+            expect(onSubmit).not.toHaveBeenCalled();
             reveal();
-            expect(onSubmit.mock.calls[1][0]).toMatchObject({ confidence: 4 });
-            expect(onSubmit.mock.calls[1][0]).not.toHaveProperty("training_mode");
+            expect(onSubmit.mock.calls[0][0]).toMatchObject({ confidence: 4 });
+            expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("training_mode");
         });
 
         it("says a question is needed when a hint is asked for with nothing written", () => {
@@ -869,6 +872,65 @@ describe("ChatInput — tarea de revisión", () => {
         expect(line).toHaveTextContent("Tarea de revisión: sin postura");
         expect(line).toHaveTextContent("LiTT lo propone por «revisa», «ortografía», «faltas», «rfc».");
         expect(screen.getByRole("button", { name: "Es pregunta de criterio" })).toBeInTheDocument();
+    });
+
+    describe("work marked as review by a mentor, owner or admin", () => {
+        const JUDGMENT_Q = "Is the payment term risky?";
+
+        it("says so in one plain line, before anything is typed", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(pasante({ reviewMarked: true }));
+            renderComposer();
+            expect(screen.getByTestId("training-review-marked")).toHaveTextContent(
+                "In this matter, your mentor marked the work as review.",
+            );
+        });
+
+        it("says nothing where nothing is marked", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(pasante());
+            renderComposer();
+            expect(screen.queryByTestId("training-review-marked")).toBeNull();
+        });
+
+        it("makes even a judgment question a review task by default: no card, and the kind is named to the server", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(pasante({ reviewMarked: true }));
+            const onSubmit = renderComposer();
+            type(JUDGMENT_Q);
+            expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
+            // The line above already said why; the kind line does not repeat a reason.
+            expect(screen.getByRole("status")).not.toHaveTextContent("LiTT suggests it because");
+            send(JUDGMENT_Q);
+            expect(card()).toBeNull();
+            const sent = onSubmit.mock.calls[0][0];
+            expect(sent).toHaveProperty("message_kind", "verification");
+            expect(sent).not.toHaveProperty("attempt");
+        });
+
+        it("lets the pasante switch to a judgment question with one click, and then the card opens and the server is told", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(pasante({ reviewMarked: true }));
+            const onSubmit = renderComposer();
+            type(JUDGMENT_Q);
+            fireEvent.click(screen.getByRole("button", { name: "It's a judgment question" }));
+            expect(screen.getByRole("status")).toHaveTextContent("Judgment question: LiTT will ask for your position");
+            send(JUDGMENT_Q);
+            expect(card()).toBeInTheDocument();
+            choose("Pretty sure…");
+            writePosition(ATTEMPT);
+            reveal();
+            // Without this the server's default (review) would apply to a message the pupil chose to think through.
+            expect(onSubmit.mock.calls[0][0]).toHaveProperty("message_kind", "criterion");
+        });
+
+        it("in es-MX says it as the owner wrote it", () => {
+            vi.mocked(useTrainingStage).mockReturnValue(pasante({ reviewMarked: true }));
+            render(
+                <IntlClientProvider locale="es-MX" messages={esMX as never}>
+                    <Composer onSubmit={vi.fn()} />
+                </IntlClientProvider>,
+            );
+            expect(screen.getByTestId("training-review-marked")).toHaveTextContent(
+                "En este asunto, tu mentor marcó el trabajo como revisión.",
+            );
+        });
     });
 
     it("asks level 1 for the position on every criterion question", () => {

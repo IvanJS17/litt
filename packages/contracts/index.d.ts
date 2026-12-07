@@ -905,6 +905,14 @@ export interface TrainingEffectiveStage {
      */
     verification_allowed?: boolean;
     /**
+     * A mentor, owner or admin marked the matter (or the type of request the
+     * pasante is working on) as «revisión»: a turn there is a review task, or
+     * a consultation in a tabular review, unless the pasante switches it.
+     * False for anybody else, and for a pasante whose mentor removed the
+     * option of review tasks. Absent from servers older than the marks.
+     */
+    review_marked?: boolean;
+    /**
      * A pasante's level where a turn would run, 1 or 2 (per practice area);
      * null for anybody else. Absent from servers older than the levels.
      */
@@ -918,6 +926,22 @@ export interface TrainingEffectiveStage {
      * and the client lowers it from its own transcript. Absent from older servers.
      */
     criterion_attempt_owed?: boolean;
+}
+
+/** POST /training-notes/hints: a hint from the card, with no chat turn. */
+export interface TrainingHint {
+    id: string;
+    /** The rung it was: 1 approach, 2 where to look, 3 what to review. */
+    step: 1 | 2 | 3;
+    text: string;
+    /** The rung the next hint would be; null when the three are used. */
+    next_hint_level: 1 | 2 | 3 | null;
+}
+
+/** GET /orgs/:orgId/training/review-marks: what a mentor, owner or admin has marked «revisión» (403 for anybody else). */
+export interface TrainingReviewMarks {
+    project_ids: string[];
+    request_type_ids: string[];
 }
 
 // --- Training layer 3, card 4: own map, calibration and retake (begin) ---

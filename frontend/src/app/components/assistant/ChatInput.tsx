@@ -48,6 +48,7 @@ import type {
     TrainingTurnMode,
 } from "@mike/contracts";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
+import { getAssistantTurn } from "@/app/lib/assistantTurns";
 import { useTrainingStanceHold } from "@/app/hooks/useTrainingStanceHold";
 import { useTrainingText } from "@/app/hooks/useTrainingText";
 import {
@@ -78,6 +79,7 @@ import {
 import {
     UploadBatchError,
     failedUploadMessage,
+    askTrainingHint,
     listWorkflows,
     putTrainingTurnAttempt,
     putTrainingTurnKind,
@@ -92,7 +94,7 @@ import {
     formatUnsupportedDocumentWarning,
     partitionSupportedDocumentFiles,
 } from "@/app/lib/documentUploadValidation";
-import { userFacingApiError } from "@/app/lib/userFacingError";
+import { errorCode, userFacingApiError } from "@/app/lib/userFacingError";
 import {
     proposeAssistantKind,
     proposeTabularKind,
@@ -426,15 +428,18 @@ function ChatInputForChatImpl(
     const kindComposerEmpty = value.trim() === "" && attachedDocs.length === 0;
     // A switch belongs to the message being written: an emptied composer starts from the rule again.
     if (kindComposerEmpty && kindChoice !== null) setKindChoice(null);
-    const kindProposal = useMemo(
-        () =>
-            (tabularKinds ? proposeTabularKind : proposeAssistantKind)({
-                text: value,
-                fileCount: attachedDocs.length,
-                locale,
-            }),
-        [value, attachedDocs.length, locale, tabularKinds],
-    );
+    // A mentor, owner or admin marked the work here as review: the default of a
+    // turn is a review task (a consultation in the tabular chat) and the pupil
+    // switches it with the same button. The server applies the same mark.
+    const reviewMarked = kindOffered && trainingTurn.reviewMarked === true;
+    const kindProposal = useMemo(() => {
+        const rules = (tabularKinds ? proposeTabularKind : proposeAssistantKind)({
+            text: value,
+            fileCount: attachedDocs.length,
+            locale,
+        });
+        return reviewMarked && rules.kind === "criterion" ? { ...rules, kind: tabularKinds ? ("consultation" as const) : ("verification" as const) } : rules;
+    }, [value, attachedDocs.length, locale, tabularKinds, reviewMarked]);
     // The line speaks once there is something to classify.
     // Where the mentor removed the option, only a consultation (which skips
     // nothing) is worth a line in the assistant: a criterion line there would
@@ -566,6 +571,7 @@ function ChatInputForChatImpl(
                 confidence,
             });
             setStanceSavedFor(stanceHold.messageId);
+            resetGivenHints();
             setAttempt("");
             setConfidence(null);
             setHoldKind(null);
@@ -575,6 +581,58 @@ function ChatInputForChatImpl(
             setStanceSaving(false);
         }
     };
+    // «Pistas sin turno»: a hint asked from inside the card is no chat turn. It
+    // shows in the card, the question and the position stay, and the server
+    // counts it in the same ladder of three. `hintNext` is the rung the server
+    // said comes next (undefined until a hint was given from this card).
+    const [givenHints, setGivenHints] = useState<{ step: number; text: string }[]>([]);
+    const [hintNext, setHintNext] = useState<1 | 2 | 3 | null | undefined>(undefined);
+    const [hintBusy, setHintBusy] = useState(false);
+    const [hintFailed, setHintFailed] = useState(false);
+    const resetGivenHints = () => {
+        setGivenHints([]);
+        setHintNext(undefined);
+        setHintFailed(false);
+    };
+    const askCardHint = async (question: string) => {
+        if (!chatId || hintBusy) return;
+        if (!isTrainingAttemptReady(attempt)) {
+            setHoldKind("hint");
+            return;
+        }
+        setHintBusy(true);
+        setHintFailed(false);
+        try {
+            const hint = await askTrainingHint({ chat_id: chatId, attempt: attempt.trim(), question: question.trim() });
+            setGivenHints((given) => [...given, { step: hint.step, text: hint.text }]);
+            setHintNext(hint.next_hint_level);
+            setHoldKind(null);
+        } catch (error) {
+            // The three were already used (another tab, or a hint in flight): say so, never «try again».
+            if (errorCode(error) === "training_hint_limit_reached") setHintNext(null);
+            else setHintFailed(true);
+        } finally {
+            setHintBusy(false);
+        }
+    };
+    const hintOpen = trainingTurn.modes.includes("hint");
+    const nextRung = hintNext !== undefined ? hintNext : hintOpen ? trainingTurn.nextHintLevel : null;
+    // The held card: the question already went, so its text is the turn's own.
+    const heldQuestion = (() => {
+        const content = chatId ? getAssistantTurn(chatId)?.userMessage?.content : null;
+        return typeof content === "string" ? content : "";
+    })();
+    const heldHint =
+        (hintOpen || givenHints.length > 0) && heldQuestion.trim() !== "" && chatId
+            ? {
+                  level: (trainingTurn.level === 2 ? 2 : 1) as 1 | 2,
+                  next: nextRung,
+                  onAsk: () => void askCardHint(heldQuestion),
+                  given: givenHints,
+                  busy: hintBusy,
+                  failed: hintFailed,
+              }
+            : null;
     // Listened for whether or not the stage asks for a position yet: a
     // refusal that arrives before (or because) the stage was stale must find
     // the card open once the stage is read again.
@@ -1070,6 +1128,7 @@ function ChatInputForChatImpl(
         // view, and asked unrated: both stay, and so does the card, for the
         // turn that follows. Any other turn starts the next position afresh.
         if (turnMode !== "hint") {
+            resetGivenHints();
             setAttempt("");
             setConfidence(null);
             setStanceOpen(false);
@@ -1091,7 +1150,8 @@ function ChatInputForChatImpl(
             ...(sendFirst ? { attempt_later: true } : {}),
             ...(rated && confidence !== null ? { confidence } : {}),
             ...(turnMode ? { training_mode: turnMode } : {}),
-            ...(verification ? { message_kind: messageKind as "verification" | "consultation" } : {}),
+            // In a marked matter the server's default is review: the pupil's switch to a judgment question is said out loud.
+            ...(verification || reviewMarked ? { message_kind: messageKind } : {}),
         });
     };
 
@@ -1227,9 +1287,15 @@ function ChatInputForChatImpl(
                 >
                     {/* What is switched on (workflow, playbook), then what is
                         attached (documents, uploads, quoted passages). */}
+                    {reviewMarked ? (
+                        <p data-testid="training-review-marked" className="mx-4 mt-4 text-xs text-muted-foreground">
+                            {trainingText.kindLine.markedLine}
+                        </p>
+                    ) : null}
                     {showKindLine ? (
                         <TrainingKindLineUI
-                            className="mx-4 mt-4"
+                            marked={reviewMarked}
+                            className={reviewMarked ? "mx-4 mt-2" : "mx-4 mt-4"}
                             kind={messageKind}
                             signals={kindProposal.signals}
                             message={value}
@@ -1380,7 +1446,8 @@ function ChatInputForChatImpl(
                                 needsConfidence
                                 working={stanceSaved ? "saved" : stanceHold.state}
                                 showHold={holdKind !== null}
-                                holdKind="reveal"
+                                holdKind={holdKind ?? "reveal"}
+                                hint={heldHint}
                                 disabled={stanceSaving}
                                 notReview={
                                     trainingTurn.verificationAllowed === true
@@ -1419,15 +1486,22 @@ function ChatInputForChatImpl(
                                 voluntary={voluntaryAttempt && attemptSkipped}
                                 round={stanceMode === "counterpart"}
                                 hint={
-                                    trainingTurn.modes.length > 0
+                                    trainingTurn.modes.length > 0 || givenHints.length > 0
                                         ? {
                                               level:
                                                   trainingTurn.level === 2
                                                       ? 2
                                                       : 1,
-                                              next: trainingTurn.modes.includes("hint") ? trainingTurn.nextHintLevel : null,
-                                              onAsk: () =>
-                                                  handleMode("hint"),
+                                              next: nextRung,
+                                              // With a chat to count against the hint stays in the card; a chat that does not exist yet has no ladder, so it is a turn there.
+                                              onAsk: () => {
+                                                  if (!chatId) return handleMode("hint");
+                                                  if (!value.trim()) return setModeErrorAt(value);
+                                                  void askCardHint(value);
+                                              },
+                                              given: givenHints,
+                                              busy: hintBusy,
+                                              failed: hintFailed,
                                           }
                                         : null
                                 }

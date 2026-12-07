@@ -532,3 +532,6 @@ export async function putTurnKind(
     });
     return ok({ message_id: args.messageId, chat_id: chatId, kind: "verification" });
 }
+
+// A hint asked from the card, with no chat turn (docs/training.md, "Hints without a turn").
+export { askTrainingHint } from "./trainingHint";

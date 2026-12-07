@@ -2590,7 +2590,7 @@
         },
         "s3": {
           "heading": "Tu postura",
-          "body": "Es para pasantes, en las preguntas de criterio. Escribes tu pregunta como en cualquier chat. Al escribir, una línea te dice si es pregunta de criterio, tarea de revisión o consulta de un dato; con un clic la cambias. Si es de criterio, al enviarla LiTT empieza a trabajar y, mientras, te pide tu postura. Verás la respuesta al fijarla.",
+          "body": "Es para pasantes, en las preguntas de criterio. Escribes tu pregunta como en cualquier chat. Al escribir, una línea te dice si es pregunta de criterio, tarea de revisión o consulta de un dato; con un clic la cambias. Si es de criterio, al enviarla LiTT empieza a trabajar y, mientras, te pide tu postura. Verás la respuesta al fijarla. Si tu mentor, un propietario o un administrador marcó el asunto como revisión, arriba del compositor lo dice y el trabajo arranca como tarea de revisión; con el mismo clic lo cambias a pregunta de criterio.",
           "items": {
             "i1": "La tarjeta pregunta «¿tú qué dirías?». Escribe en una o dos líneas qué crees que resulta y por qué. No hay contador: una barra te va diciendo qué falta y dice «Lista.» cuando ya está.",
             "i2": "Empieza con el arranque que diga qué tan seguro estás: «Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,». Si lo escribes a mano, cuenta igual.",
@@ -2690,7 +2690,8 @@
           "items": {
             "i1": "Solo el mentor actual puede fijar, modificar o retirar etapas.",
             "i2": "La etapa se evalúa por materia en proyectos y de forma general en Word.",
-            "i3": "A un pasante también le fijas nivel 1 o 2 por materia, en Promoción. Un junior no tiene nivel. Si cambias la etapa, el nivel vuelve a 1."
+            "i3": "A un pasante también le fijas nivel 1 o 2 por materia, en Promoción. Un junior no tiene nivel. Si cambias la etapa, el nivel vuelve a 1.",
+        "i4": "Trabajo de revisión (opcional): tú, un propietario o un administrador pueden marcar un asunto (en sus Detalles) o un tipo de solicitud (en Ajustes del despacho) como trabajo de revisión: ortografía, títulos contra estatutos, RFC, referencias cruzadas. Ahí el pasante no da postura: confirma o descarta lo que LiTT encuentre, y tú lo ves en sus Trabajos. Puede cambiarlo con un clic; si no quieres que lo haga, quítale «Puede marcar tareas de revisión y consultas», y entonces la marca no le aplica. El pasante nunca marca."
           }
         },
         "s3": {
@@ -8154,6 +8155,9 @@
         "hintOffer": "Si no sabes por dónde empezar, hay una pista.",
         "hintShow": "Ver pista {n} de 3",
         "hintsUsed": "Ya usaste las 3 pistas.",
+        "hintGiven": "Pista {n} de 3",
+        "hintWorking": "Preparando tu pista…",
+        "hintFailed": "No pudimos preparar la pista. No se gastó ninguna; inténtalo de nuevo.",
         "holdHedge": "Elige cómo lo dices: «Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,».",
         "holdHint": "Para pedir una pista, escribe antes tu postura, aunque sea con duda: «Ni idea, pero…».",
         "holdText": "Para ver la respuesta, escribe tu postura completa: qué crees que resulta y por qué.",
@@ -8344,7 +8348,8 @@
         "toConsultation": "Es una consulta",
         "toCriterion": "Es pregunta de criterio",
         "toReview": "Es tarea de revisión",
-        "criterionDirectTitle": "Pregunta de criterio: en nivel 2 LiTT responde directo"
+        "criterionDirectTitle": "Pregunta de criterio: en nivel 2 LiTT responde directo",
+        "markedLine": "En este asunto, tu mentor marcó el trabajo como revisión."
       },
       "level": {
         "l2Line": "Nivel 2: ya fijaste tu postura en este chat, así que LiTT responde directo.",
@@ -9391,6 +9396,13 @@
       "noMentor": "Todavía no tienes mentor asignado. Cuando lo tengas, aquí verás tu avance hacia junior.",
       "private": "Solo tú y tu mentor ven esto. El despacho no.",
       "assignedPractice": "Práctica asignada"
+    },
+    "reviewMark": {
+      "label": "Trabajo de revisión",
+      "labelOf": "Trabajo de revisión: {name}",
+      "helpProject": "Qué hace: en este asunto, el pasante no escribe su postura; confirma o descarta lo que LiTT encuentre. Para qué: trabajo rutinario como ortografía, títulos de acciones contra estatutos, RFC o números mal transcritos y referencias cruzadas. Es opcional y el pasante puede cambiarlo con un clic.",
+      "helpType": "Qué hace: cuando un pasante trabaja una solicitud de este tipo, no escribe su postura; confirma o descarta lo que LiTT encuentre. Para qué: trabajo rutinario como ortografía, RFC o referencias cruzadas. Es opcional y el pasante puede cambiarlo con un clic.",
+      "notSaved": "No pudimos guardarlo. Se queda como estaba; inténtalo de nuevo."
     }
   },
   "ui": {

@@ -24,9 +24,17 @@
 //     the tabular chat (a consultation of what the rules propose as criterion
 //     needs the option). The assistant's default stays criterion;
 //   - `consultation` means nothing in Word: no choice at all.
+//
+// A matter (or a type of request) that a mentor, owner or admin marked
+// «revisión» changes only the DEFAULT of a turn there (lib/trainingReviewMarks.ts):
+// a review task in the assistant and the matter chat, a consultation in the
+// tabular chat, when the body names no kind. The pupil still switches with one
+// click (the client then names `criterion`), and it applies only to a pupil
+// whose mentor left them the option: removing it wins over the mark.
 // The server also recomputes what the fixed rules propose and records it with
 // the turn, so the proposal is measured without believing the client.
 
+import { resolveReviewMark } from "../trainingReviewMarks";
 import { proposeAssistantKind, proposeMessageKind, proposeTabularKind } from "./kind";
 import type { Db } from "../supabase";
 import type {
@@ -117,15 +125,20 @@ export const kindBehavior: TrainingBehavior = async (resolved, plan) => {
     // takes the same turn as before, whatever the body says.
     if (resolved.stage !== "pasante" || !resolved.orgId) return plan;
     const allowed = await readVerificationAllowed(resolved.db, resolved.orgId, resolved.userId);
+    // The mark is the mentor's, and the option the mentor's too: without the option the mark is not applied.
+    const mark = allowed ? await resolveReviewMark(resolved.db, { orgId: resolved.orgId, projectId: resolved.projectId, userId: resolved.userId }) : null;
     if (resolved.surface === "tabular") {
-        const tabular = proposeTabularOnServer(resolved.message.text, resolved.message.fileCount);
+        const rules = proposeTabularOnServer(resolved.message.text, resolved.message.fileCount);
+        // A judgment question about the table is routine work in a marked matter: it owes no position by default.
+        const tabular: TrainingKindProposal = mark && rules.kind === "criterion" ? { ...rules, kind: "consultation", by: "scope", scopeId: mark.id } : rules;
         const wanted = readMessageKind(resolved.body.messageKind);
         // A consultation of a message that asks for judgment skips a position:
         // that is the option the mentor may remove. A consultation of one that
         // does not is not judgment, so it owes nothing whatever the option says.
         const consulting = wanted === "consultation" || wanted === "verification";
-        if (consulting && tabular.kind === "criterion" && !allowed) return CONSULTATION_NOT_ALLOWED;
-        return { ...plan, kind: consulting ? "consultation" : "criterion", kindProposal: tabular };
+        if (consulting && rules.kind === "criterion" && !allowed) return CONSULTATION_NOT_ALLOWED;
+        const byDefault = mark && wanted !== "criterion";
+        return { ...plan, kind: consulting || byDefault ? "consultation" : "criterion", kindProposal: tabular };
     }
     // The assistant's chats (general and matter) also have a consultation, for a look-up question.
     const assistant = resolved.surface === "chat" || resolved.surface === "project_chat";
@@ -133,7 +146,9 @@ export const kindBehavior: TrainingBehavior = async (resolved, plan) => {
         ? proposeAssistantOnServer(resolved.message.text, resolved.message.fileCount)
         : proposeOnServer(resolved.message.text, resolved.message.fileCount);
     // Without the option the rules stop proposing a review task (a scope would still).
-    const kindProposal: TrainingKindProposal = allowed || rules.kind !== "verification" ? rules : { ...rules, kind: "criterion" };
+    const afterOption: TrainingKindProposal = allowed || rules.kind !== "verification" ? rules : { ...rules, kind: "criterion" };
+    // A mark turns a judgment proposal into a review task (a look-up consultation stays one: it owes nothing already).
+    const kindProposal: TrainingKindProposal = mark && afterOption.kind === "criterion" ? { ...afterOption, kind: "verification", by: "scope", scopeId: mark.id } : afterOption;
     const named = readMessageKind(resolved.body.messageKind);
     if (assistant && named === "consultation") {
         // As in the tabular chat: a consultation of what the rules propose as
@@ -144,5 +159,6 @@ export const kindBehavior: TrainingBehavior = async (resolved, plan) => {
     // «consultation» is no choice elsewhere (Word).
     const chosen = named === "consultation" ? null : named;
     if (chosen === "verification" && !allowed) return NOT_ALLOWED;
-    return { ...plan, kind: chosen ?? "criterion", kindProposal };
+    // The default of a marked matter is what the mark proposes; everywhere else it is a criterion turn.
+    return { ...plan, kind: chosen ?? (mark ? kindProposal.kind : "criterion"), kindProposal };
 };

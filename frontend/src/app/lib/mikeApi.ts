@@ -2774,6 +2774,14 @@ export async function putTrainingTurnKind(messageId: string) {
 }
 
 /**
+ * «Pistas sin turno»: a hint asked from inside the card. It is no chat turn (no
+ * message, no held answer); the server counts it in the same ladder of three.
+ */
+export async function askTrainingHint(body: { chat_id: string; attempt: string; question: string }) {
+    return supervisionWrite<import("@mike/contracts").TrainingHint>("/training-notes/hints", "POST", body);
+}
+
+/**
  * A pasante's private notes on a chat's turns (planteamiento + contraste).
  * Only the author and their current mentor can read them; anyone else, and a
  * chat with nothing to read, gets a uniform 404, which is "no notes" here.
@@ -3090,6 +3098,32 @@ export async function setFindingVerdict(
         `${pupilPath(orgId, userId)}/findings/${encodeURIComponent(findingId)}/verdict`,
         "PUT",
         body,
+    );
+}
+
+/**
+ * What a mentor, owner or admin has marked «revisión» in the organization.
+ * Anybody else gets 403 (the settings then show nothing).
+ */
+export async function getTrainingReviewMarks(orgId: string) {
+    return apiRequest<import("@mike/contracts").TrainingReviewMarks>(
+        "training.manage",
+        `/orgs/${encodeURIComponent(orgId)}/training/review-marks`,
+    );
+}
+
+/** Marks (or unmarks) a matter or a type of request as «revisión»; the server decides who may. */
+export async function setTrainingReviewMark(
+    orgId: string,
+    scope: "project" | "request_type",
+    targetId: string,
+    marked: boolean,
+) {
+    const kind = scope === "project" ? "projects" : "request-types";
+    return supervisionWrite<{ marked: boolean }>(
+        `/orgs/${encodeURIComponent(orgId)}/training/review-marks/${kind}/${encodeURIComponent(targetId)}`,
+        "PUT",
+        { marked },
     );
 }
 

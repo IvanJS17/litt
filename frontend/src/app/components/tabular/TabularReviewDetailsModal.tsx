@@ -132,7 +132,7 @@ export function TabularReviewDetailsModal({
             }
             cancelAction={canEdit ? undefined : false}
         >
-            <div className="space-y-6">
+            <div data-modal-scroll="vertical" className="min-h-0 overflow-y-auto space-y-6">
                 <div>
                     <FieldLabel htmlFor="tabular-review-details-title">
                         {t("tabular.reviewName")}

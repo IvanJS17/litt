@@ -30,6 +30,7 @@ import {
     setStage,
     setStageLevel,
 } from "./training.service";
+import { listReviewMarks, setReviewMark } from "./training.reviewMarks";
 
 function send<T>(res: Response, result: ServiceResult<T>, status = 200) {
     if (!result.ok) return void sendServiceFailure(res, result);
@@ -104,6 +105,19 @@ orgTrainingRouter.delete("/pupils/:userId", requireAuth, requireMfaIfEnrolled, a
         ...actorOf(req, res),
         userId: req.params.userId,
     }));
+}));
+
+// «Revisión»: a mentor, owner or admin marks a matter or a type of request (docs/training.md, "Review marks").
+orgTrainingRouter.get("/review-marks", requireAuth, asyncRoute(async (req, res) => {
+    send(res, await listReviewMarks(createServerSupabase(), actorOf(req, res)));
+}));
+
+orgTrainingRouter.put("/review-marks/projects/:projectId", requireAuth, asyncRoute(async (req, res) => {
+    send(res, await setReviewMark(createServerSupabase(), { ...actorOf(req, res), scope: "project", targetId: req.params.projectId, body: req.body }));
+}));
+
+orgTrainingRouter.put("/review-marks/request-types/:typeId", requireAuth, asyncRoute(async (req, res) => {
+    send(res, await setReviewMark(createServerSupabase(), { ...actorOf(req, res), scope: "request_type", targetId: req.params.typeId, body: req.body }));
 }));
 
 orgTrainingRouter.put("/pupils/:userId/stages", requireAuth, asyncRoute(async (req, res) => {

@@ -36,6 +36,12 @@ export type TrainingTurnState = {
      * kinds, and false for anybody who is not a pasante.
      */
     verificationAllowed?: boolean;
+    /**
+     * A mentor, owner or admin marked the work here as review (a matter or
+     * a type of request): the default of a turn is a review task, and the
+     * pasante can still switch it. Absent from a server older than the marks.
+     */
+    reviewMarked?: boolean;
     /** A pasante's level where the turn runs (1 or 2); absent from a server older than the levels. */
     level?: 1 | 2 | null;
     /**
@@ -127,6 +133,7 @@ export function useTrainingStage({
                             nextHintLevel: stage.next_hint_level ?? null,
                             counterpartNextStep: stage.counterpart_next_step ?? null,
                             verificationAllowed: stage.verification_allowed === true,
+                            reviewMarked: stage.review_marked === true,
                             ...(stage.level !== undefined ? { level: stage.level } : {}),
                             ...(stage.criterion_attempt_owed !== undefined
                                 ? { criterionAttemptOwed: stage.criterion_attempt_owed }

@@ -462,7 +462,7 @@ counted as the turn counts them. The server decides again on every turn.
 | Route | Purpose |
 |---|---|
 | `GET /training/me` | the caller's mentor, stages and mentor role, per organization; with the mentor's `mentor_display_name` (the name only, never the email: a pupil may not be able to list the members), null when the mentor has set none |
-| `GET /training/stage?org_id=&project_id=` or `?surface=word[&storage=local]` | the caller's effective stage where a turn would run, whether a turn there needs their attempt (`attempt_required`) and their thermometer mark (`confidence_required`, layer 3), the urgency pass in force there (`urgency_pass`, layer 2), whether their mentor left them the option of verification tasks (`verification_allowed`, «Tu postura») and, with `&chat_id=`, the modes open now (`modes`, `next_hint_level`, `counterpart_next_step`, layer 3 hints; the server cannot tell a local Word chat, so the Word client sends `storage=local` and gets no modes; `criteria_contrast` and `criteria_explain` are announced only for the chat and the project chat, never for `surface=tabular` or Word); the client only uses it to decide what to show |
+| `GET /training/stage?org_id=&project_id=` or `?surface=word[&storage=local]` | the caller's effective stage where a turn would run, whether a turn there needs their attempt (`attempt_required`) and their thermometer mark (`confidence_required`, layer 3), the urgency pass in force there (`urgency_pass`, layer 2), whether their mentor left them the option of verification tasks (`verification_allowed`, «Tu postura»), whether a mark makes review the default there (`review_marked`, «Review marks») and, with `&chat_id=`, the modes open now (`modes`, `next_hint_level`, `counterpart_next_step`, layer 3 hints; the server cannot tell a local Word chat, so the Word client sends `storage=local` and gets no modes; `criteria_contrast` and `criteria_explain` are announced only for the chat and the project chat, never for `surface=tabular` or Word); the client only uses it to decide what to show |
 | `PUT /training-notes/turns/:messageId/attempt` | the author gives the stance a turn owed and was sent without (`{ attempt, confidence }`, validated as one sent with the question; 409 `training_attempt_given` once, 409 `training_attempt_not_owed`; «Mientras LiTT trabaja») |
 | `PUT /orgs/:orgId/training/pupils/:userId/notes/:noteId/verdict` | the current mentor corrects the verdict of a turn (layer 3) |
 | `GET /training/me/criterion?org_id=` | the caller's own map, calibration, hint counts and retakes (layer 3) |
@@ -625,8 +625,7 @@ question box, and what is owed is **one card with one decision**.
   request. It is still the same `hint` turn the server counts (it needs the
   position and no mark, and the position stays after it), so asking before the
   position is written says what to do. After one, «¿Te sirve otra?» and «Ver pista
-  2 de 3»; «Ya usaste las 3 pistas.» at the end. The hint's reply is still a turn
-  in the thread until phase 4.
+  2 de 3»; «Ya usaste las 3 pistas.» at the end. From a chat that exists the hint is no turn: see «Hints without a turn».
 - **The counterparty's lawyer** is out of the card: `TrainingModesUI` (now
   `hideHint`) draws only the round. It is offered **under a criterion answer** (like
   the result strip), as the next step, and nowhere else: not in the empty composer
@@ -1001,8 +1000,8 @@ and a `message_kind` they send is ignored.
 - **A proposal.** The server recomputes what the fixed rules propose and
   records it (`proposed_kind`), so the proposal can be measured; it never
   believes a proposal sent by the client. The order is: a scope that marks
-  verification (a later slice) → the fixed rules, only if the pasante has the
-  option → criterion.
+  verification (a review mark, see «Review marks») → the fixed rules, only if
+  the pasante has the option → criterion.
 
 ### Connected apps (MCP)
 
@@ -1034,6 +1033,106 @@ pupil asking from Claude is not treated differently from the web:
 - **No hold over MCP.** The «Mientras LiTT trabaja» flow (`attempt_later`, the
   answer held until the stance is stored) is not offered: these tools are
   synchronous, so the position always comes before the answer.
+
+### Review marks
+
+«Tu postura», D3-C. Routine work (spelling, share titles against bylaws, RFC or
+numbers mistyped, cross-references) is review work: no position is asked and the
+pasante confirms or discards each finding. LiTT proposes it with the fixed rules
+(above); a **mark** lets the firm say it once for a whole matter or a type of
+request.
+
+- **Who marks.** A mentor, an owner or an admin of the organization, for a
+  matter they can open (`PUT /orgs/:orgId/training/review-marks/projects/:projectId`
+  `{ marked }`) or a type of request of the firm (`…/request-types/:typeId`).
+  `GET …/review-marks` lists what is marked, for them only. A pasante, a member
+  who mentors nobody and anybody who is somebody's pupil get `403
+  training_review_mark_forbidden` and nothing is written; somebody outside the
+  organization, `404`. Idempotent; a bad body is `400 training_review_mark_invalid`.
+  **No second factor** (`requireMfaIfEnrolled`, AGENTS rule 1): the mark does not
+  change who can reach a matter, who mentors whom or who is a pupil; it changes
+  what one matter asks of a pasante, and only eases it (the same reason as a
+  pupil's level, `membershipStepUp.test.ts`). Audit `training.review_mark_set` /
+  `training.review_mark_removed` with `{ org_id, scope, project_id | request_type_id }`,
+  only when something changed.
+- **What it changes: the default, nothing else.** Where a pasante's turn runs in
+  a marked matter and the body names no `message_kind`, the turn is a review task
+  (the assistant and the matter chat) or a consultation (the tabular chat). It is
+  decided in `lib/trainingReviewMarks.ts` (`resolveReviewMark`) and applied in the
+  one place the kind is decided (`lib/trainingTurn/messageKind.ts`), so the
+  assistant, the matter chat, the tabular chat and the connected apps' chat tools
+  (which call the same routes) cannot differ. The turn's `proposed_via` is
+  `scope` and `scope_id` is the mark's row, so supervision can tell a mark from a
+  rule. A look-up consultation of the assistant stays what the rules proposed.
+  Word has no matter: a mark never applies there.
+- **A request type.** A chat belongs to a matter, not to a request. A
+  request-type mark applies in a matter where the pasante holds at least one open
+  request assigned to them and **all** the open ones are of marked types; with
+  one of an unmarked type open, the turn keeps its default.
+- **The pasante still decides how to work.** One click on the kind line switches
+  to «Es pregunta de criterio» (the composer then names `criterion`; without that
+  the server's default would apply); switching to a judgment question is always
+  allowed. The mentor can remove the option per pupil («Puede marcar tareas de
+  revisión y consultas»): where it is off, **the mark is not applied to that pupil**
+  (removing wins; the stage says `review_marked: false`) and asking for
+  `verification` is refused as before.
+- **What the pasante sees.** `GET /training/stage` says `review_marked`, and the
+  composer shows one plain line, «En este asunto, tu mentor marcó el trabajo como
+  revisión.», above the kind line.
+- **Where it is set.** Matter: its Details (a switch that saves on its own, shown
+  only where the server lets the person mark). Request type: Ajustes del despacho
+  › General, one switch per type. Storage: `training_review_marks`
+  (migration `20261207_01`); a removed mark keeps its row (`removed_at`,
+  `removed_by`) so past turns still point at it.
+
+### Hints without a turn
+
+«Tu postura», G2 and F2 of the production audit. A hint asked from inside the
+card is **not a chat turn**: no message is written, nothing is held, the
+question stays in the composer and the position in the card. It is still one rung
+of the ladder of three, counted by the server.
+
+- **Route.** `POST /training-notes/hints` `{ chat_id, attempt, question }` →
+  `{ id, step, text, next_hint_level }` (`modules/training-notes/trainingHint.ts`).
+  The same people as the hint turn: a pasante with no urgency pass, in their own
+  chat, in a matter they can open (`404` otherwise); `400 training_mode_not_allowed`
+  for anybody else. The position is the pupil's own words (60 characters, the same
+  `400 training_attempt_required`) and the question is required
+  (`400 training_hint_question_required`). A fourth hint is `400
+  training_hint_limit_reached`.
+- **Reserved before the model, so the limit is atomic.** The rung is taken by
+  inserting its note first, with `hint_after` naming the ladder (the note just before
+  the run of hints) under a unique index on (chat, `hint_after`, `step`): concurrent
+  asks that pick the same rung collide, the loser counts again, and exactly the
+  remaining rungs are given; the others are `400 training_hint_limit_reached` and
+  call no model. When the route or the model fails the reservation is deleted. The
+  client says «Ya usaste las 3 pistas.» on that code, never «inténtalo de nuevo».
+- **The rung is a number, not a count.** The reservation takes the **lowest free**
+  rung of 1..3 in the ladder and the limit is how many are held (three), never the
+  highest. A reservation released below another one (a model or route failure
+  among concurrent asks) leaves a gap that the next ask fills. What the hint says
+  follows the rung it takes (1 approach, 2 where to look, 3 what to review), so a
+  filled gap gives that rung's kind of hint, never an out-of-range step.
+- **Counting.** The hint is written as a turn note with `mode = 'hint'`, `step`,
+  `contrast_status = 'skipped'` and its text in `training_turn_notes.hint_text`
+  (migration `20261207_02`; no reader shows the text yet besides the card), so the ladder (`lib/trainingHint.ts`), `GET
+  /training/stage`, the mentor's signals and the account export read it as they read
+  a hint turn. A hint turn and a hint from the card share the three rungs. A
+  failure (no pinned model, the model fails) writes nothing: no rung is spent
+  (`409 training_hint_unavailable`, said calmly in the card).
+- **What it is made from.** The question, the pupil's position and the rung's
+  instruction (the same text as the hint turn). It cannot read the matter's
+  documents, so it says where to look and never quotes a passage; a law it names is
+  marked «sin verificar» by the server. It goes to the conversation's own pinned model
+  and credential, with its egress recorded first (`llm.egress`, surface
+  `training_hint`).
+- **Where.** The held «Mientras LiTT trabaja» card at level 1 (G2) and the card
+  opened by «Fijar mi postura de todos modos» at level 2 (F2), in the assistant, the
+  matter chat and the tabular chat (`ChatInput`, `TrainingBetCardUI`). The hint shows
+  inside the card under «Pista n de 3». Where the chat does not exist yet (the first
+  question of a tabular review or of Word) there is nothing to count against: the hint
+  stays a turn there. The Word task pane has its own composer and still asks the hint
+  as a turn.
 
 ### The fixed rules
 

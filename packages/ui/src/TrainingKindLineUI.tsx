@@ -36,6 +36,8 @@ export interface TrainingKindLineText {
   consultationWhyLookup: string;
   /** The button on a judgment line of the tabular chat: "It's a consultation". */
   toConsultation: string;
+  /** Where a mentor, owner or admin marked the work as review: "In this matter, your mentor marked the work as review." */
+  markedLine: string;
   /** Why LiTT proposes a judgment question there: "LiTT suggests it because of “risky”."; empty when there is nothing to name. */
   judgmentWhy: (words: readonly string[]) => string;
   /** Why LiTT proposes review: "LiTT suggests it because of 3 documents and “check”…"; empty when there is nothing to name. */
@@ -52,6 +54,7 @@ export function TrainingKindLineUI({
   alternative = "verification",
   lookup = false,
   direct = null,
+  marked = false,
   className,
 }: {
   /** The kind the next message will be sent as. */
@@ -79,6 +82,8 @@ export function TrainingKindLineUI({
    * state a position anyway. Only a judgment line takes it.
    */
   direct?: { optIn: string; onOptIn: () => void } | null;
+  /** The work is marked as review where this runs: the line above the composer says why, so this one does not repeat a reason. */
+  marked?: boolean;
   className?: string;
 }) {
   const review = kind === "verification";
@@ -93,9 +98,9 @@ export function TrainingKindLineUI({
         }
       : signals;
   const why = review
-    ? shown
-      ? text.reviewWhy(shown)
-      : ""
+    ? marked || !shown
+      ? ""
+      : text.reviewWhy(shown)
     : consultation
       ? lookup
         ? text.consultationWhyLookup

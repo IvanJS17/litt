@@ -101,7 +101,7 @@ function CompareDocumentDialog({
                 disabled: !selected || comparing,
             }}
         >
-            <div className="space-y-4 text-sm text-gray-700">
+            <div data-modal-scroll="vertical" className="min-h-0 overflow-y-auto space-y-4 text-sm text-gray-700">
                 <p className="[overflow-wrap:anywhere]">
                     {t("documents.compare.heading", { filename })}
                 </p>

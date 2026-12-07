@@ -2590,7 +2590,7 @@
         },
         "s3": {
           "heading": "Your position",
-          "body": "For pasantes, on judgment questions. You write your question as in any chat. As you type, a line tells you whether it is a judgment question, a review task or a look-up consultation, and one click changes it. If it is a judgment question, LiTT starts working when you send it and asks for your position meanwhile. You see the answer once you set it.",
+          "body": "For pasantes, on judgment questions. You write your question as in any chat. As you type, a line tells you whether it is a judgment question, a review task or a look-up consultation, and one click changes it. If it is a judgment question, LiTT starts working when you send it and asks for your position meanwhile. You see the answer once you set it. If your mentor, an owner or an admin marked the matter as review, a line above the composer says so and the work starts as a review task; the same click switches it to a judgment question.",
           "items": {
             "i1": "The card asks “what would you say?”. Write in one or two lines what you think follows and why. There is no counter: a bar tells you what is missing and says “Ready.” when it is done.",
             "i2": "Start with the opener that says how sure you are: “No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”. Typing it yourself counts too.",
@@ -2690,7 +2690,8 @@
           "items": {
             "i1": "Only the current mentor can set, change, or remove stages.",
             "i2": "The stage is evaluated per practice area in projects and generally in Word.",
-            "i3": "For a pasante you also set level 1 or 2 per practice area, under Promotion. A junior has no level. Changing the stage puts the level back to 1."
+            "i3": "For a pasante you also set level 1 or 2 per practice area, under Promotion. A junior has no level. Changing the stage puts the level back to 1.",
+        "i4": "Review work (optional): you, an owner or an admin can mark a matter (in its Details) or a request type (in the firm settings) as review work: spelling, share titles against bylaws, RFC, cross-references. There the pupil gives no position: they confirm or discard what LiTT finds, and you see it in their Works. They can switch it with one click; if you do not want them to, remove “Can mark review tasks and consultations” and the mark then does not apply to them. A pupil never marks."
           }
         },
         "s3": {
@@ -8154,6 +8155,9 @@
         "hintOffer": "If you don't know where to start, there's a hint.",
         "hintShow": "Show hint {n} of 3",
         "hintsUsed": "You've used all 3 hints.",
+        "hintGiven": "Hint {n} of 3",
+        "hintWorking": "Preparing your hint…",
+        "hintFailed": "We couldn't prepare the hint. None was used; try again.",
         "holdHedge": "Pick how you say it: “No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”.",
         "holdHint": "To ask for a hint, first write your position, even with doubt: “No idea, but…”.",
         "holdText": "To see the answer, write your full position: what you think follows and why.",
@@ -8344,7 +8348,8 @@
         "toConsultation": "It's a consultation",
         "toCriterion": "It's a judgment question",
         "toReview": "It's a review task",
-        "criterionDirectTitle": "Judgment question: at level 2 LiTT answers right away"
+        "criterionDirectTitle": "Judgment question: at level 2 LiTT answers right away",
+        "markedLine": "In this matter, your mentor marked the work as review."
       },
       "level": {
         "l2Line": "Level 2: you already stated your position in this chat, so LiTT answers right away.",
@@ -9391,6 +9396,13 @@
       "noMentor": "You have no mentor assigned yet. Once you do, your progress toward junior shows here.",
       "private": "Only you and your mentor see this. The firm doesn't.",
       "assignedPractice": "Assigned practice"
+    },
+    "reviewMark": {
+      "label": "Review work",
+      "labelOf": "Review work: {name}",
+      "helpProject": "What it does: in this matter, the pupil does not write their position; they confirm or discard what LiTT finds. Why: routine work such as spelling, share titles against bylaws, misspelled RFC or numbers and cross-references. It is optional and the pupil can switch it with one click.",
+      "helpType": "What it does: when a pupil works a request of this type, they do not write their position; they confirm or discard what LiTT finds. Why: routine work such as spelling, RFC or cross-references. It is optional and the pupil can switch it with one click.",
+      "notSaved": "We could not save it. It stays as it was; try again."
     }
   },
   "ui": {

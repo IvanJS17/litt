@@ -206,7 +206,7 @@ export async function beginTrainingTurn(
     if (args.surface === "word") {
         const { stage, orgId } = await resolveWordTrainingStage(db, args.userId);
         const level = stage === "pasante" && orgId ? await resolveTrainingLevel(db, args.userId, { orgId }) : 1;
-        resolved = { ...common, surface: args.surface, body, stage, passActive: false, level, orgId };
+        resolved = { ...common, surface: args.surface, body, stage, passActive: false, level, orgId, projectId: null };
     } else {
         const turn = await resolveTurnTraining(db, args.userId, args.scope);
         const level = turn.stage === "pasante" ? await resolveTrainingLevel(db, args.userId, args.scope) : 1;
@@ -218,6 +218,7 @@ export async function beginTrainingTurn(
             passActive: turn.passActive,
             level,
             orgId: args.scope.orgId,
+            projectId: args.scope.projectId ?? null,
         };
     }
     let plan: TrainingTurnPlan = {

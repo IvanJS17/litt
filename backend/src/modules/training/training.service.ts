@@ -50,6 +50,7 @@ import {
 } from "../../lib/training";
 import { ladderOf, loadLadderNotesAnywhere } from "../../lib/trainingHint";
 import { resolveTurnTraining } from "../../lib/trainingPass";
+import { resolveReviewMark } from "../../lib/trainingReviewMarks";
 import { chatSubagentsEnabled } from "../../lib/chatFeatureGates";
 import { availableModes, chatHoldsAttemptAnywhere, owesAttempt, readVerificationAllowed } from "../../lib/trainingTurn";
 import { isUuid } from "../../lib/uuid";
@@ -255,7 +256,7 @@ async function withModes(
     return ok({ ...base, ...availableModes(owes, ladderOf(notes)) });
 }
 
-const NO_KIND_FIELDS = { verification_allowed: false, level: null, criterion_attempt_owed: false } as const;
+const NO_KIND_FIELDS = { verification_allowed: false, review_marked: false, level: null, criterion_attempt_owed: false } as const;
 
 /**
  * What a pasante's composer needs about the kinds and the level: whether
@@ -270,16 +271,19 @@ async function kindFields(
     args: { userId: string; chatId?: unknown; surface?: unknown; storage?: unknown },
     scope: TrainingScope & { orgId: string },
     passActive: boolean,
-): Promise<{ verification_allowed: boolean; level: 1 | 2; criterion_attempt_owed: boolean }> {
+): Promise<{ verification_allowed: boolean; review_marked: boolean; level: 1 | 2; criterion_attempt_owed: boolean }> {
     const [verification_allowed, level] = await Promise.all([
         readVerificationAllowed(db, scope.orgId, args.userId),
         resolveTrainingLevel(db, args.userId, scope),
     ]);
+    // «Revisión» marked by a mentor, owner or admin, and applied to this pupil (the option removed wins): the same resolver the turn uses.
+    const review_marked = verification_allowed ? (await resolveReviewMark(db, { orgId: scope.orgId, projectId: scope.projectId, userId: args.userId })) !== null : false;
     const chatId = readUserId(args.chatId);
     const keepsNotes = !(args.surface === "word" && args.storage === "local");
     const holds = level === 2 && !passActive && keepsNotes && chatId ? await chatHoldsAttemptAnywhere(db, { userId: args.userId, chatId }) : false;
     return {
         verification_allowed,
+        review_marked,
         level,
         criterion_attempt_owed: owesAttempt({ stage: "pasante", passActive, kind: "criterion", level, chatHasCriterionAttempt: holds }),
     };

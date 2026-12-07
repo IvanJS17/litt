@@ -64,6 +64,9 @@ export type TrainingTurnKey =
   | `${Bet}.hintOffer`
   | `${Bet}.hintShow`
   | `${Bet}.hintsUsed`
+  | `${Bet}.hintGiven`
+  | `${Bet}.hintWorking`
+  | `${Bet}.hintFailed`
   | `${Bet}.label`
   | `${Bet}.meter0`
   | `${Bet}.meter1`
@@ -110,6 +113,7 @@ export type TrainingTurnKey =
   | `${Kind}.consultationWhy`
   | `${Kind}.consultationWhyLookup`
   | `${Kind}.toConsultation`
+  | `${Kind}.markedLine`
   | `${Kind}.judgmentWhyRules`
   | `${Modes}.closeButton`
   | `${Modes}.closeExplain`
@@ -391,6 +395,7 @@ export function trainingKindLineText(t: TrainingTranslate): TrainingKindLineText
     consultationWhy: t("training.criterion.kind.consultationWhy"),
     consultationWhyLookup: t("training.criterion.kind.consultationWhyLookup"),
     toConsultation: t("training.criterion.kind.toConsultation"),
+    markedLine: t("training.criterion.kind.markedLine"),
     judgmentWhy: (words: readonly string[]) => {
       const list = words
         .slice(0, TRAINING_KIND_MAX_SIGNAL_WORDS)
@@ -442,6 +447,9 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     hintShow: (n) => b("hintShow", { n }),
     hintMore: b("hintMore"),
     hintsUsed: b("hintsUsed"),
+    hintGiven: (n) => b("hintGiven", { n }),
+    hintWorking: b("hintWorking"),
+    hintFailed: b("hintFailed"),
     private: b("private"),
     back: b("back"),
     sendNoteHeld: b("sendNoteHeld"),
