@@ -828,6 +828,15 @@ whom to ask. The firm's tab itself reuses `ModelPreferenceDropdown` (the same
 model picker as «Preferencias de modelos»), `SettingsSelectRow` for the search
 service and `ToggleSwitchUI` for the switch; it adds no new control.
 
+## Asking for the second factor
+
+When the server answers `403 mfa_verification_required` (security rule 1 in AGENTS.md; for permanent deletion of documents see `docs/matter-papelera.md`), the web shows the code prompt (`MfaVerificationPopup`) and repeats the action once the code is verified: never a red error for a person who only needs to type the code. Two ways, both through `useMfaStepUp`:
+
+* A component that owns the action wraps it: `mfa.run(() => action())` and renders `{mfa.popup}` (sharing, firm changes).
+* An API function that several screens call (permanent deletes in `mikeApi.ts`) goes through `withStepUp` (`lib/stepUpRunner.ts`); `MfaStepUpHost` in `Providers` renders the prompt once. A new screen that calls such a function needs nothing else.
+
+A person with no second factor is never asked. A confirmation that may lead to the prompt can say so in one line, only when it is true.
+
 ## Reporting failures
 
 Every failure that stops something the user asked for must be shown to them,

@@ -21,7 +21,7 @@ import {
   type Request,
   type Response,
 } from "express";
-import { requireAuth } from "../../middleware/auth";
+import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import { sendInternalError } from "../../lib/httpError";
@@ -369,7 +369,7 @@ libraryRouter.patch("/:kind/folders/:folderId", requireLibraryAuth, asyncRoute(a
 }));
 
 // DELETE /library/:kind/folders/:folderId
-libraryRouter.delete("/:kind/folders/:folderId", requireLibraryAuth, asyncRoute(async (req, res) => {
+libraryRouter.delete("/:kind/folders/:folderId", requireLibraryAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const kind = normalizeLibraryKind(req.params.kind);
   if (!kind) return void res.status(404).json({ detail: "Library not found" });

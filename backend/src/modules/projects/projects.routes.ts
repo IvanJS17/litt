@@ -438,7 +438,7 @@ projectsRouter.patch("/:projectId", requireAuth, requireMfaIfBodyCarries("visibi
 }));
 
 // DELETE /projects/:projectId
-projectsRouter.delete("/:projectId", requireAuth, asyncRoute(async (req, res) => {
+projectsRouter.delete("/:projectId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const userEmail = res.locals.userEmail as string | undefined;
   const { projectId } = req.params;
@@ -717,7 +717,7 @@ projectsRouter.patch("/:projectId/folders/:folderId", requireAuth, asyncRoute(as
 }));
 
 // DELETE /projects/:projectId/folders/:folderId
-projectsRouter.delete("/:projectId/folders/:folderId", requireAuth, asyncRoute(async (req, res) => {
+projectsRouter.delete("/:projectId/folders/:folderId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const userEmail = res.locals.userEmail as string | undefined;
   const { projectId, folderId } = req.params;
@@ -811,7 +811,7 @@ projectsRouter.post("/:projectId/documents/:documentId/restore", requireAuth, as
 }));
 
 // DELETE /projects/:projectId/trash/:documentId — delete for good, from the Papelera only
-projectsRouter.delete("/:projectId/trash/:documentId", requireAuth, asyncRoute(async (req, res) => {
+projectsRouter.delete("/:projectId/trash/:documentId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   const result = await purgeMatterDocument(createServerSupabase(), {
     projectId: req.params.projectId,
     documentId: req.params.documentId,

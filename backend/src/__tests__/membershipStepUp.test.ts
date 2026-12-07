@@ -19,10 +19,12 @@
 // conditional guard (`requireMfaIfBodyCarries`); they are listed in
 // CONDITIONAL below and checked one by one.
 
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { Router } from "express";
 import { describe, expect, it } from "vitest";
 import { requireMfaIfEnrolled } from "../middleware/auth";
-import { type Found, type Layer, routers } from "./helpers/routeRegistry";
+import { MODULES, type Found, type Layer, routers } from "./helpers/routeRegistry";
 
 // What makes a write a membership, role, invitation, settings, access, sharing, visibility or mentoring change.
 const SENSITIVE_PATH = /(^|\/)(members?|roles?|invitations?|owners?|settings?|access|shares?|visibility|mentors?|pupils?)(\/|$|:)|\/(owner|retainer|drive-folder)(\/|$)/i;
@@ -132,5 +134,88 @@ describe("second factor on membership, role, invitation, settings, access, shari
             const { matches } = judge([fake("a/a.routes.ts", "secondRouter", [["patch", "/settings"]])], entry);
             expect(wrongEntries(matches)).toEqual(["PATCH /settings (a/a.routes.ts firstRouter) matches 0 registered routes (it must match exactly one)"]);
         });
+    });
+});
+
+// ---------------------------------------------------------------------------
+// The class «permanent destruction of document bytes» (AGENTS.md security rule 1
+// and docs/matter-papelera.md): a route that ends with a document, one of its
+// versions, or a container of documents gone for good asks the second factor.
+// Moving to the Papelera and restoring destroy nothing and do not ask. Account
+// erasure has its own flow (re-authentication, a delay and a recorded request).
+// The route is judged by its own path as registered, like the rest of this file.
+// ---------------------------------------------------------------------------
+const DESTROYS_DOCUMENT_BYTES: { method: string; path: string; file: string; reason: string }[] = [
+    { method: "delete", path: "/:projectId/trash/:documentId", file: "projects/projects.routes.ts", reason: "«Eliminar definitivamente» from a matter's Papelera" },
+    { method: "delete", path: "/:documentId", file: "documents/documents.routes.ts", reason: "deletes a document and its files: a document outside a matter (no Papelera), or one in a matter's Papelera" },
+    { method: "delete", path: "/:documentId/versions/:versionId", file: "documents/documents.routes.ts", reason: "deletes one version and its file" },
+    { method: "delete", path: "/:projectId/folders/:folderId", file: "projects/projects.routes.ts", reason: "deletes a matter's folder with every document below it" },
+    { method: "delete", path: "/:projectId", file: "projects/projects.routes.ts", reason: "deletes a whole matter with its documents" },
+    { method: "delete", path: "/:kind/folders/:folderId", file: "library/library.routes.ts", reason: "deletes a library folder with every document below it" },
+    { method: "delete", path: "/:workflowId", file: "workflows/workflows.routes.ts", reason: "deletes a workflow with the documents attached to it" },
+    { method: "delete", path: "/:workflowId/assets/:assetId", file: "workflows/workflows.routes.ts", reason: "deletes a document attached to a workflow" },
+    { method: "delete", path: "/:orgId/archives/:archiveId", file: "orgs/orgs.routes.ts", reason: "deletes a departed member's archived work for good (guarded by requireOrgMutation)" },
+    { method: "post", path: "/:orgId/archives/delete", file: "orgs/orgs.routes.ts", reason: "deletes several archived items for good (guarded by requireOrgMutation)" },
+];
+
+// Source files that call a primitive which destroys document bytes, and why none of them is an unguarded route.
+const DESTROYING_SOURCES: Record<string, string> = {
+    "documents/documents.access.ts": "deleteDocument: DELETE /single-documents/:documentId and the matter's Papelera delete (guarded above)",
+    "documents/documents.versions.ts": "deleteVersion: DELETE /single-documents/:documentId/versions/:versionId (guarded above)",
+    "documents/documents.shared.ts": "deleteDocumentAndVersionFiles: the helper behind the delete above and the two rollbacks below",
+    "documents/documents.split.ts": "removes the document it just created when a split fails; the person's own document is untouched",
+    "documents/documents.convert.ts": "removes the copy it just created when a conversion fails; the person's own document is untouched",
+    "documents/documents.lifecycle.ts": "discards a version that never became current, best effort, as part of a failed edit; no route",
+    "documents/documents.cleanup.ts": "deleteCollectionDocuments: the folder deletes below (guarded above)",
+    "documents/documents.cleanupJobs.ts": "the cleanup that follows a delete; it chooses nothing",
+    "documents/documents.service.ts": "re-exports",
+    "projects/projects.crud.ts": "deleteProject: DELETE /projects/:projectId (guarded above)",
+    "projects/projects.service.ts": "re-exports",
+    "projects/projects.lifecycle.ts": "deleteProjectsByIds: DELETE /projects/:projectId (guarded above), the organization purge and account erasure",
+    "projects/projects.shared.ts": "deleteProjectDocumentsAndVersionFiles: matter folder delete (guarded above)",
+    "library/library.service.ts": "deleteLibraryFolder (guarded above)",
+    "workflows/workflows.assets.ts": "deleteWorkflowAsset (guarded above)",
+    "workflows/workflows.crud.ts": "deleteWorkflow (guarded above)",
+    "orgs/orgs.dataCleanup.ts": "deleting an organization's content: its HTTP routes answer 405 (notSupported); reached only from the organization purge job",
+    "orgs/orgs.retention.ts": "departure archives: both delete routes are guarded by requireOrgMutation (above)",
+    "../application/accounts/dataCleanup.ts": "account erasure: its own flow (password re-authentication, a recorded request and a delay), not a per-document action",
+};
+const DESTROYING_CALL = /\b(deleteCollectionDocuments|deleteDocumentAndVersionFiles|captureInlineDocumentCleanup|deleteProjectsByIds)\b/;
+
+function sources(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+        const full = join(dir, name);
+        if (statSync(full).isDirectory()) return name === "__tests__" || name === "node_modules" ? [] : sources(full);
+        return /\.ts$/.test(name) && !/\.test\.ts$/.test(name) ? [full] : [];
+    });
+}
+
+describe("second factor on permanently destroying document bytes", () => {
+    it.each(DESTROYS_DOCUMENT_BYTES)("$method $path ($file) carries requireMfaIfEnrolled ahead of its handler: $reason", async ({ method, path, file }) => {
+        const matching = (await routers([file])).flatMap(({ stack }) => stack).filter(({ route }) => route && [route.path].flat().includes(path) && route.methods[method]);
+        expect(matching, "exactly one such route is registered in that file").toHaveLength(1);
+        const handlers = matching[0].route!.stack.map((s) => s.handle);
+        // requireOrgMutation is [requireAuth, refusePersonalOrg, requireMfaIfEnrolled], flattened into the route's stack.
+        const guard = handlers.indexOf(requireMfaIfEnrolled);
+        expect(guard, "requireMfaIfEnrolled on the route").toBeGreaterThanOrEqual(0);
+        expect(guard).toBeLessThan(handlers.length - 1);
+    });
+
+    it("moving to the Papelera and restoring do not ask: they destroy nothing", async () => {
+        for (const path of ["/:projectId/documents/:documentId/trash", "/:projectId/documents/:documentId/restore"]) {
+            const matching = (await routers(["projects/projects.routes.ts"])).flatMap(({ stack }) => stack).filter(({ route }) => route && [route.path].flat().includes(path) && route.methods.post);
+            expect(matching, path).toHaveLength(1);
+            expect(matching[0].route!.stack.map((s) => s.handle), path).not.toContain(requireMfaIfEnrolled);
+        }
+    });
+
+    it("every source file that calls a primitive destroying document bytes is accounted for", () => {
+        const root = join(MODULES, "..");
+        const found = [MODULES, join(root, "application")]
+            .flatMap(sources)
+            .filter((f) => DESTROYING_CALL.test(readFileSync(f, "utf8")))
+            .map((f) => relative(MODULES, f))
+            .sort();
+        expect(found, "a new file destroys document bytes: guard the route that reaches it with requireMfaIfEnrolled, add that route to DESTROYS_DOCUMENT_BYTES, and list the file in DESTROYING_SOURCES with why").toEqual(Object.keys(DESTROYING_SOURCES).sort());
     });
 });

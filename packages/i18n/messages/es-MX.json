@@ -4945,7 +4945,7 @@
       "emptyTitle": "La papelera está vacía",
       "emptyBody": "Cuando se quite un documento de este asunto, lo verás aquí.",
       "confirmTitle": "¿Eliminar definitivamente?",
-      "confirmBody": "<b>{name}</b> se borrará con todas sus versiones. Esto no se puede deshacer.",
+      "confirmBody": "<b>{name}</b> se borrará con todas sus versiones y se liberará el espacio que ocupa. Esto no se puede deshacer. Si tienes la verificación en dos pasos activada, LiTT te pedirá el código.",
       "confirmLabel": "Eliminar definitivamente",
       "loadAction": "cargar la papelera",
       "restoreAction": "restaurar el documento",

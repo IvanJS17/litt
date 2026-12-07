@@ -3,6 +3,7 @@ import type { Locale } from "@litt/i18n";
 import type { TextSize } from "@/app/lib/textSize";
 import type { Theme } from "@/app/lib/theme";
 import type { Operation } from "@/app/lib/errorReporting";
+import { withStepUp } from "@/app/lib/stepUpRunner";
 import { settleWithConcurrency } from "@mike/client";
 import type {
     TabularReviewHistoryStatus,
@@ -1875,7 +1876,7 @@ export async function updateProject(
 }
 
 export async function deleteProject(projectId: string): Promise<void> {
-    await apiRequest("projects.manage", `/projects/${projectId}`, { method: "DELETE" });
+    await withStepUp(() => apiRequest("projects.manage", `/projects/${projectId}`, { method: "DELETE" }));
 }
 
 /**
@@ -3847,9 +3848,9 @@ export async function deleteProjectFolder(
     projectId: string,
     folderId: string,
 ): Promise<void> {
-    await apiRequest("documents.directory", `/projects/${projectId}/folders/${folderId}`, {
-        method: "DELETE",
-    });
+    await withStepUp(() =>
+        apiRequest("documents.directory", `/projects/${projectId}/folders/${folderId}`, { method: "DELETE" }),
+    );
 }
 
 export async function moveSubfolderToFolder(
@@ -4148,9 +4149,9 @@ export async function deleteLibraryFolder(
     kind: LibraryScope,
     folderId: string,
 ): Promise<void> {
-    await apiRequest("documents.directory", libraryUrl(kind, `/folders/${folderId}`), {
-        method: "DELETE",
-    });
+    await withStepUp(() =>
+        apiRequest("documents.directory", libraryUrl(kind, `/folders/${folderId}`), { method: "DELETE" }),
+    );
 }
 
 export async function moveLibraryFolder(
@@ -4404,9 +4405,13 @@ export async function deleteDocumentVersion(
     deleted_version_id: string;
     current_version_id: string | null;
 }> {
-    return apiRequest("documents.directory", `/single-documents/${documentId}/versions/${versionId}`, {
-        method: "DELETE",
-    });
+    return withStepUp(() =>
+        apiRequest<{ deleted_version_id: string; current_version_id: string | null }>(
+            "documents.directory",
+            `/single-documents/${documentId}/versions/${versionId}`,
+            { method: "DELETE" },
+        ),
+    );
 }
 
 export async function uploadProjectDocument(
@@ -4507,7 +4512,7 @@ export async function getDocument(documentId: string): Promise<Document> {
  * that is not there, so use `removeDocument` for a document that may be in a matter.
  */
 export async function deleteDocument(documentId: string): Promise<void> {
-    await apiRequest("documents.directory", `/single-documents/${documentId}`, { method: "DELETE" });
+    await withStepUp(() => apiRequest("documents.directory", `/single-documents/${documentId}`, { method: "DELETE" }));
 }
 
 /** One document in a matter's Papelera. */
@@ -4550,7 +4555,9 @@ export async function restoreProjectDocument(
 
 /** Delete for good a document that is in the matter's Papelera. */
 export async function deleteTrashedDocument(projectId: string, documentId: string): Promise<void> {
-    await apiRequest("documents.directory", `/projects/${projectId}/trash/${documentId}`, { method: "DELETE" });
+    await withStepUp(() =>
+        apiRequest("documents.directory", `/projects/${projectId}/trash/${documentId}`, { method: "DELETE" }),
+    );
 }
 
 /**
@@ -5885,7 +5892,7 @@ export async function updateWorkflow(
 }
 
 export async function deleteWorkflow(workflowId: string): Promise<void> {
-    await apiRequest("workflows.run", `/workflows/${workflowId}`, { method: "DELETE" });
+    await withStepUp(() => apiRequest("workflows.run", `/workflows/${workflowId}`, { method: "DELETE" }));
 }
 
 export async function openSourceWorkflow(
@@ -6052,9 +6059,9 @@ export async function deleteWorkflowAsset(
     workflowId: string,
     assetId: string,
 ): Promise<void> {
-    await apiRequest("workflows.run", `/workflows/${workflowId}/assets/${assetId}`, {
-        method: "DELETE",
-    });
+    await withStepUp(() =>
+        apiRequest("workflows.run", `/workflows/${workflowId}/assets/${assetId}`, { method: "DELETE" }),
+    );
 }
 
 export async function getGoogleWorkspaceStatus(

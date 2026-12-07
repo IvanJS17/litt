@@ -11,7 +11,7 @@ import {
 import { Router } from "express";
 import type { ParamsFlatDictionary } from "express-serve-static-core";
 import type { Readable } from "node:stream";
-import { requireAuth } from "../../middleware/auth";
+import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import { abortOnClose } from "../../lib/responseClosed";
@@ -104,7 +104,7 @@ documentsRouter.get("/:documentId", requireAuth, asyncRoute(async (req, res) => 
 // answers 410 on the former path before any body parser reads file bytes.
 
 // DELETE /single-documents/:documentId
-documentsRouter.delete("/:documentId", requireAuth, asyncRoute(async (req, res) => {
+documentsRouter.delete("/:documentId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
     const userId = res.locals.userId as string;
     const userEmail = res.locals.userEmail as string | undefined;
     const { documentId } = req.params;
@@ -681,6 +681,7 @@ documentsRouter.patch(
 documentsRouter.delete(
     "/:documentId/versions/:versionId",
     requireAuth,
+    requireMfaIfEnrolled,
     asyncRoute(async (req, res) => {
         setOperation("documents.version");
         const userId = res.locals.userId as string;

@@ -4945,7 +4945,7 @@
       "emptyTitle": "The Trash is empty",
       "emptyBody": "When a document is removed from this matter, you will find it here.",
       "confirmTitle": "Delete for good?",
-      "confirmBody": "<b>{name}</b> will be deleted with all its versions. This can't be undone.",
+      "confirmBody": "<b>{name}</b> will be deleted with all its versions, and the space it uses is freed. This can't be undone. If you have two-step verification on, LiTT asks for your code.",
       "confirmLabel": "Delete for good",
       "loadAction": "load the Trash",
       "restoreAction": "restore the document",
