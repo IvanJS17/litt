@@ -169,6 +169,28 @@ describe("a document's text is not interpolated raw into a prompt", () => {
   });
 });
 
+// Why a model's answer was refused (`validationError`) can quote text the model wrote (a rule name), so it is not
+// document text but it is model text: in a retry prompt it goes through a fence builder, never straight into the
+// template. Linear like the rule above: one pass of a fixed pattern over each file, no nested quantifiers. A text
+// scan: it sees the name written in the template (`${validationError}`, `${args.previousError}`), not another name.
+const RAW_MODEL_ERROR = /\$\{\s*(?:\w+\.)?(?:validationError|previousError|retryError|repairError|lastError)\s*\}/g;
+const rawModelErrorSites = (text: string) => code(text).match(RAW_MODEL_ERROR)?.length ?? 0;
+
+describe("a validation error is not interpolated raw into a prompt", () => {
+  it("no production file does", () => {
+    const found = PRODUCTION_FILES.filter((file) => rawModelErrorSites(readFileSync(join(SRC, file), "utf8")) > 0);
+    expect(found, "fence the error with fenced / fencedAsync (the block says it is data), or cut a one-line value with promptLine").toEqual([]);
+  });
+
+  it("sees a raw interpolation and lets a fenced one pass", () => {
+    expect(rawModelErrorSites("return `The reason:\n${validationError}\n`;")).toBe(1);
+    expect(rawModelErrorSites("return `${base}\n${ args.previousError }`;")).toBe(1);
+    expect(rawModelErrorSites("// `${validationError}` is what the old prompt did\nconst a = 1;")).toBe(0);
+    expect(rawModelErrorSites('return `${fenced("error-validacion", nonce, validationError)}`;')).toBe(0);
+    expect(rawModelErrorSites("return `Invalid twice. ${validationErrorMessage(retryError)}`;")).toBe(0);
+  });
+});
+
 // Fences made of marker lines that carry a code instead of a tag. Their protection is that the code
 // is new for each call and the text cannot know it. The rule: every production call of one of these
 // builders passes a code that comes from `crypto.randomBytes` (in the call itself, or in a constant
