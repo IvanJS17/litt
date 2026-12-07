@@ -492,15 +492,15 @@ describe("reads", () => {
     it("tells the client the caller's effective stage in a project", async () => {
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toEqual({
             ok: true,
-            data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, level: 1, criterion_attempt_owed: true, ...FIRST_RUNG },
+            data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, review_marked: false, level: 1, criterion_attempt_owed: true, ...FIRST_RUNG },
         });
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, orgId: ORG })).toEqual({
             ok: true,
-            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, level: null, criterion_attempt_owed: false, ...NO_MODES },
+            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, review_marked: false, level: null, criterion_attempt_owed: false, ...NO_MODES },
         });
         expect(await getEffectiveTrainingStage(state.db, { userId: MEMBER, projectId: PROJECT })).toEqual({
             ok: true,
-            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, level: null, criterion_attempt_owed: false, ...NO_MODES },
+            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, review_marked: false, level: null, criterion_attempt_owed: false, ...NO_MODES },
         });
     });
 });
@@ -635,13 +635,13 @@ describe("practice validation", () => {
             state.tables.projects[0].practice = spelling;
             expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toEqual({
                 ok: true,
-                data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, level: 1, criterion_attempt_owed: true, ...FIRST_RUNG },
+                data: { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, review_marked: false, level: 1, criterion_attempt_owed: true, ...FIRST_RUNG },
             });
         }
         state.tables.projects[0].practice = "Derecho Civil Y Mercantil";
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, projectId: PROJECT })).toEqual({
             ok: true,
-            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, level: null, criterion_attempt_owed: false, ...NO_MODES },
+            data: { stage: null, attempt_required: false, confidence_required: false, urgency_pass: null, verification_allowed: false, review_marked: false, level: null, criterion_attempt_owed: false, ...NO_MODES },
         });
         // Removing uses the same normalization.
         expect(
@@ -678,6 +678,7 @@ describe("GET /training/stage with an urgency pass (layer 2)", () => {
                 ...NO_MODES,
                 // A pass does not take the option of a verification task from a pasante.
                 verification_allowed: true,
+                review_marked: false,
                 level: 1,
                 criterion_attempt_owed: false,
             },
@@ -686,7 +687,7 @@ describe("GET /training/stage with an urgency pass (layer 2)", () => {
 
     it("asks for the attempt outside the project, with an expired pass, and in Word", async () => {
         state.tables.training_urgency_passes = [pass()];
-        const required = { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, level: 1, criterion_attempt_owed: true, ...FIRST_RUNG };
+        const required = { stage: "pasante", attempt_required: true, confidence_required: true, urgency_pass: null, verification_allowed: true, review_marked: false, level: 1, criterion_attempt_owed: true, ...FIRST_RUNG };
         expect(await getEffectiveTrainingStage(state.db, { userId: PUPIL, orgId: ORG })).toEqual({
             ok: true,
             data: required,

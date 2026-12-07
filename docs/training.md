@@ -462,7 +462,7 @@ counted as the turn counts them. The server decides again on every turn.
 | Route | Purpose |
 |---|---|
 | `GET /training/me` | the caller's mentor, stages and mentor role, per organization; with the mentor's `mentor_display_name` (the name only, never the email: a pupil may not be able to list the members), null when the mentor has set none |
-| `GET /training/stage?org_id=&project_id=` or `?surface=word[&storage=local]` | the caller's effective stage where a turn would run, whether a turn there needs their attempt (`attempt_required`) and their thermometer mark (`confidence_required`, layer 3), the urgency pass in force there (`urgency_pass`, layer 2), whether their mentor left them the option of verification tasks (`verification_allowed`, «Tu postura») and, with `&chat_id=`, the modes open now (`modes`, `next_hint_level`, `counterpart_next_step`, layer 3 hints; the server cannot tell a local Word chat, so the Word client sends `storage=local` and gets no modes; `criteria_contrast` and `criteria_explain` are announced only for the chat and the project chat, never for `surface=tabular` or Word); the client only uses it to decide what to show |
+| `GET /training/stage?org_id=&project_id=` or `?surface=word[&storage=local]` | the caller's effective stage where a turn would run, whether a turn there needs their attempt (`attempt_required`) and their thermometer mark (`confidence_required`, layer 3), the urgency pass in force there (`urgency_pass`, layer 2), whether their mentor left them the option of verification tasks (`verification_allowed`, «Tu postura»), whether a mark makes review the default there (`review_marked`, «Review marks») and, with `&chat_id=`, the modes open now (`modes`, `next_hint_level`, `counterpart_next_step`, layer 3 hints; the server cannot tell a local Word chat, so the Word client sends `storage=local` and gets no modes; `criteria_contrast` and `criteria_explain` are announced only for the chat and the project chat, never for `surface=tabular` or Word); the client only uses it to decide what to show |
 | `PUT /training-notes/turns/:messageId/attempt` | the author gives the stance a turn owed and was sent without (`{ attempt, confidence }`, validated as one sent with the question; 409 `training_attempt_given` once, 409 `training_attempt_not_owed`; «Mientras LiTT trabaja») |
 | `PUT /orgs/:orgId/training/pupils/:userId/notes/:noteId/verdict` | the current mentor corrects the verdict of a turn (layer 3) |
 | `GET /training/me/criterion?org_id=` | the caller's own map, calibration, hint counts and retakes (layer 3) |
@@ -966,8 +966,8 @@ and a `message_kind` they send is ignored.
 - **A proposal.** The server recomputes what the fixed rules propose and
   records it (`proposed_kind`), so the proposal can be measured; it never
   believes a proposal sent by the client. The order is: a scope that marks
-  verification (a later slice) → the fixed rules, only if the pasante has the
-  option → criterion.
+  verification (a review mark, see «Review marks») → the fixed rules, only if
+  the pasante has the option → criterion.
 
 ### Connected apps (MCP)
 
@@ -999,6 +999,57 @@ pupil asking from Claude is not treated differently from the web:
 - **No hold over MCP.** The «Mientras LiTT trabaja» flow (`attempt_later`, the
   answer held until the stance is stored) is not offered: these tools are
   synchronous, so the position always comes before the answer.
+
+### Review marks
+
+«Tu postura», D3-C. Routine work (spelling, share titles against bylaws, RFC or
+numbers mistyped, cross-references) is review work: no position is asked and the
+pasante confirms or discards each finding. LiTT proposes it with the fixed rules
+(above); a **mark** lets the firm say it once for a whole matter or a type of
+request.
+
+- **Who marks.** A mentor, an owner or an admin of the organization, for a
+  matter they can open (`PUT /orgs/:orgId/training/review-marks/projects/:projectId`
+  `{ marked }`) or a type of request of the firm (`…/request-types/:typeId`).
+  `GET …/review-marks` lists what is marked, for them only. A pasante, a member
+  who mentors nobody and anybody who is somebody's pupil get `403
+  training_review_mark_forbidden` and nothing is written; somebody outside the
+  organization, `404`. Idempotent; a bad body is `400 training_review_mark_invalid`.
+  **No second factor** (`requireMfaIfEnrolled`, AGENTS rule 1): the mark does not
+  change who can reach a matter, who mentors whom or who is a pupil; it changes
+  what one matter asks of a pasante, and only eases it (the same reason as a
+  pupil's level, `membershipStepUp.test.ts`). Audit `training.review_mark_set` /
+  `training.review_mark_removed` with `{ org_id, scope, project_id | request_type_id }`,
+  only when something changed.
+- **What it changes: the default, nothing else.** Where a pasante's turn runs in
+  a marked matter and the body names no `message_kind`, the turn is a review task
+  (the assistant and the matter chat) or a consultation (the tabular chat). It is
+  decided in `lib/trainingReviewMarks.ts` (`resolveReviewMark`) and applied in the
+  one place the kind is decided (`lib/trainingTurn/messageKind.ts`), so the
+  assistant, the matter chat, the tabular chat and the connected apps' chat tools
+  (which call the same routes) cannot differ. The turn's `proposed_via` is
+  `scope` and `scope_id` is the mark's row, so supervision can tell a mark from a
+  rule. A look-up consultation of the assistant stays what the rules proposed.
+  Word has no matter: a mark never applies there.
+- **A request type.** A chat belongs to a matter, not to a request. A
+  request-type mark applies in a matter where the pasante holds at least one open
+  request assigned to them and **all** the open ones are of marked types; with
+  one of an unmarked type open, the turn keeps its default.
+- **The pasante still decides how to work.** One click on the kind line switches
+  to «Es pregunta de criterio» (the composer then names `criterion`; without that
+  the server's default would apply); switching to a judgment question is always
+  allowed. The mentor can remove the option per pupil («Puede marcar tareas de
+  revisión y consultas»): where it is off, **the mark is not applied to that pupil**
+  (removing wins; the stage says `review_marked: false`) and asking for
+  `verification` is refused as before.
+- **What the pasante sees.** `GET /training/stage` says `review_marked`, and the
+  composer shows one plain line, «En este asunto, tu mentor marcó el trabajo como
+  revisión.», above the kind line.
+- **Where it is set.** Matter: its Details (a switch that saves on its own, shown
+  only where the server lets the person mark). Request type: Ajustes del despacho
+  › General, one switch per type. Storage: `training_review_marks`
+  (migration `20261207_01`); a removed mark keeps its row (`removed_at`,
+  `removed_by`) so past turns still point at it.
 
 ### The fixed rules
 

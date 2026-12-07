@@ -104,7 +104,7 @@ export function DeleteAccountModal({
         }
       >
         {step === "download" ? (
-          <div className="space-y-4 pb-5 text-sm leading-relaxed text-gray-600">
+          <div data-modal-scroll="vertical" className="min-h-0 overflow-y-auto space-y-4 pb-5 text-sm leading-relaxed text-gray-600">
             <p>
               {t("settings.deleteAccountModal.beforeYouDeleteYourAccountYou")}
             </p>

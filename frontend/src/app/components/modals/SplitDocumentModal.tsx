@@ -146,7 +146,7 @@ function SplitDocumentDialog({ request, onClose, onCreated }: Props & { request:
                       }
             }
         >
-            <div className="space-y-4 text-sm text-gray-700">
+            <div data-modal-scroll="vertical" className="min-h-0 overflow-y-auto space-y-4 text-sm text-gray-700">
                 <p className="[overflow-wrap:anywhere]">{t("documents.split.heading", { filename })}</p>
                 {!state ? (
                     <p role="status" className="flex items-center gap-2 text-xs text-gray-500">

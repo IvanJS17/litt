@@ -186,7 +186,7 @@ export function PasswordSettingsSection() {
           disabled: passwordSaving || !password || !confirmPassword,
         }}
       >
-        <div className="space-y-4 pb-5">
+        <div data-modal-scroll="vertical" className="min-h-0 overflow-y-auto space-y-4 pb-5">
           <p className="text-sm text-gray-500">
             {t("settings.passwordSettingsSection.useAtLeastMinPasswordLength", { MIN_PASSWORD_LENGTH })}
           </p>

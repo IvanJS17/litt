@@ -24,6 +24,7 @@ import {
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
+import { ReviewMarkField } from "@/app/components/training/ReviewMarkField";
 import { RequestTypePlaybooks } from "./RequestTypePlaybooks";
 import { TYPE_NAME_MAX, typeName } from "./requestOptions";
 
@@ -246,6 +247,9 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
                     ) : type.formative ? (
                       <p className="text-xs text-gray-600">{t("requests.types.formative")}</p>
                     ) : null}
+                    {!type.archived ? (
+                      <ReviewMarkField orgId={orgId} scope="request_type" targetId={type.id} name={label} />
+                    ) : null}
                     {!type.archived && links ? (
                       <RequestTypePlaybooks
                         typeName={label}
@@ -277,6 +281,7 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
               <SettingsDescription>{t("requests.types.playbooksHelp")}</SettingsDescription>
             ) : null}
             {canManage ? <SettingsDescription>{t("requests.types.formativeHelp")}</SettingsDescription> : null}
+            {canManage ? <SettingsDescription>{t("training.reviewMark.helpType")}</SettingsDescription> : null}
             {nameTaken ? (
               <p role="alert" className="text-sm text-red-700">
                 {t("requests.types.nameTaken")}

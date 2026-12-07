@@ -617,6 +617,8 @@ export const TRAINING_EXPORT_AUTHORED: readonly string[] = ["training_gym_cases"
 export const TRAINING_EXPORT_EXCLUDED: Record<string, string> = {
     training_version_approvals:
         "Insert-only evidence about a document version (document_version_id, content hash, approver), not learning data of the holder: it has no trainee column, hangs from no membership and records another person's decision. The holder's sealed drafts are in their documents.",
+    training_review_marks:
+        "A firm setting of a mentor, owner or admin (which matter or type of request is marked as review work): no trainee column, no learning data of the holder, and it names the person who marked it. What it did to the holder's own turns is in their turn kinds.",
 };
 
 /** How many chats had a message withheld. */

@@ -37,7 +37,7 @@ export type TrainingMessageKind = "criterion" | "verification" | "consultation";
 /** What the fixed rules (or a scope that marks verification) proposed; recorded with the turn, never trusted from the client. */
 export type TrainingKindProposal = {
     kind: TrainingMessageKind;
-    /** `rules`: the word lists decided; `scope`: the firm or the mentor marked it (a later card). */
+    /** `rules`: the word lists decided; `scope`: a mentor, owner or admin marked the matter or the request type «revisión» (lib/trainingReviewMarks.ts). */
     by: "rules" | "scope";
     /** The scope that applied, if one did. */
     scopeId: string | null;
@@ -211,6 +211,8 @@ export type ResolvedTurn = {
     /** The pasante's level in the practice area of the turn (1 for anybody else). */
     level: 1 | 2;
     orgId: string | null;
+    /** The matter's project where the turn runs; null for Word and for a chat outside a matter. */
+    projectId: string | null;
 };
 
 /** A behavior refines the plan or refuses the turn. */

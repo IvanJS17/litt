@@ -3081,6 +3081,32 @@ export async function setFindingVerdict(
     );
 }
 
+/**
+ * What a mentor, owner or admin has marked «revisión» in the organization.
+ * Anybody else gets 403 (the settings then show nothing).
+ */
+export async function getTrainingReviewMarks(orgId: string) {
+    return apiRequest<import("@mike/contracts").TrainingReviewMarks>(
+        "training.manage",
+        `/orgs/${encodeURIComponent(orgId)}/training/review-marks`,
+    );
+}
+
+/** Marks (or unmarks) a matter or a type of request as «revisión»; the server decides who may. */
+export async function setTrainingReviewMark(
+    orgId: string,
+    scope: "project" | "request_type",
+    targetId: string,
+    marked: boolean,
+) {
+    const kind = scope === "project" ? "projects" : "request-types";
+    return supervisionWrite<{ marked: boolean }>(
+        `/orgs/${encodeURIComponent(orgId)}/training/review-marks/${kind}/${encodeURIComponent(targetId)}`,
+        "PUT",
+        { marked },
+    );
+}
+
 /** «Puede marcar tareas de revisión y consultas». */
 export async function setPupilVerificationAllowed(orgId: string, userId: string, allowed: boolean) {
     return supervisionWrite<{ verification_allowed: boolean }>(
