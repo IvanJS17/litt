@@ -203,7 +203,7 @@ new write tool that is neither heavy nor listed as a light write):
 
 | Class | Tools |
 | --- | --- |
-| `background` (the work outlives the call; the slot stays until it ends) | `run_playbook_review`, `run_tabular_review`, `start_chat`, `send_chat_message`, `start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`, `run_workflow`, `run_quick_action`, `read_scanned_document` |
+| `background` (the work outlives the call; the slot stays until it ends) | `run_playbook_review`, `run_tabular_review`, `start_chat`, `send_chat_message`, `start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`, `run_workflow`, `run_quick_action`, `read_scanned_document`, `create_playbook_draft`, `import_playbook` |
 | `sync` (the work is the call; the slot is released when the handler settles, whether it succeeds, fails or aborts) | `compare_documents`, `convert_document`, `propose_case_file_split`, `create_split_documents` |
 | light (no slot) | every read, and `create_matter`, `create_note_document`, `edit_document`, `resolve_document_changes`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `export_document` (one stored file, at most 5 MB, read and handed back), `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
 
@@ -320,6 +320,8 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `share_chat` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | The same for a conversation (`grantChatAccess` / `revokeChatAccess`); a conversation of a matter answers `access_inherited` (use `share_matter`). |
 | `create_playbook` | `litt.write` | additive (`destructiveHint: false`), strict audit, `mfa: aal2` | `createPlaybook`, the service behind `POST /playbooks`: a playbook with one blank rule, private unless `visibility: organization` (firms only). Returns `id`, `content_hash`, `url`. Firm playbooks are refused to a person in training. |
 | `update_playbook` | `litt.write` | `idempotentHint: true`, strict audit, `mfa: aal2` | `updatePlaybookContent` (`PUT /playbooks/:id`): edits name, details, rules and topics as a patch: a rule is matched by id and a field the edit leaves out keeps its value; text that exists is never emptied (`would_empty_rules`); source references are the server's. Needs `base_hash` = the `content_hash` that `get_playbook` returned (else `playbook_changed`, nothing written) and every existing rule and topic with its id (else `would_remove_rules`: Claude never deletes). Does not change readiness or who can open it. |
+| `create_playbook_draft` | `litt.write` | additive, strict audit, `mfa: aal2`, `background` | `queuePlaybookDraft`, the service behind `POST /playbooks/drafts` (the questionnaire draft, docs/playbooks.md «Starting a playbook with questions»). Takes `answers` (`q1`…`q10`, each ≤ 4,000 characters, all optional), `name`, `visibility`, `model`, `credential_ref`, `workspace`. **Spends a model key** (see below); creates a **draft** playbook that cannot be used in a review until a person marks it ready in LiTT. Waits up to ~45 s (`LITT_MCP_RUN_WAIT_MS`) and answers `import_id`, `status`, and `playbook_id` + `url` when done; otherwise `running` + `poll_after_s` (the draft shows in LiTT's playbooks). Refused to a person in training in a firm (`training_stage_refused`). |
+| `import_playbook` | `litt.write` | additive, strict audit, `mfa: aal2`, `background` | `queuePlaybookImport` with a `documentId`, the service behind `POST /playbooks/import`: LiTT's model writes a **draft** playbook from one Word or PDF document of the person's (always a new playbook, in the document's workspace; replacing one stays in LiTT). The document is read with the download rule (`ensureDocumentAccess`, which refuses what is in the matter's Papelera) before any row is recorded: unreadable, outside the connection, in the Papelera → `not_found`; not .docx/.pdf → `invalid_request`. Spends a model key as `create_playbook_draft` does. Same answer shape. |
 | `remove_document` | `litt.write` | `destructiveHint: true`, strict audit | «Removes» ONE document of a matter by moving it to the matter's Papelera (`documents.trash.ts`). Deletes nothing: the row, versions and file stay, hidden from every read until restored. Needs the right to delete the document in LiTT; the matter's index document cannot be removed. |
 | `restore_document` | `litt.write` | `destructiveHint: false`, strict audit | Brings it back to the folder it was in (top level if that folder is gone), within 30 days. |
 | `list_matter_trash` | `litt.read` | read-only | The matter's Papelera: id, name, when and from where, until when it can be undone. File names are untrusted data. |
@@ -648,7 +650,7 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, 75 tools, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, 77 tools, no delete or download tool).
 
 ### Exporting one document (`mcp.tools.exportDocument.ts`)
 
@@ -760,8 +762,37 @@ submitted, and an edit made on a stale read is refused before writing. An edit t
 is `would_remove_rules`. The edit is a patch (rules matched by id; a field left out keeps its value; source references stay), and text that exists is never emptied (`would_empty_rules`); a ready playbook that could no longer run a review is refused (`would_break_playbook`). A pasante or junior in any stage is `training_stage_refused` for a firm's playbook; the
 service's own rule (`playbooks_firm_trainee`, `hasTrainingStageIn`) stays behind it. Audit: the strict `mcp.*` row and
 an insert-only `mcp.playbook_created|updated` row with `channel: mcp` and the hash before and after, never the rules.
-Not built: `create_playbook_draft` (the questionnaire draft, which spends a model key) and import. Tests:
-`mcp.tools.playbookWrites.routes.test.ts`, `mcp.catalog.test.ts`.
+Tests: `mcp.tools.playbookWrites.routes.test.ts`, `mcp.catalog.test.ts`.
+
+### Drafting and importing playbooks (`mcp.tools.playbookDraft.ts`)
+
+`create_playbook_draft` (the web's draft by questions) and `import_playbook` (the web's import from a saved document)
+call `queuePlaybookDraft` / `queuePlaybookImport`, the services the two routes call, and add nothing else. Both routes
+ask the second factor, so both declare `mfa: "aal2"` and are listed in `MCP_AAL2_ACTIONS`.
+
+* **They spend a key.** LiTT's model writes the rules, so both are writes (lane write, `litt.write`, strict audit,
+  `background` in the heavy-job cap, `default-key` in the key classes table). The key is the one the web selector
+  defaults to (`defaultKeyFor`: the firm's, then the person's own where the firm allows personal keys, then the
+  deployment's), or the `credential_ref` the app names, which the service checks as for the web. **With no key the
+  workspace allows the call is refused (`no_allowed_key`, with a suggested action) before the document's file or text is read and before any attempt is recorded or queued**: no fallback to another key or model. A model nobody names is the person's usual one for the workspace
+  (`playbookConfiguration`); with none, `byok_not_configured`.
+* **What they create.** A draft (`status: draft`): a draft cannot be used in a review until a person reads it in LiTT
+  and marks it ready; neither tool can mark it ready. The tool descriptions say so, and that the firm's key is spent.
+* **Who may.** The workspace's training rule is the playbook write rule: a pasante or junior in a firm is
+  `training_stage_refused` before anything is recorded (the service's `playbooks_firm_trainee` stays behind).
+* **Import's document.** `resolveWorkspace` loads it with the person's access and the connection's fence (`not_found`
+  for a document the person cannot open now, one of another firm or outside the connection, or one in its matter's
+  Papelera); the service then reads it again with the download rule (`playbookImportDocument`) and does so before
+  `beginPlaybookImport` inserts the attempt, so a refusal leaves no row. The job reads it once more when it runs.
+  The document's text reaches the model only inside the service's fenced block (`playbook-source`, `fencedAsync` of `lib/promptFence`, AGENTS rule 13), the same prompt the web's import uses: a text that carries the delimiter cannot close it, and the requested name goes through `promptLine`.
+  `import_playbook` passes `status: "draft"` to the shared service, so the playbook is saved as a draft (a review refuses it with `playbook_draft` until a person marks it ready in LiTT); the web's import names no status and still creates a ready playbook.
+* **Audit.** The strict `mcp.*` row, and an insert-only `mcp.playbook_draft_started` / `mcp.playbook_import_started`
+  row with `channel: mcp`, the attempt's `import_id` (and the `document_id` for an import): never an answer, the
+  document's name or the rules.
+* Tests: `mcp.tools.playbookDraftImport.routes.test.ts` (draft on the allowed key, no allowed key → refused with
+  nothing recorded or spent, pupil refused, second factor, import from a readable document, unreadable / another
+  firm / Papelera document → `not_found` with no insert), `mcp.tools.defaultKey.routes.test.ts` (both probed in the
+  five key situations), `mcp.catalog.test.ts`.
 
 ## Tables
 

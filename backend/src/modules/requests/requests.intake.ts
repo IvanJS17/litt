@@ -11,13 +11,13 @@
  * is made: access is read here, not remembered by the caller.
  */
 
-import { DONNA_MODEL_REQUIRED_CODE } from "../../lib/firmModelDefaults";
 import { resolveDonnaChannelRoute } from "../client-profile/client-profile.service";
 import { authorizeMatterMember, type MatterAccess } from "../matters/matters.service";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { recordRequestEvent } from "./requests.events";
 import { NOT_A_RETAINER_CODE, TITLE_MAX, today } from "./requests.shared";
+import { notRunReason, type DonnaNotRunReason } from "./requests.triage.channel";
 import { donnaEnabled, scheduleAutoTriage } from "./requests.triage.run";
 import { loadTypes } from "./requests.types";
 
@@ -137,10 +137,9 @@ export async function linkIntakeDocuments(
 /** Donna reads the request in the background, as for a request made by hand. */
 export function startIntakeTriage(
   db: Db,
-  target: IntakeTarget & { requestId: string; organizationId: string; channel?: boolean },
+  target: IntakeTarget & { requestId: string; organizationId: string },
 ): void {
   scheduleAutoTriage(db, {
-    ...(target.channel ? { channel: true } : {}),
     userId: target.userId,
     userEmail: target.userEmail,
     orgId: target.organizationId,
@@ -151,20 +150,20 @@ export function startIntakeTriage(
 }
 
 /**
- * Before a message a direct rule sends is stored: can Donna's channel work run?
- * With Donna on in the matter's project it needs the firm's «Modelo de Donna»
- * on a key the firm saved; otherwise the message goes back to the inbox with
- * the reason (no silent fallback to the creator's own model or key).
+ * For a message a direct rule sends: can Donna's channel work run? With Donna on in the
+ * matter's project it needs the firm's «Modelo de Donna» on a key the firm saved. When it
+ * cannot, the request is still made, Donna does not read it and the reason is recorded
+ * (no silent fallback to the creator's own model or key).
  */
 export async function checkChannelRoute(
   db: Db,
   args: { orgId: string; userId: string; projectId: string },
-): Promise<{ ok: true } | { ok: false; code: "donna_model_missing" | "donna_key_missing" }> {
+): Promise<{ ok: true } | { ok: false; code: DonnaNotRunReason }> {
   const enabled = await donnaEnabled(db, args.projectId);
   if (!enabled.ok) throw enabled.kind === "error" ? enabled.error : new Error("could not read the project's Donna switch");
   if (!enabled.data) return { ok: true };
   const routed = await resolveDonnaChannelRoute(db, { userId: args.userId, orgId: args.orgId });
   if (routed.ok) return { ok: true };
   if (routed.kind === "error") throw routed.error;
-  return { ok: false, code: routed.code === DONNA_MODEL_REQUIRED_CODE ? "donna_model_missing" : "donna_key_missing" };
+  return { ok: false, code: notRunReason(routed.code) };
 }

@@ -35,6 +35,10 @@ vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
       </button>
     ) : null,
 }));
+const workspace = vi.hoisted(() => ({ role: "owner" as "owner" | "admin" | "member" }));
+vi.mock("@/app/contexts/WorkspaceContext", () => ({
+  useWorkspace: () => ({ activeOrganization: { id: "org-1", name: "Despacho Prueba", role: workspace.role } }),
+}));
 vi.mock("@/app/lib/userFacingError", () => ({
   notifyError: mocks.notifyError,
   errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null,
@@ -83,6 +87,7 @@ const card = (over: Partial<TriageCardData> = {}): TriageCardData => ({
   ],
   playbooks: [{ id: "p1", name: "Playbook laboral" }],
   suggested_owner: null,
+  not_run_reason: null,
   ...over,
 });
 
@@ -454,5 +459,82 @@ describe("TriageCard: adding a person to the matter", () => {
     withProp(true);
     await screen.findByText(/Poderes notariales/);
     expect(screen.queryByRole("button", { name: "Add to the matter and assign" })).not.toBeInTheDocument();
+  });
+});
+
+describe("TriageCard: a request a direct rule made that Donna did not read", () => {
+  const renderEs = () =>
+    render(
+      <IntlClientProvider locale="es-MX" messages={esMX as never}>
+        <TriageCard projectId="p-1" matterId="m-1" request={request} types={types} assignees={assignees} onChanged={mocks.onChanged} onStale={mocks.onStale} />
+      </IntlClientProvider>,
+    );
+  const noRun = (over: Partial<TriageCardData> = {}) => card({ run: null, items: [], not_run_reason: "donna_model_missing", ...over });
+
+  beforeEach(() => {
+    workspace.role = "owner";
+  });
+
+  it("says one plain line (no alert, not red) and gives an owner the link to the exact place", async () => {
+    mocks.getTriageCard.mockResolvedValue(noRun());
+    renderEs();
+    const line = await screen.findByText(/Donna no trabajó esta solicitud: el despacho no ha elegido su modelo\./);
+    expect(line).toHaveAttribute("role", "status");
+    expect(line.className).not.toMatch(/red/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(line).getByRole("link", { name: "Elegir el modelo" })).toHaveAttribute("href", expect.stringContaining("models-search"));
+    expect(screen.queryByText(/Pídeselo a un administrador/)).toBeNull();
+    // No pointless click: no button and no line about the monthly limit.
+    expect(screen.queryByRole("button", { name: /Analizar ahora/i })).toBeNull();
+    expect(screen.queryByText(/cuenta en el límite mensual/i)).toBeNull();
+  });
+
+  it("says that the key is missing when it is the key, with the admin link", async () => {
+    workspace.role = "admin";
+    mocks.getTriageCard.mockResolvedValue(noRun({ not_run_reason: "donna_key_missing" }));
+    renderEs();
+    const line = await screen.findByText(/el despacho no tiene guardada la llave de ese modelo\./);
+    expect(within(line).getByRole("link", { name: "Revisar el modelo y las llaves" })).toBeInTheDocument();
+  });
+
+  it("tells a lawyer who is not an admin to ask one, with no link", async () => {
+    workspace.role = "member";
+    mocks.getTriageCard.mockResolvedValue(noRun());
+    renderEs();
+    const line = await screen.findByText(/Donna no trabajó esta solicitud/);
+    expect(line).toHaveTextContent("Pídeselo a un administrador del despacho.");
+    expect(within(line).queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Analizar ahora/i })).toBeNull();
+    expect(screen.queryByText(/cuenta en el límite mensual/i)).toBeNull();
+  });
+
+  it("when still missing, «run Donna» shows the same line and never a raw error", async () => {
+    mocks.getTriageCard.mockResolvedValue(noRun({ not_run_reason: null }));
+    mocks.runTriage.mockRejectedValue(new MikeApiError({ message: "The firm's Donna model or its key is missing.", status: 409, code: "donna_key_missing" }));
+    renderEs();
+    await userEvent.click(await screen.findByRole("button", { name: /Analizar ahora/i }));
+    expect(await screen.findByText(/el despacho no tiene guardada la llave de ese modelo\./)).toBeInTheDocument();
+    expect(mocks.notifyError).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Analizar ahora/i })).toBeNull();
+  });
+
+  it("with an earlier run, «Volver a analizar» refused for the missing model shows the line too (no silent click)", async () => {
+    mocks.getTriageCard.mockResolvedValue(card());
+    mocks.runTriage.mockRejectedValue(new MikeApiError({ message: "missing", status: 409, code: "donna_model_missing" }));
+    renderEs();
+    await userEvent.click(await screen.findByRole("button", { name: /Volver a analizar/i }));
+    expect(await screen.findByText(/el despacho no ha elegido su modelo\./)).toBeInTheDocument();
+    expect(mocks.notifyError).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Volver a analizar/i })).toBeNull();
+  });
+
+  it("shows nothing of it once the firm set the model and no run exists", async () => {
+    mocks.getTriageCard.mockResolvedValue(noRun({ not_run_reason: null }));
+    renderEs();
+    expect(await screen.findByText(/Donna no analizó esta solicitud/)).toBeInTheDocument();
+    expect(screen.queryByText(/Donna no trabajó esta solicitud/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Analizar ahora/i })).toBeInTheDocument();
+    expect(screen.getByText(/cuenta en el límite mensual/i)).toBeInTheDocument();
   });
 });

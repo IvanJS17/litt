@@ -85,7 +85,7 @@ describe("OrganizationModelsSearch: Donna's model", () => {
 
   it("says what happens with no model, and shows nothing of it to a member", async () => {
     const { unmount } = render(<OrganizationModelsSearch />);
-    expect(await screen.findByText(/Without a model, mail sent direct to Donna is not delivered/)).toBeInTheDocument();
+    expect(await screen.findByText(/Without a model, mail sent direct to Donna still creates the request, but Donna does not work on it/)).toBeInTheDocument();
     unmount();
     mocks.role = "member";
     render(<OrganizationModelsSearch />);

@@ -137,6 +137,41 @@ describe("fences for a model use the shared neutralization", () => {
   });
 });
 
+// Text of a document goes into a prompt only inside a fenced block (AGENTS rule 13). The scan above only checks the
+// files that WRITE a fence tag, so a prompt that writes none (the import's `compilationPrompt` interpolated the
+// document's text raw and passed it) was never asked. This one looks for the other end: a template literal that
+// interpolates a variable named for a document's text (`documentText`, `structure.text`, ...) directly. A fenced
+// text reaches the template as the builder's result (`source`, `fenced(...)`), never under those names. A text scan:
+// it cannot see another name or a text passed in a string; the builders' own sites are the answer there.
+const RAW_DOCUMENT_TEXT = /\$\{\s*(?:structure\.text|(?:[\w]+\.)?(?:documentText|sourceText|contractText|extractedText|docText))\b/g;
+const rawDocumentTextSites = (text: string) => code(text).match(RAW_DOCUMENT_TEXT)?.length ?? 0;
+
+// Known sites that still interpolate a document's text raw, with how many and why they stay for now. Each is debt
+// with an owner: a fix removes its entry (the stale check below fails until it does).
+const RAW_DOCUMENT_TEXT_DEBT = new Map<string, { sites: number; reason: string }>([
+  ["modules/playbooks/playbooks.operations.ts", { sites: 1, reason: "reviewPrompt (the contract under review, up to 180,000 characters) from before rule 13; to be fenced with fencedAsync as the import's compilation prompt now is" }],
+  ["modules/tabular/tabular.extract.ts", { sites: 2, reason: "the tabular cell extraction prompt (the document under the column's question) from before rule 13; to be fenced" }],
+]);
+
+describe("a document's text is not interpolated raw into a prompt", () => {
+  it("no production file does, except the listed debt (and each listed site still exists)", () => {
+    const found = new Map(PRODUCTION_FILES.map((file) => [file, rawDocumentTextSites(readFileSync(join(SRC, file), "utf8"))] as const).filter(([, sites]) => sites > 0));
+    const unexpected = [...found].filter(([file, sites]) => sites > (RAW_DOCUMENT_TEXT_DEBT.get(file)?.sites ?? 0)).map(([file]) => file);
+    expect(unexpected, "fence the text with fencedAsync (lib/promptFence), or, if it truly is not a document's text, rename the variable").toEqual([]);
+    const stale = [...RAW_DOCUMENT_TEXT_DEBT].filter(([file, { sites }]) => (found.get(file) ?? 0) !== sites).map(([file]) => file);
+    expect(stale, "the debt listed here no longer matches the source: remove or update the entry").toEqual([]);
+    for (const { reason } of RAW_DOCUMENT_TEXT_DEBT.values()) expect(reason.length).toBeGreaterThan(20);
+  });
+
+  it("sees a raw interpolation and lets a fenced one pass", () => {
+    expect(rawDocumentTextSites("return `SOURCE:\n${structure.text.slice(0, 150_000)}`;")).toBe(1);
+    expect(rawDocumentTextSites("return `CONTRACT:\n${documentText}`;")).toBe(1);
+    expect(rawDocumentTextSites("return `X ${args.documentText}`;")).toBe(1);
+    expect(rawDocumentTextSites("// `${documentText}` is what the old prompt did\nconst a = 1;")).toBe(0);
+    expect(rawDocumentTextSites("const source = await fencedAsync(structure.text, TAG, nonce);\nreturn `SOURCE:\n${source}`;")).toBe(0);
+  });
+});
+
 // Fences made of marker lines that carry a code instead of a tag. Their protection is that the code
 // is new for each call and the text cannot know it. The rule: every production call of one of these
 // builders passes a code that comes from `crypto.randomBytes` (in the call itself, or in a constant

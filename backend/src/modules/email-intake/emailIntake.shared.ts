@@ -55,6 +55,8 @@ export type MessageFailureCode =
   | "storage_full"
   | "parser_busy"
   | "queue_failed"
+  // Historical: no delivery sends a message back for these any more (the request is made and
+  // Donna does not read it); rows from before still wait «Por revisar» with them, so they stay readable.
   | "donna_model_missing"
   | "donna_key_missing"
   | "other";

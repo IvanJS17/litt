@@ -17,6 +17,7 @@ import { FormTextInput } from "@/app/components/ui/form-field";
 import { decideTriageItem, getMatterRequest, getTriageCard, runTriage } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
 import { SELECT_CLASS, useRequestWords } from "./requestFields";
+import { DonnaNotRunLine, type DonnaNotRunReason } from "./DonnaNotRunLine";
 import { AddAndAssign } from "./AddAndAssign";
 import { AssignTo } from "./AssignTo";
 import { SuggestedOwnerSection } from "./SuggestedOwner";
@@ -65,6 +66,7 @@ export function TriageCard({ projectId, matterId, request, types, assignees, can
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
+  const [missing, setMissing] = useState<DonnaNotRunReason | null>(null);
   const [capReached, setCapReached] = useState<"monthly" | "daily" | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -85,6 +87,7 @@ export function TriageCard({ projectId, matterId, request, types, assignees, can
         (next) => {
           if (!current) return;
           setCard(next);
+          setMissing(next.not_run_reason);
           setFailed(false);
           if (next.pending && polls < POLL_LIMIT) {
             polls += 1;
@@ -133,9 +136,14 @@ export function TriageCard({ projectId, matterId, request, types, assignees, can
     setCapReached(null);
     setRefused(null);
     try {
-      setCard(await runTriage(projectId, matterId, requestId));
+      const next = await runTriage(projectId, matterId, requestId);
+      setCard(next);
+      setMissing(next.not_run_reason);
     } catch (error) {
-      if (errorCode(error) === "donna_monthly_cap") setCapReached("monthly");
+      const code = errorCode(error);
+      // The firm has not set Donna's model or key: the same plain line as on opening, never a raw error.
+      if (code === "donna_model_missing" || code === "donna_key_missing") setMissing(code);
+      else if (errorCode(error) === "donna_monthly_cap") setCapReached("monthly");
       else if (errorCode(error) === "donna_daily_cap") setCapReached("daily");
       else if (errorCode(error) === "donna_disabled") setAttempt((n) => n + 1);
       else notifyError(error, { action: tRef.current("donna.card.couldNotRun") });
@@ -373,7 +381,8 @@ export function TriageCard({ projectId, matterId, request, types, assignees, can
         </p>
       ) : null}
 
-      {!run && !card.pending ? (
+      {!card.pending && missing && card.enabled ? <DonnaNotRunLine reason={missing} /> : null}
+      {!run && !card.pending && !(missing && card.enabled) ? (
         <p className="text-sm text-gray-600">
           {!card.enabled ? t("donna.card.off") : capFull ? t("donna.card.capReached") : t("donna.card.noRun")}
         </p>
@@ -516,7 +525,7 @@ export function TriageCard({ projectId, matterId, request, types, assignees, can
         <AddAndAssign projectId={projectId} matterId={matterId} request={request} onMemberAdded={onMemberAdded} onChanged={onChanged} onStale={onStale} />
       ) : null}
 
-      {card.can_decide && card.enabled ? (
+      {card.can_decide && card.enabled && !missing ? (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
           <span className="text-xs text-gray-600">{t("donna.card.runCounts")}</span>
           <PillButtonUI
