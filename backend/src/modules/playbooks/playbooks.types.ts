@@ -86,6 +86,11 @@ export type PlaybookImportRequest = {
    * deployment's, never an organization's.
    */
   credentialRef?: unknown;
+  /**
+   * The status the new playbook is saved with. Absent: the column's default (ready), as the web's import has always
+   * done. A connected application asks for `draft`. Ignored when the import replaces a playbook's content.
+   */
+  status?: "draft";
   /** The saved document the file is read from, when it is not an upload. */
   documentId?: string;
   db?: Db;
@@ -119,6 +124,11 @@ export type PlaybookImportWork = {
   route?: ChatRoute | null;
   /** LiTT C4: the organization epoch the import was requested under. */
   authorization?: AuthorizationStamp | null;
+  /**
+   * The status the new playbook is saved with. Absent: the column's default (ready), as the web's import has always
+   * done. A connected application asks for `draft`. Ignored when the import replaces a playbook's content.
+   */
+  status?: "draft";
   /** The saved document the file is read from, when it is not an upload. */
   documentId?: string;
 };

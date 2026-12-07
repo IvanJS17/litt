@@ -2505,7 +2505,9 @@
             "i2": "Tu app te dice qué va a cambiar y te pregunta antes de hacerlo. Vale la misma regla de verificación en dos pasos que para compartir.",
             "i3": "Si el playbook cambió después de que tu app lo leyó, no se escribe nada y la app lo lee de nuevo. Una revisión preparada con las reglas anteriores se rechaza al guardarse.",
             "i4": "Nunca quita reglas: para borrar una regla o un tema, hazlo en LiTT. Tampoco marca un playbook como listo ni cambia quién puede abrirlo.",
-            "i5": "En un despacho, un pasante o junior no puede escribir los playbooks del despacho, ni desde aquí ni en LiTT."
+            "i5": "En un despacho, un pasante o junior no puede escribir los playbooks del despacho, ni desde aquí ni en LiTT.",
+            "i6": "Pídele que redacte un borrador de playbook a partir de tus respuestas a las diez preguntas de LiTT, o que importe uno desde un documento Word o PDF que ya está en LiTT y que puedes abrir (uno en la Papelera del asunto no se encuentra). Estas dos acciones gastan la clave de modelo del despacho, como en LiTT: primero la del despacho y, si el despacho lo permite, la tuya. Sin una clave permitida no se hace nada y no se gasta nada.",
+            "i7": "Lo que crean es un borrador, no un playbook listo: no se puede usar en una revisión hasta que una persona lo lea en LiTT y lo marque como listo. Tu app te avisa que usa la clave del despacho y te pregunta antes. Valen la misma regla de verificación en dos pasos y las mismas reglas de pasantes y juniors."
           }
         }
       }
@@ -7155,7 +7157,9 @@
         "share_matter": "Compartir un asunto con alguien del despacho",
         "share_chat": "Compartir una conversación con alguien del despacho",
         "create_playbook": "Crear un playbook",
-        "update_playbook": "Editar un playbook"
+        "update_playbook": "Editar un playbook",
+        "create_playbook_draft": "Redactar un borrador de playbook con preguntas",
+        "import_playbook": "Importar un playbook desde un documento"
       }
     },
     "storage": {

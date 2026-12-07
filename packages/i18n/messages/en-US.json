@@ -2505,7 +2505,9 @@
             "i2": "Your app tells you what it will change and asks you before it does. The same two-step verification rule as for sharing applies.",
             "i3": "If the playbook changed after your app read it, nothing is written and the app reads it again. A review that was prepared on the old rules is refused when it is saved.",
             "i4": "It never removes rules: to delete a rule or a topic, do it in LiTT. It does not mark a playbook ready or change who can open it.",
-            "i5": "In a firm, a pasante or junior cannot write the firm’s playbooks, from here or in LiTT."
+            "i5": "In a firm, a pasante or junior cannot write the firm’s playbooks, from here or in LiTT.",
+            "i6": "Ask it to draft a playbook from your answers to LiTT’s ten questions, or to import one from a Word or PDF document that is already in LiTT and that you can open (one in the matter’s Papelera is not found). Both spend the workspace’s model key, as in LiTT: the firm’s first and, where the firm allows it, your own. With no allowed key nothing is done and nothing is spent.",
+            "i7": "What they create is a draft, not a ready playbook: it cannot be used in a review until a person reads it in LiTT and marks it ready. Your app tells you it uses the firm’s key and asks before it starts. The same two-step verification rule and the same rules for pasantes and juniors apply."
           }
         }
       }
@@ -7155,7 +7157,9 @@
         "share_matter": "Share a matter with a person of the firm",
         "share_chat": "Share a conversation with a person of the firm",
         "create_playbook": "Create a playbook",
-        "update_playbook": "Edit a playbook"
+        "update_playbook": "Edit a playbook",
+        "create_playbook_draft": "Draft a playbook from questions",
+        "import_playbook": "Import a playbook from a document"
       }
     },
     "storage": {

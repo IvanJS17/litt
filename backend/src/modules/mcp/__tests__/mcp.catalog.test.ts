@@ -87,6 +87,8 @@ describe("MCP catalog", () => {
         // `sync`: the work is the call. `background`: it goes on after the call (mcp.heavy.ts).
         const heavy: Record<string, "sync" | "background"> = {
             run_playbook_review: "background",
+            create_playbook_draft: "background", // LiTT's model writes the rules on a key: the attempt outlives the call
+            import_playbook: "background",
             run_tabular_review: "background",
             start_chat: "background",
             send_chat_message: "background",
@@ -138,8 +140,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 75 tools: 60 up to the tracked changes, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook and the three of the Papelera", () => {
-        expect(MCP_TOOLS).toHaveLength(75);
+    it("offers 77 tools: 60 up to the tracked changes, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) and the three of the Papelera", () => {
+        expect(MCP_TOOLS).toHaveLength(77);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -282,7 +284,7 @@ describe("MCP catalog", () => {
         // visibility and sharing of a matter or a workflow
         "updateProject", "updateWorkflow", "shareWorkflow", "deleteWorkflowShare",
         // playbooks: sharing, saving, copying, state, sources
-        "sharePlaybook", "revokePlaybookShare", "createPlaybook", "updatePlaybookContent", "copyPlaybook", "setPlaybookState", "deletePlaybook",
+        "sharePlaybook", "revokePlaybookShare", "createPlaybook", "updatePlaybookContent", "queuePlaybookDraft", "queuePlaybookImport", "copyPlaybook", "setPlaybookState", "deletePlaybook",
         "decidePlaybookChange", "addPlaybookSourceFromDocument", "addPlaybookSourceFromUpload", "deletePlaybookSource",
         // mentors and pupils; who owns a matter
         "designateMentor", "removeMentor", "assignPupil", "releasePupil", "assignMatterOwner",
@@ -343,6 +345,7 @@ describe("MCP catalog", () => {
     const AAL2_TOOL_FILES: Record<string, readonly string[]> = {
         "mcp.tools.sharing.ts": ["grantProjectAccess", "revokeProjectAccess", "grantChatAccess", "revokeChatAccess"],
         "mcp.tools.playbookWrites.ts": ["createPlaybook", "updatePlaybookContent"],
+        "mcp.tools.playbookDraft.ts": ["queuePlaybookDraft", "queuePlaybookImport"],
     };
     const AAL2_ROUTE_FILES = ["projects/projects.routes.ts", "chat/chat.routes.ts", "playbooks/playbooks.routes.ts"];
 
@@ -400,6 +403,8 @@ describe("MCP catalog", () => {
             send_tabular_chat_message: ["mcp.tools.tabularChats.ts"],
             run_tabular_review: ["mcp.tools.tabular.ts"],
             run_playbook_review: ["mcp.tools.playbooks.ts"],
+            create_playbook_draft: ["mcp.tools.playbookDraft.ts"],
+            import_playbook: ["mcp.tools.playbookDraft.ts"],
             read_scanned_document: ["mcp.tools.scans.ts"],
             run_workflow: ["mcp.tools.chat.ts", "mcp.tools.tabular.ts"],
             run_quick_action: ["mcp.tools.chat.ts", "mcp.tools.tabular.ts"],

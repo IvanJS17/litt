@@ -30,7 +30,7 @@ review. There is no publishing step or numbered playbook version.
 A playbook is **ready** or a **draft**. Every playbook imported from a file or
 started from scratch is ready, as before. A playbook the model writes from
 the questionnaire (see "Starting a playbook with questions") is a draft, and
-so is a copy made with "Use as a starting point" (see "Using a playbook as a starting point").
+so is a playbook a connected application imports from a saved document (`import_playbook`; the web's import stays ready, as above), and so is a copy made with "Use as a starting point" (see "Using a playbook as a starting point").
 
 A draft cannot be used in a review. Every way of starting one refuses it
 before anything is recorded, with `409` and the code `playbook_draft`:
@@ -254,6 +254,13 @@ The draft is saved as a **draft** playbook, with the answers stored apart from
 its rules (they are not copied into review snapshots or sent to the review
 model). It cannot be used in a review until an editor marks it ready. A draft
 that fails leaves no playbook behind.
+
+A connected application (Claude, ChatGPT) starts a draft the same way with
+`create_playbook_draft`, and a playbook from a saved Word or PDF document with
+`import_playbook`: the same services (`queuePlaybookDraft`, `queuePlaybookImport`),
+the same key rule (a key the workspace allows, no fallback), the same draft that
+a person marks ready in LiTT (docs/mcp-server.md, «Drafting and importing
+playbooks»).
 
 ## Using a playbook as a starting point
 

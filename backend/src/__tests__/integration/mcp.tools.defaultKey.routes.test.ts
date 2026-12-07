@@ -162,11 +162,21 @@ vi.mock("../../modules/tabular/tabular.chatTurn", async (importOriginal) => {
 vi.mock("../../modules/playbooks/playbooks.jobs", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../modules/playbooks/playbooks.jobs")>();
     const ops = await import("../../modules/playbooks/playbooks.operations.js");
+    const draft = await import("../../modules/playbooks/playbooks.draft.js");
     return {
         ...original,
         queuePlaybookReview: vi.fn(async (args: Parameters<typeof ops.beginPlaybookReview>[0]) => {
             const { run } = await ops.beginPlaybookReview(args);
             return run;
+        }),
+        // A draft from questions and an import from a saved document: the real checks and the pinned route, no queue.
+        queuePlaybookDraft: vi.fn(async (args: Parameters<typeof draft.beginPlaybookDraft>[0]) => (await draft.beginPlaybookDraft(args)).attempt),
+        queuePlaybookImport: vi.fn(async (args: Parameters<typeof original.queuePlaybookImport>[0]) => {
+            const { source, ...rest } = args;
+            if (!("documentId" in source)) throw new Error("saved document only");
+            const db = (args.db ?? h.state!.db) as Db;
+            const file = await ops.playbookImportDocument(db, args.userId, args.userEmail, source.documentId);
+            return (await ops.beginPlaybookImport({ ...rest, documentId: source.documentId, db, filename: file.filename, size: file.size })).attempt;
         }),
     };
 });
@@ -184,6 +194,11 @@ vi.mock("../../modules/tabular/tabular.generation", async (importOriginal) => {
         runTabularGeneration: vi.fn(async () => undefined),
     };
 });
+// The stored file of a document (the import reads its size before it records anything).
+vi.mock("../../lib/storage", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../lib/storage")>()),
+    headFile: vi.fn(async () => ({ size: 1000, contentType: "application/octet-stream", etag: "etag" })),
+}));
 vi.mock("../../lib/workflowCatalog", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../lib/workflowCatalog")>()),
     ensureDefaultWorkflows: vi.fn(async () => undefined),
@@ -328,6 +343,7 @@ beforeEach(() => {
     h.generated = [];
     h.reservations = [];
     h.reservationAnswer = "ok";
+    h.state.tables.playbook_imports = [];
     h.caller = { id: OWNER, email: PEOPLE.owner.email };
     resetGrantBudgets();
     resetAssistantTurnRunsForTests();
@@ -399,6 +415,16 @@ const playbookOutcome = (reply: { ok: boolean; code: string | null; data?: Recor
     const run = tables().playbook_runs[tables().playbook_runs.length - 1];
     return sourceOf(String(run?.credential_ref ?? ""));
 };
+const importOutcome = (reply: { ok: boolean; code: string | null }): Outcome => {
+    if (!reply.ok) return `refused ${reply.code}`;
+    const row = tables().playbook_imports[tables().playbook_imports.length - 1];
+    return sourceOf(String(row?.credential_ref ?? ""));
+};
+/** The import reads Word or PDF only: the probes' documents are made Word files. */
+const asWord = (documentId: string) => {
+    for (const version of tables().document_versions.filter((v) => v.document_id === documentId)) Object.assign(version, { filename: "contrato.docx", file_type: "docx" });
+    return documentId;
+};
 const tabularOutcome = (reply: { ok: boolean; code: string | null }): Outcome => {
     if (!reply.ok) return `refused ${reply.code}`;
     const bag = h.generated[h.generated.length - 1]?.apiKeys as { claude?: string } | undefined;
@@ -416,6 +442,8 @@ const PROBES: Probe[] = [
     { name: "run_workflow", tool: "run_workflow (assistant)", cls: "b", run: async (token, ws) => ((await callTool(token, "run_workflow", { workflow_id: personal(ws) ? WF_PERSONAL : WF_ASSIST, workspace: ws, model: MODEL })), lastRoute()) },
     { name: "run_quick_action", tool: "run_quick_action", cls: "b", run: async (token, ws) => ((await callTool(token, "run_quick_action", { quick_action_id: personal(ws) ? QA_PERSONAL : QA_MAIN, workspace: ws, model: MODEL })), lastRoute()) },
     { name: "run_playbook_review", tool: "run_playbook_review", cls: "b", run: async (token, ws) => playbookOutcome(await callTool(token, "run_playbook_review", { playbook_id: personal(ws) ? PLAYBOOK_PERSONAL : PLAYBOOK_READY, document_id: personal(ws) ? DOC_PERSONAL : DOC_FIRM, model: MODEL })), },
+    { name: "create_playbook_draft", tool: "create_playbook_draft", cls: "b", run: async (token, ws) => importOutcome(await callTool(token, "create_playbook_draft", { answers: { q1: "Representamos a la arrendadora." }, workspace: ws, model: MODEL })) },
+    { name: "import_playbook", tool: "import_playbook", cls: "b", run: async (token, ws) => importOutcome(await callTool(token, "import_playbook", { document_id: asWord(personal(ws) ? DOC_PERSONAL : DOC_FIRM), model: MODEL })) },
     { name: "run_tabular_review", tool: "run_tabular_review", cls: "b", run: async (token, ws) => tabularOutcome(await callTool(token, "run_tabular_review", { review_id: personal(ws) ? REVIEW_PERSONAL : REVIEW_PUBLIC })) },
 ];
 

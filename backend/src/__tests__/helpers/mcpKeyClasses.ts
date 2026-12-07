@@ -17,7 +17,7 @@ export type KeyClass = "default-key" | "key-bag" | "pinned-key" | "third-party-k
 
 const classes = {
     // run_workflow: its tabular branch uses the workspace's key bag, its assistant branch takes the default key.
-    "default-key": ["start_chat", "start_project_chat", "send_tabular_chat_message", "run_workflow", "run_quick_action", "run_playbook_review"],
+    "default-key": ["start_chat", "start_project_chat", "send_tabular_chat_message", "run_workflow", "run_quick_action", "run_playbook_review", "create_playbook_draft", "import_playbook"],
     "key-bag": ["run_tabular_review"],
     "pinned-key": ["send_chat_message", "send_project_chat_message"],
     "third-party-key": ["read_scanned_document", "propose_case_file_split"],
