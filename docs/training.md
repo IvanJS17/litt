@@ -1014,9 +1014,16 @@ of the ladder of three, counted by the server.
   `400 training_attempt_required`) and the question is required
   (`400 training_hint_question_required`). A fourth hint is `400
   training_hint_limit_reached`.
+- **Reserved before the model, so the limit is atomic.** The rung is taken by
+  inserting its note first, with `hint_after` naming the ladder (the note just before
+  the run of hints) under a unique index on (chat, `hint_after`, `step`): concurrent
+  asks that pick the same rung collide, the loser counts again, and exactly the
+  remaining rungs are given; the others are `400 training_hint_limit_reached` and
+  call no model. When the route or the model fails the reservation is deleted. The
+  client says «Ya usaste las 3 pistas.» on that code, never «inténtalo de nuevo».
 - **Counting.** The hint is written as a turn note with `mode = 'hint'`, `step`,
   `contrast_status = 'skipped'` and its text in `training_turn_notes.hint_text`
-  (migration `20261207_02`), so the ladder (`lib/trainingHint.ts`), `GET
+  (migration `20261207_02`; no reader shows the text yet besides the card), so the ladder (`lib/trainingHint.ts`), `GET
   /training/stage`, the mentor's signals and the account export read it as they read
   a hint turn. A hint turn and a hint from the card share the three rungs. A
   failure (no pinned model, the model fails) writes nothing: no rung is spent

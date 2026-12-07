@@ -29,7 +29,7 @@ export type HintLevel = 1 | 2 | 3;
 export type LadderMode = "hint" | "counterpart" | "counterpart_close";
 
 /** What the ladder needs of a note. */
-export type LadderNote = { mode: string | null; step: number | null; attempt?: string; contrast_status?: string };
+export type LadderNote = { id?: string; mode: string | null; step: number | null; attempt?: string; contrast_status?: string };
 
 /** The notes of a chat the ladder looks at: the run it needs is at most four long. */
 const LADDER_WINDOW = 24;
@@ -90,7 +90,7 @@ export async function loadLadderNotes(
     if (!args.chat) return { ok: true, notes: [] };
     const { data, error } = await db
         .from("training_turn_notes")
-        .select("mode, step, attempt, contrast_status, created_at")
+        .select("id, mode, step, attempt, contrast_status, created_at")
         .eq("trainee_user_id", args.userId)
         .eq(TURN_NOTE_CHAT_COLUMN[args.chat.surface], args.chat.chatId)
         .order("created_at", { ascending: false })

@@ -93,7 +93,7 @@ import {
     formatUnsupportedDocumentWarning,
     partitionSupportedDocumentFiles,
 } from "@/app/lib/documentUploadValidation";
-import { userFacingApiError } from "@/app/lib/userFacingError";
+import { errorCode, userFacingApiError } from "@/app/lib/userFacingError";
 import {
     proposeAssistantKind,
     proposeTabularKind,
@@ -567,8 +567,10 @@ function ChatInputForChatImpl(
             setGivenHints((given) => [...given, { step: hint.step, text: hint.text }]);
             setHintNext(hint.next_hint_level);
             setHoldKind(null);
-        } catch {
-            setHintFailed(true);
+        } catch (error) {
+            // The three were already used (another tab, or a hint in flight): say so, never «try again».
+            if (errorCode(error) === "training_hint_limit_reached") setHintNext(null);
+            else setHintFailed(true);
         } finally {
             setHintBusy(false);
         }

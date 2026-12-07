@@ -27,7 +27,7 @@ function world(over: { stage?: string; chatUser?: string; pass?: boolean; notes?
         chats: [{ id: CHAT, user_id: over.chatUser ?? PUPIL, project_id: PROJECT, org_id: ORG, model: "m", model_provider: "claude", credential_ref: "user:k" }],
         training_turn_notes: over.notes ?? [],
         chat_messages: [],
-    });
+    }, {}, { unique: { training_turn_notes: ["chat_id", "hint_after", "step"] } });
     return state;
 }
 
@@ -41,7 +41,11 @@ const deps: HintDeps = {
 const ask = (db: ReturnType<typeof world>["db"], body: Record<string, unknown>, actor = PUPIL) =>
     askTrainingHint(db, { actorId: actor, actorEmail: null, body }, deps);
 
-beforeEach(() => complete.mockClear());
+beforeEach(() => {
+    complete.mockClear();
+});
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("a hint without a turn", () => {
     it("answers the hint of the first rung and writes a note, never a chat message", async () => {
@@ -115,5 +119,65 @@ describe("a hint without a turn", () => {
         expect(call.systemPrompt).toContain("Escalón 1, enfoque");
         expect(call.user).toContain(QUESTION);
         expect(call.user).toContain(GOOD);
+    });
+});
+
+// The ladder is not atomic by reading: the rung is reserved (a unique row per
+// chat, ladder and step) before the model is called, as a hint turn's pending
+// note is, so concurrent asks cannot all take the same rung.
+describe("the 3-hint limit under concurrency", () => {
+    it("accepts exactly the remaining rungs out of four at once, calls the model only for those, and refuses the rest with the limit code", async () => {
+        const state = world();
+        complete.mockImplementation(async () => {
+            await sleep(20);
+            return "Una pista.";
+        });
+        const results = await Promise.all([1, 2, 3, 4].map(() => ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })));
+        const accepted = results.filter((r) => r.ok);
+        expect(accepted.map((r) => (r as { data: { step: number } }).data.step).sort()).toEqual([1, 2, 3]);
+        expect(results.filter((r) => !r.ok)).toEqual([expect.objectContaining({ code: "training_hint_limit_reached" })]);
+        expect(complete).toHaveBeenCalledTimes(3);
+        expect(state.tables.training_turn_notes).toHaveLength(3);
+        complete.mockReset();
+        complete.mockResolvedValue("Piensa en la figura de la rescisión.");
+    });
+
+    it("with two rungs already used, two of four at once get the last rung or the limit", async () => {
+        const state = world({
+            notes: [1, 2].map((step) => ({ id: `n${step}`, org_id: ORG, trainee_user_id: PUPIL, chat_id: CHAT, message_id: `m${step}`, attempt: GOOD, mode: "hint", step, contrast_status: "skipped", created_at: `2026-12-07T10:0${step}:00Z` })),
+        });
+        const results = await Promise.all([1, 2].map(() => ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })));
+        expect(results.filter((r) => r.ok)).toHaveLength(1);
+        expect(results.filter((r) => !r.ok)).toEqual([expect.objectContaining({ code: "training_hint_limit_reached" })]);
+    });
+
+    it("releases the rung when the model fails: nothing is spent and the next ask takes it", async () => {
+        const state = world();
+        complete.mockRejectedValueOnce(new Error("boom"));
+        expect(await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })).toMatchObject({ ok: false, code: "training_hint_unavailable" });
+        expect(state.tables.training_turn_notes).toEqual([]);
+        expect(await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })).toMatchObject({ ok: true, data: { step: 1 } });
+    });
+
+    it("releases the rung when the route cannot be used, before any model call", async () => {
+        const state = world();
+        const failing: HintDeps = { ...deps, route: async () => ({ ok: false, kind: "conflict", message: "x", code: "training_hint_unavailable" } as never) };
+        expect(await askTrainingHint(state.db, { actorId: PUPIL, actorEmail: null, body: { chat_id: CHAT, attempt: GOOD, question: QUESTION } }, failing)).toMatchObject({ ok: false });
+        expect(state.tables.training_turn_notes).toEqual([]);
+        expect(complete).not.toHaveBeenCalled();
+    });
+
+    it("starts a new ladder after another kind of turn, with the same rungs free again", async () => {
+        const state = world();
+        for (let i = 0; i < 3; i += 1) await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION });
+        state.tables.training_turn_notes.push({ id: "full", org_id: ORG, trainee_user_id: PUPIL, chat_id: CHAT, message_id: "mf", attempt: GOOD, mode: null, step: null, contrast_status: "ready", created_at: new Date(Date.now() + 1000).toISOString() });
+        expect(await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })).toMatchObject({ ok: true, data: { step: 1 } });
+    });
+
+    it("gives up with the limit code when the rung stays taken however often it counts again", async () => {
+        const note = (id: string, over: Record<string, unknown>) => ({ id, org_id: ORG, trainee_user_id: PUPIL, chat_id: CHAT, attempt: GOOD, mode: null, step: 1, contrast_status: "ready", message_id: id, ...over });
+        const state = world({ notes: [note("old", { hint_after: "newest", created_at: "2026-12-07T09:00:00Z" }), note("newest", { hint_after: null, created_at: "2026-12-07T10:00:00Z" })] });
+        expect(await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })).toMatchObject({ ok: false, code: "training_hint_limit_reached" });
+        expect(complete).not.toHaveBeenCalled();
     });
 });

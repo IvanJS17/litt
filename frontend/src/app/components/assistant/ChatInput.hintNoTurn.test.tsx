@@ -172,6 +172,17 @@ describe("ChatInput — a hint without a turn", () => {
             expect(screen.queryByRole("button", { name: /hint/i })).toBeNull();
         });
 
+        it("says the three are used, not «try again», when the server says the ladder is spent", async () => {
+            vi.mocked(askTrainingHint).mockRejectedValue(Object.assign(new Error("limit"), { code: "training_hint_limit_reached" }));
+            render(<Composer onSubmit={vi.fn()} />);
+            writePosition(ATTEMPT);
+            askHint();
+            expect(await screen.findByText("You've used all 3 hints.")).toBeInTheDocument();
+            expect(screen.queryByText("We couldn't prepare the hint. None was used; try again.")).toBeNull();
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(screen.queryByRole("button", { name: /hint/i })).toBeNull();
+        });
+
         it("fails calmly: no alert, nothing spent, the same button is still there", async () => {
             vi.mocked(askTrainingHint).mockRejectedValue(new Error("boom"));
             render(<Composer onSubmit={vi.fn()} />);
