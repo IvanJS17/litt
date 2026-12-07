@@ -9,12 +9,16 @@ describe("withStepUp", () => {
     });
 
     it("hands the action to the mounted prompt, and stops doing so when it unmounts", async () => {
-        const runner = vi.fn(<T,>(action: () => Promise<T>) => action());
+        const seen = vi.fn();
+        const runner: Parameters<typeof setStepUpRunner>[0] = (action) => {
+            seen();
+            return action();
+        };
         setStepUpRunner(runner);
         await expect(withStepUp(async () => 1)).resolves.toBe(1);
-        expect(runner).toHaveBeenCalledTimes(1);
+        expect(seen).toHaveBeenCalledTimes(1);
         setStepUpRunner(null);
         await withStepUp(async () => 2);
-        expect(runner).toHaveBeenCalledTimes(1);
+        expect(seen).toHaveBeenCalledTimes(1);
     });
 });

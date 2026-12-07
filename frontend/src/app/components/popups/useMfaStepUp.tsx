@@ -18,6 +18,8 @@ type Waiting = { verified: () => void; declined: () => void };
 export function useMfaStepUp(): {
     run: <T>(action: () => Promise<T>) => Promise<T>;
     popup: ReactNode;
+    /** The prompt is up. */
+    waiting: boolean;
 } {
     const [waiting, setWaiting] = useState<Waiting | null>(null);
     // Requests that fail together (an invitation per address) share one prompt.
@@ -55,5 +57,5 @@ export function useMfaStepUp(): {
         />
     );
 
-    return { run, popup };
+    return { run, popup, waiting: waiting !== null };
 }

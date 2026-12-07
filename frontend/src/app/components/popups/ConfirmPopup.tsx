@@ -10,6 +10,7 @@ import {
   LIQUID_GLASS_FLOAT_CLASS,
 } from "@mike/ui";
 import { cn } from "@/app/lib/utils";
+import { useStepUpWaiting } from "@/app/lib/stepUpRunner";
 import { useTranslations } from "next-intl";
 
 type ConfirmStatus = "idle" | "loading" | "complete";
@@ -29,7 +30,7 @@ interface ConfirmPopupProps {
 }
 
 export function ConfirmPopup({
-  open,
+  open: openProp,
   title,
   message,
   confirmLabel: confirmLabelProp,
@@ -42,6 +43,9 @@ export function ConfirmPopup({
   className,
 }: ConfirmPopupProps) {
   const t = useTranslations();
+  // Steps aside while the second-factor prompt is up, so it never covers the code field.
+  const stepUpWaiting = useStepUpWaiting();
+  const open = openProp && !stepUpWaiting;
   const confirmLabel = confirmLabelProp ?? t("popups.confirm");
   const cancelLabel = cancelLabelProp ?? t("popups.cancel");
   const titleId = useId();

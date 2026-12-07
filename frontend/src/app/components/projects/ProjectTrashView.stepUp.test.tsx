@@ -72,6 +72,8 @@ describe("deleting for good from the Papelera when the person has two-step verif
         await confirmDelete();
         expect(await screen.findByRole("alertdialog", { name: "Código de verificación" })).toBeVisible();
         expect(notifyError).not.toHaveBeenCalled();
+        // The confirmation steps aside, so it never covers the code field.
+        expect(screen.queryByRole("dialog")).toBeNull();
         expect(screen.getAllByText("Convenio sintetico.docx", { exact: false }).length).toBeGreaterThan(0);
         act(() => h.popup!.onVerified());
         expect(await screen.findByText("The Trash is empty")).toBeVisible();
@@ -103,5 +105,7 @@ describe("deleting for good from the Papelera when the person has two-step verif
         act(() => h.popup!.onCancel());
         await waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
         expect(screen.queryByText("The Trash is empty")).toBeNull();
+        // The confirmation is back: its own button is the retry.
+        expect(await screen.findByRole("dialog")).toBeVisible();
     });
 });
