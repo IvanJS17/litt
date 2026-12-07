@@ -43,15 +43,34 @@ model or key and never on the deployment's.
   del despacho» (`PUT /orgs/:orgId/model-defaults { donna_model }`, second factor when
   enrolled, one `org.model_search_defaults.changed` event with the old and the new
   value). The server accepts only a model that runs on a key the firm itself saved.
-- **Fails closed.** Before reading or storing the message, the delivery job asks
-  (when Donna is on in the matter's project) whether the firm has a Donna model and a
-  key of its own for it. If not, the message goes back to «Por revisar» with the reason
-  `donna_model_missing` or `donna_key_missing` (shown as «Volvió a revisión: …»),
-  nothing stored, no other model tried.
+- **The request does not wait for Donna** (owner decision, 2026-12-06). Mail that matches a
+  direct rule reaches the requests list even when the AI part is missing: the rule does what
+  the firm configured. When Donna is on in the matter's project and the firm has no Donna
+  model or no key of its own for it, the job still makes the request exactly as it does
+  otherwise (same acting identity, matter, documents and audit), marks the message delivered
+  by the rule, and **does not start Donna's triage**: nothing goes to any model, Jev
+  included, and no run takes a place in the month's cap. The audit event
+  `email_intake.message_delivered` records `donna_not_run: donna_model_missing | donna_key_missing`.
+  There is still no silent fallback: never the creator's model or key, never the deployment's.
+- **What the request shows.** While the firm's model or key is missing and Donna has not read
+  the request, its Donna card (`TriageCard.not_run_reason`, derived from the firm's route when
+  the card is read, so it disappears by itself once the firm configures it) says one plain
+  line, not red and without a popup: «Donna no trabajó esta solicitud: el despacho no ha
+  elegido su modelo» or «… no tiene guardada la llave de ese modelo». Owners and admins get a
+  link to Ajustes del despacho › «Modelos y búsqueda del despacho»; others read «Pídeselo a un
+  administrador del despacho». Once configured, «Analizar ahora» (`runTriageNow`) runs on the
+  firm's Donna route (a request a direct rule made is channel work whoever clicks); if it is
+  still missing the answer is the same `donna_model_missing` / `donna_key_missing` and the
+  card shows the same line.
+- **Old codes.** Nothing sends a message back to «Por revisar» for these two reasons any
+  more. `donna_model_missing` and `donna_key_missing` stay in the failure-code constraint
+  (no migration: production rows may hold them) and the inbox still words them
+  («Volvió a revisión: …») for rows that were returned before.
 - A message a lawyer **accepted** is person work: Donna reads it on that lawyer's own
   route, as for a request made by hand.
 - The email-intake settings show one line with a link to the model when a rule is
-  direct and the Donna model or its firm key is missing.
+  direct and the Donna model or its firm key is missing, saying that the request is created
+  without Donna working on it.
 
 ### Owner decisions of 2026-12-04 (night), quoted
 

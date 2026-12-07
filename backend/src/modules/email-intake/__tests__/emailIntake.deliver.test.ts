@@ -334,16 +334,31 @@ describe("a message a direct rule sent (E1)", () => {
     expect(triage).toHaveBeenCalledWith(db.db, expect.objectContaining({ channel: true }));
   });
 
-  it("without a Donna model or the firm's key goes back «Por revisar» with that reason, before anything is stored", async () => {
+  it("without a Donna model or the firm's key still makes the request, delivered by the rule, and Donna does not read it", async () => {
     for (const code of ["donna_model_missing", "donna_key_missing"] as const) {
-      Object.assign(row(), { status: "delivering", matter_id: MATTER, accepted_by: OWNER, delivered_by_rule: true, failure_code: null });
+      Object.assign(row(), { status: "delivering", matter_id: MATTER, accepted_by: OWNER, delivered_by_rule: true, failure_code: null, request_id: null, items_done: 0, attachments_kept: 0 });
+      h.created = [];
+      h.stored = [];
+      h.audits = [];
+      triage.mockReset();
       const channelGate = vi.fn(async () => ({ ok: false as const, code }));
       const result = await handleEmailIntakeDeliver(db.db, job({ messageId: id(700) }), { port: server, parse, sleep, triage, textWait: { attempts: 3, everyMs: 1 }, channelGate });
-      expect(result).toEqual({ returned: code });
-      expect(row()).toMatchObject({ status: "pending", failure_code: code, delivered_by_rule: false, from_address: "ana@client.com" });
+      expect(result).toEqual({ delivered: true, request_id: "req-1", attachments_kept: 1, attachments_left_out: 0, donna_not_run: code });
+      expect(row()).toMatchObject({ status: "delivered", failure_code: null, delivered_by_rule: true, accepted_by: OWNER });
+      // The same request as a direct rule makes today: acting identity, matter, the text and the attachment.
+      expect(h.created).toEqual([{ matterId: MATTER, projectId: PROJECT, userId: OWNER, title: "Revisión de contrato de arrendamiento", receivedOn: "2026-12-04" }]);
+      expect(h.stored.map((s) => s.filename)).toEqual(["Correo - Revisión de contrato de arrendamiento.md", "Contrato.docx"]);
+      expect(h.audits.find((a) => a.action === "email_intake.message_delivered")).toMatchObject({ userId: OWNER, detail: { by_rule: true, request_id: "req-1", donna_not_run: code } });
+      // Nothing is sent to any model.
+      expect(triage).not.toHaveBeenCalled();
     }
-    expect(h.created).toEqual([]);
-    expect(h.stored).toEqual([]);
+  });
+
+  it("a retry after the request exists asks the gate again and still does not start Donna when it is missing", async () => {
+    row().request_id = "req-1";
+    const channelGate = vi.fn(async () => ({ ok: false as const, code: "donna_key_missing" as const }));
+    await handleEmailIntakeDeliver(db.db, job({ messageId: id(700) }), { port: server, parse, sleep, triage, textWait: { attempts: 3, everyMs: 1 }, channelGate });
+    expect(channelGate).toHaveBeenCalled();
     expect(triage).not.toHaveBeenCalled();
   });
 

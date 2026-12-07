@@ -15,7 +15,7 @@ by itself and never sends anything to the client.
 |---|---|---|
 | Type, complexity, urgency, candidate | **Jev** (TypeSafe, `jev-1.14.0`) through `lib/jev.ts` | The platform's `TYPESAFE_API_KEY` (the one the citation check uses). Never the firm's key |
 | Strategy, questions, documents to draft | The firm's own AI route (same route and governance as the project chat and the S8 suggestions) | The person's or the firm's key. Never the platform's or the deployment's |
-| Strategy, questions, documents to draft, **for a request an email sent by a direct rule created** (no person behind it) | The firm's **«Modelo de Donna»** (Ajustes del despacho › Modelos y búsqueda del despacho), alone | The firm's own saved key, never the rule creator's, the platform's or the deployment's. With no model or no firm key the message is not delivered and stays «Por revisar» with the reason (docs/email-intake.md); a run that still finds no route says «sin llave» as above |
+| Strategy, questions, documents to draft, **for a request an email sent by a direct rule created** (no person behind it) | The firm's **«Modelo de Donna»** (Ajustes del despacho › Modelos y búsqueda del despacho), alone | The firm's own saved key, never the rule creator's, the platform's or the deployment's. With no model or no firm key the request is still created and Donna does not work on it: nothing goes to any model (Jev included), and the card says why in one plain line (`not_run_reason`: `donna_model_missing` / `donna_key_missing`, docs/email-intake.md); «Analizar ahora» on such a request answers with the same reason until the firm sets them |
 | Alarm words | Code (`ALARM_WORDS`, versioned) | None |
 
 - **No silent fallback.** If Jev fails, the card says «clasificación no disponible»; the

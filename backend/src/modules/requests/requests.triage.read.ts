@@ -13,7 +13,8 @@ import { isUuid } from "../../lib/uuid";
 import { authorizeMatterMember } from "../matters/matters.service";
 import { mayAddMembers } from "./requests.members";
 import { ACCESS_COLUMNS, type AccessRow, openableBy } from "./requests.playbookAccess";
-import { donnaEnabled, isTriagePending, playbooksForType } from "./requests.triage.run";
+import { channelGap, isDirectRuleRequest, type DonnaNotRunReason } from "./requests.triage.channel";
+import { donnaEnabled, isTriagePending, playbooksForType, type TriageDeps } from "./requests.triage.run";
 import { trashedAmong } from "../../lib/trashedDocuments";
 import { suggestOwner } from "./requests.triage.suggest";
 import { countMonthRuns } from "./requests.triage.usage";
@@ -97,6 +98,7 @@ export async function buildCard(
     /** The reader may add a person to the matter (its owner or a firm admin who can open it). */
     mayAddMember: boolean;
   },
+  deps: TriageDeps = {},
 ): Promise<ServiceResult<TriageCard>> {
   const [enabled, used, runResult, trainee] = await Promise.all([
     donnaEnabled(db, input.projectId),
@@ -111,12 +113,25 @@ export async function buildCard(
   const usage = { used: used.data, limit: DONNA_MONTHLY_RUN_CAP };
   const canDecide = input.canWrite && !trainee;
   const fresh = Date.now() - new Date(input.request.created_at).getTime() < FRESH_MS;
+  // A request a direct rule made, that Donna has not read, when the firm's model or key is missing now:
+  // one plain line, and nothing is "being analysed".
+  let notRunReason: DonnaNotRunReason | null = null;
+  if (run === null && enabled.data) {
+    const fromRule = await isDirectRuleRequest(db, input.request.id);
+    if (!fromRule.ok) return fromRule;
+    if (fromRule.data) {
+      const gap = await channelGap(db, { userId: input.userId, orgId: input.orgId }, deps);
+      if (!gap.ok) return gap;
+      notRunReason = gap.data;
+    }
+  }
   const pending =
-    isTriagePending(input.request.id) || (run === null && enabled.data && used.data < DONNA_MONTHLY_RUN_CAP && fresh);
+    isTriagePending(input.request.id) ||
+    (run === null && enabled.data && used.data < DONNA_MONTHLY_RUN_CAP && fresh && notRunReason === null);
   if (!run) {
     const playbooks = await playbooksForType(db, input.orgId, input.request.type_id, input.userId);
     if (!playbooks.ok) return playbooks;
-    return ok({ enabled: enabled.data, can_decide: canDecide, pending, usage, run: null, items: [], playbooks: playbooks.data, suggested_owner: null });
+    return ok({ enabled: enabled.data, can_decide: canDecide, pending, usage, run: null, items: [], playbooks: playbooks.data, suggested_owner: null, not_run_reason: notRunReason });
   }
 
   const [itemsRead, unread] = await Promise.all([
@@ -235,6 +250,7 @@ export async function buildCard(
     items,
     playbooks: playbooks.data,
     suggested_owner: suggestedOwner,
+    not_run_reason: null,
   });
 }
 

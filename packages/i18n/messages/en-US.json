@@ -1313,6 +1313,11 @@
       "title": "Donna",
       "proposalsOnly": "These are suggestions. Nothing is applied, assigned or sent to the client until a lawyer accepts it.",
       "usage": "Firm runs this month: {used} of {limit}",
+      "notRunModel": "Donna did not work on this request: the firm has not chosen her model.",
+      "notRunKey": "Donna did not work on this request: the firm has not saved the key for that model.",
+      "notRunModelLink": "Choose the model",
+      "notRunKeyLink": "Review the model and the keys",
+      "notRunAskAdmin": "Ask a firm administrator.",
       "analysing": "Donna is analysing the request…",
       "off": "Donna is off in this project. The project owner or a firm admin can turn it on in the project details.",
       "noRun": "Donna did not analyse this request. It only analyses new requests; you can ask it to analyse this one now.",
@@ -1554,8 +1559,8 @@
       "helpRules": "Without a rule, nothing is recorded from your mailbox.",
       "rulesHelp": "A rule names the email of one sender, or of a whole domain, and the matter it is suggested for. It never goes directly to Donna: you accept it. An exact sender wins over its domain."
     },
-    "donnaNoModel": "Mail sent direct to Donna needs a «Donna model» and none is set: it goes back to «Por revisar». <link>Choose the model</link>",
-    "donnaNoKey": "The «Donna model» has no key of the firm's own: mail sent direct goes back to «Por revisar». <link>Review the model and keys</link>"
+    "donnaNoModel": "Mail sent direct to Donna needs a «Donna model» and none is set: the request is still created, but Donna does not work on it. <link>Choose the model</link>",
+    "donnaNoKey": "The «Donna model» has no key of the firm's own: mail sent direct creates the request, but Donna does not work on it. <link>Review the model and keys</link>"
   },
   "errors": {
     "code": {
@@ -1863,7 +1868,7 @@
       "what": "What is this? The model Donna uses for what arrives with no person behind it (direct email, groups). It is charged to the firm's key.",
       "none": "No Donna model",
       "needsKey": "Save a key of the firm's own in Firm keys to choose a model: Donna uses no person's key for this work.",
-      "noModel": "Without a model, mail sent direct to Donna is not delivered: it goes back to the review inbox with the reason."
+      "noModel": "Without a model, mail sent direct to Donna still creates the request, but Donna does not work on it: the request says so."
     }
   },
   "history": {
@@ -2537,7 +2542,7 @@
             "i1": "Under Settings › Model preferences you can choose another one, but only among the ones the firm offers; otherwise the firm’s is used.",
             "i2": "The firm decides whether the assistant searches the web in its space, and with which service. Your personal space does not change.",
             "i3": "You still choose the model of each conversation yourself, in the selector.",
-            "i4": "The firm also sets the «Donna model»: the model Donna uses for what arrives with no person behind it (direct email, groups), always on the firm's key. With no model or no firm key, that email goes back to «Por revisar» with the reason."
+            "i4": "The firm also sets the «Donna model»: the model Donna uses for what arrives with no person behind it (direct email, groups), always on the firm's key. With no model or no firm key, that email still creates the request without Donna working on it, and the request says so."
           }
         }
       }
@@ -2851,7 +2856,7 @@
           "heading": "Rules by sender",
           "items": {
             "i1": "A rule ties one address or one domain to a retainer. A rule for the exact sender wins over the one for its domain.",
-            "i2": "A rule suggests the matter, and only when the mail system verified the sender. The email stays “To review”. An owner or admin can switch on “direct to Donna” for each rule of the firm mailbox (off by default): then verified mail goes straight to a request, without review. Rules of a personal mailbox never go direct.",
+            "i2": "A rule suggests the matter, and only when the mail system verified the sender. The email stays “To review”. An owner or admin can switch on “direct to Donna” for each rule of the firm mailbox (off by default): then verified mail goes straight to a request, without review. Rules of a personal mailbox never go direct. If the firm has not yet chosen the “Donna model” or has not saved its key, the request is still created but Donna does not work on it: the request says so, and an owner or admin can fix it in Firm settings › Firm models and search. Once the model is ready, “Analyse now” works it.",
             "i3": "To create a rule you need a private retainer where you are owner or editor."
           }
         },

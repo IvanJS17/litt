@@ -134,13 +134,14 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
   }
   if (access.data.organizationId !== row.org_id) return sendBack(db, row, "matter_unavailable");
 
-  // Mail a direct rule sent has no person behind it: Donna reads it only with the
-  // firm's «Modelo de Donna» on the firm's key. Without them the message goes back
-  // to the inbox, with the reason, before anything is read or stored.
+  // Mail a direct rule sent has no person behind it: Donna reads it only with the firm's
+  // «Modelo de Donna» on the firm's key. Without them the request is made all the same, as the
+  // rule says, and Donna does not read it: nothing goes to any model (asked again on a retry).
   const channel = row.delivered_by_rule === true;
-  if (channel && !row.request_id) {
+  let donnaNotRun: string | null = null;
+  if (channel) {
     const gate = await (deps.channelGate ?? checkChannelRoute)(db, { orgId: row.org_id, userId: row.accepted_by, projectId });
-    if (!gate.ok) return sendBack(db, row, gate.code);
+    if (!gate.ok) donnaNotRun = gate.code;
   }
 
   // Read the message from the mailbox.
@@ -259,7 +260,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
     if (state?.text) break;
     await sleep(wait.everyMs);
   }
-  (deps.triage ?? startIntakeTriage)(db, { ...target, requestId, organizationId, ...(channel ? { channel: true } : {}) });
+  if (!donnaNotRun) (deps.triage ?? startIntakeTriage)(db, { ...target, requestId, organizationId, ...(channel ? { channel: true } : {}) });
 
   await db
     .from("email_intake_messages")
@@ -287,10 +288,11 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
       request_id: requestId,
       accepted_by: row.accepted_by,
       by_rule: row.delivered_by_rule === true,
+      ...(donnaNotRun ? { donna_not_run: donnaNotRun } : {}),
       ...(row.mailbox_user_id ? { personal: true } : {}),
       attachments_kept: kept,
       attachments_left_out: leftOut,
     },
   });
-  return { delivered: true, request_id: requestId, attachments_kept: kept, attachments_left_out: leftOut };
+  return { delivered: true, request_id: requestId, attachments_kept: kept, attachments_left_out: leftOut, ...(donnaNotRun ? { donna_not_run: donnaNotRun } : {}) };
 }

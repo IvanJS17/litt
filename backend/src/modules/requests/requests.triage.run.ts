@@ -25,6 +25,7 @@ import crypto from "node:crypto";
 import { AppError } from "../../lib/appError";
 import { estimateCostUsd, meteredCompletion, recordAiCallUsage } from "../../lib/aiCallUsage";
 import { insertAuditEvent } from "../../lib/audit";
+import { DONNA_MODEL_REQUIRED_CODE } from "../../lib/firmModelDefaults";
 import { loadVersionTextState } from "../../lib/documentTextCache";
 import { monthWindow } from "../../lib/mexicoCityMonth";
 import { askJev, jevApiKey, JEV_MODEL, JevError } from "../../lib/jev";
@@ -412,6 +413,17 @@ async function runTriage(
     const enabled = await donnaEnabled(db, ctx.projectId);
     if (!enabled.ok) return enabled;
     if (!enabled.data) return failure("conflict", "Donna is off in this project.", DONNA_DISABLED_CODE);
+
+    // Work with no person behind it needs the firm's model and key before anything is read or
+    // sent: without them nothing goes to any model, Jev included, and no run takes a place.
+    if (ctx.channel) {
+      const routed = await resolveTriageRoute(db, ctx, deps);
+      if (!routed.ok) {
+        if (routed.kind === "error") return routed;
+        const reason = routed.code === DONNA_MODEL_REQUIRED_CODE ? "donna_model_missing" : "donna_key_missing";
+        return failure("conflict", "The firm's Donna model or its key is missing.", reason);
+      }
+    }
 
     const { data: requestData, error: requestError } = await db
       .from("matter_requests")
