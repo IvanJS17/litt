@@ -2730,6 +2730,9 @@ export type TriageCard = {
   /** Who could take the request, with reasons. Only for somebody who decides on
    *  the card; null for everybody else and when it could not be made. */
   suggested_owner: SuggestedOwner | null;
+  /** A request a direct rule of the email intake made that Donna did not read because the firm
+   *  has not chosen her model, or has no key of its own for it. Null otherwise, and once set. */
+  not_run_reason: "donna_model_missing" | "donna_key_missing" | null;
 };
 
 /** A reason is a code with a small value; the screen words it. Never a number
@@ -3901,6 +3904,8 @@ export type EmailIntakeMessageFailure =
   | "storage_full"
   | "parser_busy"
   | "queue_failed"
+  // Historical: no delivery sends a message back for these any more (the request is made and
+  // Donna does not read it); rows from before still wait «Por revisar» with them, so they stay readable.
   | "donna_model_missing"
   | "donna_key_missing"
   | "other";

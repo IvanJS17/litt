@@ -1313,6 +1313,11 @@
       "title": "Donna",
       "proposalsOnly": "Son propuestas. Nada se aplica, se asigna ni se envía al cliente hasta que un abogado lo acepte.",
       "usage": "Corridas del despacho este mes: {used} de {limit}",
+      "notRunModel": "Donna no trabajó esta solicitud: el despacho no ha elegido su modelo.",
+      "notRunKey": "Donna no trabajó esta solicitud: el despacho no tiene guardada la llave de ese modelo.",
+      "notRunModelLink": "Elegir el modelo",
+      "notRunKeyLink": "Revisar el modelo y las llaves",
+      "notRunAskAdmin": "Pídeselo a un administrador del despacho.",
       "analysing": "Donna está analizando la solicitud…",
       "off": "Donna está apagada en este proyecto. El propietario del proyecto o un administrador del despacho puede encenderla en los datos del proyecto.",
       "noRun": "Donna no analizó esta solicitud. Solo analiza las solicitudes nuevas; puedes pedirle que la analice ahora.",
@@ -1554,8 +1559,8 @@
       "helpRules": "Sin una regla, de tu buzón no se registra nada.",
       "rulesHelp": "Una regla nombra el correo de un remitente, o de todo un dominio, y el asunto para el que se sugiere. Nunca va directo a Donna: tú lo aceptas. Un remitente exacto gana sobre su dominio."
     },
-    "donnaNoModel": "El correo directo a Donna necesita un «Modelo de Donna» y no hay ninguno: vuelve a «Correos por revisar». <link>Elegir el modelo</link>",
-    "donnaNoKey": "El «Modelo de Donna» no tiene una llave propia del despacho: el correo directo vuelve a «Correos por revisar». <link>Revisar el modelo y las llaves</link>"
+    "donnaNoModel": "El correo directo a Donna necesita un «Modelo de Donna» y no hay ninguno: la solicitud se crea igual, pero Donna no la trabaja. <link>Elegir el modelo</link>",
+    "donnaNoKey": "El «Modelo de Donna» no tiene una llave propia del despacho: el correo directo crea la solicitud, pero Donna no la trabaja. <link>Revisar el modelo y las llaves</link>"
   },
   "errors": {
     "code": {
@@ -1863,7 +1868,7 @@
       "what": "¿Qué es esto? El modelo con el que Donna trabaja lo que llega sin una persona detrás (correo directo, grupos). Se cobra a la llave del despacho.",
       "none": "Sin modelo de Donna",
       "needsKey": "Guarda en Llaves del despacho una llave propia del despacho para elegir un modelo: Donna no usa la llave de ninguna persona para este trabajo.",
-      "noModel": "Sin modelo, el correo directo a Donna no se entrega: vuelve a Correos por revisar con el motivo."
+      "noModel": "Sin modelo, el correo directo a Donna crea la solicitud igual, pero Donna no la trabaja: la solicitud lo avisa."
     }
   },
   "history": {
@@ -2539,7 +2544,7 @@
             "i1": "En Ajustes › Preferencias de modelos puedes elegir otro, pero solo entre los que ofrece el despacho; si no, se usa el del despacho.",
             "i2": "El despacho decide si el asistente busca en la web en su espacio y con qué servicio. Tu espacio personal no cambia.",
             "i3": "El modelo de cada conversación lo sigues eligiendo tú, en el selector.",
-            "i4": "El despacho también fija el «Modelo de Donna»: el modelo con el que Donna trabaja lo que llega sin una persona detrás (correo directo, grupos), siempre con la llave del despacho. Sin modelo o sin llave del despacho, ese correo vuelve a «Correos por revisar» con el motivo."
+            "i4": "El despacho también fija el «Modelo de Donna»: el modelo con el que Donna trabaja lo que llega sin una persona detrás (correo directo, grupos), siempre con la llave del despacho. Sin modelo o sin llave del despacho, ese correo crea la solicitud igual, sin que Donna la trabaje, y la solicitud lo avisa."
           }
         }
       }
@@ -2853,7 +2858,7 @@
           "heading": "Reglas por remitente",
           "items": {
             "i1": "Una regla une una dirección o un dominio con una iguala. Si hay regla para el remitente exacto, gana sobre la de su dominio.",
-            "i2": "La regla sugiere el asunto, y solo cuando el sistema de correo verificó al remitente. El correo sigue «Por revisar». Un propietario o administrador puede activar «directo a Donna» en cada regla del buzón del despacho (viene apagado): entonces el correo verificado pasa directo a una solicitud, sin revisión. Las reglas de un correo personal nunca van directo.",
+            "i2": "La regla sugiere el asunto, y solo cuando el sistema de correo verificó al remitente. El correo sigue «Por revisar». Un propietario o administrador puede activar «directo a Donna» en cada regla del buzón del despacho (viene apagado): entonces el correo verificado pasa directo a una solicitud, sin revisión. Las reglas de un correo personal nunca van directo. Si el despacho aún no eligió el «Modelo de Donna» o no tiene guardada su llave, la solicitud se crea igual, pero Donna no la trabaja: la solicitud lo dice y un propietario o administrador puede arreglarlo en Ajustes del despacho › Modelos y búsqueda del despacho. Con el modelo listo, «Analizar ahora» la trabaja.",
             "i3": "Para crear una regla necesitas una iguala privada donde seas propietario o editor."
           }
         },
