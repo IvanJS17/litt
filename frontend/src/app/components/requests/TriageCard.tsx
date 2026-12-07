@@ -525,7 +525,7 @@ export function TriageCard({ projectId, matterId, request, types, assignees, can
         <AddAndAssign projectId={projectId} matterId={matterId} request={request} onMemberAdded={onMemberAdded} onChanged={onChanged} onStale={onStale} />
       ) : null}
 
-      {card.can_decide && card.enabled ? (
+      {card.can_decide && card.enabled && !missing ? (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
           <span className="text-xs text-gray-600">{t("donna.card.runCounts")}</span>
           <PillButtonUI

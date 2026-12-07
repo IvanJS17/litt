@@ -484,6 +484,9 @@ describe("TriageCard: a request a direct rule made that Donna did not read", () 
     expect(screen.queryByRole("alert")).toBeNull();
     expect(within(line).getByRole("link", { name: "Elegir el modelo" })).toHaveAttribute("href", expect.stringContaining("models-search"));
     expect(screen.queryByText(/Pídeselo a un administrador/)).toBeNull();
+    // No pointless click: no button and no line about the monthly limit.
+    expect(screen.queryByRole("button", { name: /Analizar ahora/i })).toBeNull();
+    expect(screen.queryByText(/cuenta en el límite mensual/i)).toBeNull();
   });
 
   it("says that the key is missing when it is the key, with the admin link", async () => {
@@ -501,6 +504,8 @@ describe("TriageCard: a request a direct rule made that Donna did not read", () 
     const line = await screen.findByText(/Donna no trabajó esta solicitud/);
     expect(line).toHaveTextContent("Pídeselo a un administrador del despacho.");
     expect(within(line).queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Analizar ahora/i })).toBeNull();
+    expect(screen.queryByText(/cuenta en el límite mensual/i)).toBeNull();
   });
 
   it("when still missing, «run Donna» shows the same line and never a raw error", async () => {
@@ -511,6 +516,7 @@ describe("TriageCard: a request a direct rule made that Donna did not read", () 
     expect(await screen.findByText(/el despacho no tiene guardada la llave de ese modelo\./)).toBeInTheDocument();
     expect(mocks.notifyError).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Analizar ahora/i })).toBeNull();
   });
 
   it("shows nothing of it once the firm set the model and no run exists", async () => {
@@ -518,5 +524,7 @@ describe("TriageCard: a request a direct rule made that Donna did not read", () 
     renderEs();
     expect(await screen.findByText(/Donna no analizó esta solicitud/)).toBeInTheDocument();
     expect(screen.queryByText(/Donna no trabajó esta solicitud/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Analizar ahora/i })).toBeInTheDocument();
+    expect(screen.getByText(/cuenta en el límite mensual/i)).toBeInTheDocument();
   });
 });
