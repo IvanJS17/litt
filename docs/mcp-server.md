@@ -774,8 +774,7 @@ ask the second factor, so both declare `mfa: "aal2"` and are listed in `MCP_AAL2
   `background` in the heavy-job cap, `default-key` in the key classes table). The key is the one the web selector
   defaults to (`defaultKeyFor`: the firm's, then the person's own where the firm allows personal keys, then the
   deployment's), or the `credential_ref` the app names, which the service checks as for the web. **With no key the
-  workspace allows the call is refused (`no_allowed_key`, with a suggested action) before anything is read, recorded or
-  queued**: no fallback to another key or model. A model nobody names is the person's usual one for the workspace
+  workspace allows the call is refused (`no_allowed_key`, with a suggested action) before the document's file or text is read and before any attempt is recorded or queued**: no fallback to another key or model. A model nobody names is the person's usual one for the workspace
   (`playbookConfiguration`); with none, `byok_not_configured`.
 * **What they create.** A draft (`status: draft`): a draft cannot be used in a review until a person reads it in LiTT
   and marks it ready; neither tool can mark it ready. The tool descriptions say so, and that the firm's key is spent.
@@ -785,7 +784,8 @@ ask the second factor, so both declare `mfa: "aal2"` and are listed in `MCP_AAL2
   for a document the person cannot open now, one of another firm or outside the connection, or one in its matter's
   Papelera); the service then reads it again with the download rule (`playbookImportDocument`) and does so before
   `beginPlaybookImport` inserts the attempt, so a refusal leaves no row. The job reads it once more when it runs.
-  The document's text reaches the model only through the service's own prompt builders (`promptFence`).
+  The document's text reaches the model only inside the service's fenced block (`playbook-source`, `fencedAsync` of `lib/promptFence`, AGENTS rule 13), the same prompt the web's import uses: a text that carries the delimiter cannot close it, and the requested name goes through `promptLine`.
+  `import_playbook` passes `status: "draft"` to the shared service, so the playbook is saved as a draft (a review refuses it with `playbook_draft` until a person marks it ready in LiTT); the web's import names no status and still creates a ready playbook.
 * **Audit.** The strict `mcp.*` row, and an insert-only `mcp.playbook_draft_started` / `mcp.playbook_import_started`
   row with `channel: mcp`, the attempt's `import_id` (and the `document_id` for an import): never an answer, the
   document's name or the rules.

@@ -9,7 +9,7 @@
 // Both SPEND A MODEL KEY, so they are writes (lane write, a slot of the heavy-job cap) and run only on a key the
 // workspace allows: the one `defaultKeyFor` resolves from the web selector's own list (the firm's, then the person's
 // own where the firm allows it, then the deployment's), or the `credential_ref` the app names, which the service
-// checks as for the web. With no such key the call is refused (`no_allowed_key`) before anything is recorded: there is
+// checks as for the web. With no such key the call is refused (`no_allowed_key`) before the file is read or anything is recorded: there is
 // no fallback to another key or model. The service pins the route when it records the attempt and checks it again
 // when the job runs.
 // - Both end as a DRAFT playbook, not ready: a draft cannot be used in a review until a person reads it in LiTT and
@@ -18,7 +18,10 @@
 //   (`training_stage_refused` here, before anything is recorded; the service's `playbooks_firm_trainee` stays behind).
 //   An import needs a document the person can open now, in the workspaces the connection covers, and that is not in
 //   its matter's Papelera (`not_found` otherwise, before any row is written: the service reads it with the download rule).
-// - The model never sees the document except through the service's own prompt builders (fenced).
+// - The document's text reaches the model only inside the service's fenced block (`playbook-source`, `fencedAsync` of
+//   lib/promptFence, AGENTS rule 13), the same prompt the web's import uses; the requested name goes through `promptLine`.
+// - The import is saved with `status: "draft"` (the service takes it as a parameter); the web's import keeps creating a
+//   ready playbook, as docs/playbooks.md says.
 // - The web asks the second factor for both routes; here the connection must have been made with it (mfa: "aal2").
 // - Audit: the strict row before the call, and an insert-only `mcp.playbook_draft_started|import_started` row after
 //   it with the attempt's id (and the document's id for an import), channel mcp, never an answer or the rules.
@@ -189,6 +192,8 @@ export const importPlaybookTool = defineMcpTool({
                 userId: call.principal.userId,
                 userEmail: email,
                 source: { documentId: args.document_id },
+                // What Claude creates is a draft a person marks ready in LiTT (the web's import creates a ready playbook).
+                status: "draft",
                 name: args.name,
                 model: route.model,
                 workspace,

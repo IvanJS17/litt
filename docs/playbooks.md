@@ -30,7 +30,7 @@ review. There is no publishing step or numbered playbook version.
 A playbook is **ready** or a **draft**. Every playbook imported from a file or
 started from scratch is ready, as before. A playbook the model writes from
 the questionnaire (see "Starting a playbook with questions") is a draft, and
-so is a copy made with "Use as a starting point" (see "Using a playbook as a starting point").
+so is a playbook a connected application imports from a saved document (`import_playbook`; the web's import stays ready, as above), and so is a copy made with "Use as a starting point" (see "Using a playbook as a starting point").
 
 A draft cannot be used in a review. Every way of starting one refuses it
 before anything is recorded, with `409` and the code `playbook_draft`:

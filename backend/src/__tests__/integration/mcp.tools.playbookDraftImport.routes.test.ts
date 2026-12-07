@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
     caller: { id: "", email: "" },
     state: null as null | { db: unknown; withSecondFactor: Set<string>; tables: Record<string, Record<string, unknown>[]> },
     // Every time the queue was handed work: what a model key would have been spent on.
-    queued: [] as { kind: string }[],
+    queued: [] as { kind: string; status?: string }[],
     // What the stored file of a document is, by storage path.
     sizes: new Map<string, number>(),
 }));
@@ -82,8 +82,9 @@ vi.mock("../../modules/playbooks/playbooks.jobs", async (importOriginal) => {
             const { source, ...rest } = args;
             if (!("documentId" in source)) throw new Error("the connected app imports from a saved document only");
             const file = await ops.playbookImportDocument(db, args.userId, args.userEmail, source.documentId);
-            const { attempt } = await ops.beginPlaybookImport({ ...rest, documentId: source.documentId, db, filename: file.filename, size: file.size });
-            h.queued.push({ kind: "import" });
+            const { attempt, work } = await ops.beginPlaybookImport({ ...rest, documentId: source.documentId, db, filename: file.filename, size: file.size });
+            // The work the job would save the playbook from: its status is what a person finds in LiTT.
+            h.queued.push({ kind: "import", status: work.status });
             return attempt;
         }),
     };
@@ -298,7 +299,9 @@ describe("import_playbook", () => {
         const out = await callTool(await connect(), "import_playbook", { document_id: DOC_PUBLIC, name: "Desde contrato", model: MODEL });
         expect(out.ok, out.raw).toBe(true);
         expect(out.data).toMatchObject({ status: "running" });
-        expect(h.queued).toEqual([{ kind: "import" }]);
+        // a draft until a person marks it ready in LiTT (the web's import names no status and creates a ready playbook)
+        expect(h.queued).toEqual([{ kind: "import", status: "draft" }]);
+        expect(out.data.playbook_status).toBeUndefined(); // not completed yet: nothing claimed before there is a playbook
         expect(imports()).toHaveLength(1);
         expect(imports()[0]).toMatchObject({ user_id: OWNER, org_id: ORG, filename: "contrato.docx", requested_name: "Desde contrato", credential_ref: FIRM_REF });
         expect(imports()[0]!.playbook_id ?? null).toBeNull();
