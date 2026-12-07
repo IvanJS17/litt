@@ -76,6 +76,14 @@ export type TrainingTurnKey =
   | `${Bet}.progress`
   | `${Bet}.reveal`
   | `${Bet}.saveFailed`
+  | `${Bet}.roundTitle`
+  | `${Bet}.roundWhy`
+  | `${Bet}.roundReveal`
+  | `${Bet}.notReview`
+  | `${Bet}.switchedToReview`
+  | `${Bet}.composerHeld`
+  | `${Bet}.notReviewWhy`
+  | `${Bet}.notReviewFailed`
   | `${Bet}.sendNoteHeld`
   | `${Bet}.title`
   | `${Bet}.titleVoluntary`
@@ -91,6 +99,7 @@ export type TrainingTurnKey =
   | `${Level}.l2Line`
   | `${Level}.l2OptIn`
   | `${Kind}.criterionTitle`
+  | `${Kind}.criterionDirectTitle`
   | `${Kind}.reviewTitle`
   | `${Kind}.reviewWhyRules`
   | `${Kind}.signalFiles`
@@ -107,6 +116,10 @@ export type TrainingTurnKey =
   | `${Modes}.closeExplain`
   | `${Modes}.closeMessage`
   | `${Modes}.counterpartButton`
+  | `${Modes}.counterpartReply`
+  | `${Modes}.counterpartArmed`
+  | `${Modes}.counterpartArmedCancel`
+  | `${Modes}.roundPlaceholder`
   | `${Modes}.counterpartExplain`
   | `${Modes}.counterpartFull`
   | `${Modes}.counterpartOffer`
@@ -181,6 +194,9 @@ export type TrainingTurnKey =
   | `${Turn}.strip.nextStep`
   | `${Turn}.strip.pending`
   | `${Turn}.strip.ready`
+  | `${Turn}.strip.roundReady`
+  | `${Turn}.strip.roundPending`
+  | `${Turn}.strip.roundFailed`
   | `${Turn}.strip.region`
   | `${Turn}.strip.show`
   | `${Turn}.passLater`
@@ -256,7 +272,7 @@ export function trainingNoteText(t: TrainingTranslate): TrainingNoteText {
 
 const STRIP_KEYS = [
   "failed", "hide", "lineCoincide", "lineCoincideSolid", "lineCoincideWeak", "lineCoincideWrong",
-  "lineNoCoincide", "lineParcial", "lineParcialBasis", "missing", "nextStep", "pending", "ready", "region", "show",
+  "lineNoCoincide", "lineParcial", "lineParcialBasis", "missing", "nextStep", "pending", "ready", "region", "show", "roundReady", "roundPending", "roundFailed",
 ] as const;
 
 export function trainingResultStripText(t: TrainingTranslate): TrainingResultStripText {
@@ -268,6 +284,9 @@ export function trainingResultStripText(t: TrainingTranslate): TrainingResultStr
     pending: k("pending"),
     failed: k("failed"),
     ready: k("ready"),
+    roundReady: k("roundReady"),
+    roundPending: k("roundPending"),
+    roundFailed: k("roundFailed"),
     missing: k("missing"),
     nextStep: k("nextStep"),
     lines: {
@@ -313,6 +332,10 @@ export function trainingModesText(t: TrainingTranslate): TrainingModesText {
       pending: t("training.criterion.modes.rungState.pending"),
     },
     counterpartButton: t("training.criterion.modes.counterpartButton"),
+    counterpartReply: (step: TrainingRung) => t("training.criterion.modes.counterpartReply", { step }),
+    counterpartArmed: t("training.criterion.modes.counterpartArmed"),
+    counterpartArmedCancel: t("training.criterion.modes.counterpartArmedCancel"),
+    roundPlaceholder: t("training.criterion.modes.roundPlaceholder"),
     counterpartExplain: t("training.criterion.modes.counterpartExplain"),
     counterpartStatus: (step: TrainingRung) =>
       t("training.criterion.modes.counterpartStatus", { step }),
@@ -361,6 +384,7 @@ export const TRAINING_KIND_MAX_SIGNAL_WORDS = 4;
 export function trainingKindLineText(t: TrainingTranslate): TrainingKindLineText {
   return {
     criterionTitle: t("training.criterion.kind.criterionTitle"),
+    criterionDirectTitle: t("training.criterion.kind.criterionDirectTitle"),
     reviewTitle: t("training.criterion.kind.reviewTitle"),
     toReview: t("training.criterion.kind.toReview"),
     toCriterion: t("training.criterion.kind.toCriterion"),
@@ -427,6 +451,14 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     workingReady: b("workingReady"),
     workingSaved: b("workingSaved"),
     saveFailed: b("saveFailed"),
+    roundTitle: b("roundTitle"),
+    roundWhy: b("roundWhy"),
+    roundReveal: b("roundReveal"),
+    notReview: b("notReview"),
+    switchedToReview: b("switchedToReview"),
+    composerHeld: b("composerHeld"),
+    notReviewWhy: b("notReviewWhy"),
+    notReviewFailed: b("notReviewFailed"),
     workflow: {
       title: b("workflowRun.title"),
       workingPreparing: b("workflowRun.workingPreparing"),

@@ -34,9 +34,8 @@ describe("TrainingModesUI", () => {
     const onPick = vi.fn();
     modes({ ...OPEN, modes: ["hint", "counterpart", "counterpart_close"] }, { onPick });
     fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Test it against the counterparty's lawyer" }),
-    );
+    // With the round open, the same button answers the counterparty (F3).
+    fireEvent.click(screen.getByRole("button", { name: "Reply to the counterparty (turn 1 of 3)" }));
     fireEvent.click(screen.getByRole("button", { name: "Close the round" }));
     expect(onPick.mock.calls.map(([mode]) => mode)).toEqual([
       "hint",
@@ -92,12 +91,12 @@ describe("TrainingModesUI", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("disables the buttons and announces an error tied to them", () => {
-    modes(OPEN, { disabled: true, error: "Write your question first." });
+  it("disables the buttons and says the guidance tied to them", () => {
+    modes(OPEN, { disabled: true, error: "Write your question and press it again." });
     expect(screen.getByRole("button", { name: "Ask for a hint" })).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent("Write your question first.");
+    expect(screen.getByRole("status")).toHaveTextContent("Write your question and press it again.");
     expect(screen.getByRole("button", { name: "Ask for a hint" })).toHaveAccessibleDescription(
-      expect.stringContaining("Write your question first."),
+      expect.stringContaining("Write your question and press it again."),
     );
   });
 });
@@ -139,5 +138,22 @@ describe("TrainingModesUI compact offer", () => {
     modes({ modes: ["counterpart"], nextHintLevel: null, counterpartNextStep: 1 }, { hideHint: true, compact: true, onPick });
     fireEvent.click(screen.getByRole("button", { name: modesText.counterpartOffer }));
     expect(onPick).toHaveBeenCalledWith("counterpart");
+  });
+});
+
+describe("TrainingModesUI guidance and the open round", () => {
+  it("says what is missing as neutral guidance: never an alert and never in the error colour", () => {
+    modes(OPEN, { error: "Write your question and press it again." });
+    expect(screen.queryByRole("alert")).toBeNull();
+    const note = screen.getByRole("status");
+    expect(note).toHaveTextContent("Write your question and press it again.");
+    expect(note.className).not.toMatch(/destructive|red-/);
+    expect(note.className).toMatch(/text-foreground/);
+  });
+
+  it("names the button of an open round after the turn it answers", () => {
+    modes({ modes: ["counterpart", "counterpart_close"], nextHintLevel: null, counterpartNextStep: 2 }, { hideHint: true });
+    expect(screen.getByRole("button", { name: "Reply to the counterparty (turn 2 of 3)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Test it against the counterparty's lawyer" })).toBeNull();
   });
 });

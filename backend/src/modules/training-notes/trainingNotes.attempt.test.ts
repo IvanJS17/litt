@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDb } from "../../__tests__/helpers/memoryDb";
 import { TRAINING_ATTEMPT_MIN_CHARS, TRAINING_ATTEMPT_REQUIRED_CODE } from "../../lib/training";
 import { TRAINING_CONFIDENCE_REQUIRED_CODE } from "../../lib/trainingTurn";
-import { lostHeldQuestions, putTurnAttempt, withLostHeldAnswers } from "./trainingNotes.service";
+import { lostHeldQuestions, putTurnAttempt, putTurnKind, withLostHeldAnswers } from "./trainingNotes.service";
 
 // PUT /training-notes/turns/:messageId/attempt («Mientras LiTT trabaja»): the
 // pupil gives, after the question was sent, the stance the turn owed. Stored
@@ -41,7 +41,7 @@ const kind = (over: Record<string, unknown>) => ({
     ...over,
 });
 
-const setup = () =>
+const setup = (verificationAllowed = true) =>
     memoryDb(
         {
             training_turn_kinds: [
@@ -53,7 +53,7 @@ const setup = () =>
             training_turn_notes: [
                 { id: "00000000-0000-4000-8000-0000000000b3", org_id: ORG, trainee_user_id: PUPIL, chat_id: CHAT, message_id: GIVEN, attempt: STANCE, confidence: 2, contrast_status: "pending", created_at: new Date().toISOString() },
             ],
-            training_pupils: [{ org_id: ORG, trainee_user_id: PUPIL, mentor_user_id: MENTOR }],
+            training_pupils: [{ org_id: ORG, trainee_user_id: PUPIL, mentor_user_id: MENTOR, verification_allowed: verificationAllowed }],
             chats: [{ id: CHAT, project_id: null, title: null }],
             tabular_review_chats: [{ id: TABULAR, review_id: "00000000-0000-4000-8000-0000000000d1", title: null }],
             tabular_reviews: [{ id: "00000000-0000-4000-8000-0000000000d1", project_id: null }],
@@ -211,5 +211,48 @@ describe("withLostHeldAnswers", () => {
     it("returns the messages as read to anyone else", async () => {
         const { db } = setup();
         expect(await withLostHeldAnswers(db, { userId: MENTOR, chatId: CHAT, messages, turnLive: false })).toBe(messages);
+    });
+});
+
+describe("putTurnKind («Era tarea de revisión»)", () => {
+    beforeEach(() => openable.clear());
+    const mark = (db: ReturnType<typeof setup>["db"], actorId: string, messageId: string, body: unknown = { message_kind: "verification" }) =>
+        putTurnKind(db, { actorId, actorEmail: null, messageId, body });
+
+    it("turns a held turn into a review task that owes no stance", async () => {
+        const { db, tables } = setup();
+        expect(await mark(db, PUPIL, OWED)).toMatchObject({ ok: true, data: { message_id: OWED, chat_id: CHAT, kind: "verification" } });
+        expect(tables.training_turn_kinds.find((row) => row.message_id === OWED)).toMatchObject({
+            kind: "verification",
+            attempt_owed: false,
+            attempt_given: false,
+            findings_status: "pending",
+        });
+        expect(tables.training_turn_notes.some((note) => note.message_id === OWED)).toBe(false);
+        expect(tables.audit_events).toHaveLength(1);
+    });
+
+    it("respects the mentor: without the option of review tasks the switch is refused and nothing changes", async () => {
+        const { db, tables } = setup(false);
+        expect(await mark(db, PUPIL, OWED)).toMatchObject({ ok: false, kind: "forbidden", code: "training_verification_not_allowed" });
+        expect(tables.training_turn_kinds.find((row) => row.message_id === OWED)).toMatchObject({ kind: "criterion", attempt_owed: true });
+    });
+
+    it("refuses a turn whose stance was given or never owed, and any other kind", async () => {
+        const { db } = setup();
+        expect(await mark(db, PUPIL, GIVEN)).toMatchObject({ ok: false, kind: "conflict", code: "training_attempt_given" });
+        expect(await mark(db, PUPIL, NOT_OWED)).toMatchObject({ ok: false, kind: "conflict", code: "training_attempt_not_owed" });
+        expect(await mark(db, PUPIL, OWED, { message_kind: "consultation" })).toMatchObject({ ok: false, kind: "validation" });
+    });
+
+    it.each([
+        ["the pupil's mentor", MENTOR],
+        ["another member", OTHER],
+    ])("answers %s the same 404 as for an unknown turn", async (_label, actorId) => {
+        const { db, tables } = setup();
+        const denied = await mark(db, actorId, OWED);
+        expect(denied).toMatchObject({ ok: false, kind: "not_found" });
+        expect(denied).toEqual(await mark(db, actorId, "00000000-0000-4000-8000-0000000000ff"));
+        expect(tables.training_turn_kinds[0].kind).toBe("criterion");
     });
 });

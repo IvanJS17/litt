@@ -337,6 +337,7 @@ export async function runTabularChatTurn(
                 type: "chat_id",
                 chatId,
                 turnId: sink.id,
+                ...(inputMessageId ? { userMessageId: inputMessageId } : {}),
             })}\n\n`,
         );
         hold?.begin();

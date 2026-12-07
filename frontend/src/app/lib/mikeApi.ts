@@ -2762,6 +2762,18 @@ export async function putTrainingTurnAttempt(
 }
 
 /**
+ * «Era tarea de revisión»: a held turn that was read as a judgment question is
+ * a review task, and owes no stance. The held answer is let out by the server.
+ */
+export async function putTrainingTurnKind(messageId: string) {
+    return supervisionWrite<import("@mike/contracts").TrainingTurnKindResult>(
+        `/training-notes/turns/${encodeURIComponent(messageId)}/kind`,
+        "PUT",
+        { message_kind: "verification" } satisfies import("@mike/contracts").TrainingTurnKindBody,
+    );
+}
+
+/**
  * A pasante's private notes on a chat's turns (planteamiento + contraste).
  * Only the author and their current mentor can read them; anyone else, and a
  * chat with nothing to read, gets a uniform 404, which is "no notes" here.

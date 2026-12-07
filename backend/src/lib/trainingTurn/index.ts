@@ -115,6 +115,12 @@ const attemptBehavior: Behavior = async (resolved, plan) => {
             toolPolicy: { ...plan.toolPolicy, allowDocumentMutation: false, includeAskInputs: false, noSubagents: true },
         };
     }
+    // Closing a round asks for no stance of its own, at level 1 either: the
+    // round's turns carry the defenses that are contrasted (./modes.ts). One that
+    // does bring a stance is taken as before.
+    if (attemptOwed && resolved.body.mode === "counterpart_close" && !hasText(resolved.body.attempt)) {
+        return { ...plan, attempt: null, attemptOwed: false };
+    }
     const check = applyAttempt(checked, resolved.body.attempt);
     return check.ok ? { ...plan, attempt: check.attempt, attemptOwed } : check;
 };

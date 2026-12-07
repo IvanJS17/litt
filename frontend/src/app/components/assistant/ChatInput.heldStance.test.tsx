@@ -4,7 +4,7 @@ import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useUserProfile } from "@/app/contexts/UserProfileContext";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
-import { putTrainingTurnAttempt } from "@/app/lib/mikeApi";
+import { putTrainingTurnAttempt, putTrainingTurnKind } from "@/app/lib/mikeApi";
 import { useTrainingStanceHold } from "@/app/hooks/useTrainingStanceHold";
 import { ChatInput } from "./ChatInput";
 
@@ -20,6 +20,7 @@ vi.mock("@/app/lib/mikeApi", () => ({
     uploadProjectDocument: vi.fn(),
     uploadStandaloneDocument: vi.fn(),
     putTrainingTurnAttempt: vi.fn(async () => ({ id: "n1", message_id: "m1", chat_id: "chat-1" })),
+    putTrainingTurnKind: vi.fn(async () => ({ message_id: "m1", chat_id: "chat-1", kind: "verification" })),
 }));
 vi.mock("@/app/hooks/useTrainingStage", () => ({
     useTrainingStage: vi.fn(() => ({
@@ -313,5 +314,51 @@ describe("ChatInput — «Mientras LiTT trabaja»", () => {
         expect(sent).toHaveProperty("message_kind", "verification");
         expect(sent).not.toHaveProperty("attempt_later");
         expect(sent).not.toHaveProperty("attempt");
+    });
+
+    // The way out of a turn read as a judgment question (audit G4): a review task
+    // written with a pronoun used to be held for a position with no exit.
+    describe("«It was a review task»", () => {
+        const allowed = { ...owed, stage: "pasante" as const, verificationAllowed: true };
+
+        it("is offered in the held card, says why, and marks the turn without a position", async () => {
+            vi.mocked(useTrainingStage).mockReturnValue(allowed);
+            vi.mocked(useTrainingStanceHold).mockReturnValue(PREPARING);
+            renderComposer();
+            const button = screen.getByRole("button", { name: "It was a review task" });
+            expect(button).toHaveAccessibleDescription(expect.stringContaining("you don't need to set a position"));
+            fireEvent.click(button);
+            await waitFor(() => expect(putTrainingTurnKind).toHaveBeenCalledWith("m1"));
+            await waitFor(() => expect(screen.getByText("Done: it is a review task. Showing the answer…")).toBeInTheDocument());
+            expect(card()).toBeNull();
+            expect(putTrainingTurnAttempt).not.toHaveBeenCalled();
+        });
+
+        it("is not offered where the mentor removed the option (D3)", () => {
+            vi.mocked(useTrainingStage).mockReturnValue({ ...allowed, verificationAllowed: false });
+            vi.mocked(useTrainingStanceHold).mockReturnValue(PREPARING);
+            renderComposer();
+            expect(card()).toBeInTheDocument();
+            expect(screen.queryByRole("button", { name: "It was a review task" })).toBeNull();
+        });
+
+        it("says in neutral words that it did not go through, and the position can still be given", async () => {
+            vi.mocked(useTrainingStage).mockReturnValue(allowed);
+            vi.mocked(useTrainingStanceHold).mockReturnValue(PREPARING);
+            vi.mocked(putTrainingTurnKind).mockRejectedValueOnce(new Error("boom"));
+            renderComposer();
+            fireEvent.click(screen.getByRole("button", { name: "It was a review task" }));
+            const said = await screen.findByText("Couldn't switch it to a review task. Try again or set your position.");
+            expect(said.className).not.toMatch(/destructive|red-/);
+            expect(card()).toBeInTheDocument();
+        });
+    });
+
+    it("keeps the composer read-only while the card waits for the position, and says why", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(owed);
+        vi.mocked(useTrainingStanceHold).mockReturnValue(PREPARING);
+        renderComposer();
+        const box = screen.getByPlaceholderText("Your question was sent. Set your position in the card to see the answer.");
+        expect(box).toHaveAttribute("readonly");
     });
 });

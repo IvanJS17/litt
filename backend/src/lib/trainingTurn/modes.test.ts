@@ -305,6 +305,22 @@ describe("the counterparty's lawyer round", () => {
         });
     });
 
+    it("closes a round without asking for a stance, at level 1 too: the round's own defenses are what is contrasted", async () => {
+        const notes = [counterpart(1, { attempt: "primera defensa" }), counterpart(2, { attempt: "segunda defensa" })];
+        const begun = await begin("counterpart_close", { notes, body: { attempt: undefined, confidence: undefined } });
+        expect(begun).toMatchObject({ ok: true, plan: { mode: "counterpart_close", step: 2, attemptOwed: false } });
+        expect(begun.ok && begun.plan.roundAttempts).toEqual(["primera defensa", "segunda defensa"]);
+        // A turn of the round still owes its stance at level 1.
+        expect(await begin("counterpart", { notes, body: { attempt: undefined, confidence: undefined } })).toMatchObject({
+            ok: false,
+            code: TRAINING_ATTEMPT_REQUIRED_CODE,
+        });
+        // A close with nothing to close is still refused.
+        expect(await begin("counterpart_close", { notes: [], body: { attempt: undefined, confidence: undefined } })).toMatchObject({
+            ok: false,
+        });
+    });
+
     it("is a run of the counterpart: an ordinary turn or a hint in between starts a new round", async () => {
         expect(await begin("counterpart", { notes: [counterpart(1), note()] })).toMatchObject({
             ok: true,

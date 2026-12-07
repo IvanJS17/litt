@@ -112,7 +112,7 @@ const positionField = () => screen.getByRole("textbox", { name: POSITION });
 const writePosition = (text: string) => fireEvent.change(positionField(), { target: { value: text } });
 const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
 const reveal = () => fireEvent.click(screen.getByRole("button", { name: REVEAL }));
-const card = () => screen.queryByRole("region", { name: /Before you see the answer|Your position, because/ });
+const card = () => screen.queryByRole("region", { name: /Before you see the answer|Your position, because|Answer the objection/ });
 /** Types the question, sends it, and gives a complete position with its starter. */
 function sendWithPosition(question = QUESTION, starter = "Pretty sure…") {
     send(question);
@@ -539,9 +539,12 @@ describe("ChatInput — «Tu postura»", () => {
             fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: "" } });
             fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
             expect(onSubmit).not.toHaveBeenCalled();
-            expect(screen.getByRole("alert")).toHaveTextContent("Write your question first.");
+            // Guidance, not a refusal: neutral words and colour, and not an alert.
+            expect(screen.queryByRole("alert")).toBeNull();
+            const guidance = screen.getByText("Write your question and press it again.");
+            expect(guidance.className).not.toMatch(/destructive|red-/);
             fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: "x" } });
-            expect(screen.queryByText("Write your question first.")).toBeNull();
+            expect(screen.queryByText("Write your question and press it again.")).toBeNull();
         });
 
         it("does nothing while an answer is arriving", () => {
@@ -639,9 +642,11 @@ describe("ChatInput — «Tu postura»", () => {
                 fireEvent.click(screen.getByRole("button", OFFER));
                 expect(onSubmit).not.toHaveBeenCalled();
                 expect(card()).toBeInTheDocument();
+                // A round turn asks for the answer to the objection, not for a position before an answer.
+                expect(screen.getByRole("heading", { name: /Answer the objection/ })).toBeInTheDocument();
                 choose("Pretty sure…");
                 writePosition(ATTEMPT);
-                reveal();
+                fireEvent.click(screen.getByRole("button", { name: "Send my answer" }));
                 expect(onSubmit).toHaveBeenCalledWith(
                     expect.objectContaining({
                         content: "Procede por el impago.",
@@ -657,50 +662,82 @@ describe("ChatInput — «Tu postura»", () => {
                 expect(screen.getByRole("radio", { name: "Pretty sure…" })).not.toBeChecked();
             });
 
-            it("asked with nothing written it says what to write, instead of failing silently", () => {
+            it("asked with nothing written it opens the composer with neutral guidance: never red, never an alert", () => {
                 vi.mocked(useTrainingStage).mockReturnValue(open);
                 const onSubmit = renderComposer(vi.fn(), true);
                 fireEvent.click(screen.getByRole("button", OFFER));
                 expect(onSubmit).not.toHaveBeenCalled();
-                expect(screen.getByRole("alert")).toHaveTextContent("Write your question first.");
+                expect(screen.queryByRole("alert")).toBeNull();
+                const guidance = screen.getByText("Write how you want to defend your position and press Send.");
+                expect(guidance.className).not.toMatch(/destructive|red-/);
+                expect(screen.getByPlaceholderText("How can I help?")).toHaveFocus();
+                expect(screen.queryByText("Write your question first.")).toBeNull();
+            });
+
+            it("then a plain Send is the round turn, and the guidance can be taken back", () => {
+                vi.mocked(useTrainingStage).mockReturnValue(open);
+                const onSubmit = renderComposer(vi.fn(), true);
+                fireEvent.click(screen.getByRole("button", OFFER));
+                fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: "Sostengo que procede." } });
+                fireEvent.keyDown(screen.getByPlaceholderText("How can I help?"), { key: "Enter" });
+                expect(card()).toBeInTheDocument();
+                choose("Pretty sure…");
+                writePosition(ATTEMPT);
+                fireEvent.click(screen.getByRole("button", { name: "Send my answer" }));
+                expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ content: "Sostengo que procede.", training_mode: "counterpart" }));
+            });
+
+            it("«Never mind» takes the offer back and sends nothing in the round", () => {
+                vi.mocked(useTrainingStage).mockReturnValue(open);
+                renderComposer(vi.fn(), true);
+                fireEvent.click(screen.getByRole("button", OFFER));
+                fireEvent.click(screen.getByRole("button", { name: "Never mind" }));
+                expect(screen.queryByText("Write how you want to defend your position and press Send.")).toBeNull();
             });
 
             it("a round already open keeps its next turn and its close beside the composer, offer or not", () => {
                 vi.mocked(useTrainingStage).mockReturnValue(withClose);
                 renderComposer();
-                expect(screen.getByRole("button", BUTTON)).toBeInTheDocument();
+                // The button names the turn it answers (F3), and plain Send answers inside the round.
+                expect(screen.getByRole("button", { name: "Reply to opposing counsel (turn 2 of 3)" })).toBeInTheDocument();
+                expect(screen.queryByRole("button", BUTTON)).toBeNull();
                 expect(screen.getByRole("button", { name: "Close the round" })).toBeInTheDocument();
             });
 
-            it("closes the round with its own line when nothing is written, and still owes the position and the mark", () => {
+            it("plain Send, with a round open, answers inside the round", () => {
+                vi.mocked(useTrainingStage).mockReturnValue(withClose);
+                const onSubmit = renderComposer();
+                fireEvent.change(screen.getByPlaceholderText("Answer opposing counsel's objection…"), { target: { value: "Respondo la objeción." } });
+                fireEvent.keyDown(screen.getByPlaceholderText("Answer opposing counsel's objection…"), { key: "Enter" });
+                expect(card()).toBeInTheDocument();
+                choose("Pretty sure…");
+                writePosition(ATTEMPT);
+                fireEvent.click(screen.getByRole("button", { name: "Send my answer" }));
+                expect(onSubmit.mock.calls[0][0]).toMatchObject({ content: "Respondo la objeción.", training_mode: "counterpart" });
+            });
+
+            it("closes the round with its own line when nothing is written, and asks for no position and no mark", () => {
                 vi.mocked(useTrainingStage).mockReturnValue(withClose);
                 const onSubmit = renderComposer();
                 fireEvent.click(screen.getByRole("button", { name: "Close the round" }));
-                expect(onSubmit).not.toHaveBeenCalled();
-                choose("No doubt,");
-                writePosition(ATTEMPT);
-                reveal();
-                expect(onSubmit).toHaveBeenCalledWith(
-                    expect.objectContaining({
-                        content: "I'm closing the round with the counterparty's lawyer.",
-                        attempt: ATTEMPT,
-                        confidence: 4,
-                        training_mode: "counterpart_close",
-                    }),
-                );
+                expect(card()).toBeNull();
+                expect(onSubmit).toHaveBeenCalledTimes(1);
+                expect(onSubmit.mock.calls[0][0]).toMatchObject({
+                    content: "I'm closing the round with the counterparty's lawyer.",
+                    training_mode: "counterpart_close",
+                });
+                expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("attempt");
+                expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("confidence");
             });
 
             it("keeps what the person wrote when they close the round with their own words", () => {
                 vi.mocked(useTrainingStage).mockReturnValue(withClose);
                 const onSubmit = renderComposer();
-                fireEvent.change(screen.getByPlaceholderText("How can I help?"), {
+                fireEvent.change(screen.getByPlaceholderText("Answer opposing counsel's objection…"), {
                     target: { value: "Cierro, defendí la primera." },
                 });
                 fireEvent.click(screen.getByRole("button", { name: "Close the round" }));
-                choose("No doubt,");
-                writePosition(ATTEMPT);
-                reveal();
-                expect(onSubmit.mock.calls[0][0]).toMatchObject({ content: "Cierro, defendí la primera." });
+                expect(onSubmit.mock.calls[0][0]).toMatchObject({ content: "Cierro, defendí la primera.", training_mode: "counterpart_close" });
             });
         });
     });
@@ -997,6 +1034,22 @@ describe("ChatInput — nivel 2", () => {
         expect(sent).not.toHaveProperty("confidence");
     });
 
+    // Audit G1: the second judgment question of a level-2 chat used to show two
+    // lines at once, «LiTT te pedirá tu postura» and «LiTT responde directo».
+    it("shows ONE coherent line for a later judgment question: LiTT answers right away, never that it will ask", () => {
+        vi.mocked(useTrainingStage).mockReturnValue(level2());
+        renderComposer();
+        type("¿Y si el arrendatario subarrendó?");
+        const lines = screen.getAllByRole("status");
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toHaveTextContent("Judgment question: at level 2 LiTT answers right away");
+        expect(screen.queryByText(/LiTT will ask for your position/)).toBeNull();
+        expect(screen.queryByText(LINE)).toBeNull();
+        // It still has its two ways out: state a position, or call it a review task.
+        expect(screen.getByRole("button", { name: "State my position anyway" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "It's a review task" })).toBeInTheDocument();
+    });
+
     it("«Fijar mi postura de todos modos» opens the card, and the voluntary position goes with the turn", async () => {
         vi.mocked(useTrainingStage).mockReturnValue(level2());
         const onSubmit = renderComposer();
@@ -1075,9 +1128,9 @@ describe("ChatInput — nivel 2", () => {
             vi.mocked(useTrainingStage).mockReturnValue(open2());
             const onSubmit = renderComposer();
             expect(screen.getByRole("button", { name: "Close the round" })).toBeInTheDocument();
-            const next = screen.getByRole("button", { name: "Test it against the counterparty's lawyer" });
+            const next = screen.getByRole("button", { name: "Reply to opposing counsel (turn 2 of 3)" });
             expect(screen.getByText("Turn 2 of 3 in this round.")).toBeInTheDocument();
-            type("Respondo la primera objeción.");
+            fireEvent.change(screen.getByPlaceholderText("Answer opposing counsel's objection…"), { target: { value: "Respondo la primera objeción." } });
             fireEvent.click(next);
             expect(card()).toBeNull();
             expect(onSubmit).toHaveBeenCalledTimes(1);

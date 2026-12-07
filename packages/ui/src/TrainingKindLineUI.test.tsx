@@ -122,3 +122,27 @@ describe("TrainingKindLineUI", () => {
     });
   });
 });
+
+describe("TrainingKindLineUI at level 2, after the chat's first position", () => {
+  const SIGNALS_J: TrainingKindSignals = { files: 0, verbs: [], objects: [], judgment: [] };
+
+  it("is one line: LiTT answers right away, with the way to state a position and the way to a review task", () => {
+    const onOptIn = vi.fn();
+    const onSwitch = vi.fn();
+    line({ kind: "criterion", signals: SIGNALS_J, direct: { optIn: "State my position anyway", onOptIn }, onSwitch });
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Judgment question: at level 2 LiTT answers right away");
+    // Never the line that says LiTT will ask for the position.
+    expect(status).not.toHaveTextContent("LiTT will ask for your position");
+    fireEvent.click(screen.getByRole("button", { name: "State my position anyway" }));
+    expect(onOptIn).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "It's a review task" }));
+    expect(onSwitch).toHaveBeenCalledWith("verification");
+  });
+
+  it("does not touch a review line", () => {
+    line({ kind: "verification", direct: { optIn: "State my position anyway", onOptIn: vi.fn() } });
+    expect(screen.getByRole("status")).toHaveTextContent("Review task: no position needed");
+    expect(screen.queryByRole("button", { name: "State my position anyway" })).toBeNull();
+  });
+});

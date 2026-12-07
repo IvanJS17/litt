@@ -109,8 +109,8 @@ describe("a turn that sends the question first", () => {
 
 const frame = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
 
-function hold(opts: { notes?: Row[]; signal?: AbortSignal } = {}) {
-    const { db, tables } = memoryDb({ training_turn_notes: opts.notes ?? [] });
+function hold(opts: { notes?: Row[]; kinds?: Row[]; signal?: AbortSignal } = {}) {
+    const { db, tables } = memoryDb({ training_turn_notes: opts.notes ?? [], training_turn_kinds: opts.kinds ?? [] });
     const lines: string[] = [];
     const touch = vi.fn();
     const messageId = "00000000-0000-4000-8000-0000000000aa";
@@ -129,6 +129,25 @@ function hold(opts: { notes?: Row[]; signal?: AbortSignal } = {}) {
 }
 
 describe("the answer hold", () => {
+    it("lets the answer out, with no note, once the pupil says the turn was a review task", async () => {
+        const { h, lines, messageId } = hold({ kinds: [{ message_id: "00000000-0000-4000-8000-0000000000aa", kind: "verification", attempt_owed: false }] });
+        h.write(frame({ type: "content_delta", text: "LA RESPUESTA" }));
+        expect(lines.join("")).not.toContain("LA RESPUESTA");
+        expect(await h.awaitStance()).toBeNull();
+        expect(h.released).toBe(true);
+        expect(lines.join("")).toContain("LA RESPUESTA");
+        expect(lines.join("")).toContain(`"state":"released","messageId":"${messageId}"`);
+    });
+
+    it("keeps holding while the turn still owes its stance as a judgment question", async () => {
+        const controller = new AbortController();
+        const { h } = hold({ kinds: [{ message_id: "00000000-0000-4000-8000-0000000000aa", kind: "criterion", attempt_owed: true }], signal: controller.signal });
+        const waiting = h.awaitStance();
+        setTimeout(() => controller.abort(), 30);
+        expect(await waiting).toBeNull();
+        expect(h.released).toBe(false);
+    });
+
     it("lets the chat id and the title through and keeps every other frame", () => {
         const { h, lines } = hold();
         h.write(frame({ type: "chat_id", chatId: "c1" }));

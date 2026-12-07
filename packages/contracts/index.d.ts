@@ -1252,6 +1252,20 @@ export interface TrainingTurnAttemptBody {
   attempt: string;
   confidence: TrainingConfidenceLevel;
 }
+/**
+ * PUT /training-notes/turns/:messageId/kind (the turn's author): «Era tarea de
+ * revisión», the way out of a held turn that was read as a judgment question.
+ * 400/403 `training_verification_not_allowed` where the mentor removed the
+ * option; 409 `training_attempt_given`, 409 `training_attempt_not_owed`.
+ */
+export interface TrainingTurnKindBody {
+  message_kind: "verification";
+}
+export interface TrainingTurnKindResult {
+  message_id: string;
+  chat_id: string;
+  kind: "verification";
+}
 export interface TrainingTurnAttempt {
   /** The note the stance made. */
   id: string;

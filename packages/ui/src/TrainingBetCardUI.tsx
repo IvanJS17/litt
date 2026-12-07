@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { clsx } from "clsx";
-import { Check, Eye, Lightbulb, Lock } from "lucide-react";
+import { Check, Eye, Lightbulb, ListChecks, Lock } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 import type { TrainingConfidenceLevel } from "@mike/contracts";
 import {
@@ -86,6 +86,22 @@ export interface TrainingBetText {
   workingSaved: string;
   /** The position could not be saved. */
   saveFailed: string;
+  /** A turn of the round with the counterparty's lawyer: «Responde a la objeción…». */
+  roundTitle: string;
+  /** What is asked in a round turn, and that the comparison comes when the round is closed. */
+  roundWhy: string;
+  /** The button of a round turn: «Enviar mi respuesta». */
+  roundReveal: string;
+  /** The way out of a held turn that was read as a judgment question: «Era tarea de revisión». */
+  notReview: string;
+  /** Says what it does: the answer shows with no position asked. */
+  notReviewWhy: string;
+  /** Said once it went through: the answer is on its way, with no position asked. */
+  switchedToReview: string;
+  /** The placeholder of the composer while the card waits for the position: why it is read-only. */
+  composerHeld: string;
+  /** The switch did not go through; neutral words, never an error colour. */
+  notReviewFailed: string;
   /**
    * The words where the chat was started from a workflow: its work is a draft,
    * so the card asks what it should say, and says «el trabajo», not «la respuesta».
@@ -181,6 +197,8 @@ export function TrainingBetCardUI({
   voluntary = false,
   working = null,
   hint,
+  round = false,
+  notReview = null,
   showHold = false,
   holdKind,
   disabled = false,
@@ -210,6 +228,18 @@ export function TrainingBetCardUI({
    */
   working?: TrainingBetWorking | null;
   hint?: TrainingBetHint | null;
+  /**
+   * A turn of the round with the counterparty's lawyer: the card asks for the
+   * answer to the objection («Responde a la objeción…»), not for a position
+   * before seeing the answer (a round has no comparison per turn).
+   */
+  round?: boolean;
+  /**
+   * «Era tarea de revisión»: where the question was already sent and LiTT works,
+   * the way out of a turn that was read as a judgment question. Absent where the
+   * mentor does not let the pupil mark review tasks.
+   */
+  notReview?: { onSwitch: () => void; busy?: boolean; failed?: boolean } | null;
   /** A send (or a hint) was refused for what the position still lacks: says which. */
   showHold?: boolean;
   /** What was refused: the send, or a hint. */
@@ -276,7 +306,7 @@ export function TrainingBetCardUI({
       )}
     >
       <h3 id={titleId} className="min-w-0 break-words text-sm font-semibold text-foreground">
-        {voluntary ? text.titleVoluntary : workflowRun ? text.workflow.title : text.title}
+        {round ? text.roundTitle : voluntary ? text.titleVoluntary : workflowRun ? text.workflow.title : text.title}
       </h3>
       <p className="min-w-0 break-words text-sm text-muted-foreground">
         {working === "preparing"
@@ -285,7 +315,9 @@ export function TrainingBetCardUI({
             ? (workflowRun ? text.workflow : text).workingReady
             : working === "saved"
               ? (workflowRun ? text.workflow : text).workingSaved
-              : text.why}
+              : round
+                ? text.roundWhy
+                : text.why}
       </p>
 
       {needsConfidence ? (
@@ -398,7 +430,7 @@ export function TrainingBetCardUI({
           )}
         >
           <Eye aria-hidden="true" className="h-4 w-4" />
-          {text.reveal}
+          {round ? text.roundReveal : text.reveal}
         </button>
         {onBack && !working ? (
           <button
@@ -415,6 +447,29 @@ export function TrainingBetCardUI({
           {text.private}
         </span>
       </div>
+
+      {notReview && working && working !== "saved" ? (
+        <div data-slot="training-bet-not-review" className="flex min-w-0 flex-col items-start gap-1 border-t border-border pt-3">
+          <p id={`${id}-not-review`} className="min-w-0 break-words text-xs text-muted-foreground">
+            {text.notReviewWhy}
+          </p>
+          <button
+            type="button"
+            disabled={locked || notReview.busy}
+            aria-describedby={`${id}-not-review`}
+            onClick={notReview.onSwitch}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <ListChecks aria-hidden="true" className="h-4 w-4" />
+            {text.notReview}
+          </button>
+          {notReview.failed ? (
+            <p role="status" className="min-w-0 break-words text-xs text-foreground">
+              {text.notReviewFailed}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {hint && !working ? (
         <div data-slot="training-bet-hint" className="flex min-w-0 flex-col items-start gap-1 border-t border-border pt-3">

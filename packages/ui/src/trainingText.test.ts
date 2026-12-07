@@ -27,7 +27,7 @@ describe("trainingText", () => {
     expect(noteText.mode.counterpart_close).toBe("Close of the round");
     expect(noteText.closeHeading).toBe("How the round went");
     expect(trainingCloseMessage(fakeTranslate)).toBe("I'm closing the round.");
-    expect(trainingNeedsQuestionText(fakeTranslate)).toBe("Write your question first.");
+    expect(trainingNeedsQuestionText(fakeTranslate)).toBe("Write your question and press it again.");
   });
 
   it("says the truth of a chat kept on this device: no comparison, and the mentor does not see it", () => {

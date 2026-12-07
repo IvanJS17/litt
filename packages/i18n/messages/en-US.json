@@ -8170,7 +8170,15 @@
         },
         "workingPreparing": "LiTT is already working on your question. Write what you think follows and why; once you set it you'll see the answer and where you matched.",
         "workingReady": "The answer is ready. Set your position and you'll see it right away.",
-        "workingSaved": "Position saved. Showing the answer\u2026"
+        "workingSaved": "Position saved. Showing the answer\u2026",
+        "roundTitle": "Answer the objection: how do you defend your position?",
+        "roundWhy": "Opposing counsel objected to your position. Write how you defend it, starting with how sure you are. There is no comparison per turn: when you close the round you see how it went.",
+        "roundReveal": "Send my answer",
+        "notReview": "It was a review task",
+        "notReviewWhy": "If you asked LiTT to check something (spelling, a tax ID, cross-references), you don't need to set a position: LiTT shows the answer as it is.",
+        "notReviewFailed": "Couldn't switch it to a review task. Try again or set your position.",
+        "switchedToReview": "Done: it is a review task. Showing the answer\u2026",
+        "composerHeld": "Your question was sent. Set your position in the card to see the answer."
       },
       "contrast": {
         "actions": {
@@ -8324,7 +8332,8 @@
         "signalsAnd": "{files} and {words}",
         "toConsultation": "It's a consultation",
         "toCriterion": "It's a judgment question",
-        "toReview": "It's a review task"
+        "toReview": "It's a review task",
+        "criterionDirectTitle": "Judgment question: at level 2 LiTT answers right away"
       },
       "level": {
         "l2Line": "Level 2: you already stated your position in this chat, so LiTT answers right away.",
@@ -8562,7 +8571,7 @@
         "hintNext": "Next: hint {level} of 3, {name}.",
         "hintsDone": "You already asked for all three hints in this conversation. Send your question to see the answer.",
         "more": "More ways to practice",
-        "needsQuestion": "Write your question first.",
+        "needsQuestion": "Write your question and press it again.",
         "region": "Help for this turn",
         "rungState": {
           "next": "next",
@@ -8574,7 +8583,11 @@
           "review": "What to review",
           "where": "Where to look"
         },
-        "rungsLabel": "Rungs of the hint ladder"
+        "rungsLabel": "Rungs of the hint ladder",
+        "counterpartReply": "Reply to opposing counsel (turn {step} of 3)",
+        "counterpartArmed": "Write how you want to defend your position and press Send.",
+        "counterpartArmedCancel": "Never mind",
+        "roundPlaceholder": "Answer opposing counsel's objection…"
       },
       "reading": {
         "actions": {
@@ -8755,7 +8768,10 @@
           "pending": "LiTT is comparing your position with the answer…",
           "ready": "LiTT compared your position with the answer.",
           "region": "Your position against the answer",
-          "show": "See where"
+          "show": "See where",
+          "roundReady": "How the round went",
+          "roundPending": "LiTT is looking at how the round went…",
+          "roundFailed": "Couldn't tell how the round went."
         },
         "verdicts": {
           "coincide": "Matches",

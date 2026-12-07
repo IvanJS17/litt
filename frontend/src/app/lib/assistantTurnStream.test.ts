@@ -1798,6 +1798,19 @@ describe("«Mientras LiTT trabaja»: the frames that say the answer is held", ()
     expect(text(turn.turn.assistant)).toBe("Respuesta");
   });
 
+  it("names the saved question from the chat_id frame, so a turn with no stance matches its note by id", async () => {
+    const turn = begin();
+    await consumeAssistantTurnStream(
+      sseResponse([
+        frame(1, { type: "chat_id", chatId: "chat-a", userMessageId: "u-77" }),
+        frame(2, { type: "content_delta", text: "Respuesta" }),
+        "data: [DONE]\n\n",
+      ]),
+      { turn, sink: createTurnEventSink(turn, []), cursor: createTurnCursor("chat-a") },
+    );
+    expect(turn.turn.userMessage?.id).toBe("u-77");
+  });
+
   it("ignores a hold frame that names no message or an unknown state", async () => {
     const turn = begin();
     await consumeAssistantTurnStream(

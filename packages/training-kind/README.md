@@ -21,7 +21,7 @@ their word lists with `lists`. Changing one copy without the other fails CI.
 ## The rule
 
 The text is lower-cased, accents are removed and punctuation becomes a space,
-so a word list entry matches whole words or whole phrases only. Then:
+so a word list entry matches whole words or whole phrases only. A one-word review verb also matches when one of the locale's `enclitics` closes it («revísalo» is «revisa» + «lo»: one rule, not a list of forms). Then:
 
 ```
 verification  if  no judgment cue

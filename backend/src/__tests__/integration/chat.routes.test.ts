@@ -624,7 +624,7 @@ describe("POST /chat — streaming endpoint", () => {
                 .split("\n")
                 .find((line) => line.includes('"type":"chat_id"'))!
                 .replace(/^data:\s*/, ""),
-        ) as { chatId: string; assistantMessageId: string };
+        ) as { chatId: string; assistantMessageId: string; userMessageId?: string };
     const userInsert = dbInserts.find(
       ({ table, value }) =>
         table === "chat_messages" &&
@@ -638,6 +638,9 @@ describe("POST /chat — streaming endpoint", () => {
         expect(metadata.assistantMessageId).toMatch(
             /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
         );
+    // The stream names the saved question, so a client matches its training
+    // note by id and not by what the pupil wrote (a level-2 turn has no stance).
+    expect(metadata.userMessageId).toBe(inputMessageId);
     expect(inputMessageId).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
     );

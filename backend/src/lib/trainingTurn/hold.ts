@@ -68,6 +68,21 @@ export async function readHeldStance(db: Db, userMessageId: string): Promise<Cre
     return row?.id && typeof row.attempt === "string" ? { id: row.id, attempt: row.attempt } : null;
 }
 
+/**
+ * Whether the pupil said, in the held card, that the turn was a review task
+ * («Era tarea de revisión»): its row now reads verification and owes no stance.
+ */
+export async function readHeldSwitch(db: Db, userMessageId: string): Promise<boolean> {
+    const { data, error } = await db
+        .from("training_turn_kinds")
+        .select("kind, attempt_owed")
+        .eq("message_id", userMessageId)
+        .maybeSingle();
+    if (error) throw error;
+    const row = data as { kind?: string; attempt_owed?: boolean } | null;
+    return row?.kind === "verification" && row.attempt_owed === false;
+}
+
 function isOpenFrame(line: string): boolean {
     // A comment (keep-alive) says nothing.
     if (line.startsWith(":")) return true;
@@ -132,7 +147,10 @@ export function createAnswerHold(args: {
                 args.touch();
                 try {
                     const note = await readHeldStance(args.db, args.userMessageId);
-                    if (note) {
+                    // The turn was marked a review task: nothing is owed, so the answer
+                    // goes out with no stance (and no note to contrast it with).
+                    const switched = note ? false : await readHeldSwitch(args.db, args.userMessageId);
+                    if (note || switched) {
                         released = true;
                         args.write(holdFrame("released", args.userMessageId));
                         for (const line of kept.splice(0)) args.write(line);

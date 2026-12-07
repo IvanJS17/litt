@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharedCases from "../../training-kind/cases.json";
-import { TRAINING_KIND_LISTS, proposeAssistantKind, proposeMessageKind, proposeTabularKind } from "./trainingKind";
+import { originalSignalWords, TRAINING_KIND_LISTS, proposeAssistantKind, proposeMessageKind, proposeTabularKind } from "./trainingKind";
 
 // Shared with backend/src/lib/trainingTurn/kind.test.ts: both walk the same
 // file so the two copies of the rule cannot drift. See
@@ -13,6 +13,12 @@ type Case = {
     why: string;
     signals?: { files: number; verbs: string[]; objects: string[]; judgment: string[] };
 };
+
+describe("originalSignalWords with a pronoun", () => {
+    it("shows «revísalo» as written for the verb «revisa»", () => {
+        expect(originalSignalWords("Revísalo: que los nombres coincidan", ["revisa", "nombres"])).toEqual(["revísalo", "nombres"]);
+    });
+});
 
 describe("proposeMessageKind (shared cases)", () => {
     it("uses the same word lists as the server copy", () => {

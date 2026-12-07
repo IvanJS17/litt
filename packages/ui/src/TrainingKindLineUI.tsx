@@ -20,6 +20,8 @@ import { originalSignalWords, type TrainingKindSignals, type TrainingMessageKind
 export interface TrainingKindLineText {
   /** "Judgment question: LiTT will ask for your position" */
   criterionTitle: string;
+  /** Level 2, after the chat's first position: \"Judgment question: at level 2 LiTT answers right away\". */
+  criterionDirectTitle: string;
   /** "Review task: no position needed" */
   reviewTitle: string;
   /** The button on a criterion line: "It's a review task". */
@@ -49,6 +51,7 @@ export function TrainingKindLineUI({
   disabled = false,
   alternative = "verification",
   lookup = false,
+  direct = null,
   className,
 }: {
   /** The kind the next message will be sent as. */
@@ -69,6 +72,13 @@ export function TrainingKindLineUI({
   alternative?: "verification" | "consultation" | null;
   /** A consultation in the assistant (a look-up question), not about the tabular review's table. */
   lookup?: boolean;
+  /**
+   * Level 2, a later judgment question of the chat: LiTT answers right away and
+   * asks for no position. The line says so in its own title (it is the only line
+   * the composer shows, so it never contradicts another) and keeps the way to
+   * state a position anyway. Only a judgment line takes it.
+   */
+  direct?: { optIn: string; onOptIn: () => void } | null;
   className?: string;
 }) {
   const review = kind === "verification";
@@ -99,7 +109,14 @@ export function TrainingKindLineUI({
   const target: TrainingMessageKind | null = review || consultation ? "criterion" : alternative;
   const Other = target === "criterion" ? Target : target === "consultation" ? MessageCircleQuestion : ListChecks;
   const buttonText = target === "criterion" ? text.toCriterion : target === "consultation" ? text.toConsultation : text.toReview;
-  const title = review ? text.reviewTitle : consultation ? text.consultationTitle : text.criterionTitle;
+  const directLine = !review && !consultation && direct !== null;
+  const title = review
+    ? text.reviewTitle
+    : consultation
+      ? text.consultationTitle
+      : directLine
+        ? text.criterionDirectTitle
+        : text.criterionTitle;
   return (
     <div
       role="status"
@@ -116,12 +133,26 @@ export function TrainingKindLineUI({
         <span className="min-w-0 break-words">{title}</span>
       </span>
       {why ? <span className="min-w-0 break-words">{why}</span> : null}
+      {directLine ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={direct.onOptIn}
+          className="ml-auto inline-flex min-h-6 items-center gap-1.5 rounded-md text-xs text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Target aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          {direct.optIn}
+        </button>
+      ) : null}
       {target ? (
         <button
           type="button"
           disabled={disabled}
           onClick={() => onSwitch(target)}
-          className="ml-auto inline-flex min-h-6 items-center gap-1.5 rounded-md text-xs text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
+          className={clsx(
+            "inline-flex min-h-6 items-center gap-1.5 rounded-md text-xs text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50",
+            !directLine && "ml-auto",
+          )}
         >
           <Other aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
           {buttonText}

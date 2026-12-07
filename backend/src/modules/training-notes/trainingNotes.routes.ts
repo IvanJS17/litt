@@ -3,6 +3,8 @@
 // note, the question about their basis (docs/training.md);
 // PUT /training-notes/turns/:messageId/attempt — the author gives, after the
 // question was sent, the stance the turn owed («Mientras LiTT trabaja»).
+// PUT /training-notes/turns/:messageId/kind — the author says a held turn was a
+// review task (the way out of a turn read as a judgment question).
 // Thin handlers: parse, call the facade, map the result.
 
 import { Router } from "express";
@@ -10,7 +12,7 @@ import { sendServiceFailure } from "../../lib/serviceResult";
 import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth } from "../../middleware/auth";
-import { getChatTurnNotes, putFoundationAnswer, putTurnAttempt } from "./trainingNotes.service";
+import { getChatTurnNotes, putFoundationAnswer, putTurnAttempt, putTurnKind } from "./trainingNotes.service";
 
 export const trainingNotesRouter = Router();
 
@@ -27,6 +29,17 @@ trainingNotesRouter.get("/chats/:chatId", requireAuth, asyncRoute(async (req, re
 
 trainingNotesRouter.put("/turns/:messageId/attempt", requireAuth, asyncRoute(async (req, res) => {
     const result = await putTurnAttempt(createServerSupabase(), {
+        actorId: res.locals.userId as string,
+        actorEmail: (res.locals.userEmail as string | undefined) ?? null,
+        messageId: req.params.messageId,
+        body: req.body,
+    });
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.json(result.data);
+}));
+
+trainingNotesRouter.put("/turns/:messageId/kind", requireAuth, asyncRoute(async (req, res) => {
+    const result = await putTurnKind(createServerSupabase(), {
         actorId: res.locals.userId as string,
         actorEmail: (res.locals.userEmail as string | undefined) ?? null,
         messageId: req.params.messageId,

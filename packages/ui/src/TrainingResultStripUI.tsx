@@ -31,6 +31,12 @@ export interface TrainingResultStripText {
   pending: string;
   /** Said when it could not be made. */
   failed: string;
+  /** The line of a closed round with the counterparty's lawyer: «Cómo salió la ronda». */
+  roundReady: string;
+  /** Said while the closing of a round is being made. */
+  roundPending: string;
+  /** Said when the closing of a round could not be made. */
+  roundFailed: string;
   /** A ready contrast with no verdict to put in words. */
   ready: string;
   /** «Te faltó:» */
@@ -60,6 +66,12 @@ export function trainingStripLine(
   if (isUndeliveredModeNote(note)) return { text: noteText.notDelivered, status: false };
   if (note.mode === "hint" || note.mode === "counterpart") {
     return { text: noteText.mode[note.mode](note.step ?? 1), status: false };
+  }
+  // The close of a round is a round's account, not a comparison with one answer.
+  if (note.mode === "counterpart_close") {
+    if (note.contrast_status === "pending") return { text: text.roundPending, status: true };
+    if (note.contrast_status === "failed") return { text: text.roundFailed, status: false };
+    return { text: text.roundReady, status: false };
   }
   if (note.contrast_status === "pending") return { text: text.pending, status: true };
   if (note.contrast_status === "failed") return { text: text.failed, status: false };

@@ -8170,7 +8170,15 @@
         },
         "workingPreparing": "LiTT ya está trabajando en tu pregunta. Escribe qué crees que resulta y por qué; al fijarla verás la respuesta y en qué coincidiste.",
         "workingReady": "La respuesta ya está lista. Fija tu postura y la verás de inmediato.",
-        "workingSaved": "Postura guardada. Mostrando la respuesta…"
+        "workingSaved": "Postura guardada. Mostrando la respuesta…",
+        "roundTitle": "Responde a la objeción: ¿cómo la defiendes?",
+        "roundWhy": "La contraparte objetó tu postura. Escribe cómo la defiendes, empezando por qué tan seguro estás. No hay comparación por turno: al cerrar la ronda ves cómo salió.",
+        "roundReveal": "Enviar mi respuesta",
+        "notReview": "Era tarea de revisión",
+        "notReviewWhy": "Si pedías revisar algo (ortografía, un RFC, referencias), no necesitas fijar tu postura: LiTT te muestra la respuesta tal cual.",
+        "notReviewFailed": "No se pudo pasar a tarea de revisión. Inténtalo de nuevo o fija tu postura.",
+        "switchedToReview": "Listo: es tarea de revisión. Mostrando la respuesta…",
+        "composerHeld": "Tu pregunta ya se envió. Fija tu postura en la tarjeta para ver la respuesta."
       },
       "contrast": {
         "actions": {
@@ -8324,7 +8332,8 @@
         "signalsAnd": "{files} y {words}",
         "toConsultation": "Es una consulta",
         "toCriterion": "Es pregunta de criterio",
-        "toReview": "Es tarea de revisión"
+        "toReview": "Es tarea de revisión",
+        "criterionDirectTitle": "Pregunta de criterio: en nivel 2 LiTT responde directo"
       },
       "level": {
         "l2Line": "Nivel 2: ya fijaste tu postura en este chat, así que LiTT responde directo.",
@@ -8562,7 +8571,7 @@
         "hintNext": "Sigue: pista {level} de 3, {name}.",
         "hintsDone": "Ya pediste las tres pistas de esta conversación. Envía tu consulta para ver la respuesta.",
         "more": "Más formas de practicar",
-        "needsQuestion": "Escribe primero tu pregunta.",
+        "needsQuestion": "Escribe tu pregunta y vuelve a pulsar.",
         "region": "Ayudas para este turno",
         "rungState": {
           "next": "siguiente",
@@ -8574,7 +8583,11 @@
           "review": "Qué revisar",
           "where": "Dónde buscar"
         },
-        "rungsLabel": "Escalones de la pista"
+        "rungsLabel": "Escalones de la pista",
+        "counterpartReply": "Responder a la contraparte (turno {step} de 3)",
+        "counterpartArmed": "Escribe con qué quieres defender tu postura y pulsa Enviar.",
+        "counterpartArmedCancel": "Mejor no",
+        "roundPlaceholder": "Responde a la objeción de la contraparte…"
       },
       "reading": {
         "actions": {
@@ -8755,7 +8768,10 @@
           "pending": "LiTT está comparando tu postura con la respuesta…",
           "ready": "LiTT comparó tu postura con la respuesta.",
           "region": "Tu postura frente a la respuesta",
-          "show": "Ver en qué"
+          "show": "Ver en qué",
+          "roundReady": "Cómo salió la ronda",
+          "roundPending": "LiTT está viendo cómo salió la ronda…",
+          "roundFailed": "No se pudo ver cómo salió la ronda."
         },
         "verdicts": {
           "coincide": "Coincide",

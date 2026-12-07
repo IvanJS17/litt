@@ -369,3 +369,49 @@ describe("opening at its title", () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
+
+describe("a turn of the round with the counterparty's lawyer", () => {
+  it("asks for the answer to the objection, not for a position before seeing the answer", () => {
+    render(
+      <TrainingBetCardUI id="bet" attempt="" onAttemptChange={() => {}} confidence={null} onConfidenceChange={() => {}} onReveal={() => {}} round text={betText} />,
+    );
+    expect(screen.getByRole("heading", { name: "Answer the objection: how do you defend your position?" })).toBeInTheDocument();
+    expect(screen.queryByText(/where you matched|see the answer/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Send my answer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "See the answer" })).toBeNull();
+  });
+});
+
+describe("«It was a review task» in the card where LiTT works", () => {
+  const card = (notReview: React.ComponentProps<typeof TrainingBetCardUI>["notReview"], working: "preparing" | "ready" | "saved" | null = "preparing") =>
+    render(
+      <TrainingBetCardUI id="bet" attempt="" onAttemptChange={() => {}} confidence={null} onConfidenceChange={() => {}} onReveal={() => {}} working={working} notReview={notReview} text={betText} />,
+    );
+
+  it("is a button with its reason in the card, and asks the host to switch", () => {
+    const onSwitch = vi.fn();
+    card({ onSwitch });
+    const button = screen.getByRole("button", { name: "It was a review task" });
+    expect(button).toHaveAccessibleDescription(expect.stringContaining("you don't need to set a position"));
+    fireEvent.click(button);
+    expect(onSwitch).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not there where the mentor removed the option, before the question was sent, or once the position is saved", () => {
+    const { unmount } = card(null);
+    expect(screen.queryByRole("button", { name: "It was a review task" })).toBeNull();
+    unmount();
+    const second = card({ onSwitch: vi.fn() }, null);
+    expect(screen.queryByRole("button", { name: "It was a review task" })).toBeNull();
+    second.unmount();
+    card({ onSwitch: vi.fn() }, "saved");
+    expect(screen.queryByRole("button", { name: "It was a review task" })).toBeNull();
+  });
+
+  it("says a failed switch in neutral words, never in an alert or the error colour", () => {
+    card({ onSwitch: vi.fn(), failed: true });
+    const note = screen.getByText("Couldn't switch it to a review task. Try again or set your position.");
+    expect(note.className).not.toMatch(/destructive|red-/);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
