@@ -196,6 +196,36 @@ export async function recordMcpPlaybookWrite(
 }
 
 /**
+ * LiTT's model was started on a playbook for a connected application (a draft from the questionnaire, an import from a
+ * document): which attempt (and which document), never the answers, the document's name or the rules. Insert-only.
+ */
+export async function recordMcpPlaybookStart(
+    db: Db,
+    args: {
+        principal: McpPrincipal;
+        workspace: string | null;
+        action: "draft_started" | "import_started";
+        importId: string;
+        documentId: string | null;
+    },
+): Promise<void> {
+    await insertAuditEvent(db, {
+        userId: args.principal.userId,
+        orgId: args.workspace && args.workspace !== "personal" ? args.workspace : null,
+        action: `mcp.playbook_${args.action}`,
+        surface: MCP_AUDIT_SURFACE,
+        detail: {
+            grant_id: args.principal.grantId,
+            client_id: args.principal.clientId,
+            workspace: args.workspace,
+            channel: "mcp",
+            import_id: args.importId,
+            ...(args.documentId ? { document_id: args.documentId } : {}),
+        },
+    });
+}
+
+/**
  * A document's file left LiTT for the client's application (design: «Claude
  * como LiTT», export one document at a time): who, which grant, which document
  * and version, how many bytes and their hash, the file's extension. Never the

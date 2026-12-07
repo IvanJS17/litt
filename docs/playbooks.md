@@ -255,6 +255,13 @@ its rules (they are not copied into review snapshots or sent to the review
 model). It cannot be used in a review until an editor marks it ready. A draft
 that fails leaves no playbook behind.
 
+A connected application (Claude, ChatGPT) starts a draft the same way with
+`create_playbook_draft`, and a playbook from a saved Word or PDF document with
+`import_playbook`: the same services (`queuePlaybookDraft`, `queuePlaybookImport`),
+the same key rule (a key the workspace allows, no fallback), the same draft that
+a person marks ready in LiTT (docs/mcp-server.md, «Drafting and importing
+playbooks»).
+
 ## Using a playbook as a starting point
 
 `POST /playbooks/:id/copy` with `{ name?, workspace?, visibility? }` answers
