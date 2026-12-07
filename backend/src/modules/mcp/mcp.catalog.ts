@@ -89,6 +89,7 @@ import {
     undoLastOrganizationTool,
 } from "./mcp.tools.organize";
 import { createPlaybookTool, updatePlaybookTool } from "./mcp.tools.playbookWrites";
+import { createPlaybookDraftTool, importPlaybookTool } from "./mcp.tools.playbookDraft";
 import { exportDocumentTool } from "./mcp.tools.exportDocument";
 import { shareChatTool, shareMatterTool } from "./mcp.tools.sharing";
 import { listMatterTrashTool, removeDocumentTool, restoreDocumentTool } from "./mcp.tools.trash";
@@ -191,6 +192,8 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     shareChatTool,
     createPlaybookTool,
     updatePlaybookTool,
+    createPlaybookDraftTool,
+    importPlaybookTool,
     removeDocumentTool,
     restoreDocumentTool,
     listMatterTrashTool,
