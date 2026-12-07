@@ -65,6 +65,9 @@ export type TrainingTurnKey =
   | `${Bet}.hintOffer`
   | `${Bet}.hintShow`
   | `${Bet}.hintsUsed`
+  | `${Bet}.hintGiven`
+  | `${Bet}.hintWorking`
+  | `${Bet}.hintFailed`
   | `${Bet}.label`
   | `${Bet}.meter0`
   | `${Bet}.meter1`
@@ -419,6 +422,9 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     hintShow: (n) => b("hintShow", { n }),
     hintMore: b("hintMore"),
     hintsUsed: b("hintsUsed"),
+    hintGiven: (n) => b("hintGiven", { n }),
+    hintWorking: b("hintWorking"),
+    hintFailed: b("hintFailed"),
     private: b("private"),
     back: b("back"),
     sendNote: b("headsUp"),

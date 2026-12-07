@@ -3,6 +3,7 @@ import esMX from "../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useUserProfile } from "@/app/contexts/UserProfileContext";
+import { askTrainingHint } from "@/app/lib/mikeApi";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
 import { putFoundationAnswer } from "@/app/lib/mikeApi";
 import { ChatInput } from "./ChatInput";
@@ -20,6 +21,7 @@ vi.mock("@/app/lib/mikeApi", () => ({
     uploadProjectDocument: vi.fn(),
     uploadStandaloneDocument: vi.fn(),
     putFoundationAnswer: vi.fn(async () => ({})),
+    askTrainingHint: vi.fn(),
 }));
 vi.mock("@/app/hooks/useTrainingStage", () => ({
     useTrainingStage: vi.fn(() => ({
@@ -486,19 +488,19 @@ describe("ChatInput — «Tu postura»", () => {
             expect(screen.getByRole("button", { name: "Ask for a hint" })).toBeInTheDocument();
         });
 
-        it("sends a hint unrated: the position is required, the mark is not, and the position stays for the next turn", () => {
+        it("asks a hint from the card with no turn: the question and the position stay, and the hint shows in the card", async () => {
             vi.mocked(useTrainingStage).mockReturnValue(open);
+            vi.mocked(askTrainingHint).mockResolvedValue({ id: "h1", step: 1, text: "Piensa en la figura.", next_hint_level: 2 });
             const onSubmit = renderComposer();
             send(QUESTION);
             writePosition(ATTEMPT);
             fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
-            expect(onSubmit).toHaveBeenCalledTimes(1);
-            const sent = onSubmit.mock.calls[0][0];
-            expect(sent).toMatchObject({ content: QUESTION, attempt: ATTEMPT, training_mode: "hint" });
-            expect(sent).not.toHaveProperty("confidence");
-            expect(screen.getByPlaceholderText("How can I help?")).toHaveValue("");
-            // The card stays, with the position it had.
+            expect(await screen.findByText("Piensa en la figura.")).toBeInTheDocument();
+            expect(askTrainingHint).toHaveBeenCalledWith({ chat_id: "chat-1", attempt: ATTEMPT, question: QUESTION });
+            expect(onSubmit).not.toHaveBeenCalled();
+            expect(screen.getByPlaceholderText("How can I help?")).toHaveValue(QUESTION);
             expect(positionField()).toHaveValue(ATTEMPT);
+            expect(screen.getByRole("button", { name: "Show hint 2 of 3" })).toBeInTheDocument();
         });
 
         it("says the three hints are used when the server keeps the round open but no longer offers a hint", () => {
@@ -517,18 +519,19 @@ describe("ChatInput — «Tu postura»", () => {
             expect(screen.getByRole("button", { name: "Show hint 2 of 3" })).toBeInTheDocument();
         });
 
-        it("keeps a mark already given through a hint, and sends it with the full answer", () => {
+        it("keeps a mark already given through a hint, and sends it with the full answer", async () => {
             vi.mocked(useTrainingStage).mockReturnValue(open);
+            vi.mocked(askTrainingHint).mockResolvedValue({ id: "h1", step: 1, text: "Piensa en la figura.", next_hint_level: 2 });
             const onSubmit = renderComposer();
             send(QUESTION);
             writePosition(ATTEMPT);
             choose("No doubt,");
             fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
-            expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("confidence");
-            fireEvent.change(screen.getByPlaceholderText("How can I help?"), { target: { value: QUESTION } });
+            await screen.findByText("Piensa en la figura.");
+            expect(onSubmit).not.toHaveBeenCalled();
             reveal();
-            expect(onSubmit.mock.calls[1][0]).toMatchObject({ confidence: 4 });
-            expect(onSubmit.mock.calls[1][0]).not.toHaveProperty("training_mode");
+            expect(onSubmit.mock.calls[0][0]).toMatchObject({ confidence: 4 });
+            expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("training_mode");
         });
 
         it("says a question is needed when a hint is asked for with nothing written", () => {

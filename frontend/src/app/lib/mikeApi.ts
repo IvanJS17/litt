@@ -2762,6 +2762,14 @@ export async function putTrainingTurnAttempt(
 }
 
 /**
+ * «Pistas sin turno»: a hint asked from inside the card. It is no chat turn (no
+ * message, no held answer); the server counts it in the same ladder of three.
+ */
+export async function askTrainingHint(body: { chat_id: string; attempt: string; question: string }) {
+    return supervisionWrite<import("@mike/contracts").TrainingHint>("/training-notes/hints", "POST", body);
+}
+
+/**
  * A pasante's private notes on a chat's turns (planteamiento + contraste).
  * Only the author and their current mentor can read them; anyone else, and a
  * chat with nothing to read, gets a uniform 404, which is "no notes" here.

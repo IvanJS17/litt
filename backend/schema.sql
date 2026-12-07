@@ -25601,6 +25601,28 @@ alter table public.training_turn_kinds
 alter table public.training_stages
   add column if not exists level_suggestion_snoozed_at timestamptz;
 
+-- 20261207_02_litt_training_hint_text.sql
+-- Migration date: 2026-12-07
+--
+-- LiTT training, «Tu postura», «pistas sin turno» (docs/training.md, "Hints
+-- without a turn"): a hint asked from inside the card is no chat turn. It is
+-- still one rung of the 3-hint ladder, so it is written where the ladder
+-- already reads its rungs: a turn note with mode 'hint' and the rung in
+-- `step`. This column holds the hint's text, so the pupil's card can show it
+-- again and the mentor reads what was given. It is learning data like the rest
+-- of the note (same table, same visibility); only a hint note carries it.
+--
+-- Re-runnable: add column if not exists, drop-before-add constraint.
+
+alter table public.training_turn_notes
+  add column if not exists hint_text text;
+alter table public.training_turn_notes
+  drop constraint if exists training_turn_notes_hint_text_check;
+alter table public.training_turn_notes
+  add constraint training_turn_notes_hint_text_check check (
+    hint_text is null or (mode = 'hint' and char_length(hint_text) between 1 and 4000)
+  );
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -25932,5 +25954,6 @@ insert into public.schema_migrations (filename) values
   ('20261205_15_litt_training_what_was_missing.sql'),
   ('20261205_16_litt_email_intake_donna_failure_codes.sql'),
   ('20261205_17_litt_training_consultation_kind.sql'),
-  ('20261206_10_litt_matter_papelera.sql')
+  ('20261206_10_litt_matter_papelera.sql'),
+  ('20261207_02_litt_training_hint_text.sql')
 on conflict (filename) do nothing;

@@ -625,8 +625,7 @@ question box, and what is owed is **one card with one decision**.
   request. It is still the same `hint` turn the server counts (it needs the
   position and no mark, and the position stays after it), so asking before the
   position is written says what to do. After one, «¿Te sirve otra?» and «Ver pista
-  2 de 3»; «Ya usaste las 3 pistas.» at the end. The hint's reply is still a turn
-  in the thread until phase 4.
+  2 de 3»; «Ya usaste las 3 pistas.» at the end. From a chat that exists the hint is no turn: see «Hints without a turn».
 - **The counterparty's lawyer** is out of the card: `TrainingModesUI` (now
   `hideHint`) draws only the round. It is offered **under a criterion answer** (like
   the result strip), as the next step, and nowhere else: not in the empty composer
@@ -999,6 +998,42 @@ pupil asking from Claude is not treated differently from the web:
 - **No hold over MCP.** The «Mientras LiTT trabaja» flow (`attempt_later`, the
   answer held until the stance is stored) is not offered: these tools are
   synchronous, so the position always comes before the answer.
+
+### Hints without a turn
+
+«Tu postura», G2 and F2 of the production audit. A hint asked from inside the
+card is **not a chat turn**: no message is written, nothing is held, the
+question stays in the composer and the position in the card. It is still one rung
+of the ladder of three, counted by the server.
+
+- **Route.** `POST /training-notes/hints` `{ chat_id, attempt, question }` →
+  `{ id, step, text, next_hint_level }` (`modules/training-notes/trainingHint.service.ts`).
+  The same people as the hint turn: a pasante with no urgency pass, in their own
+  chat, in a matter they can open (`404` otherwise); `400 training_mode_not_allowed`
+  for anybody else. The position is the pupil's own words (60 characters, the same
+  `400 training_attempt_required`) and the question is required
+  (`400 training_hint_question_required`). A fourth hint is `400
+  training_hint_limit_reached`.
+- **Counting.** The hint is written as a turn note with `mode = 'hint'`, `step`,
+  `contrast_status = 'skipped'` and its text in `training_turn_notes.hint_text`
+  (migration `20261207_02`), so the ladder (`lib/trainingHint.ts`), `GET
+  /training/stage`, the mentor's signals and the account export read it as they read
+  a hint turn. A hint turn and a hint from the card share the three rungs. A
+  failure (no pinned model, the model fails) writes nothing: no rung is spent
+  (`409 training_hint_unavailable`, said calmly in the card).
+- **What it is made from.** The question, the pupil's position and the rung's
+  instruction (the same text as the hint turn). It cannot read the matter's
+  documents, so it says where to look and never quotes a passage; a law it names is
+  marked «sin verificar» by the server. It goes to the conversation's own pinned model
+  and credential, with its egress recorded first (`llm.egress`, surface
+  `training_hint`).
+- **Where.** The held «Mientras LiTT trabaja» card at level 1 (G2) and the card
+  opened by «Fijar mi postura de todos modos» at level 2 (F2), in the assistant, the
+  matter chat and the tabular chat (`ChatInput`, `TrainingBetCardUI`). The hint shows
+  inside the card under «Pista n de 3». Where the chat does not exist yet (the first
+  question of a tabular review or of Word) there is nothing to count against: the hint
+  stays a turn there. The Word task pane has its own composer and still asks the hint
+  as a turn.
 
 ### The fixed rules
 

@@ -310,11 +310,29 @@ describe("while LiTT works on the answer", () => {
     expect(screen.getByText("Position saved. Showing the answer…")).toBeInTheDocument();
   });
 
-  it("offers no way back to the question and no hint: the question has gone", () => {
+  it("offers no way back to the question: it has gone; the hint stays, it is not a turn", () => {
     render(<Harness working="preparing" onBack={() => {}} hint={{ level: 1, next: 1, onAsk: () => {} }} />);
     expect(screen.queryByRole("button", { name: "Change my question" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ask for a hint" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask for a hint" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "See the answer" })).toBeEnabled();
+  });
+
+  it("shows the hints given with their rung, says when one is being prepared, and says calmly when it failed", () => {
+    const { rerender } = render(
+      <Harness working="preparing" hint={{ level: 1, next: 2, onAsk: () => {}, given: [{ step: 1, text: "Piensa en la figura." }], busy: true }} />,
+    );
+    expect(screen.getByText("Hint 1 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Piensa en la figura.")).toBeInTheDocument();
+    expect(screen.getByText("Preparing your hint…")).toHaveAttribute("role", "status");
+    expect(screen.getByRole("button", { name: "Show hint 2 of 3" })).toBeDisabled();
+    rerender(<Harness working="preparing" hint={{ level: 1, next: 2, onAsk: () => {}, failed: true }} />);
+    expect(screen.getByText("We couldn't prepare the hint. None was used; try again.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("takes the hint away once the position was saved", () => {
+    render(<Harness working="saved" hint={{ level: 1, next: 1, onAsk: () => {} }} />);
+    expect(screen.queryByRole("button", { name: "Ask for a hint" })).not.toBeInTheDocument();
   });
 
   it("keeps the position field and the starters usable, and reveals through the same button", () => {
