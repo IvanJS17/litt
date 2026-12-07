@@ -1667,6 +1667,8 @@ export interface TrainingPupilWork {
     /** The matter's project, when the work was done in one. */
     project_id: string | null;
     title: string | null;
+    /** The first line of the work's first question, so works sharing a title can be told apart; null when unreadable. */
+    first_question?: string | null;
     notes: number;
     last_note_at: string;
     review: TrainingWorkReview | null;

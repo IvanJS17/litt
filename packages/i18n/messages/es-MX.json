@@ -9331,7 +9331,8 @@
       "metaAudit": "Revisión de una muestra · terminada el {date, date, medium}",
       "reasonAudit": "Revisión de una muestra terminada: espera tu evaluación",
       "reasonAuditFlagged": "{count, plural, one {# celda marcada incorrecta o incompleta} other {# celdas marcadas incorrectas o incompletas}}",
-      "reviewAuditAria": "Evaluar la revisión de una muestra de {name}: {title}"
+      "reviewAuditAria": "Evaluar la revisión de una muestra de {name}: {title}",
+      "firstQuestion": "Empezó con: «{question}»"
     },
     "route": {
       "chip": "Pasante · Nivel {n}",

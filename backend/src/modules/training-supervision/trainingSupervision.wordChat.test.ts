@@ -12,7 +12,7 @@ import {
     trainingWorld,
 } from "../../__tests__/helpers/wordChatTrainingWorld";
 import { createDefense, listDefenses } from "./trainingSupervision.defenses";
-import { listPupilWorks, markWorkReviewed } from "./trainingSupervision.reviews";
+import { firstQuestionLine, listPupilWorks, markWorkReviewed } from "./trainingSupervision.reviews";
 import { getMySupervision } from "./trainingSupervision.service";
 import { projectLens } from "./trainingSupervision.lens";
 import { loadPromotionLayer3 } from "./trainingSupervision.promotionEvidence";
@@ -117,5 +117,29 @@ describe("supervision readers and a Word chat's sources", () => {
         const forMentor = await listPupilWorks(trainingWorld(WITHHELD_SOURCE, { documents }).db, MENTOR_ACTOR as never);
         if (!forMentor.ok) throw new Error(forMentor.kind);
         expect(JSON.stringify(forMentor.data)).toContain("WORD-TITLE");
+    });
+});
+
+describe("the first line of a work's question, for the mentor's inbox", () => {
+    it("takes the first non-empty line of a string or of the text parts, and cuts a long one", () => {
+        expect(firstQuestionLine("\n  ¿Procede la rescisión?\nSegunda línea")).toBe("¿Procede la rescisión?");
+        expect(firstQuestionLine([{ type: "text", text: "Revisa el RFC" }, { type: "text", text: "y las fechas" }])).toBe("Revisa el RFC y las fechas");
+        const long = firstQuestionLine("a".repeat(300)) as string;
+        expect([...long]).toHaveLength(90);
+        expect(long.endsWith("…")).toBe(true);
+    });
+
+    it("is null for what has no text", () => {
+        expect(firstQuestionLine(null)).toBeNull();
+        expect(firstQuestionLine("   \n ")).toBeNull();
+        expect(firstQuestionLine([{ type: "image" }])).toBeNull();
+        expect(firstQuestionLine({ text: "no es una lista" })).toBeNull();
+    });
+
+    it("rides on the mentor's work for a work they can open", async () => {
+        const shown = await listPupilWorks(trainingWorld(OPEN_DOCUMENT_ONLY).db, MENTOR_ACTOR as never);
+        if (!shown.ok) throw new Error(shown.kind);
+        expect(shown.data.works.length).toBeGreaterThan(0);
+        for (const work of shown.data.works) expect(work).toHaveProperty("first_question");
     });
 });

@@ -9331,7 +9331,8 @@
       "metaAudit": "Sample review · finished {date, date, medium}",
       "reasonAudit": "Sample review finished: waiting for your evaluation",
       "reasonAuditFlagged": "{count, plural, one {# cell marked incorrect or incomplete} other {# cells marked incorrect or incomplete}}",
-      "reviewAuditAria": "Evaluate {name}'s sample review: {title}"
+      "reviewAuditAria": "Evaluate {name}'s sample review: {title}",
+      "firstQuestion": "Started with: “{question}”"
     },
     "route": {
       "chip": "Pasante · Level {n}",

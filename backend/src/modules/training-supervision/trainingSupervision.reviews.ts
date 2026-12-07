@@ -241,6 +241,56 @@ export async function mentorGeneration(
     };
 }
 
+const FIRST_QUESTION_MAX_CHARS = 90;
+const MESSAGE_TABLE: Record<TurnNoteSurface, string> = {
+    chat: "chat_messages",
+    word: "word_chat_messages",
+    tabular: "tabular_review_chat_messages",
+};
+
+/** The first line of a user message's content (a string, or a list of text parts), cut to a short line; null when there is none. */
+export function firstQuestionLine(content: unknown): string | null {
+    const text =
+        typeof content === "string"
+            ? content
+            : Array.isArray(content)
+              ? content
+                    .map((part) =>
+                        typeof part === "string"
+                            ? part
+                            : part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string"
+                              ? (part as { text: string }).text
+                              : "",
+                    )
+                    .join(" ")
+              : "";
+    const line = text.split("\n").map((l) => l.trim()).find((l) => l !== "");
+    if (!line) return null;
+    return line.length > FIRST_QUESTION_MAX_CHARS ? `${[...line].slice(0, FIRST_QUESTION_MAX_CHARS - 1).join("").trimEnd()}…` : line;
+}
+
+/**
+ * The first line of the first question of a work, for the mentor's inbox: the
+ * works of one matter often share the chat's title, and the question is what
+ * tells them apart. Only for a work the mentor can open (the caller checked);
+ * a failed or empty read is just no line.
+ */
+async function firstQuestionOf(db: Db, ref: { surface: TurnNoteSurface; chatId: string }): Promise<string | null> {
+    try {
+        const { data, error } = await db
+            .from(MESSAGE_TABLE[ref.surface])
+            .select("content")
+            .eq("chat_id", ref.chatId)
+            .eq("role", "user")
+            .order("created_at", { ascending: true })
+            .limit(1);
+        if (error || !Array.isArray(data) || data.length === 0) return null;
+        return firstQuestionLine((data[0] as { content?: unknown }).content);
+    } catch {
+        return null;
+    }
+}
+
 /** GET …/pupils/:userId/works: the pupil's works and their reviews. */
 export async function listPupilWorks(
     db: Db,
@@ -278,6 +328,13 @@ export async function listPupilWorks(
     } catch (error) {
         return internalFailure(error);
     }
+    const questions = new Map<string, string | null>(
+        await Promise.all(
+            refs
+                .filter((ref) => sights.get(workKey(ref))?.open)
+                .map(async (ref) => [workKey(ref), await firstQuestionOf(db, ref)] as const),
+        ),
+    );
     for (const ref of refs) {
         const key = workKey(ref);
         const place = sights.get(key);
@@ -296,6 +353,7 @@ export async function listPupilWorks(
             chat_id: ref.chatId,
             project_id: place.place.projectId,
             title: place.place.title,
+            first_question: questions.get(key) ?? null,
             notes: work?.notes.length ?? 0,
             // The date of the last turn of the work: a note or a verification turn.
             last_note_at: last,
