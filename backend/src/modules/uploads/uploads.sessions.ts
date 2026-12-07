@@ -38,6 +38,7 @@ import {
 } from "../../lib/storageQuota";
 import type { Db } from "../../lib/supabase";
 import { sessionDestinationWritable } from "./uploads.access";
+import { notifyUploadJobQueued } from "./uploads.wake";
 import {
   uploadSessionExpiresAt,
   UPLOAD_URL_TTL_SECONDS,
@@ -261,6 +262,8 @@ async function queueFileProcessing(
   if (typeof data !== "string" || !data) {
     throw new Error("Upload processing job was not created");
   }
+  // An idle worker polls slowly; tell it there is work now.
+  notifyUploadJobQueued();
   return data;
 }
 

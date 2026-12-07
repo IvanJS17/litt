@@ -51,7 +51,7 @@ async function main(): Promise<void> {
   await removeStaleExportDirectories().catch((error) =>
     console.warn("[exports] could not clean up abandoned archive folders", error),
   );
-  startAllWorkers();
+  startAllWorkers(undefined, { apiInProcess: false });
   console.log("Mike worker process running");
 }
 

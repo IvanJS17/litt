@@ -12372,7 +12372,7 @@ $$;
 
 -- Migration date: 2026-10-30
 create or replace function public.cleanup_removed_org_member_overrides()
-returns trigger language plpgsql set search_path = public as $$
+returns trigger language plpgsql security definer set search_path = public as $$
 declare item record; successor uuid; actor uuid; item_table text; item_title text;
 declare snapshot jsonb; active boolean; former_user uuid; needs_reference_fence boolean;
 begin
@@ -25683,6 +25683,20 @@ create unique index if not exists training_turn_notes_hint_rung
     coalesce(chat_id, word_chat_id, tabular_chat_id), hint_after, step
   ) where hint_after is not null;
 
+-- 20261207_03_litt_member_removal_auth_probe.sql
+-- Migration date: 2026-12-07
+--
+-- Removing a member of a team organization fires
+-- cleanup_removed_org_member_overrides(), which reads auth.users to tell a
+-- removal from an account deletion. It ran as the caller, and the backend
+-- removes members as service_role, which Supabase does not let read
+-- auth.users (service_role has only USAGE on the auth schema): every such
+-- removal failed with "permission denied for table users". The function now
+-- runs as its owner, as org_members_protect_last_owner() already does for
+-- the same probe. Execute stays revoked from public, anon and authenticated.
+-- Safe to re-run.
+alter function public.cleanup_removed_org_member_overrides() security definer;
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -26016,5 +26030,6 @@ insert into public.schema_migrations (filename) values
   ('20261205_17_litt_training_consultation_kind.sql'),
   ('20261206_10_litt_matter_papelera.sql'),
   ('20261207_01_litt_training_review_marks.sql'),
-  ('20261207_02_litt_training_hint_text.sql')
+  ('20261207_02_litt_training_hint_text.sql'),
+  ('20261207_03_litt_member_removal_auth_probe.sql')
 on conflict (filename) do nothing;
