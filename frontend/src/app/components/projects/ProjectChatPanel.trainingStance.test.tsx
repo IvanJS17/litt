@@ -113,7 +113,15 @@ vi.mock("@/app/components/assistant/AssistantMessage", async () => {
         ),
     };
 });
-vi.mock("@/app/components/shared/ChatPanelHeader", () => ({ ChatPanelHeader: () => null }));
+// The header's actions are drawn, to see what a matter chat's header carries.
+vi.mock("@/app/components/shared/ChatPanelHeader", () => ({
+    ChatPanelHeader: ({ actions }: { actions?: React.ReactNode }) => <div data-testid="chat-header-actions">{actions}</div>,
+}));
+vi.mock("@/app/components/training/route/TrainingRouteChip", () => ({
+    TrainingRouteChip: ({ projectId, chatId }: { projectId?: string | null; chatId?: string | null }) => (
+        <span data-testid="route-chip" data-project={projectId} data-chat={chatId} />
+    ),
+}));
 
 class ResizeObserverMock {
     observe() {}
@@ -275,6 +283,15 @@ describe("ProjectChatPanel — the stance card", () => {
         expect(within(privateNote()!).getByText("The position you sent")).toBeInTheDocument();
         expect(screen.getAllByText(ATTEMPT)).toHaveLength(1);
         expect(box()).toBeEnabled();
+    });
+
+    // Audit (minor): only the assistant's header carried «Pasante · Nivel N»;
+    // the matter's chat did not.
+    it("the matter chat's header carries the pasante's level chip, as the assistant's does", async () => {
+        await openedChat();
+        const chip = within(screen.getByTestId("chat-header-actions")).getByTestId("route-chip");
+        expect(chip).toHaveAttribute("data-project", "p1");
+        expect(chip).toHaveAttribute("data-chat", "chat-1");
     });
 
     it("typing or clicking in the composer opens nothing: only sending does", async () => {
