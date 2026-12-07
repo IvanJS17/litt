@@ -1230,7 +1230,10 @@
       "uploaderOnly": "Solo quien lo subió",
       "uploading": "Subiendo",
       "version": "Versión",
-      "extensionCantBeChanged": "No se puede cambiar la extensión"
+      "extensionCantBeChanged": "No se puede cambiar la extensión",
+      "trashUploaderOnly": "Solo quien subió este documento puede moverlo a la papelera.",
+      "deleteUploaderOnly": "Solo quien subió este documento puede borrarlo.",
+      "organizeNotAllowed": "Tu rol en este asunto no puede organizar carpetas."
     },
     "upload": {
       "batchTooLarge": "Un lote de subida debe pesar {size} GB o menos.",
@@ -2206,7 +2209,7 @@
           "heading": "Cómo empezar",
           "items": {
             "i1": "Abre un nuevo chat o ingresa al chat de un proyecto y adjunta los documentos relevantes.",
-            "i2": "Escribe tu instrucción jurídica. Si eres pasante y es una pregunta de criterio, LiTT te pedirá tu postura antes de responder.",
+            "i2": "Escribe tu instrucción jurídica. Si eres pasante y es una pregunta de criterio, LiTT empieza a trabajar y te pide tu postura mientras; la respuesta sale al fijarla.",
             "i3": "Revisa la respuesta generada, verifica las citas en las fuentes y aplica los cambios al documento.",
             "i4": "Si tu despacho usa ContextLex MX, pide el artículo o la tesis y el asistente lo cita; la cita se abre en el panel con el pasaje resaltado. Lo explica la guía «Fuentes legales»."
           }
@@ -2254,7 +2257,7 @@
           "items": {
             "i1": "Crea una revisión tabular dentro de un proyecto o espacio y selecciona los documentos a analizar.",
             "i2": "Define las columnas con su instrucción y formato de respuesta (texto, fecha, moneda, sí/no, lista).",
-            "i3": "Inicia la generación automática, audita las celdas resultantes y exporta los datos."
+            "i3": "Inicia la generación automática, audita las celdas resultantes y exporta los datos. Si estás en formación, arriba de la tabla verás «Revisa una muestra de N celdas»: es opcional y tu mentor la evalúa."
           }
         }
       }
@@ -2460,7 +2463,7 @@
         },
         "s2": {
           "heading": "Qué no hace",
-          "body": "No comparte datos con despachos que no autorizaste, no deja que un aprendiz se salte las reglas de su formación y no entrega borradores sellados sin aprobar. Ninguna herramienta borra documentos, versiones ni carpetas: quitar un documento lo manda a la papelera del asunto, y solo una persona la vacía, en LiTT. Ninguna exporta un asunto completo ni un zip."
+          "body": "No comparte datos con despachos que no autorizaste, no deja que un aprendiz se salte las reglas de su formación y no entrega borradores sellados sin aprobar. Ninguna herramienta borra documentos, versiones ni carpetas: quitar un documento lo manda a la papelera del asunto, y solo una persona, en LiTT, borra definitivamente cada documento. Ninguna exporta un asunto completo ni un zip."
         },
         "s3": {
           "heading": "Cómo empezar",
@@ -2587,13 +2590,13 @@
         },
         "s3": {
           "heading": "Tu postura",
-          "body": "Es para pasantes, en las preguntas de criterio. Escribes tu pregunta como en cualquier chat. Al escribir, una línea te dice si es pregunta de criterio, tarea de revisión o consulta de un dato; con un clic la cambias. Si es de criterio, al enviarla LiTT te pide tu postura antes de mostrar la respuesta. Si tu mentor, un propietario o un administrador marcó el asunto como revisión, arriba del compositor lo dice y el trabajo arranca como tarea de revisión; con el mismo clic lo cambias a pregunta de criterio.",
+          "body": "Es para pasantes, en las preguntas de criterio. Escribes tu pregunta como en cualquier chat. Al escribir, una línea te dice si es pregunta de criterio, tarea de revisión o consulta de un dato; con un clic la cambias. Si es de criterio, al enviarla LiTT empieza a trabajar y, mientras, te pide tu postura. Verás la respuesta al fijarla. Si tu mentor, un propietario o un administrador marcó el asunto como revisión, arriba del compositor lo dice y el trabajo arranca como tarea de revisión; con el mismo clic lo cambias a pregunta de criterio.",
           "items": {
             "i1": "La tarjeta pregunta «¿tú qué dirías?». Escribe en una o dos líneas qué crees que resulta y por qué. No hay contador: una barra te va diciendo qué falta y dice «Lista.» cuando ya está.",
             "i2": "Empieza con el arranque que diga qué tan seguro estás: «Ni idea, pero…», «Creo que…», «Casi seguro que…» o «Sin duda,». Si lo escribes a mano, cuenta igual.",
-            "i3": "«Ver la respuesta» envía tu pregunta con tu postura. Si falta algo, la tarjeta te dice qué. «Cambiar mi pregunta» cierra la tarjeta y no borra lo que escribiste.",
+            "i3": "«Ver la respuesta» guarda tu postura y te muestra la respuesta. Si falta algo, la tarjeta te dice qué. Si tu pregunta era una tarea de revisión (por ejemplo, «corrígelo»), «Era tarea de revisión» te deja ver la respuesta sin fijar postura, si tu mentor lo permite. En el chat de una tabla y en Word, la pregunta se envía junto con tu postura, y «Cambiar mi pregunta» cierra la tarjeta sin borrar lo que escribiste.",
             "i4": "Si no sabes por dónde empezar, pide una pista desde la tarjeta. Son hasta 3, cada una más concreta (enfoque, dónde buscar, qué revisar), y ninguna te da la conclusión. Para pedirla tienes que haber escrito tu postura, aunque sea «Ni idea, pero…».",
-            "i5": "«Probar con el abogado de la contraparte» aparece debajo de una respuesta de criterio: no antes de tu primera pregunta ni después de una tarea de revisión o una consulta, porque no hay postura que defender. La IA objeta tu postura hasta en 3 turnos, y al cerrar la ronda ves qué sostuviste, qué concediste y qué te faltó defender. Cada turno de la ronda también pide tu postura.",
+            "i5": "La oferta de la contraparte aparece debajo de una respuesta de criterio: no antes de tu primera pregunta ni después de una tarea de revisión o una consulta, porque no hay postura que defender. La IA objeta tu postura hasta en 3 turnos. Para responder, escribe y pulsa Enviar, o usa «Responder a la contraparte (turno N de 3)». Cerrar la ronda no te pide postura: ves «Cómo salió la ronda», con qué sostuviste, qué concediste y qué te faltó defender. En nivel 1 cada turno de la ronda pide tu postura; en nivel 2 no.",
             "i6": "Si tu mentor te da un pase de urgencia, en ese asunto no se pide postura mientras dure. En Word el pase no aplica.",
             "i7": "Si inicias un chat desde un flujo de trabajo, el chat se abre solo y la tarjeta te pregunta qué debería decir el trabajo mientras LiTT lo prepara. No tienes que escribir ni enviar nada más."
           }
@@ -2651,7 +2654,7 @@
         "s9": {
           "heading": "Si usas LiTT desde Claude o ChatGPT",
           "items": {
-            "i1": "Los pasantes también dan su postura y qué tan seguro están desde la app de IA. Desde ahí no se marca una tarea de revisión: cada pregunta cuenta como de criterio.",
+            "i1": "Los pasantes también dan su postura desde la app de IA, en sus propias palabras: la app te la pide y no la escribe por ti. Una tarea de revisión o la búsqueda de un dato pueden ir sin postura, si tu mentor lo permite. Al terminar, la app te muestra la misma línea de resultado que ves en LiTT.",
             "i2": "Las revisiones de playbooks y de tablas corren con el motor de LiTT, que aplica tus reglas; el modo externo no está disponible.",
             "i3": "Los borradores de pasante sin aprobar no se pueden descargar ni leer desde fuera.",
             "i4": "Desde la app conectada, ni como pasante ni como junior puedes editar un documento con cambios ni aceptarlos o rechazarlos; sí puedes verlos. En LiTT trabajas igual que siempre."
@@ -2714,7 +2717,8 @@
           "items": {
             "i1": "En cualquier trabajo: «Aún sin resumen revisado», «Hay trabajo nuevo desde tu última revisión» o los borradores sellados que esperan tu aprobación.",
             "i2": "En una tarea de revisión: «Revisó X de Y», «N sin revisar», «Descartó N: ¿alguno era error?», «Un descarte era error», «Confirmó todo en segundos» o «La marcó el aprendiz; LiTT proponía criterio».",
-            "i3": "«Revisar» abre la pestaña Trabajos de ese aprendiz. Los trabajos en asuntos que no puedes abrir solo se cuentan."
+            "i3": "«Revisar» abre la pestaña Trabajos de ese aprendiz. Los trabajos en asuntos que no puedes abrir solo se cuentan.",
+            "i4": "Una muestra de celdas que tu aprendiz terminó: «Revisión de una muestra terminada: espera tu evaluación». «Revisar» abre su pestaña Criterio."
           }
         },
         "s6": {
@@ -3280,7 +3284,7 @@
       "steps": {
         "s1": {
           "title": "Intenta primero",
-          "body": "Antes de ver la respuesta, dice en una o dos líneas qué cree y qué tan seguro está. En una tarea de revisión no se le pide."
+          "body": "Envía su pregunta y, mientras LiTT trabaja, dice en una o dos líneas qué cree y qué tan seguro está. No se le pide en una tarea de revisión ni cuando solo busca un dato."
         },
         "s2": {
           "title": "LiTT responde y compara",
@@ -3313,11 +3317,11 @@
       "items": {
         "turn": {
           "title": "Su postura primero",
-          "body": "Antes de ver la respuesta, escribe qué cree y por qué, empezando por qué tan seguro está: «Creo que…», «Casi seguro que…»."
+          "body": "Mientras LiTT prepara la respuesta, escribe qué cree y por qué, empezando por qué tan seguro está: «Creo que…», «Casi seguro que…». La ve al fijarla."
         },
         "hints": {
           "title": "Pistas y abogado de la contraparte",
-          "body": "Hasta tres pistas que no le dan la conclusión, y una contraparte que objeta lo que escribió."
+          "body": "Hasta tres pistas que no le dan la conclusión y, después de una respuesta de criterio, una ronda opcional con el abogado de la contraparte, que objeta lo que escribió."
         },
         "map": {
           "title": "Mapa propio con calibración",
@@ -3366,6 +3370,14 @@
         "route": {
           "title": "Solicitudes para practicar",
           "body": "El despacho marca qué tipos de solicitud sirven para formar. Donna sugiere las rutinarias a un aprendiz cuyo mentor está en el asunto; asigna un abogado."
+        },
+        "audit": {
+          "title": "Muestra de celdas",
+          "body": "En una revisión tabular revisa a mano una muestra de lo que extrajo la IA. Es opcional y su mentor la evalúa."
+        },
+        "apps": {
+          "title": "Claude y ChatGPT, con la misma regla",
+          "body": "Desde una app conectada también da su postura en las preguntas de criterio, y ve el mismo resultado."
         }
       },
       "privacy": "Lo que hace un aprendiz solo lo ven él y su mentor. Nadie más del despacho lo ve por su cargo, y no hay rankings entre aprendices.",
@@ -8133,7 +8145,6 @@
       },
       "bet": {
         "back": "Cambiar mi pregunta",
-        "headsUp": "Al enviar, LiTT te pedirá tu postura antes de responder.",
         "hedge1": "Ni idea, pero…",
         "hedge2": "Creo que…",
         "hedge3": "Casi seguro que…",
@@ -8174,7 +8185,15 @@
         },
         "workingPreparing": "LiTT ya está trabajando en tu pregunta. Escribe qué crees que resulta y por qué; al fijarla verás la respuesta y en qué coincidiste.",
         "workingReady": "La respuesta ya está lista. Fija tu postura y la verás de inmediato.",
-        "workingSaved": "Postura guardada. Mostrando la respuesta…"
+        "workingSaved": "Postura guardada. Mostrando la respuesta…",
+        "roundTitle": "Responde a la objeción: ¿cómo la defiendes?",
+        "roundWhy": "La contraparte objetó tu postura. Escribe cómo la defiendes, empezando por qué tan seguro estás. No hay comparación por turno: al cerrar la ronda ves cómo salió.",
+        "roundReveal": "Enviar mi respuesta",
+        "notReview": "Era tarea de revisión",
+        "notReviewWhy": "Si pedías revisar algo (ortografía, un RFC, referencias), no necesitas fijar tu postura: LiTT te muestra la respuesta tal cual.",
+        "notReviewFailed": "No se pudo pasar a tarea de revisión. Inténtalo de nuevo o fija tu postura.",
+        "switchedToReview": "Listo: es tarea de revisión. Mostrando la respuesta…",
+        "composerHeld": "Ya se envió tu pregunta. Fija tu postura arriba."
       },
       "contrast": {
         "actions": {
@@ -8329,6 +8348,7 @@
         "toConsultation": "Es una consulta",
         "toCriterion": "Es pregunta de criterio",
         "toReview": "Es tarea de revisión",
+        "criterionDirectTitle": "Pregunta de criterio: en nivel 2 LiTT responde directo",
         "markedLine": "En este asunto, tu mentor marcó el trabajo como revisión."
       },
       "level": {
@@ -8567,7 +8587,7 @@
         "hintNext": "Sigue: pista {level} de 3, {name}.",
         "hintsDone": "Ya pediste las tres pistas de esta conversación. Envía tu consulta para ver la respuesta.",
         "more": "Más formas de practicar",
-        "needsQuestion": "Escribe primero tu pregunta.",
+        "needsQuestion": "Escribe tu pregunta y vuelve a pulsar.",
         "region": "Ayudas para este turno",
         "rungState": {
           "next": "siguiente",
@@ -8579,7 +8599,11 @@
           "review": "Qué revisar",
           "where": "Dónde buscar"
         },
-        "rungsLabel": "Escalones de la pista"
+        "rungsLabel": "Escalones de la pista",
+        "counterpartReply": "Responder a la contraparte (turno {step} de 3)",
+        "counterpartArmed": "Escribe con qué quieres defender tu postura y pulsa Enviar.",
+        "counterpartArmedCancel": "Mejor no",
+        "roundPlaceholder": "Responde a la objeción de la contraparte…"
       },
       "reading": {
         "actions": {
@@ -8760,7 +8784,10 @@
           "pending": "LiTT está comparando tu postura con la respuesta…",
           "ready": "LiTT comparó tu postura con la respuesta.",
           "region": "Tu postura frente a la respuesta",
-          "show": "Ver en qué"
+          "show": "Ver en qué",
+          "roundReady": "Cómo salió la ronda",
+          "roundPending": "LiTT está viendo cómo salió la ronda…",
+          "roundFailed": "No se pudo ver cómo salió la ronda."
         },
         "verdicts": {
           "coincide": "Coincide",
@@ -9318,7 +9345,8 @@
       "metaAudit": "Revisión de una muestra · terminada el {date, date, medium}",
       "reasonAudit": "Revisión de una muestra terminada: espera tu evaluación",
       "reasonAuditFlagged": "{count, plural, one {# celda marcada incorrecta o incompleta} other {# celdas marcadas incorrectas o incompletas}}",
-      "reviewAuditAria": "Evaluar la revisión de una muestra de {name}: {title}"
+      "reviewAuditAria": "Evaluar la revisión de una muestra de {name}: {title}",
+      "firstQuestion": "Empezó con: «{question}»"
     },
     "route": {
       "chip": "Pasante · Nivel {n}",

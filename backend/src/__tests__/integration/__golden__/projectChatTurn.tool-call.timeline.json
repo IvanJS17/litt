@@ -68,7 +68,7 @@
     },
     {
       "k": "sse",
-      "v": "id: 1\ndata: {\"type\":\"chat_id\",\"chatId\":\"chat-1\",\"turnId\":\"<uuid-1>\",\"assistantMessageId\":\"<uuid-1>\"}\n\n"
+      "v": "id: 1\ndata: {\"type\":\"chat_id\",\"chatId\":\"chat-1\",\"turnId\":\"<uuid-1>\",\"assistantMessageId\":\"<uuid-1>\",\"userMessageId\":\"<uuid-2>\"}\n\n"
     },
     {
       "k": "db.update",

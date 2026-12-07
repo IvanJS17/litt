@@ -22,13 +22,14 @@ export type TrainingKindSignals = {
 export type TrainingKindProposal = { kind: TrainingMessageKind; signals: TrainingKindSignals };
 
 /** The fixed lists, already normalised (lower case, no accents), per locale. */
-export const TRAINING_KIND_LISTS: Record<"es-MX" | "en-US", { verbs: string[]; objects: string[]; judgment: string[]; tabularJudgment: string[]; lookup: string[] }> = {
+export const TRAINING_KIND_LISTS: Record<"es-MX" | "en-US", { verbs: string[]; objects: string[]; judgment: string[]; tabularJudgment: string[]; lookup: string[]; /** Pronouns that close a verb: «revísalo». */ enclitics: string[] }> = {
     "es-MX": {
         verbs: ["revisa", "revisar", "verifica", "verificar", "compara", "comparar", "coteja", "cotejar", "checa", "checar", "corrige", "corregir", "valida", "validar", "confirma que", "busca errores", "detecta"],
         objects: ["ortografia", "errata", "erratas", "faltas", "rfc", "curp", "referencias", "referencias cruzadas", "remisiones", "transcripcion", "numeracion", "folio", "folios", "fechas", "montos", "cifras", "nombres", "coincidan", "coinciden", "cuadren", "formato", "consistencia"],
         judgment: ["puedo", "procede", "conviene", "es valido", "es legal", "que pasa si", "debo", "como argumento", "riesgo", "estrategia", "opinion", "nulo", "nulidad", "prescribe", "mejor via", "mejor manera", "mejor camino", "via mas rapida", "probabilidad", "probabilidades"],
         tabularJudgment: ["riesgo", "riesgos", "riesgoso", "riesgosa", "conviene", "convendria", "recomiendas", "recomendarias", "recomiendan", "recomendacion", "recomendable", "procede", "procederia", "deberiamos", "debo", "que harias", "que haria", "opinion", "mejor opcion", "te parece", "vale la pena", "estrategia"],
         lookup: ["cual es", "cuales son", "cuando", "quien", "quienes", "cuanto", "cuanta", "cuantos", "cuantas", "donde", "lista", "enlista", "extrae", "extraer", "dime"],
+        enclitics: ["lo", "la", "los", "las", "le", "les"],
     },
     "en-US": {
         verbs: ["review", "check", "verify", "compare", "cross-check", "proofread", "validate", "confirm that", "find errors", "spot"],
@@ -36,6 +37,7 @@ export const TRAINING_KIND_LISTS: Record<"es-MX" | "en-US", { verbs: string[]; o
         judgment: ["can i", "should", "is it valid", "is it legal", "what happens if", "how do i argue", "risk", "strategy", "opinion", "void", "best way", "best path", "best route", "fastest way", "fastest route", "probability", "probabilities"],
         tabularJudgment: ["risk", "risks", "risky", "should we", "should i", "recommend", "recommendation", "advisable", "what would you do", "opinion", "best option", "worth it", "strategy", "do you think"],
         lookup: ["what is", "what are", "when", "who", "how much", "how many", "where", "list", "extract", "tell me"],
+        enclitics: [],
     },
 };
 
@@ -51,6 +53,20 @@ function found(haystack: string, list: readonly string[]): string[] {
 }
 
 /**
+ * The review verbs, also when a pronoun closes them: «revísalo», «corrígelas»,
+ * «cotéjalo». A rule, not a list: a one-word verb of the list followed by one
+ * of the locale's `enclitics`, as a whole word (accents are already gone, so
+ * «corrígelo» is «corrige» + «lo»). Linear: one `includes` per verb and pronoun.
+ */
+function foundVerbs(haystack: string, verbs: readonly string[], enclitics: readonly string[]): string[] {
+    return verbs.filter((verb) => {
+        const phrase = verb.replace(/[^\p{L}\p{N}]+/gu, " ");
+        if (haystack.includes(` ${phrase} `)) return true;
+        return !phrase.includes(" ") && enclitics.some((pronoun) => haystack.includes(` ${phrase}${pronoun} `));
+    });
+}
+
+/**
  * Proposes the kind of a pasante's message with fixed rules and no model call
  * (docs/training.md, "Verification tasks"). Verification needs no cue of
  * judgment and either a verb with an object, or a verb with two documents or
@@ -61,7 +77,7 @@ export function proposeMessageKind(args: { text: string; fileCount: number; loca
     const lists = TRAINING_KIND_LISTS[args.locale.toLowerCase().startsWith("en") ? "en-US" : "es-MX"];
     const haystack = normalize(args.text);
     const files = Number.isFinite(args.fileCount) ? Math.max(0, Math.floor(args.fileCount)) : 0;
-    const verbs = found(haystack, lists.verbs);
+    const verbs = foundVerbs(haystack, lists.verbs, lists.enclitics);
     const objects = found(haystack, lists.objects);
     const judgment = found(haystack, lists.judgment);
     const verification =

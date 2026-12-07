@@ -147,4 +147,43 @@ describe("TrainingFoundationAnswerUI", () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  // Audit F5: at 390 px the box opened below the offer and the composer, and
+  // «Guardar respuesta» was out of sight until the person scrolled.
+  it("brings the whole box, with its save button, into view when it opens", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    draw();
+    open();
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" }));
+    const target = scrollIntoView.mock.instances[0] as HTMLElement;
+    expect(target.contains(screen.getByRole("button", { name: "Save answer" }))).toBe(true);
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  // The thread pads its bottom with the height of the composer floating over it: the box
+  // must clear that padding, not just the edge of the scroller (the first fix did not).
+  it("scrolls the thread so the box clears the padding the floating composer leaves", async () => {
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 300, width: 300, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.hasAttribute("data-clear-of-composer")) return rect(450, 650);
+      if (this.hasAttribute("data-thread")) return rect(0, 800);
+      return original.call(this);
+    };
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <div data-thread style={{ overflowY: "auto", paddingBottom: "300px" }}>
+        <TrainingFoundationAnswerUI noteId="note-1" saved={null} text={answerText} onAnswer={vi.fn(async () => {})} />
+      </div>,
+    );
+    const thread = document.querySelector("[data-thread]") as HTMLElement;
+    let top = 100;
+    Object.defineProperty(thread, "scrollTop", { get: () => top, set: (value: number) => (top = value) });
+    open();
+    // The visible area ends at 800 - 300 = 500; the box ends at 650: it must scroll at least 150 px.
+    await waitFor(() => expect(top).toBeGreaterThanOrEqual(250));
+    HTMLElement.prototype.getBoundingClientRect = original;
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
 });

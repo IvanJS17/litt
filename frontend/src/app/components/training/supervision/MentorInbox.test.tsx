@@ -43,6 +43,24 @@ const renderInbox = (pupils: InboxEntry[], over: Partial<Parameters<typeof Mento
 
 beforeEach(() => vi.clearAllMocks());
 
+// Audit F6: every work of a chat carried the chat's title, so the list read as
+// the same card over and over. The first line of the question tells them apart.
+describe("«Por revisar» works that share a title", () => {
+    it("shows the first line of each work's question under the shared title", () => {
+        renderInbox([
+            pupil({
+                works: [
+                    work({ chat_id: "a", title: "Arrendamiento Bodega Norte", first_question: "¿Procede la rescisión?", last_note_at: "2026-12-03T10:00:00Z" }),
+                    work({ chat_id: "b", title: "Arrendamiento Bodega Norte", first_question: "Revisa el RFC del arrendador", last_note_at: "2026-12-02T10:00:00Z" }),
+                    work({ chat_id: "c", title: "Arrendamiento Bodega Norte", first_question: null, last_note_at: "2026-12-01T10:00:00Z" }),
+                ],
+            }),
+        ]);
+        const lines = Array.from(document.querySelectorAll("[data-slot=inbox-work-question]")).map((el) => el.textContent);
+        expect(lines).toEqual(["Started with: “¿Procede la rescisión?”", "Started with: “Revisa el RFC del arrendador”"]);
+    });
+});
+
 describe("«Por revisar»", () => {
     it("lists works with their reasons, the most recent first, across pupils", () => {
         renderInbox([

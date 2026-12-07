@@ -91,7 +91,8 @@ test("a pasante sends their approach and mark with the turn and sees the verdict
   // A normal composer: no field, no thermometer and no counter until the question is sent.
   await expect(positionField(page)).toHaveCount(0);
   await expect(page.getByRole("radiogroup")).toHaveCount(0);
-  await expect(page.getByText("When you send, LiTT will ask for your position before it answers.")).toBeVisible();
+  // No fixed line either (as on the web): the kind line speaks once there is a message.
+  await expect(page.getByText("When you send, LiTT will ask for your position before it answers.")).toHaveCount(0);
   await sendQuestion(page);
   const field = positionField(page);
   const group = page.getByRole("radiogroup", { name: "How you say it (how sure you are)" });
@@ -704,7 +705,10 @@ test("a counterparty round waits for the position, takes its turns and is closed
   await expect(page.getByRole("region", { name: /Before you see the answer/ }).getByRole("button", { name: "Test it against the counterparty's lawyer" })).toHaveCount(0);
   turns = 1;
   let request = page.waitForRequest("**/word-chat");
-  await givePosition(page);
+  // A round turn asks for the answer to the objection, and its button says so.
+  await page.getByRole("radio", { name: STARTER }).click();
+  await positionField(page).fill(ATTEMPT);
+  await page.getByRole("button", { name: "Send my answer" }).click();
   let body = (await request).postDataJSON();
   expect(body.training_mode).toBe("counterpart");
   expect(body.confidence).toBe(3);
@@ -715,16 +719,13 @@ test("a counterparty round waits for the position, takes its turns and is closed
   await expect(positionField(page)).toHaveCount(0);
   const close = page.getByRole("button", { name: "Close the round" });
   await expect(close).toBeVisible();
-  await close.click();
-  await expect(positionField(page)).toBeVisible();
-  await expect(positionField(page)).toHaveValue("");
-  await page.getByRole("radio", { name: "No doubt," }).click();
-  await positionField(page).fill(ATTEMPT);
   request = page.waitForRequest("**/word-chat");
-  await page.getByRole("button", { name: REVEAL }).click();
+  await close.click();
+  // Closing the round asks for no position: it goes with its own line.
+  await expect(positionField(page)).toHaveCount(0);
   body = (await request).postDataJSON();
   expect(body.training_mode).toBe("counterpart_close");
-  expect(body.confidence).toBe(4);
+  expect(body.attempt).toBeUndefined();
   expect(body.messages.at(-1).content).toBe(
     "I'm closing the round with the counterparty's lawyer.",
   );
@@ -758,9 +759,10 @@ test("level 2: a round already open keeps its next turn and its close, and neith
   await openMore(page);
   await expect(page.getByText("Turn 2 of 3 in this round.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Close the round" })).toBeVisible();
-  await page.getByPlaceholder("How can I help?").fill("Respondo la primera objeción.");
+  await page.getByPlaceholder("Answer opposing counsel's objection…").fill("Respondo la primera objeción.");
   const request = page.waitForRequest("**/word-chat");
-  await page.getByRole("button", { name: "Test it against the counterparty's lawyer" }).click();
+  // With the round open the button names the turn it answers.
+  await page.getByRole("button", { name: "Reply to opposing counsel (turn 2 of 3)" }).click();
   const body = (await request).postDataJSON();
   expect(body.training_mode).toBe("counterpart");
   expect(body.attempt).toBeUndefined();
@@ -983,8 +985,8 @@ test("at 350 px the training lines sit inside the composer sheet, one at a time,
 
   const sheet = page.getByTestId("chat-input");
   const lines = page.getByTestId("word-training-lines");
-  // Empty composer: the one line says what sending does; the round is folded.
-  await expect(lines.getByText("When you send, LiTT will ask for your position before it answers.")).toBeVisible();
+  // Empty composer: no fixed line about sending (the kind line speaks once there is a message); the round is folded.
+  await expect(lines.getByText("When you send, LiTT will ask for your position before it answers.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Test it against the counterparty's lawyer" })).toBeHidden();
   await expect(page.getByText("Turn 1 of 3 in this round.")).toBeHidden();
 
@@ -1004,7 +1006,7 @@ test("at 350 px the training lines sit inside the composer sheet, one at a time,
   expect(round.y).toBeGreaterThanOrEqual(after.y - 1);
   expect(round.y + round.height).toBeLessThanOrEqual(after.y + after.height + 1);
 
-  // Writing a question: the kind line replaces the heads-up, never joins it.
+  // Writing a question: the kind line speaks; there is no heads-up to replace.
   await page.getByPlaceholder("How can I help?").fill("Check the spelling and the typos in the lease");
   await expect(lines.getByRole("status").filter({ hasText: "Review task: no position needed" })).toBeVisible();
   await expect(page.getByText("When you send, LiTT will ask for your position before it answers.")).toHaveCount(0);

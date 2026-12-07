@@ -241,6 +241,74 @@ export async function mentorGeneration(
     };
 }
 
+const FIRST_QUESTION_MAX_CHARS = 90;
+/**
+ * Where the first question of a work is read. A Word chat is left out on purpose:
+ * its messages are read only by the known readers (security rule 2, the
+ * architecture test), so a Word work simply carries no line.
+ */
+const MESSAGE_TABLE: Partial<Record<TurnNoteSurface, string>> = {
+    chat: "chat_messages",
+    tabular: "tabular_review_chat_messages",
+};
+
+/** The first line of a user message's content (a string, or a list of text parts), cut to a short line; null when there is none. */
+export function firstQuestionLine(content: unknown): string | null {
+    const text =
+        typeof content === "string"
+            ? content
+            : Array.isArray(content)
+              ? content
+                    .map((part) =>
+                        typeof part === "string"
+                            ? part
+                            : part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string"
+                              ? (part as { text: string }).text
+                              : "",
+                    )
+                    .join(" ")
+              : "";
+    const line = text.split("\n").map((l) => l.trim()).find((l) => l !== "");
+    if (!line) return null;
+    return line.length > FIRST_QUESTION_MAX_CHARS ? `${[...line].slice(0, FIRST_QUESTION_MAX_CHARS - 1).join("").trimEnd()}…` : line;
+}
+
+/** How many of the first user messages are looked at to find the pupil's own. */
+const FIRST_QUESTION_SCAN = 25;
+
+/**
+ * The first line of the first question of a work, for the mentor's inbox: the
+ * works of one matter often share the chat's title, and the question is what
+ * tells them apart. Only for a work the mentor can open (the caller checked);
+ * a failed or empty read is just no line.
+ */
+export async function firstQuestionOf(
+    db: Db,
+    ref: { surface: TurnNoteSurface; chatId: string },
+    traineeId: string,
+): Promise<string | null> {
+    const table = MESSAGE_TABLE[ref.surface];
+    if (!table) return null;
+    try {
+        // A shared chat holds other people's questions too: «Empezó con» is the pupil's own
+        // (a message with no author is from before chats were shared, one person's).
+        const { data, error } = await db
+            .from(table)
+            .select("content, author_user_id")
+            .eq("chat_id", ref.chatId)
+            .eq("role", "user")
+            .order("created_at", { ascending: true })
+            .limit(FIRST_QUESTION_SCAN);
+        if (error || !Array.isArray(data)) return null;
+        const own = (data as { content?: unknown; author_user_id?: string | null }[]).find(
+            (row) => row.author_user_id == null || row.author_user_id === traineeId,
+        );
+        return own ? firstQuestionLine(own.content) : null;
+    } catch {
+        return null;
+    }
+}
+
 /** GET …/pupils/:userId/works: the pupil's works and their reviews. */
 export async function listPupilWorks(
     db: Db,
@@ -278,6 +346,13 @@ export async function listPupilWorks(
     } catch (error) {
         return internalFailure(error);
     }
+    const questions = new Map<string, string | null>(
+        await Promise.all(
+            refs
+                .filter((ref) => sights.get(workKey(ref))?.open)
+                .map(async (ref) => [workKey(ref), await firstQuestionOf(db, ref, traineeId)] as const),
+        ),
+    );
     for (const ref of refs) {
         const key = workKey(ref);
         const place = sights.get(key);
@@ -296,6 +371,7 @@ export async function listPupilWorks(
             chat_id: ref.chatId,
             project_id: place.place.projectId,
             title: place.place.title,
+            first_question: questions.get(key) ?? null,
             notes: work?.notes.length ?? 0,
             // The date of the last turn of the work: a note or a verification turn.
             last_note_at: last,

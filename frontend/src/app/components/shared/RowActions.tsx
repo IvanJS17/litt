@@ -79,8 +79,15 @@ interface Props {
      * everybody and the reason is legible — the same treatment Delete has.
      */
     newSubfolderDisabled?: boolean;
+    /**
+     * Why a disabled action is disabled, said where it is (the item's title, its
+     * accessible description and a visible line under it): a disabled action
+     * that does not say why looks like a bug, and the click does nothing.
+     */
+    newSubfolderDisabledReason?: string;
     deleting?: boolean;
     deleteDisabled?: boolean;
+    deleteDisabledReason?: string;
     onEditDetails?: () => void;
     onRename?: () => void;
     onUpdateCmNumber?: () => void;
@@ -123,8 +130,10 @@ export function RowActionMenuItems({
     onUploadNewVersion,
     onNewSubfolder,
     newSubfolderDisabled = false,
+    newSubfolderDisabledReason,
     deleting,
     deleteDisabled = false,
+    deleteDisabledReason,
     onEditDetails,
     onRename,
     onUpdateCmNumber,
@@ -140,6 +149,18 @@ export function RowActionMenuItems({
     const heldReasonId = useId();
     const heldReason = t("shared.rowActions.needsMentorApproval");
     const heldItem = { disabled: true, title: heldReason, "aria-describedby": heldReasonId } as const;
+    const reasonIds = { newSubfolder: `${heldReasonId}-new-subfolder`, delete: `${heldReasonId}-delete` };
+    /** A disabled item that says why: title, accessible description, and the visible line below it. */
+    const withReason = (disabled: boolean, reason: string | undefined, id: string) =>
+        disabled && reason
+            ? ({ title: reason, "aria-describedby": id } as const)
+            : {};
+    const reasonLine = (disabled: boolean, reason: string | undefined, id: string) =>
+        disabled && reason ? (
+            <p id={id} className="px-2 pb-1 text-2xs text-muted-foreground">
+                {reason}
+            </p>
+        ) : null;
   const addLabel = addLabelProp ?? t("shared.rowActions.add");
     const run = (action: () => void) => () => {
         onClose?.();
@@ -203,13 +224,17 @@ export function RowActionMenuItems({
             {onNewSubfolder && (
                 // Offered but refused when disabled, so the menu is the same
                 // shape for everybody.
-                <DropdownItem
-                    disabled={newSubfolderDisabled}
-                    onSelect={run(onNewSubfolder)}
-                >
-                    <SubfolderSvgIcon className="h-3.5 w-3.5 shrink-0" />
-                    {newSubfolderLabel ?? t("shared.rowActions.newSubfolder")}
-                </DropdownItem>
+                <>
+                    <DropdownItem
+                        disabled={newSubfolderDisabled}
+                        onSelect={run(onNewSubfolder)}
+                        {...withReason(newSubfolderDisabled, newSubfolderDisabledReason, reasonIds.newSubfolder)}
+                    >
+                        <SubfolderSvgIcon className="h-3.5 w-3.5 shrink-0" />
+                        {newSubfolderLabel ?? t("shared.rowActions.newSubfolder")}
+                    </DropdownItem>
+                    {reasonLine(newSubfolderDisabled, newSubfolderDisabledReason, reasonIds.newSubfolder)}
+                </>
             )}
             {onRename && (
                 <DropdownItem onSelect={run(onRename)}>
@@ -312,14 +337,18 @@ export function RowActionMenuItems({
                 </DropdownItem>
             )}
             {onDelete && (
-                <DropdownItem
-                    variant="destructive"
-                    disabled={deleting || deleteDisabled}
-                    onSelect={run(() => { void runDelete(); })}
-                >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {deleteLabel ?? t("shared.rowActions.delete")}
-                </DropdownItem>
+                <>
+                    <DropdownItem
+                        variant="destructive"
+                        disabled={deleting || deleteDisabled}
+                        onSelect={run(() => { void runDelete(); })}
+                        {...withReason(deleteDisabled, deleteDisabledReason, reasonIds.delete)}
+                    >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {deleteLabel ?? t("shared.rowActions.delete")}
+                    </DropdownItem>
+                    {reasonLine(deleteDisabled, deleteDisabledReason, reasonIds.delete)}
+                </>
             )}
         </>
     );

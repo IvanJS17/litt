@@ -417,6 +417,7 @@ export async function runProjectChatTurn(
                     chatId,
                     turnId: sink.id,
                     ...(assistantMessageId ? { assistantMessageId } : {}),
+                    ...(inputMessageId ? { userMessageId: inputMessageId } : {}),
                 })}\n\n`,
             );
             hold?.begin();

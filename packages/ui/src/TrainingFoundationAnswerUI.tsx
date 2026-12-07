@@ -62,6 +62,7 @@ export function TrainingFoundationAnswerUI({
   const [justSaved, setJustSaved] = useState<string | null>(null);
   const answer = justSaved ?? saved;
   const field = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const messageId = useId();
@@ -70,6 +71,28 @@ export function TrainingFoundationAnswerUI({
     if (mode === "open" && field.current && document.activeElement !== field.current && !message)
       field.current.focus();
   }, [mode, message]);
+  // Opening is the person's own action: the whole box, «Guardar respuesta»
+  // included, comes into view (on a phone it opened below the offer and the
+  // composer, with the save button out of sight). Once, when it opens.
+  const opened = mode !== "closed";
+  useEffect(() => {
+    if (!opened || typeof requestAnimationFrame !== "function") return;
+    const frame = requestAnimationFrame(() => {
+      const target = box.current;
+      if (!target) return;
+      target.scrollIntoView?.({ block: "nearest" });
+      // A host that floats its composer over the thread pads the thread's bottom with the
+      // composer's height: the box must end above that padding, which is not the scroller's edge.
+      for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+        if (!/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) continue;
+        const padding = parseFloat(getComputedStyle(parent).paddingBottom) || 0;
+        const hidden = target.getBoundingClientRect().bottom - (parent.getBoundingClientRect().bottom - padding) + 8;
+        if (hidden > 0) parent.scrollTop += hidden;
+        break;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [opened]);
   useEffect(() => {
     if (mode === "closed" && returnFocus.current) {
       returnFocus.current = false;
@@ -150,7 +173,9 @@ export function TrainingFoundationAnswerUI({
     // The whole box (field and buttons) is what a host that floats a composer
     // over the thread keeps clear of it when the field takes the focus.
     <div
+      ref={box}
       data-clear-of-composer
+      style={{ scrollMarginBottom: 192 }}
       className={twMerge(clsx("flex min-w-0 flex-col gap-1", className))}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !saving) {

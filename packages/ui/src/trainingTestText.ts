@@ -13,7 +13,6 @@ import {
 // has, so component tests read like the screen without a provider.
 const WORDS: Record<string, string> = {
   "bet.back": "Change my question",
-  "bet.headsUp": "When you send, LiTT will ask for your position before it answers.",
   "bet.hedge1": "No idea, but…",
   "bet.hedge2": "I think…",
   "bet.hedge3": "Pretty sure…",
@@ -43,6 +42,14 @@ const WORDS: Record<string, string> = {
   "bet.title": "Before you see the answer: what would you say?",
   "bet.titleVoluntary": "Your position, because you chose to state it",
   "bet.whyLocal": "Write what you think follows and why. This chat is kept only on this device: there will be no comparison and your mentor won't see it. Writing it anyway helps you think before you read.",
+  "bet.roundTitle": "Answer the objection: how do you defend your position?",
+  "bet.roundWhy": "Opposing counsel objected to your position. Write how you defend it. There is no comparison per turn: when you close the round you see how it went.",
+  "bet.roundReveal": "Send my answer",
+  "bet.notReview": "It was a review task",
+  "bet.switchedToReview": "Done: it is a review task. Showing the answer…",
+  "bet.composerHeld": "Your question was sent. Set your position above.",
+  "bet.notReviewWhy": "If you asked LiTT to check something, you don't need to set a position: LiTT shows the answer as it is.",
+  "bet.notReviewFailed": "Couldn't switch it to a review task. Try again or set your position.",
   "bet.saveFailed": "Your position could not be saved. Check that it is complete and try again.",
   "bet.sendNoteHeld": "When you send, LiTT starts preparing the answer and, meanwhile, asks for your position. You'll see it once you set it.",
   "bet.workingPreparing": "LiTT is already working on your question. Write what you think follows and why; once you set it you'll see the answer and where you matched.",
@@ -58,6 +65,9 @@ const WORDS: Record<string, string> = {
   "strip.hide": "Hide",
   "strip.pending": "LiTT is comparing your position with the answer…",
   "strip.failed": "Your position couldn't be compared with the answer.",
+  "strip.roundReady": "How the round went",
+  "strip.roundPending": "LiTT is looking at how the round went…",
+  "strip.roundFailed": "Couldn't tell how the round went.",
   "strip.ready": "LiTT compared your position with the answer.",
   "strip.lineCoincide": "You matched.",
   "strip.lineCoincideSolid": "You matched, with solid support.",
@@ -70,6 +80,7 @@ const WORDS: Record<string, string> = {
   "strip.lineNoCoincide": "You didn't match this time.",
   "level.l2Line": "Level 2: you already stated your position in this chat, so LiTT answers right away.",
   "level.l2OptIn": "State my position anyway",
+  "kind.criterionDirectTitle": "Judgment question: at level 2 LiTT answers right away",
   "kind.criterionTitle": "Judgment question: LiTT will ask for your position",
   "kind.reviewTitle": "Review task: no position needed",
   "kind.toCriterion": "It's a judgment question",
@@ -104,6 +115,9 @@ const WORDS: Record<string, string> = {
   "modes.closeButton": "Close the round",
   "modes.closeExplain": "See which objections you held.",
   "modes.closeMessage": "I'm closing the round.",
+  "modes.counterpartArmed": "Write how you want to defend your position and press Send.",
+  "modes.counterpartArmedCancel": "Never mind",
+  "modes.roundPlaceholder": "Answer the objection…",
   "modes.counterpartButton": "Test it against the counterparty's lawyer",
   "modes.counterpartExplain": "The AI plays the other side.",
   "modes.counterpartFull": "This round already had three turns.",
@@ -113,7 +127,7 @@ const WORDS: Record<string, string> = {
   "modes.hintExplain": "A hint never gives the answer.",
   "modes.more": "More ways to practice",
   "modes.hintsDone": "You already asked for all three hints.",
-  "modes.needsQuestion": "Write your question first.",
+  "modes.needsQuestion": "Write your question and press it again.",
   "modes.region": "Help for this turn",
   "modes.rungState.next": "next",
   "modes.rungState.pending": "pending",
@@ -205,6 +219,8 @@ export const fakeTranslate: TrainingTranslate = (key, values) => {
       return `You confirmed ${values?.c}, dismissed ${values?.d} and marked ${values?.o} as “Other”. Your mentor will see your decisions in your review.`;
     case "review.doneBodyLocal":
       return `You confirmed ${values?.c}, dismissed ${values?.d} and marked ${values?.o} as “Other”. These decisions were not saved.`;
+    case "modes.counterpartReply":
+      return `Reply to the counterparty (turn ${values?.step} of 3)`;
     case "passToday":
       return `today until ${(values?.end as Date).toISOString()}`;
     case "passLater":

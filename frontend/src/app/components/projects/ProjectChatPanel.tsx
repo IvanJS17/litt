@@ -68,6 +68,7 @@ import type {
     Project,
 } from "@/app/components/shared/types";
 import { can, roleFromLoaded } from "@/app/lib/permissions";
+import { TrainingRouteChip } from "@/app/components/training/route/TrainingRouteChip";
 import { LIQUID_GLASS_FLAT_CLASS } from "@/app/components/ui/liquid-surface";
 import { cn } from "@/app/lib/utils";
 import { userFacingApiError } from "@/app/lib/userFacingError";
@@ -790,17 +791,21 @@ export function ProjectChatPanel({
                                 : undefined
                         }
                         actions={
-                            <HeaderActionsMenu
-                                triggerClassName="h-6 w-6"
-                                // One header menu at a time: opening the
-                                // chat history closes this, and the reverse.
-                                modal={false}
-                                onCloseAutoFocus={(event) => {
-                                    if (editingChatTitle)
-                                        event.preventDefault();
-                                }}
-                                items={chatMenuItems}
-                            />
+                            <>
+                                {/* «Pasante · Nivel N», as in the assistant's header: nothing for anybody else. */}
+                                <TrainingRouteChip projectId={projectId} chatId={activeChatId} />
+                                <HeaderActionsMenu
+                                    triggerClassName="h-6 w-6"
+                                    // One header menu at a time: opening the
+                                    // chat history closes this, and the reverse.
+                                    modal={false}
+                                    onCloseAutoFocus={(event) => {
+                                        if (editingChatTitle)
+                                            event.preventDefault();
+                                    }}
+                                    items={chatMenuItems}
+                                />
+                            </>
                         }
                     />
                 </div>

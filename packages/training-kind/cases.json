@@ -106,6 +106,14 @@
         "extrae",
         "extraer",
         "dime"
+      ],
+      "enclitics": [
+        "lo",
+        "la",
+        "los",
+        "las",
+        "le",
+        "les"
       ]
     },
     "en-US": {
@@ -186,7 +194,8 @@
         "list",
         "extract",
         "tell me"
-      ]
+      ],
+      "enclitics": []
     }
   },
   "cases": [
@@ -465,6 +474,93 @@
       "locale": "en-US",
       "kind": "criterion",
       "why": "en-US no aplica las listas de es-MX"
+    },
+    {
+      "text": "El RFC de la cl\u00e1usula 3 qued\u00f3 mal transcrito, corr\u00edgelo",
+      "files": 1,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "verbo con pronombre (corr\u00edgelo) y objeto",
+      "signals": {
+        "files": 1,
+        "verbs": [
+          "corrige"
+        ],
+        "objects": [
+          "rfc"
+        ],
+        "judgment": []
+      }
+    },
+    {
+      "text": "Rev\u00edsalo: que los nombres coincidan",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "revisa + lo"
+    },
+    {
+      "text": "Verif\u00edcalo, que las fechas est\u00e9n bien",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "verifica + lo"
+    },
+    {
+      "text": "Ch\u00e9calos contra los folios",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "checa + los, objeto folios"
+    },
+    {
+      "text": "Cot\u00e9jala con la ortograf\u00eda del original",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "coteja + la"
+    },
+    {
+      "text": "Val\u00eddalas: referencias cruzadas",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "valida + las"
+    },
+    {
+      "text": "Comp\u00e1ralo con las cifras del anexo",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "verification",
+      "why": "compara + lo, objeto cifras"
+    },
+    {
+      "text": "Rev\u00edsalo",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "un verbo con pronombre sin objeto ni documentos: criterio"
+    },
+    {
+      "text": "\u00bfPuedo corregirlo si el RFC est\u00e1 mal?",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "\u00abpuedo\u00bb es un cue de criterio y gana"
+    },
+    {
+      "text": "Revisarlos todos",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "sin objeto ni documentos: criterio"
+    },
+    {
+      "text": "Revisalose el RFC",
+      "files": 0,
+      "locale": "es-MX",
+      "kind": "criterion",
+      "why": "no es un verbo con pronombre: palabra completa"
     }
   ],
   "tabularCases": [

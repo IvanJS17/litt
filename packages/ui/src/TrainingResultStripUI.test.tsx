@@ -218,3 +218,21 @@ describe("trainingStripLine", () => {
     expect(trainingStripLine({ ...ready, ...fields }, stripText).text).toBe(line);
   });
 });
+
+describe("the close of a round with the counterparty's lawyer", () => {
+  const closing = { attempt: "x", contrast: "Sostuviste dos objeciones.", mode: "counterpart_close" as const, step: 2 as const };
+
+  it("says «How the round went», not «compared your position with the answer»", () => {
+    strip({ ...closing, contrast_status: "ready" });
+    expect(screen.getAllByText("How the round went")[0]).toBeVisible();
+    expect(screen.queryByText("LiTT compared your position with the answer.")).toBeNull();
+  });
+
+  it("says it is working on the round, and when it could not tell", () => {
+    const { unmount } = strip({ ...closing, contrast: null, contrast_status: "pending", created_at: new Date().toISOString() });
+    expect(screen.getByRole("status")).toHaveTextContent("LiTT is looking at how the round went…");
+    unmount();
+    strip({ ...closing, contrast: null, contrast_status: "failed" });
+    expect(screen.getByText("Couldn't tell how the round went.")).toBeVisible();
+  });
+});

@@ -173,6 +173,18 @@ describe("useTrainingStage", () => {
             expect(getTrainingStage).toHaveBeenCalledTimes(2);
         });
 
+        // The held card needs what the pupil may do («Era tarea de revisión»): a
+        // composer that mounts while the turn already runs (the page moved to the
+        // new chat's address) has read nothing yet and must not stay blind until it ends.
+        it("reads once when the composer mounts with a turn already running and nothing read yet", async () => {
+            vi.mocked(getTrainingStage).mockResolvedValue({ ...answer(true), verification_allowed: true });
+            const { result } = renderHook(() =>
+                useTrainingStage({ orgId: "o1", projectId: "p1", chatId: "c1", turnActive: true }),
+            );
+            await waitFor(() => expect(result.current.verificationAllowed).toBe(true));
+            expect(getTrainingStage).toHaveBeenCalledTimes(1);
+        });
+
         it("keeps the approach on screen while a new chat gets its id, and hides modes counted for another chat", async () => {
             vi.mocked(getTrainingStage).mockResolvedValueOnce(withModes());
             const { result, rerender } = renderHook(

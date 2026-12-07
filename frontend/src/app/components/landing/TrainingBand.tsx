@@ -13,7 +13,7 @@ const STEPS = ["s1", "s2", "s3"] as const;
 
 /** «Todo lo que incluye»: the four groups, each with its items (ids of `landing.training.items`). */
 const GROUPS = [
-    { id: "pupil", items: ["turn", "hints", "map"] },
+    { id: "pupil", items: ["turn", "hints", "audit", "apps", "map"] },
     { id: "junior", items: ["accountability", "annex"] },
     { id: "mentor", items: ["review", "defense", "pass", "promotion", "gym"] },
     { id: "firm", items: ["seal", "stages", "criteria", "route"] },

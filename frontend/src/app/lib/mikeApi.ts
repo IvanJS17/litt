@@ -2762,6 +2762,18 @@ export async function putTrainingTurnAttempt(
 }
 
 /**
+ * «Era tarea de revisión»: a held turn that was read as a judgment question is
+ * a review task, and owes no stance. The held answer is let out by the server.
+ */
+export async function putTrainingTurnKind(messageId: string) {
+    return supervisionWrite<import("@mike/contracts").TrainingTurnKindResult>(
+        `/training-notes/turns/${encodeURIComponent(messageId)}/kind`,
+        "PUT",
+        { message_kind: "verification" } satisfies import("@mike/contracts").TrainingTurnKindBody,
+    );
+}
+
+/**
  * «Pistas sin turno»: a hint asked from inside the card. It is no chat turn (no
  * message, no held answer); the server counts it in the same ladder of three.
  */

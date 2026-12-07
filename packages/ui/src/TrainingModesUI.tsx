@@ -48,6 +48,14 @@ export interface TrainingModesText {
   rungs: Record<TrainingRung, string>;
   rungState: { used: string; next: string; pending: string };
   counterpartButton: string;
+  /** The same button once the round is open: «Responder a la contraparte (turno 2 de 3)». */
+  counterpartReply: (step: TrainingRung) => string;
+  /** Neutral line after the offer of the round was clicked with nothing written: «Escribe con qué quieres defender tu postura y pulsa Enviar.» */
+  counterpartArmed: string;
+  /** Takes the offer back: «Mejor no». */
+  counterpartArmedCancel: string;
+  /** The composer's placeholder while a round turn is open: «Responde a la objeción de la contraparte…». */
+  roundPlaceholder: string;
   counterpartExplain: string;
   /** The compact offer under a criterion answer: «Opcional: probar tu postura con el abogado de la contraparte». */
   counterpartOffer: string;
@@ -112,7 +120,7 @@ export function TrainingModesUI({
   /** Send the turn in this mode. */
   onPick: (mode: TrainingTurnMode) => void;
   disabled?: boolean;
-  /** Said after a mode was asked for without what it needs. */
+  /** Neutral guidance after a mode was asked for without what it needs: never an error colour, never an alert. */
   error?: string | null;
   /**
    * The hint lives in the stance card («Tu postura»), not here: only the round
@@ -166,7 +174,7 @@ export function TrainingModesUI({
           </p>
         ) : null}
         {error ? (
-          <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
+          <p id={`${id}-error`} role="status" className="text-xs text-foreground">
             {error}
           </p>
         ) : null}
@@ -223,7 +231,7 @@ export function TrainingModesUI({
               onClick={() => onPick("counterpart")}
               className={BUTTON_CLASS}
             >
-              {text.counterpartButton}
+              {close ? text.counterpartReply(state.counterpartNextStep) : text.counterpartButton}
             </button>
             <p id={counterpartId} className="text-xs text-muted-foreground">
               {text.counterpartExplain}{" "}
@@ -253,7 +261,7 @@ export function TrainingModesUI({
         ) : null}
       </div>
       {error ? (
-        <p id={errorId} role="alert" className="text-xs text-destructive">
+        <p id={errorId} role="status" className="text-xs text-foreground">
           {error}
         </p>
       ) : null}

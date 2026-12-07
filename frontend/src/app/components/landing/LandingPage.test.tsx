@@ -128,6 +128,27 @@ describe("the public start page without a session", () => {
         expect(band.textContent).toContain("No doubt,");
     });
 
+    // Audit §3: the page told the old flow (the position before the answer) and
+    // left out the look-up without a position, the cell sample and the connected apps.
+    it("tells the real flow: the question goes first and the position is given while LiTT works", () => {
+        render(<LandingPage signedIn={false} />);
+        const band = document.getElementById("formacion")!;
+        expect(band.textContent).toContain("while LiTT works, say in a line or two what they think");
+        expect(band.textContent).toContain("or a simple look-up");
+        expect(band.textContent).toContain("While LiTT prepares the answer, they write what they think and why");
+        expect(band.textContent).not.toContain("Before seeing the answer, they");
+        expect(band.textContent).toContain("an optional round with opposing counsel");
+    });
+
+    it("lists the cell sample and the connected apps among what training includes, with their text", () => {
+        render(<LandingPage signedIn={false} />);
+        const band = document.getElementById("formacion")!;
+        const titles = within(band).getAllByRole("heading", { level: 4 }).map((h) => h.textContent);
+        expect(titles).toEqual(expect.arrayContaining(["Cell sample", "Claude and ChatGPT, same rule"]));
+        expect(band.textContent).toContain("It is optional, and their mentor evaluates it.");
+        expect(band.textContent).toContain("From a connected app they also give their position on judgment questions and see the same result.");
+    });
+
     it("no longer calls Donna or LiTT from Claude «coming soon»: they are features, and the page says «Claude or ChatGPT»", () => {
         render(<LandingPage signedIn={false} />);
         const soon = document.getElementById("proximamente")!;

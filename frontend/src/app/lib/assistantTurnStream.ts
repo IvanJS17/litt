@@ -428,6 +428,9 @@ export async function consumeAssistantTurnStream(
           cursor.chatId = streamed;
           if (typeof data.turnId === "string") cursor.turnId = data.turnId;
           turn.identify(streamed, assistantMessageId);
+          // The saved question's id: its training note is matched by it, not by
+          // the words of the stance (a level-2 turn has none).
+          if (typeof data.userMessageId === "string") turn.identifyUserMessage(data.userMessageId);
           hooks.onChatId?.(streamed, assistantMessageId);
           continue;
         }

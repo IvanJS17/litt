@@ -12,7 +12,8 @@ import {
     trainingWorld,
 } from "../../__tests__/helpers/wordChatTrainingWorld";
 import { createDefense, listDefenses } from "./trainingSupervision.defenses";
-import { listPupilWorks, markWorkReviewed } from "./trainingSupervision.reviews";
+import { memoryDb } from "../../__tests__/helpers/memoryDb";
+import { firstQuestionLine, firstQuestionOf, listPupilWorks, markWorkReviewed } from "./trainingSupervision.reviews";
 import { getMySupervision } from "./trainingSupervision.service";
 import { projectLens } from "./trainingSupervision.lens";
 import { loadPromotionLayer3 } from "./trainingSupervision.promotionEvidence";
@@ -117,5 +118,49 @@ describe("supervision readers and a Word chat's sources", () => {
         const forMentor = await listPupilWorks(trainingWorld(WITHHELD_SOURCE, { documents }).db, MENTOR_ACTOR as never);
         if (!forMentor.ok) throw new Error(forMentor.kind);
         expect(JSON.stringify(forMentor.data)).toContain("WORD-TITLE");
+    });
+});
+
+describe("the first line of a work's question, for the mentor's inbox", () => {
+    it("takes the first non-empty line of a string or of the text parts, and cuts a long one", () => {
+        expect(firstQuestionLine("\n  ¿Procede la rescisión?\nSegunda línea")).toBe("¿Procede la rescisión?");
+        expect(firstQuestionLine([{ type: "text", text: "Revisa el RFC" }, { type: "text", text: "y las fechas" }])).toBe("Revisa el RFC y las fechas");
+        const long = firstQuestionLine("a".repeat(300)) as string;
+        expect([...long]).toHaveLength(90);
+        expect(long.endsWith("…")).toBe(true);
+    });
+
+    it("is null for what has no text", () => {
+        expect(firstQuestionLine(null)).toBeNull();
+        expect(firstQuestionLine("   \n ")).toBeNull();
+        expect(firstQuestionLine([{ type: "image" }])).toBeNull();
+        expect(firstQuestionLine({ text: "no es una lista" })).toBeNull();
+    });
+
+    it("carries the property on the mentor's works, and reads nothing of a Word chat (security rule 2)", async () => {
+        const shown = await listPupilWorks(trainingWorld(OPEN_DOCUMENT_ONLY).db, MENTOR_ACTOR as never);
+        if (!shown.ok) throw new Error(shown.kind);
+        expect(shown.data.works.length).toBeGreaterThan(0);
+        for (const work of shown.data.works) expect(work).toHaveProperty("first_question", null);
+    });
+});
+
+describe("«Empezó con»: the pupil's own first question", () => {
+    const CHAT = "00000000-0000-4000-8000-0000000000c1";
+    const row = (author: string | null, content: string, at: number) => ({ chat_id: CHAT, role: "user", author_user_id: author, content, created_at: new Date(at).toISOString() });
+
+    it("skips what another participant of a shared chat wrote first", async () => {
+        const { db } = memoryDb({ chat_messages: [row(MENTOR, "Pregunta de la mentora", 1), row(PUPIL, "Pregunta de la pasante", 2)] });
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toBe("Pregunta de la pasante");
+    });
+
+    it("takes a message with no author (from before chats were shared) as the pupil's", async () => {
+        const { db } = memoryDb({ chat_messages: [row(null, "Pregunta antigua", 1)] });
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toBe("Pregunta antigua");
+    });
+
+    it("is no line when every question is someone else's", async () => {
+        const { db } = memoryDb({ chat_messages: [row(MENTOR, "Solo de la mentora", 1)] });
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toBeNull();
     });
 });

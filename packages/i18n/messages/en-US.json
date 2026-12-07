@@ -1230,7 +1230,10 @@
       "uploaderOnly": "Uploader only",
       "uploading": "Uploading",
       "version": "Version",
-      "extensionCantBeChanged": "Extension can't be changed"
+      "extensionCantBeChanged": "Extension can't be changed",
+      "trashUploaderOnly": "Only the person who uploaded this document can move it to the trash.",
+      "deleteUploaderOnly": "Only the person who uploaded this document can delete it.",
+      "organizeNotAllowed": "Your role in this matter cannot organize folders."
     },
     "upload": {
       "batchTooLarge": "An upload batch must be {size} GB or smaller.",
@@ -2206,7 +2209,7 @@
           "heading": "How to start",
           "items": {
             "i1": "Start a new chat or open a project chat and attach relevant matter documents.",
-            "i2": "Enter your legal instruction. If you are a pasante and it is a judgment question, LiTT will ask for your position before answering.",
+            "i2": "Enter your legal instruction. If you are a pasante and it is a judgment question, LiTT starts working and asks for your position meanwhile; the answer shows once you set it.",
             "i3": "Review the generated response, verify citations in the text, and apply changes to your document.",
             "i4": "If your firm uses ContextLex MX, ask for the article or the case law and the assistant cites it; the citation opens in the panel with the passage highlighted. The “Legal sources” guide explains it."
           }
@@ -2254,7 +2257,7 @@
           "items": {
             "i1": "Create a tabular review inside a project or workspace and select documents to analyze.",
             "i2": "Define columns with prompts and target formats (text, date, currency, yes/no, list).",
-            "i3": "Run automatic generation, audit results directly in the grid, and export the data."
+            "i3": "Run automatic generation, audit results directly in the grid, and export the data. If you are in training, above the table you will see “Review a sample of N cells”: it is optional and your mentor evaluates it."
           }
         }
       }
@@ -2460,7 +2463,7 @@
         },
         "s2": {
           "heading": "What it does not do",
-          "body": "It does not share data with firms you did not authorize, does not let a trainee skip their training rules and does not hand over sealed drafts that are not approved. No tool deletes documents, versions or folders: removing a document moves it to the matter's Papelera, and only a person empties it, in LiTT. None exports a whole matter or a zip."
+          "body": "It does not share data with firms you did not authorize, does not let a trainee skip their training rules and does not hand over sealed drafts that are not approved. No tool deletes documents, versions or folders: removing a document moves it to the matter's Papelera, and only a person, in LiTT, permanently deletes each document. None exports a whole matter or a zip."
         },
         "s3": {
           "heading": "How to start",
@@ -2587,13 +2590,13 @@
         },
         "s3": {
           "heading": "Your position",
-          "body": "For pasantes, on judgment questions. You write your question as in any chat. As you type, a line tells you whether it is a judgment question, a review task or a look-up consultation, and one click changes it. If it is a judgment question, when you send it LiTT asks for your position before showing the answer. If your mentor, an owner or an admin marked the matter as review, a line above the composer says so and the work starts as a review task; the same click switches it to a judgment question.",
+          "body": "For pasantes, on judgment questions. You write your question as in any chat. As you type, a line tells you whether it is a judgment question, a review task or a look-up consultation, and one click changes it. If it is a judgment question, LiTT starts working when you send it and asks for your position meanwhile. You see the answer once you set it. If your mentor, an owner or an admin marked the matter as review, a line above the composer says so and the work starts as a review task; the same click switches it to a judgment question.",
           "items": {
             "i1": "The card asks “what would you say?”. Write in one or two lines what you think follows and why. There is no counter: a bar tells you what is missing and says “Ready.” when it is done.",
             "i2": "Start with the opener that says how sure you are: “No idea, but…”, “I think…”, “Pretty sure…” or “No doubt,”. Typing it yourself counts too.",
-            "i3": "“See the answer” sends your question with your position. If something is missing, the card tells you what. “Change my question” closes the card and keeps what you wrote.",
+            "i3": "“See the answer” saves your position and shows you the answer. If something is missing, the card tells you what. If your question was a review task (for example, “fix it”), “It was a review task” lets you see the answer without setting a position, if your mentor allows it. In a table review chat and in Word, the question goes together with your position, and “Change my question” closes the card and keeps what you wrote.",
             "i4": "If you don’t know where to start, ask for a hint from the card. There are up to 3, each more concrete (focus, where to look, what to review), and none gives you the conclusion. To ask for one you need to have written your position, even if it is “No idea, but…”.",
-            "i5": "“Test it against the counterparty’s lawyer” appears under a judgment answer: not before your first question, and not after a review task or a consultation, because there is no position to defend. The AI objects to your position for up to 3 turns, and when you close the round you see what you held, what you conceded and what you left undefended. Each turn of the round asks for your position too.",
+            "i5": "The counterparty offer appears under a judgment answer: not before your first question, and not after a review task or a consultation, because there is no position to defend. The AI objects to your position for up to 3 turns. To reply, write and press Send, or use “Reply to opposing counsel (turn N of 3)”. Closing the round does not ask for your position: you see “How the round went”, with what you held, what you conceded and what you left undefended. At level 1 each turn of the round asks for your position; at level 2 it does not.",
             "i6": "If your mentor grants you an urgency pass, no position is asked in that matter while it lasts. The pass does not apply in Word.",
             "i7": "If you start a chat from a workflow, the chat opens by itself and the card asks what the work should say while LiTT prepares it. You have nothing else to write or send."
           }
@@ -2651,7 +2654,7 @@
         "s9": {
           "heading": "If you use LiTT from Claude or ChatGPT",
           "items": {
-            "i1": "Pasantes state their position and how sure they are from the AI app too. A review task can’t be marked from there: every question counts as a judgment question.",
+            "i1": "Pasantes also give their position from the AI app, in their own words: the app asks you for it and never writes it for you. A review task or a look-up can go without one, if your mentor allows it. When done, the app shows the same result line you see in LiTT.",
             "i2": "Playbook and table reviews run on LiTT’s own engine, which applies your rules; the external mode is not available.",
             "i3": "Pasante drafts that are not approved cannot be downloaded or read from outside.",
             "i4": "From the connected app, neither as a pasante nor as a junior can you edit a document with changes or accept or reject them; you can see them. In LiTT itself you work as usual."
@@ -2714,7 +2717,8 @@
           "items": {
             "i1": "For any work: “No reviewed summary yet”, “New work since your last review” or sealed drafts awaiting your approval.",
             "i2": "For a review task: “Reviewed X of Y”, “N not reviewed”, “Dismissed N: was any an error?”, “A dismissal was an error”, “Confirmed everything in seconds” or “The pupil marked it; LiTT suggested a judgment question”.",
-            "i3": "“Review” opens that pupil’s Works tab. Work in matters you can’t open is only counted."
+            "i3": "“Review” opens that pupil’s Works tab. Work in matters you can’t open is only counted.",
+            "i4": "A cell sample your pupil finished: “Sample review finished: waiting for your evaluation”. “Review” opens their Criterion tab."
           }
         },
         "s6": {
@@ -3280,7 +3284,7 @@
       "steps": {
         "s1": {
           "title": "Try first",
-          "body": "Before seeing the answer, they say in one or two lines what they think and how sure they are. A review task doesn’t ask for it."
+          "body": "They send the question and, while LiTT works, say in a line or two what they think and how sure they are. It is not asked for a review task or a simple look-up."
         },
         "s2": {
           "title": "LiTT answers and compares",
@@ -3313,11 +3317,11 @@
       "items": {
         "turn": {
           "title": "Their position first",
-          "body": "Before seeing the answer, they write what they think and why, starting with how sure they are: “I think…”, “Pretty sure…”."
+          "body": "While LiTT prepares the answer, they write what they think and why, starting with how sure they are: “I think…”, “Almost sure that…”. They see it once it is set."
         },
         "hints": {
           "title": "Hints and opposing counsel",
-          "body": "Up to three hints that do not hand over the conclusion, and a counterparty that objects to what they wrote."
+          "body": "Up to three hints that never give the conclusion and, after a judgment answer, an optional round with opposing counsel, who objects to what they wrote."
         },
         "map": {
           "title": "Their own map, with calibration",
@@ -3366,6 +3370,14 @@
         "route": {
           "title": "Real requests for practice",
           "body": "The firm marks which request types are good for training. Donna suggests routine ones to a trainee whose mentor is on the matter; a lawyer assigns them."
+        },
+        "audit": {
+          "title": "Cell sample",
+          "body": "In a table review they check by hand a sample of what the AI extracted. It is optional, and their mentor evaluates it."
+        },
+        "apps": {
+          "title": "Claude and ChatGPT, same rule",
+          "body": "From a connected app they also give their position on judgment questions and see the same result."
         }
       },
       "privacy": "What a trainee does is seen only by them and their mentor. No one else in the firm sees it by title, and there are no rankings among trainees.",
@@ -8133,7 +8145,6 @@
       },
       "bet": {
         "back": "Change my question",
-        "headsUp": "When you send, LiTT will ask for your position before it answers.",
         "hedge1": "No idea, but…",
         "hedge2": "I think…",
         "hedge3": "Pretty sure…",
@@ -8174,7 +8185,15 @@
         },
         "workingPreparing": "LiTT is already working on your question. Write what you think follows and why; once you set it you'll see the answer and where you matched.",
         "workingReady": "The answer is ready. Set your position and you'll see it right away.",
-        "workingSaved": "Position saved. Showing the answer\u2026"
+        "workingSaved": "Position saved. Showing the answer\u2026",
+        "roundTitle": "Answer the objection: how do you defend your position?",
+        "roundWhy": "Opposing counsel objected to your position. Write how you defend it, starting with how sure you are. There is no comparison per turn: when you close the round you see how it went.",
+        "roundReveal": "Send my answer",
+        "notReview": "It was a review task",
+        "notReviewWhy": "If you asked LiTT to check something (spelling, a tax ID, cross-references), you don't need to set a position: LiTT shows the answer as it is.",
+        "notReviewFailed": "Couldn't switch it to a review task. Try again or set your position.",
+        "switchedToReview": "Done: it is a review task. Showing the answer\u2026",
+        "composerHeld": "Your question was sent. Set your position above."
       },
       "contrast": {
         "actions": {
@@ -8329,6 +8348,7 @@
         "toConsultation": "It's a consultation",
         "toCriterion": "It's a judgment question",
         "toReview": "It's a review task",
+        "criterionDirectTitle": "Judgment question: at level 2 LiTT answers right away",
         "markedLine": "In this matter, your mentor marked the work as review."
       },
       "level": {
@@ -8567,7 +8587,7 @@
         "hintNext": "Next: hint {level} of 3, {name}.",
         "hintsDone": "You already asked for all three hints in this conversation. Send your question to see the answer.",
         "more": "More ways to practice",
-        "needsQuestion": "Write your question first.",
+        "needsQuestion": "Write your question and press it again.",
         "region": "Help for this turn",
         "rungState": {
           "next": "next",
@@ -8579,7 +8599,11 @@
           "review": "What to review",
           "where": "Where to look"
         },
-        "rungsLabel": "Rungs of the hint ladder"
+        "rungsLabel": "Rungs of the hint ladder",
+        "counterpartReply": "Reply to opposing counsel (turn {step} of 3)",
+        "counterpartArmed": "Write how you want to defend your position and press Send.",
+        "counterpartArmedCancel": "Never mind",
+        "roundPlaceholder": "Answer opposing counsel's objection…"
       },
       "reading": {
         "actions": {
@@ -8760,7 +8784,10 @@
           "pending": "LiTT is comparing your position with the answer…",
           "ready": "LiTT compared your position with the answer.",
           "region": "Your position against the answer",
-          "show": "See where"
+          "show": "See where",
+          "roundReady": "How the round went",
+          "roundPending": "LiTT is looking at how the round went…",
+          "roundFailed": "Couldn't tell how the round went."
         },
         "verdicts": {
           "coincide": "Matches",
@@ -9318,7 +9345,8 @@
       "metaAudit": "Sample review · finished {date, date, medium}",
       "reasonAudit": "Sample review finished: waiting for your evaluation",
       "reasonAuditFlagged": "{count, plural, one {# cell marked incorrect or incomplete} other {# cells marked incorrect or incomplete}}",
-      "reviewAuditAria": "Evaluate {name}'s sample review: {title}"
+      "reviewAuditAria": "Evaluate {name}'s sample review: {title}",
+      "firstQuestion": "Started with: “{question}”"
     },
     "route": {
       "chip": "Pasante · Level {n}",

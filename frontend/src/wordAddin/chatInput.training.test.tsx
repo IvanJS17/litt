@@ -128,7 +128,7 @@ const send = async (text: string) => {
 };
 const POSITION = "Your position";
 const positionField = () => screen.queryByRole("textbox", { name: POSITION });
-const card = () => screen.queryByRole("region", { name: /Before you see the answer|Your position, because/ });
+const card = () => screen.queryByRole("region", { name: /Before you see the answer|Your position, because|Answer the objection/ });
 const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
 const reveal = () => fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
 const writePosition = (text: string) => fireEvent.change(screen.getByRole("textbox", { name: POSITION }), { target: { value: text } });
@@ -228,7 +228,8 @@ describe("Word composer — «Tu postura»", () => {
         expect(positionField()).toBeNull();
         expect(screen.queryByRole("radiogroup")).toBeNull();
         expect(screen.queryByRole("progressbar")).toBeNull();
-        expect(screen.getByText(NOTE)).toBeInTheDocument();
+        // No fixed line about sending (as on the web): the kind line speaks once there is a message.
+        expect(screen.queryByText(NOTE)).toBeNull();
         expect(document.body.textContent).not.toMatch(/\d+\/60|characters to go/);
     });
 
@@ -261,7 +262,7 @@ describe("Word composer — «Tu postura»", () => {
         writePosition(ATTEMPT);
         reveal();
         await waitFor(() => expect(card()).toBeNull());
-        expect(screen.getByText(NOTE)).toBeInTheDocument();
+        expect(screen.queryByText(NOTE)).toBeNull();
     });
 
     it("can go back to the question without sending", async () => {
@@ -314,9 +315,11 @@ describe("Word composer — «Tu postura»", () => {
         fireEvent.click(round);
         expect(card()).toBeInTheDocument();
         expect(card()?.contains(screen.getByRole("button", { name: "Test it against the counterparty's lawyer" }))).toBe(false);
+        // A round turn asks for the answer to the objection, and its button says so.
+        expect(screen.getByRole("heading", { name: /Answer the objection/ })).toBeInTheDocument();
         choose("Pretty sure…");
         writePosition(ATTEMPT);
-        reveal();
+        fireEvent.click(screen.getByRole("button", { name: "Send my answer" }));
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
         expect((onSubmit.mock.calls[0] as unknown[])[0]).toMatchObject({
             content: "Procede por el impago.",
@@ -325,9 +328,45 @@ describe("Word composer — «Tu postura»", () => {
         });
     });
 
+    it("the offer of the round with nothing written is neutral guidance, never red, and plain Send then goes in the round", async () => {
+        turn.mockResolvedValue(
+            stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false }),
+        );
+        const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
+        fireEvent.click(screen.getByRole("button", { name: "Test it against the counterparty's lawyer" }));
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.queryByRole("alert")).toBeNull();
+        const guidance = screen.getByText("Write how you want to defend your position and press Send.");
+        expect(guidance.className).not.toMatch(/destructive|red-/);
+        type("Sostengo que procede.");
+        await send("Sostengo que procede.");
+        expect(card()).toBeInTheDocument();
+        choose("Pretty sure…");
+        writePosition(ATTEMPT);
+        fireEvent.click(screen.getByRole("button", { name: "Send my answer" }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect((onSubmit.mock.calls[0] as unknown[])[0]).toMatchObject({ content: "Sostengo que procede.", training_mode: "counterpart" });
+    });
+
+    it("with a round open, plain Send answers it, and closing it asks for no position", async () => {
+        turn.mockResolvedValue(
+            stage({ modes: ["counterpart", "counterpart_close"], counterpartNextStep: 2, nextHintLevel: null, verificationAllowed: false }),
+        );
+        const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
+        fireEvent.click(screen.getByText("More ways to practice"));
+        expect(screen.getByRole("button", { name: "Reply to opposing counsel (turn 2 of 3)" })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Close the round" }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        const closing = (onSubmit.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+        expect(closing).toMatchObject({ training_mode: "counterpart_close" });
+        expect(closing).not.toHaveProperty("attempt");
+        expect(closing).not.toHaveProperty("confidence");
+        expect(card()).toBeNull();
+    });
+
     it("says it in Spanish: the line, the card and the starters", async () => {
         await composer("es-MX");
-        expect(screen.getByText("Al enviar, LiTT te pedirá tu postura antes de responder.")).toBeInTheDocument();
+        expect(screen.queryByText("Al enviar, LiTT te pedirá tu postura antes de responder.")).toBeNull();
         await send("¿Procede la rescisión?");
         expect(screen.getByRole("region", { name: "Antes de ver la respuesta: ¿tú qué dirías?" })).toBeInTheDocument();
         expect(screen.getByRole("radio", { name: "Sin duda," })).toBeInTheDocument();

@@ -82,6 +82,7 @@ import {
     askTrainingHint,
     listWorkflows,
     putTrainingTurnAttempt,
+    putTrainingTurnKind,
     uploadProjectDocuments,
     uploadStandaloneDocuments,
     type UploadProgress,
@@ -464,7 +465,11 @@ function ChatInputForChatImpl(
         trainingTurn.attemptRequired &&
         trainingTurn.level === 2 &&
         trainingTurn.criterionAttemptOwed === false;
-    const showLevelLine = attemptSkipped && !verification && !voluntaryAttempt;
+    // One line speaks for level 2 at a time: with a question written the kind line
+    // («Pregunta de criterio: en nivel 2 LiTT responde directo») carries it and the
+    // level line stays out, so the composer never says two opposite things.
+    const directLine = attemptSkipped && !voluntaryAttempt && showKindLine && messageKind === "criterion";
+    const showLevelLine = attemptSkipped && !verification && !voluntaryAttempt && !showKindLine;
     const needsAttempt =
         trainingTurn.attemptRequired &&
         !verification &&
@@ -486,6 +491,14 @@ function ChatInputForChatImpl(
         trainingTurn.attemptRequired &&
         !verification &&
         !roundOpen &&
+        trainingTurn.modes.includes("counterpart") &&
+        trainingTurn.counterpartNextStep !== null;
+    // While a round is open and has a turn left, the composer answers the
+    // counterparty: plain «Enviar» is that turn (the button says which one).
+    const roundAnswers =
+        roundOpen &&
+        trainingTurn.attemptRequired &&
+        !verification &&
         trainingTurn.modes.includes("counterpart") &&
         trainingTurn.counterpartNextStep !== null;
     const [attempt, setAttempt] = useState("");
@@ -510,6 +523,10 @@ function ChatInputForChatImpl(
     // already written: said under the input until the person types.
     const [questionMissingAt, setQuestionMissingAt] = useState<string | null>(null);
     const questionMissing = questionMissingAt !== null && questionMissingAt === value;
+    // The round with the counterparty's lawyer was clicked with nothing written:
+    // the composer is where the answer goes. A neutral line says so (nothing
+    // is wrong yet) and plain «Enviar» sends it in the round.
+    const [armedRound, setArmedRound] = useState(false);
     const openStance = () => setStanceOpen(true);
     // «Mientras LiTT trabaja»: the question was sent and the server holds its
     // answer until the stance is stored. Read from the turn itself, so it is
@@ -518,7 +535,27 @@ function ChatInputForChatImpl(
     const [stanceSavedFor, setStanceSavedFor] = useState<string | null>(null);
     const [stanceSaving, setStanceSaving] = useState(false);
     const [stanceFailed, setStanceFailed] = useState(false);
+    // «Era tarea de revisión»: the way out of a held turn read as a judgment question.
+    const [switchedFor, setSwitchedFor] = useState<string | null>(null);
+    const [switching, setSwitching] = useState(false);
+    const [switchFailed, setSwitchFailed] = useState(false);
     const stanceSaved = stanceHold !== null && stanceSavedFor === stanceHold.messageId;
+    const markReviewTask = async () => {
+        if (!stanceHold || switching || stanceSaved) return;
+        setSwitching(true);
+        setSwitchFailed(false);
+        try {
+            await putTrainingTurnKind(stanceHold.messageId);
+            setSwitchedFor(stanceHold.messageId);
+            setAttempt("");
+            setConfidence(null);
+            setHoldKind(null);
+        } catch {
+            setSwitchFailed(true);
+        } finally {
+            setSwitching(false);
+        }
+    };
     const giveStance = async () => {
         if (!stanceHold || stanceSaved || stanceSaving) return;
         // The server asks the position and the starter of a stance given later, always.
@@ -1006,8 +1043,10 @@ function ChatInputForChatImpl(
     ) => {
         // A round asked for before the position goes out in its mode once the
         // position is given.
-        const turnMode = mode ?? stanceMode ?? undefined;
-        // Closing a round needs no question of its own.
+        const turnMode =
+            mode ?? stanceMode ?? (armedRound || roundAnswers ? ("counterpart" as const) : undefined);
+        // Closing a round needs no question of its own, and no stance of its own.
+        const owesStance = needsAttempt && turnMode !== "counterpart_close";
         const query =
             !typed && turnMode === "counterpart_close"
                 ? trainingText.closeMessage
@@ -1016,7 +1055,7 @@ function ChatInputForChatImpl(
         if (isLoading) return;
         if (!query && !hasAnnotatedExcerpt) {
             if (turnMode) setModeErrorAt(typed);
-            else if (needsAttempt && attempt.trim()) setQuestionMissingAt(typed);
+            else if (owesStance && attempt.trim()) setQuestionMissingAt(typed);
             return;
         }
         if (!model) {
@@ -1035,12 +1074,12 @@ function ChatInputForChatImpl(
         // given in the card while LiTT works. Not for a mode (a hint or a
         // round builds on a position already written) and not for a position
         // the person chose to state (it goes with the question).
-        const sendFirst = stanceLater && needsAttempt && !attemptSkipped && !turnMode;
-        if (needsAttempt && !sendFirst) {
+        const sendFirst = stanceLater && owesStance && !attemptSkipped && !turnMode;
+        if (owesStance && !sendFirst) {
             // The send is held until the position is given. The first send
             // opens the card; after that, what the position still lacks is said.
             if (!stanceOpen) {
-                setStanceMode(mode && mode !== "hint" ? mode : null);
+                setStanceMode(turnMode && turnMode !== "hint" ? turnMode : null);
                 setStanceOpen(true);
                 focusTrainingAttempt(`${trainingAttemptId}-field`);
                 return;
@@ -1056,7 +1095,7 @@ function ChatInputForChatImpl(
             }
         }
         // A hint is not rated: it has no answer for the mark to be compared with.
-        const rated = needsConfidence && needsAttempt && !sendFirst && turnMode !== "hint";
+        const rated = needsConfidence && owesStance && !sendFirst && turnMode !== "hint";
         setValue("");
         draftStore?.delete(draftKey);
         if (textareaRef.current) {
@@ -1083,6 +1122,7 @@ function ChatInputForChatImpl(
         setSelectedPlaybook(null);
         setExcerpts([]);
         setModeErrorAt(null);
+        setArmedRound(false);
         setHoldKind(null);
         // A hint is asked from a position that may be rewritten with it in
         // view, and asked unrated: both stay, and so does the card, for the
@@ -1106,7 +1146,7 @@ function ChatInputForChatImpl(
                 ? { credential_ref: credential.value }
                 : {}),
             reasoning: reasoningLevel,
-            ...(needsAttempt && !sendFirst ? { attempt: attempt.trim() } : {}),
+            ...(owesStance && !sendFirst ? { attempt: attempt.trim() } : {}),
             ...(sendFirst ? { attempt_later: true } : {}),
             ...(rated && confidence !== null ? { confidence } : {}),
             ...(turnMode ? { training_mode: turnMode } : {}),
@@ -1146,6 +1186,13 @@ function ChatInputForChatImpl(
     // turn in that mode; the server picks the rung and checks it again.
     const handleMode = (mode: TrainingTurnMode) => {
         if (!composerOpen || slashCommandsLoading) return;
+        // The offer of the round, clicked with nothing written: it opens the
+        // composer for the answer, with a neutral line. Nothing was refused.
+        if (mode === "counterpart" && !value.trim() && !hasAnnotatedExcerpt) {
+            setArmedRound(true);
+            textareaRef.current?.focus();
+            return;
+        }
         submitMessage(value.trim(), selectedWorkflow, mode);
     };
 
@@ -1214,8 +1261,23 @@ function ChatInputForChatImpl(
                         hideHint
                         onPick={handleMode}
                         disabled={!composerOpen || isLoading}
-                        error={modeError && !stanceOpen ? trainingText.needsQuestion : null}
+                        error={
+                            armedRound
+                                ? trainingText.modes.counterpartArmed
+                                : modeError && !stanceOpen
+                                  ? trainingText.needsQuestion
+                                  : null
+                        }
                     />
+                ) : null}
+                {roundOffered && armedRound ? (
+                    <button
+                        type="button"
+                        onClick={() => setArmedRound(false)}
+                        className="mx-4 mb-1 min-h-8 rounded-md text-left text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50"
+                    >
+                        {trainingText.modes.counterpartArmedCancel}
+                    </button>
                 ) : null}
                 <div
                     className={cn(
@@ -1241,6 +1303,18 @@ function ChatInputForChatImpl(
                             onSwitch={setKindChoice}
                             alternative={tabularKinds ? (mayConsult ? "consultation" : null) : mayConsult ? "verification" : null}
                             lookup={!tabularKinds}
+                            direct={
+                                directLine
+                                    ? {
+                                          optIn: trainingText.levelLine.optIn,
+                                          onOptIn: () => {
+                                              setVoluntaryAttempt(true);
+                                              openStance();
+                                              focusTrainingAttempt(`${trainingAttemptId}-field`);
+                                          },
+                                      }
+                                    : null
+                            }
                             disabled={!composerOpen}
                         />
                     ) : null}
@@ -1346,7 +1420,11 @@ function ChatInputForChatImpl(
                         />
                     ) : null}
 
-                    {stanceHold ? (
+                    {stanceHold && switchedFor === stanceHold.messageId ? (
+                        <p role="status" className="mx-4 mt-4 text-sm text-foreground">
+                            {trainingText.bet.switchedToReview}
+                        </p>
+                    ) : stanceHold ? (
                         <>
                             <TrainingBetCardUI
                                 id={trainingAttemptId}
@@ -1371,13 +1449,18 @@ function ChatInputForChatImpl(
                                 holdKind={holdKind ?? "reveal"}
                                 hint={heldHint}
                                 disabled={stanceSaving}
+                                notReview={
+                                    trainingTurn.verificationAllowed === true
+                                        ? { onSwitch: () => void markReviewTask(), busy: switching, failed: switchFailed }
+                                        : null
+                                }
                                 onReveal={() => void giveStance()}
                                 text={trainingText.bet}
                             />
                             {stanceFailed ? (
                                 <p
                                     role="alert"
-                                    className="mx-4 mt-2 text-xs text-destructive"
+                                    className="mx-4 mt-2 text-xs text-foreground"
                                 >
                                     {trainingText.bet.saveFailed}
                                 </p>
@@ -1401,6 +1484,7 @@ function ChatInputForChatImpl(
                                 }}
                                 needsConfidence={needsConfidence}
                                 voluntary={voluntaryAttempt && attemptSkipped}
+                                round={stanceMode === "counterpart"}
                                 hint={
                                     trainingTurn.modes.length > 0 || givenHints.length > 0
                                         ? {
@@ -1434,8 +1518,8 @@ function ChatInputForChatImpl(
                             />
                             {modeError ? (
                                 <p
-                                    role="alert"
-                                    className="mx-4 mt-2 text-xs text-destructive"
+                                    role="status"
+                                    className="mx-4 mt-2 text-xs text-foreground"
                                 >
                                     {trainingText.needsQuestion}
                                 </p>
@@ -1471,12 +1555,21 @@ function ChatInputForChatImpl(
                             ref={textareaRef}
                             rows={1}
                             disabled={!composerOpen}
-                            placeholder={placeholderFor({
-                                canSend,
-                                chatLoading,
-                                isLoading,
-                                t,
-                            })}
+                            // While LiTT holds the answer for the position, the card is the
+                            // one place to act: the composer reads, and says why.
+                            readOnly={stanceHold !== null}
+                            placeholder={
+                                stanceHold
+                                    ? trainingText.bet.composerHeld
+                                    : roundAnswers
+                                      ? trainingText.modes.roundPlaceholder
+                                      : placeholderFor({
+                                            canSend,
+                                            chatLoading,
+                                            isLoading,
+                                            t,
+                                        })
+                            }
                             value={value}
                             onChange={(event) => {
                                 updateInput(event.target);

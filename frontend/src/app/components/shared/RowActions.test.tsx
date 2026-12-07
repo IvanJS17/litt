@@ -139,6 +139,45 @@ describe("RowActionMenuItems New subfolder", () => {
     });
 });
 
+// A disabled action that does not say why looks like a bug: the click does
+// nothing (audit F4, «Mover a la papelera» on a colleague's document). The reason is
+// the item's title, its accessible description and a visible line.
+describe("RowActionMenuItems disabled actions say why", () => {
+    function renderItems(props: Parameters<typeof RowActionMenuItems>[0]) {
+        render(
+            <Dropdown open>
+                <DropdownTrigger>Menu</DropdownTrigger>
+                <DropdownContent>
+                    <RowActionMenuItems {...props} />
+                </DropdownContent>
+            </Dropdown>,
+        );
+    }
+    const REASON = "Only the person who uploaded this document can move it to the trash.";
+
+    it("gives a disabled delete its reason as title, description and visible line", () => {
+        renderItems({ onClose: vi.fn(), onDelete: vi.fn(), deleteLabel: "Move to the trash", deleteDisabled: true, deleteDisabledReason: REASON });
+        const item = screen.getByRole("menuitem", { name: "Move to the trash" });
+        expect(item).toHaveAttribute("aria-disabled", "true");
+        expect(item).toHaveAttribute("title", REASON);
+        expect(item).toHaveAccessibleDescription(REASON);
+        expect(screen.getByText(REASON)).toBeVisible();
+    });
+
+    it("says nothing when the action is enabled, even if a reason is passed", () => {
+        renderItems({ onClose: vi.fn(), onDelete: vi.fn(), deleteLabel: "Move to the trash", deleteDisabledReason: REASON });
+        const item = screen.getByRole("menuitem", { name: "Move to the trash" });
+        expect(item).not.toHaveAttribute("title");
+        expect(screen.queryByText(REASON)).toBeNull();
+    });
+
+    it("does the same for a disabled new subfolder (one rule for the class)", () => {
+        renderItems({ onClose: vi.fn(), onNewSubfolder: vi.fn(), newSubfolderDisabled: true, newSubfolderDisabledReason: "Your role cannot organize folders." });
+        const item = screen.getByRole("menuitem", { name: "New subfolder" });
+        expect(item).toHaveAccessibleDescription("Your role cannot organize folders.");
+    });
+});
+
 describe("RowActions delete failures", () => {
     beforeEach(() => clearToasts());
     afterEach(() => clearToasts());

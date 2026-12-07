@@ -43,7 +43,7 @@ describe("useTrainingText", () => {
         expect(modes.counterpartStatus(3)).toBe("Turno 3 de 3 de esta ronda.");
         expect(modes.closeButton).toBe("Cerrar la ronda");
         expect(closeMessage).toBe("Cierro la ronda con el abogado de la contraparte.");
-        expect(needsQuestion).toBe("Escribe primero tu pregunta.");
+        expect(needsQuestion).toBe("Escribe tu pregunta y vuelve a pulsar.");
         expect(note.mode.hint(1)).toBe("Pista 1 de 3");
         expect(note.mode.counterpart(2)).toBe("Ronda con el abogado de la contraparte, turno 2 de 3");
         expect(note.closeHeading).toBe("Cómo salió la ronda");

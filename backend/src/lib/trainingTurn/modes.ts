@@ -149,7 +149,9 @@ export const modesBehavior: TrainingBehavior = async (resolved, planIn) => {
     // the pasante's earlier one. Only then; with nothing in the chat it stays
     // refused. The rung and the ceiling are counted below, as for any turn.
     const inherits = !plan.attempt;
-    if (inherits && !(plan.kind === "criterion" && plan.level === 2 && !plan.attemptOwed)) return NOT_ALLOWED();
+    // Closing a round brings no stance at any level: it builds on the round's own turns.
+    const closesWithoutStance = inherits && mode === "counterpart_close" && plan.kind === "criterion" && !plan.attemptOwed;
+    if (inherits && !closesWithoutStance && !(plan.kind === "criterion" && plan.level === 2 && !plan.attemptOwed)) return NOT_ALLOWED();
     if (!resolved.persisted) return NOT_ALLOWED("Esta ayuda necesita que la conversación se guarde en el servidor.");
 
     const loaded = await loadLadderNotes(resolved.db, {
@@ -188,6 +190,6 @@ export const modesBehavior: TrainingBehavior = async (resolved, planIn) => {
     if (!ladder.counterpart.canClose) return NOT_ALLOWED("No hay una ronda con la contraparte que cerrar.");
     return {
         ...modePlan(plan, "counterpart_close", ladder.counterpart.turns as 1 | 2 | 3, COUNTERPART_CLOSE_ADDENDUM),
-        roundAttempts: [...ladder.counterpart.attempts, own],
+        roundAttempts: closesWithoutStance ? [...ladder.counterpart.attempts] : [...ladder.counterpart.attempts, own],
     };
 };

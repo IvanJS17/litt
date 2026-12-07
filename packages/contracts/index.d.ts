@@ -1276,6 +1276,20 @@ export interface TrainingTurnAttemptBody {
   attempt: string;
   confidence: TrainingConfidenceLevel;
 }
+/**
+ * PUT /training-notes/turns/:messageId/kind (the turn's author): «Era tarea de
+ * revisión», the way out of a held turn that was read as a judgment question.
+ * 400/403 `training_verification_not_allowed` where the mentor removed the
+ * option; 409 `training_attempt_given`, 409 `training_attempt_not_owed`.
+ */
+export interface TrainingTurnKindBody {
+  message_kind: "verification";
+}
+export interface TrainingTurnKindResult {
+  message_id: string;
+  chat_id: string;
+  kind: "verification";
+}
 export interface TrainingTurnAttempt {
   /** The note the stance made. */
   id: string;
@@ -1677,6 +1691,8 @@ export interface TrainingPupilWork {
     /** The matter's project, when the work was done in one. */
     project_id: string | null;
     title: string | null;
+    /** The first line of the work's first question, so works sharing a title can be told apart; null when unreadable. */
+    first_question?: string | null;
     notes: number;
     last_note_at: string;
     review: TrainingWorkReview | null;

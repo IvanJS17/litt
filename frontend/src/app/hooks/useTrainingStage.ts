@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { markTrainingStageStale, useTrainingStageStale } from "@mike/ui";
 import type { TrainingStage, TrainingTurnMode } from "@mike/contracts";
 import { getTrainingStage } from "@/app/lib/mikeApi";
@@ -101,12 +101,22 @@ export function useTrainingStage({
     const thisChat = chatId ?? null;
     const active = enabled && !!(orgId || projectId);
     const reload = useCallback(() => setGeneration((value) => value + 1), []);
+    // Read by the effect without being its trigger: reading must not read again.
+    const readScope = useRef<string | null>(null);
+    // (set after each render, before the reading effect below runs)
+    useEffect(() => {
+        readScope.current = result?.scope ?? null;
+    }, [result]);
 
     useEffect(() => {
         // A turn that just ended may have been a hint or a round turn: the
         // server counts again from the notes it wrote, so the stage is read
         // when `turnActive` goes back to false, and not while a turn runs.
-        if (!active || turnActive) return;
+        // While a turn runs the stage is not read again (a hint moves the ladder when it
+        // ends)... unless nothing was read yet: a composer that mounts with the turn already
+        // running (the page moved to the new chat) would otherwise know nothing of the pupil
+        // until the turn ends, and the held card could not offer «Era tarea de revisión».
+        if (!active || (turnActive && readScope.current === scope)) return;
         let cancelled = false;
         getTrainingStage({ orgId, projectId, chatId: thisChat }).then(
             (stage) => {
