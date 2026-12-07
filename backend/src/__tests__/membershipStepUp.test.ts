@@ -271,6 +271,45 @@ describe("second factor on permanently destroying document bytes", () => {
             expect(scan({ "lib.ts": lib, "a.routes.ts": 'import { purge } from "./lib";\nasync function helper(id) { await purge(id); }\nr.put("/z", () => helper(1));\nr.get("/ok", () => 1);\n' })).toEqual(["put /z"]);
         });
 
+        it("sees a local re-export without `from`, a handler passed by reference, and asyncRoute(named)", () => {
+            const wrap = 'export { purge as clear };\n';
+            expect(scan({ "lib.ts": lib, "mid.ts": 'import { purge } from "./lib";\n' + wrap, "a.routes.ts": 'import { clear } from "./mid";\nr.post("/x", () => clear(1));\n' })).toEqual(["post /x"]);
+            expect(scan({ "lib.ts": lib, "a.routes.ts": 'import { purge } from "./lib";\nasync function named(q, s) { await purge(1); }\nr.post("/x", named);\n' })).toEqual(["post /x"]);
+            expect(scan({ "lib.ts": lib, "a.routes.ts": 'import { purge } from "./lib";\nconst named = asyncRoute(async (q, s) => { await purge(1); });\nr.delete("/x", requireAuth, asyncRoute(named));\nr.get("/ok", asyncRoute(other));\n' })).toEqual(["delete /x"]);
+            expect(scan({ "lib.ts": lib, "a.routes.ts": 'import { purge as wipe } from "./lib";\nr.put("/x", wipe);\n' })).toEqual(["put /x"]);
+        });
+
+        it("sees every path of an array route, and each verb of a linear .route() chain", () => {
+            expect(scan({ "lib.ts": lib, "a.routes.ts": 'import { purge } from "./lib";\nr.delete(["/a", "/b/:id"], (q) => purge(1));\nr.get(["/c"], () => 1);\n' })).toEqual(["delete /a", "delete /b/:id"]);
+            expect(
+                scan({
+                    "lib.ts": lib,
+                    "a.routes.ts": 'import { purge } from "./lib";\nr.route("/m")\n  .get((q, s) => s.json(1))\n  .post(requireAuth, (q) => purge(1))\n  .delete(asyncRoute(async (q) => { await purge(2); }));\n',
+                }),
+            ).toEqual(["post /m", "delete /m"]);
+        });
+
+        it("scopes an alias to the file that declares it", () => {
+            // `purge` is renamed to something harmless in one file only: it is still the destroying `purge` in the other.
+            expect(
+                scan({
+                    "lib.ts": lib,
+                    "other.ts": "export function harmless() {}\n",
+                    "a.routes.ts": 'import { harmless as purge } from "./other";\nr.post("/safe", () => purge());\n',
+                    "b.routes.ts": 'import { purge } from "./lib";\nr.post("/x", () => purge(1));\n',
+                }),
+            ).toEqual(["post /x"]);
+            // and a local function of the same name as an alias elsewhere is not renamed by it
+            expect(
+                scan({
+                    "lib.ts": lib,
+                    "other.ts": "export function harmless() {}\n",
+                    "a.ts": 'import { harmless as purge } from "./other";\nexport const x = purge;\n',
+                    "b.routes.ts": 'async function purge(id) { await deleteCollectionDocuments(id); }\nr.post("/y", () => purge(1));\n',
+                }),
+            ).toEqual(["post /y"]);
+        });
+
         it("does not flag what reaches nothing", () => {
             expect(scan({ "lib.ts": lib, "a.routes.ts": 'import { other as wipe } from "./lib";\nfunction helper() { return 1; }\nr.post("/x", () => wipe(helper()));\n' })).toEqual([]);
         });

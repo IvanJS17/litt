@@ -835,7 +835,7 @@ When the server answers `403 mfa_verification_required` (security rule 1 in AGEN
 * A component that owns the action wraps it: `mfa.run(() => action())` and renders `{mfa.popup}` (sharing, firm changes).
 * An API function that several screens call (permanent deletes in `mikeApi.ts`) goes through `withStepUp` (`lib/stepUpRunner.ts`); `MfaStepUpHost` in `Providers` renders the prompt once. A new screen that calls such a function needs nothing else.
 
-Cancelling the prompt is the person's choice, not a failure: `useMfaStepUp` and `withStepUp` end the action with an AbortError (`stepUpCancelled`), so a caller's `catch` must pass an `isAbortError` over in silence (`notifyError` already does; an inline message or a «could not…» line needs `if (isAbortError(error)) return;`). When one prompt covers several requests (grants to a list of people), stop at the first cancel instead of asking again, and say what was not done. A person with no second factor is never asked. A confirmation that may lead to the prompt can say so in one line, only when it is true.
+Cancelling the prompt is the person's choice, not a failure: `useMfaStepUp` and `withStepUp` end the action with an AbortError (`stepUpCancelled`), so a caller's `catch` must pass an `isAbortError` over in silence (the web `notifyError` silences only `isStepUpCancelled`, so a call site that aborts its own request checks its own signal first; an inline message or a «could not…» line needs `if (isAbortError(error)) return;`). When one prompt covers several requests (grants to a list of people), stop at the first cancel instead of asking again, and say what was not done. A person with no second factor is never asked. A confirmation that may lead to the prompt can say so in one line, only when it is true.
 
 ## Reporting failures
 
@@ -887,8 +887,11 @@ goes in it and when.
    (a row action on a single-version document, a review or a project) re-runs
    the same entry point. A bulk delete's Retry re-runs only the items that
    failed, which the user has already confirmed.
-6. **Cancellation is not an error.** `notifyError` returns `null` for an
-   `AbortError` and shows nothing.
+6. **Cancellation is not an error.** The web `notifyError` returns `null`
+   only for a declined step-up prompt (`isStepUpCancelled`) and shows nothing;
+   any other abort, whatever its name, is a failure and shows as one. A call
+   site that aborts its own request (unmount, stop) checks its own signal
+   before it notifies.
 7. **Repeats collapse.** Polling and autosave loops pass a `dedupeKey` so a
    failing loop shows one notice, not one per tick.
 8. **Silence needs a reason.** A catch that intentionally shows nothing

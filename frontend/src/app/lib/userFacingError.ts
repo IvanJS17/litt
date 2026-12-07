@@ -78,6 +78,7 @@ import {
     type NotifyErrorOptions as SharedNotifyErrorOptions,
 } from "@mike/client";
 import { isReported, reportError } from "@/app/lib/errorReporting";
+import { isStepUpCancelled } from "@/app/lib/stepUpRunner";
 
 export {
     SUPPORT_EMAIL,
@@ -277,6 +278,9 @@ export function describeError(
  * "Sign in" action, and a `mailto:` support link.
  */
 export const notifyError = createErrorNotifier<NotifyErrorOptions>({
+    // Only declining the code prompt is silent. A real abort (a timeout, a
+    // dropped request) is a failure and shows as one.
+    isSilent: isStepUpCancelled,
     describeOptions: withReportedUpstreamMessage,
     beforeShow: (error, described, options) => {
         reportRealFault(error, described, options.action, options.operation);

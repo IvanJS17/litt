@@ -3,7 +3,7 @@
  * app and the Word add-in.
  *
  * `describeError` decides what to say. This module turns that into one error
- * toast: a cancellation the user caused is not shown, an honest "Retry" is
+ * toast: a cancellation the client names (`isSilent`) is not shown, an honest "Retry" is
  * offered only when re-running can help, and a retry that fails again is
  * reported again. Each client adds only what differs (the web app's support
  * link and "Sign in"; the add-in's support hand-off and session recovery)
@@ -38,6 +38,14 @@ export interface ErrorNotifierClient<O extends NotifyErrorOptions> {
     /** Adjust the options `describeError` sees, e.g. client-owned copy. */
     describeOptions?: (error: unknown, options: O) => O;
     /**
+     * True for a failure the person caused on purpose (declining a prompt)
+     * and needs no notice. Only what a client names here is silent: an abort
+     * is NOT silent by its name, so a real abort (a timeout, a dropped
+     * request) shows the normal failure. A call site that aborts its own
+     * request (unmount, stop) checks its own signal before it notifies.
+     */
+    isSilent?: (error: unknown) => boolean;
+    /**
      * Runs once a failure is described and is not a cancellation, before
      * anything is shown. Return true when the failure was already handled
      * elsewhere and no toast should be raised for it.
@@ -71,11 +79,11 @@ export function createErrorNotifier<O extends NotifyErrorOptions>(
         error: unknown,
         options: O = {} as O,
     ): UserFacingError | null => {
+        if (client.isSilent?.(error)) return null;
         const described = describeError(
             error,
             client.describeOptions ? client.describeOptions(error, options) : options,
         );
-        if (described.kind === "aborted") return null;
         if (client.beforeShow?.(error, described, options)) return described;
 
         // warn, not error: a 4xx or a cancellation the user just saw is not

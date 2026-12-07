@@ -23,6 +23,7 @@ import {
   showToast,
   clientTranslator,
   createErrorNotifier,
+  isAbortError,
   notifyInfo,
   notifySuccess,
   type NotifyErrorOptions as SharedNotifyErrorOptions,
@@ -199,6 +200,9 @@ export async function handOffToSupport(
  * user caused and does not need to hear about.
  */
 export const notifyError = createErrorNotifier<NotifyErrorOptions>({
+  // The add-in has no step-up prompt; an abort here is a stop or a closed
+  // pane, which its call sites do not report.
+  isSilent: isAbortError,
   // A 401 the session layer already handled: its own toast (or the login
   // gate) said what happened, so a second notice would only repeat it with
   // the request's raw "Not authenticated". After an unreachable check the
