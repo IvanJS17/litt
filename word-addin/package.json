@@ -46,7 +46,7 @@
     "use-intl": "4.15.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/office-js": "^1.0.618",
