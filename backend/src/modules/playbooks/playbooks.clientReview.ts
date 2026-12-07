@@ -25,7 +25,7 @@ import {
   playbookContentSchema,
   publicRun,
   REVIEW_SYSTEM_PROMPT,
-  reviewPrompt,
+  reviewBrief,
   stableIds,
 } from "./playbooks.operations";
 
@@ -99,8 +99,7 @@ export async function preparePlaybookClientReview(
 ) {
   const { playbook, content, hash } = await readyPlaybook(db, args.userId, args.userEmail, args.playbookId);
   // The engine's own instructions, without the contract: the text is read apart.
-  const brief = reviewPrompt(content, "", args.reviewMode, args.instructions, [], args.reviewScope)
-    .replace(/\n\nCONTRACT:\n$/, "");
+  const brief = reviewBrief(content, args.reviewMode, args.instructions, [], args.reviewScope);
   return {
     playbookId: playbook.id,
     playbookName: playbook.name,
