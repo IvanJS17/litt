@@ -1021,6 +1021,12 @@ of the ladder of three, counted by the server.
   remaining rungs are given; the others are `400 training_hint_limit_reached` and
   call no model. When the route or the model fails the reservation is deleted. The
   client says «Ya usaste las 3 pistas.» on that code, never «inténtalo de nuevo».
+- **The rung is a number, not a count.** The reservation takes the **lowest free**
+  rung of 1..3 in the ladder and the limit is how many are held (three), never the
+  highest. A reservation released below another one (a model or route failure
+  among concurrent asks) leaves a gap that the next ask fills. What the hint says
+  follows the rung it takes (1 approach, 2 where to look, 3 what to review), so a
+  filled gap gives that rung's kind of hint, never an out-of-range step.
 - **Counting.** The hint is written as a turn note with `mode = 'hint'`, `step`,
   `contrast_status = 'skipped'` and its text in `training_turn_notes.hint_text`
   (migration `20261207_02`; no reader shows the text yet besides the card), so the ladder (`lib/trainingHint.ts`), `GET

@@ -19,7 +19,7 @@ import { promptNonce, fenced } from "../../lib/promptFence";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { checkTrainingTurn, resolveWordTrainingStage } from "../../lib/training";
-import { HINT_MAX_LEVEL, UNVERIFIED_LEGAL_FOOTER, ladderOf, loadLadderNotes } from "../../lib/trainingHint";
+import { HINT_MAX_LEVEL, UNVERIFIED_LEGAL_FOOTER, loadLadderNotes } from "../../lib/trainingHint";
 import { TURN_NOTE_CHAT_COLUMN, type TurnNoteSurface } from "../../lib/trainingNotes";
 import { resolveTurnTraining } from "../../lib/trainingPass";
 import { judgeWork } from "../../lib/trainingWork";
@@ -131,7 +131,7 @@ export async function askTrainingHint(
         // cannot take the same rung and the limit holds however many arrive.
         const reserved = await reserveRung(db, { surface, chatId, orgId, actorId: args.actorId, attempt: attempt.attempt as string });
         if (!reserved.ok) return reserved;
-        const { id, step } = reserved.data;
+        const { id, step, next } = reserved.data;
         // Anything that goes wrong from here releases the rung: a failure spends none.
         const release = async () => {
             await db.from("training_turn_notes").delete().eq("id", id).eq("trainee_user_id", args.actorId);
@@ -186,7 +186,7 @@ export async function askTrainingHint(
             await release().catch(() => {});
             return internalFailure(error);
         }
-        return ok({ id, step, text, next_hint_level: step < 3 ? ((step + 1) as 2 | 3) : null });
+        return ok({ id, step, text, next_hint_level: next });
     } catch (error) {
         return internalFailure(error);
     }
@@ -195,24 +195,39 @@ export async function askTrainingHint(
 /** The ladder a rung belongs to is the run of hint notes at the end of the chat: it is named by the note just before it. */
 const NO_LADDER_START = "00000000-0000-0000-0000-000000000000";
 const UNIQUE_VIOLATION = "23505";
+const RUNGS = [1, 2, 3] as const;
+const LIMIT_DETAIL = "Ya pediste las 3 pistas de esta conversación. Envía tu consulta para ver la respuesta.";
+
+/** The lowest rung of 1..3 not in `taken`, or null when the three are. */
+function lowestFree(taken: ReadonlySet<number>): 1 | 2 | 3 | null {
+    return RUNGS.find((rung) => !taken.has(rung)) ?? null;
+}
 
 /**
- * Takes the next free rung of the chat's ladder by inserting its note (no text
- * yet; it counts as a delivered rung from the start). Two asks that pick the
- * same rung collide on the unique index (chat, ladder, rung) and the loser
- * counts again, so exactly the remaining rungs are ever given.
+ * Takes the lowest FREE rung of the chat's ladder by inserting its note (no
+ * text yet; it counts as a delivered rung from the start). The rung is a
+ * number, not a count: a reservation released below another one leaves a gap,
+ * and the next ask fills it. The limit is how many rungs are held (three),
+ * never the highest one. Two asks that pick the same rung collide on the unique
+ * index (chat, ladder, rung) and the loser looks again, so exactly the free
+ * rungs are ever given. What the hint says depends on the rung it takes
+ * (hintAddendum: 1 approach, 2 where to look, 3 what to review), so a filled
+ * gap gives that rung's kind of hint.
  */
 async function reserveRung(
     db: Db,
     args: { surface: TurnNoteSurface; chatId: string; orgId: string; actorId: string; attempt: string },
-): Promise<ServiceResult<{ id: string; step: 1 | 2 | 3 }>> {
+): Promise<ServiceResult<{ id: string; step: 1 | 2 | 3; next: 1 | 2 | 3 | null }>> {
     for (let tries = 0; tries <= HINT_MAX_LEVEL; tries += 1) {
         const loaded = await loadLadderNotes(db, { userId: args.actorId, chat: { surface: args.surface, chatId: args.chatId } });
         if (!loaded.ok) return internalFailure(loaded.error);
-        const step = ladderOf(loaded.notes).hint;
-        if (!step) return refuse(TRAINING_HINT_LIMIT_CODE, "Ya pediste las 3 pistas de esta conversación. Envía tu consulta para ver la respuesta.");
-        const run = loaded.notes.findIndex((note) => note.mode !== "hint");
-        const start = (run === -1 ? undefined : loaded.notes[run]?.id) ?? NO_LADDER_START;
+        const firstOther = loaded.notes.findIndex((note) => note.mode !== "hint");
+        const run = firstOther === -1 ? loaded.notes : loaded.notes.slice(0, firstOther);
+        if (run.length >= HINT_MAX_LEVEL) return refuse(TRAINING_HINT_LIMIT_CODE, LIMIT_DETAIL);
+        const taken = new Set(run.map((note) => note.step ?? 0));
+        const step = lowestFree(taken);
+        if (!step) return refuse(TRAINING_HINT_LIMIT_CODE, LIMIT_DETAIL);
+        const start = (firstOther === -1 ? undefined : loaded.notes[firstOther]?.id) ?? NO_LADDER_START;
         const { data, error } = await db
             .from("training_turn_notes")
             .insert({
@@ -231,8 +246,11 @@ async function reserveRung(
             })
             .select("id")
             .single();
-        if (!error && data) return ok({ id: (data as { id: string }).id, step });
+        if (!error && data) {
+            taken.add(step);
+            return ok({ id: (data as { id: string }).id, step, next: run.length + 1 >= HINT_MAX_LEVEL ? null : lowestFree(taken) });
+        }
         if ((error as { code?: string } | null)?.code !== UNIQUE_VIOLATION) return internalFailure(error);
     }
-    return refuse(TRAINING_HINT_LIMIT_CODE, "Ya pediste las 3 pistas de esta conversación. Envía tu consulta para ver la respuesta.");
+    return refuse(TRAINING_HINT_LIMIT_CODE, LIMIT_DETAIL);
 }

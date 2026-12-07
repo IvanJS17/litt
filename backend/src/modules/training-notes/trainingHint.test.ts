@@ -180,4 +180,66 @@ describe("the 3-hint limit under concurrency", () => {
         expect(await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })).toMatchObject({ ok: false, code: "training_hint_limit_reached" });
         expect(complete).not.toHaveBeenCalled();
     });
+
+    // A released reservation below a rung that exists leaves a gap: the next ask
+    // takes the lowest FREE rung, and the limit is the count of rungs, never the highest.
+    const failOn = (rung: number) =>
+        complete.mockImplementation(async (params: unknown) => {
+            await sleep(10);
+            if ((params as { systemPrompt: string }).systemPrompt.includes(`Escalón ${rung},`)) throw new Error("boom");
+            return `Pista ${rung}.`;
+        });
+    const steps = (state: ReturnType<typeof world>) => state.tables.training_turn_notes.map((n) => n.step as number).sort();
+    const okSteps = (rs: unknown[]) => rs.flatMap((r) => ((r as { ok: boolean }).ok ? [(r as { data: { step: number } }).data.step] : [])).sort();
+
+    it("2 at once, the one on rung 1 fails: the next ask takes rung 1, and three are delivered in all", async () => {
+        const state = world();
+        failOn(1);
+        const first = await Promise.all([1, 2].map(() => ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })));
+        expect(okSteps(first)).toEqual([2]);
+        expect(steps(state)).toEqual([2]);
+        complete.mockReset();
+        complete.mockResolvedValue("Una pista.");
+        expect(await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })).toMatchObject({ ok: true, data: { step: 1, next_hint_level: 3 } });
+        expect(await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })).toMatchObject({ ok: true, data: { step: 3, next_hint_level: null } });
+        expect(await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })).toMatchObject({ ok: false, code: "training_hint_limit_reached" });
+        expect(steps(state)).toEqual([1, 2, 3]);
+    });
+
+    it("3 at once, the one on rung 2 fails: [1,3] stay, the next ask takes rung 2, then the limit", async () => {
+        const state = world();
+        failOn(2);
+        const first = await Promise.all([1, 2, 3].map(() => ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })));
+        expect(okSteps(first)).toEqual([1, 3]);
+        expect(steps(state)).toEqual([1, 3]);
+        complete.mockReset();
+        complete.mockResolvedValue("Una pista.");
+        expect(await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })).toMatchObject({ ok: true, data: { step: 2, next_hint_level: null } });
+        expect(await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })).toMatchObject({ ok: false, code: "training_hint_limit_reached" });
+        expect(steps(state)).toEqual([1, 2, 3]);
+    });
+
+    it("a route failure on the first of two at once leaves the same gap and the next ask fills it", async () => {
+        const state = world();
+        let calls = 0;
+        const flaky: HintDeps = { ...deps, route: async () => (calls++ === 0 ? ({ ok: false, kind: "conflict", message: "x", code: "training_hint_unavailable" } as never) : deps.route(state.db, { userId: PUPIL, orgId: ORG, row: {} })) };
+        const run = () => askTrainingHint(state.db, { actorId: PUPIL, actorEmail: null, body: { chat_id: CHAT, attempt: GOOD, question: QUESTION } }, flaky);
+        const first = await Promise.all([run(), run()]);
+        expect(okSteps(first)).toHaveLength(1);
+        expect(await run()).toMatchObject({ ok: true });
+        expect(steps(state)).toHaveLength(2);
+        expect(await run()).toMatchObject({ ok: true });
+        expect(await run()).toMatchObject({ ok: false, code: "training_hint_limit_reached" });
+        expect(steps(state)).toEqual([1, 2, 3]);
+    });
+
+    it("never delivers more than three, whatever fails: 6 at once with the rung-2 ask failing, then more asks", async () => {
+        const state = world();
+        failOn(2);
+        await Promise.all([1, 2, 3, 4, 5, 6].map(() => ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION })));
+        complete.mockReset();
+        complete.mockResolvedValue("Una pista.");
+        for (let i = 0; i < 4; i += 1) await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION });
+        expect(steps(state)).toEqual([1, 2, 3]);
+    });
 });

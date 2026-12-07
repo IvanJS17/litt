@@ -7,8 +7,8 @@
 -- `step`.
 --
 -- * hint_text: the hint's text. Learning data like the rest of the note (same
---   table, same visibility: the pupil and their current mentor). Today only the
---   hint's own route writes it; no reader shows it yet.
+--   table). Today only the hint's own route writes it and only the pupil's card
+--   shows it: no mentor reader reads it yet.
 -- * hint_after: names the ladder a rung belongs to (the note just before the
 --   run of hints, or the nil uuid). With the unique index below the server
 --   RESERVES a rung before calling the model, so concurrent asks cannot all take
