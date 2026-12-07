@@ -137,10 +137,9 @@ export async function linkIntakeDocuments(
 /** Donna reads the request in the background, as for a request made by hand. */
 export function startIntakeTriage(
   db: Db,
-  target: IntakeTarget & { requestId: string; organizationId: string; channel?: boolean },
+  target: IntakeTarget & { requestId: string; organizationId: string },
 ): void {
   scheduleAutoTriage(db, {
-    ...(target.channel ? { channel: true } : {}),
     userId: target.userId,
     userEmail: target.userEmail,
     orgId: target.organizationId,

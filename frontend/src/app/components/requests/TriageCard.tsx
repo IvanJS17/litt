@@ -381,7 +381,7 @@ export function TriageCard({ projectId, matterId, request, types, assignees, can
         </p>
       ) : null}
 
-      {!run && !card.pending && missing && card.enabled ? <DonnaNotRunLine reason={missing} /> : null}
+      {!card.pending && missing && card.enabled ? <DonnaNotRunLine reason={missing} /> : null}
       {!run && !card.pending && !(missing && card.enabled) ? (
         <p className="text-sm text-gray-600">
           {!card.enabled ? t("donna.card.off") : capFull ? t("donna.card.capReached") : t("donna.card.noRun")}

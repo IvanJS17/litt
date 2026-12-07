@@ -327,11 +327,12 @@ describe("a message a direct rule sent (E1)", () => {
     expect(h.audits.find((a) => a.action === "email_intake.message_delivered")).toMatchObject({ userId: OWNER, detail: { accepted_by: OWNER, by_rule: true } });
   });
 
-  it("runs Donna as channel work: with the firm's route, never the creator's", async () => {
+  it("asks the gate and lets Donna start; the request's origin decides her route, not a flag", async () => {
     const channelGate = vi.fn(async () => ({ ok: true as const }));
     await handleEmailIntakeDeliver(db.db, job({ messageId: id(700) }), { port: server, parse, sleep, triage, textWait: { attempts: 3, everyMs: 1 }, channelGate });
     expect(channelGate).toHaveBeenCalledWith(db.db, expect.objectContaining({ userId: OWNER }));
-    expect(triage).toHaveBeenCalledWith(db.db, expect.objectContaining({ channel: true }));
+    // The origin is read from the request by the triage itself: no flag is passed.
+    expect(triage).toHaveBeenCalledWith(db.db, expect.not.objectContaining({ channel: true }));
   });
 
   it("without a Donna model or the firm's key still makes the request, delivered by the rule, and Donna does not read it", async () => {

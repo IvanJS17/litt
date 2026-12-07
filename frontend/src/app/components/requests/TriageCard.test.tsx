@@ -519,6 +519,16 @@ describe("TriageCard: a request a direct rule made that Donna did not read", () 
     expect(screen.queryByRole("button", { name: /Analizar ahora/i })).toBeNull();
   });
 
+  it("with an earlier run, «Volver a analizar» refused for the missing model shows the line too (no silent click)", async () => {
+    mocks.getTriageCard.mockResolvedValue(card());
+    mocks.runTriage.mockRejectedValue(new MikeApiError({ message: "missing", status: 409, code: "donna_model_missing" }));
+    renderEs();
+    await userEvent.click(await screen.findByRole("button", { name: /Volver a analizar/i }));
+    expect(await screen.findByText(/el despacho no ha elegido su modelo\./)).toBeInTheDocument();
+    expect(mocks.notifyError).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Volver a analizar/i })).toBeNull();
+  });
+
   it("shows nothing of it once the firm set the model and no run exists", async () => {
     mocks.getTriageCard.mockResolvedValue(noRun({ not_run_reason: null }));
     renderEs();

@@ -13,7 +13,8 @@ import { isUuid } from "../../lib/uuid";
 import { authorizeMatterMember } from "../matters/matters.service";
 import { mayAddMembers } from "./requests.members";
 import { ACCESS_COLUMNS, type AccessRow, openableBy } from "./requests.playbookAccess";
-import { channelGap, isDirectRuleRequest, type DonnaNotRunReason } from "./requests.triage.channel";
+import { channelGap, type DonnaNotRunReason } from "./requests.triage.channel";
+import { isDirectRuleRequest } from "./requests.triage.origin";
 import { donnaEnabled, isTriagePending, playbooksForType, type TriageDeps } from "./requests.triage.run";
 import { trashedAmong } from "../../lib/trashedDocuments";
 import { suggestOwner } from "./requests.triage.suggest";
@@ -116,9 +117,11 @@ export async function buildCard(
   // A request a direct rule made, that Donna has not read, when the firm's model or key is missing now:
   // one plain line, and nothing is "being analysed".
   let notRunReason: DonnaNotRunReason | null = null;
+  let fromRuleNoRun = false;
   if (run === null && enabled.data) {
     const fromRule = await isDirectRuleRequest(db, input.request.id);
     if (!fromRule.ok) return fromRule;
+    fromRuleNoRun = fromRule.data;
     if (fromRule.data) {
       const gap = await channelGap(db, { userId: input.userId, orgId: input.orgId }, deps);
       if (!gap.ok) return gap;
@@ -127,7 +130,7 @@ export async function buildCard(
   }
   const pending =
     isTriagePending(input.request.id) ||
-    (run === null && enabled.data && used.data < DONNA_MONTHLY_RUN_CAP && fresh && notRunReason === null);
+    (run === null && enabled.data && used.data < DONNA_MONTHLY_RUN_CAP && fresh && !fromRuleNoRun);
   if (!run) {
     const playbooks = await playbooksForType(db, input.orgId, input.request.type_id, input.userId);
     if (!playbooks.ok) return playbooks;

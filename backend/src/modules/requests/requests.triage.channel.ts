@@ -7,8 +7,9 @@
  */
 
 import { DONNA_MODEL_REQUIRED_CODE } from "../../lib/firmModelDefaults";
-import { internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
+import { ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
+export { isDirectRuleRequest } from "./requests.triage.origin";
 import { resolveTriageRoute, type TriageDeps } from "./requests.triage.run";
 
 export type DonnaNotRunReason = "donna_model_missing" | "donna_key_missing";
@@ -16,18 +17,6 @@ export type DonnaNotRunReason = "donna_model_missing" | "donna_key_missing";
 /** Why the firm's route cannot run, as the reason the screen words. */
 export const notRunReason = (code: string | undefined): DonnaNotRunReason =>
   code === DONNA_MODEL_REQUIRED_CODE ? "donna_model_missing" : "donna_key_missing";
-
-/** Whether a direct rule delivered the email this request was made from (no person accepted it). */
-export async function isDirectRuleRequest(db: Db, requestId: string): Promise<ServiceResult<boolean>> {
-  const { data, error } = await db
-    .from("email_intake_messages")
-    .select("id")
-    .eq("request_id", requestId)
-    .eq("delivered_by_rule", true)
-    .limit(1);
-  if (error) return internalFailure(error);
-  return ok(((data ?? []) as unknown[]).length > 0);
-}
 
 /** Whether the firm's Donna route is ready now: null when it is, the reason when it is not. */
 export async function channelGap(

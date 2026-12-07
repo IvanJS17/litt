@@ -73,7 +73,8 @@ describe("Donna on a request from a direct rule without the firm's model or key"
 
   it("the card says nothing once the firm has set the model and key", async () => {
     const built = await card(world(true).db, { resolveChannelRoute: (async () => route) as never });
-    expect(built).toMatchObject({ ok: true, data: { not_run_reason: null } });
+    // Nothing is being analysed: no run was started for it, so no false «analizando» for minutes.
+    expect(built).toMatchObject({ ok: true, data: { not_run_reason: null, pending: false } });
   });
 
   it("a request from a person (or a lawyer's acceptance) never shows the line, and its route is not asked", async () => {

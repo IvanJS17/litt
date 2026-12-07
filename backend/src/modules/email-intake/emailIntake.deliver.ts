@@ -260,7 +260,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
     if (state?.text) break;
     await sleep(wait.everyMs);
   }
-  if (!donnaNotRun) (deps.triage ?? startIntakeTriage)(db, { ...target, requestId, organizationId, ...(channel ? { channel: true } : {}) });
+  if (!donnaNotRun) (deps.triage ?? startIntakeTriage)(db, { ...target, requestId, organizationId });
 
   await db
     .from("email_intake_messages")

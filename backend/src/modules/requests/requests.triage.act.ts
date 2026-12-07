@@ -20,7 +20,6 @@ import { listAssignees } from "./requests.assignees";
 import { recordRequestEvent } from "./requests.events";
 import { updateMatterRequest } from "./requests.items";
 import { isComplexity, isRecord, NOT_A_RETAINER_CODE, uuidOrNull } from "./requests.shared";
-import { isDirectRuleRequest } from "./requests.triage.channel";
 import { getTriageCard, isTraineeIn, latestRun } from "./requests.triage.read";
 import { executeTriage, type TriageDeps } from "./requests.triage.run";
 import {
@@ -56,9 +55,6 @@ export async function runTriageNow(
     const access = await writer(db, actor);
     if (!access.ok) return access;
     const requestId = actor.requestId as string;
-    // A request a direct rule made keeps working on the firm's Donna route, whoever clicks.
-    const fromRule = await isDirectRuleRequest(db, requestId);
-    if (!fromRule.ok) return fromRule;
     const result = await executeTriage(
       db,
       {
@@ -69,7 +65,6 @@ export async function runTriageNow(
         matterId: access.data.matterId,
         requestId,
         trigger: "manual",
-        ...(fromRule.data ? { channel: true } : {}),
       },
       deps,
     );

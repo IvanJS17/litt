@@ -52,6 +52,12 @@ model or key and never on the deployment's.
   included, and no run takes a place in the month's cap. The audit event
   `email_intake.message_delivered` records `donna_not_run: donna_model_missing | donna_key_missing`.
   There is still no silent fallback: never the creator's model or key, never the deployment's.
+- **Class rule: the request decides, not the caller.** Whether a request has a person behind
+  it is read from the request itself (its email was delivered by a direct rule) in one place,
+  `runTriage`, which every trigger ends in: creation, the job and its retry, a document linked
+  later (`scheduleDocumentTriage`), «Analizar ahora» (`runTriageNow`) and any future one. No
+  caller passes a flag. Without the firm's model or key, no trigger reaches Jev, any model, a
+  run row or the month's cap.
 - **What the request shows.** While the firm's model or key is missing and Donna has not read
   the request, its Donna card (`TriageCard.not_run_reason`, derived from the firm's route when
   the card is read, so it disappears by itself once the firm configures it) says one plain
@@ -247,9 +253,12 @@ than seven days before they were added. `imapflow` is created with
      not fit is counted as left out and the rest are kept;
    - all linked to the request as **round 1** (the email is one round, so the
      round count does not grow);
-   - **Donna's triage runs exactly as for a request made by hand**
-     (`scheduleAutoTriage`: the project's Donna switch, the month's cap, the
-     egress record), after a short bounded wait for the text to be indexed.
+   - **Donna's triage runs as for a request made by hand** (`scheduleAutoTriage`:
+     the project's Donna switch, the month's cap, the egress record), after a short
+     bounded wait for the text to be indexed. The exception is a request a **direct
+     rule** made: it is channel work, on the firm's Donna model only, and without
+     that model or key nothing runs (see «Who pays and which model runs a direct
+     message»).
 
    The job is **idempotent**: the request id and the count of documents already
    stored and linked (`items_done`) are kept on the row, so a retry continues after
