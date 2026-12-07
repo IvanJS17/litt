@@ -39,7 +39,8 @@ function scopedDocumentQuery(db: Db, args: RenameArgs, touch = false) {
       : db.from("documents").select("id, current_version_id")
   ).eq("id", args.documentId);
   if (args.scope.kind === "project") {
-    return query.eq("project_id", args.scope.projectId);
+    // A document in the matter's Papelera is renamed after it is restored, not before.
+    return query.eq("project_id", args.scope.projectId).is("trashed_at", null);
   }
   query = query.eq("user_id", args.userId).is("project_id", null);
   return args.scope.libraryKind === "file"

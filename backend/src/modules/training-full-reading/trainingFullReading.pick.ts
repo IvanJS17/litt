@@ -118,6 +118,7 @@ export async function pickReadingDocument(
             .select("id, project_id, current_version_id")
             .in("project_id", projectIds)
             .is("archived_at", null)
+            .is("trashed_at", null)
             .eq("library_kind", "file")
             .not("current_version_id", "is", null)
             .limit(MAX_DOCUMENTS);

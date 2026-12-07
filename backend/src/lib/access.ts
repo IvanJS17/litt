@@ -780,11 +780,16 @@ export async function ensureDocAccess(
         project_id: string | null;
         org_id?: string | null;
         workflow_id?: string | null;
+        // A document in a matter's Papelera is reached by nothing until it is
+        // restored. A caller that selects the row carries this column; the
+        // Papelera's own actions (documents.trash.ts) pass it as null.
+        trashed_at: string | null;
     },
     userId: string,
     userEmail: string | null | undefined,
     db: Db,
 ): Promise<ResourceAccess> {
+    if (doc.trashed_at) return { ok: false };
     if (doc.project_id) {
         const access = await checkProjectAccess(
             doc.project_id,
@@ -839,6 +844,8 @@ export async function ensureDocAccess(
 export function createDocumentAccessChecker(userId: string, userEmail: string | null | undefined, db: Db) {
     const shared = new Map<string, Promise<ResourceAccess>>();
     return async (doc: Parameters<typeof ensureDocAccess>[0]): Promise<ResourceAccess> => {
+        // Checked before the shared verdict: the container's verdict is not the document's.
+        if (doc.trashed_at) return { ok: false };
         const key = doc.project_id ? `project:${doc.project_id}`
             : doc.workflow_id ? `workflow:${doc.workflow_id}`
             : doc.user_id === userId && doc.org_id ? `creator-org:${doc.org_id}` : null;
@@ -1026,6 +1033,7 @@ export async function filterAccessibleDocumentIds(
         project_id: string | null;
         workflow_id?: string | null;
         org_id?: string | null;
+        trashed_at: string | null;
     };
     const accessibleIds: string[] = [];
     const check = createDocumentAccessChecker(userId, userEmail, db);
@@ -1034,13 +1042,15 @@ export async function filterAccessibleDocumentIds(
     for (const batch of chunkArray([...new Set(documentIds)], 50)) {
         const { data, error } = await db
             .from("documents")
-            .select("id, user_id, project_id, workflow_id, org_id")
+            .select("id, user_id, project_id, workflow_id, org_id, trashed_at")
             .in("id", batch);
         if (error) {
             throw new Error("Document access lookup failed", { cause: error });
         }
+        // What is in a matter's Papelera is not readable by anything derived from
+        // it either (a chat, a review cell, a memory line) until it is restored.
         const verdicts = await mapWithConcurrency(
-            (data ?? []) as DocumentAccessRow[], 5, async (doc) => ({
+            ((data ?? []) as DocumentAccessRow[]).filter((doc) => !doc.trashed_at), 5, async (doc) => ({
                 id: doc.id,
                 readable: (await check(doc)).ok,
             }),

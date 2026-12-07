@@ -138,12 +138,12 @@ export async function linkRound(
       filename: string | null;
       deleted_at: string | null;
     } | null;
-    type DocumentOwner = { project_id: string | null; archived_at: string | null };
+    type DocumentOwner = { project_id: string | null; archived_at: string | null; trashed_at: string | null };
     let document = null as DocumentOwner | null;
     if (found) {
       const { data: owner, error: ownerError } = await db
         .from("documents")
-        .select("project_id, archived_at")
+        .select("project_id, archived_at, trashed_at")
         .eq("id", found.document_id)
         .maybeSingle();
       if (ownerError) return internalFailure(ownerError);
@@ -154,6 +154,8 @@ export async function linkRound(
       found.deleted_at ||
       !document ||
       document.archived_at ||
+      // A document in the matter's Papelera is not a document of the matter until restored.
+      document.trashed_at ||
       document.project_id !== access.projectId
     )
       return failure(

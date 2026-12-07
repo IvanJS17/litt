@@ -1776,7 +1776,9 @@ export async function buildDocContext(
           "id, current_version_id, status, library_kind, user_id, project_id, org_id, workflow_id",
         )
         .in("id", batch)
-        .eq("status", "ready"),
+        .eq("status", "ready")
+        // A document in a matter's Papelera is not in a conversation until it is restored.
+        .is("trashed_at", null),
     );
 
     const candidates = docs as unknown as {
@@ -1791,6 +1793,7 @@ export async function buildDocContext(
       project_id: string | null;
       org_id?: string | null;
       workflow_id?: string | null;
+      trashed_at: string | null;
     }[];
     // ONE VERDICT PER CONTAINER, not per document. ensureDocAccess resolves
     // a document through its project, then its workflow, then its org — and
@@ -1900,7 +1903,9 @@ export async function buildProjectDocContext(
         .from("documents")
         .select("id, current_version_id, status, folder_id, created_at")
         .eq("project_id", projectId)
-        .eq("status", "ready")),
+        .eq("status", "ready")
+        // A document in the matter's Papelera is not in its conversation until it is restored.
+        .is("trashed_at", null)),
     selectAllByKey<ProjectFolderRow>("project chat folders", () =>
       db
         .from("project_subfolders")

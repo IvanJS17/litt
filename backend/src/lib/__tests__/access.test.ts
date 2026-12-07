@@ -4,6 +4,7 @@ import {
     canManageOrgRole,
     checkProjectAccess,
     checkWorkflowAccess,
+    createDocumentAccessChecker,
     creatorScopedAllowed,
     ensureChatAccess,
     ensureDocAccess,
@@ -11,6 +12,7 @@ import {
     filterAccessibleDocumentIds,
     isOrgAdmin,
     isOrgOwner,
+    keepReadableDerived,
     listAccessibleProjectIds,
     parseContentVisibility,
     resolveContentOrgId,
@@ -273,6 +275,7 @@ describe("access helpers", () => {
             user_id: uploader,
             project_id: null,
             org_id: orgId,
+            trashed_at: null,
         });
         const open = (document: ReturnType<typeof doc>, user: string) =>
             ensureDocAccess(document, user, `${user}@example.com`, orgDb);
@@ -309,7 +312,7 @@ describe("access helpers", () => {
     it("allows document creators and readers of the containing project", async () => {
         await expect(
             ensureDocAccess(
-                { user_id: "owner", project_id: null },
+                { trashed_at: null, user_id: "owner", project_id: null },
                 "owner",
                 "owner@example.com",
                 db,
@@ -317,7 +320,7 @@ describe("access helpers", () => {
         ).resolves.toMatchObject({ ok: true, projectRole: "owner" });
         await expect(
             ensureDocAccess(
-                { user_id: "other-owner", project_id: "granted-project" },
+                { trashed_at: null, user_id: "other-owner", project_id: "granted-project" },
                 "reviewer",
                 "reviewer@example.com",
                 db,
@@ -325,7 +328,7 @@ describe("access helpers", () => {
         ).resolves.toMatchObject({ ok: true, projectRole: "editor" });
         await expect(
             ensureDocAccess(
-                { user_id: "other-owner", project_id: "private-project" },
+                { trashed_at: null, user_id: "other-owner", project_id: "private-project" },
                 "reviewer",
                 "reviewer@example.com",
                 db,
@@ -339,6 +342,7 @@ describe("access helpers", () => {
                 {
                     user_id: "other-owner",
                     project_id: null,
+                    trashed_at: null,
                     workflow_id: "shared-workflow",
                 },
                 "reviewer",
@@ -351,6 +355,7 @@ describe("access helpers", () => {
                 {
                     user_id: "other-owner",
                     project_id: null,
+                    trashed_at: null,
                     workflow_id: "editable-workflow",
                 },
                 "reviewer",
@@ -1135,7 +1140,7 @@ describe("org role inheritance", () => {
         });
         await expect(
             ensureDocAccess(
-                { user_id: "someone", project_id: "p", org_id: "org-1" },
+                { trashed_at: null, user_id: "someone", project_id: "p", org_id: "org-1" },
                 "u",
                 "u@firm.example",
                 crossDb,
@@ -2080,7 +2085,7 @@ describe("listAccessibleProjectIds with capped deny responses", () => {
 
 describe("explicit private organization access (not part of LiTT, C2)", () => {
     it("gives an admin no standing on a member's private item, even if the database would open it", async () => {
-        const row = { id: "item", user_id: "member", org_id: "org", project_id: null, visibility: "private" };
+        const row = { id: "item", user_id: "member", org_id: "org", project_id: null, visibility: "private", trashed_at: null };
         const db = makeDb({
             organizations: [{ id: "org", kind: "team" }],
             org_members: [{ org_id: "org", user_id: "admin", role: "admin" }, { org_id: "org", user_id: "member", role: "member" }],
@@ -2172,7 +2177,7 @@ describe("private matters (LiTT C2)", () => {
 
     it("documents, chats and reviews inside the matter follow it", async () => {
         const db = makeDb(tables());
-        const child = { id: "x", user_id: "owner", project_id: "open", org_id: "org" };
+        const child = { id: "x", user_id: "owner", project_id: "open", org_id: "org", trashed_at: null };
         expect(await ensureDocAccess(child, "owner", "owner@example.test", db)).toEqual({ ok: false });
         expect(await ensureChatAccess(child, "owner", "owner@example.test", db)).toEqual({ ok: false });
         expect(await ensureReviewAccess(child, "owner", "owner@example.test", db)).toEqual({ ok: false });
@@ -2233,4 +2238,36 @@ it("shares only an uploader's organisation-membership verdict within one documen
     expect(await filterAccessibleDocumentIds(docs.map(d => d.id), "reader", null, db)).toEqual(docs.map(d => d.id));
     expect(from.mock.calls.filter(([table]) => table === "organizations")).toHaveLength(1);
     expect(from.mock.calls.filter(([table]) => table === "org_members")).toHaveLength(1);
+});
+
+describe("a document in a matter's Papelera", () => {
+    const db = makeDb({
+        projects: [{ id: "matter", user_id: "owner", org_id: null }],
+        documents: [
+            { id: "live", user_id: "owner", project_id: "matter" },
+            { id: "away", user_id: "owner", project_id: "matter", trashed_at: "2026-12-01T00:00:00Z" },
+        ],
+    });
+    const row = (id: string, trashed_at: string | null) => ({ id, user_id: "owner", project_id: "matter", trashed_at });
+
+    it("is reached by no one, the matter's owner included, until it is restored", async () => {
+        await expect(ensureDocAccess(row("live", null), "owner", "owner@example.test", db)).resolves.toMatchObject({ ok: true });
+        await expect(ensureDocAccess(row("away", "2026-12-01T00:00:00Z"), "owner", "owner@example.test", db)).resolves.toEqual({ ok: false });
+    });
+
+    it("is refused by the batch checker even when a live document of the same matter was already judged", async () => {
+        const check = createDocumentAccessChecker("owner", "owner@example.test", db);
+        await expect(check(row("live", null))).resolves.toMatchObject({ ok: true });
+        await expect(check(row("away", "2026-12-01T00:00:00Z"))).resolves.toEqual({ ok: false });
+    });
+
+    it("is not readable by what was computed from it (a chat, a review cell, a memory line) until it is restored", async () => {
+        await expect(filterAccessibleDocumentIds(["live", "away"], "owner", "owner@example.test", db)).resolves.toEqual(["live"]);
+        const kept = await keepReadableDerived(db, { userId: "owner", userEmail: "owner@example.test" }, [
+            { text: "from a live document", sources: ["live"] },
+            { text: "from a document in the Papelera", sources: ["away"] },
+            { text: "from both", sources: ["live", "away"] },
+        ], (item) => item.sources);
+        expect(kept.map((item) => item.text)).toEqual(["from a live document"]);
+    });
 });

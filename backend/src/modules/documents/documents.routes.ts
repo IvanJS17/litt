@@ -34,6 +34,7 @@ import {
     getDocument,
     getDocumentStatuses,
     deleteDocument,
+    MOVE_TO_TRASH_FIRST_CODE,
     getDisplayableVersion,
     resolveZipExportDocuments,
     getDownloadUrl,
@@ -113,6 +114,9 @@ documentsRouter.delete("/:documentId", requireAuth, asyncRoute(async (req, res) 
     if (!result.ok) {
         if ("kind" in result && result.kind === "forbidden")
             return void res.status(403).json({ detail: result.detail });
+        // A matter's document is deleted for good only from its Papelera.
+        if ("kind" in result && result.kind === "not_in_trash")
+            return void res.status(409).json({ code: MOVE_TO_TRASH_FIRST_CODE, detail: result.detail });
         if (result.error) return void sendInternalError(res, result.error);
         return void res.status(404).json({ detail: "Document not found" });
     }

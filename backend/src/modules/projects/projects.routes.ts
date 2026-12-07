@@ -10,6 +10,7 @@ import { requireMfaIfBodyCarries } from "../../middleware/mfaIfBodyCarries";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import { sendInternalError } from "../../lib/httpError";
+import { sendServiceFailure } from "../../lib/serviceResult";
 import {
   DOCUMENT_WORKSPACE_MISMATCH_CODE,
   DOCUMENT_WORKSPACE_MISMATCH_DETAIL,
@@ -47,6 +48,10 @@ import {
   deleteProjectFolder,
   moveProjectDocument,
   resolveProjectFolderPath,
+  trashMatterDocument,
+  restoreMatterDocument,
+  listMatterTrash,
+  purgeMatterDocument,
   normalizeOptionalString,
   type ProjectAccessFailure,
 } from "./projects.service";
@@ -761,6 +766,60 @@ projectsRouter.patch("/:projectId/documents/:documentId/folder", requireAuth, as
     return void res.status(404).json({ detail: "Document not found" });
   }
   res.json(result.doc);
+}));
+
+// The matter's Papelera. Taking a document away moves it here; nothing is deleted and
+// nothing empties it by itself. Restoring is for as long as it is here; deleting for good
+// is the web's existing delete (editor rights where it lives, and its creator or the
+// container's owners), allowed only from here.
+
+// GET /projects/:projectId/trash — what is in the Papelera
+projectsRouter.get("/:projectId/trash", requireAuth, asyncRoute(async (req, res) => {
+  const result = await listMatterTrash(createServerSupabase(), {
+    projectId: req.params.projectId,
+    userId: res.locals.userId as string,
+    userEmail: res.locals.userEmail as string | undefined,
+  });
+  if (!result.ok) return void sendServiceFailure(res, result);
+  res.json(result.data);
+}));
+
+// POST /projects/:projectId/documents/:documentId/trash — move to the Papelera
+projectsRouter.post("/:projectId/documents/:documentId/trash", requireAuth, asyncRoute(async (req, res) => {
+  const result = await trashMatterDocument(createServerSupabase(), {
+    projectId: req.params.projectId,
+    documentId: req.params.documentId,
+    userId: res.locals.userId as string,
+    userEmail: res.locals.userEmail as string | undefined,
+    via: "web",
+  });
+  if (!result.ok) return void sendServiceFailure(res, result);
+  res.json(result.data);
+}));
+
+// POST /projects/:projectId/documents/:documentId/restore — back to the folder it came from
+projectsRouter.post("/:projectId/documents/:documentId/restore", requireAuth, asyncRoute(async (req, res) => {
+  const result = await restoreMatterDocument(createServerSupabase(), {
+    projectId: req.params.projectId,
+    documentId: req.params.documentId,
+    userId: res.locals.userId as string,
+    userEmail: res.locals.userEmail as string | undefined,
+    via: "web",
+  });
+  if (!result.ok) return void sendServiceFailure(res, result);
+  res.json(result.data);
+}));
+
+// DELETE /projects/:projectId/trash/:documentId — delete for good, from the Papelera only
+projectsRouter.delete("/:projectId/trash/:documentId", requireAuth, asyncRoute(async (req, res) => {
+  const result = await purgeMatterDocument(createServerSupabase(), {
+    projectId: req.params.projectId,
+    documentId: req.params.documentId,
+    userId: res.locals.userId as string,
+    userEmail: res.locals.userEmail as string | undefined,
+  });
+  if (!result.ok) return void sendServiceFailure(res, result);
+  res.status(204).send();
 }));
 
 projectsRouter.use(routerErrorHandler("[projects]"));

@@ -20,6 +20,7 @@ import {
     renameProjectDocument,
     renameProjectFolder,
     resolveProjectFolderPath,
+    trashProjectDocument,
     uploadProjectDocument,
     uploadProjectDocuments,
 } from "@/app/lib/mikeApi";
@@ -232,6 +233,10 @@ export function ProjectDocumentsView({ projectId, folderId = null }: Props) {
                 moveSubfolderToFolder(projectId, folderId, parentFolderId),
             moveDocument: (documentId: string, folderId: string | null) =>
                 moveDocumentToFolder(projectId, documentId, folderId),
+            // «Eliminar» on a matter's document moves it to the matter's Papelera; deleting
+            // for good is done from there (ProjectTrashView).
+            trashDocument: (documentId: string) =>
+                trashProjectDocument(projectId, documentId),
             renameDocument: (documentId: string, filename: string) =>
                 renameProjectDocument(projectId, documentId, filename),
         }),

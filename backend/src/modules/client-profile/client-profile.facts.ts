@@ -86,6 +86,7 @@ export async function sourceVersions(db: Db, projectId: string): Promise<Service
     .select("id")
     .eq("project_id", projectId)
     .is("archived_at", null)
+    .is("trashed_at", null)
     .limit(MAX_SOURCE_VERSIONS);
   if (error) return internalFailure(error);
   const ids = ((documents ?? []) as unknown as { id: string }[]).map((row) => row.id);

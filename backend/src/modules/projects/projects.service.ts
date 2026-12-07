@@ -72,6 +72,13 @@ export {
 } from "./projects.organize";
 export { MAX_PLAN_OPS, operationsSchema as organizeOperationsSchema, type Op as OrganizeOp } from "./projects.organizePlan";
 
+export {
+  trashMatterDocument,
+  restoreMatterDocument,
+  listMatterTrash,
+  purgeMatterDocument,
+} from "./projects.trash";
+
 export { listProjectChats } from "./projects.chats";
 
 export { deleteProjectsByIds } from "./projects.lifecycle";

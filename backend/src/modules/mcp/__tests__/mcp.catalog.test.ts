@@ -119,6 +119,8 @@ describe("MCP catalog", () => {
             "rename_document", // one name, through the web's rename service
             "apply_organization", // at most 200 moves and renames of rows, one after the other
             "undo_last_organization",
+            "remove_document", // one row: marks a document as in the Papelera
+            "restore_document", // one row: brings it back
             "export_document", // reads one stored file (at most 5 MB) and hands it back; nothing is stored
             "share_matter", // gives or takes one firm member's access on one matter, through the web's own service
             "share_chat", // the same on one conversation
@@ -136,8 +138,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 72 tools: 60 up to the tracked changes, the seven that organize a matter's files, the two that share, the one-document export and the two that write a playbook", () => {
-        expect(MCP_TOOLS).toHaveLength(72);
+    it("offers 75 tools: 60 up to the tracked changes, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook and the three of the Papelera", () => {
+        expect(MCP_TOOLS).toHaveLength(75);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -169,10 +171,36 @@ describe("MCP catalog", () => {
         for (const name of ["edit_document", "list_document_changes", "resolve_document_changes"]) expect(byName(name).mode ?? "A", name).toBe("A");
     });
 
-    it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk; the one export is a single document behind a confirmation", () => {
+    it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk; «remove» only moves to the Papelera", () => {
         const names = MCP_TOOLS.map((t) => t.name);
         // The only names with these words: each is checked below for what it does.
-        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export)(_|$)/.test(n))).toEqual(["export_document"]);
+        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export|purge|empty)(_|$)/.test(n)).sort()).toEqual(["export_document", "list_matter_trash", "remove_document"]);
+    });
+
+    it("classifies the Papelera tools: removing moves (destructive for the client, never a delete), restoring and listing never delete, nothing empties it", () => {
+        const byName = (name: string) => MCP_TOOLS.find((t) => t.name === name)!;
+        expect(byName("remove_document")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: true, audit: "strict" });
+        expect(byName("restore_document")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
+        expect(byName("list_matter_trash")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true });
+        for (const name of ["remove_document", "restore_document", "list_matter_trash"]) expect(byName(name).mode ?? "A", name).toBe("A");
+        // Each names the matter and the one document: there is no argument that takes many or all.
+        expect(Object.keys(byName("remove_document").inputSchema.shape).sort()).toEqual(["document_id", "matter_id"]);
+        expect(Object.keys(byName("restore_document").inputSchema.shape).sort()).toEqual(["document_id", "matter_id"]);
+        // The description says it deletes nothing and who deletes for good.
+        expect(byName("remove_document").description).toMatch(/NOTHING IS DELETED/);
+        expect(byName("remove_document").description).toMatch(/Papelera/);
+        // No tool may mention emptying or purging the Papelera as something it does.
+        for (const tool of MCP_TOOLS) expect(tool.description, tool.name).not.toMatch(/empties the Papelera for you|permanently deletes|purges/i);
+    });
+
+    it("keeps every tool off the delete-for-good of a document and the Papelera's purge (a person does it in LiTT)", () => {
+        const dir = join(__dirname, "..");
+        const files = readdirSync(dir).filter((f) => /^mcp\..*\.ts$/.test(f) && !f.endsWith(".test.ts"));
+        for (const file of files)
+            expect(readFileSync(join(dir, file), "utf8"), file).not.toMatch(/\b(deleteDocument|purgeMatterDocument|deleteDocumentAndVersionFiles)\b/);
+    });
+
+    it("the one export is a single document behind a confirmation", () => {
         const exporter = MCP_TOOLS.find((t) => t.name === "export_document")!;
         // One document and its token; nothing that names a matter, a folder or a list.
         expect(Object.keys(exporter.inputSchema.shape).sort()).toEqual(["confirm", "document_id", "version_id"]);

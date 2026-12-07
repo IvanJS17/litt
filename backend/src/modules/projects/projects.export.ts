@@ -46,7 +46,7 @@ export async function buildProjectExportManifest(db: Db, projectId: string) {
 
     const documents = sortRows(
         await selectAllByKey<Row>("project export documents", () =>
-            db.from("documents").select("id, project_id, status, current_version_id, created_at").eq("project_id", projectId)),
+            db.from("documents").select("id, project_id, status, current_version_id, created_at").eq("project_id", projectId).is("trashed_at", null)),
         "created_at",
     );
     const documentIds = idsFrom(documents);

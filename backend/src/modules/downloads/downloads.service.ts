@@ -94,7 +94,7 @@ export async function resolveTokenDownload(
 
     const { data: doc } = await db
         .from("documents")
-        .select("id, user_id, project_id, org_id, workflow_id")
+        .select("id, user_id, project_id, org_id, workflow_id, trashed_at")
         .eq("id", (version as { document_id: string }).document_id)
         .single();
     if (!doc) return { ok: false, kind: "not_found" };

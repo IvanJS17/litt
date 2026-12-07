@@ -272,6 +272,8 @@ describe("DELETE /single-documents/:documentId", () => {
                     project_id: "p1",
                     org_id: "o1",
                     workflow_id: null,
+                    // A matter's document is deleted for good from its Papelera only.
+                    trashed_at: "2026-12-01T00:00:00Z",
                 },
             ],
             document_versions: [],
@@ -289,6 +291,7 @@ describe("DELETE /single-documents/:documentId", () => {
                 project_id: "p1",
                 org_id: "o1",
                 workflow_id: null,
+                trashed_at: "2026-12-01T00:00:00Z",
             },
         ];
 
@@ -308,6 +311,32 @@ describe("DELETE /single-documents/:documentId", () => {
             .set(...AUTH);
 
         expect(res.status).toBe(204);
+    });
+
+    it("refuses a matter's document that is not in the Papelera with 409, and deletes nothing", async () => {
+        rows.documents = [{ id: DOC, user_id: "u2", project_id: "p1", org_id: "o1", workflow_id: null, trashed_at: null }];
+        ensureDocAccess.mockResolvedValue(access("owner", true));
+
+        const res = await request(app)
+            .delete(`/single-documents/${DOC}`)
+            .set(...AUTH);
+
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe("move_to_trash_first");
+        expect(deletes).not.toContain("documents");
+        expect(rows.documents).toHaveLength(1);
+    });
+
+    it("still deletes a document that is in no matter (the library) as before", async () => {
+        rows.documents = [{ id: DOC, user_id: "u2", project_id: null, org_id: null, workflow_id: null }];
+        ensureDocAccess.mockResolvedValue(access("owner", true));
+
+        const res = await request(app)
+            .delete(`/single-documents/${DOC}`)
+            .set(...AUTH);
+
+        expect(res.status).toBe(204);
+        expect(rows.documents).toEqual([]);
     });
 
     it("refuses a live colleague's document with 403, not a fake 404", async () => {
@@ -347,6 +376,7 @@ describe("DELETE /single-documents/:documentId", () => {
                 project_id: "p1",
                 org_id: "o1",
                 workflow_id: null,
+                trashed_at: "2026-12-01T00:00:00Z",
             },
         ];
         ensureDocAccess.mockResolvedValue(access("owner", false));

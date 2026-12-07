@@ -32,6 +32,7 @@ import { completeText } from "../../lib/llm";
 import { reportError } from "../../lib/observability/report";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
+import { trashedAmong } from "../../lib/trashedDocuments";
 import { locateQuote } from "../chat/chat.service";
 import { resolveDonnaChannelRoute, resolveExtractionRoute } from "../client-profile/client-profile.service";
 import { recordChatEgressOrThrow } from "../user/user.service";
@@ -173,8 +174,13 @@ async function loadRoundDocuments(db: Db, requestId: string): Promise<ServiceRes
   );
   const latest = new Map<string, RoundRow>();
   for (const row of rows) if (!latest.has(row.document_id)) latest.set(row.document_id, row);
+  // A round whose document is in the matter's Papelera is not part of the request until it is
+  // restored: it is not read, not sent anywhere, and not counted.
+  const trashed = await trashedAmong(db, [...latest.keys()]);
+  if (!trashed.ok) return trashed;
   const documents: RoundDocument[] = [];
   for (const row of latest.values()) {
+    if (trashed.data.has(row.document_id)) continue;
     const state = await loadVersionTextState(db, row.document_id, row.version_id);
     documents.push({ versionId: row.version_id, documentId: row.document_id, text: state?.text ?? null });
   }

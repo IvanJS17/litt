@@ -14,6 +14,7 @@ import { authorizeMatterMember } from "../matters/matters.service";
 import { mayAddMembers } from "./requests.members";
 import { ACCESS_COLUMNS, type AccessRow, openableBy } from "./requests.playbookAccess";
 import { donnaEnabled, isTriagePending, playbooksForType } from "./requests.triage.run";
+import { trashedAmong } from "../../lib/trashedDocuments";
 import { suggestOwner } from "./requests.triage.suggest";
 import { countMonthRuns } from "./requests.triage.usage";
 import { DONNA_MONTHLY_RUN_CAP } from "./requests.triage.shared";
@@ -121,7 +122,7 @@ export async function buildCard(
   const [itemsRead, unread] = await Promise.all([
     db.from("matter_request_triage_items").select(ITEM_COLUMNS).eq("run_id", run.id).limit(200),
     (run.unread_version_ids ?? []).length > 0
-      ? db.from("document_versions").select("id, filename").in("id", run.unread_version_ids ?? [])
+      ? db.from("document_versions").select("id, filename, document_id").in("id", run.unread_version_ids ?? [])
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (itemsRead.error) return internalFailure(itemsRead.error);
@@ -207,7 +208,13 @@ export async function buildCard(
     });
     if (suggested.ok) suggestedOwner = suggested.data;
   }
-  const names = new Map(((unread.data ?? []) as unknown as { id: string; filename: string | null }[]).map((row) => [row.id, row.filename]));
+  // A run may have left a document unread before it was removed from the matter: its name is not
+  // shown while it is in the Papelera (the entry goes with it, as the run no longer counts it).
+  const unreadRows = (unread.data ?? []) as unknown as { id: string; filename: string | null; document_id: string }[];
+  const trashed = await trashedAmong(db, unreadRows.map((row) => row.document_id));
+  if (!trashed.ok) return trashed;
+  const hidden = new Set(unreadRows.filter((row) => trashed.data.has(row.document_id)).map((row) => row.id));
+  const names = new Map(unreadRows.filter((row) => !hidden.has(row.id)).map((row) => [row.id, row.filename]));
   return ok({
     enabled: enabled.data,
     can_decide: canDecide,
@@ -222,7 +229,7 @@ export async function buildCard(
       docs_total: run.docs_total,
       docs_read: run.docs_read,
       docs_partial: run.docs_partial,
-      unread: (run.unread_version_ids ?? []).map((id) => ({ version_id: id, filename: names.get(id) ?? null })),
+      unread: (run.unread_version_ids ?? []).filter((id) => !hidden.has(id)).map((id) => ({ version_id: id, filename: names.get(id) ?? null })),
       quotes_rejected: run.quotes_rejected,
     },
     items,

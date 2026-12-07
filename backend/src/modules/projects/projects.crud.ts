@@ -196,7 +196,10 @@ export async function loadProjectDirectoryChildren(db: Db, table: "documents" | 
   try {
     data = await selectInBatches<DirectoryChild>(`project ${table}`, projectIds, (ids) =>
       selectAllByKey<DirectoryChild>(`project ${table}`, () =>
-        db.from(table).select("*").in("project_id", ids),
+        // What is in the matter's Papelera is not a document of the matter until it is restored.
+        table === "documents"
+          ? db.from(table).select("*").in("project_id", ids).is("trashed_at", null)
+          : db.from(table).select("*").in("project_id", ids),
       ),
     );
   } catch (error) {

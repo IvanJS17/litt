@@ -235,12 +235,12 @@ async function readableDocument(
 > {
   const { data, error } = await db
     .from("documents")
-    .select("id, org_id, current_version_id, archived_at")
+    .select("id, org_id, current_version_id, archived_at, trashed_at")
     .eq("id", args.documentId)
     .maybeSingle();
   if (error) return { ok: false, error };
-  const row = data as { org_id: string | null; current_version_id: string | null; archived_at: string | null } | null;
-  if (!row || row.archived_at || !row.current_version_id) return { ok: false };
+  const row = data as { org_id: string | null; current_version_id: string | null; archived_at: string | null; trashed_at: string | null } | null;
+  if (!row || row.archived_at || row.trashed_at || !row.current_version_id) return { ok: false };
   return { ok: true, teamOrgId: await teamOrgIdOf(db, row.org_id), versionId: row.current_version_id };
 }
 

@@ -69,6 +69,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     getChat: state.getChat,
     getDocument: state.getDocument,
     deleteDocument: state.deleteDocument,
+    removeDocument: (document: { id: string }) => state.deleteDocument(document.id),
     uploadProjectDocuments: state.uploadProjectDocuments,
     moveDocumentToFolder: state.moveDocumentToFolder,
     listProjectChats: vi
@@ -358,12 +359,12 @@ describe("project document deletion", () => {
         fireEvent.click(await screen.findByRole("menuitem", { name: "Delete file" }));
         expect(state.deleteDocument).not.toHaveBeenCalled();
         expect(state.discardDraft).not.toHaveBeenCalled();
-        fireEvent.click(within(await screen.findByRole("dialog", { name: "Delete file?" })).getByRole("button", { name: "Cancel" }));
+        fireEvent.click(within(await screen.findByRole("dialog", { name: "Move file to Trash?" })).getByRole("button", { name: "Cancel" }));
         expect(screen.getByTestId("draft-viewer")).toBeVisible();
         expect(state.discardDraft).not.toHaveBeenCalled();
         fireEvent.contextMenu(screen.getByRole("tab", { name: /Draft.docx/ }));
         fireEvent.click(await screen.findByRole("menuitem", { name: "Delete file" }));
-        fireEvent.click(within(await screen.findByRole("dialog", { name: "Delete file?" })).getByRole("button", { name: "Delete file" }));
+        fireEvent.click(within(await screen.findByRole("dialog", { name: "Move file to Trash?" })).getByRole("button", { name: "Move to Trash" }));
         await waitFor(() => expect(state.deleteDocument).toHaveBeenCalledWith("doc1"));
         await waitFor(() => expect(screen.queryByTestId("draft-viewer")).toBeNull());
         expect(state.discardDraft).toHaveBeenCalledOnce();
@@ -375,7 +376,7 @@ describe("project document deletion", () => {
         await renderWorkspace();
         await openMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Delete file" }));
-        fireEvent.click(within(screen.getByRole("dialog", { name: "Delete file?" })).getByRole("button", { name: "Delete file" }));
+        fireEvent.click(within(screen.getByRole("dialog", { name: "Move file to Trash?" })).getByRole("button", { name: "Move to Trash" }));
         await screen.findByText("You do not have permission to delete this file.");
         expect(state.deleteDocument).not.toHaveBeenCalled();
         expect(state.discardDraft).not.toHaveBeenCalled();
@@ -388,7 +389,7 @@ describe("project document deletion", () => {
         await renderWorkspace();
         await openMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Delete file" }));
-        fireEvent.click(within(screen.getByRole("dialog", { name: "Delete file?" })).getByRole("button", { name: "Delete file" }));
+        fireEvent.click(within(screen.getByRole("dialog", { name: "Move file to Trash?" })).getByRole("button", { name: "Move to Trash" }));
         await screen.findByText("This file could not be deleted. Please try again.");
         expect(screen.queryByText("internal database stack")).toBeNull();
         expect(screen.getByTestId("draft-viewer")).toBeVisible();

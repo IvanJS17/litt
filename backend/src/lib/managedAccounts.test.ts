@@ -240,7 +240,7 @@ describe("opening personal content", () => {
                 { id: "firm-proj", user_id: "invited", org_id: "firm", visibility: "private", archived_at: null },
             ],
         });
-        const personalRow = { id: "x", user_id: "invited", project_id: null, org_id: null };
+        const personalRow = { id: "x", user_id: "invited", project_id: null, org_id: null, trashed_at: null };
         await withRequestPrincipal(managed, async () => {
             await expect(checkProjectAccess("mine", "invited", "i@x.test", db)).rejects.toBeInstanceOf(
                 PersonalWorkspaceDisabledError,

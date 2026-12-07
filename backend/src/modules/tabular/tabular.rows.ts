@@ -52,7 +52,9 @@ export async function fetchSourceDocuments(
             .select(
                 "id, current_version_id, project_id, folder_id, library_folder_id",
             )
-            .in("id", batch),
+            .in("id", batch)
+            // A document in a matter's Papelera is not read for a review until it is restored.
+            .is("trashed_at", null),
     );
     const docs = data as (Omit<
         SourceDocument,

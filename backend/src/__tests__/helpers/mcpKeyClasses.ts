@@ -32,6 +32,7 @@ const classes = {
         "preview_document_conversion", "convert_document", "get_scan_reading_state", "get_case_file_split_state", "create_split_documents",
         "edit_document", "list_document_changes", "resolve_document_changes",
         "list_matter_tree", "create_folder", "move_documents", "rename_document", "propose_organization", "apply_organization", "undo_last_organization",
+        "remove_document", "restore_document", "list_matter_trash",
         "export_document",
         "share_matter", "share_chat", "create_playbook", "update_playbook",
     ],

@@ -547,6 +547,54 @@ describe("the card", () => {
     });
 });
 
+describe("a document in the matter's Papelera", () => {
+    const SECRET_ANNEX = "Anexo reservado que ya no es del asunto";
+    const TWO_ROUNDS = () => [
+        { round_number: 2, document_id: DOC2, version_id: VERSION2, created_at: "2026-11-19T10:00:00Z" },
+        { round_number: 1, document_id: DOC, version_id: VERSION, created_at: "2026-11-19T09:00:00Z" },
+    ];
+    const trash = (docId: string) => {
+        h.state!.tables.documents.find((doc) => doc.id === docId)!.trashed_at = "2026-12-01T00:00:00Z";
+    };
+
+    it("is not read, not sent to Jev or the firm's AI, and not counted in the egress", async () => {
+        h.texts[VERSION2] = SECRET_ANNEX;
+        trash(DOC2);
+        h.rounds = TWO_ROUNDS();
+        as(OWNER);
+        const created = await create();
+        await settleTriageRuns();
+        const everything = JSON.stringify([h.jev.calls, h.llm.calls, h.egress, h.audit]);
+        expect(everything).toContain(MARKER);
+        expect(everything).not.toContain(SECRET_ANNEX);
+        const read = await card(created.body.id);
+        expect(read.body.run).toMatchObject({ docs_total: 1, docs_read: 1 });
+        expect(JSON.stringify(read.body)).not.toContain("anexo.docx");
+    });
+
+    it("is read again once it is restored", async () => {
+        h.texts[VERSION2] = SECRET_ANNEX;
+        h.rounds = TWO_ROUNDS();
+        as(OWNER);
+        await create();
+        await settleTriageRuns();
+        expect(JSON.stringify(h.jev.calls)).toContain(SECRET_ANNEX);
+    });
+
+    it("keeps its file name off the card of a run that left it unread before it was removed", async () => {
+        h.texts[VERSION] = "a".repeat(79_000);
+        h.texts[VERSION2] = "b".repeat(5_000);
+        h.rounds = TWO_ROUNDS();
+        as(OWNER);
+        const created = await create();
+        await settleTriageRuns();
+        expect((await card(created.body.id)).body.run.unread).toEqual([{ version_id: VERSION, filename: "contrato.docx" }]);
+        trash(DOC);
+        const after = await card(created.body.id);
+        expect(JSON.stringify(after.body)).not.toContain("contrato.docx");
+    });
+});
+
 describe("who should take it", () => {
     const JUNIOR = id(9);
     const SENIOR = id(10);
