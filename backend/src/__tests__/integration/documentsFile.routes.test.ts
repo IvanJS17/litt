@@ -32,6 +32,7 @@ const database = {
 };
 
 vi.mock("../../middleware/auth", () => ({
+  requireMfaIfEnrolled: (_req: unknown, _res: unknown, next: () => void) => next(),
   requireAuth: (
     _req: unknown,
     res: { locals: Record<string, unknown> },
