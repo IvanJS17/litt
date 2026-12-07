@@ -12,7 +12,8 @@ import {
     trainingWorld,
 } from "../../__tests__/helpers/wordChatTrainingWorld";
 import { createDefense, listDefenses } from "./trainingSupervision.defenses";
-import { firstQuestionLine, listPupilWorks, markWorkReviewed } from "./trainingSupervision.reviews";
+import { memoryDb } from "../../__tests__/helpers/memoryDb";
+import { firstQuestionLine, firstQuestionOf, listPupilWorks, markWorkReviewed } from "./trainingSupervision.reviews";
 import { getMySupervision } from "./trainingSupervision.service";
 import { projectLens } from "./trainingSupervision.lens";
 import { loadPromotionLayer3 } from "./trainingSupervision.promotionEvidence";
@@ -141,5 +142,25 @@ describe("the first line of a work's question, for the mentor's inbox", () => {
         if (!shown.ok) throw new Error(shown.kind);
         expect(shown.data.works.length).toBeGreaterThan(0);
         for (const work of shown.data.works) expect(work).toHaveProperty("first_question", null);
+    });
+});
+
+describe("«Empezó con»: the pupil's own first question", () => {
+    const CHAT = "00000000-0000-4000-8000-0000000000c1";
+    const row = (author: string | null, content: string, at: number) => ({ chat_id: CHAT, role: "user", author_user_id: author, content, created_at: new Date(at).toISOString() });
+
+    it("skips what another participant of a shared chat wrote first", async () => {
+        const { db } = memoryDb({ chat_messages: [row(MENTOR, "Pregunta de la mentora", 1), row(PUPIL, "Pregunta de la pasante", 2)] });
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toBe("Pregunta de la pasante");
+    });
+
+    it("takes a message with no author (from before chats were shared) as the pupil's", async () => {
+        const { db } = memoryDb({ chat_messages: [row(null, "Pregunta antigua", 1)] });
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toBe("Pregunta antigua");
+    });
+
+    it("is no line when every question is someone else's", async () => {
+        const { db } = memoryDb({ chat_messages: [row(MENTOR, "Solo de la mentora", 1)] });
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toBeNull();
     });
 });

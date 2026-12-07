@@ -431,12 +431,21 @@ export async function putTurnAttempt(
             return failure("conflict", "The stance of this turn was already given.", ATTEMPT_GIVEN_CODE);
         return internalFailure(created.error);
     }
-    const { error: kindError } = await db
+    // Conditional on the turn still owing its stance: a switch to «Era tarea de
+    // revisión» that landed first wins, and the note just made must not outlive it.
+    const { data: claimed, error: kindError } = await db
         .from("training_turn_kinds")
         .update({ attempt_given: true })
         .eq("message_id", args.messageId)
-        .eq("trainee_user_id", args.actorId);
+        .eq("trainee_user_id", args.actorId)
+        .eq("attempt_owed", true)
+        .select("id");
     if (kindError) return internalFailure(kindError);
+    if (((claimed ?? []) as unknown[]).length === 0) {
+        const { error: undoError } = await db.from("training_turn_notes").delete().eq("id", created.note.id);
+        if (undoError) return internalFailure(undoError);
+        return failure("conflict", "This turn did not ask for a stance.", ATTEMPT_NOT_OWED_CODE);
+    }
 
     // Identifiers only: the stance is learning data and stays in the note.
     await recordAudit(db, {
@@ -461,7 +470,7 @@ export const SWITCH_NOT_ALLOWED_CODE = "training_verification_not_allowed";
  * left the option of review tasks (the same rule as marking one before
  * sending). The turn becomes a review task that owes no stance, its held
  * answer is let out by the turn (lib/trainingTurn/hold.ts), and its findings
- * are read as for any review task. The server never believes the client: it
+ * are not read (the answer was not asked for a findings block). The server never believes the client: it
  * checks the row it recorded for the turn, and answers anyone else, and any id
  * that is not such a turn, with the same 404.
  */
@@ -487,6 +496,8 @@ export async function putTurnKind(
 
     const body = args.body && typeof args.body === "object" && !Array.isArray(args.body) ? (args.body as Record<string, unknown>) : {};
     if (body.message_kind !== "verification") return failure("validation", "message_kind must be verification");
+    // Marking twice is the same answer (a double click, a retry after a lost reply).
+    if (row.kind === "verification" && !row.attempt_owed && !row.attempt_given) return ok({ message_id: args.messageId, chat_id: chatId, kind: "verification" });
     if (!row.attempt_owed) return failure("conflict", "This turn did not ask for a stance.", ATTEMPT_NOT_OWED_CODE);
     if (row.attempt_given) return failure("conflict", "The stance of this turn was already given.", ATTEMPT_GIVEN_CODE);
     try {
@@ -496,14 +507,19 @@ export async function putTurnKind(
         return internalFailure(cause);
     }
 
-    // Only a turn still waiting for its stance changes: a stance that lands first wins.
-    const { error: updateError } = await db
+    // Only a turn still waiting for its stance changes, and the write says whether it did:
+    // a stance that landed first wins (no row changes, nothing is audited). The answer
+    // was written as a judgment answer, with no findings block, so no findings are promised.
+    const { data: changed, error: updateError } = await db
         .from("training_turn_kinds")
-        .update({ kind: "verification", attempt_owed: false, attempt_given: false, findings_status: "pending" })
+        .update({ kind: "verification", attempt_owed: false, attempt_given: false, findings_status: "none" })
         .eq("message_id", args.messageId)
         .eq("trainee_user_id", args.actorId)
-        .eq("attempt_given", false);
+        .eq("attempt_owed", true)
+        .eq("attempt_given", false)
+        .select("id");
     if (updateError) return internalFailure(updateError);
+    if (((changed ?? []) as unknown[]).length === 0) return failure("conflict", "The stance of this turn was already given.", ATTEMPT_GIVEN_CODE);
 
     await recordAudit(db, {
         userId: args.actorId,

@@ -318,6 +318,30 @@ export function TrainingBetCardUI({
                 : text.why}
       </p>
 
+      {/* Before the fields: the way out of a misread turn is seen first, with no scrolling inside the card. */}
+      {notReview && working && working !== "saved" ? (
+        <div data-slot="training-bet-not-review" className="flex min-w-0 flex-col items-start gap-1 border-b border-border pb-3">
+          <p id={`${id}-not-review`} className="min-w-0 break-words text-xs text-muted-foreground">
+            {text.notReviewWhy}
+          </p>
+          <button
+            type="button"
+            disabled={locked || notReview.busy}
+            aria-describedby={`${id}-not-review`}
+            onClick={notReview.onSwitch}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <ListChecks aria-hidden="true" className="h-4 w-4" />
+            {text.notReview}
+          </button>
+          {notReview.failed ? (
+            <p role="status" className="min-w-0 break-words text-xs text-foreground">
+              {text.notReviewFailed}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {needsConfidence ? (
       <div className="flex min-w-0 flex-col gap-1.5">
         <span id={groupId} className="sr-only">
@@ -445,29 +469,6 @@ export function TrainingBetCardUI({
           {text.private}
         </span>
       </div>
-
-      {notReview && working && working !== "saved" ? (
-        <div data-slot="training-bet-not-review" className="flex min-w-0 flex-col items-start gap-1 border-t border-border pt-3">
-          <p id={`${id}-not-review`} className="min-w-0 break-words text-xs text-muted-foreground">
-            {text.notReviewWhy}
-          </p>
-          <button
-            type="button"
-            disabled={locked || notReview.busy}
-            aria-describedby={`${id}-not-review`}
-            onClick={notReview.onSwitch}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <ListChecks aria-hidden="true" className="h-4 w-4" />
-            {text.notReview}
-          </button>
-          {notReview.failed ? (
-            <p role="status" className="min-w-0 break-words text-xs text-foreground">
-              {text.notReviewFailed}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
 
       {hint && !working ? (
         <div data-slot="training-bet-hint" className="flex min-w-0 flex-col items-start gap-1 border-t border-border pt-3">

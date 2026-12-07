@@ -273,25 +273,37 @@ export function firstQuestionLine(content: unknown): string | null {
     return line.length > FIRST_QUESTION_MAX_CHARS ? `${[...line].slice(0, FIRST_QUESTION_MAX_CHARS - 1).join("").trimEnd()}…` : line;
 }
 
+/** How many of the first user messages are looked at to find the pupil's own. */
+const FIRST_QUESTION_SCAN = 25;
+
 /**
  * The first line of the first question of a work, for the mentor's inbox: the
  * works of one matter often share the chat's title, and the question is what
  * tells them apart. Only for a work the mentor can open (the caller checked);
  * a failed or empty read is just no line.
  */
-async function firstQuestionOf(db: Db, ref: { surface: TurnNoteSurface; chatId: string }): Promise<string | null> {
+export async function firstQuestionOf(
+    db: Db,
+    ref: { surface: TurnNoteSurface; chatId: string },
+    traineeId: string,
+): Promise<string | null> {
     const table = MESSAGE_TABLE[ref.surface];
     if (!table) return null;
     try {
+        // A shared chat holds other people's questions too: «Empezó con» is the pupil's own
+        // (a message with no author is from before chats were shared, one person's).
         const { data, error } = await db
             .from(table)
-            .select("content")
+            .select("content, author_user_id")
             .eq("chat_id", ref.chatId)
             .eq("role", "user")
             .order("created_at", { ascending: true })
-            .limit(1);
-        if (error || !Array.isArray(data) || data.length === 0) return null;
-        return firstQuestionLine((data[0] as { content?: unknown }).content);
+            .limit(FIRST_QUESTION_SCAN);
+        if (error || !Array.isArray(data)) return null;
+        const own = (data as { content?: unknown; author_user_id?: string | null }[]).find(
+            (row) => row.author_user_id == null || row.author_user_id === traineeId,
+        );
+        return own ? firstQuestionLine(own.content) : null;
     } catch {
         return null;
     }
@@ -338,7 +350,7 @@ export async function listPupilWorks(
         await Promise.all(
             refs
                 .filter((ref) => sights.get(workKey(ref))?.open)
-                .map(async (ref) => [workKey(ref), await firstQuestionOf(db, ref)] as const),
+                .map(async (ref) => [workKey(ref), await firstQuestionOf(db, ref, traineeId)] as const),
         ),
     );
     for (const ref of refs) {

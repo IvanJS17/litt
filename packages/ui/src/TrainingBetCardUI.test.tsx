@@ -408,6 +408,13 @@ describe("«It was a review task» in the card where LiTT works", () => {
     expect(screen.queryByRole("button", { name: "It was a review task" })).toBeNull();
   });
 
+  it("comes before the fields, so it is seen without scrolling inside the card", () => {
+    card({ onSwitch: vi.fn() });
+    const button = screen.getByRole("button", { name: "It was a review task" });
+    const field = screen.getByRole("textbox");
+    expect(button.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("says a failed switch in neutral words, never in an alert or the error colour", () => {
     card({ onSwitch: vi.fn(), failed: true });
     const note = screen.getByText("Couldn't switch it to a review task. Try again or set your position.");

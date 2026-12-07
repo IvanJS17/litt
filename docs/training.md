@@ -721,7 +721,7 @@ not read (a pronoun the lists miss) is held for a stance. The held card offers
 unknown turn for anyone else), only while the turn still owes its stance
 (409 `training_attempt_given` / `training_attempt_not_owed`), body
 `{ "message_kind": "verification" }`. The turn's kind row becomes `verification`
-with `attempt_owed` false and findings pending; the hold (`readHeldSwitch`) lets the
+with `attempt_owed` false and no findings promised (`findings_status` stays `none`: the answer was written as a judgment answer, with no findings block to read); the hold (`readHeldSwitch`) lets the
 held answer out with no note to contrast. Without the option: 403
 `training_verification_not_allowed`. `training.turn_marked_review` is audited with ids
 only. The card says so in neutral words when the switch fails. While the card waits,

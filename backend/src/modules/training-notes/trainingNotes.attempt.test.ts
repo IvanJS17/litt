@@ -96,6 +96,23 @@ describe("putTurnAttempt", () => {
         expect(tables.training_turn_kinds[0].attempt_given).toBe(false);
     });
 
+    it("a switch to a review task that lands first wins: the stance is refused and leaves no note", async () => {
+        const { db, tables } = setup();
+        const lost = {
+            ...db,
+            from: (table: string) => {
+                if (table === "training_turn_notes") {
+                    const row = tables.training_turn_kinds.find((r) => r.message_id === OWED)!;
+                    Object.assign(row, { kind: "verification", attempt_owed: false });
+                }
+                return db.from(table);
+            },
+        } as typeof db;
+        expect(await put(lost, PUPIL, OWED, { attempt: STANCE, confidence: 3 })).toMatchObject({ ok: false, kind: "conflict", code: "training_attempt_not_owed" });
+        expect(tables.training_turn_notes.some((note) => note.message_id === OWED)).toBe(false);
+        expect(tables.training_turn_kinds.find((row) => row.message_id === OWED)).toMatchObject({ attempt_given: false });
+    });
+
     it("stores the stance of a tabular review chat on its own column", async () => {
         const { db, tables } = setup();
         expect(await put(db, PUPIL, IN_TABULAR, { attempt: STANCE, confidence: 1 })).toMatchObject({ ok: true });
@@ -226,7 +243,8 @@ describe("putTurnKind («Era tarea de revisión»)", () => {
             kind: "verification",
             attempt_owed: false,
             attempt_given: false,
-            findings_status: "pending",
+            // The answer was written as a judgment answer: no findings block is coming, so none is promised.
+            findings_status: "none",
         });
         expect(tables.training_turn_notes.some((note) => note.message_id === OWED)).toBe(false);
         expect(tables.audit_events).toHaveLength(1);
@@ -254,5 +272,32 @@ describe("putTurnKind («Era tarea de revisión»)", () => {
         expect(denied).toMatchObject({ ok: false, kind: "not_found" });
         expect(denied).toEqual(await mark(db, actorId, "00000000-0000-4000-8000-0000000000ff"));
         expect(tables.training_turn_kinds[0].kind).toBe("criterion");
+    });
+
+    // Runs `during` when the service reads the mentor's option: after it read the turn, before it writes.
+    const racing = (db: ReturnType<typeof setup>["db"], during: () => void) =>
+        ({
+            ...db,
+            from: (table: string) => {
+                if (table === "training_pupils") during();
+                return db.from(table);
+            },
+        }) as typeof db;
+
+    it("is idempotent: marking a turn already marked is the same answer and writes nothing again", async () => {
+        const { db, tables } = setup();
+        expect(await mark(db, PUPIL, OWED)).toMatchObject({ ok: true });
+        expect(await mark(db, PUPIL, OWED)).toMatchObject({ ok: true, data: { kind: "verification" } });
+        expect(tables.audit_events).toHaveLength(1);
+    });
+
+    it("a stance that lands between reading and writing wins: conflict, kind unchanged", async () => {
+        const { db, tables } = setup();
+        const lost = racing(db, () => {
+            tables.training_turn_kinds.find((row) => row.message_id === OWED)!.attempt_given = true;
+        });
+        expect(await mark(lost, PUPIL, OWED)).toMatchObject({ ok: false, kind: "conflict", code: "training_attempt_given" });
+        expect(tables.training_turn_kinds.find((row) => row.message_id === OWED)).toMatchObject({ kind: "criterion", attempt_owed: true });
+        expect(tables.audit_events).toHaveLength(0);
     });
 });
