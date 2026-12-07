@@ -136,10 +136,10 @@ describe("the first line of a work's question, for the mentor's inbox", () => {
         expect(firstQuestionLine({ text: "no es una lista" })).toBeNull();
     });
 
-    it("rides on the mentor's work for a work they can open", async () => {
+    it("carries the property on the mentor's works, and reads nothing of a Word chat (security rule 2)", async () => {
         const shown = await listPupilWorks(trainingWorld(OPEN_DOCUMENT_ONLY).db, MENTOR_ACTOR as never);
         if (!shown.ok) throw new Error(shown.kind);
         expect(shown.data.works.length).toBeGreaterThan(0);
-        for (const work of shown.data.works) expect(work).toHaveProperty("first_question");
+        for (const work of shown.data.works) expect(work).toHaveProperty("first_question", null);
     });
 });

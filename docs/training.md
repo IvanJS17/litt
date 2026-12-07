@@ -713,6 +713,20 @@ pending, the same one a stance sent with the question makes, and sets
 `training_attempt_not_owed`. `training.stance_given` is audited with ids only. No
 migration: `training_turn_notes` and `training_turn_kinds` already hold everything.
 
+**«Era tarea de revisión»** (`PUT /training-notes/turns/:messageId/kind`,
+`putTurnKind`). The kind rule is cautious and a review task written in a way it does
+not read (a pronoun the lists miss) is held for a stance. The held card offers
+«Era tarea de revisión» (only where the mentor left the option,
+`verification_allowed`; the server decides again): the turn's author only (404 as an
+unknown turn for anyone else), only while the turn still owes its stance
+(409 `training_attempt_given` / `training_attempt_not_owed`), body
+`{ "message_kind": "verification" }`. The turn's kind row becomes `verification`
+with `attempt_owed` false and findings pending; the hold (`readHeldSwitch`) lets the
+held answer out with no note to contrast. Without the option: 403
+`training_verification_not_allowed`. `training.turn_marked_review` is audited with ids
+only. The card says so in neutral words when the switch fails. While the card waits,
+the composer is read-only and its placeholder says why.
+
 **If the stance never comes** (TD-008: nothing real is deleted automatically). The
 answer lives only in the process that made it. While the run lives (at most 4
 hours, `MAX_RUN_LIFETIME_MS`) the answer stays held and the pupil keeps seeing the
@@ -837,7 +851,24 @@ and its three-rung ladder when `hideHint` is off.)
   whole turn, so it owes the approach and the mark, and clears them like any
   send. **«Cerrar la ronda»** sends `counterpart_close`; with nothing written it
   sends its own line (`training.criterion.modes.closeMessage`).
-- A mode asked for with no question says so (`needsQuestion`) and sends nothing.
+- A mode asked for with no question never fails in red: a hint says what to do
+  in neutral words (`needsQuestion`: «Escribe tu pregunta y vuelve a pulsar.»,
+  `role="status"`, normal text colour), and the optional round's offer, clicked with
+  nothing written, **opens the composer** with «Escribe con qué quieres defender tu
+  postura y pulsa Enviar.» (`counterpartArmed`, «Mejor no» takes it back); plain
+  Enviar then goes in the round. Rule for the class: nothing the training UI says
+  after a click is red (the save failure of a stance and every refusal use normal
+  text with `role="alert"` or `status`).
+- **A round that is open** keeps its controls beside the composer. The button
+  names the turn it answers («Responder a la contraparte (turno 2 de 3)») and plain
+  Enviar is that turn (the composer's placeholder says so). At level 1 a round
+  turn opens the stance card as «Responde a la objeción: ¿cómo la defiendes?»
+  («Enviar mi respuesta»; a round has no comparison per turn). **«Cerrar la ronda»
+  asks for no stance, at any level**: the server (`attemptBehavior`, `modesBehavior`)
+  takes it as a turn that owes nothing, inherits the chat's held stance for its note
+  and contrasts the round's own defenses (`roundAttempts`); one that brings a stance
+  is taken as before. The close line under the answer says «Cómo salió la ronda»
+  (`strip.roundReady`), not «LiTT comparó tu postura con la respuesta».
 - The composer reads the stage again for its chat when a turn of that chat ends
   (a hint moves the ladder one rung) and when the server refuses a turn for
   `training_mode_not_allowed`, `training_hint_limit_reached` or
@@ -858,7 +889,7 @@ and its three-rung ladder when `hideHint` is off.)
   training sits **inside the composer sheet** (`data-testid="word-training-lines"`,
   above the question box, on the sheet's own background), never floating over
   the thread: at most one line at a time (the level-2 line when no position is owed,
-  else the review-task line, else «Al enviar, LiTT te pedirá tu postura…»), and the hint and
+  else the review-task line; the empty composer says nothing fixed, as on the web), and the hint and
   counterparty controls folded under «Más formas de practicar» (a native
   disclosure; it opens by itself when a refusal needs to be read). The card
   itself stays above the sheet with a bounded height (60 % of the pane, at most
@@ -875,9 +906,13 @@ and its three-rung ladder when `hideHint` is off.)
   whose question carried a position in this session; a device-only chat reopened
   later does not remember it, as it keeps no notes.
 - The private note names a hint's rung («Pista 2 de 3») and a counterpart
-  turn; a closed round's contrast is headed «Cómo salió la ronda». A message
-  just sent is matched to its note by approach **and mode**, since a hint keeps
-  the approach for the turn after it.
+  turn; a closed round's contrast is headed «Cómo salió la ronda». A saved
+  message is matched to its note by id. One just sent is named by the server: the
+  `chat_id` frame of the stream carries `userMessageId`, which the turn record gives to
+  the sender's own copy of the question (`identifyUserMessage`), so a level-2 round
+  turn and its close (which carry no stance) draw their note live. Only a message
+  that was never named falls back to approach **and mode**, since a hint keeps the
+  approach for the turn after it.
 
 ### Methodology annex (junior)
 
@@ -1004,7 +1039,7 @@ pupil asking from Claude is not treated differently from the web:
 
 `proposeMessageKind({ text, fileCount, locale })` is a pure function with no
 model call. The text is lower-cased, accents are removed and punctuation is
-read as a space, and the lists match whole words or phrases only. It proposes
+read as a space, and the lists match whole words or phrases only. A one-word review verb also matches with a pronoun closing it (`enclitics` of the locale: «revísalo», «corrígelas», «cotéjalo» are «revisa», «corrige», «coteja» + «lo», «las»…): one rule, linear (one `includes` per verb and pronoun), not a list of forms. It proposes
 verification when no **judgment cue** matches and either a **verb** and an
 **object** match, or a verb matches and the message carries two documents or
 more. Anything else is criterion. «Revisa este contrato» with one document stays
@@ -1035,6 +1070,12 @@ without calling anything; in Word the open document counts as one.
 - **Judgment question**: the line says the position will be asked, and offers
   «Es tarea de revisión» (the rule is deliberately cautious: «Revisa este
   contrato» stays a judgment question until the pasante says otherwise).
+- **Level 2, a later judgment question.** One line, never two: when the chat's
+  position is already held, the line says «Pregunta de criterio: en nivel 2 LiTT
+  responde directo» and keeps both ways out («Fijar mi postura de todos modos»
+  and «Es tarea de revisión»). The level line («Nivel 2: ya fijaste tu postura…»)
+  shows only while nothing is written (or the kind line is not shown), so the
+  composer never says LiTT *will* ask for the position and that it will *not*.
 - **One button** switches in either direction; its name is the kind it switches
   to. The switch belongs to the message being written: it is forgotten when the
   message is sent or the composer is emptied. A judgment question is sent
@@ -1250,7 +1291,8 @@ the web chat composers and the Word pane (`TrainingLevelLineUI`) do not open
 así que LiTT responde directo.») and offers «Fijar mi postura de todos modos»,
 which opens the block for that question only: the approach (with its mark) is
 sent, validated and contrasted like an owed one, and the next question is direct
-again. Level 1, the first question of a level-2 chat, and a server that sends
+again. With a question written, the kind line carries this (see «On screen: the line
+above the composer»). Level 1, the first question of a level-2 chat, and a server that sends
 neither field (older) behave as before. A review task shows no level line. In a
 Word chat kept on the device the server says «owed» and the pane lowers it when
 its own transcript already holds a user turn.
@@ -1300,6 +1342,10 @@ no». The same tab lists every pasante stage's level with «Pasar a nivel 2» /
 suggestion. «Por revisar» (below) carries the card too.
 
 ### «Por revisar», the mentor's inbox (M1)
+
+Works of one chat share the chat's title, so each work carries the **first line
+of its first question** («Empezó con: «…»», `first_question`, at most 90
+characters, read only for a work the mentor can open; none when unreadable, and none for a Word chat, whose messages only the known readers read).
 
 At the top of `/settings/training/mentor`, one list per organization:
 **works, not messages**, each with its reason, and the level suggestions, as

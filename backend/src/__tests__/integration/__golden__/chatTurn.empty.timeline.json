@@ -52,7 +52,7 @@
       "v": {
         "table": "chat_messages",
         "value": {
-          "id": "<uuid-3>",
+          "id": "<uuid-2>",
           "chat_id": "chat-1",
           "role": "user",
           "content": "What does the contract say?",
@@ -78,13 +78,13 @@
           "content": null,
           "citations": null,
           "author_user_id": "u1",
-          "memory_input_message_id": "<uuid-3>"
+          "memory_input_message_id": "<uuid-2>"
         }
       }
     },
     {
       "k": "sse",
-      "v": "id: 1\ndata: {\"type\":\"chat_id\",\"chatId\":\"chat-1\",\"turnId\":\"<uuid-1>\",\"assistantMessageId\":\"<uuid-1>\"}\n\n"
+      "v": "id: 1\ndata: {\"type\":\"chat_id\",\"chatId\":\"chat-1\",\"turnId\":\"<uuid-1>\",\"assistantMessageId\":\"<uuid-1>\",\"userMessageId\":\"<uuid-2>\"}\n\n"
     },
     {
       "k": "db.update",
@@ -112,7 +112,7 @@
     },
     {
       "k": "sse",
-      "v": "id: 5\ndata: {\"type\":\"error\",\"message\":\"The model returned an empty response. Try again, or pick a different model.\",\"safe_to_display\":true,\"request_id\":\"<uuid-2>\"}\n\n"
+      "v": "id: 5\ndata: {\"type\":\"error\",\"message\":\"The model returned an empty response. Try again, or pick a different model.\",\"safe_to_display\":true,\"request_id\":\"<uuid-3>\"}\n\n"
     },
     {
       "k": "sse",

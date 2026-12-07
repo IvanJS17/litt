@@ -242,9 +242,13 @@ export async function mentorGeneration(
 }
 
 const FIRST_QUESTION_MAX_CHARS = 90;
-const MESSAGE_TABLE: Record<TurnNoteSurface, string> = {
+/**
+ * Where the first question of a work is read. A Word chat is left out on purpose:
+ * its messages are read only by the known readers (security rule 2, the
+ * architecture test), so a Word work simply carries no line.
+ */
+const MESSAGE_TABLE: Partial<Record<TurnNoteSurface, string>> = {
     chat: "chat_messages",
-    word: "word_chat_messages",
     tabular: "tabular_review_chat_messages",
 };
 
@@ -276,9 +280,11 @@ export function firstQuestionLine(content: unknown): string | null {
  * a failed or empty read is just no line.
  */
 async function firstQuestionOf(db: Db, ref: { surface: TurnNoteSurface; chatId: string }): Promise<string | null> {
+    const table = MESSAGE_TABLE[ref.surface];
+    if (!table) return null;
     try {
         const { data, error } = await db
-            .from(MESSAGE_TABLE[ref.surface])
+            .from(table)
             .select("content")
             .eq("chat_id", ref.chatId)
             .eq("role", "user")
