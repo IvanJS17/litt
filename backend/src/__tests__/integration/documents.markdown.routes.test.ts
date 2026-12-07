@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ save: vi.fn(), compare: vi.fn() }));
 
 vi.mock("../../middleware/auth", () => ({
+  requireMfaIfEnrolled: (_req: unknown, _res: unknown, next: () => void) => next(),
   requireAuth: (_req: unknown, res: { locals: Record<string, unknown> }, next: () => void) => {
     res.locals.userId = "user-1";
     res.locals.userEmail = "user@example.com";

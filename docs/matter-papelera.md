@@ -13,7 +13,7 @@ Design: «Claude como LiTT», decision Q5 (a connected application never deletes
 * Matter lists, the zip of a matter (direct download and the asynchronous `documents-zip` job, which carries `trashed_at` to the access check), chat context and attachments, tabular reviews, playbooks, client-profile facts and uploads skip it.
 * MCP reads and `export_document` skip it; `list_matter_trash` is the only MCP view of it.
 
-Its bytes stay in storage and still count against the quota: **the Papelera frees no space.**
+Its bytes stay in storage and still count against the quota: **the Papelera frees no space**; deleting for good does.
 
 ## Who does what
 
@@ -22,9 +22,39 @@ Its bytes stay in storage and still count against the quota: **the Papelera free
 | Move to the Papelera | «Eliminar» on a matter's document is now «Mover a la papelera» | `remove_document` (`litt.write`) | Whoever can delete the document today (`canManageDocument`) |
 | See the Papelera | matter tab «Papelera» (count + list) | `list_matter_trash` (`litt.read`) | Whoever can read the matter |
 | Restore | «Restaurar» | `restore_document` (`litt.write`), within 30 days | Same as delete; goes back to its folder, or the top level if the folder is gone |
-| Delete for good | «Eliminar definitivamente», **only from the Papelera** | none | Same as delete today, same permission as today's delete (`canManageDocument`) and the app-wide auth gates; the delete route has no MFA step of its own (neither had the web's delete before) |
+| Delete for good | «Eliminar definitivamente», **only from the Papelera** | none | Same as delete today (`canManageDocument`) and the app-wide auth gates, **plus the second factor when the person has one** (`requireMfaIfEnrolled`, see below) |
 
 `DELETE /single-documents/:id` on a matter's document that is not in the Papelera answers `409 move_to_trash_first`. Library documents (no matter) are deleted as before.
+
+## Second factor on permanent deletion (a class rule)
+
+Owner decision 2026-12-06: **permanent destruction of document bytes** asks the second factor when the person has one (`requireMfaIfEnrolled`: an account that is enrolled and has not verified in this session gets `403 mfa_verification_required`; an account with no factor is not asked). Moving to the Papelera and restoring destroy nothing and never ask. This is security rule 1 in practice (AGENTS.md is not edited; the rule lives here and in `membershipStepUp.test.ts`).
+
+Routes guarded (each carries `requireMfaIfEnrolled` ahead of its handler):
+
+| Route | What it destroys |
+| --- | --- |
+| `DELETE /projects/:projectId/trash/:documentId` | «Eliminar definitivamente» from the Papelera |
+| `DELETE /single-documents/:documentId` | a document and its files: one outside a matter (no Papelera), or one in a matter's Papelera (the web's delete) |
+| `DELETE /single-documents/:documentId/versions/:versionId` | one version and its file |
+| `DELETE /projects/:projectId/folders/:folderId` | a matter's folder with every document below it |
+| `DELETE /projects/:projectId` | a whole matter with its documents |
+| `DELETE /library/:kind/folders/:folderId` | a library folder with every document below it |
+| `POST /library/:kind/documents/bulk-delete` | several library documents at once (a POST: the scan goes by what the handler reaches, not by verb or path) |
+| `DELETE /workflows/:workflowId` | a workflow with the documents attached to it |
+| `DELETE /workflows/:workflowId/assets/:assetId` | a document attached to a workflow |
+
+Already guarded before: `DELETE /orgs/:orgId/archives/:archiveId` and `POST /orgs/:orgId/archives/delete` (departed members' archives, through `requireOrgMutation`), and the playbook source and playbook deletes.
+
+Checked: there is **no «empty the Papelera» route**. There are two bulk deletes of documents: the library's `POST …/documents/bulk-delete` (guarded above) and the matter's multi-select, which moves to the Papelera or sends one request per document to the delete above. `DELETE /user/projects` («delete all my projects», privacy settings) was already guarded.
+
+Left out, with reason: **account erasure** (`application/accounts/dataCleanup.ts`) has its own flow (password re-authentication, a recorded request and a delay), and it is not a per-document action. The organization purge has no HTTP route that deletes (`DELETE /orgs/:orgId` and `/data/:kind` answer 405). Rollbacks that remove a document the same request just created (split, conversion, copies) are not a person deleting. `POST /single-documents/:id/versions/from-document` removes the source document after copying its content into a new version of the target, so the bytes survive; it is listed in `NOT_GUARDED` with that reason.
+
+A connected application never deletes (no MCP tool calls these services; `mcp.catalog.test.ts` fails if one does).
+
+**How a new route is caught.** `helpers/destroysBytes.ts` reads the backend source and finds every function that reaches a primitive deleting documents and their files (`deleteCollectionDocuments`, `deleteDocumentAndVersionFiles`, `captureInlineDocumentCleanup`, `deleteProjectsByIds`, `removePlaybookObjects`, or a direct delete of a `documents` row), then every registered route of any verb whose handler calls one of them. `membershipStepUp.test.ts` fails for each of those routes that lacks `requireMfaIfEnrolled` in the live router, unless it is in `NOT_GUARDED` with a reason; functions that only discard what their own operation just made are `ROLLBACK_ONLY` (not followed). The test also checks that the scan still finds the known routes, and that removing the guard of the bulk delete is reported. Over HTTP, `integration/permanentDeleteStepUp.routes.test.ts` checks each route: refused at aal1 when enrolled, passes at aal2, not asked when not enrolled, and move and restore never asked.
+
+**Web.** The API functions that call these routes go through `withStepUp` (`lib/stepUpRunner.ts`), and `MfaStepUpHost` (mounted once in `Providers`) shows the same code prompt as sharing (`useMfaStepUp`); after the code the delete is repeated and completes. No red error appears for a delete that only needs the code. The confirmation says that deleting frees the space and that LiTT asks for the code if two-step verification is on. Cancelling the prompt is the person's choice, not a failure: it ends the action as an AbortError (`stepUpCancelled`), which the notifier and every `isAbortError` check pass over in silence, so no toast and no error appear and the confirmation comes back. Test: `ProjectTrashView.stepUp.test.tsx`.
 
 ## The 30 days
 

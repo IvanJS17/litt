@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { stepUpCancelled } from "./stepUpRunner";
 import { BULK_REQUEST_CONCURRENCY, settleBulkRequests } from "./bulkRequests";
 
 async function tracked<T>(state: { inFlight: number; peak: number }, run: () => T) {
@@ -45,5 +46,29 @@ describe("settleBulkRequests", () => {
         expect(outcome.succeeded).toEqual([0, 2]);
         expect(outcome.failed).toEqual([1]);
         expect(outcome.skipped).toEqual([3, 4, 5]);
+    });
+
+    it("stops the whole batch at the first cancelled prompt, whatever the options, and says it was a cancellation", async () => {
+        const sent: number[] = [];
+        const outcome = await settleBulkRequests([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], async (item) => {
+            sent.push(item);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            if (item === 1) throw stepUpCancelled();
+            return item;
+        });
+        // The prompt is the person's choice: nothing after the requests already in flight is sent, so no second prompt opens.
+        expect(Math.max(...sent)).toBeLessThan(6);
+        expect(outcome.cancelled).toBe(true);
+        expect(outcome.failed).toContain(1);
+        expect(outcome.skipped.length).toBeGreaterThan(0);
+        expect([...outcome.succeeded, ...outcome.failed, ...outcome.skipped].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    });
+
+    it("does not call an ordinary failure a cancellation", async () => {
+        const outcome = await settleBulkRequests([0, 1], async (item) => {
+            if (item === 1) throw new Error("offline");
+            return item;
+        });
+        expect(outcome.cancelled).toBe(false);
     });
 });

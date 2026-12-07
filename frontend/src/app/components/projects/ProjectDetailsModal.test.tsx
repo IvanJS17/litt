@@ -254,7 +254,7 @@ describe("ProjectDetailsModal", () => {
                 expect(await screen.findByText("Updated")).toBeInTheDocument();
             });
 
-            it("says that the second factor is still needed when the code is declined", async () => {
+            it("says nothing, and keeps the form as it was, when the code is declined", async () => {
                 const user = userEvent.setup();
                 const onSave = vi.fn().mockRejectedValue(needsSecondFactor());
                 await makePublic(user, onSave);
@@ -268,10 +268,9 @@ describe("ProjectDetailsModal", () => {
                 );
                 expect(onSave).toHaveBeenCalledTimes(1);
                 expect(
-                    await screen.findByText(
-                        userFacingApiError(needsSecondFactor(), "unused"),
-                    ),
-                ).toBeInTheDocument();
+                    screen.queryByText(userFacingApiError(needsSecondFactor(), "unused")),
+                ).not.toBeInTheDocument();
+                expect(screen.queryByRole("alert")).not.toBeInTheDocument();
             });
         });
 

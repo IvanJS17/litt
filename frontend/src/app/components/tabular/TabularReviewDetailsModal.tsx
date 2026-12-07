@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useEffect, useMemo, useState } from "react";
 import { Modal } from "../modals/Modal";
 import { ModalSelect } from "../modals/ModalSelect";
@@ -91,7 +92,9 @@ export function TabularReviewDetailsModal({
                 projectId: nextProjectId,
             });
             setSaved(true);
-        } catch {
+        } catch (error: unknown) {
+            // Declining the code prompt is the person's choice, not a failure: say nothing.
+            if (isAbortError(error)) return;
             setError(t("tabular.couldNotUpdateTabularReviewDetails"));
         } finally {
             setSaving(false);

@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { useEffect, useState } from "react";
 import { Loader2, RotateCw, X } from "lucide-react";
@@ -319,6 +320,8 @@ export function InviteOrganizationMemberModal({
     try {
       sent = Boolean((await mfa.run(() => createOrgInvitation(org.id, email, role))).email_sent);
     } catch (err) {
+      // Declining the code prompt is the person's choice, not a failure: say nothing.
+      if (isAbortError(err)) return false;
       const reason = invitationIssueReason(err);
       setError(
         reason === "other"
@@ -359,6 +362,7 @@ export function InviteOrganizationMemberModal({
       setNotice(successNotice);
       changed = true;
     } catch (err) {
+      if (isAbortError(err)) return;
       setError(friendlyError(
           err,
           action === "resend"

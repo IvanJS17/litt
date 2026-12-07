@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { clientTranslator } from "@mike/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
@@ -64,6 +65,11 @@ export function usePlaybookAutosave(onSaved: (playbook: Playbook) => void) {
         setStatus("saved");
         return true;
       } catch (error) {
+        // Declining the code prompt is the person's choice, not a failure: the change stays pending and nothing is reported.
+        if (isAbortError(error)) {
+          setStatus("idle");
+          return false;
+        }
         setStatus("error");
         notifyError(error, {
           action: clientTranslator()("errors.action.saveYourPlaybook"),

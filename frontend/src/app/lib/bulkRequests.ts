@@ -1,4 +1,4 @@
-import { settleWithConcurrency } from "@mike/client";
+import { isAbortError, settleWithConcurrency } from "@mike/client";
 
 /**
  * How many requests a bulk action keeps in flight. Enough to overlap
@@ -18,6 +18,11 @@ export interface BulkRequestOutcome<TItem, TResult> {
     skipped: TItem[];
     /** The first rejection in input order, for the failure notice. */
     firstError: unknown;
+    /**
+     * A request ended because the person cancelled the second-factor prompt (an AbortError), not because it failed:
+     * the batch stopped there, and the screen puts everything back and says nothing.
+     */
+    cancelled: boolean;
 }
 
 const SKIPPED = Symbol("skipped");
@@ -28,6 +33,9 @@ const SKIPPED = Symbol("skipped");
  * succeeded and what failed. With `stopAfterFailure`, nothing new is sent
  * once a request has failed (requests already in flight still finish), for
  * flows that report a single failure and leave the rest for a retry.
+ *
+ * A cancelled prompt always stops the batch, with or without that option: it
+ * is the person's choice, so no further prompt opens for the rest.
  */
 export async function settleBulkRequests<TItem, TResult>(
     items: readonly TItem[],
@@ -43,7 +51,7 @@ export async function settleBulkRequests<TItem, TResult>(
         try {
             return await request(item);
         } catch (error) {
-            if (stopAfterFailure) stopped = true;
+            if (stopAfterFailure || isAbortError(error)) stopped = true;
             throw error;
         }
     });
@@ -53,11 +61,13 @@ export async function settleBulkRequests<TItem, TResult>(
         failed: [],
         skipped: [],
         firstError: undefined,
+        cancelled: false,
     };
     results.forEach((result, index) => {
         const item = items[index]!;
         if (result.status === "rejected") {
             if (outcome.failed.length === 0) outcome.firstError = result.reason;
+            if (isAbortError(result.reason)) outcome.cancelled = true;
             outcome.failed.push(item);
         } else if (result.value === SKIPPED) {
             outcome.skipped.push(item);

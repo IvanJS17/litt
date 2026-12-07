@@ -274,6 +274,11 @@ describe("MCP catalog", () => {
         "PATCH /:workflowId (workflows/workflows.routes.ts workflowsRouter): only when the body sets the workflow's visibility",
         "DELETE /:workflowId/shares/:shareId (workflows/workflows.routes.ts workflowsRouter): unshares a workflow",
         "POST /:workflowId/share (workflows/workflows.routes.ts workflowsRouter): shares a workflow",
+        // Permanent destruction of document bytes (AGENTS.md security rule 1): a connected application never deletes, it only moves to the Papelera.
+        "DELETE /:documentId (documents/documents.routes.ts documentsRouter): deletes a document and its files for good; no tool stands on it",
+        "DELETE /:documentId/versions/:versionId (documents/documents.routes.ts documentsRouter): deletes a version's file for good; no tool stands on it",
+        "DELETE /:workflowId (workflows/workflows.routes.ts workflowsRouter): deletes a workflow and the documents attached to it; no tool stands on it",
+        "DELETE /:workflowId/assets/:assetId (workflows/workflows.routes.ts workflowsRouter): deletes a document attached to a workflow; no tool stands on it",
     ];
     // (b) The service functions those guarded routes (and the other guarded sharing, membership, mentoring and settings routes) call.
     const GUARDED_SERVICE_FUNCTIONS = [
@@ -293,6 +298,9 @@ describe("MCP catalog", () => {
         "saveOrgFirmProfileBody", "saveOrgSplitClassesList", "setOrgMemberDataPolicy", "setOrgManagedAccounts", "setOrgPersonalApiKeysAllowed",
         "saveOrgApiKey", "setOrgApiKeyEnabled", "saveOrgRouterModels", "saveOrgLogo", "removeOrgLogo", "restoreOrganization",
         "resolveDepartureArchive", "resolveDepartureArchives",
+        // permanent destruction of document bytes: a tool moves to the Papelera and never deletes for good
+        "deleteDocument", "deleteVersion", "purgeMatterDocument", "deleteProject", "deleteProjectFolder", "deleteLibraryFolder", "bulkDeleteLibraryDocuments", "deleteWorkflow", "deleteWorkflowAsset",
+        "deleteCollectionDocuments", "deleteDocumentAndVersionFiles", "deleteProjectsByIds",
     ];
     // The module's own consent screen asks the second factor of the person who authorizes an application; it is not a tool.
     const NOT_TOOLS = new Set(["mcp.routes.ts", "mcp.consent.ts"]);

@@ -8,6 +8,8 @@ import {
 export interface BulkDeleteResult {
     deletedIds: string[];
     failedIds: string[];
+    /** The person cancelled the second-factor prompt: nothing failed, so say nothing, and put every row back. */
+    cancelled?: boolean;
 }
 
 export async function deleteTabularReviewsWithConcurrency(
@@ -15,12 +17,13 @@ export async function deleteTabularReviewsWithConcurrency(
     deleteReview: (reviewId: string) => Promise<void>,
     concurrency = BULK_REQUEST_CONCURRENCY,
 ): Promise<BulkDeleteResult> {
-    const { succeeded, failed } = await settleBulkRequests(
+    const { succeeded, failed, skipped, cancelled } = await settleBulkRequests(
         [...new Set(reviewIds)],
         deleteReview,
         { concurrency },
     );
-    return { deletedIds: succeeded, failedIds: failed };
+    // Rows never sent because the batch stopped at a cancel are not deleted either.
+    return { deletedIds: succeeded, failedIds: cancelled ? [...failed, ...skipped] : failed, ...(cancelled ? { cancelled } : {}) };
 }
 
 /**

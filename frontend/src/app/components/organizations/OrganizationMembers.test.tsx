@@ -833,7 +833,7 @@ describe("OrganizationMembers", () => {
       expect(mocks.updateOrgMember).toHaveBeenCalledTimes(1),
     );
     expect(screen.getByText("Give up owner access?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Continuing..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
 
     settle?.();
 

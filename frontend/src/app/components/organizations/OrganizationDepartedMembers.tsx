@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import {
   useCallback,
   useEffect,
@@ -371,6 +372,8 @@ export function OrganizationDepartedMembers({
         );
       await load();
     } catch (error) {
+      // Declining the code prompt is the person's choice, not a failure: say nothing.
+      if (isAbortError(error)) return;
       setFailure(userFacingApiError(error, t("organizations.organizationDepartedMembers.couldNotReassignThisWork")));
     } finally {
       setWorking(false);
@@ -390,6 +393,8 @@ export function OrganizationDepartedMembers({
       else notifySuccess(t("organizations.organizationDepartedMembers.archivedWorkDeleted"));
       await load();
     } catch (error) {
+      // Declining the code prompt is the person's choice, not a failure: the confirmation stays.
+      if (isAbortError(error)) return;
       setDeleting(null);
       setFailure(userFacingApiError(error, t("organizations.organizationDepartedMembers.couldNotDeleteThisWork")));
     } finally {

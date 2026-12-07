@@ -324,7 +324,7 @@ async function handleWorkflowUpdate(
 workflowsRouter.patch("/:workflowId", requireAuth, requireMfaIfBodyCarries("visibility"), asyncRoute(handleWorkflowUpdate));
 
 // DELETE /workflows/:workflowId
-workflowsRouter.delete("/:workflowId", requireAuth, asyncRoute(async (req, res) => {
+workflowsRouter.delete("/:workflowId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const userEmail = res.locals.userEmail as string | undefined;
   const { workflowId } = req.params;
@@ -435,6 +435,7 @@ workflowsRouter.post(
 workflowsRouter.delete(
   "/:workflowId/assets/:assetId",
   requireAuth,
+  requireMfaIfEnrolled,
   asyncRoute(async (req, res) => {
     const userId = res.locals.userId as string;
     const userEmail = res.locals.userEmail as string | undefined;

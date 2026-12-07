@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastViewportUI, clearToasts } from "@mike/ui";
 import type { Document } from "../shared/types";
 import { MikeApiError } from "@/app/lib/mikeApi";
+import { stepUpCancelled } from "@/app/lib/stepUpRunner";
 import { WorkflowAssets, type WorkflowAssetsHandle } from "./WorkflowAssets";
 
 const {
@@ -194,6 +195,35 @@ describe("WorkflowAssets", () => {
             await waitFor(() => expect(screen.queryByText("One.docx")).toBeNull());
             expect(screen.queryByText("Three.docx")).toBeNull();
             expect(screen.getByText("Two.docx")).toBeVisible();
+        });
+
+        it("ends in silence when the code prompt is cancelled on a single delete: no red alert, the asset stays", async () => {
+            const user = userEvent.setup();
+            deleteWorkflowAsset.mockRejectedValue(stepUpCancelled());
+            render(<WorkflowAssets workflowId="workflow-1" readOnly={false} />);
+            await screen.findByText("One.docx");
+            await user.click(screen.getByRole("checkbox", { name: "Select One.docx" }));
+            fireEvent.contextMenu(screen.getByText("One.docx"));
+            await user.click(await screen.findByRole("menuitem", { name: /^Delete/ }));
+            await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
+            await waitFor(() => expect(deleteWorkflowAsset).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(screen.getByText("One.docx")).toBeVisible();
+        });
+
+        it("stops the whole batch at the first cancelled code prompt: one prompt, no red alert, every asset stays", async () => {
+            const user = userEvent.setup();
+            deleteWorkflowAsset.mockRejectedValue(stepUpCancelled());
+            render(<WorkflowAssets workflowId="workflow-1" readOnly={false} />);
+            await screen.findByText("One.docx");
+            await user.click(screen.getByRole("checkbox", { name: "Select all assets" }));
+            fireEvent.contextMenu(screen.getByText("One.docx"));
+            await user.click(await screen.findByRole("menuitem", { name: "Delete 3 assets" }));
+            await user.click(within(await screen.findByRole("dialog", { name: "Delete 3 assets" })).getByRole("button", { name: "Delete" }));
+            await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+            expect(screen.queryByRole("alert")).toBeNull();
+            for (const name of ["One.docx", "Two.docx", "Three.docx"]) expect(screen.getByText(name)).toBeVisible();
         });
 
         it("reports how many of the selection could not be deleted", async () => {

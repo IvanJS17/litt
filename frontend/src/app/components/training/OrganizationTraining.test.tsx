@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/app/lib/mikeApi";
+import { isAbortError } from "@mike/client";
 import { notifyError } from "@/app/lib/userFacingError";
 import { OrganizationTraining } from "./OrganizationTraining";
 import esMX from "../../../../../packages/i18n/messages/es-MX.json";
@@ -154,7 +155,7 @@ describe("Ajustes del despacho → Formación, for an owner or admin", () => {
             expect(notifyError).not.toHaveBeenCalled();
         });
 
-        it("reports the refusal like any other failure when the code is declined", async () => {
+        it("ends as a cancellation, not as a failure, when the code is declined", async () => {
             const refusal = needsSecondFactor();
             vi.mocked(api.removeTrainingMentor).mockRejectedValue(refusal);
             renderEs(<OrganizationTraining />);
@@ -162,7 +163,7 @@ describe("Ajustes del despacho → Formación, for an owner or admin", () => {
             await answer("Decline second factor");
             await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
             expect(api.removeTrainingMentor).toHaveBeenCalledTimes(1);
-            expect(notifyError).toHaveBeenCalledWith(refusal, expect.anything());
+            expect(isAbortError(vi.mocked(notifyError).mock.calls[0][0])).toBe(true);
         });
 
         it("reports any other refusal as before, with no prompt", async () => {

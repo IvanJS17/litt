@@ -102,7 +102,7 @@ import {
     type DocumentUploadFolderPathResolution,
     type DocumentUploadProgressEntry,
 } from "@/app/lib/documentDirectoryUpload";
-import { settleWithConcurrency } from "@mike/client";
+import { isAbortError, settleWithConcurrency } from "@mike/client";
 import { appendMissingById, indexById } from "@/app/lib/idCollections";
 import { createFrameBatcher } from "@/app/lib/frameBatcher";
 import {
@@ -1319,7 +1319,8 @@ export function DocTable({
                 setPendingDeleteFolderStatus("idle");
             }, 650);
         } catch (err) {
-            console.error("delete folder failed", err);
+            // Declining the code prompt is the person's choice: the rows come back and nothing is said.
+            if (!isAbortError(err)) console.error("delete folder failed", err);
             setFolders((current) =>
                 restoreOptimisticallyDeletedRows(
                     current,
@@ -1335,6 +1336,7 @@ export function DocTable({
                 ),
             );
             setPendingDeleteFolderStatus("idle");
+            if (isAbortError(err)) return;
             // The confirm dialog stays open on failure, so the button itself
             // is the retry; a Retry action here would race it.
             notifyError(err, {
@@ -3599,21 +3601,25 @@ export function DocTable({
             current.filter((doc) => !ownedIds.has(doc.id)),
         );
         let deletedIds: string[] = [];
+        // The person cancelled the second-factor prompt: nothing failed, so nothing is reported.
+        let cancelled = false;
         if (operations.bulkDeleteDocuments) {
             try {
                 const result = await operations.bulkDeleteDocuments(owned);
                 deletedIds = result.deletedIds;
-            } catch {
+            } catch (error) {
                 // Report the aggregate failure below, where the rows are
                 // restored and the names are known.
+                cancelled = isAbortError(error);
                 deletedIds = [];
             }
         } else {
             // Keep destructive requests bounded for project tables, which do
             // not yet expose a collection-specific bulk endpoint. Failures
             // are reported in aggregate below.
-            deletedIds = (await settleBulkRequests(owned, operations.trashDocument ?? deleteDocument))
-                .succeeded;
+            const outcome = await settleBulkRequests(owned, operations.trashDocument ?? deleteDocument);
+            deletedIds = outcome.succeeded;
+            cancelled = outcome.cancelled;
         }
         const deletedIdSet = new Set(deletedIds);
         const failedIds = owned.filter((id) => !deletedIdSet.has(id));
@@ -3636,7 +3642,7 @@ export function DocTable({
                 return next;
             });
         }
-        if (failedCount > 0) {
+        if (failedCount > 0 && !cancelled) {
             const failedIdSet = new Set(failedIds);
             const failedNames = snapshot
                 .filter((doc) => failedIdSet.has(doc.id))
@@ -3697,13 +3703,16 @@ export function DocTable({
             );
         }
 
+        let foldersCancelled = false;
         const folderResults = await Promise.all(
             selectedFolderRootIds.map(async (folderId) => {
                 try {
                     await operations.deleteFolder(folderId);
                     return { folderId, deleted: true };
                 } catch (error) {
-                    console.error("delete selected folder failed", error);
+                    // Declining the code prompt cancels them all (they share one prompt) and is not a failure.
+                    if (isAbortError(error)) foldersCancelled = true;
+                    else console.error("delete selected folder failed", error);
                     return { folderId, deleted: false };
                 }
             }),
@@ -3739,7 +3748,7 @@ export function DocTable({
             const failedFolderNames = folderSnapshot
                 .filter((folder) => failedFolderRootIds.includes(folder.id))
                 .map((folder) => folder.name);
-            notifyPartialFailure(
+            if (!foldersCancelled) notifyPartialFailure(
                 t("documents.table.errors.deleteFoldersFailed", {
                     count: failedFolderRootIds.length,
                     hasNames: failedFolderNames.length > 0 ? "yes" : "no",
@@ -3789,7 +3798,8 @@ export function DocTable({
             });
         }
 
-        await deleteDocumentIds(selectedStandaloneDocIds);
+        // One cancel stops the whole batch: no second prompt for the documents.
+        if (!foldersCancelled) await deleteDocumentIds(selectedStandaloneDocIds);
         if (folderResults.some((result) => result.deleted)) {
             await operations.refreshCollection();
         }

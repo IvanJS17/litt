@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "@/app/hooks/useDebouncedValue";
 import { useLatestRef } from "@/app/hooks/useLatestRef";
@@ -243,6 +244,11 @@ function TabularReviewsWorkspacePage({ workspace }: { workspace?: string }) {
                         ),
                     );
                 } catch (error: unknown) {
+                    // Declining the code prompt is the person's choice: say what was not done, and do not ask again for the rest.
+                    if (isAbortError(error)) {
+                        grantFailures.push({ email: assignment.email, detail: t("popups.verificationCancelled") });
+                        break;
+                    }
                     grantFailures.push({
                         email: assignment.email,
                         detail: userFacingApiError(error, "the request failed"),

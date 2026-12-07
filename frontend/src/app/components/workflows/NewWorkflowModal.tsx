@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import {
@@ -9,11 +10,7 @@ import {
     updateWorkflow,
 } from "@/app/lib/mikeApi";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
-import {
-    describeError,
-    errorCode,
-    userFacingApiError,
-} from "@/app/lib/userFacingError";
+import { describeError, errorCode, userFacingApiError } from "@/app/lib/userFacingError";
 import type {
     ContentVisibility,
     Document,
@@ -457,6 +454,11 @@ export function NewWorkflowModal({
                             role: assignment.role,
                         }));
                     } catch (err: unknown) {
+                        // Declining the code prompt is the person's choice: say what was not done, and do not ask again for the rest.
+                        if (isAbortError(err)) {
+                            grantFailures.push({ email: assignment.email, detail: t("popups.verificationCancelled") });
+                            break;
+                        }
                         grantFailures.push({
                             email: assignment.email,
                             detail: userFacingApiError(
@@ -560,6 +562,8 @@ export function NewWorkflowModal({
             resetForm();
             onClose();
         } catch (err: unknown) {
+            // Declining the code prompt is the person's choice, not a failure: say nothing.
+            if (isAbortError(err)) return;
             setError(
                 userFacingApiError(
                     err,
