@@ -1,4 +1,5 @@
-import { isAbortError, settleWithConcurrency } from "@mike/client";
+import { settleWithConcurrency } from "@mike/client";
+import { isStepUpCancelled } from "@/app/lib/stepUpRunner";
 
 /**
  * How many requests a bulk action keeps in flight. Enough to overlap
@@ -19,7 +20,7 @@ export interface BulkRequestOutcome<TItem, TResult> {
     /** The first rejection in input order, for the failure notice. */
     firstError: unknown;
     /**
-     * A request ended because the person cancelled the second-factor prompt (an AbortError), not because it failed:
+     * A request ended because the person cancelled the second-factor prompt (`isStepUpCancelled`; a real network or server abort is a failure), not because it failed:
      * the batch stopped there, and the screen puts everything back and says nothing.
      */
     cancelled: boolean;
@@ -51,7 +52,7 @@ export async function settleBulkRequests<TItem, TResult>(
         try {
             return await request(item);
         } catch (error) {
-            if (stopAfterFailure || isAbortError(error)) stopped = true;
+            if (stopAfterFailure || isStepUpCancelled(error)) stopped = true;
             throw error;
         }
     });
@@ -67,7 +68,7 @@ export async function settleBulkRequests<TItem, TResult>(
         const item = items[index]!;
         if (result.status === "rejected") {
             if (outcome.failed.length === 0) outcome.firstError = result.reason;
-            if (isAbortError(result.reason)) outcome.cancelled = true;
+            if (isStepUpCancelled(result.reason)) outcome.cancelled = true;
             outcome.failed.push(item);
         } else if (result.value === SKIPPED) {
             outcome.skipped.push(item);

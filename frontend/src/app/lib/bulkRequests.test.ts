@@ -71,4 +71,20 @@ describe("settleBulkRequests", () => {
         });
         expect(outcome.cancelled).toBe(false);
     });
+
+    it("does not silence a real AbortError (a network or server abort): it is a failure, the batch goes on and it is not a cancellation", async () => {
+        const realAbort = await fetch("http://127.0.0.1:1/", { signal: AbortSignal.abort() }).catch((error) => error);
+        expect(realAbort.name).toBe("AbortError");
+        const sent: number[] = [];
+        const outcome = await settleBulkRequests([0, 1, 2, 3], async (item) => {
+            sent.push(item);
+            if (item === 1) throw realAbort;
+            return item;
+        }, { concurrency: 1 });
+        expect(outcome.cancelled).toBe(false);
+        expect(outcome.firstError).toBe(realAbort);
+        expect(sent).toEqual([0, 1, 2, 3]);
+        expect(outcome.failed).toEqual([1]);
+        expect(outcome.skipped).toEqual([]);
+    });
 });
