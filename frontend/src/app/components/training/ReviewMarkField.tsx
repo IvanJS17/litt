@@ -29,29 +29,31 @@ export function ReviewMarkField({
 }) {
     const t = useTranslations();
     const helpId = useId();
-    // null: not read yet; "hidden": the server does not let this person mark.
-    const [marked, setMarked] = useState<boolean | "hidden" | null>(null);
+    // What the server said for this matter or type; "hidden": it does not let this person mark.
+    const key = `${orgId}:${scope}:${targetId}`;
+    const [read, setRead] = useState<{ key: string; value: boolean | "hidden" } | null>(null);
     const [busy, setBusy] = useState(false);
     const [notSaved, setNotSaved] = useState(false);
+    // Another matter or type is not read yet: nothing is shown until it is.
+    const marked = read?.key === key ? read.value : null;
+    const setMarked = (value: boolean | "hidden") => setRead({ key, value });
 
     useEffect(() => {
         let current = true;
-        setMarked(null);
-        setNotSaved(false);
         Promise.resolve()
             .then(() => getTrainingReviewMarks(orgId))
             .then(
-            (list) => {
-                if (!current) return;
-                const ids = scope === "project" ? list.project_ids : list.request_type_ids;
-                setMarked(ids.includes(targetId));
-            },
-            () => current && setMarked("hidden"),
-        );
+                (list) => {
+                    if (!current) return;
+                    const ids = scope === "project" ? list.project_ids : list.request_type_ids;
+                    setRead({ key, value: ids.includes(targetId) });
+                },
+                () => current && setRead({ key, value: "hidden" }),
+            );
         return () => {
             current = false;
         };
-    }, [orgId, scope, targetId]);
+    }, [orgId, scope, targetId, key]);
 
     if (marked === null || marked === "hidden") return null;
 

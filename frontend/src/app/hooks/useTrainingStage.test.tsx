@@ -30,7 +30,7 @@ describe("useTrainingStage", () => {
         vi.mocked(getTrainingStage).mockResolvedValue(answer(false, end));
         const { result } = renderHook(() => useTrainingStage({ orgId: "o1", projectId: "p1" }));
         await waitFor(() =>
-            expect(result.current).toEqual({ attemptRequired: false, confidenceRequired: false, urgencyPassExpiresAt: end, stage: "pasante", verificationAllowed: false, ...NO_MODES }),
+            expect(result.current).toEqual({ attemptRequired: false, confidenceRequired: false, urgencyPassExpiresAt: end, stage: "pasante", verificationAllowed: false, reviewMarked: false, ...NO_MODES }),
         );
         expect(getTrainingStage).toHaveBeenCalledWith({ orgId: "o1", projectId: "p1", chatId: null });
     });
@@ -43,6 +43,15 @@ describe("useTrainingStage", () => {
         vi.mocked(getTrainingStage).mockResolvedValueOnce(answer(true, null, true));
         act(() => markTrainingStageStale());
         await waitFor(() => expect(result.current.confidenceRequired).toBe(true));
+    });
+
+    it("follows review_marked: true only where the server says a mark applies, never from an older server", async () => {
+        vi.mocked(getTrainingStage).mockResolvedValueOnce({ ...answer(true), verification_allowed: true, review_marked: true });
+        const { result } = renderHook(() => useTrainingStage({ orgId: "o1", projectId: "p1" }));
+        await waitFor(() => expect(result.current.reviewMarked).toBe(true));
+        vi.mocked(getTrainingStage).mockResolvedValueOnce({ ...answer(true), verification_allowed: true });
+        act(() => markTrainingStageStale());
+        await waitFor(() => expect(result.current.reviewMarked).toBe(false));
     });
 
     it("follows verification_allowed: only a pasante whom the mentor left the option may mark a review task", async () => {
@@ -99,7 +108,7 @@ describe("useTrainingStage", () => {
         vi.mocked(getTrainingStage).mockResolvedValueOnce(answer(true));
         act(() => markTrainingStageStale());
         await waitFor(() =>
-            expect(result.current).toEqual({ attemptRequired: true, confidenceRequired: true, urgencyPassExpiresAt: null, stage: "pasante", verificationAllowed: false, ...NO_MODES }),
+            expect(result.current).toEqual({ attemptRequired: true, confidenceRequired: true, urgencyPassExpiresAt: null, stage: "pasante", verificationAllowed: false, reviewMarked: false, ...NO_MODES }),
         );
     });
 
