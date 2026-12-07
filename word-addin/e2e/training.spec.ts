@@ -705,7 +705,10 @@ test("a counterparty round waits for the position, takes its turns and is closed
   await expect(page.getByRole("region", { name: /Before you see the answer/ }).getByRole("button", { name: "Test it against the counterparty's lawyer" })).toHaveCount(0);
   turns = 1;
   let request = page.waitForRequest("**/word-chat");
-  await givePosition(page);
+  // A round turn asks for the answer to the objection, and its button says so.
+  await page.getByRole("radio", { name: STARTER }).click();
+  await positionField(page).fill(ATTEMPT);
+  await page.getByRole("button", { name: "Send my answer" }).click();
   let body = (await request).postDataJSON();
   expect(body.training_mode).toBe("counterpart");
   expect(body.confidence).toBe(3);
@@ -716,16 +719,13 @@ test("a counterparty round waits for the position, takes its turns and is closed
   await expect(positionField(page)).toHaveCount(0);
   const close = page.getByRole("button", { name: "Close the round" });
   await expect(close).toBeVisible();
-  await close.click();
-  await expect(positionField(page)).toBeVisible();
-  await expect(positionField(page)).toHaveValue("");
-  await page.getByRole("radio", { name: "No doubt," }).click();
-  await positionField(page).fill(ATTEMPT);
   request = page.waitForRequest("**/word-chat");
-  await page.getByRole("button", { name: REVEAL }).click();
+  await close.click();
+  // Closing the round asks for no position: it goes with its own line.
+  await expect(positionField(page)).toHaveCount(0);
   body = (await request).postDataJSON();
   expect(body.training_mode).toBe("counterpart_close");
-  expect(body.confidence).toBe(4);
+  expect(body.attempt).toBeUndefined();
   expect(body.messages.at(-1).content).toBe(
     "I'm closing the round with the counterparty's lawyer.",
   );

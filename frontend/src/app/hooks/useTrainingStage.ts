@@ -97,7 +97,10 @@ export function useTrainingStage({
     const reload = useCallback(() => setGeneration((value) => value + 1), []);
     // Read by the effect without being its trigger: reading must not read again.
     const readScope = useRef<string | null>(null);
-    readScope.current = result?.scope ?? null;
+    // (set after each render, before the reading effect below runs)
+    useEffect(() => {
+        readScope.current = result?.scope ?? null;
+    }, [result]);
 
     useEffect(() => {
         // A turn that just ended may have been a hint or a round turn: the
