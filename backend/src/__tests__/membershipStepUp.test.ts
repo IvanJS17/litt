@@ -19,11 +19,14 @@
 // conditional guard (`requireMfaIfBodyCarries`); they are listed in
 // CONDITIONAL below and checked one by one.
 
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Router } from "express";
 import { describe, expect, it } from "vitest";
 import { requireMfaIfEnrolled } from "../middleware/auth";
 import { MODULES, type Found, type Layer, routers } from "./helpers/routeRegistry";
-import { destroyingFunctions, destroyingRoutes, type FoundRoute } from "./helpers/destroysBytes";
+import { destroyingFunctions, destroyingRoutes, sourceFiles, type FoundRoute } from "./helpers/destroysBytes";
 
 // What makes a write a membership, role, invitation, settings, access, sharing, visibility or mentoring change.
 const SENSITIVE_PATH = /(^|\/)(members?|roles?|invitations?|owners?|settings?|access|shares?|visibility|mentors?|pupils?)(\/|$|:)|\/(owner|retainer|drive-folder)(\/|$)/i;
@@ -167,8 +170,6 @@ const ROLLBACK_ONLY: Record<string, string> = {
 // Routes that reach a primitive and legitimately skip the second factor, with the reason.
 const NOT_GUARDED: { method: string; path: string; file: string; reason: string }[] = [
     { method: "post", path: "/:documentId/versions/from-document", file: "documents/documents.routes.ts", reason: "moves a document's content into another as a new version: the bytes are copied into the version first, so nothing is destroyed" },
-    { method: "post", path: "/import", file: "playbooks/playbooks.routes.ts", reason: "removes the staged upload once the playbook has been imported from it" },
-    { method: "delete", path: "/account", file: "user/user.routes.ts", reason: "account erasure has its own flow: password re-authentication, a recorded request and a delay" },
 ];
 
 // What the scan must find: the routes the owner's decision names. It guards against a scan that has gone blind.
@@ -184,6 +185,9 @@ const MUST_FIND: [string, string, string][] = [
     ["delete", "/:workflowId/assets/:assetId", "workflows/workflows.routes.ts"],
     ["delete", "/projects", "user/user.routes.ts"],
     ["post", "/:orgId/archives/delete", "orgs/orgs.routes.ts"],
+    // Guarded although they only erase the account or a staged upload: they stay watched, so removing the guard fails.
+    ["delete", "/account", "user/user.routes.ts"],
+    ["post", "/import", "playbooks/playbooks.routes.ts"],
 ];
 
 type Live = Pick<Found, "file" | "stack">;
@@ -247,6 +251,28 @@ describe("second factor on permanently destroying document bytes", () => {
 
         it("reports the library's bulk delete when its guard is removed", () => {
             expect(unguardedDestroying([bulk], [fake(false)])).toEqual(["POST /:kind/documents/bulk-delete (library/library.routes.ts) reaches bulkDeleteLibraryDocuments"]);
+        });
+
+        // The scan itself: a throwaway modules dir with the forms the scan once could not see.
+        const scan = (files: Record<string, string>) => {
+            const dir = mkdtempSync(join(tmpdir(), "destroys-"));
+            try {
+                for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+                return destroyingRoutes(dir, destroyingFunctions(sourceFiles(dir))).map((r) => `${r.method} ${r.path}`);
+            } finally {
+                rmSync(dir, { recursive: true, force: true });
+            }
+        };
+        const lib = "export async function purge(id) { await deleteCollectionDocuments(id); }\n";
+
+        it("sees a route that reaches a primitive through an aliased import, through a re-export chain, and through a helper declared in the routes file", () => {
+            expect(scan({ "lib.ts": lib, "a.routes.ts": 'import { purge as wipe } from "./lib";\nr.post("/x", (q, s) => wipe(1));\n' })).toEqual(["post /x"]);
+            expect(scan({ "lib.ts": lib, "mid.ts": 'export { purge as clear } from "./lib";\n', "a.routes.ts": 'import { clear as gone } from "./mid";\nr.patch("/y", () => gone(1));\n' })).toEqual(["patch /y"]);
+            expect(scan({ "lib.ts": lib, "a.routes.ts": 'import { purge } from "./lib";\nasync function helper(id) { await purge(id); }\nr.put("/z", () => helper(1));\nr.get("/ok", () => 1);\n' })).toEqual(["put /z"]);
+        });
+
+        it("does not flag what reaches nothing", () => {
+            expect(scan({ "lib.ts": lib, "a.routes.ts": 'import { other as wipe } from "./lib";\nfunction helper() { return 1; }\nr.post("/x", () => wipe(helper()));\n' })).toEqual([]);
         });
 
         it("accepts it with the guard, and reports a route that is no longer registered", () => {

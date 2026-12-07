@@ -29,6 +29,15 @@ describe("deleteTabularReviewsWithConcurrency", () => {
         expect(result.failedIds).toHaveLength(12);
     });
 
+    it("does not flag a real AbortError as a cancellation: those rows failed and are reported", async () => {
+        const realAbort = await fetch("http://127.0.0.1:1/", { signal: AbortSignal.abort() }).catch((error) => error);
+        const result = await deleteTabularReviewsWithConcurrency(["a", "b"], async () => {
+            throw realAbort;
+        });
+        expect(result.cancelled).toBeUndefined();
+        expect(result.failedIds).toEqual(["a", "b"]);
+    });
+
     it("limits concurrent requests and reports only confirmed deletions", async () => {
         let activeRequests = 0;
         let maxActiveRequests = 0;

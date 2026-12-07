@@ -102,7 +102,8 @@ import {
     type DocumentUploadFolderPathResolution,
     type DocumentUploadProgressEntry,
 } from "@/app/lib/documentDirectoryUpload";
-import { isAbortError, settleWithConcurrency } from "@mike/client";
+import { settleWithConcurrency } from "@mike/client";
+import { isStepUpCancelled } from "@/app/lib/stepUpRunner";
 import { appendMissingById, indexById } from "@/app/lib/idCollections";
 import { createFrameBatcher } from "@/app/lib/frameBatcher";
 import {
@@ -1320,7 +1321,7 @@ export function DocTable({
             }, 650);
         } catch (err) {
             // Declining the code prompt is the person's choice: the rows come back and nothing is said.
-            if (!isAbortError(err)) console.error("delete folder failed", err);
+            if (!isStepUpCancelled(err)) console.error("delete folder failed", err);
             setFolders((current) =>
                 restoreOptimisticallyDeletedRows(
                     current,
@@ -1336,7 +1337,7 @@ export function DocTable({
                 ),
             );
             setPendingDeleteFolderStatus("idle");
-            if (isAbortError(err)) return;
+            if (isStepUpCancelled(err)) return;
             // The confirm dialog stays open on failure, so the button itself
             // is the retry; a Retry action here would race it.
             notifyError(err, {
@@ -3610,7 +3611,7 @@ export function DocTable({
             } catch (error) {
                 // Report the aggregate failure below, where the rows are
                 // restored and the names are known.
-                cancelled = isAbortError(error);
+                cancelled = isStepUpCancelled(error);
                 deletedIds = [];
             }
         } else {
@@ -3711,7 +3712,7 @@ export function DocTable({
                     return { folderId, deleted: true };
                 } catch (error) {
                     // Declining the code prompt cancels them all (they share one prompt) and is not a failure.
-                    if (isAbortError(error)) foldersCancelled = true;
+                    if (isStepUpCancelled(error)) foldersCancelled = true;
                     else console.error("delete selected folder failed", error);
                     return { folderId, deleted: false };
                 }
