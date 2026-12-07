@@ -51,7 +51,6 @@ export type TrainingTurnKey =
   | `${Review}.unparsed`
   | `${Review}.why`
   | `${Bet}.back`
-  | `${Bet}.headsUp`
   | `${Bet}.hedge1`
   | `${Bet}.hedge2`
   | `${Bet}.hedge3`
@@ -445,7 +444,6 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     hintsUsed: b("hintsUsed"),
     private: b("private"),
     back: b("back"),
-    sendNote: b("headsUp"),
     sendNoteHeld: b("sendNoteHeld"),
     workingPreparing: b("workingPreparing"),
     workingReady: b("workingReady"),

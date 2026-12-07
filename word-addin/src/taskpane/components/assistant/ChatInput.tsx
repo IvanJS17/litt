@@ -260,6 +260,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     // A hint or a round asked for with no question written: the text the
     // composer held then. It is said until the person types.
     const [modeErrorAt, setModeErrorAt] = useState<string | null>(null);
+    // The offer of the round clicked with nothing written: neutral guidance, and
+    // plain Send then goes in the round (as on the web).
+    const [armedRound, setArmedRound] = useState(false);
     // A plain send was refused for want of a question while an approach is
     // already written: said under the input until the person types.
     const [questionMissingAt, setQuestionMissingAt] = useState<string | null>(null);
@@ -380,6 +383,13 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       trainingModes.state.modes.length > 0
         ? trainingModes.state
         : null;
+    // While a round is open and has a turn left, plain Send answers the
+    // counterparty (the button says which turn).
+    const roundAnswers =
+      modesState !== null &&
+      modesState.modes.includes("counterpart_close") &&
+      modesState.modes.includes("counterpart") &&
+      modesState.counterpartNextStep !== null;
     const [profileLastSelectedReasoningLevel, setProfileLastSelectedReasoningLevel] =
       useState<ReasoningLevel>(lastSelectedReasoningLevel);
     const [reasoningLevel, setReasoningLevel] = useState<ReasoningLevel>(
@@ -682,8 +692,16 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     // turn in that mode; the server picks the rung and checks it again.
     const sendTurn = (mode?: TrainingTurnMode): void => {
       const typed = input.trim();
-      const turnMode = mode ?? stanceMode ?? undefined;
-      // Closing a round needs no question of its own.
+      const turnMode =
+        mode ?? stanceMode ?? (armedRound || roundAnswers ? ("counterpart" as const) : undefined);
+      // Closing a round needs no question of its own, and no position of its own.
+      const owesStance = needsAttempt && turnMode !== "counterpart_close";
+      // The offer of the round, clicked with nothing written, opens the composer for the answer.
+      if (mode === "counterpart" && !typed && !hasAnnotatedExcerpt && !isResponseLoading) {
+        setArmedRound(true);
+        setMoreOpen(true);
+        return;
+      }
       const content =
         !typed && turnMode === "counterpart_close"
           ? trainingText.closeMessage
@@ -703,7 +721,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       if (isResponseLoading) return;
       if (!content && !hasAnnotatedExcerpt) {
         if (turnMode) setModeErrorAt(typed);
-        else if (needsAttempt && attempt.trim()) setQuestionMissingAt(typed);
+        else if (owesStance && attempt.trim()) setQuestionMissingAt(typed);
         return;
       }
       if (!model) {
@@ -722,11 +740,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         setModelError({ message: unavailableModelMessage(model, keyStatus) });
         return;
       }
-      if (needsAttempt) {
+      if (owesStance) {
         // The send is held until the position is given: the first send opens
         // the card, after that what the position still lacks is said.
         if (!stanceOpen) {
-          setStanceMode(mode && mode !== "hint" ? mode : null);
+          setStanceMode(turnMode && turnMode !== "hint" ? turnMode : null);
           setStanceOpen(true);
           focusTrainingAttempt(`${TRAINING_ATTEMPT_ID}-field`);
           return;
@@ -741,7 +759,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         }
       }
       // A hint is not rated: it has no answer for the mark to be compared with.
-      const rated = needsAttempt && needsConfidence && turnMode !== "hint";
+      const rated = owesStance && needsConfidence && turnMode !== "hint";
       setModelError(null);
       const files = attachedDocuments.map((document) => ({
         filename: document.filename,
@@ -755,7 +773,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           playbook: selectedPlaybook ?? undefined,
           model,
           reasoning: resolvedReasoningLevel,
-          ...(needsAttempt ? { attempt: attempt.trim() } : {}),
+          ...(owesStance ? { attempt: attempt.trim() } : {}),
           ...(rated && confidence !== null ? { confidence } : {}),
           ...(turnMode ? { training_mode: turnMode } : {}),
           ...(verification ? { message_kind: "verification" as const } : {}),
@@ -776,6 +794,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             setKindChoice(null);
             setVoluntaryAttempt(false);
             setModeErrorAt(null);
+            setArmedRound(false);
             setHoldKind(null);
             // A hint is asked from a position that may be rewritten with it
             // in view, and asked unrated: both stay, and so does the card.
@@ -819,7 +838,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const hasTrainingLines =
       showKindLine ||
       showLevelLine ||
-      (needsAttempt && !stanceOpen) ||
       modesState !== null ||
       (questionMissingAt !== null && questionMissingAt === input);
     const stanceCardRef = useRef<HTMLDivElement>(null);
@@ -913,6 +931,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 }}
                 needsConfidence={needsConfidence}
                 voluntary={voluntaryAttempt && attemptSkipped}
+                round={stanceMode === "counterpart"}
                 hint={
                   modesState
                     ? {
@@ -938,7 +957,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 }
               />
               {modeErrorAt !== null && modeErrorAt === input && (
-                <p role="alert" className="mb-2 text-xs text-destructive">
+                <p role="status" className="mb-2 text-xs text-foreground">
                   {trainingText.needsQuestion}
                 </p>
               )}
@@ -1006,7 +1025,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               isLoading={isResponseLoading}
               onCancel={onCancel}
               disabled={false}
-              placeholder={t("word.howCanIHelp")}
+              placeholder={roundAnswers ? trainingText.modes.roundPlaceholder : t("word.howCanIHelp")}
               canSubmitEmpty={hasAnnotatedExcerpt}
               sendBlocked={model === "" && !chatSettingsLoading && !keyStatusLoading}
               attachments={
@@ -1039,10 +1058,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                     />
                   )}
 
-                  {needsAttempt && !stanceOpen && !showKindLine && !showLevelLine ? (
-                    <p className="text-xs text-muted-foreground">{trainingText.bet.sendNote}</p>
-                  ) : null}
-
                   {modesState && (
                     <details
                       data-testid="word-training-more"
@@ -1062,11 +1077,22 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                       onPick={(mode) => sendTurn(mode)}
                       disabled={isResponseLoading}
                       error={
-                        !stanceOpen && modeErrorAt !== null && modeErrorAt === input
-                          ? trainingText.needsQuestion
-                          : null
+                        armedRound
+                          ? trainingText.modes.counterpartArmed
+                          : !stanceOpen && modeErrorAt !== null && modeErrorAt === input
+                            ? trainingText.needsQuestion
+                            : null
                       }
                     />
+                    {armedRound ? (
+                      <button
+                        type="button"
+                        onClick={() => setArmedRound(false)}
+                        className="mt-1 min-h-8 rounded-md text-left text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                      >
+                        {trainingText.modes.counterpartArmedCancel}
+                      </button>
+                    ) : null}
                     </details>
                   )}
 

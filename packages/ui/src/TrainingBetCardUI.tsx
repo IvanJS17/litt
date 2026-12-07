@@ -74,8 +74,6 @@ export interface TrainingBetText {
   private: string;
   /** Back to the question, to change it. */
   back: string;
-  /** The line above the composer that says what sending will do: «LiTT te pedirá tu postura…». */
-  sendNote: string;
   /** The same line where the question is sent first and LiTT works meanwhile («Mientras LiTT trabaja»). */
   sendNoteHeld: string;
   /** The question was sent and LiTT is working: said only once the server says so. */

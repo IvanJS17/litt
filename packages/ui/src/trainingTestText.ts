@@ -13,7 +13,6 @@ import {
 // has, so component tests read like the screen without a provider.
 const WORDS: Record<string, string> = {
   "bet.back": "Change my question",
-  "bet.headsUp": "When you send, LiTT will ask for your position before it answers.",
   "bet.hedge1": "No idea, but…",
   "bet.hedge2": "I think…",
   "bet.hedge3": "Pretty sure…",
