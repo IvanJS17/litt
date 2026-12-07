@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MikeApiError, type OrgMember } from "@/app/lib/mikeApi";
+import { isAbortError } from "@mike/client";
 
 const mocks = vi.hoisted(() => ({
   listOrgMembers: vi.fn(),
@@ -264,7 +265,7 @@ describe("OrganizationMemberKeyLimits", () => {
     expect(mocks.notifyError).not.toHaveBeenCalled();
   });
 
-  it("changes nothing when the second factor is declined, and says so", async () => {
+  it("changes nothing when the second factor is declined, and does not call it a failure", async () => {
     const declined = mfaRequired();
     mocks.setMemberFirmKeyLimit.mockRejectedValueOnce(declined);
     const user = userEvent.setup();
@@ -277,9 +278,8 @@ describe("OrganizationMemberKeyLimits", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await user.click(await screen.findByRole("button", { name: "Cancel MFA" }));
     await waitFor(() => expect(mocks.notifyError).toHaveBeenCalledTimes(1));
-    expect(mocks.notifyError).toHaveBeenCalledWith(declined, {
-      action: "save the monthly limit",
-    });
+    // The person's choice: the notifier gets a cancellation, which it passes over in silence.
+    expect(isAbortError(mocks.notifyError.mock.calls[0][0])).toBe(true);
     expect(mocks.setMemberFirmKeyLimit).toHaveBeenCalledTimes(1);
     // The editor stays open with what was typed; the stored value is unchanged.
     expect(screen.getByLabelText("Monthly limit of luis@example.com")).toHaveValue("3");

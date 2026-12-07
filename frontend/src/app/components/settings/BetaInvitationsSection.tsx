@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -52,6 +53,8 @@ export function BetaInvitationsSection() {
       setNotice(t(created.email_sent ? "access.invite.sent" : "access.invite.notSent"));
       setEmail("");
     } catch (err) {
+      // Declining the code prompt is the person's choice, not a failure: say nothing.
+      if (isAbortError(err)) return;
       setError(userFacingApiError(err, t("access.beta.loadError")));
     } finally {
       setBusy(false);
@@ -68,6 +71,7 @@ export function BetaInvitationsSection() {
     try {
       await mfa.run(() => deletePlatformInvitation(target.id));
     } catch (err) {
+      if (isAbortError(err)) return;
       setError(userFacingApiError(err, t("access.beta.loadError")));
     }
     await load();

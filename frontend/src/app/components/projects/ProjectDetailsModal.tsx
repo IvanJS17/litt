@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useEffect, useMemo, useState } from "react";
 import { Users } from "lucide-react";
 import { Modal } from "@/app/components/modals/Modal";
@@ -187,6 +188,8 @@ export function ProjectDetailsModal({
             if (project?.org_id && donnaCurrent !== null) setDonnaCurrent(donnaDraft);
             setSaved(true);
         } catch (err: unknown) {
+            // Declining the code prompt is the person's choice, not a failure: say nothing.
+            if (isAbortError(err)) return;
             // An intentional 4xx (a name conflict, a refusal) says something
             // the generic line cannot; anything else still falls back to it.
             setError(

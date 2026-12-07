@@ -5,6 +5,23 @@ import { ConfirmPopup } from "./ConfirmPopup";
 import { ModalUI } from "@mike/ui";
 
 describe("ConfirmPopup", () => {
+  it.each(["Delete for good", "Eliminar definitivamente", "Remove", "Continue", "Save"])(
+    "keeps the label «%s» while loading, with the spinner, and when complete: no appended ending",
+    (label) => {
+      const { rerender } = render(
+        <ConfirmPopup open title="?" confirmLabel={label} confirmStatus="loading" onConfirm={vi.fn()} onCancel={vi.fn()} />,
+      );
+      const button = screen.getByRole("button", { name: label });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute("data-loading", "true");
+      expect(button.textContent).not.toMatch(/ing\.\.\.|ing…|ed$/);
+      rerender(
+        <ConfirmPopup open title="?" confirmLabel={label} confirmStatus="complete" onConfirm={vi.fn()} onCancel={vi.fn()} />,
+      );
+      expect(screen.getByRole("button", { name: label })).toBeDisabled();
+    },
+  );
+
   it("centres on the page beside the sidebar, not the window", () => {
     render(
       <ConfirmPopup open title="Delete?" onConfirm={vi.fn()} onCancel={vi.fn()} />,

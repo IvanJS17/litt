@@ -7,6 +7,23 @@
 
 import { useSyncExternalStore } from "react";
 
+/**
+ * What a declined code prompt ends with. Declining is the person's choice, not
+ * a failure, so it is an AbortError: the notifier and every `isAbortError`
+ * check already pass a cancellation over in silence (no toast, no report), and
+ * a caller's `finally` puts the screen back where the person was.
+ */
+export function stepUpCancelled(): Error {
+    const error = new Error("The second-factor prompt was cancelled");
+    error.name = "AbortError";
+    Object.assign(error, { stepUpCancelled: true });
+    return error;
+}
+
+export function isStepUpCancelled(error: unknown): boolean {
+    return error instanceof Error && (error as { stepUpCancelled?: unknown }).stepUpCancelled === true;
+}
+
 type Runner = <T>(action: () => Promise<T>) => Promise<T>;
 
 let runner: Runner | null = null;

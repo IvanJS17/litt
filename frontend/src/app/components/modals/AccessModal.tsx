@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import type {
@@ -289,6 +290,8 @@ export function AccessModal({
         try {
             await mfa.run(() => access.onGrant(email, newRole));
         } catch (cause) {
+            // Declining the code prompt is the person's choice, not a failure: say nothing.
+            if (isAbortError(cause)) return;
             // A refused grant used to escape as an unhandled rejection with no
             // message; the sibling changeRole/remove paths already report.
             setError(
@@ -311,6 +314,8 @@ export function AccessModal({
         try {
             await mfa.run(() => access.onGrant(email, role));
         } catch (cause) {
+            // Declining the code prompt is the person's choice, not a failure: say nothing.
+            if (isAbortError(cause)) return;
             setError(userFacingApiError(cause, t("modals.couldNotChangeThatRole")));
         } finally {
             setBusy(false);
@@ -327,6 +332,8 @@ export function AccessModal({
         try {
             await mfa.run(() => access.onRevoke(email));
         } catch (cause) {
+            // Declining the code prompt is the person's choice, not a failure: say nothing.
+            if (isAbortError(cause)) return;
             setError(userFacingApiError(cause, t("modals.couldNotRemoveAccess")));
         } finally {
             setBusy(false);

@@ -835,7 +835,7 @@ When the server answers `403 mfa_verification_required` (security rule 1 in AGEN
 * A component that owns the action wraps it: `mfa.run(() => action())` and renders `{mfa.popup}` (sharing, firm changes).
 * An API function that several screens call (permanent deletes in `mikeApi.ts`) goes through `withStepUp` (`lib/stepUpRunner.ts`); `MfaStepUpHost` in `Providers` renders the prompt once. A new screen that calls such a function needs nothing else.
 
-A person with no second factor is never asked. A confirmation that may lead to the prompt can say so in one line, only when it is true.
+Cancelling the prompt is the person's choice, not a failure: `useMfaStepUp` and `withStepUp` end the action with an AbortError (`stepUpCancelled`), so a caller's `catch` must pass an `isAbortError` over in silence (`notifyError` already does; an inline message or a «could not…» line needs `if (isAbortError(error)) return;`). When one prompt covers several requests (grants to a list of people), stop at the first cancel instead of asking again, and say what was not done. A person with no second factor is never asked. A confirmation that may lead to the prompt can say so in one line, only when it is true.
 
 ## Reporting failures
 

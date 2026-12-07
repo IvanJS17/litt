@@ -332,7 +332,7 @@ describe("Tabular reviews page creation", () => {
             expect(createTabularReview).toHaveBeenCalledTimes(1);
         });
 
-        it("reports the refusal like any other failed grant when the code is declined", async () => {
+        it("says what was not done, without calling it a failure, when the code is declined", async () => {
             createTabularReview.mockResolvedValue(createdReview);
             grantTabularReviewAccess.mockRejectedValue(needsSecondFactor());
 
@@ -341,7 +341,7 @@ describe("Tabular reviews page creation", () => {
 
             expect(
                 await screen.findByText(
-                    `Review created, but access was not granted to colleague@firm.test: ${userFacingApiError(needsSecondFactor(), "unused")}`,
+                    "Review created, but access was not granted to colleague@firm.test: Verification cancelled",
                 ),
             ).toBeInTheDocument();
             expect(push).not.toHaveBeenCalled();

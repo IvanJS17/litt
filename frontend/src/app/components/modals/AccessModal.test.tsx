@@ -552,7 +552,7 @@ describe("AccessModal — per-recipient roles", () => {
             expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
         });
 
-        it("says that the second factor is still needed when the code is declined", async () => {
+        it("says nothing when the code is declined: it is the person's choice", async () => {
             const user = userEvent.setup();
             const onGrant = vi.fn().mockRejectedValue(needsSecondFactor());
             renderRoleAware({ onGrant });
@@ -565,10 +565,9 @@ describe("AccessModal — per-recipient roles", () => {
             );
             expect(onGrant).toHaveBeenCalledTimes(1);
             expect(
-                await screen.findByText(
-                    userFacingApiError(needsSecondFactor(), "unused"),
-                ),
-            ).toBeInTheDocument();
+                screen.queryByText(userFacingApiError(needsSecondFactor(), "unused")),
+            ).not.toBeInTheDocument();
+            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
         });
 
         it("does not open the prompt for another refusal", async () => {

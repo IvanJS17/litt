@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -135,6 +136,8 @@ export function OrganizationGeneralSettings() {
       setLogoFile(null);
       setLogoEditing(false);
     } catch (error) {
+      // Declining the code prompt is the person's choice, not a failure: say nothing.
+      if (isAbortError(error)) return;
       // The dialog stays up, with the framing intact, to try again.
       setFailure({
         title: t("organizations.organizationGeneralSettings.logoNotUpdated"),
@@ -155,6 +158,7 @@ export function OrganizationGeneralSettings() {
       setOrg({ ...org, logo_updated_at: null });
       void refreshOrganizations();
     } catch (error) {
+      if (isAbortError(error)) return;
       setFailure({
         title: t("organizations.organizationGeneralSettings.logoNotRemoved"),
         message: userFacingApiError(error, t("organizations.organizationGeneralSettings.theLogoCouldNotBeRemoved")),
@@ -185,6 +189,10 @@ export function OrganizationGeneralSettings() {
       // The sidebar and the workspace switcher show the name too.
       void refreshOrganizations();
     } catch (error) {
+      if (isAbortError(error)) {
+        setNameStatus("idle");
+        return;
+      }
       setNameStatus({
         error: userFacingApiError(error, t("organizations.organizationGeneralSettings.couldNotRenameTheOrganization")),
       });

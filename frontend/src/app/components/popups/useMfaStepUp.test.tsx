@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { MikeApiError } from "@/app/lib/mikeApi";
+import { isAbortError } from "@mike/client";
+import { isStepUpCancelled } from "@/app/lib/stepUpRunner";
 import { useMfaStepUp } from "./useMfaStepUp";
 
 const popupProps = vi.hoisted(() => ({
@@ -55,15 +57,17 @@ describe("useMfaStepUp", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("rejects with the original error when the prompt is declined", async () => {
-        const failure = mfaError();
-        const action = vi.fn().mockRejectedValue(failure);
+    it("ends as a cancellation, never as a failure, when the prompt is declined", async () => {
+        const action = vi.fn().mockRejectedValue(mfaError());
         const api = mount();
         let outcome: Promise<unknown> | undefined;
         act(() => { outcome = api.run(action); });
         await screen.findByRole("dialog");
         act(() => popupProps.current!.onCancel());
-        await expect(outcome).rejects.toBe(failure);
+        const cancelled = await outcome!.catch((error: unknown) => error);
+        // The notifier and every `isAbortError` check already pass a cancellation over in silence.
+        expect(isAbortError(cancelled)).toBe(true);
+        expect(isStepUpCancelled(cancelled)).toBe(true);
         expect(action).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole("dialog")).toBeNull();
     });

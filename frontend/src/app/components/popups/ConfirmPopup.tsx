@@ -135,17 +135,9 @@ export function ConfirmPopup({
   if (!open) return null;
   const confirmBusy = confirmStatus === "loading";
   const resolvedConfirmDisabled = confirmDisabled || confirmStatus !== "idle";
-  const normalizedConfirmLabel =
-    typeof confirmLabel === "string" ? confirmLabel : "Confirm";
   const isDangerAction = confirmVariant === "danger";
-  const resolvedConfirmLabel =
-    confirmStatus === "loading" ? (
-      progressiveLabel(normalizedConfirmLabel)
-    ) : confirmStatus === "complete" ? (
-      completedLabel(normalizedConfirmLabel)
-    ) : (
-      confirmLabel
-    );
+  // The label never changes with the state: the button's own spinner says it is working.
+  const resolvedConfirmLabel = confirmLabel;
 
   return createPortal(
     // Centred on the page beside the sidebar, not the window.
@@ -205,16 +197,4 @@ export function ConfirmPopup({
     </div>,
     document.body,
   );
-}
-
-function progressiveLabel(label: string) {
-  const lower = label.toLowerCase();
-  if (lower.endsWith("e")) return `${label.slice(0, -1)}ing...`;
-  return `${label}ing...`;
-}
-
-function completedLabel(label: string) {
-  const lower = label.toLowerCase();
-  if (lower.endsWith("e")) return `${label}d`;
-  return `${label}ed`;
 }

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { act, renderHook } from "@testing-library/react";
-import { setStepUpRunner, setStepUpWaiting, useStepUpWaiting, withStepUp } from "./stepUpRunner";
+import { isAbortError } from "@mike/client";
+import { notifyError } from "@/app/lib/userFacingError";
+import { getSnapshot, clearToasts } from "@mike/client";
+import { isStepUpCancelled, setStepUpRunner, setStepUpWaiting, stepUpCancelled, useStepUpWaiting, withStepUp } from "./stepUpRunner";
 
 describe("withStepUp", () => {
     afterEach(() => setStepUpRunner(null));
@@ -42,5 +45,28 @@ describe("useStepUpWaiting", () => {
         }
         setStepUpWaiting(true);
         expect(renderToString(<Probe />)).toBe("false");
+    });
+});
+
+describe("a cancelled prompt", () => {
+    afterEach(() => {
+        setStepUpRunner(null);
+        clearToasts();
+    });
+
+    it("ends withStepUp as a cancellation the notifier passes over in silence", async () => {
+        setStepUpRunner(async () => {
+            throw stepUpCancelled();
+        });
+        const ended = await withStepUp(async () => "never").catch((error: unknown) => error);
+        expect(isStepUpCancelled(ended)).toBe(true);
+        expect(isAbortError(ended)).toBe(true);
+        expect(notifyError(ended, { action: "delete" })).toBeNull();
+        expect(getSnapshot()).toHaveLength(0);
+    });
+
+    it("is not mistaken for another failure", () => {
+        expect(isStepUpCancelled(new Error("boom"))).toBe(false);
+        expect(isStepUpCancelled(null)).toBe(false);
     });
 });

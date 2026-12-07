@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useEffect, useRef, useState } from "react";
 import { Upload, X } from "lucide-react";
 import {
@@ -296,6 +297,11 @@ export function NewProjectModal({ open, onClose, onCreated }: Props) {
                         grantProjectAccess(createdId, entry.email, entry.role),
                     );
                 } catch (err: unknown) {
+                    // Declining the code prompt is the person's choice: say what was not done, and do not ask again for the rest.
+                    if (isAbortError(err)) {
+                        grantFailures.push({ email: entry.email, detail: t("popups.verificationCancelled") });
+                        break;
+                    }
                     grantFailures.push({
                         email: entry.email,
                         detail: userFacingApiError(err, "the request failed"),
@@ -461,6 +467,8 @@ export function NewProjectModal({ open, onClose, onCreated }: Props) {
 
             finishCreation({ ...stamped, document_count: attachedCount });
         } catch (err: unknown) {
+            // Declining the code prompt is the person's choice, not a failure: say nothing.
+            if (isAbortError(err)) return;
             setError(userFacingApiError(err, t("projects.failedToCreateProject")));
         } finally {
             setLoading(false);

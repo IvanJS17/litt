@@ -263,16 +263,16 @@ describe("playbook autosave and the second factor", () => {
     expect(notifyError).not.toHaveBeenCalled();
   });
 
-  it("reports the refusal like any other failed save when the code is declined", async () => {
+  it("ends as a cancellation, not as a failure, when the code is declined", async () => {
     vi.useRealTimers();
     const refusal = needsSecondFactor();
     vi.mocked(updatePlaybook).mockRejectedValue(refusal);
     render(<Harness onSaved={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Save now" }));
     await answer("Decline second factor");
-    await waitFor(() =>
-      expect(notifyError).toHaveBeenCalledWith(refusal, expect.anything()),
-    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(vi.mocked(updatePlaybook)).toHaveBeenCalledTimes(1);
+    // The person's choice: nothing is reported.
+    expect(notifyError).not.toHaveBeenCalled();
   });
 });

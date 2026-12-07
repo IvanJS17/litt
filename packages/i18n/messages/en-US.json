@@ -4725,6 +4725,7 @@
     "sixDigitVerificationCode": "Six digit verification code",
     "theVerificationCodeIsInvalidOr": "The verification code is invalid or expired.",
     "twoFactorVerificationRequired": "Two-factor verification required",
+    "verificationCancelled": "Verification cancelled",
     "verificationCodeDigit": "Verification code digit {n}",
     "verify": "Verify",
     "verifying": "Verifying...",

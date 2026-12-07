@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { UserAvatar } from "@/app/components/ui/user-avatar";
 
@@ -361,6 +362,8 @@ export function OrganizationMembers({
         void refreshOrganizations();
       }
     } catch (error) {
+      // Declining the code prompt is the person's choice, not a failure: say nothing.
+      if (isAbortError(error)) return;
       setActionError(userFacingApiError(error, t("organizations.organizationMembers.couldNotChangeThatRole")));
     } finally {
       setBusyMemberId(null);
@@ -374,6 +377,8 @@ export function OrganizationMembers({
     setRemoveMember(null);
     if (!member) return;
     if (!result.removedUserIds.includes(member.user_id)) {
+      // Declining the code prompt is the person's choice, not a failure: say nothing.
+      if (isAbortError(result.error)) return;
       setActionError(
         userFacingApiError(result.error, t("organizations.organizationMembers.couldNotRemoveThatMember")),
       );
@@ -427,7 +432,7 @@ export function OrganizationMembers({
     setSelectedMemberIds((current) =>
       current.filter((id) => !removedIds.has(id)),
     );
-    if (result.error) {
+    if (result.error && !isAbortError(result.error)) {
       setActionError(
         userFacingApiError(
           result.error,

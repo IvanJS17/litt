@@ -1,5 +1,6 @@
 "use client";
 
+import { isAbortError } from "@mike/client";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -186,8 +187,11 @@ export function MemberDepartureDialog({
         results.push({ status: "fulfilled", value: undefined });
       } catch (reason) {
         results.push({ status: "rejected", reason });
+        // Declining the code prompt is the person's choice: do not ask again for the next member.
+        if (isAbortError(reason)) break;
       }
     }
+    // Not a failure: the dialog's owner says nothing about a cancelled prompt.
     const failure = results.find(
       (result): result is PromiseRejectedResult => result.status === "rejected",
     );
