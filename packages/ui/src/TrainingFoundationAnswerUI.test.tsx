@@ -147,4 +147,17 @@ describe("TrainingFoundationAnswerUI", () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  // Audit F5: at 390 px the box opened below the offer and the composer, and
+  // «Guardar respuesta» was out of sight until the person scrolled.
+  it("brings the whole box, with its save button, into view when it opens", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    draw();
+    open();
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" }));
+    const target = scrollIntoView.mock.instances[0] as HTMLElement;
+    expect(target.contains(screen.getByRole("button", { name: "Save answer" }))).toBe(true);
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
 });

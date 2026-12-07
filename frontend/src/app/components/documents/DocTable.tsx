@@ -1640,6 +1640,10 @@ export function DocTable({
      * not resolved, and both were being read as "yours, go ahead", enabling
      * a delete the server was always going to 404.
      */
+    // Why «Mover a la papelera» / «Borrar» is disabled for a document the person did not upload.
+    const deleteReason = operations.trashDocument
+        ? t("documents.table.trashUploaderOnly")
+        : t("documents.table.deleteUploaderOnly");
     const canDeleteDocument = useCallback(
         (doc: Document | null | undefined): boolean =>
             // Creator-scoped with NO departed-uploader arm: this route has no
@@ -3031,6 +3035,7 @@ export function DocTable({
                                                             onDelete={() => requestRemoveDoc(doc)}
                                                             deleteLabel={operations.trashDocument ? t("documents.table.moveToTrash") : undefined}
                                                             deleteDisabled={!canDeleteDocument(doc)}
+                                                            deleteDisabledReason={!canDeleteDocument(doc) ? deleteReason : undefined}
                                                         />
                                                     )
                                                 )}
@@ -4320,6 +4325,7 @@ export function DocTable({
                 onDelete={() => requestRemoveDoc(menuDoc)}
                 deleteLabel={operations.trashDocument ? t("documents.table.moveToTrash") : undefined}
                 deleteDisabled={!canDeleteDocument(menuDoc)}
+                deleteDisabledReason={!canDeleteDocument(menuDoc) ? deleteReason : undefined}
             />
         ) : (
             <RowActionMenuItems
@@ -4334,6 +4340,7 @@ export function DocTable({
                 }
                 viewLabel={t("documents.table.open")}
                 newSubfolderDisabled={!allowed("docs.organize")}
+                newSubfolderDisabledReason={!allowed("docs.organize") ? t("documents.table.organizeNotAllowed") : undefined}
                 onNewSubfolder={() => {
                     // Gate the prompt as well as submission in handleCreateFolder.
                     if (!requireCapability("docs.organize", t("documents.table.actions.createFolders"), "editor")) return;
@@ -5069,6 +5076,7 @@ export function DocTable({
                                                                             onDelete={() => requestRemoveDoc(doc)}
                                                                             deleteLabel={operations.trashDocument ? t("documents.table.moveToTrash") : undefined}
                                                                             deleteDisabled={!canDeleteDocument(doc)}
+                                                                            deleteDisabledReason={!canDeleteDocument(doc) ? deleteReason : undefined}
                                                                         />
                                                                     )
                                                                 )}

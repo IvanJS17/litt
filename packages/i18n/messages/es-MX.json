@@ -1230,7 +1230,10 @@
       "uploaderOnly": "Solo quien lo subió",
       "uploading": "Subiendo",
       "version": "Versión",
-      "extensionCantBeChanged": "No se puede cambiar la extensión"
+      "extensionCantBeChanged": "No se puede cambiar la extensión",
+      "trashUploaderOnly": "Solo quien subió este documento puede moverlo a la papelera.",
+      "deleteUploaderOnly": "Solo quien subió este documento puede borrarlo.",
+      "organizeNotAllowed": "Tu rol en este asunto no puede organizar carpetas."
     },
     "upload": {
       "batchTooLarge": "Un lote de subida debe pesar {size} GB o menos.",

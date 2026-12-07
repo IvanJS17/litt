@@ -62,6 +62,7 @@ export function TrainingFoundationAnswerUI({
   const [justSaved, setJustSaved] = useState<string | null>(null);
   const answer = justSaved ?? saved;
   const field = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const messageId = useId();
@@ -70,6 +71,15 @@ export function TrainingFoundationAnswerUI({
     if (mode === "open" && field.current && document.activeElement !== field.current && !message)
       field.current.focus();
   }, [mode, message]);
+  // Opening is the person's own action: the whole box, «Guardar respuesta»
+  // included, comes into view (on a phone it opened below the offer and the
+  // composer, with the save button out of sight). Once, when it opens.
+  const opened = mode !== "closed";
+  useEffect(() => {
+    if (!opened || typeof requestAnimationFrame !== "function") return;
+    const frame = requestAnimationFrame(() => box.current?.scrollIntoView?.({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [opened]);
   useEffect(() => {
     if (mode === "closed" && returnFocus.current) {
       returnFocus.current = false;
@@ -150,7 +160,9 @@ export function TrainingFoundationAnswerUI({
     // The whole box (field and buttons) is what a host that floats a composer
     // over the thread keeps clear of it when the field takes the focus.
     <div
+      ref={box}
       data-clear-of-composer
+      style={{ scrollMarginBottom: 192 }}
       className={twMerge(clsx("flex min-w-0 flex-col gap-1", className))}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !saving) {

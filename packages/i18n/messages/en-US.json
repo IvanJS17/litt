@@ -1230,7 +1230,10 @@
       "uploaderOnly": "Uploader only",
       "uploading": "Uploading",
       "version": "Version",
-      "extensionCantBeChanged": "Extension can't be changed"
+      "extensionCantBeChanged": "Extension can't be changed",
+      "trashUploaderOnly": "Only the person who uploaded this document can move it to the trash.",
+      "deleteUploaderOnly": "Only the person who uploaded this document can delete it.",
+      "organizeNotAllowed": "Your role in this matter cannot organize folders."
     },
     "upload": {
       "batchTooLarge": "An upload batch must be {size} GB or smaller.",
