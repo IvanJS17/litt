@@ -19,12 +19,11 @@
 // conditional guard (`requireMfaIfBodyCarries`); they are listed in
 // CONDITIONAL below and checked one by one.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
 import { Router } from "express";
 import { describe, expect, it } from "vitest";
 import { requireMfaIfEnrolled } from "../middleware/auth";
 import { MODULES, type Found, type Layer, routers } from "./helpers/routeRegistry";
+import { destroyingFunctions, destroyingRoutes, type FoundRoute } from "./helpers/destroysBytes";
 
 // What makes a write a membership, role, invitation, settings, access, sharing, visibility or mentoring change.
 const SENSITIVE_PATH = /(^|\/)(members?|roles?|invitations?|owners?|settings?|access|shares?|visibility|mentors?|pupils?)(\/|$|:)|\/(owner|retainer|drive-folder)(\/|$)/i;
@@ -143,79 +142,116 @@ describe("second factor on membership, role, invitation, settings, access, shari
 // versions, or a container of documents gone for good asks the second factor.
 // Moving to the Papelera and restoring destroy nothing and do not ask. Account
 // erasure has its own flow (re-authentication, a delay and a recorded request).
-// The route is judged by its own path as registered, like the rest of this file.
+//
+// Routes are found by what their handler REACHES, for any verb and any path
+// (`helpers/destroysBytes.ts`): the library's bulk delete is a POST whose path
+// names nothing. A route whose handler calls, directly or through other
+// functions, a primitive that deletes documents and their files is judged
+// below against the live router.
 // ---------------------------------------------------------------------------
-const DESTROYS_DOCUMENT_BYTES: { method: string; path: string; file: string; reason: string }[] = [
-    { method: "delete", path: "/:projectId/trash/:documentId", file: "projects/projects.routes.ts", reason: "«Eliminar definitivamente» from a matter's Papelera" },
-    { method: "delete", path: "/:documentId", file: "documents/documents.routes.ts", reason: "deletes a document and its files: a document outside a matter (no Papelera), or one in a matter's Papelera" },
-    { method: "delete", path: "/:documentId/versions/:versionId", file: "documents/documents.routes.ts", reason: "deletes one version and its file" },
-    { method: "delete", path: "/:projectId/folders/:folderId", file: "projects/projects.routes.ts", reason: "deletes a matter's folder with every document below it" },
-    { method: "delete", path: "/:projectId", file: "projects/projects.routes.ts", reason: "deletes a whole matter with its documents" },
-    { method: "delete", path: "/:kind/folders/:folderId", file: "library/library.routes.ts", reason: "deletes a library folder with every document below it" },
-    { method: "delete", path: "/:workflowId", file: "workflows/workflows.routes.ts", reason: "deletes a workflow with the documents attached to it" },
-    { method: "delete", path: "/:workflowId/assets/:assetId", file: "workflows/workflows.routes.ts", reason: "deletes a document attached to a workflow" },
-    { method: "delete", path: "/:orgId/archives/:archiveId", file: "orgs/orgs.routes.ts", reason: "deletes a departed member's archived work for good (guarded by requireOrgMutation)" },
-    { method: "post", path: "/:orgId/archives/delete", file: "orgs/orgs.routes.ts", reason: "deletes several archived items for good (guarded by requireOrgMutation)" },
+
+// Functions that only discard what their own operation has just made (a copy that failed, a staged upload),
+// so reaching a primitive through them is not a person destroying a document. They are not followed.
+const ROLLBACK_ONLY: Record<string, string> = {
+    storeDerivedDocument: "removes the derived document it has just created when storing it fails",
+    createSplitDocuments: "removes the documents it has just created when the split fails",
+    convertDocument: "removes the copy it has just created when the conversion fails",
+    assignOrCopyDocument: "removes the copy it has just made when the copy fails",
+    copyDocumentsToWorkflowAssets: "removes the rows and objects it has just copied when the copy fails",
+    runToolCalls: "removes the documents rows a tool has just replicated when recording their versions fails",
+    addPlaybookSourceBytes: "removes the staged upload of a source that could not be added",
+    queuePlaybookDraft: "removes the staged uploads once the draft has taken them",
+    queuePlaybookProposals: "removes the staged uploads once the proposals have taken them",
+};
+
+// Routes that reach a primitive and legitimately skip the second factor, with the reason.
+const NOT_GUARDED: { method: string; path: string; file: string; reason: string }[] = [
+    { method: "post", path: "/:documentId/versions/from-document", file: "documents/documents.routes.ts", reason: "moves a document's content into another as a new version: the bytes are copied into the version first, so nothing is destroyed" },
+    { method: "post", path: "/import", file: "playbooks/playbooks.routes.ts", reason: "removes the staged upload once the playbook has been imported from it" },
+    { method: "delete", path: "/account", file: "user/user.routes.ts", reason: "account erasure has its own flow: password re-authentication, a recorded request and a delay" },
 ];
 
-// Source files that call a primitive which destroys document bytes, and why none of them is an unguarded route.
-const DESTROYING_SOURCES: Record<string, string> = {
-    "documents/documents.access.ts": "deleteDocument: DELETE /single-documents/:documentId and the matter's Papelera delete (guarded above)",
-    "documents/documents.versions.ts": "deleteVersion: DELETE /single-documents/:documentId/versions/:versionId (guarded above)",
-    "documents/documents.shared.ts": "deleteDocumentAndVersionFiles: the helper behind the delete above and the two rollbacks below",
-    "documents/documents.split.ts": "removes the document it just created when a split fails; the person's own document is untouched",
-    "documents/documents.convert.ts": "removes the copy it just created when a conversion fails; the person's own document is untouched",
-    "documents/documents.lifecycle.ts": "discards a version that never became current, best effort, as part of a failed edit; no route",
-    "documents/documents.cleanup.ts": "deleteCollectionDocuments: the folder deletes below (guarded above)",
-    "documents/documents.cleanupJobs.ts": "the cleanup that follows a delete; it chooses nothing",
-    "documents/documents.service.ts": "re-exports",
-    "projects/projects.crud.ts": "deleteProject: DELETE /projects/:projectId (guarded above)",
-    "projects/projects.service.ts": "re-exports",
-    "projects/projects.lifecycle.ts": "deleteProjectsByIds: DELETE /projects/:projectId (guarded above), the organization purge and account erasure",
-    "projects/projects.shared.ts": "deleteProjectDocumentsAndVersionFiles: matter folder delete (guarded above)",
-    "library/library.service.ts": "deleteLibraryFolder (guarded above)",
-    "workflows/workflows.assets.ts": "deleteWorkflowAsset (guarded above)",
-    "workflows/workflows.crud.ts": "deleteWorkflow (guarded above)",
-    "orgs/orgs.dataCleanup.ts": "deleting an organization's content: its HTTP routes answer 405 (notSupported); reached only from the organization purge job",
-    "orgs/orgs.retention.ts": "departure archives: both delete routes are guarded by requireOrgMutation (above)",
-    "../application/accounts/dataCleanup.ts": "account erasure: its own flow (password re-authentication, a recorded request and a delay), not a per-document action",
-};
-const DESTROYING_CALL = /\b(deleteCollectionDocuments|deleteDocumentAndVersionFiles|captureInlineDocumentCleanup|deleteProjectsByIds)\b/;
+// What the scan must find: the routes the owner's decision names. It guards against a scan that has gone blind.
+const MUST_FIND: [string, string, string][] = [
+    ["delete", "/:projectId/trash/:documentId", "projects/projects.routes.ts"],
+    ["delete", "/:documentId", "documents/documents.routes.ts"],
+    ["delete", "/:documentId/versions/:versionId", "documents/documents.routes.ts"],
+    ["delete", "/:projectId/folders/:folderId", "projects/projects.routes.ts"],
+    ["delete", "/:projectId", "projects/projects.routes.ts"],
+    ["delete", "/:kind/folders/:folderId", "library/library.routes.ts"],
+    ["post", "/:kind/documents/bulk-delete", "library/library.routes.ts"],
+    ["delete", "/:workflowId", "workflows/workflows.routes.ts"],
+    ["delete", "/:workflowId/assets/:assetId", "workflows/workflows.routes.ts"],
+    ["delete", "/projects", "user/user.routes.ts"],
+    ["post", "/:orgId/archives/delete", "orgs/orgs.routes.ts"],
+];
 
-function sources(dir: string): string[] {
-    return readdirSync(dir).flatMap((name) => {
-        const full = join(dir, name);
-        if (statSync(full).isDirectory()) return name === "__tests__" || name === "node_modules" ? [] : sources(full);
-        return /\.ts$/.test(name) && !/\.test\.ts$/.test(name) ? [full] : [];
-    });
+type Live = Pick<Found, "file" | "stack">;
+const key = (r: { file: string; method: string; path: string }) => `${r.method.toUpperCase()} ${r.path} (${r.file})`;
+
+/** The destroying routes that carry no second-factor guard ahead of their handler, and are not listed as exempt. */
+function unguardedDestroying(found: FoundRoute[], live: Live[], exempt = NOT_GUARDED) {
+    const missing: string[] = [];
+    for (const route of found) {
+        if (exempt.some((e) => e.method === route.method && e.path === route.path && e.file === route.file)) continue;
+        const layers = live.filter((l) => l.file === route.file).flatMap((l) => l.stack).filter((l) => l.route && [l.route.path].flat().includes(route.path) && l.route.methods[route.method]);
+        if (layers.length === 0) {
+            missing.push(`${key(route)}: not registered in a router`);
+            continue;
+        }
+        for (const { route: r } of layers) {
+            const handlers = r!.stack.map((x) => x.handle);
+            const guard = handlers.indexOf(requireMfaIfEnrolled);
+            if (guard < 0 || guard === handlers.length - 1) missing.push(`${key(route)} reaches ${route.reaches.join(", ")}`);
+        }
+    }
+    return missing;
 }
 
 describe("second factor on permanently destroying document bytes", () => {
-    it.each(DESTROYS_DOCUMENT_BYTES)("$method $path ($file) carries requireMfaIfEnrolled ahead of its handler: $reason", async ({ method, path, file }) => {
-        const matching = (await routers([file])).flatMap(({ stack }) => stack).filter(({ route }) => route && [route.path].flat().includes(path) && route.methods[method]);
-        expect(matching, "exactly one such route is registered in that file").toHaveLength(1);
-        const handlers = matching[0].route!.stack.map((s) => s.handle);
-        // requireOrgMutation is [requireAuth, refusePersonalOrg, requireMfaIfEnrolled], flattened into the route's stack.
-        const guard = handlers.indexOf(requireMfaIfEnrolled);
-        expect(guard, "requireMfaIfEnrolled on the route").toBeGreaterThanOrEqual(0);
-        expect(guard).toBeLessThan(handlers.length - 1);
+    const destroying = destroyingFunctions(undefined, undefined, new Set(Object.keys(ROLLBACK_ONLY)));
+    const found = destroyingRoutes(MODULES, destroying);
+
+    it("every route, of any verb, whose handler reaches a function that destroys documents carries requireMfaIfEnrolled ahead of its handler", async () => {
+        expect(unguardedDestroying(found, await routers()), "guard each route listed (or list it in NOT_GUARDED with a reason)").toEqual([]);
     });
 
-    it("moving to the Papelera and restoring do not ask: they destroy nothing", async () => {
+    it.each(MUST_FIND)("the scan finds %s %s (%s)", (method, path, file) => {
+        expect(found.some((r) => r.method === method && r.path === path && r.file === file)).toBe(true);
+    });
+
+    it("every NOT_GUARDED and ROLLBACK_ONLY entry is still true of the source", () => {
+        for (const e of NOT_GUARDED) expect(found.some((r) => r.method === e.method && r.path === e.path && r.file === e.file), `stale: ${key(e)}`).toBe(true);
+        // A function that no longer reaches a primitive needs no entry.
+        const all = destroyingFunctions();
+        for (const name of Object.keys(ROLLBACK_ONLY)) expect(all.has(name), `stale: ${name}`).toBe(true);
+    });
+
+    it("moving to the Papelera and restoring do not ask: they destroy nothing, and the scan does not find them", async () => {
         for (const path of ["/:projectId/documents/:documentId/trash", "/:projectId/documents/:documentId/restore"]) {
+            expect(found.some((r) => r.path === path)).toBe(false);
             const matching = (await routers(["projects/projects.routes.ts"])).flatMap(({ stack }) => stack).filter(({ route }) => route && [route.path].flat().includes(path) && route.methods.post);
             expect(matching, path).toHaveLength(1);
             expect(matching[0].route!.stack.map((s) => s.handle), path).not.toContain(requireMfaIfEnrolled);
         }
     });
 
-    it("every source file that calls a primitive destroying document bytes is accounted for", () => {
-        const root = join(MODULES, "..");
-        const found = [MODULES, join(root, "application")]
-            .flatMap(sources)
-            .filter((f) => DESTROYING_CALL.test(readFileSync(f, "utf8")))
-            .map((f) => relative(MODULES, f))
-            .sort();
-        expect(found, "a new file destroys document bytes: guard the route that reaches it with requireMfaIfEnrolled, add that route to DESTROYS_DOCUMENT_BYTES, and list the file in DESTROYING_SOURCES with why").toEqual(Object.keys(DESTROYING_SOURCES).sort());
+    describe("the judgement itself (mutation check)", () => {
+        const fake = (guarded: boolean): Live => {
+            const router = Router();
+            const handlers = guarded ? [requireMfaIfEnrolled, () => {}] : [() => {}];
+            (router as unknown as { post: (p: string, ...h: unknown[]) => void }).post("/:kind/documents/bulk-delete", ...handlers);
+            return { file: "library/library.routes.ts", stack: router.stack as unknown as Layer[] };
+        };
+        const bulk: FoundRoute = { file: "library/library.routes.ts", method: "post", path: "/:kind/documents/bulk-delete", reaches: ["bulkDeleteLibraryDocuments"] };
+
+        it("reports the library's bulk delete when its guard is removed", () => {
+            expect(unguardedDestroying([bulk], [fake(false)])).toEqual(["POST /:kind/documents/bulk-delete (library/library.routes.ts) reaches bulkDeleteLibraryDocuments"]);
+        });
+
+        it("accepts it with the guard, and reports a route that is no longer registered", () => {
+            expect(unguardedDestroying([bulk], [fake(true)])).toEqual([]);
+            expect(unguardedDestroying([bulk], [])).toEqual(["POST /:kind/documents/bulk-delete (library/library.routes.ts): not registered in a router"]);
+        });
     });
 });

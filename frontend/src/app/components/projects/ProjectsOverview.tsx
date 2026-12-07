@@ -468,7 +468,7 @@ export function ProjectsOverview() {
         setProjects((current) =>
             current.filter((project) => !deletingIds.has(project.id)),
         );
-        const { failedIds } = await deleteTabularReviewsWithConcurrency(
+        const { failedIds, cancelled } = await deleteTabularReviewsWithConcurrency(
             ids,
             deleteProject,
         );
@@ -477,6 +477,8 @@ export function ProjectsOverview() {
             restoreOptimisticallyDeletedRows(current, snapshot, failedIds),
         );
         setSelectedIds(failedIds);
+        // A cancelled code prompt is the person's choice: the rows come back, still selected, and nothing is said.
+        if (cancelled) return;
         const failedIdSet = new Set(failedIds);
         const failedNames = snapshot
             .filter((project) => failedIdSet.has(project.id))

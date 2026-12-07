@@ -4,12 +4,31 @@ import {
     notifyBulkReviewDeleteOutcome,
 } from "./deleteTabularReviewsWithConcurrency";
 import { notifyPartialFailure } from "@/app/lib/userFacingError";
+import { stepUpCancelled } from "./stepUpRunner";
 
 vi.mock("@/app/lib/userFacingError", () => ({
     notifyPartialFailure: vi.fn(),
 }));
 
 describe("deleteTabularReviewsWithConcurrency", () => {
+    it("stops at the first cancelled prompt and returns everything not deleted as not deleted, flagged as cancelled", async () => {
+        const sent: string[] = [];
+        const result = await deleteTabularReviewsWithConcurrency(
+            Array.from({ length: 12 }, (_, index) => `r${index}`),
+            async (id) => {
+                sent.push(id);
+                await new Promise((resolve) => setTimeout(resolve, 1));
+                throw stepUpCancelled();
+            },
+            2,
+        );
+        expect(sent.length).toBeLessThan(12);
+        expect(result.cancelled).toBe(true);
+        expect(result.deletedIds).toEqual([]);
+        // The rows that were never sent stay with the rows that were cancelled, so the screen restores all of them.
+        expect(result.failedIds).toHaveLength(12);
+    });
+
     it("limits concurrent requests and reports only confirmed deletions", async () => {
         let activeRequests = 0;
         let maxActiveRequests = 0;

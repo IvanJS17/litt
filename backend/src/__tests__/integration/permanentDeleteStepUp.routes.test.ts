@@ -43,6 +43,7 @@ vi.mock("../../modules/projects/projects.service", async (importOriginal) => ({
 vi.mock("../../modules/library/library.service", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../modules/library/library.service")>()),
     deleteLibraryFolder: h.spy("deleteLibraryFolder", { ok: true, data: null }),
+    bulkDeleteLibraryDocuments: h.spy("bulkDeleteLibraryDocuments", { ok: true, data: { deletedIds: ["d1"] } }),
 }));
 vi.mock("../../modules/workflows/workflows.service", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../modules/workflows/workflows.service")>()),
@@ -91,6 +92,7 @@ const DESTROYS: [string, () => request.Test, string][] = [
     ["delete a matter's folder with its documents", () => send("delete", `/projects/${P}/folders/${F}`), "deleteProjectFolder"],
     ["delete a whole matter", () => send("delete", `/projects/${P}`), "deleteProject"],
     ["delete a library folder with its documents", () => send("delete", `/library/file/folders/${F}`), "deleteLibraryFolder"],
+    ["bulk delete library documents (a POST)", () => send("post", "/library/files/documents/bulk-delete").send({ ids: [D] }), "bulkDeleteLibraryDocuments"],
     ["delete a workflow with its attached documents", () => send("delete", `/workflows/${W}`), "deleteWorkflow"],
     ["delete a workflow's attached document", () => send("delete", `/workflows/${W}/assets/${A}`), "deleteWorkflowAsset"],
 ];

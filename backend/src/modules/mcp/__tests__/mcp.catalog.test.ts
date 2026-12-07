@@ -299,7 +299,7 @@ describe("MCP catalog", () => {
         "saveOrgApiKey", "setOrgApiKeyEnabled", "saveOrgRouterModels", "saveOrgLogo", "removeOrgLogo", "restoreOrganization",
         "resolveDepartureArchive", "resolveDepartureArchives",
         // permanent destruction of document bytes: a tool moves to the Papelera and never deletes for good
-        "deleteDocument", "deleteVersion", "purgeMatterDocument", "deleteProject", "deleteProjectFolder", "deleteLibraryFolder", "deleteWorkflow", "deleteWorkflowAsset",
+        "deleteDocument", "deleteVersion", "purgeMatterDocument", "deleteProject", "deleteProjectFolder", "deleteLibraryFolder", "bulkDeleteLibraryDocuments", "deleteWorkflow", "deleteWorkflowAsset",
         "deleteCollectionDocuments", "deleteDocumentAndVersionFiles", "deleteProjectsByIds",
     ];
     // The module's own consent screen asks the second factor of the person who authorizes an application; it is not a tool.

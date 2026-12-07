@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+    bulkDeleteLibraryDocuments,
     deleteDocument,
     deleteDocumentVersion,
     deleteLibraryFolder,
@@ -23,6 +24,7 @@ const CALLS: [string, () => Promise<unknown>, string][] = [
     ["deleteProjectFolder", () => deleteProjectFolder("p1", "f1"), "/projects/p1/folders/f1"],
     ["deleteProject", () => deleteProject("p1"), "/projects/p1"],
     ["deleteLibraryFolder", () => deleteLibraryFolder("files", "f1"), "/library/files/folders/f1"],
+    ["bulkDeleteLibraryDocuments", () => bulkDeleteLibraryDocuments("files", ["d1"]), "/library/files/documents/bulk-delete"],
     ["deleteWorkflow", () => deleteWorkflow("w1"), "/workflows/w1"],
     ["deleteWorkflowAsset", () => deleteWorkflowAsset("w1", "a1"), "/workflows/w1/assets/a1"],
 ];
@@ -34,7 +36,7 @@ describe("permanent deletes", () => {
         setStepUpRunner(null);
     });
 
-    it.each(CALLS)("%s sends DELETE to the guarded route, through the second-factor prompt", async (_name, call, suffix) => {
+    it.each(CALLS)("%s sends its request to the guarded route, through the second-factor prompt", async (name, call, suffix) => {
         const seen = vi.fn();
         setStepUpRunner((action) => {
             seen();
@@ -44,6 +46,6 @@ describe("permanent deletes", () => {
         expect(seen).toHaveBeenCalledTimes(1);
         const [url, init] = fetched.mock.calls[0];
         expect(String(url)).toContain(suffix);
-        expect(init.method).toBe("DELETE");
+        expect(init.method).toBe(name === "bulkDeleteLibraryDocuments" ? "POST" : "DELETE");
     });
 });

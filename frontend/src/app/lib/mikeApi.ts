@@ -4053,13 +4053,16 @@ export async function bulkDeleteLibraryDocuments(
     kind: LibraryScope,
     ids: string[],
 ): Promise<{ deletedIds: string[] }> {
-    return apiRequest<{ deletedIds: string[] }>(
-        "documents.directory", libraryUrl(kind, "/documents/bulk-delete"),
-        {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ids }),
-        },
+    // Permanently destroys documents: the server asks the second factor when the person has one.
+    return withStepUp(() =>
+        apiRequest<{ deletedIds: string[] }>(
+            "documents.directory", libraryUrl(kind, "/documents/bulk-delete"),
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ids }),
+            },
+        ),
     );
 }
 

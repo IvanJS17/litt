@@ -372,7 +372,8 @@ export const WorkflowAssets = forwardRef<
     setBusyId(targets.length === 1 ? targets[0].id : "delete");
     try {
       const outcome = await settleBulkRequests(targets, deleteAsset);
-      if (outcome.failed.length > 0) {
+      // A cancelled code prompt is the person's choice: the assets stay, and nothing is said.
+      if (outcome.failed.length > 0 && !outcome.cancelled) {
         reportFault(outcome.firstError, ASSET_FLOW);
         setError(
           targets.length === 1

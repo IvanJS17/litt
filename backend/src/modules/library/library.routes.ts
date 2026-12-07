@@ -257,6 +257,7 @@ libraryRouter.get("/:kind/ids", requireLibraryAuth, asyncRoute(async (req, res) 
 libraryRouter.post(
   "/:kind/documents/bulk-delete",
   requireLibraryAuth,
+  requireMfaIfEnrolled,
   asyncRoute(async (req, res) => {
     const userId = res.locals.userId as string;
     const kind = normalizeLibraryKind(req.params.kind);

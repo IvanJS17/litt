@@ -391,7 +391,7 @@ export function WorkflowList({
     setWorkflows((current) =>
       current.filter((workflow) => !deletingIds.has(workflow.id)),
     );
-    const { deletedIds, failedIds } = await deleteTabularReviewsWithConcurrency(
+    const { deletedIds, failedIds, cancelled } = await deleteTabularReviewsWithConcurrency(
       ids,
       deleteWorkflow,
     );
@@ -403,7 +403,8 @@ export function WorkflowList({
       setWorkflows((current) =>
         restoreOptimisticallyDeletedRows(current, snapshot, failedIds),
       );
-      setActionError(t("workflows.someSelectedWorkflowsCouldNot"));
+      // A cancelled code prompt is the person's choice: the rows come back and nothing is said.
+      if (!cancelled) setActionError(t("workflows.someSelectedWorkflowsCouldNot"));
     }
     setDeleteStatus("complete");
     later(() => {
