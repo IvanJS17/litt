@@ -148,10 +148,7 @@ const rawDocumentTextSites = (text: string) => code(text).match(RAW_DOCUMENT_TEX
 
 // Known sites that still interpolate a document's text raw, with how many and why they stay for now. Each is debt
 // with an owner: a fix removes its entry (the stale check below fails until it does).
-const RAW_DOCUMENT_TEXT_DEBT = new Map<string, { sites: number; reason: string }>([
-  ["modules/playbooks/playbooks.operations.ts", { sites: 1, reason: "reviewPrompt (the contract under review, up to 180,000 characters) from before rule 13; to be fenced with fencedAsync as the import's compilation prompt now is" }],
-  ["modules/tabular/tabular.extract.ts", { sites: 2, reason: "the tabular cell extraction prompt (the document under the column's question) from before rule 13; to be fenced" }],
-]);
+const RAW_DOCUMENT_TEXT_DEBT = new Map<string, { sites: number; reason: string }>();
 
 describe("a document's text is not interpolated raw into a prompt", () => {
   it("no production file does, except the listed debt (and each listed site still exists)", () => {
