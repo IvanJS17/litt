@@ -1549,8 +1549,8 @@
       "title": "Assign “{group}”",
       "matter": "Matter",
       "placeholder": "Choose a matter",
-      "help": "Only the firm's open matters where you are an owner or editor are listed.",
-      "none": "You are not an owner or editor of any open matter of the firm. Ask to be added to one.",
+      "help": "The firm's matters that you can edit are listed here.",
+      "none": "There are no firm matters that you can edit. Create one or ask for access from whoever handles it.",
       "confirm": "Assign",
       "cancel": "Cancel"
     },

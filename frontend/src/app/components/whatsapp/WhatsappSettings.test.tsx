@@ -271,7 +271,7 @@ describe("WhatsappSettings", () => {
     load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)], projects: [] }));
     render(<WhatsappSettings orgId="org-1" />);
     await user.click(await screen.findByRole("button", { name: /Assign the group Acme/ }));
-    expect(await screen.findByText(/You are not an owner or editor of any open matter/)).toBeInTheDocument();
+    expect(await screen.findByText(/There are no firm matters that you can edit/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
