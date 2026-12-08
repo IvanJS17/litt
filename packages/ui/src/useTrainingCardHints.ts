@@ -1,3 +1,5 @@
+"use client";
+
 import { useCallback, useEffect, useState } from "react";
 import type { TrainingHint } from "@mike/contracts";
 import { isTrainingAttemptReady } from "./trainingAttempt";

@@ -26,10 +26,10 @@ export function useLevelActions(args: {
 }) {
     const t = useTranslations("training.level");
     // Which action runs decides which button says it is working (one row has three).
-    const [busy, setBusy] = useState<{ key: string; action: "set" | "snooze" } | null>(null);
+    const [busy, setBusy] = useState<{ key: string; running: "set" | "snooze" } | null>(null);
     const key = (practice: string | null) => practice ?? "__all__";
-    const run = async (practice: string | null, action: "set" | "snooze", label: string, change: () => Promise<unknown>) => {
-        setBusy({ key: key(practice), action });
+    const run = async (practice: string | null, running: "set" | "snooze", label: string, change: () => Promise<unknown>) => {
+        setBusy({ key: key(practice), running });
         try {
             await change();
             return true;
@@ -42,7 +42,7 @@ export function useLevelActions(args: {
         }
     };
     return {
-        busyFor: (practice: string | null, action: "set" | "snooze") => busy?.key === key(practice) && busy.action === action,
+        busyFor: (practice: string | null, running: "set" | "snooze") => busy?.key === key(practice) && busy.running === running,
         anyBusy: busy !== null,
         async setLevel(practice: string | null, level: 1 | 2) {
             const done = await run(practice, "set", t("actions.set"), () => setPupilLevel(args.orgId, args.pupilId, practice, level));
