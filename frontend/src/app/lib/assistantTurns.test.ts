@@ -354,6 +354,27 @@ describe("resuming a server-owned turn after a reload", () => {
     }
   });
 
+  it("keeps the question the resumed turn answers, so a reloaded held card can offer a hint on it", async () => {
+    const body = controllableStream();
+    streamChatTurnMock.mockResolvedValue(body.response);
+    getChatMock.mockResolvedValue({
+      ...history,
+      messages: [user("primera", "u0"), { id: "a0", role: "assistant", content: "ok" } as Message, user("¿Procede la rescisión?", "u1")],
+      active_turn: active,
+    });
+    try {
+      await loadAssistantChat("a");
+      const live = getAssistantTurn("a")!;
+      expect(live.question).toBe("¿Procede la rescisión?");
+      // The record still has no user message of its own: the history is not drawn twice.
+      expect(live.userMessage).toBeNull();
+      body.done(1);
+      await tick();
+    } finally {
+      getChatMock.mockReset(); streamChatTurnMock.mockReset();
+    }
+  });
+
   it("stops a resumed turn through the server, and labels it locally", async () => {
     const body = controllableStream();
     streamChatTurnMock.mockResolvedValue(body.response);

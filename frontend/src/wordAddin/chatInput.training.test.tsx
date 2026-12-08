@@ -254,7 +254,8 @@ describe("Word composer — «Tu postura»", () => {
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
         // Kept until the server accepts the turn (a refusal puts it back); accepting it empties the field.
         expect(window.sessionStorage.length).toBe(1);
-        await act(async () => (onSubmit.mock.calls[0] as unknown[][])[1] && ((onSubmit.mock.calls[0][1] as { onAccepted: () => void }).onAccepted()));
+        const accepted = (onSubmit.mock.calls[0] as unknown[])[1] as { onAccepted: () => void };
+        await act(async () => accepted.onAccepted());
         expect(window.sessionStorage.length).toBe(0);
     });
 

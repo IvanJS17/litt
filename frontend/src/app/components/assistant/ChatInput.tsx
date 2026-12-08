@@ -645,7 +645,9 @@ function ChatInputForChatImpl(
     }, [hintChat?.model, setModel]);
     // The held card: the question already went, so its text is the turn's own.
     const heldQuestion = (() => {
-        const content = chatId ? getAssistantTurn(chatId)?.userMessage?.content : null;
+        const turn = chatId ? getAssistantTurn(chatId) : null;
+        // A turn resumed after a reload has no message of its own: it knows the question it answers.
+        const content = turn?.userMessage?.content ?? turn?.question ?? null;
         return typeof content === "string" ? content : "";
     })();
     const heldHint =
