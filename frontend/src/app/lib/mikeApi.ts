@@ -2782,6 +2782,17 @@ export async function askTrainingHint(body: import("@mike/contracts").TrainingHi
 }
 
 /**
+ * The hints the card of a chat already gave (the open ladder), for a card
+ * opened again after a reload: they are shown again and the next rung goes on.
+ */
+export function getTrainingCardHints(chatId: string) {
+    return apiRequest<import("@mike/contracts").TrainingCardHints>(
+        "training.read",
+        `/training-notes/chats/${encodeURIComponent(chatId)}/hints`,
+    );
+}
+
+/**
  * A pasante's private notes on a chat's turns (planteamiento + contraste).
  * Only the author and their current mentor can read them; anyone else, and a
  * chat with nothing to read, gets a uniform 404, which is "no notes" here.

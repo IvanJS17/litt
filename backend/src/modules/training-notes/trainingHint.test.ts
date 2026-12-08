@@ -6,7 +6,7 @@ import { memoryDb } from "../../__tests__/helpers/memoryDb";
 import { TRAINING_ATTEMPT_MIN_CHARS } from "../../lib/training";
 import { ladderOf, loadLadderNotes, UNVERIFIED_LEGAL_FOOTER } from "../../lib/trainingHint";
 import { ok } from "../../lib/serviceResult";
-import { askTrainingHint, defaultHintDeps, TRAINING_HINT_QUESTION_REQUIRED_CODE, type HintDeps } from "./trainingHint";
+import { askTrainingHint, defaultHintDeps, listCardHints, TRAINING_HINT_QUESTION_REQUIRED_CODE, type HintDeps } from "./trainingHint";
 
 const ORG = "00000000-0000-4000-8000-000000000010";
 const PROJECT = "00000000-0000-4000-8000-000000000020";
@@ -318,5 +318,47 @@ describe("a hint on the first question, before the chat exists", () => {
 
     it("answers 404 for a first question on a surface the server does not start chats for", async () => {
         expect(await ask(world().db, { ...FIRST, surface: "elsewhere" })).toMatchObject({ ok: false, kind: "not_found" });
+    });
+});
+
+describe("the hints a card already gave, read again after a reload", () => {
+    const list = (db: ReturnType<typeof world>["db"], chatId = CHAT, actor = PUPIL) =>
+        listCardHints(db, { actorId: actor, actorEmail: null, chatId }, deps);
+
+    it("returns the given rungs in order with their text, and the rung that comes next", async () => {
+        const state = world();
+        const first = await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION });
+        await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION });
+        const res = await list(state.db);
+        expect(res).toMatchObject({ ok: true, data: { next_hint_level: 3 } });
+        const hints = (res as { data: { hints: { step: number; text: string }[] } }).data.hints;
+        expect(hints.map((h) => h.step)).toEqual([1, 2]);
+        expect(hints[0].text).toBe((first as { data: { text: string } }).data.text);
+    });
+
+    it("says there is no next rung once the three were given", async () => {
+        const state = world();
+        for (let i = 0; i < 3; i += 1) await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION });
+        expect(await list(state.db)).toMatchObject({ ok: true, data: { next_hint_level: null } });
+    });
+
+    it("lists none after another turn closed the ladder (a stance or an answer starts it over)", async () => {
+        const state = world();
+        await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION });
+        state.tables.training_turn_notes.push({ id: "t1", org_id: ORG, trainee_user_id: PUPIL, chat_id: CHAT, message_id: "m9", attempt: GOOD, mode: null, step: null, contrast_status: "ready", created_at: "2999-01-01T00:00:00Z" });
+        expect(await list(state.db)).toMatchObject({ ok: true, data: { hints: [] } });
+    });
+
+    it("leaves out a rung reserved but still being written (no text yet)", async () => {
+        const state = world({ notes: [{ id: "n1", org_id: ORG, trainee_user_id: PUPIL, chat_id: CHAT, message_id: "m1", attempt: GOOD, mode: "hint", step: 1, contrast_status: "skipped", hint_text: null, created_at: "2026-12-07T10:00:00Z" }] });
+        expect(await list(state.db)).toMatchObject({ ok: true, data: { hints: [], next_hint_level: 2 } });
+    });
+
+    it("is the pupil's own: another person's chat is not found", async () => {
+        const state = world();
+        await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION });
+        expect(await list(state.db, CHAT, OTHER)).toMatchObject({ ok: false, kind: "not_found" });
+        expect(await list(world({ chatUser: OTHER }).db)).toMatchObject({ ok: false, kind: "not_found" });
+        expect(await list(state.db, "nope")).toMatchObject({ ok: false, kind: "not_found" });
     });
 });

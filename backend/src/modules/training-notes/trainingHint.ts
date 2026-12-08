@@ -232,6 +232,49 @@ async function askOnChat(
     }
 }
 
+/** What a reloaded card needs of the rungs it already gave. */
+export type CardHints = { hints: { step: 1 | 2 | 3; text: string }[]; next_hint_level: 1 | 2 | 3 | null };
+
+/**
+ * GET /training-notes/chats/:chatId/hints: the hints the card of this chat
+ * already gave (the open ladder: the run of hint notes at the end of the chat,
+ * read only from the pupil's own notes), oldest rung first, with the rung that
+ * comes next. A reload shows them again and «Ver pista N de 3» goes on. A rung
+ * reserved and still being written has no text yet: it counts, it is not shown.
+ */
+export async function listCardHints(
+    db: Db,
+    args: { actorId: string; actorEmail?: string | null; chatId: string },
+    deps: HintDeps = defaultHintDeps,
+): Promise<ServiceResult<CardHints>> {
+    if (!isUuid(args.chatId)) return notFound();
+    try {
+        const chat = await findChat(db, args.actorId, args.chatId);
+        if (!chat) return notFound();
+        const sight = await deps.open(db, { surface: chat.surface, chatId: args.chatId }, { actorId: args.actorId, actorEmail: args.actorEmail ?? null });
+        if (!sight.open) return notFound();
+        const { data, error } = await db
+            .from("training_turn_notes")
+            .select("id, mode, step, hint_text, contrast_status, created_at")
+            .eq("trainee_user_id", args.actorId)
+            .eq(TURN_NOTE_CHAT_COLUMN[chat.surface], args.chatId)
+            .order("created_at", { ascending: false })
+            .limit(24);
+        if (error) return internalFailure(error);
+        const newestFirst = (Array.isArray(data) ? data : []) as unknown as { id: string; mode: string | null; step: number | null; hint_text: string | null; contrast_status?: string }[];
+        const firstOther = newestFirst.findIndex((note) => note.mode !== "hint");
+        const run = firstOther === -1 ? newestFirst : newestFirst.slice(0, firstOther);
+        const taken = new Set(run.map((note) => note.step ?? 0));
+        const hints = run
+            .filter((note): note is typeof note & { step: 1 | 2 | 3; hint_text: string } => (note.step === 1 || note.step === 2 || note.step === 3) && typeof note.hint_text === "string" && note.hint_text !== "")
+            .map((note) => ({ step: note.step, text: note.hint_text }))
+            .sort((a, b) => a.step - b.step);
+        return ok({ hints, next_hint_level: run.length >= HINT_MAX_LEVEL ? null : lowestFree(taken) });
+    } catch (error) {
+        return internalFailure(error);
+    }
+}
+
 /** The ladder a rung belongs to is the run of hint notes at the end of the chat: it is named by the note just before it. */
 const NO_LADDER_START = "00000000-0000-0000-0000-000000000000";
 const UNIQUE_VIOLATION = "23505";

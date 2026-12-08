@@ -2,6 +2,7 @@
 // PUT /training-notes/:noteId/foundation-answer — the author answers, in the
 // note, the question about their basis (docs/training.md);
 // POST /training-notes/hints — a hint asked from the card, with no chat turn;
+// GET /training-notes/chats/:chatId/hints — the hints the card already gave (a reload shows them again);
 // PUT /training-notes/turns/:messageId/attempt — the author gives, after the
 // question was sent, the stance the turn owed («Mientras LiTT trabaja»).
 // PUT /training-notes/turns/:messageId/kind — the author says a held turn was a
@@ -13,7 +14,7 @@ import { sendServiceFailure } from "../../lib/serviceResult";
 import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth } from "../../middleware/auth";
-import { askTrainingHint, getChatTurnNotes, putFoundationAnswer, putTurnAttempt, putTurnKind } from "./trainingNotes.service";
+import { askTrainingHint, getChatTurnNotes, listCardHints, putFoundationAnswer, putTurnAttempt, putTurnKind } from "./trainingNotes.service";
 
 export const trainingNotesRouter = Router();
 
@@ -23,6 +24,16 @@ trainingNotesRouter.get("/chats/:chatId", requireAuth, asyncRoute(async (req, re
         actorEmail: (res.locals.userEmail as string | undefined) ?? null,
         chatId: String(req.params.chatId),
         messageId: typeof req.query.message_id === "string" ? req.query.message_id : null,
+    });
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.json(result.data);
+}));
+
+trainingNotesRouter.get("/chats/:chatId/hints", requireAuth, asyncRoute(async (req, res) => {
+    const result = await listCardHints(createServerSupabase(), {
+        actorId: res.locals.userId as string,
+        actorEmail: (res.locals.userEmail as string | undefined) ?? null,
+        chatId: String(req.params.chatId),
     });
     if (!result.ok) return void sendServiceFailure(res, result);
     res.json(result.data);

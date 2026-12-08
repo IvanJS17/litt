@@ -40,6 +40,7 @@ import {
   focusTrainingAttempt,
   useTrainingStageStale,
   useTrainingCardHints,
+  useTrainingStanceDraft,
   TrainingBetCardUI,
   TrainingModesUI,
   TrainingKindLineUI,
@@ -47,7 +48,7 @@ import {
   type TrainingModesState,
 } from "@mike/ui";
 import { useTrainingText } from "../../i18n/useTrainingText";
-import { askTrainingHint, getWordTrainingTurn } from "../../api/client";
+import { askTrainingHint, getTrainingCardHints, getWordTrainingTurn } from "../../api/client";
 import {
   getApiKeyStatus,
   failedUploadMessage,
@@ -330,6 +331,15 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const [confidence, setConfidence] = useState<TrainingConfidenceLevel | null>(
       null,
     );
+    // The position being written survives a reload of the pane (this tab, this
+    // device); sending it empties the field, which forgets it.
+    useTrainingStanceDraft({
+      draftKey: trainingModesAllowed && trainingChatId ? `word:${trainingChatId}` : null,
+      attempt,
+      confidence,
+      setAttempt,
+      setConfidence,
+    });
     // The stage is read when the pane opens and again whenever the server
     // refuses a turn for a missing approach or mark (an urgency pass ended,
     // the thermometer was switched on): what this composer showed is stale.
@@ -402,6 +412,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       chatId: trainingModesAllowed ? trainingChatId : null,
       attempt,
       send: (body) => askTrainingHint(body),
+      // A reloaded pane: the hints this chat's card already gave come back.
+      load: getTrainingCardHints,
       start:
         trainingModesAllowed && wordDocumentId && model
           ? { surface: "word", document_id: wordDocumentId, model }

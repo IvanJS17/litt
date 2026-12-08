@@ -693,8 +693,7 @@ comments); every other frame is kept in memory, in order. The hold says
 for) when it starts and `ready` when the answer is made; neither carries a word of
 it. The stored message is the surface's reserved assistant row, which holds no
 content (and is not shown) until the turn saves it, and the turn saves it only
-after the stance. When the generation ends, `awaitStance` polls (1.5 s, touching
-the run so the idle deadline does not end it) for the note of the user message.
+after the stance. When the generation ends, `awaitStance` polls (1.5 s) for the note of the user message and the run is **held** (`run.hold(true)`, streamRuns.ts): see «If the stance never comes».
 When it exists, the hold says `released`, lets the kept frames out in order and the
 turn ends as any other: the same save, the same contrast (which needs the stance:
 `finishTrainingTurn` receives the note the stance made), the same `[DONE]`. A turn
@@ -727,20 +726,42 @@ held answer out with no note to contrast. Without the option: 403
 only. The card says so in neutral words when the switch fails. While the card waits,
 the composer is read-only and its placeholder says why.
 
-**If the stance never comes** (TD-008: nothing real is deleted automatically). The
-answer lives only in the process that made it. While the run lives (at most 4
-hours, `MAX_RUN_LIFETIME_MS`) the answer stays held and the pupil keeps seeing the
-card, also after a reload; the run is one per chat, so the chat takes no other turn
-meanwhile (Stop ends it). If the run ends first (Stop, the lifetime, a restart),
-the held answer is gone: nothing that was ever shown or stored is lost, the pupil's
-question and any stance given stay, and they ask again. The chat says so instead of
-showing nothing: `GET /chat/:chatId` marks with `training_answer_lost: true` each of
-the reader's questions whose turn kind still says `attempt_owed` and not
-`attempt_given` (`withLostHeldAnswers`), except the chat's last question while a turn
-of the chat is live (it is the one being held). The answer is saved only after the
-stance, so such a question has no answer by construction. Under it, one line: «La
-respuesta se perdió antes de que dieras tu postura. Vuelve a preguntar.»
-(`assistant.userMessage.answerLost`). The note of a stance given
+**If the stance never comes** (TD-008: nothing real is deleted automatically). What a
+held run keeps is the made answer, in the memory of the process (`kept` in the hold,
+bounded by the run's byte ceiling); no stream is open for it and nothing of it is
+stored. The pupil's question, their hints and their stance draft are theirs and stay. A
+held run is **not generating**, so it does not count toward the live limit
+(`MAX_LIVE_RUNS_PER_USER`, 8, which answers 429 `rate_limited` only while eight answers
+are really being made) and nothing the hold does keeps it alive: neither its poll nor
+keep-alives extend it. While a reader is connected (the card is open) only the lifetime
+(4 hours) ends it; with no reader, the held idle limit (`HELD_RUN_IDLE_MS`, 30 minutes)
+runs from the moment the last reader left and restarts if one comes back. It ends at the
+first of: the stance (the run goes back to live and finishes the turn), Stop, that idle
+limit, the person's held cap (`MAX_HELD_RUNS_PER_USER`, 8: the 9th held answer releases
+the oldest one nobody is connected to, and only if all are open, the oldest), the
+lifetime or a restart. In short: if the card is abandoned, LiTT keeps the answer 30
+minutes; after that the question shows the notice and the pupil asks again. A released run (`stop("held_released")`) ends its
+readers with `training_hold` `state: "lost"` and no red error, saves nothing (the
+reserved row stays empty) and is audited as cancelled. The answer is gone, nothing that
+was ever shown or stored is lost, the pupil's question and any stance given stay, and
+they ask again. The chat says so instead of showing nothing: `GET /chat/:chatId` marks
+with `training_answer_lost: true` each of the reader's questions whose turn kind still
+says `attempt_owed` and not `attempt_given` (`withLostHeldAnswers`), except the chat's
+last question while a turn of the chat is live (it is the one being held). The answer is
+saved only after the stance, so such a question has no answer by construction. Under it,
+one line: «La respuesta se perdió antes de que dieras tu postura. Vuelve a preguntar.»
+(`assistant.userMessage.answerLost`). The answer itself is deliberately not persisted
+for recovery: a stored answer would be one more road to it before the stance.
+
+**A held card opened again** (a reload, a second tab). The question is in the thread and
+the card comes back from the turn's hold. The hints it already gave come back too:
+`GET /training-notes/chats/:chatId/hints` returns `{ hints: [{ step, text }], next_hint_level }`
+for the pupil's own open ladder (the run of hint notes at the end of the chat, in rung
+order; a rung reserved and still being written counts, it is not shown), and the shared
+hook `useTrainingCardHints` (`load`, packages/ui; web and Word) shows them and goes on
+with «Ver pista N de 3». The stance being written is kept per chat and turn in this tab's
+`sessionStorage` (`useTrainingStanceDraft`, packages/ui; Word keys it on the chat) and is
+forgotten when the field is emptied, which sending the stance does. The note of a stance given
 to a turn that has no live hold stays `pending` and is reported as failed after the
 usual 10 minutes (it has no answer to contrast). Memory consolidation of a held turn
 runs when it is released, like any other turn.

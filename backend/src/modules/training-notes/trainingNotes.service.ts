@@ -534,4 +534,4 @@ export async function putTurnKind(
 }
 
 // A hint asked from the card, with no chat turn (docs/training.md, "Hints without a turn").
-export { askTrainingHint } from "./trainingHint";
+export { askTrainingHint, listCardHints } from "./trainingHint";

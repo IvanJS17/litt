@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { TrainingHint, TrainingHintRequest } from "@mike/contracts";
+import type { TrainingCardHints, TrainingHint, TrainingHintRequest } from "@mike/contracts";
 import { isTrainingAttemptReady } from "./trainingAttempt";
 
 /** Where the server starts the chat a hint is counted on, when the question has none yet (flat in the body). */
@@ -30,6 +30,7 @@ export function useTrainingCardHints({
   send,
   stage,
   start,
+  load,
   onNeedsPosition,
   onGiven,
 }: {
@@ -38,6 +39,13 @@ export function useTrainingCardHints({
   send: (body: TrainingCardHintBody) => Promise<TrainingHint>;
   /** What the host can start a chat with when `chatId` is none; null when it cannot. */
   start?: TrainingHintStart | null;
+  /**
+   * Reads the hints the chat already gave: a card opened again (a reload, a
+   * second tab) shows them and goes on with the next rung. Must be a stable
+   * function; leave it out where the card is never opened again (it is read
+   * for the chat the card belongs to, not for none).
+   */
+  load?: ((chatId: string) => Promise<TrainingCardHints>) | null;
   /** Whether the stage offers a hint, and the rung it says comes next. */
   stage: { open: boolean; next: 1 | 2 | 3 | null };
   /** The position is not written yet: the host says what it lacks. */
@@ -58,6 +66,25 @@ export function useTrainingCardHints({
   }, []);
   // The rungs are counted per chat: those given in another one are not this one's.
   useEffect(() => reset, [chatId, reset]);
+  // A card opened again: what was given before comes back, whatever was asked while it loaded stays.
+  useEffect(() => {
+    if (!chatId || !load) return;
+    let current = true;
+    load(chatId)
+      .then((list) => {
+        if (!current || list.hints.length === 0) return;
+        setGiven((now) => {
+          const have = new Set(now.map((hint) => hint.step));
+          return [...now, ...list.hints.filter((hint) => !have.has(hint.step))].sort((a, b) => a.step - b.step);
+        });
+        setAsked((now) => now ?? { next: list.next_hint_level });
+      })
+      // Nothing was invented and nothing failed: the card is as it was, and a hint can still be asked.
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [chatId, load]);
   const ask = useCallback(
     async (question: string) => {
       const target = chatId ?? startedChat?.chatId ?? null;

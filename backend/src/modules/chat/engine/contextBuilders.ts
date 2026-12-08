@@ -1682,6 +1682,10 @@ export function buildStoppedAssistantMessage(
     stopReason?: StreamStopReason | null;
   },
 ) {
+  // A held answer released before the stance leaves the reserved row empty:
+  // the question says the answer was lost (`training_answer_lost`), and there
+  // is no «stopped» or error to show for something the pupil did not do.
+  if (args.stopReason === "held_released") return { events: [], citations: [] };
   const events: AssistantEvent[] = [
     ...stripTransientAssistantEvents(args.events),
     buildStoppedAssistantEvent(args.stopReason),

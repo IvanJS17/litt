@@ -59,6 +59,7 @@ import {
     focusTrainingAttempt,
     useTrainingStageStale,
     useTrainingCardHints,
+    useTrainingStanceDraft,
     type TrainingHintStart,
     TrainingUrgencyPassLineUI,
     TrainingKindLineUI,
@@ -83,6 +84,7 @@ import {
     UploadBatchError,
     failedUploadMessage,
     askTrainingHint,
+    getTrainingCardHints,
     listWorkflows,
     putTrainingTurnAttempt,
     putTrainingTurnKind,
@@ -616,10 +618,21 @@ function ChatInputForChatImpl(
         chatId,
         attempt,
         send: (body) => askTrainingHint(body),
+        // The held card opened again (a reload, a second tab): the hints it already gave come back.
+        load: stanceHold ? getTrainingCardHints : null,
         start: hintStart,
         stage: { open: hintOpen, next: trainingTurn.nextHintLevel },
         onNeedsPosition: () => setHoldKind("hint"),
         onGiven: () => setHoldKind(null),
+    });
+    // The position being written survives a reload, for this chat and turn;
+    // giving it (or marking the turn a review task) empties the field.
+    useTrainingStanceDraft({
+        draftKey: chatId && stanceHold ? `${chatId}:${stanceHold.messageId}` : null,
+        attempt,
+        confidence,
+        setAttempt,
+        setConfidence,
     });
     const { given: givenHints, busy: hintBusy, failed: hintFailed, next: nextRung } = cardHints;
     const resetGivenHints = cardHints.reset;
@@ -632,7 +645,9 @@ function ChatInputForChatImpl(
     }, [hintChat?.model, setModel]);
     // The held card: the question already went, so its text is the turn's own.
     const heldQuestion = (() => {
-        const content = chatId ? getAssistantTurn(chatId)?.userMessage?.content : null;
+        const turn = chatId ? getAssistantTurn(chatId) : null;
+        // A turn resumed after a reload has no message of its own: it knows the question it answers.
+        const content = turn?.userMessage?.content ?? turn?.question ?? null;
         return typeof content === "string" ? content : "";
     })();
     const heldHint =

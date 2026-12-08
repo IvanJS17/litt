@@ -29,6 +29,12 @@ export type LiveAssistantTurn = {
      * existing assistant message instead (an ask-inputs answer).
      */
     readonly userMessage: Message | null;
+    /**
+     * The text of the question the turn answers when the turn was resumed after
+     * a reload (it has no `userMessage` of its own: the history draws it). A
+     * held card offers its hints on it. Null for a turn started in this page.
+     */
+    readonly question?: string | null;
     /** The assistant message as built from the stream so far. */
     readonly assistant: Message;
     readonly loadingCitations: boolean;

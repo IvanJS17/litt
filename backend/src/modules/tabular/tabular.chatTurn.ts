@@ -80,7 +80,7 @@ export type TabularChatRequestFailure = { ok: false; status: 400; detail: string
  * socket.
  */
 export type TabularChatTurnSink = Pick<AssistantTurnRun, "signal" | "write" | "finish"> &
-    Partial<Pick<AssistantTurnRun, "id" | "touch" | "stopReason">>;
+    Partial<Pick<AssistantTurnRun, "id" | "touch" | "stopReason" | "hold">>;
 
 /** A turn that is authorised, prepared and (when it has a thread) registered. */
 export type StartedTabularChatTurn = {
@@ -325,7 +325,7 @@ export async function runTabularChatTurn(
                   userMessageId: inputMessageId,
                   write: sink.write,
                   signal: sink.signal,
-                  touch: sink.touch ?? (() => {}),
+                  held: sink.hold,
               })
             : null;
     // The note the stance made, once it exists; the contrast needs it.
@@ -491,7 +491,8 @@ export async function runTabularChatTurn(
         if (hold && !hold.released) withoutHeldText(err);
         if (isAbortError(err)) {
             console.log("[tabular/chat] turn stopped", { chatId });
-            if (chatId && err instanceof AssistantStreamError) {
+            // A held answer released before the stance leaves no row (see buildStoppedAssistantMessage).
+            if (chatId && err instanceof AssistantStreamError && sink.stopReason !== "held_released") {
                 const partial = buildStoppedAssistantMessage({
                     stopReason: sink.stopReason,
                     fullText: err.fullText,

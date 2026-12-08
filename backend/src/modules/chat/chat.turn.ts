@@ -114,7 +114,9 @@ export type ChatTurnRequestFailure = { ok: false; status: 400; detail: string };
 export type ChatTurnSink = Pick<
     AssistantTurnRun,
     "id" | "signal" | "write" | "finish" | "touch" | "stopReason"
->;
+> &
+    // Only a run of the server holds an answer (not the MCP sink).
+    Partial<Pick<AssistantTurnRun, "hold">>;
 
 /** A turn that is authorised, prepared, registered and reserved. */
 export type StartedChatTurn = {
@@ -483,7 +485,7 @@ export async function runChatTurn(
                       userMessageId: inputMessageId,
                       write: sink.write,
                       signal: sink.signal,
-                      touch: sink.touch,
+                      held: sink.hold,
                   })
                 : null;
         // The note the stance made, once it exists; the contrast needs it.

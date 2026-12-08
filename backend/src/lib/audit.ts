@@ -17,7 +17,8 @@ export type AuditStatus = "completed" | "cancelled" | "failed";
 export function stoppedTurnAuditStatus(
   stopReason: StreamStopReason | null | undefined,
 ): AuditStatus {
-  return stopReason && stopReason !== "user" ? "failed" : "cancelled";
+  // A released held answer is not a failure: nothing was shown or lost that was owed.
+  return stopReason && stopReason !== "user" && stopReason !== "held_released" ? "failed" : "cancelled";
 }
 
 export type AuditEventInput = {

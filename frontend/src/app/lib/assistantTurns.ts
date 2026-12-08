@@ -16,6 +16,7 @@ import { isAbortError } from "@mike/client";
 type TurnRecord = {
   chatId: string | undefined;
   userMessage: Message | null;
+  question: string | null;
   assistant: Message;
   loadingCitations: boolean;
   trainingHold: TrainingHold | null;
@@ -70,12 +71,15 @@ export function beginAssistantTurn(
     userMessage: Message | null;
     assistant: Message;
     cancel: () => void;
+    /** A resumed turn: the question the history already draws. */
+    question?: string | null;
   },
 ): AssistantTurnHandle {
   let resolve!: () => void;
   const record: TurnRecord = {
     chatId: undefined,
     userMessage: options.userMessage,
+    question: options.question ?? null,
     assistant: options.assistant,
     loadingCitations: false,
     trainingHold: null,
@@ -235,6 +239,7 @@ export function withLiveTurn(
 export function resumeAssistantTurn(
   chatId: string,
   active: ActiveAssistantTurn,
+  question: string | null = null,
 ): void {
   if (hasAssistantTurn(chatId)) return;
   const controller = new AbortController();
@@ -242,6 +247,7 @@ export function resumeAssistantTurn(
   cursor.turnId = active.id;
   const handle = beginAssistantTurn(chatId, {
     userMessage: null,
+    question,
     assistant: {
       ...(active.assistant_message_id ? { id: active.assistant_message_id } : {}),
       role: "assistant",
@@ -316,7 +322,15 @@ export async function loadAssistantChat(chatId: string) {
           (id) => !result.messages.some((message) => message.id === id),
         );
         if (!missingResponse) {
-          if (result.active_turn) resumeAssistantTurn(chatId, result.active_turn);
+          if (result.active_turn) {
+            // The turn answers the chat's last question (one run per chat).
+            const last = [...result.messages].reverse().find((message) => message.role === "user");
+            resumeAssistantTurn(
+              chatId,
+              result.active_turn,
+              typeof last?.content === "string" ? last.content : null,
+            );
+          }
           return result;
         }
         if (Date.now() >= persistenceDeadline) {

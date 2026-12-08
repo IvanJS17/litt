@@ -20,10 +20,13 @@
 //     to anybody. A turn stopped or failed before the stance saves what the
 //     turn has said, never the held text (see `heldOut` in the turns).
 //
-// The answer lives only in this process. If the process or the run (4 hours,
-// streamRuns.ts) ends before the stance, the held answer is gone and nothing
-// that was ever shown or stored is lost; the pupil asks again. Nothing of the
-// pupil's own is deleted: their question and their stance stay.
+// The answer lives only in this process, in `kept`: no stream is open for it
+// and nothing of it is stored. While it waits the run is HELD (streamRuns.ts):
+// it does not count as generating, it is not kept alive by this loop, and it
+// ends at the held idle limit or, past the person's held cap, as the oldest.
+// If the process or the run ends before the stance, the held answer is gone and
+// nothing that was ever shown or stored is lost; the pupil asks again. Nothing
+// of the pupil's own is deleted: their question and their stance stay.
 
 import type { CreatedTurnNote } from "../trainingNotes";
 import type { Db } from "../supabase";
@@ -105,8 +108,12 @@ export function createAnswerHold(args: {
     /** The run's own writer: what reaches readers. */
     write: Write;
     signal: AbortSignal;
-    /** The run's activity hook: a waiting turn is not an idle one. */
-    touch: () => void;
+    /**
+     * The run's hold switch: while the answer waits for the stance the run is
+     * HELD (not generating: it leaves the live count and is bounded, see
+     * `run.hold` in streamRuns.ts). Nothing the hold does keeps the run alive.
+     */
+    held?: (held: boolean) => void;
     pollMs?: number;
 }): AnswerHold {
     const kept: string[] = [];
@@ -142,9 +149,9 @@ export function createAnswerHold(args: {
         },
         async awaitStance() {
             args.write(holdFrame("ready", args.userMessageId));
+            args.held?.(true);
             let reported = false;
             while (!args.signal.aborted) {
-                args.touch();
                 try {
                     const note = await readHeldStance(args.db, args.userMessageId);
                     // The turn was marked a review task: nothing is owed, so the answer
@@ -152,6 +159,7 @@ export function createAnswerHold(args: {
                     const switched = note ? false : await readHeldSwitch(args.db, args.userMessageId);
                     if (note || switched) {
                         released = true;
+                        args.held?.(false);
                         args.write(holdFrame("released", args.userMessageId));
                         for (const line of kept.splice(0)) args.write(line);
                         return note;

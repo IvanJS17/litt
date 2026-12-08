@@ -4,7 +4,7 @@ import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useUserProfile } from "@/app/contexts/UserProfileContext";
 import { useTrainingStage } from "@/app/hooks/useTrainingStage";
-import { askTrainingHint } from "@/app/lib/mikeApi";
+import { askTrainingHint, getTrainingCardHints } from "@/app/lib/mikeApi";
 import { useTrainingStanceHold } from "@/app/hooks/useTrainingStanceHold";
 import { ChatInput } from "./ChatInput";
 
@@ -21,6 +21,7 @@ vi.mock("@/app/lib/mikeApi", () => ({
     uploadStandaloneDocument: vi.fn(),
     putTrainingTurnAttempt: vi.fn(async () => ({ id: "n1", message_id: "m1", chat_id: "chat-1" })),
     askTrainingHint: vi.fn(),
+    getTrainingCardHints: vi.fn(),
 }));
 vi.mock("@/app/hooks/useTrainingStage", () => ({
     useTrainingStage: vi.fn(() => ({
@@ -129,12 +130,53 @@ describe("ChatInput — a hint without a turn", () => {
         profile();
         vi.mocked(useTrainingStanceHold).mockReturnValue(null);
         vi.mocked(askTrainingHint).mockResolvedValue({ id: "h1", step: 1, text: HINT_1, next_hint_level: 2 });
+        vi.mocked(getTrainingCardHints).mockResolvedValue({ hints: [], next_hint_level: 1 });
+        window.sessionStorage.clear();
     });
 
     describe("level 1, while LiTT works (the held card)", () => {
         beforeEach(() => {
             vi.mocked(useTrainingStanceHold).mockReturnValue(PREPARING);
             vi.mocked(useTrainingStage).mockReturnValue(stage());
+        });
+
+        describe("after a reload (the card comes back from the turn)", () => {
+            it("shows the hint already given and offers the next rung, with no new request", async () => {
+                vi.mocked(getTrainingCardHints).mockResolvedValue({ hints: [{ step: 1, text: HINT_1 }], next_hint_level: 2 });
+                render(<Composer onSubmit={vi.fn()} />);
+                expect(await screen.findByText(HINT_1)).toBeInTheDocument();
+                expect(getTrainingCardHints).toHaveBeenCalledWith("chat-1");
+                expect(screen.getByText("Hint 1 of 3")).toBeInTheDocument();
+                expect(screen.getByRole("button", { name: "Show hint 2 of 3" })).toBeInTheDocument();
+                expect(askTrainingHint).not.toHaveBeenCalled();
+            });
+
+            it("reads no hints where no card is held", () => {
+                vi.mocked(useTrainingStanceHold).mockReturnValue(null);
+                render(<Composer onSubmit={vi.fn()} />);
+                expect(getTrainingCardHints).not.toHaveBeenCalled();
+            });
+
+            it("puts back the position that was being written, and forgets it once it is given", async () => {
+                const first = render(<Composer onSubmit={vi.fn()} />);
+                writePosition(ATTEMPT);
+                first.unmount();
+                render(<Composer onSubmit={vi.fn()} />);
+                await waitFor(() => expect(positionField()).toHaveValue(ATTEMPT));
+                fireEvent.click(screen.getByRole("radio", { name: "Pretty sure…" }));
+                fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
+                await waitFor(() => expect(screen.getByText("Position saved. Showing the answer…")).toBeInTheDocument());
+                expect(window.sessionStorage.length).toBe(0);
+            });
+
+            it("keeps the draft of one turn apart from another", () => {
+                const first = render(<Composer onSubmit={vi.fn()} />);
+                writePosition(ATTEMPT);
+                first.unmount();
+                vi.mocked(useTrainingStanceHold).mockReturnValue({ state: "preparing", messageId: "m2" });
+                render(<Composer onSubmit={vi.fn()} />);
+                expect(positionField()).toHaveValue("");
+            });
         });
 
         it("offers a hint inside the held card (G2)", () => {

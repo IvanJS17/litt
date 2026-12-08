@@ -1242,6 +1242,16 @@ describe("server-owned Word turns", () => {
     expect(runLLMStream).not.toHaveBeenCalled();
   });
 
+  it("starts the turn of a person whose other answers only wait for their stance (nine abandoned cards)", async () => {
+    const { startStreamRun } = await import("../../lib/streamRuns.js");
+    for (let n = 0; n < 9; n += 1) {
+      startStreamRun({ id: `card-${n}`, key: `card:${n}`, userId: "u1", forcedStopFrames: [] })!.hold(true);
+    }
+    const accepted = await send();
+    expect(accepted.status).not.toBe(429);
+    expect(runLLMStream).toHaveBeenCalled();
+  });
+
   it("refuses a second turn while one is generating into the chat", async () => {
     const held = heldGeneration();
     const first = send();

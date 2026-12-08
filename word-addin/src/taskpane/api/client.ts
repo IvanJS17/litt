@@ -23,6 +23,7 @@ import type {
   TrainingConfidenceLevel,
   TrainingFoundationAnswer,
   TrainingHint,
+  TrainingCardHints,
   TrainingHintRequest,
   TrainingTurnMode,
   TrainingTurnNote,
@@ -605,6 +606,14 @@ export async function putFoundationAnswer(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ answer }),
     },
+  );
+}
+
+/** The hints the chat's card already gave, for a card opened again (a reload): shown again, the next rung goes on. */
+export async function getTrainingCardHints(chatId: string): Promise<TrainingCardHints> {
+  return apiRequest<TrainingCardHints>(
+    "training.read",
+    `/training-notes/chats/${encodeURIComponent(chatId)}/hints`,
   );
 }
 

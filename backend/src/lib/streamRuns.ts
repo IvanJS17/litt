@@ -63,8 +63,32 @@ export const MAX_RUN_BUFFERED_BYTES = 32 * 1024 * 1024;
  * memory held and not only the text.
  */
 export const FRAME_OVERHEAD_BYTES = 128;
-/** Unfinished runs one person may hold at once, across every surface. */
+/**
+ * Unfinished runs one person may hold at once, across every surface. A run
+ * that is only HELD (its answer is made and waits for the pupil's stance, see
+ * `run.hold`) is not generating anything and does not count here.
+ */
 export const MAX_LIVE_RUNS_PER_USER = 8;
+/**
+ * Held runs one person may keep. What a held run keeps is the answer in this
+ * process's memory (bounded by the run's own byte ceiling) and nothing else:
+ * no stream is open for it and nothing is stored with the answer. Past this
+ * the oldest is released: its answer is dropped, and the pupil's question and
+ * stance stay (docs/training.md, «If the stance never comes»).
+ */
+export const MAX_HELD_RUNS_PER_USER = 8;
+/**
+ * How long a held run nobody is connected to waits for the stance, counted from
+ * the last reader leaving (a reader coming back restarts it). While a reader is
+ * connected (the card is open) only the run's lifetime ends it. Keep-alives,
+ * polling and title frames do not extend it.
+ */
+export const HELD_RUN_IDLE_MS = 30 * 60_000;
+let heldIdleMsForTests: number | null = null;
+/** Test hook: a shorter held limit (null restores the real one). */
+export function setHeldRunIdleMsForTests(ms: number | null) {
+    heldIdleMsForTests = ms;
+}
 
 /**
  * Refusal to start a run: the person already has the most unfinished ones.
@@ -80,6 +104,8 @@ export class StreamRunLimitError extends Error {
     }
 }
 const liveRunsByUser = new Map<string, number>();
+/** Held runs by person, oldest first (a Set keeps insertion order). */
+const heldRunsByUser = new Map<string, Set<StoredRun>>();
 let runByteLimitForTests: number | null = null;
 /** The ceiling in force: the constant, or the small one a test injected. */
 export function runByteLimit(): number {
@@ -91,19 +117,31 @@ export function setRunByteLimitForTests(limit: number | null) {
 }
 
 /** Why a run was stopped. Only "user" is an explicit cancel. */
-export type StreamStopReason = "user" | "idle" | "max_lifetime" | "output_limit";
+export type StreamStopReason = "user" | "idle" | "max_lifetime" | "output_limit" | "held_released";
 
 /** The terminal SSE records for a run that hit one of its deadlines. */
 export function deadlineMessage(reason: Exclude<StreamStopReason, "user">): string {
     if (reason === "output_limit") {
         return "The response grew larger than the maximum allowed size and was stopped.";
     }
+    if (reason === "held_released") {
+        return "The answer was no longer kept because the stance was not given in time. Ask again.";
+    }
     return reason === "idle"
         ? "The request timed out because it stopped responding. Please try again."
         : "The request ran longer than the maximum allowed time and was stopped.";
 }
 
+/**
+ * The frame a reader still attached to a released held run gets instead of an
+ * error: the card is gone, nothing failed. (`state: "lost"` is no «preparing»
+ * nor «ready», so the client drops the card; the question and what the pupil
+ * wrote stay, and a reload says the answer was lost.)
+ */
+const HELD_LOST_FRAME = `data: ${JSON.stringify({ type: "training_hold", state: "lost" })}\n\n`;
+
 export function deadlineFrames(reason: Exclude<StreamStopReason, "user">): string[] {
+    if (reason === "held_released") return [HELD_LOST_FRAME, "data: [DONE]\n\n"];
     return [
         `data: ${JSON.stringify({
             type: "error",
@@ -195,8 +233,16 @@ export type StreamRun<Meta = Record<string, unknown>> = {
      * numbered — it is a keep-alive, not content.
      */
     write: (line: string, opts?: StreamRunWriteOptions) => boolean;
-    /** Mark useful progress which does not need a client-facing frame. */
+    /** Mark useful progress which does not need a client-facing frame. Does nothing while the run is held. */
     touch: () => void;
+    /**
+     * The answer is made and waits for the pupil's stance (`true`), or the
+     * stance came and the run finishes the turn (`false`). A held run is not
+     * generating: it leaves the live count; with no reader connected it is bounded by HELD_RUN_IDLE_MS (counted from the last reader leaving)
+     * (nothing but the stance extends it) and by the person's held cap, past
+     * which the oldest one is released (`stop("held_released")`).
+     */
+    hold: (held: boolean) => void;
     /** The work is over: end every attached response and start the retention clock. */
     finish: () => void;
     /**
@@ -304,6 +350,9 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
     let bufferedBytes = 0;
     let capped = false;
     let terminating = false;
+    let held = false;
+    // Whether this run is counted in `liveRunsByUser` right now.
+    let counted = true;
     const slotFrames = new Map<string, Frame>();
     const documentIds = new Set<string>();
     const deadlines = streamRunDeadlines();
@@ -311,6 +360,29 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
         if (run.idle) clearTimeout(run.idle);
         run.idle = setTimeout(() => run.stop("idle"), deadlines.idleMs);
         run.idle.unref?.();
+    };
+    // A held run waits for a person. While a reader is connected (the card is
+    // open) nothing expires it but the run's lifetime; the held clock runs only
+    // while nobody is connected, from the moment the last reader left.
+    const settleHeld = () => {
+        if (!held || finished || stopped) return;
+        if (run.idle) clearTimeout(run.idle);
+        run.idle = null;
+        if (run.subscribers.size > 0) return;
+        run.idle = setTimeout(() => run.stop("held_released"), heldIdleMsForTests ?? HELD_RUN_IDLE_MS);
+        run.idle.unref?.();
+    };
+    const uncount = () => {
+        if (!counted) return;
+        counted = false;
+        const live = (liveRunsByUser.get(args.userId) ?? 1) - 1;
+        if (live > 0) liveRunsByUser.set(args.userId, live);
+        else liveRunsByUser.delete(args.userId);
+    };
+    const unhold = () => {
+        const set = heldRunsByUser.get(args.userId);
+        set?.delete(run as StoredRun);
+        if (set && set.size === 0) heldRunsByUser.delete(args.userId);
     };
     const run: RunRecord<Meta> = {
         id: args.id,
@@ -340,7 +412,34 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
         idle: null,
         grace: null,
         touch() {
-            if (!finished && !stopped) armIdle();
+            // A held run waits for a person, not for progress: only the stance ends the wait.
+            if (!finished && !stopped && !held) armIdle();
+        },
+        hold(next: boolean) {
+            if (finished || stopped || held === next) return;
+            held = next;
+            if (next) {
+                uncount();
+                const set = heldRunsByUser.get(args.userId) ?? new Set<StoredRun>();
+                set.add(run as StoredRun);
+                heldRunsByUser.set(args.userId, set);
+                settleHeld();
+                // Past the cap the oldest card nobody is connected to is released
+                // (an open card is in use); only if all are open, the oldest. This one stays.
+                while (set.size > MAX_HELD_RUNS_PER_USER) {
+                    const others = [...set].filter((other) => other !== (run as StoredRun));
+                    const old = others.find((other) => other.subscribers.size === 0) ?? others[0];
+                    if (!old) break;
+                    old.stop("held_released");
+                }
+            } else {
+                unhold();
+                if (!counted) {
+                    counted = true;
+                    liveRunsByUser.set(args.userId, (liveRunsByUser.get(args.userId) ?? 0) + 1);
+                }
+                armIdle();
+            }
         },
         write(line: string, opts?: StreamRunWriteOptions) {
             if (finished || capped) return false;
@@ -359,6 +458,7 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
                         subscriber.write(line);
                     } catch {
                         run.subscribers.delete(subscriber);
+                        settleHeld();
                     }
                 }
                 return true;
@@ -393,6 +493,7 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
                     subscriber.write(chunk);
                 } catch {
                     run.subscribers.delete(subscriber);
+                    settleHeld();
                 }
             }
             return true;
@@ -400,9 +501,8 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
         finish() {
             if (finished) return;
             finished = true;
-            const live = (liveRunsByUser.get(args.userId) ?? 1) - 1;
-            if (live > 0) liveRunsByUser.set(args.userId, live);
-            else liveRunsByUser.delete(args.userId);
+            uncount();
+            unhold();
             for (const subscriber of [...run.subscribers]) {
                 try {
                     subscriber.end();
@@ -424,6 +524,9 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
             if (finished || stopped) return;
             stopped = true;
             stopReason = reason;
+            // A released run no longer holds a place of either kind.
+            unhold();
+            held = false;
             if (run.lifetime) clearTimeout(run.lifetime);
             run.lifetime = null;
             if (run.idle) clearTimeout(run.idle);
@@ -453,8 +556,10 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
                 return () => {};
             }
             run.subscribers.add(subscriber);
+            settleHeld();
             return () => {
                 run.subscribers.delete(subscriber);
+                settleHeld();
             };
         },
     };
@@ -656,7 +761,9 @@ export function attachStreamRunSse(
 /** Test hook: forget every run. */
 export function resetStreamRunsForTests() {
     runByteLimitForTests = null;
+    heldIdleMsForTests = null;
     liveRunsByUser.clear();
+    heldRunsByUser.clear();
     for (const run of [...runs.values()]) remove(run);
     runsByKey.clear();
 }

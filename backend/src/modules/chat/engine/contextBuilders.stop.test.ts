@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildStoppedAssistantMessage } from "./contextBuilders";
 import { deadlineMessage } from "../../../lib/streamRuns";
+import { stoppedTurnAuditStatus } from "../../../lib/audit.js";
 
 describe("stored stop outcomes", () => {
   it.each(["idle", "max_lifetime"] as const)(
@@ -34,5 +35,20 @@ describe("stored stop outcomes", () => {
     expect(result.events).toEqual([
       { type: "stopped" },
     ]);
+  });
+
+  it("leaves the reserved row empty when a held answer is released: nothing shown, nothing failed", () => {
+    const result = buildStoppedAssistantMessage({
+      stopReason: "held_released",
+      fullText: "",
+      events: [{ type: "content", text: "RESPUESTA RETENIDA" }],
+      buildCitations: () => [],
+    });
+    expect(result).toEqual({ events: [], citations: [] });
+  });
+
+  it("does not audit a released held answer as a failure", () => {
+    expect(stoppedTurnAuditStatus("held_released")).toBe("cancelled");
+    expect(stoppedTurnAuditStatus("idle")).toBe("failed");
   });
 });
