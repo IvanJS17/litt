@@ -1,7 +1,11 @@
 // Turn modes (docs/training.md, "Hints and the counterparty's lawyer"): a
-// pasante can ask for a hint instead of the answer, or test their argument
-// against the counterparty's lawyer. A mode is an ordinary chat turn with a
-// stricter plan; it records its mode and step in the same private note.
+// pasante can test their argument against the counterparty's lawyer. A mode is
+// an ordinary chat turn with a stricter plan; it records its mode and step in
+// the same private note. A HINT is not a turn mode: it is asked from the card
+// (POST /training-notes/hints, modules/training-notes/trainingHint.ts), never
+// sent as `training_mode`, so it can never take the pupil's question with it.
+// Its rungs are still counted here (the ladder) and its text asked with
+// `hintAddendum`.
 //
 // What the plan does:
 //   - Only restricts. It adds a system text and withholds the tools that write
@@ -9,8 +13,8 @@
 //     the stage never grants anything: the same turn on the same chat is the
 //     same access.
 //   - The server decides the step from the chat's own notes (lib/trainingHint);
-//     the request only names the mode. A rung cannot be skipped or repeated,
-//     and a fourth round is refused.
+//     the request only names the mode. A turn of the round cannot be skipped
+//     or repeated, and a fourth is refused.
 //   - The modes are for a pasante who owes an approach. With a pass in force
 //     there is no approach to build on, so the pass turns the modes off, like
 //     it lifts the requirement: they read what the turn resolved (index.ts),
@@ -18,7 +22,6 @@
 
 import {
     COUNTERPART_MAX_ROUNDS,
-    HINT_MAX_LEVEL,
     UNVERIFIED_LEGAL_FOOTER,
     ladderOf,
     loadLadderNotes,
@@ -32,7 +35,7 @@ export const TRAINING_MODE_NOT_ALLOWED_CODE = "training_mode_not_allowed";
 export const TRAINING_HINT_LIMIT_CODE = "training_hint_limit_reached";
 export const TRAINING_COUNTERPART_DONE_CODE = "training_counterpart_rounds_done";
 
-export const TRAINING_MODES: readonly TrainingMode[] = ["hint", "counterpart", "counterpart_close", ...CRITERIA_MODES];
+export const TRAINING_MODES: readonly TrainingMode[] = ["counterpart", "counterpart_close", ...CRITERIA_MODES];
 
 /** The mode a request names: null when it names none, undefined when it names something else. */
 export function readMode(value: unknown): TrainingMode | null | undefined {
@@ -64,7 +67,7 @@ const HINT_RUNGS: Record<1 | 2 | 3, string> = {
 
 export function hintAddendum(step: 1 | 2 | 3): string {
     return [
-        "ESTE TURNO ES UNA PISTA. La persona en formación pidió una pista antes de ver la respuesta.",
+        "ESTA RESPUESTA ES UNA PISTA. La persona en formación pidió una pista antes de ver la respuesta.",
         HINT_RUNGS[step],
         "No des la conclusión, la solución ni el texto final, aunque la persona lo pida.",
         "Responde en una o dos frases de texto plano, sin listas ni negritas ni otro formato.",
@@ -114,8 +117,8 @@ export function availableModes(
     ladder: Ladder,
 ): { modes: TrainingMode[]; next_hint_level: 1 | 2 | 3 | null; counterpart_next_step: 1 | 2 | 3 | null } {
     if (!owesApproach) return { modes: [], next_hint_level: null, counterpart_next_step: null };
+    // The hint is no turn mode: it is open when the ladder has a rung (`next_hint_level`).
     const modes: TrainingMode[] = [];
-    if (ladder.hint) modes.push("hint");
     if (ladder.counterpart.nextStep) modes.push("counterpart");
     if (ladder.counterpart.canClose) modes.push("counterpart_close");
     return { modes, next_hint_level: ladder.hint, counterpart_next_step: ladder.counterpart.nextStep };
@@ -170,15 +173,6 @@ export const modesBehavior: TrainingBehavior = async (resolved, planIn) => {
     }
     const own = plan.attempt as string;
 
-    if (mode === "hint") {
-        if (!ladder.hint)
-            return refuse(
-                TRAINING_HINT_LIMIT_CODE,
-                `Ya pediste las ${HINT_MAX_LEVEL} pistas de esta conversación. Envía tu consulta para ver la respuesta.`,
-            );
-        // A hint is not rated: it has no answer for the mark to be compared with.
-        return modePlan({ ...plan, confidence: null }, "hint", ladder.hint, hintAddendum(ladder.hint));
-    }
     if (mode === "counterpart") {
         if (!ladder.counterpart.nextStep)
             return refuse(

@@ -581,7 +581,8 @@ export function useAssistantChat({
           ? streamProjectChat({
               projectId,
               messages: apiMessages,
-              chat_id: sendChatId,
+              // A hint on the first question already started this chat: the question goes into it.
+              chat_id: sendChatId ?? message.chat_id,
               model,
               credential_ref: credentialRef,
               reasoning,
@@ -603,7 +604,8 @@ export function useAssistantChat({
             })
           : streamChat({
               messages: apiMessages,
-              chat_id: sendChatId,
+              // A hint on the first question already started this chat: the question goes into it.
+              chat_id: sendChatId ?? message.chat_id,
               // Where a new chat is filed: the workspace it is started in.
               org_id: workspaceOrgId,
               model,

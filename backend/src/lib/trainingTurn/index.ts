@@ -286,7 +286,7 @@ export async function recordTrainingNote(
             confidence: plan.confidence,
             mode: plan.mode,
             step: plan.step,
-            // Pending until the turn is delivered: a hint or a counterpart turn has
+            // Pending until the turn is delivered: a counterpart turn has
             // no answer to contrast, so finishTrainingTurn settles it as skipped,
             // and the ladder (lib/trainingHint.ts) counts only those. The close of
             // a round is contrasted with its own sections.
@@ -347,9 +347,8 @@ export function finishTrainingTurn(
     },
 ): void {
     if (!args.completed) return;
-    // A delivered hint or counterpart turn has nothing to contrast: it counts
-    // on the ladder from here on, and not before.
-    if (args.note && (args.plan?.mode === "hint" || args.plan?.mode === "counterpart")) {
+    // A delivered counterpart turn has nothing to contrast: it counts from here on, and not before.
+    if (args.note && args.plan?.mode === "counterpart") {
         const noteId = args.note.id;
         void Promise.resolve(
             db.from("training_turn_notes").update({ contrast_status: "skipped" }).eq("id", noteId).eq("contrast_status", "pending"),
@@ -360,7 +359,7 @@ export function finishTrainingTurn(
             (error) => console.warn("[training] mode note not settled", { noteId, error }),
         );
     }
-    // A hint or a counterpart turn has no answer to compare with: its note is
+    // A counterpart turn has no answer to compare with: its note is
     // already skipped. The close of a round is contrasted with its own sections.
     if (args.note && args.plan?.mode === "counterpart_close") {
         launchCounterpartClose(db, {

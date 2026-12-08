@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { TrainingHint } from "@mike/contracts";
+import type { TrainingHint, TrainingHintRequest } from "@mike/contracts";
 import { isTrainingAttemptReady } from "./trainingAttempt";
 
-export interface TrainingCardHintBody {
-  chat_id: string;
-  attempt: string;
-  question: string;
-}
+/** Where the server starts the chat a hint is counted on, when the question has none yet (flat in the body). */
+export type TrainingHintStart = Required<Pick<TrainingHintRequest, "surface">> &
+  Pick<TrainingHintRequest, "project_id" | "org_id" | "review_id" | "document_id" | "model" | "credential_ref">;
+
+export type TrainingCardHintBody = TrainingHintRequest;
 
 /**
  * «Pistas sin turno», the one path both hosts use (the web composer and the
@@ -16,20 +16,28 @@ export interface TrainingCardHintBody {
  * written by `POST /training-notes/hints`, shown in the card, and the question
  * and the position stay where they are. The server counts it in the ladder of
  * three; `stage` is only what the stage read said before any hint was given
- * from this card. Needs a chat that exists: the host decides what to offer
- * without one.
+ * from this card.
+ *
+ * The first question of a chat that does not exist yet takes the same path:
+ * with `start` the server makes the (empty, pinned) chat the ladder is counted
+ * on and answers with its id. The hook keeps it as `startedChat`: the host
+ * sends the question into that chat and keeps the route it was pinned to; the
+ * following hints name it, so there is one ladder and never a second route.
  */
 export function useTrainingCardHints({
   chatId,
   attempt,
   send,
   stage,
+  start,
   onNeedsPosition,
   onGiven,
 }: {
   chatId: string | null | undefined;
   attempt: string;
   send: (body: TrainingCardHintBody) => Promise<TrainingHint>;
+  /** What the host can start a chat with when `chatId` is none; null when it cannot. */
+  start?: TrainingHintStart | null;
   /** Whether the stage offers a hint, and the rung it says comes next. */
   stage: { open: boolean; next: 1 | 2 | 3 | null };
   /** The position is not written yet: the host says what it lacks. */
@@ -41,16 +49,19 @@ export function useTrainingCardHints({
   const [asked, setAsked] = useState<{ next: 1 | 2 | 3 | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [startedChat, setStartedChat] = useState<{ chatId: string; model: string } | null>(null);
   const reset = useCallback(() => {
     setGiven([]);
     setAsked(null);
     setFailed(false);
+    setStartedChat(null);
   }, []);
   // The rungs are counted per chat: those given in another one are not this one's.
   useEffect(() => reset, [chatId, reset]);
   const ask = useCallback(
     async (question: string) => {
-      if (!chatId || busy) return;
+      const target = chatId ?? startedChat?.chatId ?? null;
+      if (busy || (!target && !start)) return;
       if (!isTrainingAttemptReady(attempt)) {
         onNeedsPosition();
         return;
@@ -58,7 +69,12 @@ export function useTrainingCardHints({
       setBusy(true);
       setFailed(false);
       try {
-        const hint = await send({ chat_id: chatId, attempt: attempt.trim(), question: question.trim() });
+        const hint = await send({
+          ...(target ? { chat_id: target } : start),
+          attempt: attempt.trim(),
+          question: question.trim(),
+        });
+        if (!target && hint.chat_id) setStartedChat({ chatId: hint.chat_id, model: hint.model ?? "" });
         setGiven((list) => [...list, { step: hint.step, text: hint.text }]);
         setAsked({ next: hint.next_hint_level });
         onGiven?.();
@@ -71,8 +87,8 @@ export function useTrainingCardHints({
         setBusy(false);
       }
     },
-    [attempt, busy, chatId, onGiven, onNeedsPosition, send],
+    [attempt, busy, chatId, onGiven, onNeedsPosition, send, start, startedChat],
   );
   const next = asked ? asked.next : stage.open ? stage.next : null;
-  return { given, next, busy, failed, ask, reset };
+  return { given, next, busy, failed, ask, reset, startedChat };
 }

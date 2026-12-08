@@ -106,8 +106,8 @@ beforeEach(() => {
   streamChatWithTools.mockResolvedValue({ fullText: "" });
 });
 
-describe("the tools of a hint or counterpart turn", () => {
-  const MODES = ["hint", "counterpart"] as const;
+describe("the tools of a counterpart turn", () => {
+  const MODES = ["counterpart"] as const;
 
   it.each(MODES)("%s: no writer, no ask_inputs and no subagents are advertised, and the mode's text is", async (mode) => {
     // A negative control first: the same turn without a plan advertises them.
@@ -124,7 +124,7 @@ describe("the tools of a hint or counterpart turn", () => {
     // Reading stays: the pista and the objections lean on the matter's documents.
     expect(advertised).toEqual(expect.arrayContaining(["read_document", "list_documents"]));
     expect(streamChatWithTools.mock.calls[0]![0].systemPrompt).toMatch(
-      mode === "hint" ? /ES UNA PISTA/ : /ABOGADO DE LA CONTRAPARTE/,
+      /ABOGADO DE LA CONTRAPARTE/,
     );
   });
 
@@ -166,7 +166,7 @@ describe("Word with cloud storage: the add-in's client tools in a restricted tur
     expect(names()).toContain("apply_word_edits");
   });
 
-  it.each(["hint", "counterpart"] as const)("%s: apply_word_edits is neither advertised nor executed", async (mode) => {
+  it.each(["counterpart"] as const)("%s: apply_word_edits is neither advertised nor executed", async (mode) => {
     execute.mockClear();
     const plan = await planFor(mode);
     streamChatWithTools.mockImplementation(async (call: StreamChatCall) => {
@@ -195,8 +195,8 @@ describe("the «sin verificar» footer", () => {
     return { result, frames: write.mock.calls.map(([line]) => String(line)) };
   }
 
-  it("is added by the server to a hint that names a law no verified citation backs", async () => {
-    const { result, frames } = await answer("Revisa el artículo 1949 del Código Civil.", await planFor("hint"));
+  it("is added by the server to a round turn that names a law no verified citation backs", async () => {
+    const { result, frames } = await answer("Revisa el artículo 1949 del Código Civil.", await planFor("counterpart"));
     expect(result.fullText).toContain(UNVERIFIED_LEGAL_FOOTER);
     expect(result.events).toContainEqual({ type: "content", text: `\n\n${UNVERIFIED_LEGAL_FOOTER}` });
     expect(frames.some((line) => line.includes("Sin verificar"))).toBe(true);
@@ -207,7 +207,7 @@ describe("the «sin verificar» footer", () => {
       { ref: 1, doc_id: "doc-0", filename: "Código Civil.pdf", quote: "Artículo 1949.- La facultad de resolver las obligaciones", verified: true },
     ];
     const text = "Revisa el artículo 1949 del Código Civil.\n<CITATIONS>[]</CITATIONS>";
-    const { result } = await answer(text, await planFor("hint"));
+    const { result } = await answer(text, await planFor("counterpart"));
     expect(result.fullText).not.toContain("Sin verificar");
   });
 
@@ -216,18 +216,18 @@ describe("the «sin verificar» footer", () => {
       { ref: 1, doc_id: "doc-0", filename: "Código Civil.pdf", quote: "Artículo 1950.- Otra obligación", verified: true },
     ];
     const text = "Revisa el artículo 1949 del Código Civil.\n<CITATIONS>[]</CITATIONS>";
-    const { result } = await answer(text, await planFor("hint"));
+    const { result } = await answer(text, await planFor("counterpart"));
     expect(result.fullText).toContain("Sin verificar");
   });
 
   it("does not count an unverified citation as backing", async () => {
     verified.citations = [{ ref: 1, doc_id: "doc-0", quote: "artículo 1949", verified: false }];
-    const { result } = await answer("Mira el artículo 1949.", await planFor("hint"));
+    const { result } = await answer("Mira el artículo 1949.", await planFor("counterpart"));
     expect(result.fullText).toContain("Sin verificar");
   });
 
   it("is not added to an answer with no legal reference, nor to a turn without a mode", async () => {
-    const { result } = await answer("Piensa en qué figura está en juego.", await planFor("hint"));
+    const { result } = await answer("Piensa en qué figura está en juego.", await planFor("counterpart"));
     expect(result.fullText).not.toContain("Sin verificar");
     const ordinary = await answer("Según el artículo 1949 del Código Civil...", undefined);
     expect(ordinary.result.fullText).not.toContain("Sin verificar");

@@ -289,6 +289,7 @@ export function ChatPanel({
       // The server counts the hint ladder from the notes of a chat it keeps;
       // a chat kept on this device only has none and is offered no mode.
       trainingChatId={wordChatStorage === "cloud" ? chatId : null}
+      wordDocumentId={wordDocumentId}
       trainingModesAllowed={wordChatStorage === "cloud"}
     />
   );

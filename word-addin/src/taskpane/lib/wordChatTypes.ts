@@ -122,8 +122,10 @@ export interface WordChatSubmission {
   attempt?: string;
   /** LiTT training: how sure they are of it, 1 to 4; the server requires it with the approach. */
   confidence?: TrainingConfidenceLevel;
-  /** LiTT training: ask for a hint or a round with the counterparty's lawyer; the server picks the rung. */
+  /** LiTT training: ask for a round with the counterparty's lawyer; the server picks the turn. (A hint is never a turn.) */
   training_mode?: TrainingTurnMode;
+  /** LiTT training: the chat a hint on this first question started: the question goes into it (the hints stay on its ladder). */
+  chat_id?: string;
   /** LiTT training: a review task (`verification`) is sent without a position; absent is a judgment question. */
   message_kind?: TrainingMessageKind;
 }

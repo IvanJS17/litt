@@ -293,9 +293,10 @@ export function TrainingBetCardUI({
   const hintStatusRef = useRef<HTMLParagraphElement>(null);
   const hintNoteRef = useRef<HTMLParagraphElement>(null);
   const hintsGiven = hint?.given?.length ?? 0;
-  useRevealInScroll(newestHintRef, hintsGiven > 0 ? hintsGiven : null, actionsRef);
-  // The line that follows the newest hint («¿Te sirve otra?», «Ya usaste las 3 pistas.») is read with it.
+  // The line that follows the newest hint («¿Te sirve otra?», «Ya usaste las 3 pistas.») is read with it,
+  // but the hint is read first: it is revealed last, and from its first line when it does not fit with the line.
   useRevealInScroll(hintNoteRef, hintsGiven > 0 ? hintsGiven : null, actionsRef);
+  useRevealInScroll(newestHintRef, hintsGiven > 0 ? hintsGiven : null, actionsRef, { keepStart: true });
   useRevealInScroll(hintStatusRef, hint?.busy ? "busy" : hint?.failed ? "failed" : null, actionsRef);
   const titleId = `${id}-title`;
   const fieldId = `${id}-field`;

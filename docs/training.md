@@ -378,11 +378,15 @@ citations, with the mentor able to correct it.
 
 ## Hints and the counterparty's lawyer (layer 3)
 
-Two modes of the turn for a **pasante who owes an approach** (not under an
-urgency pass, not a junior, not a lawyer). A mode is an ordinary chat turn on
-the same surfaces, the same pinned route, `llm.egress` and citation check; the
-request names it with `training_mode` (`hint`, `counterpart`,
-`counterpart_close`) and the server does the rest. Nothing is audited: hints and
+A **pasante who owes an approach** (not under an urgency pass, not a junior, not
+a lawyer) has two helps. The **round with the counterparty's lawyer** is a mode
+of the turn: an ordinary chat turn on the same surfaces, the same pinned route,
+`llm.egress` and citation check; the request names it with `training_mode`
+(`counterpart`, `counterpart_close`) and the server does the rest. The **hint is
+not a turn**: `training_mode: "hint"` does not exist (it answers `400
+training_mode_not_allowed` like any unknown mode, on every surface and with or
+without a chat), so a hint can never take the pupil's question with it. It is
+asked from the card (see «Hints without a turn»). Nothing is audited: hints and
 rounds are learning data and go with the membership.
 
 **Rules common to the modes**
@@ -397,15 +401,14 @@ rounds are learning data and go with the membership.
   the modes (`400 training_mode_not_allowed`). So does any other stage, no
   stage, a mode the server does not know, and a chat the server keeps no notes
   of (Word with `storage: "local"`).
-- A mode still owes the approach (a hint is asked from a *planteamiento*,
-  which may be rewritten with the hint in view). The thermometer mark is owed
-  except on a hint, which is not rated: any mark sent with one is dropped.
-- The note of the turn keeps `mode` and `step`. A hint and a counterpart turn
-  have nothing to compare, so their note is `contrast_status = 'skipped'` and
-  they are never contrasted.
+- A mode still owes the approach and the thermometer mark (the hint, asked from
+  the card, is not rated and sends no mark).
+- The note of the turn keeps `mode` and `step`. A counterpart turn (and a hint
+  from the card, which writes the same kind of note) has nothing to compare, so its
+  note is `contrast_status = 'skipped'` and it is never contrasted.
 
 **The ladder is the server's.** `step` is never read from the request. A hint's
-rung is the next one after the run of `hint` notes at the end of the chat (the
+rung (counted from the notes of the hints given from the card) is the next one after the run of `hint` notes at the end of the chat (the
 person's own notes of that chat only): 1 *enfoque* (what figure is at stake and
 what to ask), 2 *dónde buscar* (names of the statute and the chapter), 3 *qué
 revisar* (articles or passages of the matter's documents). None gives the
@@ -622,12 +625,11 @@ question box, and what is owed is **one card with one decision**.
   cómo lo dices…». The card has no counter and no «0/60».
 - **The hint, inside the card.** Level 1 offers it with a line («Si no sabes por
   dónde empezar, hay una pista.») and a button; level 2 has only the button, on
-  request. It is still the same `hint` turn the server counts (it needs the
-  position and no mark, and the position stays after it), so asking before the
+  request. It is not a turn (see «Hints without a turn»): it needs the
+  position and no mark, and the position stays after it, so asking before the
   position is written says what to do. After one, «¿Te sirve otra?» and «Ver pista
   2 de 3»; «Ya usaste las 3 pistas.» at the end. From a chat that exists the hint is no turn: see «Hints without a turn».
-- **The counterparty's lawyer** is out of the card: `TrainingModesUI` (now
-  `hideHint`) draws only the round. It is offered **under a criterion answer** (like
+- **The counterparty's lawyer** is out of the card: `TrainingModesUI` draws only the round. It is offered **under a criterion answer** (like
   the result strip), as the next step, and nowhere else: not in the empty composer
   (before there is anything to defend), not after a review task or a consultation
   (they leave no position) and not after a hint or a turn of a round. The hosts say
@@ -675,8 +677,7 @@ replay for a reader who attaches later). LiTT may generate it meanwhile.
 `attemptOwed` stays true, `attempt` is null, no note is made, and the turn's kind
 row (`training_turn_kinds`) says `attempt_owed` and not `attempt_given`. Only a
 pasante's plain criterion turn qualifies, on a chat the server keeps, and not in
-Word: with an `attempt` it is taken as before (nothing is held); in a mode (a hint,
-a round) it is not deferrable and the stance is required as before; a verification
+Word: with an `attempt` it is taken as before (nothing is held); in a mode (a round) it is not deferrable and the stance is required as before; a verification
 task, an urgency pass, a junior and a level-2 question after the first owe none, so
 nothing is held for them; without the flag the server answers 400
 `training_attempt_required` exactly as it always did. A held turn is restricted
@@ -835,22 +836,22 @@ the note's buttons clear of the composer was removed: it moved the answer.
 The composers (web chat, project and tabular chat, and Word) show the modes
 the server opened when `GET /training/stage?chat_id=` says `modes`: the hint
 inside the «Tu postura» card, and the round with the counterparty's lawyer beside
-the composer (`TrainingModesUI` with `hideHint`; the words are
+the composer (`TrainingModesUI` draws only the round; the words are
 `training.criterion.modes` and `training.criterion.bet`). They never decide
 anything: the rung of a hint (`next_hint_level`) and the turn of a round
 (`counterpart_next_step`) are the server's, shown in words («Ver pista 2 de 3»,
-«Turno 2 de 3»), never by colour alone. (`TrainingModesUI` still draws the hint
-and its three-rung ladder when `hideHint` is off.)
+«Turno 2 de 3»), never by colour alone. `modes` lists only turn modes: a hint is
+open when `next_hint_level` is not null. `TrainingModesUI` has no hint and no
+three-rung ladder: the card says the rung («Pista n de 3»).
 
-- **«Pedir una pista»** sends the turn in mode `hint`: it needs the question and
-  the approach, not the thermometer mark (a hint is not rated, and the client
-  sends none). The approach and a mark already given stay in the composer for
-  the turn after the hint, which the person may write with the hint in view.
+- **«Pedir una pista»** is no turn (`useTrainingCardHints`, `POST
+  /training-notes/hints`): it needs the question and the approach, not the
+  thermometer mark, and the question and the position stay where they are.
 - **«Probar con el abogado de la contraparte»** sends a `counterpart` turn: a
   whole turn, so it owes the approach and the mark, and clears them like any
   send. **«Cerrar la ronda»** sends `counterpart_close`; with nothing written it
   sends its own line (`training.criterion.modes.closeMessage`).
-- A mode asked for with no question never fails in red: a hint says what to do
+- A mode (or a hint) asked for with no question never fails in red: it says what to do
   in neutral words (`needsQuestion`: «Escribe tu pregunta y vuelve a pulsar.»,
   `role="status"`, normal text colour), and the optional round's offer, clicked with
   nothing written, **opens the composer** with «Escribe con qué quieres defender tu
@@ -869,7 +870,7 @@ and its three-rung ladder when `hideHint` is off.)
   is taken as before. The close line under the answer says «Cómo salió la ronda»
   (`strip.roundReady`), not «LiTT comparó tu postura con la respuesta».
 - The composer reads the stage again for its chat when a turn of that chat ends
-  (a hint moves the ladder one rung) and when the server refuses a turn for
+  (a hint from the card moves the ladder one rung, which the card itself reads) and when the server refuses a turn for
   `training_mode_not_allowed`, `training_hint_limit_reached` or
   `training_counterpart_rounds_done` (`isTrainingRefusalCode`), so a stale
   button disappears instead of failing again. The modes are counted per chat
@@ -992,7 +993,7 @@ and a `message_kind` they send is ignored.
   `confidence` and leaves no note and no contrast. `attempt_required` in
   `GET /training/stage` keeps the meaning clients that predate the kinds know
   («a criterion turn there owes the approach»).
-- **Modes.** `hint`, `counterpart` and `counterpart_close` are for criterion
+- **Modes.** `counterpart` and `counterpart_close` are for criterion
   turns: in a verification turn they answer `400 training_mode_not_allowed`.
 - **The seal does not change.** The plan still says `pasante`; a draft written
   in a verification turn leaves sealed and needs approval like any other
@@ -1100,8 +1101,8 @@ question stays in the composer and the position in the card. It is still one run
 of the ladder of three, counted by the server.
 
 - **Route.** `POST /training-notes/hints` `{ chat_id, attempt, question }` →
-  `{ id, step, text, next_hint_level }` (`modules/training-notes/trainingHint.ts`).
-  The same people as the hint turn: a pasante with no urgency pass, in their own
+  `{ id, step, text, next_hint_level }` (+ `chat_id`, `model` on the first question, below) (`modules/training-notes/trainingHint.ts`).
+  The same people as the round: a pasante with no urgency pass, in their own
   chat, in a matter they can open (`404` otherwise); `400 training_mode_not_allowed`
   for anybody else. The position is the pupil's own words (60 characters, the same
   `400 training_attempt_required`) and the question is required
@@ -1123,29 +1124,44 @@ of the ladder of three, counted by the server.
 - **Counting.** The hint is written as a turn note with `mode = 'hint'`, `step`,
   `contrast_status = 'skipped'` and its text in `training_turn_notes.hint_text`
   (migration `20261207_02`; no reader shows the text yet besides the card), so the ladder (`lib/trainingHint.ts`), `GET
-  /training/stage`, the mentor's signals and the account export read it as they read
-  a hint turn. A hint turn and a hint from the card share the three rungs. A
+  /training/stage`, the mentor's signals and the account export read it
+  from these notes. Hints from the card are the only hints: there is no hint turn. A
   failure (no pinned model, the model fails) writes nothing: no rung is spent
   (`409 training_hint_unavailable`, said calmly in the card).
 - **What it is made from.** The question, the pupil's position and the rung's
-  instruction (the same text as the hint turn). It cannot read the matter's
+  instruction (`hintAddendum`). It cannot read the matter's
   documents, so it says where to look and never quotes a passage; a law it names is
   marked «sin verificar» by the server. It goes to the conversation's own pinned model
   and credential, with its egress recorded first (`llm.egress`, surface
   `training_hint`).
 - **Where.** The held «Mientras LiTT trabaja» card at level 1 (G2) and the card
   opened by «Fijar mi postura de todos modos» at level 2 (F2), in the assistant, the
-  matter chat and the tabular chat (`ChatInput`, `TrainingBetCardUI`). The hint shows
-  inside the card under «Pista n de 3». Where the chat does not exist yet (the first
-  question of a tabular review) there is nothing to count against: the hint stays a
-  turn there. **The Word task pane asks it the same way** (`askTrainingHint` in the
-  add-in's client, `useTrainingCardHints` in `packages/ui` for both hosts): inside the
-  card, no turn, the composer and the position untouched, drawn with the add-in's
-  Markdown. A Word chat is created by its first turn, so before it exists the card
-  offers no hint (never a hint turn that would take the question away); from the
-  second question on it does. The Word task pane has no hint turn any more.
+  matter chat, the tabular chat and the Word task pane (`ChatInput`,
+  `TrainingBetCardUI`, `useTrainingCardHints` in `packages/ui` for both hosts). The
+  hint shows inside the card under «Pista n de 3», drawn with each host's Markdown.
+  Same behaviour on every surface: no turn, the composer and the position untouched.
+- **The first question: one path, the server starts the chat.** The ladder is counted
+  on a chat's own notes, so a hint on the first question of a chat that does not exist
+  yet does not wait for a turn and is not a turn: the request carries no `chat_id` but
+  says where to start one (`surface` `chat` with `project_id` or the workspace's
+  `org_id`, `tabular` with `review_id`, `word` with `document_id`) and the route to
+  pin (`model`, `credential_ref`). The server (`trainingHintStart.ts`) makes the chat
+  **empty (no message, no turn), the pupil's own, and pinned with the same
+  selection and `pinChatRoute` a first turn uses** (rule 7: provider, model and
+  credential are fixed with the conversation; a person's key is never exposed
+  to another, a missing key is the same `422 chat_route_credential_required`), then
+  gives rung 1 on it with the same atomic reservation, and answers `chat_id` and
+  `model` next to the hint. The host keeps that chat: the next hints name it (one
+  ladder, never a second route or a draft apart), and the question is later sent into
+  it (`chat_id` in the turn, on the model it was pinned to; the route picker is fixed
+  from the hint on). A hint that is not given (refused, no key, the model fails) leaves
+  **no chat and no rung**. Privacy: the same people and rules as a hint on an existing
+  chat; the question and position are fenced as content (`promptFence`) and only the chat
+  id is logged. A pupil who asks a hint and never sends the question is left an
+  empty chat of their own, like any chat started and abandoned. No migration: the chat
+  and note tables are the ones that exist.
 - **It is brought into view.** The card keeps its actions in a footer that sticks to
-  the bottom of the card's own scroll, so whatever arrives above it (the new hint,
+  the bottom of the card's own scroll, so whatever arrives above it (the new hint, **read from its first line when it is too tall to fit with the line that follows it**: `revealInScroll(..., { keepStart: true })` aligns its start instead of its end,
   «LiTT está buscando una pista…», its failure line, the position's refusal) is
   scrolled into view with `useRevealInScroll` and the footer's own height as clearance (it is taller where its buttons wrap)
   (`packages/ui/src/revealInScroll.ts`): the one helper for anything that appears in
@@ -2272,7 +2288,7 @@ has no position at all (as before).
   `kind = 'verification'`. A consultation owes nothing **and requests
   nothing**, and must not appear in that supervision. So `consultation` is its
   own kind: `owesAttempt` is false for it (it is not `criterion`), no addendum
-  and no findings hook are added, and `modesBehavior` refuses hints and the
+  and no findings hook are added, and `modesBehavior` refuses the
   counterparty round (`training_mode_not_allowed`), as for a verification.
   `training_turn_kinds.kind` and `proposed_kind` accept it (migration
   `20261205_17_litt_training_consultation_kind.sql`); the other checks already
@@ -2979,7 +2995,7 @@ it shows, and what it does not:
 | Surface | In Word | Notes |
 |---|---|---|
 | «Tu postura» card (starters, position, bar) | yes, holding the send (no «Mientras LiTT trabaja»: client tools and local chats cannot hold an answer) | for a pasante with an approach owed; the Word stage is the most junior one with practice «all» (see «Concepts»); the urgency pass is never honored there |
-| Hints and the counterparty's lawyer | yes, for a chat saved in the cloud | a chat with `storage: "local"` has no notes the server can count: no mode is offered and the stage is read with `storage=local` and no `chat_id` |
+| Hints and the counterparty's lawyer | yes, for a chat saved in the cloud, **including the first question** (the server starts the chat the hint is counted on: `surface: "word"`, `document_id`) | a chat with `storage: "local"` has no notes the server can count: no mode and no hint is offered and the stage is read with `storage=local` and no `chat_id` |
 | Result under the answer (one folded line; mark, verdict, basis, hint rung inside) | yes, for a cloud chat | read from `/training-notes/chats/:chatId`; a local chat keeps none; the same `TrainingResultStripUI` as the web |
 | «Criterios consultados» | yes | the same panel and the server's `firm_criteria` event; a local chat keeps the event on the device with the message |
 | Accountability panel | yes, for a junior's cloud chat | `useWordTrainingBacking`; a local chat keeps no transcript, so no check |

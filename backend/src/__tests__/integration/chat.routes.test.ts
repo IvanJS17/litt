@@ -4636,29 +4636,13 @@ describe("LiTT training: «Tu turno primero» on POST /chat", () => {
         expect(noteUpdate()).toEqual({ contrast: null, contrast_status: "failed", answer_unverified: false });
     });
 
-    it("takes a hint as a turn with the engine's limits, a skipped note and no contrast, and asks no mark", async () => {
-        await answerContrastWith(async () => CONTRAST);
+    it("refuses a hint as a turn, whatever the pupil owes and has written: it is asked from the card and never takes the question", async () => {
         trainingStage.value = "pasante";
-        const res = await send({ attempt: ATTEMPT, training_mode: "hint" });
-        expect(res.status).toBe(200);
-        expect(noteInsert()).toMatchObject({
-            attempt: ATTEMPT,
-            confidence: null,
-            mode: "hint",
-            step: 1,
-            contrast_status: "pending",
-        });
-        const stream = runLLMStream.mock.calls[0][0] as { trainingPlan: Record<string, unknown> };
-        expect(stream.trainingPlan).toMatchObject({
-            allowDocumentMutation: false,
-            includeAskInputs: false,
-            noSubagents: true,
-            systemAddendum: expect.stringContaining("PISTA"),
-        });
-        expect(await contrastCalls()).toHaveLength(0);
-        // Pending at insert; skipped only once the turn was delivered.
-        await vi.waitFor(() => expect(noteUpdate()).toBeDefined());
-        expect(noteUpdate()).toEqual({ contrast_status: "skipped" });
+        const res = await send({ attempt: ATTEMPT, confidence: 3, training_mode: "hint" });
+        expect(res.status).toBe(400);
+        expect(res.body.code).toBe("training_mode_not_allowed");
+        expect(runLLMStream).not.toHaveBeenCalled();
+        expect(noteInsert()).toBeUndefined();
     });
 
     it.each([["a junior", "junior"], ["a lawyer", null]] as const)(

@@ -26,6 +26,7 @@ import { judgeWork } from "../../lib/trainingWork";
 import { hintAddendum, TRAINING_HINT_LIMIT_CODE, TRAINING_MODE_NOT_ALLOWED_CODE } from "../../lib/trainingTurn/modes";
 import { isUuid } from "../../lib/uuid";
 import { randomUUID } from "node:crypto";
+import { HINT_START_SURFACES, startHintChat, type StartedHintChat } from "./trainingHintStart";
 
 export const TRAINING_HINT_QUESTION_REQUIRED_CODE = "training_hint_question_required";
 export const TRAINING_HINT_UNAVAILABLE_CODE = "training_hint_unavailable";
@@ -46,6 +47,10 @@ export type HintDeps = {
     complete: (params: Parameters<typeof completeText>[0]) => Promise<string>;
     open: (db: Db, work: { surface: TurnNoteSurface; chatId: string }, reader: { actorId: string; actorEmail: string | null }) => Promise<{ open: boolean; projectId: string | null }>;
     egress: (db: Db, args: { userId: string; orgId: string | null; chatId: string; projectId: string | null; resolved: unknown }) => Promise<void>;
+    /** The first question: starts the empty, pinned chat the ladder is counted on. */
+    start: (db: Db, args: { userId: string; userEmail: string | null; surface: string; body: Record<string, unknown> }) => Promise<ServiceResult<StartedHintChat>>;
+    /** A chat started for a hint that was not given: it leaves nothing behind. */
+    discard: (db: Db, args: { surface: TurnNoteSurface; chatId: string; userId: string }) => Promise<void>;
 };
 
 export const defaultHintDeps: HintDeps = {
@@ -64,9 +69,14 @@ export const defaultHintDeps: HintDeps = {
     async egress(db, { userId, orgId, chatId, projectId, resolved }) {
         await recordChatEgress(db, { userId, orgId, chatId, projectId, surface: "training_hint", resolved: resolved as never });
     },
+    start: (db, args) => startHintChat(db, args),
+    async discard(db, { surface, chatId, userId }) {
+        await db.from(CHAT_TABLE[surface]).delete().eq("id", chatId).eq("user_id", userId);
+    },
 };
 
-export type TrainingHint = { id: string; step: 1 | 2 | 3; text: string; next_hint_level: 1 | 2 | 3 | null };
+/** `chat_id` and `model` come back only when the hint started the chat (the first question): the question is sent into that chat, on that model. */
+export type TrainingHint = { id: string; step: 1 | 2 | 3; text: string; next_hint_level: 1 | 2 | 3 | null; chat_id?: string; model?: string };
 
 const notFound = () => failure("not_found", NOT_FOUND);
 const refuse = (code: string, detail: string) => failure("validation", detail, code);
@@ -81,13 +91,43 @@ async function findChat(db: Db, userId: string, chatId: string): Promise<{ surfa
     return null;
 }
 
-/** POST /training-notes/hints { chat_id, attempt, question }. */
+/**
+ * POST /training-notes/hints { chat_id, attempt, question }. Without `chat_id`
+ * (the first question of a chat that does not exist yet) it also names where to
+ * start one: { surface: "chat", project_id?, org_id? } or { surface: "word",
+ * document_id }, and the route to pin: { model?, credential_ref? }.
+ */
 export async function askTrainingHint(
     db: Db,
     args: { actorId: string; actorEmail?: string | null; body: unknown },
     deps: HintDeps = defaultHintDeps,
 ): Promise<ServiceResult<TrainingHint>> {
     const body = args.body && typeof args.body === "object" && !Array.isArray(args.body) ? (args.body as Record<string, unknown>) : {};
+    if (body.chat_id !== undefined && body.chat_id !== null) return askOnChat(db, args, body, deps);
+    if (typeof body.surface !== "string" || !(HINT_START_SURFACES as readonly string[]).includes(body.surface)) return notFound();
+    const started = await deps.start(db, { userId: args.actorId, userEmail: args.actorEmail ?? null, surface: body.surface, body });
+    if (!started.ok) return started;
+    const { surface, chatId, model } = started.data;
+    let given: ServiceResult<TrainingHint>;
+    try {
+        given = await askOnChat(db, args, { ...body, chat_id: chatId }, deps);
+    } catch (error) {
+        given = internalFailure(error);
+    }
+    // No hint, no chat: whatever stopped it (a refusal, the model) leaves nothing behind.
+    if (!given.ok) {
+        await deps.discard(db, { surface, chatId, userId: args.actorId }).catch(() => {});
+        return given;
+    }
+    return ok({ ...given.data, chat_id: chatId, model });
+}
+
+async function askOnChat(
+    db: Db,
+    args: { actorId: string; actorEmail?: string | null },
+    body: Record<string, unknown>,
+    deps: HintDeps,
+): Promise<ServiceResult<TrainingHint>> {
     if (typeof body.chat_id !== "string" || !isUuid(body.chat_id)) return notFound();
     try {
         const chat = await findChat(db, args.actorId, body.chat_id);

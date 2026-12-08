@@ -153,7 +153,7 @@ async function getWordDocumentRowId(
   return { ok: true, value: data.id as string };
 }
 
-async function ensureWordDocumentRow(
+export async function ensureWordDocumentRow(
   clientDocumentId: string,
   userId: string,
   db: Db,

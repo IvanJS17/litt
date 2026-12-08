@@ -1498,7 +1498,7 @@ describe("streamTabularChat training attempt", () => {
         });
     });
 
-    it("names a hint or a counterparty round in the body", async () => {
+    it("names a counterparty round in the body", async () => {
         fetchMock.mockResolvedValue(streamResponse([]));
         await streamTabularChat(
             "r1",
@@ -1510,11 +1510,11 @@ describe("streamTabularChat training attempt", () => {
             "low",
             "Mi planteamiento",
             undefined,
-            "hint",
+            "counterpart",
         );
         expect(JSON.parse(lastFetchCall().init.body as string)).toMatchObject({
             attempt: "Mi planteamiento",
-            training_mode: "hint",
+            training_mode: "counterpart",
         });
     });
 

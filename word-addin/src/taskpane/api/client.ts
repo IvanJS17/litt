@@ -23,6 +23,7 @@ import type {
   TrainingConfidenceLevel,
   TrainingFoundationAnswer,
   TrainingHint,
+  TrainingHintRequest,
   TrainingTurnMode,
   TrainingTurnNote,
   TrainingTurnNotes,
@@ -610,13 +611,12 @@ export async function putFoundationAnswer(
 /**
  * LiTT training, «Pistas sin turno»: a hint asked from inside the card, the
  * same route the web uses. It is no chat turn (no message, no held answer);
- * the server counts it in the ladder of three. Needs a cloud chat that exists.
+ * the server counts it in the ladder of three. On the first question (no chat
+ * yet) the server starts the cloud chat it is counted on and answers with its id.
  */
-export async function askTrainingHint(body: {
-  chat_id: string;
-  attempt: string;
-  question: string;
-}): Promise<TrainingHint> {
+export async function askTrainingHint(
+  body: TrainingHintRequest,
+): Promise<TrainingHint> {
   return apiRequest<TrainingHint>("training.manage", "/training-notes/hints", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -724,7 +724,7 @@ export async function streamWordChat(payload: {
   attempt?: string;
   /** LiTT training: how sure they are of it, 1 to 4; the server requires it with the approach. */
   confidence?: TrainingConfidenceLevel;
-  /** LiTT training: ask for a hint or a counterparty round; the server picks the rung. */
+  /** LiTT training: ask for a counterparty round; the server picks the turn. */
   training_mode?: TrainingTurnMode;
   /** LiTT training: a review task (`verification`) is sent without a position; absent is a judgment question. */
   message_kind?: TrainingMessageKind;

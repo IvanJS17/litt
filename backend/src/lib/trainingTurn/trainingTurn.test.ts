@@ -187,7 +187,7 @@ describe("readTrainingBody", () => {
             mode: undefined,
             divergence: null,
         });
-        expect(readTrainingBody({ training_mode: "hint", mode: "counterpart" }).mode).toBe("hint");
+        expect(readTrainingBody({ training_mode: "counterpart", mode: "hint" }).mode).toBe("counterpart");
     });
     it("tolerates a body that is not an object", () => {
         for (const body of [undefined, null, "text", 3, ["attempt"]])

@@ -17,11 +17,8 @@ describe("trainingText", () => {
     expect(noteText.confidenceLevels[1]).toBe("Almost a guess");
   });
 
-  it("builds the words of the hint ladder and the counterparty round", () => {
-    expect(modesText.hintButton).toBe("Ask for a hint");
-    expect(modesText.hintNext(3, modesText.rungs[3])).toBe("Next: hint 3 of 3, What to review.");
+  it("builds the words of the counterparty round and the notes", () => {
     expect(modesText.counterpartStatus(2)).toBe("Turn 2 of 3.");
-    expect(modesText.rungState.used).toBe("used");
     expect(noteText.mode.hint(2)).toBe("Hint 2 of 3");
     expect(noteText.mode.counterpart(1)).toBe("Round, turn 1 of 3");
     expect(noteText.mode.counterpart_close).toBe("Close of the round");

@@ -45,7 +45,7 @@ function Modes({
 }: {
     nextHintLevel: 1 | 2 | 3 | null;
     counterpartNextStep: 1 | 2 | 3 | null;
-    modes: ("hint" | "counterpart" | "counterpart_close")[];
+    modes: ("counterpart" | "counterpart_close")[];
     error?: boolean;
 }) {
     const text = useTrainingText();
@@ -113,10 +113,10 @@ export const NoteWithVerdictAndQuestion = () => (
     </InEsMx>
 );
 
-/** The second hint is next and the first round turn is open. */
-export const ModesSecondHint = () => (
+/** The first round turn is open (a hint is asked from the card, not here). */
+export const ModesFirstRoundTurn = () => (
     <InEsMx>
-        <Modes modes={["hint", "counterpart"]} nextHintLevel={2} counterpartNextStep={1} />
+        <Modes modes={["counterpart"]} nextHintLevel={2} counterpartNextStep={1} />
     </InEsMx>
 );
 
@@ -141,7 +141,7 @@ export const ModesRoundFull = () => (
 /** A mode asked for with nothing written. */
 export const ModesQuestionMissing = () => (
     <InEsMx>
-        <Modes modes={["hint", "counterpart"]} nextHintLevel={1} counterpartNextStep={1} error />
+        <Modes modes={["counterpart"]} nextHintLevel={1} counterpartNextStep={1} error />
     </InEsMx>
 );
 

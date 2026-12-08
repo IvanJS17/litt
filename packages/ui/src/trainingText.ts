@@ -128,20 +128,9 @@ export type TrainingTurnKey =
   | `${Modes}.counterpartOffer`
   | `${Modes}.counterpartWhat`
   | `${Modes}.counterpartStatus`
-  | `${Modes}.hintButton`
-  | `${Modes}.hintExplain`
-  | `${Modes}.hintNext`
-  | `${Modes}.hintsDone`
   | `${Modes}.more`
   | `${Modes}.needsQuestion`
   | `${Modes}.region`
-  | `${Modes}.rungState.next`
-  | `${Modes}.rungState.pending`
-  | `${Modes}.rungState.used`
-  | `${Modes}.rungs.focus`
-  | `${Modes}.rungs.review`
-  | `${Modes}.rungs.where`
-  | `${Modes}.rungsLabel`
   | `${Turn}.confidenceLevels.doubt`
   | `${Turn}.confidenceLevels.fairlySure`
   | `${Turn}.confidenceLevels.guess`
@@ -318,22 +307,6 @@ export function trainingQuestionRequiredText(t: TrainingTranslate): string {
 export function trainingModesText(t: TrainingTranslate): TrainingModesText {
   return {
     region: t("training.criterion.modes.region"),
-    hintButton: t("training.criterion.modes.hintButton"),
-    hintExplain: t("training.criterion.modes.hintExplain"),
-    hintNext: (level: TrainingRung, name: string) =>
-      t("training.criterion.modes.hintNext", { level, name }),
-    hintsDone: t("training.criterion.modes.hintsDone"),
-    rungsLabel: t("training.criterion.modes.rungsLabel"),
-    rungs: {
-      1: t("training.criterion.modes.rungs.focus"),
-      2: t("training.criterion.modes.rungs.where"),
-      3: t("training.criterion.modes.rungs.review"),
-    },
-    rungState: {
-      used: t("training.criterion.modes.rungState.used"),
-      next: t("training.criterion.modes.rungState.next"),
-      pending: t("training.criterion.modes.rungState.pending"),
-    },
     counterpartButton: t("training.criterion.modes.counterpartButton"),
     counterpartReply: (step: TrainingRung) => t("training.criterion.modes.counterpartReply", { step }),
     counterpartArmed: t("training.criterion.modes.counterpartArmed"),

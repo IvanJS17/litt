@@ -8587,24 +8587,9 @@
         "counterpartOffer": "Opcional: probar tu postura con el abogado de la contraparte",
         "counterpartWhat": "¿Qué es esto?",
         "counterpartStatus": "Turno {step} de 3 de esta ronda.",
-        "hintButton": "Pedir una pista",
-        "hintExplain": "Una pista te orienta y nunca da la respuesta. Parte de tu postura y de tu pregunta.",
-        "hintNext": "Sigue: pista {level} de 3, {name}.",
-        "hintsDone": "Ya pediste las tres pistas de esta conversación. Envía tu consulta para ver la respuesta.",
         "more": "Más formas de practicar",
         "needsQuestion": "Escribe tu pregunta y vuelve a pulsar.",
         "region": "Ayudas para este turno",
-        "rungState": {
-          "next": "siguiente",
-          "pending": "pendiente",
-          "used": "usada"
-        },
-        "rungs": {
-          "focus": "Enfoque",
-          "review": "Qué revisar",
-          "where": "Dónde buscar"
-        },
-        "rungsLabel": "Escalones de la pista",
         "counterpartReply": "Responder a la contraparte (turno {step} de 3)",
         "counterpartArmed": "Escribe con qué quieres defender tu postura y pulsa Enviar.",
         "counterpartArmedCancel": "Mejor no",

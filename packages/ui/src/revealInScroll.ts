@@ -18,13 +18,34 @@ export const REVEAL_CLEARANCE_PX = 8;
  * if it is already in view). With `above`, the element is also kept clear of
  * that sticky footer: the margin is the footer's own height at this moment.
  */
-export function revealInScroll(element: HTMLElement | null | undefined, above?: Element | null): void {
+export function revealInScroll(
+  element: HTMLElement | null | undefined,
+  above?: Element | null,
+  options?: { keepStart?: boolean },
+): void {
   if (!element) return;
+  let footer = 0;
   if (above) {
-    const height = above.getBoundingClientRect().height;
-    element.style.scrollMarginBottom = `${Math.ceil(height) + REVEAL_CLEARANCE_PX}px`;
+    footer = Math.ceil(above.getBoundingClientRect().height);
+    element.style.scrollMarginBottom = `${footer + REVEAL_CLEARANCE_PX}px`;
+  }
+  // An element taller than the room above the footer (a long hint) is read
+  // from its first line: `nearest` would align its END and cut the start off.
+  if (options?.keepStart && element.getBoundingClientRect().height > roomOf(element) - footer - REVEAL_CLEARANCE_PX) {
+    element.style.scrollMarginTop = "0px";
+    element.scrollIntoView?.({ block: "start" });
+    return;
   }
   element.scrollIntoView?.({ block: "nearest" });
+}
+
+/** The height of the nearest ancestor that scrolls by itself (the window when none does). */
+function roomOf(element: HTMLElement): number {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if (overflowY === "auto" || overflowY === "scroll") return node.clientHeight;
+  }
+  return typeof window === "undefined" ? Number.POSITIVE_INFINITY : window.innerHeight;
 }
 
 /** Reveals `ref` (above `aboveRef`, a sticky footer) whenever `when` becomes truthy or changes; a falsy `when` is the thing not being there. */
@@ -32,9 +53,10 @@ export function useRevealInScroll(
   ref: RefObject<HTMLElement | null>,
   when: unknown,
   aboveRef?: RefObject<Element | null>,
+  options?: { keepStart?: boolean },
 ): void {
   useEffect(() => {
-    if (when) revealInScroll(ref.current, aboveRef?.current);
+    if (when) revealInScroll(ref.current, aboveRef?.current, options);
     // The refs are stable; only the trigger decides.
   }, [when]);
 }
