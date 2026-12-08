@@ -311,6 +311,7 @@ matter now:
   #411 are included). [`upstream-overlap-20261130.md`](upstream-overlap-20261130.md)
   lists, file by file, what LiTT changed in the 76 conflicting code files and the test that protects each
   change.
+- Upstream cycle 15 (2026-12-07, branch `chore/upstream-cycle-15`, ledger [§36](UPSTREAM_COMPATIBILITY_LEDGER.md)): ports of the upload worker's single claim loop, the member-removal grant, the Word workflow no-save-on-open fix and the single rejected-key notice; the narrower second factor, the desktop app and Sentry are rejected, draft-PR CI is deferred; dompurify 3.5.1 waits for its 7 days (2026-12-09).
 - Pull requests #400 to #403 (bounded references and a ceiling in the synchronous fence, single-line fields
   in prompts, shell scripts under `pipefail`, three tests made independent of host load) are merged together as
   #404 and deployed in `20261130a`.

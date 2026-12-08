@@ -1726,12 +1726,16 @@ export function TRChatPanel({
                                 }
                                 return updated;
                             });
-                            notifyError(failure, {
-                                action: t("tabular.getAResponse"),
-                                operation: "tabular.chat",
-                                dedupeKey: `tr-chat-error:${cursor.chatId ?? reviewId}`,
-                                onRetry: retry,
-                            });
+                            // A rejected key is told by the key notice
+                            // raised above; a second one would repeat it.
+                            if (data.code !== "invalid_api_key") {
+                                notifyError(failure, {
+                                    action: t("tabular.getAResponse"),
+                                    operation: "tabular.chat",
+                                    dedupeKey: `tr-chat-error:${cursor.chatId ?? reviewId}`,
+                                    onRetry: retry,
+                                });
+                            }
                             setIsLoading(false);
                             continue;
                         }
