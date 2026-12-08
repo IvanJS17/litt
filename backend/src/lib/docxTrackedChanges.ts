@@ -28,7 +28,7 @@ import { XMLParser, XMLBuilder } from "fast-xml-parser";
 // the canonical forward-slash form and transparently fall back to the
 // backslash variant for both reads and writes.
 
-function getZipEntry(zip: JSZip, pathSlash: string) {
+export function getZipEntry(zip: JSZip, pathSlash: string) {
     const direct = zip.file(pathSlash);
     if (direct) return direct;
     return zip.file(pathSlash.replace(/\//g, "\\"));
@@ -87,12 +87,12 @@ export interface ApplyTrackedEditsResult {
 // Preserve-order tree helpers
 // ---------------------------------------------------------------------------
 
-type XNode = Record<string, unknown>;
+export type XNode = Record<string, unknown>;
 
 const ATTR_KEY = ":@";
 const TEXT_KEY = "#text";
 
-function elName(n: unknown): string | null {
+export function elName(n: unknown): string | null {
     if (!n || typeof n !== "object") return null;
     for (const k of Object.keys(n as XNode)) {
         if (k === ATTR_KEY || k === TEXT_KEY) continue;
@@ -101,13 +101,13 @@ function elName(n: unknown): string | null {
     return null;
 }
 
-function isTextNode(n: unknown): n is { [TEXT_KEY]: string } {
+export function isTextNode(n: unknown): n is { [TEXT_KEY]: string } {
     if (!n || typeof n !== "object") return false;
     const obj = n as XNode;
     return TEXT_KEY in obj && elName(n) === null;
 }
 
-function elChildren(n: unknown): XNode[] {
+export function elChildren(n: unknown): XNode[] {
     const name = elName(n);
     if (!name) return [];
     const v = (n as XNode)[name];
@@ -120,7 +120,7 @@ function setChildren(n: XNode, children: XNode[]): void {
     n[name] = children;
 }
 
-function elAttrs(n: unknown): Record<string, string> {
+export function elAttrs(n: unknown): Record<string, string> {
     if (!n || typeof n !== "object") return {};
     const a = (n as XNode)[ATTR_KEY];
     return (a as Record<string, string>) ?? {};
@@ -648,7 +648,7 @@ function mapNormRangeToOriginal(
 // Main: applyTrackedEdits
 // ---------------------------------------------------------------------------
 
-function createParser() {
+export function createParser() {
     return new XMLParser({
         ignoreAttributes: false,
         attributeNamePrefix: "@_",
@@ -670,7 +670,7 @@ function createBuilder() {
     });
 }
 
-function findBody(doc: XNode[]): XNode[] | null {
+export function findBody(doc: XNode[]): XNode[] | null {
     for (const top of doc) {
         if (elName(top) === "w:document") {
             for (const c of elChildren(top)) {
@@ -791,7 +791,7 @@ const MAX_EDITABLE_DOCUMENT_XML_BYTES = 8 * 1024 * 1024;
 const DOCUMENT_TOO_LARGE_TO_EDIT = "The document is too large to edit here.";
 
 /** The part as text, or null when it inflates past `maxBytes`; stops reading at the limit. */
-async function readZipTextBounded(entry: JSZip.JSZipObject, maxBytes: number): Promise<string | null> {
+export async function readZipTextBounded(entry: JSZip.JSZipObject, maxBytes: number): Promise<string | null> {
     const declared = (entry as JSZip.JSZipObject & { _data?: { uncompressedSize?: unknown } })._data?.uncompressedSize;
     if (typeof declared === "number" && declared > maxBytes) return null;
     const stream = (entry as JSZip.JSZipObject & {
