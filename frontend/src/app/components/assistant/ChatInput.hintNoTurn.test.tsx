@@ -162,6 +162,17 @@ describe("ChatInput — a hint without a turn", () => {
             expect(positionField()).toHaveValue(ATTEMPT);
         });
 
+        it("draws a hint written in Markdown as formatted text, with no raw asterisks or dashes (P2)", async () => {
+            vi.mocked(askTrainingHint).mockResolvedValue({ id: "h1", step: 1, text: "Piensa en la **rescisión por incumplimiento**.\n\n- la cláusula quinta\n- la renta", next_hint_level: 2 });
+            const { container } = render(<Composer onSubmit={vi.fn()} />);
+            writePosition(ATTEMPT);
+            askHint();
+            const strong = await screen.findByText("rescisión por incumplimiento");
+            expect(strong.tagName).toBe("STRONG");
+            expect(container.querySelectorAll("[data-slot=training-bet-hint-text] li")).toHaveLength(2);
+            expect(container.querySelector("[data-slot=training-bet-hint]")?.textContent).not.toMatch(/\*\*|^- /m);
+        });
+
         it("says after the third that the three are used, from what the server answered", async () => {
             vi.mocked(askTrainingHint).mockResolvedValue({ id: "h3", step: 3, text: "Lee los artículos de la cláusula quinta.", next_hint_level: null });
             render(<Composer onSubmit={vi.fn()} />);

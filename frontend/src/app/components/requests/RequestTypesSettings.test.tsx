@@ -159,7 +159,7 @@ describe("RequestTypesSettings", () => {
     mocks.listRequestTypePlaybooks.mockResolvedValue(noLinks({ available: [] }));
     render(<RequestTypesSettings orgId="org-1" />);
     expect(await screen.findByText("No ready playbooks shared with the firm yet.")).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /^(?!Good for training)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /^(?!Good for training|Review work)/ })).not.toBeInTheDocument();
   });
 
   it("shows a member the linked playbooks read only, or that there are none", async () => {
@@ -170,7 +170,7 @@ describe("RequestTypesSettings", () => {
     render(<RequestTypesSettings orgId="org-1" />);
     expect(await screen.findByText("Arrendamiento")).toBeInTheDocument();
     expect(screen.getByText("No playbook linked.")).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /^(?!Good for training)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /^(?!Good for training|Review work)/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Only ready playbooks shared/)).not.toBeInTheDocument();
   });
 
@@ -180,7 +180,7 @@ describe("RequestTypesSettings", () => {
     render(<RequestTypesSettings orgId="org-1" />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the suggested playbooks.");
     expect(screen.getByLabelText("Name of the type Contracts with clients")).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /^(?!Good for training)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /^(?!Good for training|Review work)/ })).not.toBeInTheDocument();
     expect(mocks.notifyError).toHaveBeenCalled();
   });
 

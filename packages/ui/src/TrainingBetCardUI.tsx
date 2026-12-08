@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { clsx } from "clsx";
 import { Check, Eye, Lightbulb, ListChecks, Lock } from "lucide-react";
 import { twMerge } from "tailwind-merge";
@@ -193,6 +193,12 @@ export interface TrainingBetHint {
   busy?: boolean;
   /** The last ask failed and used no rung. */
   failed?: boolean;
+  /**
+   * How a hint's text is drawn. A model writes Markdown (bold, lists), so the
+   * host passes the same safe renderer as its answers; without it the text is
+   * drawn as plain lines.
+   */
+  renderText?: (text: string) => ReactNode;
 }
 
 export function TrainingBetCardUI({
@@ -276,6 +282,12 @@ export function TrainingBetCardUI({
     card.scrollTop = 0;
     card.scrollIntoView?.({ block: "nearest" });
   }, [revealOnOpen]);
+  // A refusal (the position is missing) is said beside the field: bring both into view, above the sticky actions.
+  const fieldBoxRef = useRef<HTMLDivElement>(null);
+  const holdOn = showHold && !(isTrainingAttemptReady(attempt) && !(needsConfidence && confidence === null));
+  useEffect(() => {
+    if (holdOn) fieldBoxRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [holdOn, holdKind]);
   const titleId = `${id}-title`;
   const fieldId = `${id}-field`;
   const groupId = `${id}-group`;
@@ -400,7 +412,7 @@ export function TrainingBetCardUI({
       </div>
       ) : null}
 
-      <div className="flex min-w-0 flex-col gap-1.5">
+      <div ref={fieldBoxRef} className="flex min-w-0 scroll-mb-24 flex-col gap-1.5">
         <label htmlFor={fieldId} className="text-sm font-medium text-foreground">
           {text.label}
         </label>
@@ -417,7 +429,8 @@ export function TrainingBetCardUI({
           className={clsx(
             "w-full min-w-0 resize-y rounded-md border border-border bg-background px-3 py-2 text-base text-foreground outline-none transition-[color,box-shadow] placeholder:text-muted-foreground",
             "focus-visible:border-focus focus-visible:ring-[3px] focus-visible:ring-focus/30",
-            "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
+            // A refusal here is guidance (write your position first), not a mistake: no error colour.
+            "aria-invalid:border-foreground/50",
             "disabled:cursor-not-allowed disabled:opacity-50",
           )}
         />
@@ -448,7 +461,49 @@ export function TrainingBetCardUI({
         ) : null}
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+      {hint && working !== "saved" && hint.given && hint.given.length > 0 ? (
+        <div data-slot="training-bet-hint" className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
+          {hint.given.map((given) => (
+            <div key={given.step} data-slot="training-bet-hint-text" className="min-w-0 space-y-0.5">
+              <p className="text-xs font-medium text-foreground">{text.hintGiven(given.step)}</p>
+              {hint.renderText ? (
+                <div className="min-w-0 break-words text-sm text-foreground [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5">
+                  {hint.renderText(given.text)}
+                </div>
+              ) : (
+                <p className="min-w-0 whitespace-pre-line break-words text-sm text-foreground">{given.text}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {hint && working !== "saved" ? (
+        <>
+          {hint.busy ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {text.hintWorking}
+            </p>
+          ) : hint.failed ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {text.hintFailed}
+            </p>
+          ) : null}
+          {hint.next === null ? (
+            <p className="text-xs text-muted-foreground">{text.hintsUsed}</p>
+          ) : hint.level === 1 || hint.next > 1 ? (
+            <p className="min-w-0 break-words text-xs text-muted-foreground">
+              {hint.next > 1 ? text.hintMore : text.hintOffer}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      {/* One row: the single primary («Ver la respuesta») and the hint beside it. It sticks to the bottom of the card's own scroll, so neither is ever below it. */}
+      <div
+        data-slot="training-bet-actions"
+        className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-background px-4 pb-4 pt-3"
+      >
         <button
           type="button"
           disabled={locked}
@@ -466,6 +521,17 @@ export function TrainingBetCardUI({
           <Eye aria-hidden="true" className="h-4 w-4" />
           {round ? text.roundReveal : text.reveal}
         </button>
+        {hint && working !== "saved" && hint.next !== null ? (
+          <button
+            type="button"
+            disabled={locked || hint.busy === true}
+            onClick={hint.onAsk}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Lightbulb aria-hidden="true" className="h-4 w-4" />
+            {hint.next === 1 ? text.hintAsk : text.hintShow(hint.next)}
+          </button>
+        ) : null}
         {onBack && !working ? (
           <button
             type="button"
@@ -481,48 +547,6 @@ export function TrainingBetCardUI({
           {text.private}
         </span>
       </div>
-
-      {hint && working !== "saved" ? (
-        <div data-slot="training-bet-hint" className="flex min-w-0 flex-col items-start gap-1 border-t border-border pt-3">
-          {hint.given?.map((given) => (
-            <div key={given.step} data-slot="training-bet-hint-text" className="min-w-0 space-y-0.5">
-              <p className="text-xs font-medium text-foreground">{text.hintGiven(given.step)}</p>
-              <p className="min-w-0 whitespace-pre-line break-words text-sm text-foreground">{given.text}</p>
-            </div>
-          ))}
-          {hint.busy ? (
-            <p role="status" className="text-xs text-muted-foreground">
-              {text.hintWorking}
-            </p>
-          ) : hint.failed ? (
-            <p role="status" className="text-xs text-muted-foreground">
-              {text.hintFailed}
-            </p>
-          ) : null}
-          {hint.next === null ? (
-            <p className="text-xs text-muted-foreground">{text.hintsUsed}</p>
-          ) : (
-            <>
-              {hint.level === 1 ? (
-                <p className="min-w-0 break-words text-xs text-muted-foreground">
-                  {hint.next > 1 ? text.hintMore : text.hintOffer}
-                </p>
-              ) : hint.next > 1 ? (
-                <p className="min-w-0 break-words text-xs text-muted-foreground">{text.hintMore}</p>
-              ) : null}
-              <button
-                type="button"
-                disabled={locked || hint.busy === true}
-                onClick={hint.onAsk}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Lightbulb aria-hidden="true" className="h-4 w-4" />
-                {hint.next === 1 ? text.hintAsk : text.hintShow(hint.next)}
-              </button>
-            </>
-          )}
-        </div>
-      ) : null}
     </section>
   );
 }

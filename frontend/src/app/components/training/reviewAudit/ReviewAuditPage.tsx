@@ -207,31 +207,37 @@ function SampleSection({
     }
     const marked = audit.cells.filter((cell) => cell.mark !== null).length;
     const open = audit.status === "open";
+    const cards = audit.cells.map((cell) => (
+        <CellCard key={cellKey(cell)} audit={audit} cell={cell} disabled={!open || busy !== null} onMark={onMark} />
+    ));
+    // A finished sample opens with its result: the instructions to mark and the disabled cards are behind it.
+    if (!open)
+        return (
+            <div className="space-y-4">
+                <ResultSection audit={audit} />
+                <h3 className="text-sm font-medium text-gray-900">{t("sample.reviewed")}</h3>
+                {cards}
+            </div>
+        );
     return (
         <div className="space-y-4">
             <p className="text-sm text-gray-500">{t("sample.intro", { count: audit.cells.length })}</p>
-            {audit.cells.map((cell) => (
-                <CellCard key={cellKey(cell)} audit={audit} cell={cell} disabled={!open || busy !== null} onMark={onMark} />
-            ))}
-            {open ? (
-                <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <p role="status" className="text-sm text-gray-700">
-                        {t("sample.progress", { done: marked, total: audit.cells.length })}
-                    </p>
-                    <PillButtonUI
-                        type="button"
-                        tone="black"
-                        size="sm"
-                        loading={busy === "finish"}
-                        disabled={busy !== null || marked < audit.cells.length}
-                        onClick={onFinish}
-                    >
-                        {t("sample.finish")}
-                    </PillButtonUI>
-                </div>
-            ) : (
-                <ResultSection audit={audit} />
-            )}
+            {cards}
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+                <p role="status" className="text-sm text-gray-700">
+                    {t("sample.progress", { done: marked, total: audit.cells.length })}
+                </p>
+                <PillButtonUI
+                    type="button"
+                    tone="black"
+                    size="sm"
+                    loading={busy === "finish"}
+                    disabled={busy !== null || marked < audit.cells.length}
+                    onClick={onFinish}
+                >
+                    {t("sample.finish")}
+                </PillButtonUI>
+            </div>
         </div>
     );
 }

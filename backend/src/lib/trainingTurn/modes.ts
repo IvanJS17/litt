@@ -66,7 +66,8 @@ export function hintAddendum(step: 1 | 2 | 3): string {
     return [
         "ESTE TURNO ES UNA PISTA. La persona en formación pidió una pista antes de ver la respuesta.",
         HINT_RUNGS[step],
-        "No des la conclusión, la solución ni el texto final, aunque la persona lo pida. Sé breve: unas pocas líneas.",
+        "No des la conclusión, la solución ni el texto final, aunque la persona lo pida.",
+        "Responde en una o dos frases de texto plano, sin listas ni negritas ni otro formato.",
         COMMON_LIMITS,
     ].join("\n");
 }

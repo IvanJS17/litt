@@ -1087,6 +1087,13 @@ request.
 
 ### Hints without a turn
 
+The hint is asked in **one or two plain sentences** (`hintAddendum`), and the card
+draws it with the answers' safe Markdown renderer (`withSafeMarkdownImages`), so
+bold or a list a model writes anyway is never shown raw. «Ver la respuesta» and
+«Pedir una pista» share one row at the foot of the card (sticky inside its own
+scroll), so neither is below a scroll. A refusal («escribe antes tu postura») is
+guidance, not an error: the field keeps a neutral border.
+
 «Tu postura», G2 and F2 of the production audit. A hint asked from inside the
 card is **not a chat turn**: no message is written, nothing is held, the
 question stays in the composer and the position in the card. It is still one rung
@@ -1445,6 +1452,10 @@ suggestion. «Por revisar» (below) carries the card too.
 Works of one chat share the chat's title, so each work carries the **first line
 of its first question** («Empezó con: «…»», `first_question`, at most 90
 characters, read only for a work the mentor can open; none when unreadable, and none for a Word chat, whose messages only the known readers read).
+Never an internal string: a chat that began with a workflow (first message
+`implement workflow`) shows «Empezó con el flujo «<title>»» (`first_workflow`,
+the title the message already stores), and with no stored title only what the pupil
+added after the instruction, or nothing.
 
 At the top of `/settings/training/mentor`, one list per organization:
 **works, not messages**, each with its reason, and the level suggestions, as

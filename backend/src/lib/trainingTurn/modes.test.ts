@@ -393,6 +393,15 @@ describe("what a mode asks of the engine", () => {
         expect(COUNTERPART_ADDENDUM).toMatch(/No resuelvas las objeciones/);
     });
 
+    it("asks for one or two plain sentences, with no Markdown, on every rung", () => {
+        for (const step of [1, 2, 3] as const) {
+            const text = hintAddendum(step);
+            expect(text).toMatch(/una o dos frases/);
+            expect(text).toMatch(/texto plano/);
+            expect(text).toMatch(/sin listas ni negritas/);
+        }
+    });
+
     it("puts a mode's text before another behavior's and keeps the limits already set", async () => {
         const begun = await begin("hint");
         if (!begun.ok) throw new Error(begun.code);
