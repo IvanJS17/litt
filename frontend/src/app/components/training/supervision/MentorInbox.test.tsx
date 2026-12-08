@@ -162,6 +162,18 @@ describe("the level suggestion card", () => {
         expect(api.setPupilLevel).not.toHaveBeenCalled();
     });
 
+    it("while «Not now» runs only that button is working: «Move to level 2» does not claim to be", async () => {
+        let finish: () => void = () => {};
+        vi.mocked(api.snoozeLevelSuggestion).mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({} as never); }));
+        renderInbox([pupil({ levels: [entry()] })]);
+        fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+        const move = await screen.findByRole("button", { name: "Move to level 2" });
+        expect(move).not.toHaveAttribute("aria-busy", "true");
+        expect(screen.getByRole("button", { name: "Not now" })).toHaveAttribute("aria-busy", "true");
+        finish();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Not now" })).not.toHaveAttribute("aria-busy", "true"));
+    });
+
     it("a failed change reaches the error toast and still reloads, with no success message", async () => {
         vi.mocked(api.setPupilLevel).mockRejectedValueOnce(new Error("boom"));
         const { onChanged } = renderInbox([pupil({ levels: [entry()] })]);

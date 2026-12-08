@@ -33,7 +33,9 @@ export function ProjectTrashView({ projectId }: { projectId: string }) {
     const { search } = useProjectWorkspace();
     const [entries, setEntries] = useState<TrashedDocument[] | null>(null);
     const [undoDays, setUndoDays] = useState(30);
-    const [busyId, setBusyId] = useState<string | null>(null);
+    // One row runs one action at a time: which one decides which button says it is working.
+    const [busy, setBusy] = useState<{ id: string; running: "restore" | "delete" } | null>(null);
+    const busyId = busy?.id ?? null;
     const [pendingDelete, setPendingDelete] = useState<TrashedDocument | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
 
@@ -65,7 +67,7 @@ export function ProjectTrashView({ projectId }: { projectId: string }) {
 
     async function restore(entry: TrashedDocument) {
         if (busyId) return;
-        setBusyId(entry.document_id);
+        setBusy({ id: entry.document_id, running: "restore" });
         try {
             const restored = await restoreProjectDocument(projectId, entry.document_id);
             setEntries((current) => (current ?? []).filter((item) => item.document_id !== entry.document_id));
@@ -81,13 +83,13 @@ export function ProjectTrashView({ projectId }: { projectId: string }) {
                 supportNote: `Document ${entry.filename}`,
             });
         } finally {
-            setBusyId(null);
+            setBusy(null);
         }
     }
 
     async function deleteForGood(entry: TrashedDocument) {
         if (busyId) return;
-        setBusyId(entry.document_id);
+        setBusy({ id: entry.document_id, running: "delete" });
         try {
             await deleteTrashedDocument(projectId, entry.document_id);
             setEntries((current) => (current ?? []).filter((item) => item.document_id !== entry.document_id));
@@ -101,7 +103,7 @@ export function ProjectTrashView({ projectId }: { projectId: string }) {
                 supportNote: `Document ${entry.filename}`,
             });
         } finally {
-            setBusyId(null);
+            setBusy(null);
         }
     }
 
@@ -151,7 +153,7 @@ export function ProjectTrashView({ projectId }: { projectId: string }) {
                         <ul className="mt-6 divide-y divide-gray-100" aria-label={t("projects.trashView.title")}>
                             {visible.map((entry) => {
                                 const days = Math.floor((Date.now() - Date.parse(entry.trashed_at)) / DAY_MS);
-                                const busy = busyId === entry.document_id;
+                                const restoring = busy?.id === entry.document_id && busy.running === "restore";
                                 return (
                                     <li
                                         key={entry.document_id}
@@ -186,11 +188,11 @@ export function ProjectTrashView({ projectId }: { projectId: string }) {
                                                     size="sm"
                                                     type="button"
                                                     disabled={busyId !== null}
-                                                    loading={busy}
+                                                    loading={restoring}
                                                     aria-label={t("projects.trashView.ariaRestore", { name: entry.filename })}
                                                     onClick={() => void restore(entry)}
                                                 >
-                                                    {busy ? t("projects.trashView.restoring") : t("projects.trashView.restore")}
+                                                    {restoring ? t("projects.trashView.restoring") : t("projects.trashView.restore")}
                                                 </PillButtonUI>
                                             )}
                                             {entry.can_delete && (
@@ -223,7 +225,7 @@ export function ProjectTrashView({ projectId }: { projectId: string }) {
                 }
                 confirmLabel={t("projects.trashView.confirmLabel")}
                 confirmVariant="danger"
-                confirmStatus={busyId && pendingDelete?.document_id === busyId ? "loading" : "idle"}
+                confirmStatus={busy?.running === "delete" && pendingDelete?.document_id === busy.id ? "loading" : "idle"}
                 cancelLabel={t("common.cancel")}
                 onCancel={() => {
                     if (!busyId) setPendingDelete(null);

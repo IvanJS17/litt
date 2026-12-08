@@ -42,12 +42,37 @@ describe("ReviewMarkField", () => {
   });
 
   describe("in a row of the request types catalog (M2)", () => {
-    it("is a checkbox like «Good for training», with its own help starting with its name, tied to the control", async () => {
+    it("is a checkbox like «Good for training»", async () => {
       render(<ReviewMarkField orgId={ORG} scope="request_type" targetId="t-1" name="Contratos" />);
       const box = await screen.findByRole("checkbox", { name: "Review work: Contratos" });
       expect(screen.queryByRole("switch")).toBeNull();
-      const help = screen.getByText(/^Review work: /);
-      expect(box).toHaveAccessibleDescription(help.textContent ?? "");
+      expect(box).toHaveClass("h-2.5", "w-2.5");
+    });
+
+    it("draws no help of its own in a row: the list says it once and the row points at it", async () => {
+      render(
+        <>
+          <p id="list-help">Review work: in a request of this type…</p>
+          <ReviewMarkField orgId={ORG} scope="request_type" targetId="t-1" name="Contratos" describedBy="list-help" />
+        </>,
+      );
+      const box = await screen.findByRole("checkbox", { name: "Review work: Contratos" });
+      expect(screen.getAllByText(/^Review work: in a request/)).toHaveLength(1);
+      expect(box).toHaveAccessibleDescription("Review work: in a request of this type…");
+    });
+
+    it("tells the list whether it is there, so the list can say what it is once", async () => {
+      const onPresent = vi.fn();
+      const { unmount } = render(<ReviewMarkField orgId={ORG} scope="request_type" targetId="t-1" name="Contratos" onPresent={onPresent} />);
+      await screen.findByRole("checkbox", { name: "Review work: Contratos" });
+      expect(onPresent).toHaveBeenLastCalledWith(true);
+      unmount();
+      mocks.get.mockRejectedValue(new Error("403"));
+      const refused = vi.fn();
+      render(<ReviewMarkField orgId={ORG} scope="request_type" targetId="t-1" name="Contratos" onPresent={refused} />);
+      await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(2));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(refused).not.toHaveBeenCalledWith(true);
     });
 
     it("keeps its place while the marks load, so the row does not jump, and gives it up for whoever may not mark", async () => {
@@ -55,7 +80,6 @@ describe("ReviewMarkField", () => {
       mocks.get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
       render(<ReviewMarkField orgId={ORG} scope="request_type" targetId="t-1" name="Contratos" reserve />);
       expect(screen.getByRole("checkbox", { name: "Review work: Contratos" })).toBeDisabled();
-      expect(screen.getByText(/^Review work: /)).toBeInTheDocument();
       answer({ project_ids: [], request_type_ids: ["t-1"] });
       await waitFor(() => expect(screen.getByRole("checkbox", { name: "Review work: Contratos" })).toBeEnabled());
       expect(screen.getByRole("checkbox", { name: "Review work: Contratos" })).toBeChecked();

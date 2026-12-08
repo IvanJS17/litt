@@ -624,7 +624,7 @@ async function mockModesStage(
   return urls;
 }
 
-test("a hint is asked from the card, unrated; the rung moves when the turn ends, and the position stays", async ({
+test("a hint is asked from the card of a chat that exists: no turn, the question and the position stay, three rungs", async ({
   addin,
   page,
 }) => {
@@ -635,15 +635,33 @@ test("a hint is asked from the card, unrated; the rung moves when the turn ends,
     counterpart_next_step: 1,
   }));
   await addin.mockChatStream(["Mira qué figura está en juego."], { chatId: "hint-chat" });
+  const asked: Record<string, unknown>[] = [];
+  await page.route("**/training-notes/hints", async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    asked.push(body);
+    const step = asked.length;
+    rung = step < 3 ? step + 1 : null;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ id: `h${step}`, step, text: `Pista número ${step}, con **negritas**.`, next_hint_level: rung }),
+    });
+  });
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
 
-  // The composer holds no hint: it is offered inside the card once the question is sent.
-  await expect(page.getByRole("button", { name: "Ask for a hint" })).toHaveCount(0);
+  // The first question has no chat to count in: the card offers no hint yet.
   await sendQuestion(page);
+  await expect(page.getByRole("button", { name: /Ask for a hint|Show hint/ })).toHaveCount(0);
+  await givePosition(page);
+  await expect(page.getByText("Mira qué figura está en juego.")).toBeVisible();
+  rung = 1;
+
+  // The next question is in a chat that exists: the hint is asked inside the card.
+  const second = "¿Y si el arrendatario pagó tarde?";
+  await sendQuestion(page, second);
   const hint = page.getByRole("button", { name: "Ask for a hint" });
   await expect(hint).toBeVisible();
-  await expect(hint).toHaveAttribute("type", "button");
   await expect(page.getByText("If you don't know where to start, there's a hint.")).toBeVisible();
 
   // A hint needs the position, and no mark: said, not failed in silence.
@@ -651,27 +669,31 @@ test("a hint is asked from the card, unrated; the rung moves when the turn ends,
   await expect(page.getByRole("alert").filter({ hasText: "To ask for a hint" })).toBeVisible();
   const field = positionField(page);
   await field.fill(ATTEMPT);
-  rung = 2;
-  const request = page.waitForRequest("**/word-chat");
+  const turns: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/word-chat")) turns.push(request.url());
+  });
   await hint.click();
-  const body = (await request).postDataJSON();
-  expect(body.training_mode).toBe("hint");
-  expect(body.attempt).toBe(ATTEMPT);
-  expect(body).not.toHaveProperty("confidence");
-  expect(body.chat_id).toBeUndefined();
-
-  // The turn ended: the stage is read again, for this chat, and the next hint is two.
+  await expect(page.getByText("Hint 1 of 3")).toBeVisible();
+  expect(asked[0]).toEqual({ chat_id: "hint-chat", attempt: ATTEMPT, question: second });
   await expect(page.getByRole("button", { name: "Show hint 2 of 3" })).toBeVisible();
   await expect(page.getByText("Want another one?")).toBeVisible();
   expect(urls.some((url) => url.includes("chat_id=hint-chat"))).toBe(true);
-  await expect(field).toHaveValue(ATTEMPT);
 
-  // The ladder used up: the button goes and the card says so.
-  rung = null;
-  await page.getByPlaceholder("How can I help?").fill("Otra duda");
+  // Nothing was sent as a turn, and nothing was eaten: the question and the position are where they were.
+  await expect(page.getByPlaceholder("How can I help?")).toHaveValue(second);
+  await expect(field).toHaveValue(ATTEMPT);
+  expect(turns).toEqual([]);
+
+  // The next ones come from the same card, with nothing retyped; the ladder used up says so.
   await page.getByRole("button", { name: "Show hint 2 of 3" }).click();
+  await expect(page.getByText("Hint 2 of 3")).toBeVisible();
+  await page.getByRole("button", { name: "Show hint 3 of 3" }).click();
+  await expect(page.getByText("Hint 3 of 3")).toBeVisible();
   await expect(page.getByRole("button", { name: /Show hint|Ask for a hint/ })).toHaveCount(0);
   await expect(page.getByText("You've used all 3 hints.")).toBeVisible();
+  await expect(page.getByPlaceholder("How can I help?")).toHaveValue(second);
+  expect(turns).toEqual([]);
 });
 
 test("a counterparty round waits for the position, takes its turns and is closed with a line of its own", async ({

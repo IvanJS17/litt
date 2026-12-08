@@ -24,8 +24,12 @@ export function SettingsLabel({ children }: { children: ReactNode }) {
     );
 }
 
-export function SettingsDescription({ children }: { children: ReactNode }) {
-    return <p className="text-sm text-gray-600">{children}</p>;
+export function SettingsDescription({ children, id }: { children: ReactNode; id?: string }) {
+    return (
+        <p id={id} className="text-sm text-gray-600">
+            {children}
+        </p>
+    );
 }
 
 /**

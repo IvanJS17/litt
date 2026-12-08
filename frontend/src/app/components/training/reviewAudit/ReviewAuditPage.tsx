@@ -86,7 +86,8 @@ export function ReviewAuditPage({ reviewId }: { reviewId: string }) {
                     {t("backToReview")}
                 </Link>
                 <h1 className="font-serif text-2xl text-gray-900">{t("pageTitle")}</h1>
-                <p className="text-sm text-gray-500">{t("intro")}</p>
+                {/* Said while there is a sample to review; a finished one is read, not asked for. */}
+                {state?.audit?.status === "complete" ? null : <p className="text-sm text-gray-500">{t("intro")}</p>}
             </div>
             {failed && !state ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
@@ -102,10 +103,16 @@ export function ReviewAuditPage({ reviewId }: { reviewId: string }) {
             ) : (
                 <>
                     <DesignSection state={state} />
-                    <section aria-labelledby="audit-sample-title" className="space-y-3">
-                        <h2 id="audit-sample-title" className="text-base font-medium text-gray-900">
-                            {t("sample.title")}
-                        </h2>
+                    <section
+                        aria-labelledby={state.audit?.status === "complete" ? "audit-result-title" : "audit-sample-title"}
+                        className="space-y-3"
+                    >
+                        {/* A finished sample opens with «Tu resultado» as its title: «Muestra para revisar a mano» would be above it for nothing. */}
+                        {state.audit?.status === "complete" ? null : (
+                            <h2 id="audit-sample-title" className="text-base font-medium text-gray-900">
+                                {t("sample.title")}
+                            </h2>
+                        )}
                         <SampleSection
                             state={state}
                             busy={busy}
@@ -307,10 +314,10 @@ function CellCard({
 function ResultSection({ audit }: { audit: TrainingReviewAudit }) {
     const t = useTranslations("training.criterion.audit");
     return (
-        <section aria-labelledby="audit-result-title" className="space-y-2">
-            <h3 id="audit-result-title" className="text-base font-medium text-gray-900">
+        <div className="space-y-2">
+            <h2 id="audit-result-title" className="text-base font-medium text-gray-900">
                 {t("result.title")}
-            </h3>
+            </h2>
             {audit.completed_at && <p className="text-sm text-gray-500">{t("result.done", { date: new Date(audit.completed_at) })}</p>}
             <ul className="min-w-0 space-y-1 text-sm text-gray-700">
                 {(audit.tally ?? []).map((column) => (
@@ -332,6 +339,6 @@ function ResultSection({ audit }: { audit: TrainingReviewAudit }) {
                     {audit.evaluation.note && <p className="whitespace-pre-wrap break-words text-sm text-gray-700">{audit.evaluation.note}</p>}
                 </div>
             )}
-        </section>
+        </div>
     );
 }

@@ -25,15 +25,16 @@ export function useLevelActions(args: {
     onLevel?: (practice: string | null, level: 1 | 2) => void;
 }) {
     const t = useTranslations("training.level");
-    const [busy, setBusy] = useState<string | null>(null);
+    // Which action runs decides which button says it is working (one row has three).
+    const [busy, setBusy] = useState<{ key: string; running: "set" | "snooze" } | null>(null);
     const key = (practice: string | null) => practice ?? "__all__";
-    const run = async (practice: string | null, action: string, change: () => Promise<unknown>) => {
-        setBusy(key(practice));
+    const run = async (practice: string | null, running: "set" | "snooze", label: string, change: () => Promise<unknown>) => {
+        setBusy({ key: key(practice), running });
         try {
             await change();
             return true;
         } catch (error) {
-            notifyError(error, { action, operation: "training.manage" });
+            notifyError(error, { action: label, operation: "training.manage" });
             return false;
         } finally {
             setBusy(null);
@@ -41,14 +42,14 @@ export function useLevelActions(args: {
         }
     };
     return {
-        busyFor: (practice: string | null) => busy === key(practice),
+        busyFor: (practice: string | null, running: "set" | "snooze") => busy?.key === key(practice) && busy.running === running,
         anyBusy: busy !== null,
         async setLevel(practice: string | null, level: 1 | 2) {
-            const done = await run(practice, t("actions.set"), () => setPupilLevel(args.orgId, args.pupilId, practice, level));
+            const done = await run(practice, "set", t("actions.set"), () => setPupilLevel(args.orgId, args.pupilId, practice, level));
             if (done) args.onLevel?.(practice, level);
         },
         snooze: (practice: string | null) =>
-            run(practice, t("actions.snooze"), () => snoozeLevelSuggestion(args.orgId, args.pupilId, practice)),
+            run(practice, "snooze", t("actions.snooze"), () => snoozeLevelSuggestion(args.orgId, args.pupilId, practice)),
     };
 }
 
@@ -86,7 +87,7 @@ export function LevelSuggestionCard({
                         tone="black"
                         size="sm"
                         disabled={disabled}
-                        loading={actions.busyFor(entry.practice)}
+                        loading={actions.busyFor(entry.practice, "set")}
                         onClick={() => void actions.setLevel(entry.practice, 2)}
                     >
                         {t("toL2")}
@@ -101,6 +102,7 @@ export function LevelSuggestionCard({
                         tone="white"
                         size="sm"
                         disabled={disabled}
+                        loading={actions.busyFor(entry.practice, "snooze")}
                         onClick={() => void actions.snooze(entry.practice)}
                     >
                         {t("notNow")}
@@ -144,7 +146,7 @@ export function LevelControls({
                                     tone="white"
                                     size="sm"
                                     disabled={actions.anyBusy}
-                                    loading={actions.busyFor(entry.practice)}
+                                    loading={actions.busyFor(entry.practice, "set")}
                                     aria-label={
                                         entry.level === 1
                                             ? t("toL2Area", { area })

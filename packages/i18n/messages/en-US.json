@@ -9407,7 +9407,7 @@
       "label": "Review work",
       "labelOf": "Review work: {name}",
       "helpProject": "What it does: in this matter, the pupil does not write their position; they confirm or discard what LiTT finds. Why: routine work such as spelling, share titles against bylaws, misspelled RFC or numbers and cross-references. It is optional and the pupil can switch it with one click.",
-      "helpType": "Review work: on a request of this type the pupil does not write their position; they confirm or discard what LiTT finds (spelling, RFC, cross-references). It is optional and the pupil can switch it with one click.",
+      "helpType": "Review work: on a request of a marked type the pupil does not write their position; they confirm or discard what LiTT finds (spelling, RFC, cross-references). It is optional and the pupil can switch it with one click.",
       "notSaved": "We could not save it. It stays as it was; try again."
     }
   },

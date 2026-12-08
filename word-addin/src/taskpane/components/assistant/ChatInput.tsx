@@ -27,6 +27,7 @@ import {
   proposeMessageKind,
   type TrainingMessageKind,
 } from "@mike/client";
+import { Markdown } from "../../../shared/chat/Markdown";
 import { WorkflowModal } from "../workflows/WorkflowModal";
 import { PlaybookModal, playbookTitle } from "../playbooks/PlaybookModal";
 import { ChatInput as ChatInputShell } from "../../../shared/chat/ChatInput";
@@ -38,6 +39,7 @@ import {
   isTrainingAttemptReady,
   focusTrainingAttempt,
   useTrainingStageStale,
+  useTrainingCardHints,
   TrainingBetCardUI,
   TrainingModesUI,
   TrainingKindLineUI,
@@ -45,7 +47,7 @@ import {
   type TrainingModesState,
 } from "@mike/ui";
 import { useTrainingText } from "../../i18n/useTrainingText";
-import { getWordTrainingTurn } from "../../api/client";
+import { askTrainingHint, getWordTrainingTurn } from "../../api/client";
 import {
   getApiKeyStatus,
   failedUploadMessage,
@@ -383,6 +385,21 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       trainingModes.state.modes.length > 0
         ? trainingModes.state
         : null;
+    // «Pistas sin turno», the web's path: a hint asked from inside the card is
+    // no chat turn. It shows in the card, and the question and the position
+    // stay. It needs a chat that exists (the server counts the rungs in it), so
+    // the card offers none before the first answer.
+    const cardHints = useTrainingCardHints({
+      chatId: trainingModesAllowed ? trainingChatId : null,
+      attempt,
+      send: (body) => askTrainingHint(body),
+      stage: {
+        open: modesState?.modes.includes("hint") ?? false,
+        next: modesState?.nextHintLevel ?? null,
+      },
+      onNeedsPosition: () => setHoldKind("hint"),
+      onGiven: () => setHoldKind(null),
+    });
     // While a round is open and has a turn left, plain Send answers the
     // counterparty (the button says which turn).
     const roundAnswers =
@@ -744,22 +761,21 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         // The send is held until the position is given: the first send opens
         // the card, after that what the position still lacks is said.
         if (!stanceOpen) {
-          setStanceMode(turnMode && turnMode !== "hint" ? turnMode : null);
+          setStanceMode(turnMode ?? null);
           setStanceOpen(true);
           focusTrainingAttempt(`${TRAINING_ATTEMPT_ID}-field`);
           return;
         }
         if (!isTrainingAttemptReady(attempt)) {
-          setHoldKind(turnMode === "hint" ? "hint" : "reveal");
+          setHoldKind("reveal");
           return;
         }
-        if (needsConfidence && turnMode !== "hint" && confidence === null) {
+        if (needsConfidence && confidence === null) {
           setHoldKind("reveal");
           return;
         }
       }
-      // A hint is not rated: it has no answer for the mark to be compared with.
-      const rated = owesStance && needsConfidence && turnMode !== "hint";
+      const rated = owesStance && needsConfidence;
       setModelError(null);
       const files = attachedDocuments.map((document) => ({
         filename: document.filename,
@@ -796,14 +812,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             setModeErrorAt(null);
             setArmedRound(false);
             setHoldKind(null);
-            // A hint is asked from a position that may be rewritten with it
-            // in view, and asked unrated: both stay, and so does the card.
-            if (turnMode !== "hint") {
-              setAttempt("");
-              setConfidence(null);
-              setStanceOpen(false);
-              setStanceMode(null);
-            }
+            cardHints.reset();
+            setAttempt("");
+            setConfidence(null);
+            setStanceOpen(false);
+            setStanceMode(null);
             setAttachedDocuments([]);
             setExcerpts([]);
             onSelectedWorkflowChange(null);
@@ -848,7 +861,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     useEffect(() => {
       if (!stanceOpen) return;
       const frame = requestAnimationFrame(() =>
-        requestAnimationFrame(() => stanceCardRef.current?.scrollTo({ top: 0 })),
+        requestAnimationFrame(() => stanceCardRef.current?.scrollTo?.({ top: 0 })),
       );
       return () => cancelAnimationFrame(frame);
     }, [stanceOpen]);
@@ -933,11 +946,18 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 voluntary={voluntaryAttempt && attemptSkipped}
                 round={stanceMode === "counterpart"}
                 hint={
-                  modesState
+                  modesState && trainingModesAllowed && trainingChatId
                     ? {
                         level: trainingLevel === 2 ? 2 : 1,
-                        next: modesState.modes.includes("hint") ? modesState.nextHintLevel : null,
-                        onAsk: () => sendTurn("hint"),
+                        next: cardHints.next,
+                        onAsk: () => {
+                          if (!input.trim()) return setModeErrorAt(input);
+                          void cardHints.ask(input);
+                        },
+                        given: cardHints.given,
+                        busy: cardHints.busy,
+                        failed: cardHints.failed,
+                        renderText: (text) => <Markdown>{text}</Markdown>,
                       }
                     : null
                 }
