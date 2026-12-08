@@ -10,7 +10,7 @@ import { open } from "../whatsapp.secrets";
 import { createIngest } from "../whatsapp.ingest";
 import { WhatsappManager, accountTail } from "../whatsapp.manager";
 import { RECONNECT_BASE_MS } from "../whatsapp.shared";
-import { LAWYER, MATTER, ORG, OTHER_ORG, OWNER, clock, fakeTransport, id, world } from "./world";
+import { LAWYER, PROJECT, ORG, OTHER_ORG, OWNER, clock, fakeTransport, id, world } from "./world";
 
 const QR = "2@fake-pairing-code-not-a-real-one";
 const SESSION = "SECRET-SESSION-TEXT-with-keys";
@@ -54,7 +54,7 @@ describe("linking a number", () => {
     expect(session()).toMatchObject({ account_tail: "5678", qr_encrypted: null, qr_expires_at: null, closed_reason: null });
     expect(session().linked_at).toEqual(expect.any(String));
     expect(db.tables.whatsapp_groups![0]).toMatchObject({ org_id: ORG, group_jid: "120363@g.us", subject: "Acme - asuntos", participant_count: 4 });
-    expect(db.tables.whatsapp_groups![0]!.matter_id ?? null).toBeNull();
+    expect(db.tables.whatsapp_groups![0]!.project_id ?? null).toBeNull();
     expect(h.audits.map((event) => event.action)).toEqual(["whatsapp.linked"]);
     expect(h.audits[0]).toMatchObject({ userId: OWNER, orgId: ORG });
   });
@@ -312,10 +312,10 @@ describe("groups", () => {
 
   it("refreshing a group keeps its assignment; a group the number is no longer in goes away, and an assigned one is audited", async () => {
     const worker = await connected();
-    db.tables.whatsapp_groups![0]!.matter_id = MATTER;
+    db.tables.whatsapp_groups![0]!.project_id = PROJECT;
     db.tables.whatsapp_groups![0]!.assigned_at = "2026-12-08T00:00:00Z";
     transport.sockets[0]!.handlers.onGroups([{ jid: "1@g.us", subject: "Acme (renombrado)", participantCount: 5 }]);
-    await vi.waitFor(() => expect(db.tables.whatsapp_groups![0]).toMatchObject({ subject: "Acme (renombrado)", participant_count: 5, matter_id: MATTER }));
+    await vi.waitFor(() => expect(db.tables.whatsapp_groups![0]).toMatchObject({ subject: "Acme (renombrado)", participant_count: 5, project_id: PROJECT }));
     transport.sockets[0]!.handlers.onGroupRemoved("1@g.us");
     await vi.waitFor(() => expect(db.tables.whatsapp_groups).toHaveLength(1));
     expect(h.audits.map((event) => event.action)).toEqual(["whatsapp.linked", "whatsapp.group_unassigned"]);

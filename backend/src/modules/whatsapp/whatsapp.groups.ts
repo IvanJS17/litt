@@ -30,19 +30,19 @@ export async function upsertGroups(db: Db, orgId: string, groups: WaGroupInfo[],
 export async function syncGroups(db: Db, orgId: string, groups: WaGroupInfo[], now: Date): Promise<{ lostAssigned: string[] }> {
   await upsertGroups(db, orgId, groups, now);
   const present = new Set(groups.map((group) => group.jid.slice(0, 128)));
-  const { data, error } = await db.from("whatsapp_groups").select("id, group_jid, matter_id").eq("org_id", orgId).limit(MAX_GROUPS_PER_ORG + 100);
+  const { data, error } = await db.from("whatsapp_groups").select("id, group_jid, project_id").eq("org_id", orgId).limit(MAX_GROUPS_PER_ORG + 100);
   if (error) throw error;
-  const gone = ((data ?? []) as { id: string; group_jid: string; matter_id: string | null }[]).filter((row) => !present.has(row.group_jid));
+  const gone = ((data ?? []) as { id: string; group_jid: string; project_id: string | null }[]).filter((row) => !present.has(row.group_jid));
   if (gone.length === 0) return { lostAssigned: [] };
   const { error: deleteError } = await db.from("whatsapp_groups").delete().eq("org_id", orgId).in("id", gone.map((row) => row.id));
   if (deleteError) throw deleteError;
-  return { lostAssigned: gone.filter((row) => row.matter_id).map((row) => row.id) };
+  return { lostAssigned: gone.filter((row) => row.project_id).map((row) => row.id) };
 }
 
 /** The number left, or was removed from, one group. Returns the group's id if it was assigned. */
 export async function removeGroup(db: Db, orgId: string, jid: string): Promise<{ lostAssigned: string | null }> {
-  const { data, error } = await db.from("whatsapp_groups").delete().eq("org_id", orgId).eq("group_jid", jid).select("id, matter_id");
+  const { data, error } = await db.from("whatsapp_groups").delete().eq("org_id", orgId).eq("group_jid", jid).select("id, project_id");
   if (error) throw error;
-  const row = ((data ?? []) as { id: string; matter_id: string | null }[])[0];
-  return { lostAssigned: row?.matter_id ? row.id : null };
+  const row = ((data ?? []) as { id: string; project_id: string | null }[])[0];
+  return { lostAssigned: row?.project_id ? row.id : null };
 }

@@ -7,15 +7,17 @@ vi.mock("../../../lib/audit", () => ({
 }));
 import { assignGroup, getQr, getWhatsappStatus, requestGroupRefresh, startLink, unassignGroup, unlink } from "../whatsapp.settings";
 import { seal } from "../whatsapp.secrets";
-import { ADMIN, CLOSED_MATTER, CLOSED_PROJECT, HIDDEN_MATTER, HIDDEN_PROJECT, LAWYER, LITIGATION, LITIGATION_PROJECT, MATTER, PUBLIC_MATTER, PUBLIC_PROJECT, NOT_MINE_MATTER, NOT_MINE_PROJECT, ORG, OTHER_FIRM_MATTER, OTHER_FIRM_PROJECT, OTHER_ORG, OWNER, PERSONAL_ORG, PROJECT, PUPIL, STRANGER, clock, id, world } from "./world";
+import { ADMIN, LAWYER, ORG, OTHER_ORG, OWNER, PERSONAL_ORG, PUPIL, STRANGER, clock, id, seedProjects, world } from "./world";
 
 const GROUP = id(500);
 const OTHER_GROUP = id(501);
 let db: ReturnType<typeof world>;
+let P: Awaited<ReturnType<typeof seedProjects>>["P"];
+let M: Awaited<ReturnType<typeof seedProjects>>["M"];
 const as = (userId: string, orgId: unknown = ORG) => ({ userId, userEmail: `${userId}@test.local`, orgId });
 const session = () => db.tables.whatsapp_sessions![0]!;
 
-beforeEach(() => {
+beforeEach(async () => {
   process.env.MCP_CONNECTORS_ENCRYPTION_SECRET = "test-secret-for-the-whatsapp-suite";
   process.env.WHATSAPP_ENABLED = "true";
   clock.now = Date.now();
@@ -27,6 +29,7 @@ beforeEach(() => {
       { id: OTHER_GROUP, org_id: OTHER_ORG, group_jid: "9@g.us", subject: "Ajeno", participant_count: 2, matter_id: null },
     ],
   });
+  ({ P, M } = await seedProjects(db));
 });
 afterEach(() => {
   delete process.env.WHATSAPP_ENABLED;
@@ -44,7 +47,7 @@ describe("who may use the link", () => {
       expect(await startLink(db.db, as(member))).toMatchObject({ ok: false, kind: "forbidden" });
       expect(await unlink(db.db, as(member))).toMatchObject({ ok: false, kind: "forbidden" });
       expect(await getQr(db.db, as(member))).toMatchObject({ ok: false, kind: "forbidden" });
-      expect(await assignGroup(db.db, { ...as(member), groupId: GROUP, body: { matter_id: MATTER, project_id: PROJECT } })).toMatchObject({ ok: false, kind: "forbidden" });
+      expect(await assignGroup(db.db, { ...as(member), groupId: GROUP, body: { project_id: "00000000-0000-4000-8000-000000000140" } })).toMatchObject({ ok: false, kind: "forbidden" });
       expect(await unassignGroup(db.db, { ...as(member), groupId: GROUP })).toMatchObject({ ok: false, kind: "forbidden" });
     }
     expect(await getWhatsappStatus(db.db, as(STRANGER))).toMatchObject({ ok: false, kind: "not_found" });
@@ -58,7 +61,7 @@ describe("who may use the link", () => {
 describe("the flag", () => {
   it("off: the status says the server does not offer it, and linking is refused", async () => {
     delete process.env.WHATSAPP_ENABLED;
-    expect(await getWhatsappStatus(db.db, as(OWNER))).toEqual({ ok: true, data: { available: false, session: null, groups: [], matters: [] } });
+    expect(await getWhatsappStatus(db.db, as(OWNER))).toEqual({ ok: true, data: { available: false, session: null, groups: [], projects: [] } });
     expect(await startLink(db.db, as(OWNER))).toMatchObject({ ok: false, kind: "unavailable", code: "whatsapp_unavailable" });
     expect(await getQr(db.db, as(OWNER))).toMatchObject({ ok: false, kind: "unavailable", code: "whatsapp_unavailable" });
     expect(db.tables.whatsapp_sessions).toEqual([]);
@@ -155,14 +158,13 @@ describe("the status", () => {
     expect(await getWhatsappStatus(db.db, as(OWNER))).toMatchObject({ data: { session: { worker_stale: true } } });
   });
 
-  it("shows the name of an assigned matter only to a reader who can open it", async () => {
+  it("shows the name of an assigned matter only to a reader who may use that project", async () => {
     link();
-    db.tables.whatsapp_groups![0]!.matter_id = MATTER;
-    db.tables.whatsapp_groups![0]!.assigned_at = "2026-12-08T00:00:00Z";
-    expect(await getWhatsappStatus(db.db, as(OWNER))).toMatchObject({ data: { groups: [{ matter_id: MATTER, matter_name: "Iguala Acme", project_id: PROJECT }] } });
-    // The admin can write in it too; a third reader who cannot sees the assignment but not its name.
-    db.tables.matter_memberships!.length = 0;
-    expect(await getWhatsappStatus(db.db, as(ADMIN))).toMatchObject({ data: { groups: [{ matter_id: MATTER, matter_name: null, project_id: null }] } });
+    Object.assign(db.tables.whatsapp_groups![0]!, { project_id: P.ownerOpen, assigned_at: "2026-12-08T00:00:00Z" });
+    expect(await getWhatsappStatus(db.db, as(OWNER))).toMatchObject({ data: { groups: [{ project_id: P.ownerOpen, matter_name: "Asunto abierto del dueño" }] } });
+    // Another project the admin cannot edit: the assignment is visible, its name is not.
+    db.tables.whatsapp_groups![0]!.project_id = P.ownerPrivate;
+    expect(await getWhatsappStatus(db.db, as(ADMIN))).toMatchObject({ data: { groups: [{ project_id: P.ownerPrivate, matter_name: null }] } });
   });
 
   it("a row whose owner unlinked it is not a link", async () => {
@@ -216,90 +218,120 @@ describe("asking for the list of groups again", () => {
   });
 });
 
-describe("assigning a group to a matter", () => {
-  const body = { matter_id: MATTER, project_id: PROJECT };
+describe("assigning a group to a matter (a project)", () => {
+  const assign = (who: string, projectId: string, groupId = GROUP) => assignGroup(db.db, { ...as(who), groupId, body: { project_id: projectId } });
+  const names = async (who: string) => {
+    const status = await getWhatsappStatus(db.db, as(who));
+    return status.ok ? status.data.projects.map((project) => project.name).sort() : [];
+  };
+  const refused = { ok: false, kind: "unprocessable", code: "whatsapp_matter_not_eligible" };
 
-  it("an owner or an admin who writes in the matter assigns the group; it is recorded with ids only", async () => {
+  it("the owner sees and assigns the projects the app made for the firm, with no matters row: open to the firm and private of their own", async () => {
     link();
-    expect(await assignGroup(db.db, { ...as(ADMIN), groupId: GROUP, body })).toEqual({ ok: true, data: { assigned: true } });
-    expect(db.tables.whatsapp_groups![0]).toMatchObject({ matter_id: MATTER, assigned_by: ADMIN });
-    expect(h.audits).toEqual([
-      expect.objectContaining({ action: "whatsapp.group_assigned", userId: ADMIN, orgId: ORG, projectId: PROJECT, detail: { org_id: ORG, group_id: GROUP, matter_id: MATTER, previous_matter_id: null } }),
-    ]);
-    expect(JSON.stringify(h.audits)).not.toMatch(/Acme|1@g\.us/);
-  });
-
-  it("a matter that is not a retainer takes a group too: private with a seat, or public with a seat", async () => {
-    link();
-    expect(await assignGroup(db.db, { ...as(ADMIN), groupId: GROUP, body: { matter_id: LITIGATION, project_id: LITIGATION_PROJECT } })).toEqual({ ok: true, data: { assigned: true } });
-    expect(db.tables.whatsapp_groups![0]).toMatchObject({ matter_id: LITIGATION, assigned_by: ADMIN });
-    expect(await assignGroup(db.db, { ...as(ADMIN), groupId: GROUP, body: { matter_id: PUBLIC_MATTER, project_id: PUBLIC_PROJECT } })).toEqual({ ok: true, data: { assigned: true } });
-    expect(db.tables.whatsapp_groups![0]!.matter_id).toBe(PUBLIC_MATTER);
-  });
-
-  it("refuses a private matter the person has no seat in, a closed one, and a project that does not belong to the matter", async () => {
-    link();
-    for (const [matter_id, project_id] of [[HIDDEN_MATTER, HIDDEN_PROJECT], [CLOSED_MATTER, CLOSED_PROJECT], [LITIGATION, PROJECT]]) {
-      expect(await assignGroup(db.db, { ...as(OWNER), groupId: GROUP, body: { matter_id, project_id } })).toMatchObject({ ok: false, kind: "unprocessable", code: "whatsapp_matter_not_eligible" });
+    expect(db.tables.matters!.some((row) => row.project_id === P.ownerOpen || row.project_id === P.ownerPrivate)).toBe(false);
+    const listed = await names(OWNER);
+    expect(listed).toEqual(expect.arrayContaining(["Asunto abierto del dueño", "Asunto privado del dueño", "Asunto archivado"].filter((name) => name !== "Asunto archivado")));
+    for (const project of [P.ownerOpen, P.ownerPrivate]) {
+      expect(await assign(OWNER, project)).toEqual({ ok: true, data: { assigned: true } });
+      expect(db.tables.whatsapp_groups![0]).toMatchObject({ project_id: project, matter_id: null, assigned_by: OWNER });
     }
-    // An archived project is gone for everyone.
-    db.tables.projects!.find((row) => row.id === LITIGATION_PROJECT)!.archived_at = "2026-12-01T00:00:00Z";
-    expect(await assignGroup(db.db, { ...as(OWNER), groupId: GROUP, body: { matter_id: LITIGATION, project_id: LITIGATION_PROJECT } })).toMatchObject({ ok: false, kind: "unprocessable" });
-    expect(db.tables.whatsapp_groups![0]!.matter_id ?? null).toBeNull();
+  });
+
+  it("an admin edits what is open to the firm and their own, and nothing of anyone else's private", async () => {
+    link();
+    const listed = await names(ADMIN);
+    expect(listed).toContain("Asunto abierto del dueño");
+    expect(listed).toContain("Asunto privado de la administradora");
+    expect(listed).not.toContain("Asunto privado del dueño");
+    expect(listed).not.toContain("Asunto privado de la abogada");
+    expect(await assign(ADMIN, P.ownerPrivate)).toMatchObject(refused);
+    expect(await assign(ADMIN, P.lawyerPrivate)).toMatchObject(refused);
+    expect(await assign(ADMIN, P.adminPrivate)).toEqual({ ok: true, data: { assigned: true } });
+  });
+
+  it("a person who may only read a project does not see it and cannot assign it", async () => {
+    link();
+    db.tables.project_org_access_overrides!.push({ project_id: P.ownerOpen, org_id: ORG, user_id: ADMIN, role: "viewer" });
+    expect(await names(ADMIN)).not.toContain("Asunto abierto del dueño");
+    expect(await assign(ADMIN, P.ownerOpen)).toMatchObject(refused);
+    db.tables.project_org_access_overrides![db.tables.project_org_access_overrides!.length - 1]!.role = "deny";
+    expect(await assign(ADMIN, P.ownerOpen)).toMatchObject(refused);
+    expect(db.tables.whatsapp_groups![0]!.project_id ?? null).toBeNull();
+  });
+
+  it("another firm's project and an archived one are neither listed nor accepted", async () => {
+    link();
+    for (const who of [OWNER, ADMIN]) {
+      const listed = await names(who);
+      expect(listed).not.toContain("Asunto de otro despacho");
+      expect(listed).not.toContain("Asunto archivado");
+    }
+    expect(await assign(OWNER, P.otherFirm)).toMatchObject(refused);
+    expect(await assign(OWNER, P.archived)).toMatchObject(refused);
+    expect(await assign(OWNER, id(999))).toMatchObject(refused);
+    expect(db.tables.whatsapp_groups![0]!.project_id ?? null).toBeNull();
     expect(h.audits).toEqual([]);
   });
 
-  it("the page lists exactly the matters the backend accepts, for every person and every matter of the world", async () => {
+  it("a project with a private team needs a writing seat in its matter: editors yes, a viewer, a stranger and a closed matter no", async () => {
     link();
-    const all = db.tables.matters!.map((row) => ({ matter_id: row.id as string, project_id: row.project_id as string }));
+    expect(await names(OWNER)).toEqual(expect.arrayContaining(["Iguala Acme"]));
+    expect(await names(OWNER)).not.toContain("Iguala cerrada");
+    expect(await names(ADMIN)).toContain("Iguala Acme");
+    expect(await names(ADMIN)).not.toContain("Iguala solo lectura");
+    expect(await names(ADMIN)).not.toContain("Iguala cerrada");
+    expect(await assign(ADMIN, P.team)).toEqual({ ok: true, data: { assigned: true } });
+    // The matter is recorded next to the project when there is one.
+    expect(db.tables.whatsapp_groups![0]).toMatchObject({ project_id: P.team, matter_id: M.team });
+    expect(await assign(ADMIN, P.viewerTeam)).toMatchObject(refused);
+    expect(await assign(OWNER, P.closedTeam)).toMatchObject(refused);
+    // Someone with no seat at all does not even have the project.
+    db.tables.matter_memberships = db.tables.matter_memberships!.filter((seat) => !(seat.matter_id === M.team && seat.user_id === ADMIN));
+    expect(await names(ADMIN)).not.toContain("Iguala Acme");
+    expect(await assign(ADMIN, P.team)).toMatchObject(refused);
+  });
+
+  it("the page lists exactly what the backend accepts, for every person and every project of the world", async () => {
+    link();
+    const every = db.tables.projects!.map((row) => row.id as string);
     for (const who of [OWNER, ADMIN]) {
       const status = await getWhatsappStatus(db.db, as(who));
-      const listed = new Set(status.ok ? status.data.matters.map((matter) => matter.matter_id) : []);
+      const listed = new Set(status.ok ? status.data.projects.map((project) => project.project_id) : []);
       expect(listed.size).toBeGreaterThan(1);
-      for (const target of all) {
-        db.tables.whatsapp_groups![0]!.matter_id = null;
-        const answer = await assignGroup(db.db, { ...as(who), groupId: GROUP, body: { matter_id: target.matter_id, project_id: target.project_id } });
-        expect(answer.ok, `${who} -> ${target.matter_id}`).toBe(listed.has(target.matter_id));
+      for (const projectId of every) {
+        db.tables.whatsapp_groups![0]!.project_id = null;
+        const answer = await assign(who, projectId);
+        expect(answer.ok, `${who} -> ${projectId}`).toBe(listed.has(projectId));
       }
     }
-    const ids = ((await getWhatsappStatus(db.db, as(OWNER))) as { data: { matters: { matter_id: string }[] } }).data.matters.map((matter) => matter.matter_id);
-    expect(ids.sort()).toEqual([LITIGATION, MATTER].sort());
   });
 
-  it("a group has one matter: assigning again replaces it, and the audit shows the earlier one", async () => {
+  it("a group has one project: assigning again replaces it, and the audit shows the earlier one, with ids only", async () => {
     link();
-    // The owner is a member of the second matter as well.
-    db.tables.matter_memberships!.push({ matter_id: NOT_MINE_MATTER, user_id: OWNER, role: "matter_owner", status: "active" });
-    await assignGroup(db.db, { ...as(OWNER), groupId: GROUP, body });
-    await assignGroup(db.db, { ...as(OWNER), groupId: GROUP, body: { matter_id: NOT_MINE_MATTER, project_id: NOT_MINE_PROJECT } });
-    expect(db.tables.whatsapp_groups![0]!.matter_id).toBe(NOT_MINE_MATTER);
-    expect(h.audits[1]!.detail).toMatchObject({ previous_matter_id: MATTER });
+    await assign(OWNER, P.ownerOpen);
+    await assign(OWNER, P.ownerPrivate);
+    expect(db.tables.whatsapp_groups![0]!.project_id).toBe(P.ownerPrivate);
+    expect(h.audits).toEqual([
+      expect.objectContaining({ action: "whatsapp.group_assigned", userId: OWNER, orgId: ORG, projectId: P.ownerOpen, detail: { org_id: ORG, group_id: GROUP, project_id: P.ownerOpen, previous_project_id: null } }),
+      expect.objectContaining({ detail: { org_id: ORG, group_id: GROUP, project_id: P.ownerPrivate, previous_project_id: P.ownerOpen } }),
+    ]);
+    expect(JSON.stringify(h.audits)).not.toMatch(/Acme|1@g\.us|dueño/);
   });
 
-  it("refuses a matter the person cannot write in, and another firm's matter, and changes nothing", async () => {
+  it("refuses a group of another firm, a made-up id and a body with no project", async () => {
     link();
-    // The admin only views the second matter.
-    expect(await assignGroup(db.db, { ...as(ADMIN), groupId: GROUP, body: { matter_id: NOT_MINE_MATTER, project_id: NOT_MINE_PROJECT } })).toMatchObject({ ok: false, kind: "unprocessable", code: "whatsapp_matter_not_eligible" });
-    // The owner writes in a matter of another firm: still not this firm's.
-    expect(await assignGroup(db.db, { ...as(OWNER), groupId: GROUP, body: { matter_id: OTHER_FIRM_MATTER, project_id: OTHER_FIRM_PROJECT } })).toMatchObject({ ok: false, kind: "unprocessable", code: "whatsapp_matter_not_eligible" });
-    expect(db.tables.whatsapp_groups![0]!.matter_id ?? null).toBeNull();
-    expect(h.audits).toEqual([]);
-  });
-
-  it("refuses a group of another firm, a made-up id and a body with no matter", async () => {
-    link();
-    expect(await assignGroup(db.db, { ...as(OWNER), groupId: OTHER_GROUP, body })).toMatchObject({ ok: false, kind: "not_found" });
-    expect(await assignGroup(db.db, { ...as(OWNER), groupId: "nope", body })).toMatchObject({ ok: false, kind: "not_found" });
+    expect(await assign(OWNER, P.ownerOpen, OTHER_GROUP)).toMatchObject({ ok: false, kind: "not_found" });
+    expect(await assign(OWNER, P.ownerOpen, "nope")).toMatchObject({ ok: false, kind: "not_found" });
     expect(await assignGroup(db.db, { ...as(OWNER), groupId: GROUP, body: {} })).toMatchObject({ ok: false, kind: "validation" });
     expect(await assignGroup(db.db, { ...as(OWNER), groupId: GROUP, body: null })).toMatchObject({ ok: false, kind: "validation" });
-    expect(db.tables.whatsapp_groups!.every((group) => (group.matter_id ?? null) === null)).toBe(true);
+    expect(db.tables.whatsapp_groups!.every((group) => (group.project_id ?? null) === null)).toBe(true);
   });
 
   it("unassigning makes the group ignored again, and is recorded once", async () => {
     link();
-    await assignGroup(db.db, { ...as(OWNER), groupId: GROUP, body });
+    await assign(OWNER, P.team);
     expect(await unassignGroup(db.db, { ...as(ADMIN), groupId: GROUP })).toEqual({ ok: true, data: { unassigned: true } });
-    expect(db.tables.whatsapp_groups![0]).toMatchObject({ matter_id: null, assigned_by: null, assigned_at: null });
+    expect(db.tables.whatsapp_groups![0]).toMatchObject({ project_id: null, matter_id: null, assigned_by: null, assigned_at: null });
     expect(await unassignGroup(db.db, { ...as(ADMIN), groupId: GROUP })).toEqual({ ok: true, data: { unassigned: true } });
     expect(h.audits.map((event) => event.action)).toEqual(["whatsapp.group_assigned", "whatsapp.group_unassigned"]);
     expect(await unassignGroup(db.db, { ...as(OWNER), groupId: OTHER_GROUP })).toMatchObject({ ok: false, kind: "not_found" });

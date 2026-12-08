@@ -7,12 +7,12 @@
  * a group's name, a code or a message.
  */
 
-import type { EmailIntakeMatter, WhatsappGroup, WhatsappQr, WhatsappSession, WhatsappStatus } from "@mike/contracts";
+import type { WhatsappGroup, WhatsappProject, WhatsappQr, WhatsappSession, WhatsappStatus } from "@mike/contracts";
 import { recordAudit } from "../../lib/audit";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
-import { eligibleMatters } from "./whatsapp.matters";
+import { eligibleProjects } from "./whatsapp.projects";
 import { orgManager, type Actor } from "./whatsapp.access";
 import { qrSvg } from "./whatsapp.qr";
 import { open } from "./whatsapp.secrets";
@@ -73,41 +73,42 @@ function toSession(row: SessionRow, now: number): WhatsappSession {
 export async function getWhatsappStatus(db: Db, actor: Actor, deps: SettingsDeps = {}): Promise<ServiceResult<WhatsappStatus>> {
   const who = await orgManager(db, actor);
   if (!who.ok) return who;
-  if (!whatsappEnabled()) return ok({ available: false, session: null, groups: [], matters: [] });
+  if (!whatsappEnabled()) return ok({ available: false, session: null, groups: [], projects: [] });
   try {
     const row = await loadSession(db, who.data.orgId);
-    if (!row || !row.wanted) return ok({ available: true, session: null, groups: [], matters: await mattersOrEmpty(db, who.data.orgId, actor.userId) });
-    const matters = await eligibleMatters(db, who.data.orgId, actor.userId);
-    if (!matters.ok) return matters;
-    const byMatter = new Map(matters.data.map((matter) => [matter.matter_id, matter]));
+    if (!row || !row.wanted) return ok({ available: true, session: null, groups: [], projects: await projectsOrEmpty(db, actor, who.data.orgId) });
+    const projects = await eligibleProjects(db, who.data.orgId, actor.userId, actor.userEmail ?? null);
+    if (!projects.ok) return projects;
+    const byProject = new Map(projects.data.map((project) => [project.project_id, project]));
     const { data, error } = await db
       .from("whatsapp_groups")
-      .select("id, subject, participant_count, matter_id, assigned_at")
+      .select("id, subject, participant_count, project_id, matter_id, assigned_at")
       .eq("org_id", who.data.orgId)
       .order("subject", { ascending: true })
       .limit(MAX_GROUPS_PER_ORG);
     if (error) return internalFailure(error);
-    const groups: WhatsappGroup[] = ((data ?? []) as { id: string; subject: string; participant_count: number; matter_id: string | null; assigned_at: string | null }[]).map((group) => {
-      const matter = group.matter_id ? byMatter.get(group.matter_id) : undefined;
+    const groups: WhatsappGroup[] = ((data ?? []) as { id: string; subject: string; participant_count: number; project_id: string | null; matter_id: string | null; assigned_at: string | null }[]).map((group) => {
+      // The name only for a reader who may use that project; the id alone says nothing.
+      const project = group.project_id ? byProject.get(group.project_id) : undefined;
       return {
         id: group.id,
         subject: group.subject,
         participant_count: group.participant_count,
+        project_id: group.project_id,
         matter_id: group.matter_id,
-        project_id: matter?.project_id ?? null,
-        matter_name: matter?.name ?? null,
+        matter_name: project?.name ?? null,
         assigned_at: group.assigned_at,
       };
     });
-    return ok({ available: true, session: toSession(row, nowOf(deps)), groups, matters: matters.data });
+    return ok({ available: true, session: toSession(row, nowOf(deps)), groups, projects: projects.data });
   } catch (error) {
     return internalFailure(error);
   }
 }
 
-async function mattersOrEmpty(db: Db, orgId: string, userId: string): Promise<EmailIntakeMatter[]> {
-  const matters = await eligibleMatters(db, orgId, userId);
-  return matters.ok ? matters.data : [];
+async function projectsOrEmpty(db: Db, actor: Actor, orgId: string): Promise<WhatsappProject[]> {
+  const projects = await eligibleProjects(db, orgId, actor.userId, actor.userEmail ?? null);
+  return projects.ok ? projects.data : [];
 }
 
 /**
@@ -204,35 +205,33 @@ export async function unlink(db: Db, actor: Actor, deps: SettingsDeps = {}): Pro
   }
 }
 
-async function groupOf(db: Db, orgId: string, groupId: unknown): Promise<ServiceResult<{ id: string; matter_id: string | null }>> {
+async function groupOf(db: Db, orgId: string, groupId: unknown): Promise<ServiceResult<{ id: string; project_id: string | null }>> {
   if (typeof groupId !== "string" || !isUuid(groupId)) return failure("not_found", NOT_FOUND, WHATSAPP_GROUP_NOT_FOUND_CODE);
-  const { data, error } = await db.from("whatsapp_groups").select("id, matter_id").eq("org_id", orgId).eq("id", groupId).maybeSingle();
+  const { data, error } = await db.from("whatsapp_groups").select("id, project_id").eq("org_id", orgId).eq("id", groupId).maybeSingle();
   if (error) return internalFailure(error);
   if (!data) return failure("not_found", NOT_FOUND, WHATSAPP_GROUP_NOT_FOUND_CODE);
-  return ok(data as { id: string; matter_id: string | null });
+  return ok(data as { id: string; project_id: string | null });
 }
 
-/** Assigns a group to one matter of the firm the person belongs to as owner or editor (`eligibleMatters`). Replaces a previous assignment. */
+/** Assigns a group to one matter (a project) of the firm that the person may edit (`eligibleProjects`). Replaces a previous assignment. */
 export async function assignGroup(db: Db, actor: Actor & { groupId: unknown; body: unknown }): Promise<ServiceResult<{ assigned: true }>> {
   const who = await orgManager(db, actor);
   if (!who.ok) return who;
   const body = actor.body as Record<string, unknown> | null;
-  const matterId = body?.matter_id;
   const projectId = body?.project_id;
-  if (typeof matterId !== "string" || !isUuid(matterId) || typeof projectId !== "string" || !isUuid(projectId))
-    return failure("validation", "matter_id and project_id are required.", WHATSAPP_MATTER_NOT_ELIGIBLE_CODE);
+  if (typeof projectId !== "string" || !isUuid(projectId)) return failure("validation", "project_id is required.", WHATSAPP_MATTER_NOT_ELIGIBLE_CODE);
   try {
     const group = await groupOf(db, who.data.orgId, actor.groupId);
     if (!group.ok) return group;
     // The very list the page shows: what it offers is what is accepted, nothing else.
-    const eligible = await eligibleMatters(db, who.data.orgId, actor.userId);
+    const eligible = await eligibleProjects(db, who.data.orgId, actor.userId, actor.userEmail ?? null);
     if (!eligible.ok) return eligible;
-    if (!eligible.data.some((matter) => matter.matter_id === matterId && matter.project_id === projectId))
-      return failure("unprocessable", "That matter cannot receive WhatsApp requests.", WHATSAPP_MATTER_NOT_ELIGIBLE_CODE);
+    const project = eligible.data.find((candidate) => candidate.project_id === projectId);
+    if (!project) return failure("unprocessable", "That matter cannot receive WhatsApp groups.", WHATSAPP_MATTER_NOT_ELIGIBLE_CODE);
     const now = new Date().toISOString();
     const { error } = await db
       .from("whatsapp_groups")
-      .update({ matter_id: matterId, assigned_by: actor.userId, assigned_at: now })
+      .update({ project_id: projectId, matter_id: project.matter_id, assigned_by: actor.userId, assigned_at: now })
       .eq("org_id", who.data.orgId)
       .eq("id", group.data.id);
     if (error) return internalFailure(error);
@@ -243,7 +242,7 @@ export async function assignGroup(db: Db, actor: Actor & { groupId: unknown; bod
       action: "whatsapp.group_assigned",
       surface: "organization",
       projectId,
-      detail: { org_id: who.data.orgId, group_id: group.data.id, matter_id: matterId, previous_matter_id: group.data.matter_id },
+      detail: { org_id: who.data.orgId, group_id: group.data.id, project_id: projectId, previous_project_id: group.data.project_id },
     });
     return ok({ assigned: true as const });
   } catch (error) {
@@ -258,10 +257,10 @@ export async function unassignGroup(db: Db, actor: Actor & { groupId: unknown })
   try {
     const group = await groupOf(db, who.data.orgId, actor.groupId);
     if (!group.ok) return group;
-    if (!group.data.matter_id) return ok({ unassigned: true as const });
+    if (!group.data.project_id) return ok({ unassigned: true as const });
     const { error } = await db
       .from("whatsapp_groups")
-      .update({ matter_id: null, assigned_by: null, assigned_at: null })
+      .update({ project_id: null, matter_id: null, assigned_by: null, assigned_at: null })
       .eq("org_id", who.data.orgId)
       .eq("id", group.data.id);
     if (error) return internalFailure(error);
@@ -271,7 +270,7 @@ export async function unassignGroup(db: Db, actor: Actor & { groupId: unknown })
       orgId: who.data.orgId,
       action: "whatsapp.group_unassigned",
       surface: "organization",
-      detail: { org_id: who.data.orgId, group_id: group.data.id, matter_id: group.data.matter_id, by: "person" },
+      detail: { org_id: who.data.orgId, group_id: group.data.id, project_id: group.data.project_id, by: "person" },
     });
     return ok({ unassigned: true as const });
   } catch (error) {

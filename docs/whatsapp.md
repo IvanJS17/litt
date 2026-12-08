@@ -131,23 +131,28 @@ as an image, with `Cache-Control: no-store` and a limit of 40 requests a minute 
 
 ### Which matters a group can go to
 
-A group goes to **one open matter of the same firm** in which the person who assigns is an active
-**owner or editor** (`matter_memberships`): a private matter exists only for its team, and a public
-one still needs a seat to change what it holds, the same seat `authorizeMatterMember` asks of every
-write in a matter. A retainer is **not** required: a litigation or any other matter takes a group.
-Not accepted: a matter of another firm, a private matter the person has no seat in, a viewer's seat,
-a closed matter, a matter of an archived project. One function (`eligibleMatters`,
-`whatsapp.matters.ts`) answers both questions: the page lists what it returns and `PUT …/matter`
-accepts only a pair `{ project_id, matter_id }` found in it, so the two cannot disagree (a test walks
-every matter of the test world for both).
+For a person a matter is a **project**: that is what the app creates and lists. A group is assigned
+to one project of the firm (`whatsapp_groups.project_id`); `matter_id` is optional and is filled
+only when that project has a row in `matters`, which exists just for the few projects bound to a
+private team (a retainer, a succession). Ordinary projects have none, so the choice never starts
+from `matters`.
 
-What is *not* decided here is what a message becomes. Requests (`matter_requests`, their rounds,
-Donna's triage, the monthly cap and the retainer's client profile) exist only for **retainer**
-matters in the requests module (`requests.intake.ts`, `requests.items.ts`, `requests.triage.*`
-answer «not a retainer» otherwise). W-3 reads `isRetainer` when it delivers a message of an
-assigned group: in a retainer it makes the request (and counts against the cap); in any other
-matter it does not make a request and does not count anything, and files the material in the
-matter some other way (to be chosen in W-3). Assigning is never blocked by this.
+**Eligible** (`eligibleProjects`, `whatsapp.projects.ts`): a project of the firm
+(`projects.org_id`), not archived, that the person may **edit** by the verdict the rest of LiTT
+uses, `checkProjectAccess` plus `can(role, "content.edit")` (the creator, an owner of the firm on a
+project open to the firm, a member it was shared with, an access override). A project bound to a
+private matter also needs the person's active **owner or editor** seat in that matter, and the
+matter to be open. Not offered and not accepted: another firm's project, an archived one, one the
+person cannot edit, one walled off by an override, a private team the person has no writing seat in.
+A retainer is not required. One function answers both questions: the page lists what it returns and
+`PUT …/matter` accepts only a `{ project_id }` found in it, so the two cannot disagree (a test walks
+every project of the test world for both). The projects of those tests are made by `createProject`,
+the service behind «new matter», not inserted.
+
+What is *not* decided here is what a message becomes. In W-3, if the project is a retainer (it has a
+`matters` row with `is_retainer`), the message becomes a request (`matter_requests`, Donna's triage,
+the monthly cap); if not, no request is made and the material goes to the project, which is decided
+in W-3. Assigning is never blocked by this.
 
 ## Routes
 
@@ -157,7 +162,7 @@ POST   /orgs/:orgId/whatsapp/link                ask to link a number (202)
 GET    /orgs/:orgId/whatsapp/qr                  the pairing code as an SVG, while it is valid
 DELETE /orgs/:orgId/whatsapp/link                unlink
 POST   /orgs/:orgId/whatsapp/groups/refresh      read the group list again (202; no second factor)
-PUT    /orgs/:orgId/whatsapp/groups/:groupId/matter     { project_id, matter_id }
+PUT    /orgs/:orgId/whatsapp/groups/:groupId/matter     { project_id }
 DELETE /orgs/:orgId/whatsapp/groups/:groupId/matter
 ```
 

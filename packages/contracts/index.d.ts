@@ -4045,14 +4045,22 @@ export type WhatsappSession = {
   worker_stale: boolean;
 };
 
+/** A matter (a project of the firm) a group may be assigned to. `matter_id` is set only for a project bound to a private team. */
+export type WhatsappProject = {
+  project_id: string;
+  matter_id: string | null;
+  name: string;
+};
+
 /** A group the number is in: only what assigning it to a matter needs. */
 export type WhatsappGroup = {
   id: string;
   subject: string;
   participant_count: number;
-  /** The matter the group is assigned to; null = ignored. */
-  matter_id: string | null;
+  /** The matter (project) the group is assigned to; null = ignored. */
   project_id: string | null;
+  /** Set only when that project is bound to a private team. */
+  matter_id: string | null;
   /** The matter's name for a reader who can open it; null when the reader cannot. */
   matter_name: string | null;
   assigned_at: string | null;
@@ -4063,8 +4071,8 @@ export type WhatsappStatus = {
   available: boolean;
   session: WhatsappSession | null;
   groups: WhatsappGroup[];
-  /** Matters the reader may assign a group to. */
-  matters: EmailIntakeMatter[];
+  /** Matters (projects) the reader may assign a group to. */
+  projects: WhatsappProject[];
 };
 
 /** The pairing code, drawn by the server as an SVG; shown only to an owner or admin. */
