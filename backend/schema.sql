@@ -25819,7 +25819,7 @@ revoke all on function public.whatsapp_release_session(uuid, text) from public, 
 grant execute on function public.whatsapp_claim_session(uuid, text, integer) to service_role;
 grant execute on function public.whatsapp_release_session(uuid, text) to service_role;
 
--- 20261208_11_litt_whatsapp_project.sql
+-- 20261208_12_litt_whatsapp_project.sql
 -- Migration date: 2026-12-08
 --
 -- WhatsApp: a group is assigned to a matter, and for a person a matter is a PROJECT.
@@ -26182,5 +26182,5 @@ insert into public.schema_migrations (filename) values
   ('20261207_02_litt_training_hint_text.sql'),
   ('20261207_03_litt_member_removal_auth_probe.sql'),
   ('20261208_10_litt_whatsapp_link.sql'),
-  ('20261208_11_litt_whatsapp_project.sql')
+  ('20261208_12_litt_whatsapp_project.sql')
 on conflict (filename) do nothing;
