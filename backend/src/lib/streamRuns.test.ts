@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Response } from "express";
 import {
     FINISHED_RUN_RETENTION_MS,
+    HELD_RUN_IDLE_MS,
     IDLE_RUN_TIMEOUT_MS,
+    MAX_HELD_RUNS_PER_USER,
     MAX_RUN_LIFETIME_MS,
     STOPPED_RUN_GRACE_MS,
     attachStreamRunSse,
@@ -424,6 +426,76 @@ describe("stream runs", () => {
         it("still answers null, not a refusal, for a second run under one key", () => {
             expect(start(1)).not.toBeNull();
             expect(startStreamRun({ id: "other", key: "chat:u1-1", userId: "u1", forcedStopFrames })).toBeNull();
+        });
+    });
+
+    describe("held runs: an answer made and waiting for the pupil's stance", () => {
+        const startFor = (n: number, userId = "u1") =>
+            startStreamRun({ id: `run-${userId}-${n}`, key: `chat:${userId}-${n}`, userId, forcedStopFrames })!;
+
+        it("does not count toward the live limit: nine abandoned cards, a tenth question still starts", () => {
+            // Each question starts, makes its answer, and is left on its card.
+            for (let n = 1; n <= 9; n += 1) startFor(n).hold(true);
+            const tenth = startFor(10);
+            expect(tenth).not.toBeNull();
+            expect(tenth.stopped).toBe(false);
+        });
+
+        it("keeps at most MAX_HELD_RUNS_PER_USER held runs: the oldest is released quietly, the newest stay", () => {
+            const held = Array.from({ length: MAX_HELD_RUNS_PER_USER + 1 }, (_, i) => {
+                const run = startFor(i + 1);
+                run.hold(true);
+                return run;
+            });
+            expect(held[0].stopped).toBe(true);
+            expect(held[0].stopReason).toBe("held_released");
+            expect(held.slice(1).every((run) => !run.stopped)).toBe(true);
+            // Another person's cards are theirs.
+            const other = startFor(1, "u2");
+            other.hold(true);
+            expect(other.stopped).toBe(false);
+        });
+
+        it("is not kept alive by touch() or by writes: it ends at the held idle limit", () => {
+            vi.useFakeTimers();
+            const run = startFor(1);
+            run.hold(true);
+            vi.advanceTimersByTime(HELD_RUN_IDLE_MS - 1_000);
+            run.touch();
+            run.write(": keep-alive\n\n");
+            run.write('data: {"type":"chat_title"}\n\n');
+            vi.advanceTimersByTime(2_000);
+            expect(run.stopped).toBe(true);
+            expect(run.stopReason).toBe("held_released");
+        });
+
+        it("counts again once the stance comes (it is working to finish the turn), and idles as a live run", () => {
+            vi.useFakeTimers();
+            const runs = Array.from({ length: 8 }, (_, i) => startFor(i + 1));
+            runs[0].hold(true);
+            expect(startFor(9)).not.toBeNull();
+            runs[0].hold(false);
+            expect(() => startFor(10)).toThrowError(expect.objectContaining({ code: "rate_limited" }));
+            vi.advanceTimersByTime(IDLE_RUN_TIMEOUT_MS + 1);
+            expect(runs[0].stopReason).toBe("idle");
+        });
+
+        it("frees its place when it finishes, so the held cap is not spent by finished runs", () => {
+            const held = Array.from({ length: MAX_HELD_RUNS_PER_USER }, (_, i) => {
+                const run = startFor(i + 1);
+                run.hold(true);
+                return run;
+            });
+            held[0].finish();
+            const next = startFor(99);
+            next.hold(true);
+            expect(held[1].stopped).toBe(false);
+        });
+
+        it("ends a released run for its readers without a red error: the card is gone, nothing failed", () => {
+            expect(stopOutcomeFrame({ stopReason: "held_released" })).toBe(
+                `data: ${JSON.stringify({ type: "training_hold", state: "lost" })}\n\n`,
+            );
         });
     });
 

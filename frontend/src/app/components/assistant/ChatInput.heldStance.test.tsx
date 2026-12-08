@@ -21,6 +21,7 @@ vi.mock("@/app/lib/mikeApi", () => ({
     uploadStandaloneDocument: vi.fn(),
     putTrainingTurnAttempt: vi.fn(async () => ({ id: "n1", message_id: "m1", chat_id: "chat-1" })),
     putTrainingTurnKind: vi.fn(async () => ({ message_id: "m1", chat_id: "chat-1", kind: "verification" })),
+    getTrainingCardHints: vi.fn(async () => ({ hints: [], next_hint_level: 1 })),
 }));
 vi.mock("@/app/hooks/useTrainingStage", () => ({
     useTrainingStage: vi.fn(() => ({

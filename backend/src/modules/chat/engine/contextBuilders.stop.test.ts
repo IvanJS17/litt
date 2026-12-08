@@ -35,4 +35,20 @@ describe("stored stop outcomes", () => {
       { type: "stopped" },
     ]);
   });
+
+  it("leaves the reserved row empty when a held answer is released: nothing shown, nothing failed", () => {
+    const result = buildStoppedAssistantMessage({
+      stopReason: "held_released",
+      fullText: "",
+      events: [{ type: "content", text: "RESPUESTA RETENIDA" }],
+      buildCitations: () => [],
+    });
+    expect(result).toEqual({ events: [], citations: [] });
+  });
+
+  it("does not audit a released held answer as a failure", async () => {
+    const { stoppedTurnAuditStatus } = await import("../../../lib/audit");
+    expect(stoppedTurnAuditStatus("held_released")).toBe("cancelled");
+    expect(stoppedTurnAuditStatus("idle")).toBe("failed");
+  });
 });

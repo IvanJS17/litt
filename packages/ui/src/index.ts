@@ -68,6 +68,7 @@ export * from "./trainingAttempt";
 export * from "./TrainingBetCardUI";
 export * from "./revealInScroll";
 export * from "./useTrainingCardHints";
+export * from "./useTrainingStanceDraft";
 export * from "./TrainingModesUI";
 export * from "./TrainingFindingsUI";
 export * from "./TrainingKindLineUI";

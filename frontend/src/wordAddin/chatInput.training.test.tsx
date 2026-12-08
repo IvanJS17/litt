@@ -4,15 +4,16 @@
  * level-2 line. The web composer has the same cases in ChatInput.training.test.tsx.
  */
 import React from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Locale } from "@litt/i18n";
 
-const { turn, hintApi } = vi.hoisted(() => ({ turn: vi.fn(), hintApi: vi.fn() }));
+const { turn, hintApi, givenApi } = vi.hoisted(() => ({ turn: vi.fn(), hintApi: vi.fn(), givenApi: vi.fn() }));
 vi.mock("../../../word-addin/src/taskpane/api/client", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../word-addin/src/taskpane/api/client")>()),
     getWordTrainingTurn: turn,
     askTrainingHint: hintApi,
+    getTrainingCardHints: givenApi,
 }));
 vi.mock("../../../word-addin/src/taskpane/api/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../word-addin/src/taskpane/api/mikeApi")>()),
@@ -222,6 +223,39 @@ describe("Word composer — tarea de revisión", () => {
 describe("Word composer — «Tu postura»", () => {
     beforeEach(() => {
         hintApi.mockReset(); turn.mockReset().mockResolvedValue(stage({ verificationAllowed: false }));
+        givenApi.mockReset().mockResolvedValue({ hints: [], next_hint_level: 1 });
+        window.sessionStorage.clear();
+    });
+
+    it("reopened on a chat whose card already gave a hint, shows it and offers the next rung (a reload of the pane)", async () => {
+        turn.mockResolvedValue(
+            stage({ modes: ["counterpart"], nextHintLevel: 2, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
+        );
+        givenApi.mockResolvedValue({ hints: [{ step: 1, text: "Mira la figura." }], next_hint_level: 2 });
+        await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
+        await send(QUESTION);
+        expect(givenApi).toHaveBeenCalledWith("chat-1");
+        expect(await screen.findByText("Hint 1 of 3")).toBeInTheDocument();
+        expect(card()?.textContent).toContain("Mira la figura.");
+        expect(screen.getByRole("button", { name: "Show hint 2 of 3" })).toBeInTheDocument();
+        expect(hintApi).not.toHaveBeenCalled();
+    });
+
+    it("keeps the position being written across a reload of the pane, and forgets it once the turn goes", async () => {
+        await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
+        await send(QUESTION);
+        writePosition(ATTEMPT);
+        cleanup();
+        const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
+        await send(QUESTION);
+        expect(screen.getByRole("textbox", { name: POSITION })).toHaveValue(ATTEMPT);
+        choose("Pretty sure…");
+        reveal();
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        // Kept until the server accepts the turn (a refusal puts it back); accepting it empties the field.
+        expect(window.sessionStorage.length).toBe(1);
+        await act(async () => (onSubmit.mock.calls[0] as unknown[][])[1] && ((onSubmit.mock.calls[0][1] as { onAccepted: () => void }).onAccepted()));
+        expect(window.sessionStorage.length).toBe(0);
     });
 
     it("is a normal composer until the question is sent, with one plain line", async () => {

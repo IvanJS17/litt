@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { TrainingHint } from "@mike/contracts";
 import { useTrainingCardHints } from "./useTrainingCardHints";
@@ -101,6 +101,53 @@ describe("useTrainingCardHints", () => {
       const { result, send } = setup({ start: START });
       await act(async () => result.current.ask("¿Procede?"));
       expect(send).toHaveBeenCalledWith({ chat_id: "chat-1", attempt: POSITION, question: "¿Procede?" });
+    });
+  });
+
+  describe("a card that is opened again (reload, second tab, another day)", () => {
+    const loaded = (hints: { step: 1 | 2 | 3; text: string }[], next: 1 | 2 | 3 | null) => vi.fn(async () => ({ hints, next_hint_level: next }));
+
+    it("shows the hints the chat already gave and goes on with the next rung", async () => {
+      const load = loaded([{ step: 1, text: "pista 1" }], 2);
+      const { result } = setup({ load, stage: { open: false, next: null } });
+      await waitFor(() => expect(result.current.given).toEqual([{ step: 1, text: "pista 1" }]));
+      expect(load).toHaveBeenCalledWith("chat-1");
+      expect(result.current.next).toBe(2);
+    });
+
+    it("says the three were given when the server says there is no next rung", async () => {
+      const load = loaded([{ step: 1, text: "a" }, { step: 2, text: "b" }, { step: 3, text: "c" }], null);
+      const { result } = setup({ load });
+      await waitFor(() => expect(result.current.given).toHaveLength(3));
+      expect(result.current.next).toBeNull();
+    });
+
+    it("keeps a hint asked while the list was loading, and does not repeat a rung", async () => {
+      let release!: (value: Awaited<ReturnType<ReturnType<typeof loaded>>>) => void;
+      const load = vi.fn(() => new Promise<Awaited<ReturnType<ReturnType<typeof loaded>>>>((resolve) => (release = resolve)));
+      const { result } = setup({ load });
+      await act(async () => result.current.ask("¿Procede?"));
+      await act(async () => release({ hints: [{ step: 1, text: "pista 1" }], next_hint_level: 2 }));
+      expect(result.current.given).toEqual([{ step: 1, text: "pista 1" }]);
+      expect(result.current.next).toBe(2);
+    });
+
+    it("loads nothing for a chat that does not exist yet, and asks again for another chat", async () => {
+      const load = loaded([], 1);
+      const { rerender, props } = setup({ load, chatId: null });
+      expect(load).not.toHaveBeenCalled();
+      rerender({ ...props, chatId: "chat-2" });
+      await waitFor(() => expect(load).toHaveBeenCalledWith("chat-2"));
+    });
+
+    it("a list that cannot be read leaves the card as it was: no hint is invented, none is called a failure", async () => {
+      const load = vi.fn(async () => {
+        throw new Error("network");
+      });
+      const { result } = setup({ load });
+      await act(async () => {});
+      expect(result.current.given).toEqual([]);
+      expect(result.current.failed).toBe(false);
     });
   });
 });

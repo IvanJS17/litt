@@ -316,6 +316,15 @@ describe("startChatTurn", () => {
         expect(mocks.releaseMemoryConversationTurn).toHaveBeenCalledTimes(1);
     });
 
+    it("starts a turn for a person whose other answers only wait for their stance (nine abandoned cards)", async () => {
+        for (let n = 0; n < 9; n += 1) {
+            startStreamRun({ id: `card-${n}`, key: `card:${n}`, userId: "u1", forcedStopFrames: [] })!.hold(true);
+        }
+        mocks.prepareChatStream.mockResolvedValue({ ok: true, prepared: prepared() });
+        const started = await startChatTurn(db, { userId: "u1", userEmail: undefined, requestId: undefined, parsed });
+        expect(started).toMatchObject({ ok: true });
+    });
+
     it("ends the run and releases the lease when the reservation fails", async () => {
         mocks.reserveAssistantMessage.mockResolvedValue(new Error("db down"));
         const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});

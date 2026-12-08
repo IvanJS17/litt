@@ -112,7 +112,7 @@ const frame = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
 function hold(opts: { notes?: Row[]; kinds?: Row[]; signal?: AbortSignal } = {}) {
     const { db, tables } = memoryDb({ training_turn_notes: opts.notes ?? [], training_turn_kinds: opts.kinds ?? [] });
     const lines: string[] = [];
-    const touch = vi.fn();
+    const held = vi.fn();
     const messageId = "00000000-0000-4000-8000-0000000000aa";
     const h = createAnswerHold({
         db,
@@ -122,10 +122,10 @@ function hold(opts: { notes?: Row[]; kinds?: Row[]; signal?: AbortSignal } = {})
             return true;
         },
         signal: opts.signal ?? new AbortController().signal,
-        touch,
+        held,
         pollMs: 5,
     });
-    return { h, lines, tables, touch, messageId };
+    return { h, lines, tables, held, messageId };
 }
 
 describe("the answer hold", () => {
@@ -218,20 +218,21 @@ describe("the answer hold", () => {
         expect(lines.join("")).not.toContain("LA RESPUESTA");
     });
 
-    it("keeps the run alive while it waits, so the idle deadline does not end it", async () => {
-        const { h, touch, tables, messageId } = hold();
+    it("marks the run held while it waits and live again when the stance comes: nothing here keeps it alive", async () => {
+        const { h, held, tables, messageId } = hold();
         const waiting = h.awaitStance();
         await new Promise((resolve) => setTimeout(resolve, 30));
-        expect(touch).toHaveBeenCalled();
+        expect(held.mock.calls).toEqual([[true]]);
         tables.training_turn_notes.push({ id: "n1", message_id: messageId, attempt: GOOD });
         await waiting;
+        expect(held.mock.calls).toEqual([[true], [false]]);
     });
 
     it("finds a stance that arrives after several polls", async () => {
         const { db, tables } = memoryDb({ training_turn_notes: [] });
         const lines: string[] = [];
         const messageId = "00000000-0000-4000-8000-0000000000aa";
-        const h = createAnswerHold({ db, userMessageId: messageId, write: (l) => (lines.push(l), true), signal: new AbortController().signal, touch: () => {}, pollMs: 5 });
+        const h = createAnswerHold({ db, userMessageId: messageId, write: (l) => (lines.push(l), true), signal: new AbortController().signal, held: () => {}, pollMs: 5 });
         h.write(frame({ type: "content_delta", text: "RESPUESTA" }));
         const waiting = h.awaitStance();
         await new Promise((resolve) => setTimeout(resolve, 12));

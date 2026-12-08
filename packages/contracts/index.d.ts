@@ -950,6 +950,14 @@ export interface TrainingHintRequest {
     credential_ref?: string;
 }
 
+/** GET /training-notes/chats/:chatId/hints: what the card of a chat already gave, for a card opened again. */
+export interface TrainingCardHints {
+    /** The open ladder's given hints, rung 1 first. */
+    hints: { step: 1 | 2 | 3; text: string }[];
+    /** The rung the next hint would be; null when the three are used. */
+    next_hint_level: 1 | 2 | 3 | null;
+}
+
 /** POST /training-notes/hints: a hint from the card, with no chat turn. */
 export interface TrainingHint {
     id: string;
