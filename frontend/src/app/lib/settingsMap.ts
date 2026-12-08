@@ -61,6 +61,7 @@ export type SettingsTabIconName =
     | "History"
     | "KeyRound"
     | "MailPlus"
+    | "MessageCircle"
     | "MessageSquareText"
     | "Plug"
     | "ScanText"
@@ -450,6 +451,21 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         audienceKeys: [
             { icon: "firm", key: "settings.signals.firmWide" },
             { icon: "lock", key: "settings.signals.onlyOwnersAdmins" },
+        ],
+    },
+    {
+        id: "whatsapp",
+        home: "firm",
+        group: "firmKeys",
+        icon: "MessageCircle",
+        path: `${FIRM_ROOT}/whatsapp`,
+        audience: "firmAdmin",
+        titleKey: "settings.map.firmTab.whatsapp.title",
+        helpKey: "settings.map.firmTab.whatsapp.help",
+        audienceKeys: [
+            { icon: "firm", key: "settings.signals.firmWide" },
+            { icon: "lock", key: "settings.signals.onlyOwnersAdmins" },
+            { icon: "shield", key: "settings.signals.needsTwoFactor" },
         ],
     },
     {

@@ -332,7 +332,7 @@ services:
       # necesita la llave de la plataforma; sin ella no existe.
       LITT_CITATION_CHECK: ${LITT_CITATION_CHECK:-disabled}
       # Número diario de verificaciones por persona (en memoria; el API y el worker
-      # de jobs llevan cuentas separadas). Vacío o inválido: 2000.
+      # de jobs llevan cuentas separadas). Vacío o inválido: 1000.
       LITT_CITATION_CHECK_DAILY_MAX_PER_PERSON: ${LITT_CITATION_CHECK_DAILY_MAX_PER_PERSON:-2000}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
       # Servidor MCP de LiTT (docs/mcp-server.md): apagado salvo que el operador lo
@@ -410,6 +410,7 @@ services:
       RATE_LIMIT_RULE_SUGGEST_WINDOW_MINUTES: ${RATE_LIMIT_RULE_SUGGEST_WINDOW_MINUTES:-}
       RATE_LIMIT_RULE_SUGGEST_MAX: ${RATE_LIMIT_RULE_SUGGEST_MAX:-}
       RATE_LIMIT_RULE_READ_MAX: ${RATE_LIMIT_RULE_READ_MAX:-}
+      RATE_LIMIT_WHATSAPP_QR_MAX: ${RATE_LIMIT_WHATSAPP_QR_MAX:-}
       RATE_LIMIT_MCP_PUBLIC_WINDOW_MINUTES: ${RATE_LIMIT_MCP_PUBLIC_WINDOW_MINUTES:-}
       RATE_LIMIT_MCP_PUBLIC_MAX: ${RATE_LIMIT_MCP_PUBLIC_MAX:-}
       RATE_LIMIT_MCP_AUTHORIZE_WINDOW_HOURS: ${RATE_LIMIT_MCP_AUTHORIZE_WINDOW_HOURS:-}
@@ -420,6 +421,9 @@ services:
       RATE_LIMIT_MCP_GRANT_READ_MAX: ${RATE_LIMIT_MCP_GRANT_READ_MAX:-}
       RATE_LIMIT_MCP_GRANT_WRITE_WINDOW_MINUTES: ${RATE_LIMIT_MCP_GRANT_WRITE_WINDOW_MINUTES:-}
       RATE_LIMIT_MCP_GRANT_WRITE_MAX: ${RATE_LIMIT_MCP_GRANT_WRITE_MAX:-}
+      # Vinculación de WhatsApp (docs/whatsapp.md): el API solo dice si el servidor la ofrece;
+      # la conexión la sostiene el servicio litt-whatsapp (perfil `whatsapp`).
+      WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
       # Complemento de Word (servicio litt-word). Con WORD_ADDIN_URL el backend
       # acepta ese origen, usa cookies particionadas para Word en la web y
       # exige AUTH_HANDOFF_ENCRYPTION_SECRET (>= 32 caracteres) al arrancar.
@@ -464,6 +468,55 @@ services:
       default:
         aliases:
         - litt-backend
+      egress: {}
+
+  # Conexión de WhatsApp (docs/whatsapp.md): la imagen del backend con otro comando.
+  # Un solo proceso sostiene la conexión de todos los despachos vinculados, fuera
+  # del API. APAGADO por defecto: el servicio solo existe con el perfil `whatsapp`
+  # (COMPOSE_PROFILES=whatsapp en .env), y aun así termina sin hacer nada si
+  # WHATSAPP_ENABLED no es `true`. Con el perfil apagado, `config --services` no lo
+  # lista y litt-deploy.sh no lo espera. Solo se AGREGA este servicio: ninguna red
+  # cambia de nombre. Sin puertos y fuera de `edge`: solo sale a internet por `egress`.
+  litt-whatsapp:
+    profiles:
+    - whatsapp
+    logging: *logging
+    image: litt-backend:${LITT_SOURCE_COMMIT:?required}
+    command:
+    - node
+    - --enable-source-maps
+    - dist/whatsapp.js
+    # Un cierre limpio (código 0, como con el interruptor apagado) no lo reinicia.
+    restart: on-failure
+    # RSS medido con un despacho conectado: docs/whatsapp.md §Memoria. El VPS tiene ~1.7 GB libres.
+    mem_limit: 384m
+    memswap_limit: 512m
+    init: true
+    cap_drop:
+    - ALL
+    cap_add:
+    - SETUID
+    - SETGID
+    - KILL
+    security_opt:
+    - no-new-privileges:true
+    pids_limit: 128
+    environment:
+      NODE_ENV: production
+      SUPABASE_URL: http://gateway:8000
+      SUPABASE_SECRET_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?required}
+      # Cifra la sesión de WhatsApp guardada (la misma llave que las credenciales de conectores).
+      USER_API_KEYS_ENCRYPTION_SECRET: ${USER_API_KEYS_ENCRYPTION_SECRET:?required}
+      WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
+      # Despachos que un proceso mantiene conectados a la vez. Vacío o inválido: 10.
+      WHATSAPP_MAX_SESSIONS: ${WHATSAPP_MAX_SESSIONS:-}
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      gateway:
+        condition: service_healthy
+    networks:
+      default: {}
       egress: {}
 
   # Nombre de servicio único: Compose da a cada servicio su nombre como alias

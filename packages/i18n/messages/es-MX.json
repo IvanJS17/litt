@@ -1440,6 +1440,128 @@
       "couldNotAdd": "No se pudo agregar a la persona al asunto."
     }
   },
+  "whatsapp": {
+    "title": "WhatsApp",
+    "help": "Vincula el número de WhatsApp del despacho y elige qué grupos de clientes lee LiTT. Solo se leen los grupos que asignes a un asunto.",
+    "couldNotLoad": "No pudimos cargar WhatsApp. Recarga la página.",
+    "couldNotSave": "No pudimos guardar el cambio.",
+    "couldNotLink": "No pudimos pedir el código.",
+    "announceLinking": "Pedimos el código. Aparece enseguida.",
+    "announceConnected": "El número quedó conectado.",
+    "announceUnlinked": "El número se desvinculó.",
+    "announceAssigned": "Grupo asignado.",
+    "announceUnassigned": "El grupo ya no se lee.",
+    "announceRefreshing": "Actualizando la lista de grupos.",
+    "unavailable": {
+      "title": "Este servidor no ofrece WhatsApp",
+      "body": "La vinculación de WhatsApp está apagada en este servidor. Pide a quien administra LiTT que la active."
+    },
+    "guide": {
+      "title": "Cómo se conecta",
+      "intro": "Son cinco pasos. El tercero y el quinto se hacen en esta pantalla.",
+      "optional": "Opcional: {text}",
+      "s1": {
+        "what": "Consigue una SIM prepago a nombre del despacho.",
+        "why": "LiTT usa un número propio del despacho. Si WhatsApp lo bloquea, el despacho pierde ese número, no sus datos de LiTT.",
+        "optional": "Puedes usar una línea que ya tengan, si nadie la usa en WhatsApp."
+      },
+      "s2": {
+        "what": "Instala WhatsApp en un teléfono con esa SIM.",
+        "why": "WhatsApp verifica el número con un mensaje de texto. Según WhatsApp, un dispositivo vinculado se cierra si ese teléfono no se usa por más de 14 días, y se desconecta tras 30 días de inactividad.",
+        "optional": "Abre WhatsApp en ese teléfono una vez por semana."
+      },
+      "s3": {
+        "what": "Vincula el número aquí: toca «Vincular número» y escanea el código.",
+        "why": "Así LiTT queda como un dispositivo vinculado, igual que WhatsApp Web."
+      },
+      "s4": {
+        "what": "Pide a un administrador de cada grupo de cliente que agregue el número.",
+        "why": "LiTT solo ve los grupos donde el número está."
+      },
+      "s5": {
+        "what": "Asigna cada grupo a su asunto, aquí mismo.",
+        "why": "Así LiTT sabe de qué cliente es cada grupo. Un grupo sin asunto se ignora."
+      },
+      "reads": {
+        "title": "Qué lee LiTT",
+        "body": "Solo los grupos que asignes a un asunto."
+      },
+      "never": {
+        "title": "Qué nunca lee",
+        "body": "Tus chats personales, los estados, las listas de difusión ni los grupos sin asignar. Tampoco trae mensajes anteriores a la vinculación."
+      },
+      "now": {
+        "title": "Hasta dónde llega por ahora",
+        "body": "LiTT conecta el número y lista sus grupos. Los mensajes de los grupos todavía no se guardan ni llegan a Donna: eso viene en el siguiente paso."
+      }
+    },
+    "status": {
+      "label": "Estado",
+      "starting": "Preparando el código…",
+      "waiting": "Esperando que escanees el código",
+      "connected": "Conectado",
+      "connectedNumber": "Conectado · número terminado en {tail}",
+      "seen": "Última señal: {when}",
+      "disconnected": "Sin conexión por ahora. LiTT reintenta sola; no tienes que hacer nada.",
+      "qrExpired": "El código venció sin escanearse.",
+      "stale": "El servicio de WhatsApp no responde. Avisa a quien administra LiTT en este servidor."
+    },
+    "closed": {
+      "title": "WhatsApp cerró la sesión de este número",
+      "logged_out": "Quitaron LiTT de «Dispositivos vinculados» en el teléfono, o WhatsApp cerró la sesión. Para volver a conectar, vincula el número de nuevo.",
+      "banned": "WhatsApp pudo haber bloqueado el número. Revisa WhatsApp en ese teléfono; si el número sigue sirviendo, vincúlalo de nuevo, y si no, usa otra SIM. Tus datos de LiTT no se pierden.",
+      "other": "WhatsApp cerró la sesión. Vincula el número de nuevo para seguir.",
+      "when": "Se cerró {when}."
+    },
+    "link": {
+      "action": "Vincular número",
+      "again": "Vincular de nuevo",
+      "newCode": "Mostrar un código nuevo",
+      "cancel": "Cancelar",
+      "howTitle": "Escanea el código",
+      "how": "En el teléfono, abre WhatsApp › Ajustes › Dispositivos vinculados › Vincular un dispositivo, y apunta la cámara a este código.",
+      "renews": "El código se renueva solo.",
+      "qrAlt": "Código para vincular el número de WhatsApp"
+    },
+    "unlink": {
+      "action": "Desvincular",
+      "title": "¿Desvincular el número?",
+      "message": "LiTT deja de leer los grupos y cierra su sesión en WhatsApp. Las asignaciones se borran. Para volver a conectar, tendrás que escanear otro código.",
+      "confirm": "Desvincular"
+    },
+    "groups": {
+      "title": "Grupos donde está el número",
+      "help": "Asigna cada grupo a un asunto. LiTT ignora los grupos sin asignar.",
+      "none": "Todavía no hay grupos. Pide a un administrador de un grupo de cliente que agregue el número del despacho.",
+      "people": "{count, plural, one {# persona} other {# personas}}",
+      "unassigned": "Sin asignar: LiTT lo ignora",
+      "assignedTo": "Asignado a {matter}",
+      "matterHidden": "otro asunto (sin acceso)",
+      "assign": "Asignar a un asunto",
+      "change": "Cambiar asunto",
+      "stop": "Dejar de leer",
+      "assignFor": "Asignar el grupo {group} a un asunto",
+      "changeFor": "Cambiar el asunto del grupo {group}",
+      "stopFor": "Dejar de leer el grupo {group}",
+      "refresh": "Actualizar la lista"
+    },
+    "dialog": {
+      "title": "Asignar «{group}»",
+      "matter": "Asunto",
+      "placeholder": "Elige un asunto",
+      "help": "Solo aparecen los asuntos abiertos del despacho en los que eres propietario o editor.",
+      "none": "No eres propietario ni editor de ningún asunto abierto del despacho. Pide que te agreguen a uno.",
+      "confirm": "Asignar",
+      "cancel": "Cancelar"
+    },
+    "codes": {
+      "unavailable": "Este servidor no ofrece WhatsApp.",
+      "alreadyLinked": "Ya hay un número vinculado.",
+      "unlinking": "El número se está desvinculando. Intenta de nuevo en unos segundos.",
+      "matterNotEligible": "Ese asunto no puede recibir grupos de WhatsApp. Elige otro.",
+      "groupNotFound": "Ese grupo ya no está. Recarga la lista."
+    }
+  },
   "emailIntake": {
     "title": "Buzón de solicitudes",
     "help": "Conecta un buzón dedicado a recibir solicitudes, como solicitudes@tudespacho.mx, no el correo personal de un abogado. LiTT lee solo la bandeja de entrada y solo los correos que lleguen a partir de hoy. Cada correo queda «Por revisar» hasta que un abogado lo acepta y lo pasa al asunto del cliente, salvo el de un remitente verificado cuya regla tenga activado «Enviar directo a Donna» por un propietario o administrador: ese correo pasa a Donna sin la aceptación de un abogado. Mientras no se acepte ni una regla lo envíe directo, no lo lee Donna ni ningún proveedor de IA. Los correos que nadie acepta se quedan «Por revisar» hasta que una persona los descarte. LiTT no responde nada.",
@@ -6988,6 +7110,10 @@
         "modelsSearch": {
           "title": "Modelos y búsqueda del despacho",
           "help": "Elige los modelos de las tareas internas y si se busca en la web en el espacio del despacho."
+        },
+        "whatsapp": {
+          "title": "WhatsApp",
+          "help": "Vincula el número de WhatsApp del despacho y asigna sus grupos de clientes a un asunto."
         }
       },
       "personalBanner": "Estos ajustes son tuyos. Lo de tu despacho está en <link>Ajustes del despacho →</link>",

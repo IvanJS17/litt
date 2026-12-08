@@ -59,6 +59,7 @@ describe("rate-limit windows", () => {
             "modules/client-profile/client-profile.routes.ts",
             "modules/radar/radar.routes.ts",
             "modules/uploads/uploads.routes.ts",
+            "modules/whatsapp/whatsapp.routes.ts",
         ]);
     });
 

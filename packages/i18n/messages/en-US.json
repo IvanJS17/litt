@@ -1440,6 +1440,128 @@
       "couldNotAdd": "The person could not be added to the matter."
     }
   },
+  "whatsapp": {
+    "title": "WhatsApp",
+    "help": "Link the firm's WhatsApp number and choose which client groups LiTT reads. Only the groups you assign to a matter are read.",
+    "couldNotLoad": "We could not load WhatsApp. Reload the page.",
+    "couldNotSave": "We could not save the change.",
+    "couldNotLink": "We could not ask for the code.",
+    "announceLinking": "We asked for the code. It appears in a moment.",
+    "announceConnected": "The number is connected.",
+    "announceUnlinked": "The number was unlinked.",
+    "announceAssigned": "Group assigned.",
+    "announceUnassigned": "The group is no longer read.",
+    "announceRefreshing": "Refreshing the list of groups.",
+    "unavailable": {
+      "title": "This server does not offer WhatsApp",
+      "body": "The WhatsApp link is turned off on this server. Ask whoever runs LiTT to turn it on."
+    },
+    "guide": {
+      "title": "How to connect it",
+      "intro": "There are five steps. The third and the fifth are done on this screen.",
+      "optional": "Optional: {text}",
+      "s1": {
+        "what": "Get a prepaid SIM in the firm's name.",
+        "why": "LiTT uses a number of the firm's own. If WhatsApp blocks it, the firm loses that number, not its LiTT data.",
+        "optional": "You can use a line you already have, if nobody uses it on WhatsApp."
+      },
+      "s2": {
+        "what": "Install WhatsApp on a phone with that SIM.",
+        "why": "WhatsApp checks the number with a text message. According to WhatsApp, a linked device is closed if that phone is not used for more than 14 days, and disconnected after 30 days of inactivity.",
+        "optional": "Open WhatsApp on that phone once a week."
+      },
+      "s3": {
+        "what": "Link the number here: tap “Link number” and scan the code.",
+        "why": "That makes LiTT a linked device, like WhatsApp Web."
+      },
+      "s4": {
+        "what": "Ask an admin of each client group to add the number.",
+        "why": "LiTT only sees the groups the number is in."
+      },
+      "s5": {
+        "what": "Assign each group to its matter, right here.",
+        "why": "That tells LiTT which client each group belongs to. A group with no matter is ignored."
+      },
+      "reads": {
+        "title": "What LiTT reads",
+        "body": "Only the groups you assign to a matter."
+      },
+      "never": {
+        "title": "What it never reads",
+        "body": "Your personal chats, status updates, broadcast lists or groups that are not assigned. It does not fetch messages from before the link, either."
+      },
+      "now": {
+        "title": "How far it goes for now",
+        "body": "LiTT connects the number and lists its groups. Group messages are not yet saved or sent to Donna: that comes in the next step."
+      }
+    },
+    "status": {
+      "label": "Status",
+      "starting": "Preparing the code…",
+      "waiting": "Waiting for you to scan the code",
+      "connected": "Connected",
+      "connectedNumber": "Connected · number ending in {tail}",
+      "seen": "Last signal: {when}",
+      "disconnected": "No connection for now. LiTT keeps trying on its own; you do not need to do anything.",
+      "qrExpired": "The code expired without being scanned.",
+      "stale": "The WhatsApp service is not responding. Tell whoever runs LiTT on this server."
+    },
+    "closed": {
+      "title": "WhatsApp closed this number's session",
+      "logged_out": "LiTT was removed from “Linked devices” on the phone, or WhatsApp closed the session. To connect again, link the number again.",
+      "banned": "WhatsApp may have blocked the number. Check WhatsApp on that phone; if the number still works, link it again, and if not, use another SIM. Your LiTT data is not lost.",
+      "other": "WhatsApp closed the session. Link the number again to continue.",
+      "when": "It closed {when}."
+    },
+    "link": {
+      "action": "Link number",
+      "again": "Link again",
+      "newCode": "Show a new code",
+      "cancel": "Cancel",
+      "howTitle": "Scan the code",
+      "how": "On the phone, open WhatsApp › Settings › Linked devices › Link a device, and point the camera at this code.",
+      "renews": "The code renews itself.",
+      "qrAlt": "Code to link the WhatsApp number"
+    },
+    "unlink": {
+      "action": "Unlink",
+      "title": "Unlink the number?",
+      "message": "LiTT stops reading the groups and signs out of WhatsApp. The assignments are deleted. To connect again, you will need to scan another code.",
+      "confirm": "Unlink"
+    },
+    "groups": {
+      "title": "Groups the number is in",
+      "help": "Assign each group to a matter. LiTT ignores groups that are not assigned.",
+      "none": "There are no groups yet. Ask an admin of a client group to add the firm's number.",
+      "people": "{count, plural, one {# person} other {# people}}",
+      "unassigned": "Not assigned: LiTT ignores it",
+      "assignedTo": "Assigned to {matter}",
+      "matterHidden": "another matter (no access)",
+      "assign": "Assign to a matter",
+      "change": "Change matter",
+      "stop": "Stop reading",
+      "assignFor": "Assign the group {group} to a matter",
+      "changeFor": "Change the matter of the group {group}",
+      "stopFor": "Stop reading the group {group}",
+      "refresh": "Refresh the list"
+    },
+    "dialog": {
+      "title": "Assign “{group}”",
+      "matter": "Matter",
+      "placeholder": "Choose a matter",
+      "help": "Only the firm's open matters where you are an owner or editor are listed.",
+      "none": "You are not an owner or editor of any open matter of the firm. Ask to be added to one.",
+      "confirm": "Assign",
+      "cancel": "Cancel"
+    },
+    "codes": {
+      "unavailable": "This server does not offer WhatsApp.",
+      "alreadyLinked": "A number is already linked.",
+      "unlinking": "The number is being unlinked. Try again in a few seconds.",
+      "matterNotEligible": "That matter cannot take WhatsApp groups. Choose another.",
+      "groupNotFound": "That group is gone. Reload the list."
+    }
+  },
   "emailIntake": {
     "title": "Requests mailbox",
     "help": "Connect a mailbox dedicated to receiving requests, such as requests@yourfirm.com, not a lawyer's personal email. LiTT reads only the inbox, and only email that arrives from today on. Each email stays \"To review\" until a lawyer accepts it and moves it to the client's matter, except email from a verified sender whose rule has \"Send directly to Donna\" turned on by an owner or admin: that email goes to Donna without a lawyer's acceptance. Until it is accepted or sent directly by a rule, neither Donna nor any AI provider reads it. Email nobody accepts stays \"To review\" until a person discards it. LiTT never replies.",
@@ -6988,6 +7110,10 @@
         "modelsSearch": {
           "title": "Firm models and search",
           "help": "Choose the models for internal tasks and whether the web is searched in the firm's space."
+        },
+        "whatsapp": {
+          "title": "WhatsApp",
+          "help": "Link the firm's WhatsApp number and assign its client groups to a matter."
         }
       },
       "personalBanner": "These settings are yours. Your firm’s are in <link>Firm settings →</link>",

@@ -19,7 +19,7 @@ en otro bucket de R2 (`litt-backups`), cada uno con su propio token limitado a
 
 | Archivo | Rol |
 |---|---|
-| `compose.yaml` | Stack completo (db, auth, rest, db-init, gateway, backend, litt-web, litt-word) |
+| `compose.yaml` | Stack completo (db, auth, rest, db-init, gateway, backend, litt-web, litt-word; y, solo con el perfil `whatsapp`, litt-whatsapp) |
 | `gateway.conf` | Fachada interna de Supabase (gotrue+postgrest) para el backend |
 | `auth-edge.conf` | Borde público de GoTrue: solo `GET /auth/v1/verify` del tipo `invite` (enlace del correo de invitación), con límite por visitante |
 | `auth-edge.test.sh` | Prueba de `auth-edge.conf` con un nginx real y un upstream de mentira (`bash deploy/prod/auth-edge.test.sh`; se omite sin Docker, salvo con `CI=true`, donde la falta de Docker es un fallo; CI la corre en el job `Deployment script tests`) |
@@ -267,6 +267,19 @@ Está encendido en producción desde el 2026-11-17 (`20261117c`). Comprobación 
 `/.well-known/oauth-authorization-server` → 200; `POST /mcp` sin token → 401 con
 `resource_metadata`; `/` del host MCP → 404 (por diseño: solo deja pasar las rutas de MCP y OAuth).
 Las tablas MCP necesitan `GRANT ... TO service_role` en su propia migración (PR #229).
+
+**WhatsApp** (`docs/whatsapp.md`). Apagado por defecto. La conexión no corre en el backend: es el
+servicio `litt-whatsapp` (la misma imagen `litt-backend:<SHA>` con el comando
+`node --enable-source-maps dist/whatsapp.js`, `mem_limit: 384m`, solo en `default` y `egress`, sin
+puertos ni `edge`). Está en el perfil `whatsapp`, así que con el perfil apagado `config --services`
+no lo lista y `litt-deploy.sh` no lo espera (el script exige que todo servicio de larga vida esté
+corriendo). Para encenderlo hacen falta las dos cosas en `/srv/litt/.env`: `WHATSAPP_ENABLED=true` y
+`COMPOSE_PROFILES=whatsapp`; después `$C up -d backend litt-whatsapp` (el backend solo dice que el
+servidor la ofrece). Con `WHATSAPP_ENABLED` distinto de `true` el proceso termina con código 0 y
+`restart: on-failure` no lo reinicia. `WHATSAPP_MAX_SESSIONS` (vacío: 10) limita cuántos despachos
+conecta a la vez. Memoria medida y qué falta medir: `docs/whatsapp.md` §Memoria. La sesión guardada
+va cifrada con `USER_API_KEYS_ENCRYPTION_SECRET`: sin esa llave una copia de respaldo no sirve, y con
+ella equivale a la cuenta. Solo se agregó un servicio; ninguna red cambió de nombre.
 
 Los demás valores del `.env` no son secretos y ya vienen en `.env.example`:
 el bucket, el host, el puerto y el usuario SMTP y el remitente.

@@ -75,6 +75,8 @@ describe("white in the interface", () => {
             // A page of a PDF, drawn with its own shadow (the DOCX page is
             // EigenPal's and keeps its own white).
             "frontend/src/app/components/shared/views/PdfView.tsx",
+            // The WhatsApp pairing code, drawn by the server: a scanner needs its white quiet zone.
+            "frontend/src/app/components/whatsapp/WhatsappSettings.tsx",
         ]);
     });
 

@@ -261,10 +261,11 @@
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |
 | Public landing | on | Formación (layers 1 to 4, including the gym) and the guides inside the app since `20261118e` (#253). The home, privacy and terms pages are indexable and the other pages are noindex since `20261124a` (#276, #277). |
+| WhatsApp link (a firm's own number as a linked device; groups assigned to a matter) | **off** (`WHATSAPP_ENABLED=false` and no Compose profile), built in a pull request not yet merged | Slice 1 of the WhatsApp channel: link by QR in Ajustes del despacho › WhatsApp, status and alerts, group list and assignment, in-app guide. No message content is stored or sent to Donna yet (next slice). The connection runs in its own process (`litt-whatsapp`, profile `whatsapp`). A real phone pairing is an owner test, not yet run. [`whatsapp.md`](whatsapp.md) |
 | Google Drive, Gmail, Calendar | **off** | No Google OAuth client exists; the owner postponed Google work. [`google-workspace.md`](google-workspace.md) |
 | Microsoft 365 and Dropbox connectors | not built | Announced as in design. No code. |
 
-The repository defaults are `disabled` for `LITT_CITATION_CHECK` and `LITT_MCP_SERVER`
+The repository defaults are `disabled` for `LITT_CITATION_CHECK` and `LITT_MCP_SERVER`, and `false` for `WHATSAPP_ENABLED`,
 in `deploy/prod/.env.example` and `deploy/prod/compose.yaml`; production sets them
 through its own `.env`.
 

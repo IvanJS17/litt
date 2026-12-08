@@ -140,6 +140,38 @@ describe("second factor on membership, role, invitation, settings, access, shari
 });
 
 // ---------------------------------------------------------------------------
+// The WhatsApp link (docs/whatsapp.md): linking a number, unlinking it and assigning a group to a
+// matter decide what a firm's matters receive, so each write asks for the second factor. Their
+// paths name none of the words above, so they are listed here and judged against the live router.
+// ---------------------------------------------------------------------------
+
+// Asking the worker to read the group list again changes nothing a matter receives and the page does it on
+// opening, so it is the one write that does not ask (owners and admins only, throttled).
+const WHATSAPP_NO_STEP_UP: [string, string][] = [["post", "/groups/refresh"]];
+const WHATSAPP_WRITES: [string, string][] = [
+    ["post", "/link"],
+    ["delete", "/link"],
+    ["put", "/groups/:groupId/matter"],
+    ["delete", "/groups/:groupId/matter"],
+];
+
+describe("second factor on the WhatsApp link", () => {
+    it.each(WHATSAPP_WRITES)("%s %s carries requireMfaIfEnrolled ahead of its handler", async (method, path) => {
+        const matching = (await routers(["whatsapp/whatsapp.routes.ts"])).flatMap(({ stack }) => stack).filter(({ route }) => route && [route.path].flat().includes(path) && route.methods[method]);
+        expect(matching, "exactly one such route is registered").toHaveLength(1);
+        const handlers = matching[0].route!.stack.map((s) => s.handle);
+        const guard = handlers.indexOf(requireMfaIfEnrolled);
+        expect(guard).toBeGreaterThan(-1);
+        expect(guard).toBeLessThan(handlers.length - 1);
+    });
+
+    it("no other write is registered in that router without being listed here", async () => {
+        const writes = (await routers(["whatsapp/whatsapp.routes.ts"])).flatMap(({ stack }) => stack).flatMap(({ route }) => (route ? Object.keys(route.methods).filter((m) => m !== "get").map((m) => [m, [route.path].flat()[0]]) : []));
+        expect(writes.sort()).toEqual([...WHATSAPP_WRITES, ...WHATSAPP_NO_STEP_UP].sort());
+    });
+});
+
+// ---------------------------------------------------------------------------
 // The class «permanent destruction of document bytes» (AGENTS.md security rule 1
 // and docs/matter-papelera.md): a route that ends with a document, one of its
 // versions, or a container of documents gone for good asks the second factor.
