@@ -469,6 +469,90 @@ describe("stream runs", () => {
             expect(run.stopReason).toBe("held_released");
         });
 
+        describe("a card that is open and connected", () => {
+            const reader = () => ({ write: vi.fn(), end: vi.fn() });
+
+            it("is not released by inactivity while a reader is connected, past the held idle limit", () => {
+                vi.useFakeTimers();
+                const run = startFor(1);
+                run.hold(true);
+                const detach = run.subscribe(1, reader());
+                vi.advanceTimersByTime(HELD_RUN_IDLE_MS * 3);
+                expect(run.stopped).toBe(false);
+                detach();
+            });
+
+            it("starts the held clock when the last reader leaves, not before", () => {
+                vi.useFakeTimers();
+                const run = startFor(1);
+                run.hold(true);
+                const first = run.subscribe(1, reader());
+                const second = run.subscribe(1, reader());
+                vi.advanceTimersByTime(HELD_RUN_IDLE_MS * 2);
+                first();
+                vi.advanceTimersByTime(HELD_RUN_IDLE_MS * 2);
+                expect(run.stopped).toBe(false);
+                second();
+                vi.advanceTimersByTime(HELD_RUN_IDLE_MS - 1_000);
+                expect(run.stopped).toBe(false);
+                vi.advanceTimersByTime(2_000);
+                expect(run.stopReason).toBe("held_released");
+            });
+
+            it("restarts the clock when a reader comes back before it runs out", () => {
+                vi.useFakeTimers();
+                const run = startFor(1);
+                run.hold(true);
+                run.subscribe(1, reader())();
+                vi.advanceTimersByTime(HELD_RUN_IDLE_MS - 1_000);
+                const back = run.subscribe(1, reader());
+                vi.advanceTimersByTime(HELD_RUN_IDLE_MS * 2);
+                expect(run.stopped).toBe(false);
+                back();
+                vi.advanceTimersByTime(HELD_RUN_IDLE_MS - 1_000);
+                expect(run.stopped).toBe(false);
+                vi.advanceTimersByTime(2_000);
+                expect(run.stopped).toBe(true);
+            });
+
+            it("still ends at the run's lifetime, with or without a reader", () => {
+                vi.useFakeTimers();
+                const run = startFor(1);
+                run.hold(true);
+                run.subscribe(1, reader());
+                vi.advanceTimersByTime(MAX_RUN_LIFETIME_MS + 1);
+                expect(run.stopReason).toBe("max_lifetime");
+            });
+
+            it("past the cap releases the oldest without a reader first, and keeps every open card", () => {
+                const held = Array.from({ length: MAX_HELD_RUNS_PER_USER }, (_, i) => {
+                    const run = startFor(i + 1);
+                    run.hold(true);
+                    return run;
+                });
+                // The oldest has its card open; the second oldest was abandoned.
+                held[0].subscribe(1, reader());
+                const extra = startFor(99);
+                extra.hold(true);
+                expect(held[1].stopReason).toBe("held_released");
+                expect(held[0].stopped).toBe(false);
+                expect(extra.stopped).toBe(false);
+            });
+
+            it("when every card is open, releases the oldest", () => {
+                const held = Array.from({ length: MAX_HELD_RUNS_PER_USER }, (_, i) => {
+                    const run = startFor(i + 1);
+                    run.hold(true);
+                    run.subscribe(1, reader());
+                    return run;
+                });
+                const extra = startFor(99);
+                extra.hold(true);
+                expect(held[0].stopReason).toBe("held_released");
+                expect(held.slice(1).every((run) => !run.stopped)).toBe(true);
+            });
+        });
+
         it("counts again once the stance comes (it is working to finish the turn), and idles as a live run", () => {
             vi.useFakeTimers();
             const runs = Array.from({ length: 8 }, (_, i) => startFor(i + 1));

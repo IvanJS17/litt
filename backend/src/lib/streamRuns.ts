@@ -78,8 +78,10 @@ export const MAX_LIVE_RUNS_PER_USER = 8;
  */
 export const MAX_HELD_RUNS_PER_USER = 8;
 /**
- * How long a held run waits for the stance. Only the stance (or a Stop) ends
- * the wait sooner; keep-alives, polling and title frames do not extend it.
+ * How long a held run nobody is connected to waits for the stance, counted from
+ * the last reader leaving (a reader coming back restarts it). While a reader is
+ * connected (the card is open) only the run's lifetime ends it. Keep-alives,
+ * polling and title frames do not extend it.
  */
 export const HELD_RUN_IDLE_MS = 30 * 60_000;
 let heldIdleMsForTests: number | null = null;
@@ -236,7 +238,7 @@ export type StreamRun<Meta = Record<string, unknown>> = {
     /**
      * The answer is made and waits for the pupil's stance (`true`), or the
      * stance came and the run finishes the turn (`false`). A held run is not
-     * generating: it leaves the live count, is bounded by HELD_RUN_IDLE_MS
+     * generating: it leaves the live count; with no reader connected it is bounded by HELD_RUN_IDLE_MS (counted from the last reader leaving)
      * (nothing but the stance extends it) and by the person's held cap, past
      * which the oldest one is released (`stop("held_released")`).
      */
@@ -359,6 +361,17 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
         run.idle = setTimeout(() => run.stop("idle"), deadlines.idleMs);
         run.idle.unref?.();
     };
+    // A held run waits for a person. While a reader is connected (the card is
+    // open) nothing expires it but the run's lifetime; the held clock runs only
+    // while nobody is connected, from the moment the last reader left.
+    const settleHeld = () => {
+        if (!held || finished || stopped) return;
+        if (run.idle) clearTimeout(run.idle);
+        run.idle = null;
+        if (run.subscribers.size > 0) return;
+        run.idle = setTimeout(() => run.stop("held_released"), heldIdleMsForTests ?? HELD_RUN_IDLE_MS);
+        run.idle.unref?.();
+    };
     const uncount = () => {
         if (!counted) return;
         counted = false;
@@ -410,13 +423,14 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
                 const set = heldRunsByUser.get(args.userId) ?? new Set<StoredRun>();
                 set.add(run as StoredRun);
                 heldRunsByUser.set(args.userId, set);
-                if (run.idle) clearTimeout(run.idle);
-                run.idle = setTimeout(() => run.stop("held_released"), heldIdleMsForTests ?? HELD_RUN_IDLE_MS);
-                run.idle.unref?.();
-                // Past the cap the oldest card is released; this one stays.
-                for (const old of [...set]) {
-                    if (set.size <= MAX_HELD_RUNS_PER_USER) break;
-                    if (old !== (run as StoredRun)) old.stop("held_released");
+                settleHeld();
+                // Past the cap the oldest card nobody is connected to is released
+                // (an open card is in use); only if all are open, the oldest. This one stays.
+                while (set.size > MAX_HELD_RUNS_PER_USER) {
+                    const others = [...set].filter((other) => other !== (run as StoredRun));
+                    const old = others.find((other) => other.subscribers.size === 0) ?? others[0];
+                    if (!old) break;
+                    old.stop("held_released");
                 }
             } else {
                 unhold();
@@ -444,6 +458,7 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
                         subscriber.write(line);
                     } catch {
                         run.subscribers.delete(subscriber);
+                        settleHeld();
                     }
                 }
                 return true;
@@ -478,6 +493,7 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
                     subscriber.write(chunk);
                 } catch {
                     run.subscribers.delete(subscriber);
+                    settleHeld();
                 }
             }
             return true;
@@ -540,8 +556,10 @@ export function startStreamRun<Meta = Record<string, unknown>>(args: {
                 return () => {};
             }
             run.subscribers.add(subscriber);
+            settleHeld();
             return () => {
                 run.subscribers.delete(subscriber);
+                settleHeld();
             };
         },
     };

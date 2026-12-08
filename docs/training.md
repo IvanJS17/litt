@@ -733,10 +733,14 @@ stored. The pupil's question, their hints and their stance draft are theirs and 
 held run is **not generating**, so it does not count toward the live limit
 (`MAX_LIVE_RUNS_PER_USER`, 8, which answers 429 `rate_limited` only while eight answers
 are really being made) and nothing the hold does keeps it alive: neither its poll nor
-keep-alives extend it. It ends at the first of: the stance (the run goes back to live
-and finishes the turn), Stop, the held idle limit (`HELD_RUN_IDLE_MS`, 30 minutes), the
-person's held cap (`MAX_HELD_RUNS_PER_USER`, 8: the 9th held answer releases the oldest),
-the lifetime (4 hours) or a restart. A released run (`stop("held_released")`) ends its
+keep-alives extend it. While a reader is connected (the card is open) only the lifetime
+(4 hours) ends it; with no reader, the held idle limit (`HELD_RUN_IDLE_MS`, 30 minutes)
+runs from the moment the last reader left and restarts if one comes back. It ends at the
+first of: the stance (the run goes back to live and finishes the turn), Stop, that idle
+limit, the person's held cap (`MAX_HELD_RUNS_PER_USER`, 8: the 9th held answer releases
+the oldest one nobody is connected to, and only if all are open, the oldest), the
+lifetime or a restart. In short: if the card is abandoned, LiTT keeps the answer 30
+minutes; after that the question shows the notice and the pupil asks again. A released run (`stop("held_released")`) ends its
 readers with `training_hold` `state: "lost"` and no red error, saves nothing (the
 reserved row stays empty) and is audited as cancelled. The answer is gone, nothing that
 was ever shown or stored is lost, the pupil's question and any stance given stay, and
