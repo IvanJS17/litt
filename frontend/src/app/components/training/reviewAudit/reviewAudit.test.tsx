@@ -201,6 +201,29 @@ describe("the pupil's page", () => {
         for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
     });
 
+    it("shows a finished sample's result first, and no longer asks to mark each one (M4)", async () => {
+        const done = audit({
+            status: "complete",
+            completed_at: "2026-11-08T11:00:00.000Z",
+            cells: [cell({ mark: "incorrect" }), cell({ row_id: "row-2", column_index: 1, mark: "correct" })],
+            tally: [{ column_index: 0, column_name: "Rescisión", marked: 1, incorrect: 1, incomplete: 0 }],
+        });
+        vi.mocked(api.getReviewAudit).mockResolvedValue(state({ audit: done }));
+        renderEs(<ReviewAuditPage reviewId="r1" />);
+        const result = await screen.findByRole("heading", { name: "Tu resultado" });
+        expect(screen.queryByText(/Lee el pasaje citado y marca cada una/)).toBeNull();
+        const firstCell = screen.getAllByRole("article")[0];
+        expect(result.compareDocumentPosition(firstCell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Las respuestas que revisaste" })).toBeInTheDocument();
+    });
+
+    it("still asks to mark each one while the sample is open", async () => {
+        vi.mocked(api.getReviewAudit).mockResolvedValue(state({ audit: audit() }));
+        renderEs(<ReviewAuditPage reviewId="r1" />);
+        expect(await screen.findByText(/Lee el pasaje citado y marca cada una/)).toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "Las respuestas que revisaste" })).toBeNull();
+    });
+
     it("tells when the mentor corrected a mark and when an answer is withheld", async () => {
         vi.mocked(api.getReviewAudit).mockResolvedValue(
             state({

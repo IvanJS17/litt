@@ -248,7 +248,7 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
                       <p className="text-xs text-gray-600">{t("requests.types.formative")}</p>
                     ) : null}
                     {!type.archived ? (
-                      <ReviewMarkField orgId={orgId} scope="request_type" targetId={type.id} name={label} />
+                      <ReviewMarkField orgId={orgId} scope="request_type" targetId={type.id} name={label} reserve={canManage} />
                     ) : null}
                     {!type.archived && links ? (
                       <RequestTypePlaybooks
@@ -281,7 +281,6 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
               <SettingsDescription>{t("requests.types.playbooksHelp")}</SettingsDescription>
             ) : null}
             {canManage ? <SettingsDescription>{t("requests.types.formativeHelp")}</SettingsDescription> : null}
-            {canManage ? <SettingsDescription>{t("training.reviewMark.helpType")}</SettingsDescription> : null}
             {nameTaken ? (
               <p role="alert" className="text-sm text-red-700">
                 {t("requests.types.nameTaken")}

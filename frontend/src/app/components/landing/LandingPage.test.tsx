@@ -149,6 +149,15 @@ describe("the public start page without a session", () => {
         expect(band.textContent).toContain("From a connected app they also give their position on judgment questions and see the same result.");
     });
 
+    it("says the firm's review mark under «The firm», in both languages", () => {
+        render(<LandingPage signedIn={false} />);
+        const band = document.getElementById("formacion")!;
+        expect(within(band).getByRole("heading", { level: 4, name: "Review work" })).toBeInTheDocument();
+        expect(band.textContent).toContain("The mentor or the firm marks a matter or a request type as routine review: there the pupil confirms or dismisses what LiTT finds, with no position.");
+        inSpanish(<LandingPage signedIn={false} />);
+        expect(document.body.textContent).toContain("El mentor o el despacho marca un asunto o un tipo de solicitud como revisión rutinaria: ahí el pasante confirma o descarta lo que encuentra LiTT, sin postura.");
+    });
+
     it("no longer calls Donna or LiTT from Claude «coming soon»: they are features, and the page says «Claude or ChatGPT»", () => {
         render(<LandingPage signedIn={false} />);
         const soon = document.getElementById("proximamente")!;

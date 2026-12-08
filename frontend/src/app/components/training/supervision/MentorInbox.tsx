@@ -128,9 +128,11 @@ function WorkItem({ name, work, onOpen }: { name: string; work: TrainingPupilWor
             <article className="min-w-0 space-y-2 p-4">
                 <header className="min-w-0 space-y-0.5">
                     <h3 className="break-words text-sm font-medium text-gray-900">{title}</h3>
-                    {work.first_question ? (
+                    {work.first_workflow || work.first_question ? (
                         <p data-slot="inbox-work-question" className="break-words text-sm text-gray-700">
-                            {t("firstQuestion", { question: work.first_question })}
+                            {work.first_workflow
+                                ? t("firstWorkflow", { title: work.first_workflow })
+                                : t("firstQuestion", { question: work.first_question ?? "" })}
                         </p>
                     ) : null}
                     <p className="break-words text-sm text-gray-500">

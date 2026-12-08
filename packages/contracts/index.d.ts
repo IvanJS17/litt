@@ -1693,6 +1693,8 @@ export interface TrainingPupilWork {
     title: string | null;
     /** The first line of the work's first question, so works sharing a title can be told apart; null when unreadable. */
     first_question?: string | null;
+    /** The title of the workflow the work started with (its first message was the workflow's start, not words of the pupil); null otherwise. */
+    first_workflow?: string | null;
     notes: number;
     last_note_at: string;
     review: TrainingWorkReview | null;

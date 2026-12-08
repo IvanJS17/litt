@@ -214,9 +214,21 @@ describe("«Ver la respuesta»", () => {
     const { unmount } = render(<Harness showHold start="corto" />);
     expect(screen.getByRole("alert")).toHaveTextContent("write your full position");
     expect(screen.getByRole("textbox", { name: "Your position" })).toHaveAttribute("aria-invalid", "true");
+    // Guidance, not a user error: the field never takes the error colour.
+    expect(screen.getByRole("textbox", { name: "Your position" }).className).not.toMatch(/destructive|red-/);
     unmount();
     render(<Harness showHold start={LONG} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Pick how you say it");
+  });
+
+  it("brings the field and its refusal into view when a hint or the answer was refused", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { rerender } = render(<Harness start="corto" />);
+    expect(scroll).not.toHaveBeenCalled();
+    rerender(<Harness start="corto" showHold holdKind="hint" />);
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 
   it("says why a hint was refused, and says nothing when nothing is missing", () => {
@@ -230,6 +242,30 @@ describe("«Ver la respuesta»", () => {
 
 describe("the hint, inside the card", () => {
   const ask = () => vi.fn();
+
+  it("keeps the hint button beside «See the answer», in the one row of actions (both reachable without scrolling)", () => {
+    render(<Harness onBack={() => {}} hint={{ level: 1, next: 1, onAsk: ask() }} />);
+    const row = screen.getByRole("button", { name: "See the answer" }).closest("[data-slot=training-bet-actions]");
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByRole("button", { name: "Ask for a hint" })).toBeInTheDocument();
+  });
+
+  it("draws a hint with the host's renderer, so a model's Markdown is not shown raw", () => {
+    const given = [{ step: 1, text: "**la figura** del contrato" }];
+    render(
+      <Harness
+        hint={{ level: 1, next: 2, onAsk: ask(), given, renderText: (text) => <strong data-testid="rendered">{text.replaceAll("**", "")}</strong> }}
+      />,
+    );
+    expect(screen.getByTestId("rendered")).toHaveTextContent("la figura del contrato");
+    expect(screen.queryByText(/\*\*/)).toBeNull();
+  });
+
+  it("draws a hint as plain text when the host gives no renderer", () => {
+    render(<Harness hint={{ level: 1, next: 2, onAsk: ask(), given: [{ step: 1, text: "Piensa en la figura." }] }} />);
+    expect(screen.getByText("Piensa en la figura.")).toBeVisible();
+  });
+
   it("level 1 offers it with a sentence and a button", () => {
     const onAsk = ask();
     render(<Harness hint={{ level: 1, next: 1, onAsk }} />);

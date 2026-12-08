@@ -2629,7 +2629,7 @@
           "heading": "Your level and “Your path”",
           "body": "As a pasante you have level 1 or 2 in each practice area. Your mentor changes it; LiTT only suggests it to them.",
           "items": {
-            "i1": "Level 1: you state your position on every judgment question, the card offers you a hint and you see “What you missed” and “What to do” without opening anything.",
+            "i1": "Level 1: you state your position on every judgment question, the card offers you a hint (see “Your position”) and you see “What you missed” and “What to do” without opening anything.",
             "i2": "Level 2: you state your position only on the first judgment question of each chat. After that LiTT answers right away; to state it anyway, use “State my position anyway”. Hints appear only if you ask.",
             "i3": "On the web, the “Pasante · Level N” chip in the chat header opens “Your path”: what is expected of you in that chat, your level in each practice area and your progress toward junior, counted in reviewed works and approved oral defenses.",
             "i4": "“Your path” has no buttons and no percentages. Your mentor decides when you move to junior and when you change level, and changing level doesn’t reset what you have toward junior."
@@ -2691,7 +2691,7 @@
             "i1": "Only the current mentor can set, change, or remove stages.",
             "i2": "The stage is evaluated per practice area in projects and generally in Word.",
             "i3": "For a pasante you also set level 1 or 2 per practice area, under Promotion. A junior has no level. Changing the stage puts the level back to 1.",
-        "i4": "Review work (optional): you, an owner or an admin can mark a matter (in its Details) or a request type (in the firm settings) as review work: spelling, share titles against bylaws, RFC, cross-references. There the pupil gives no position: they confirm or discard what LiTT finds, and you see it in their Works. They can switch it with one click; if you do not want them to, remove “Can mark review tasks and consultations” and the mark then does not apply to them. A pupil never marks."
+        "i4": "Review work (optional): you, an owner or an admin can mark a matter (Actions › Edit details) or a request type (in the firm settings) as review work: spelling, share titles against bylaws, RFC, cross-references. There the pupil gives no position: they confirm or discard what LiTT finds, and you see it in their Works. They can switch it with one click; if you do not want them to, remove “Can mark review tasks and consultations” and the mark then does not apply to them. A pupil never marks."
           }
         },
         "s3": {
@@ -3374,6 +3374,10 @@
         "audit": {
           "title": "Cell sample",
           "body": "In a table review they check by hand a sample of what the AI extracted. It is optional, and their mentor evaluates it."
+        },
+        "reviewMark": {
+          "title": "Review work",
+          "body": "The mentor or the firm marks a matter or a request type as routine review: there the pupil confirms or dismisses what LiTT finds, with no position."
         },
         "apps": {
           "title": "Claude and ChatGPT, same rule",
@@ -8058,6 +8062,7 @@
           "intro": "{count, plural, one {LiTT drew # answer} other {LiTT drew # answers}}, spread across the columns. You do not choose them. Read the cited passage and mark each one.",
           "notReady": "Generate the table first: there are no finished answers to draw a sample from yet.",
           "progress": "You marked {done} of {total}.",
+          "reviewed": "The answers you reviewed",
           "stale": "The table was regenerated after you began reviewing this sample, so it expired. Draw a new sample to review again.",
           "start": "Start reviewing the sample",
           "startAnother": "Draw a new sample",
@@ -9346,7 +9351,8 @@
       "reasonAudit": "Sample review finished: waiting for your evaluation",
       "reasonAuditFlagged": "{count, plural, one {# cell marked incorrect or incomplete} other {# cells marked incorrect or incomplete}}",
       "reviewAuditAria": "Evaluate {name}'s sample review: {title}",
-      "firstQuestion": "Started with: “{question}”"
+      "firstQuestion": "Started with: “{question}”",
+      "firstWorkflow": "Started with the workflow “{title}”"
     },
     "route": {
       "chip": "Pasante · Level {n}",
@@ -9401,7 +9407,7 @@
       "label": "Review work",
       "labelOf": "Review work: {name}",
       "helpProject": "What it does: in this matter, the pupil does not write their position; they confirm or discard what LiTT finds. Why: routine work such as spelling, share titles against bylaws, misspelled RFC or numbers and cross-references. It is optional and the pupil can switch it with one click.",
-      "helpType": "What it does: when a pupil works a request of this type, they do not write their position; they confirm or discard what LiTT finds. Why: routine work such as spelling, RFC or cross-references. It is optional and the pupil can switch it with one click.",
+      "helpType": "Review work: on a request of this type the pupil does not write their position; they confirm or discard what LiTT finds (spelling, RFC, cross-references). It is optional and the pupil can switch it with one click.",
       "notSaved": "We could not save it. It stays as it was; try again."
     }
   },

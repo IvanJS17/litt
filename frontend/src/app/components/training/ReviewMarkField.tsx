@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ToggleSwitchUI } from "@mike/ui";
+import { TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
 import { getTrainingReviewMarks, setTrainingReviewMark } from "@/app/lib/mikeApi";
 
 /**
@@ -18,10 +19,13 @@ export function ReviewMarkField({
     scope,
     targetId,
     name,
+    reserve = false,
     className,
 }: {
     /** Set for a row of a list (the catalog of request types): one line, the explanation said once by the list. */
     name?: string;
+    /** With `name`: keep the control's place (disabled) while the marks load, so the row does not jump. Only for someone who will be able to mark. */
+    reserve?: boolean;
     orgId: string;
     scope: "project" | "request_type";
     targetId: string;
@@ -55,7 +59,8 @@ export function ReviewMarkField({
         };
     }, [orgId, scope, targetId, key]);
 
-    if (marked === null || marked === "hidden") return null;
+    const loading = marked === null;
+    if (marked === "hidden" || (loading && !(reserve && name !== undefined))) return null;
 
     const change = (next: boolean) => {
         if (busy) return;
@@ -67,19 +72,25 @@ export function ReviewMarkField({
             .finally(() => setBusy(false));
     };
 
+    // A row of a list: a checkbox like its neighbour «Buena para formación», with its own help beside it.
     if (name !== undefined)
         return (
-            <div data-slot="review-mark" className={className}>
-                <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-gray-900">
-                    <ToggleSwitchUI
-                        checked={marked}
-                        onCheckedChange={change}
-                        disabled={busy}
+            <div data-slot="review-mark" aria-busy={loading || undefined} className={className}>
+                <label className="flex min-w-0 items-start gap-2 text-sm text-gray-900 pointer-coarse:min-h-11 pointer-coarse:items-center">
+                    <input
+                        type="checkbox"
+                        className={TABLE_CHECKBOX_CLASS}
                         aria-label={t("training.reviewMark.labelOf", { name })}
-                    >
-                        {t("training.reviewMark.label")}
-                    </ToggleSwitchUI>
-                </div>
+                        aria-describedby={helpId}
+                        checked={marked === true}
+                        disabled={busy || loading}
+                        onChange={() => change(marked !== true)}
+                    />
+                    <span className="min-w-0 break-words">{t("training.reviewMark.label")}</span>
+                </label>
+                <p id={helpId} className="ml-6 mt-0.5 text-xs text-gray-500">
+                    {t("training.reviewMark.helpType")}
+                </p>
                 {notSaved ? (
                     <p role="status" className="mt-1 text-xs text-gray-500">
                         {t("training.reviewMark.notSaved")}
@@ -92,13 +103,13 @@ export function ReviewMarkField({
         <div data-slot="review-mark" className={className}>
             <p className="mb-1.5 text-sm font-medium text-foreground">{t("training.reviewMark.label")}</p>
             <ToggleSwitchUI
-                checked={marked}
+                checked={marked === true}
                 onCheckedChange={change}
                 disabled={busy}
                 aria-label={t("training.reviewMark.label")}
                 aria-describedby={helpId}
             >
-                {marked ? t("projects.on") : t("projects.off")}
+                {marked === true ? t("projects.on") : t("projects.off")}
             </ToggleSwitchUI>
             <p id={helpId} className="mt-1.5 text-xs text-gray-500">
                 {t(scope === "project" ? "training.reviewMark.helpProject" : "training.reviewMark.helpType")}

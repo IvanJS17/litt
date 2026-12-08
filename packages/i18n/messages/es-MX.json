@@ -2629,7 +2629,7 @@
           "heading": "Tu nivel y «Tu ruta»",
           "body": "Como pasante tienes nivel 1 o 2 en cada materia. Lo cambia tu mentor; LiTT solo se lo sugiere.",
           "items": {
-            "i1": "Nivel 1: das tu postura en cada pregunta de criterio, la tarjeta te ofrece una pista y ves «Te faltó» y «Qué hacer» sin abrir nada.",
+            "i1": "Nivel 1: das tu postura en cada pregunta de criterio, la tarjeta te ofrece una pista (ver «Tu postura») y ves «Te faltó» y «Qué hacer» sin abrir nada.",
             "i2": "Nivel 2: das tu postura solo en la primera pregunta de criterio de cada chat. En las siguientes LiTT responde directo; si quieres fijarla igual, usa «Fijar mi postura de todos modos». La pista sale solo si la pides.",
             "i3": "En la web, la ficha «Pasante · Nivel N» de la cabecera del chat abre «Tu ruta»: qué se espera de ti en ese chat, tu nivel en cada materia y tu avance hacia junior, contado en trabajos revisados y defensas orales aprobadas.",
             "i4": "«Tu ruta» no tiene botones ni porcentajes. Pasar a junior y cambiar de nivel lo decide tu mentor, y cambiar de nivel no borra lo que llevas hacia junior."
@@ -2691,7 +2691,7 @@
             "i1": "Solo el mentor actual puede fijar, modificar o retirar etapas.",
             "i2": "La etapa se evalúa por materia en proyectos y de forma general en Word.",
             "i3": "A un pasante también le fijas nivel 1 o 2 por materia, en Promoción. Un junior no tiene nivel. Si cambias la etapa, el nivel vuelve a 1.",
-        "i4": "Trabajo de revisión (opcional): tú, un propietario o un administrador pueden marcar un asunto (en sus Detalles) o un tipo de solicitud (en Ajustes del despacho) como trabajo de revisión: ortografía, títulos contra estatutos, RFC, referencias cruzadas. Ahí el pasante no da postura: confirma o descarta lo que LiTT encuentre, y tú lo ves en sus Trabajos. Puede cambiarlo con un clic; si no quieres que lo haga, quítale «Puede marcar tareas de revisión y consultas», y entonces la marca no le aplica. El pasante nunca marca."
+        "i4": "Trabajo de revisión (opcional): tú, un propietario o un administrador pueden marcar un asunto (Acciones › Editar detalles) o un tipo de solicitud (en Ajustes del despacho) como trabajo de revisión: ortografía, títulos contra estatutos, RFC, referencias cruzadas. Ahí el pasante no da postura: confirma o descarta lo que LiTT encuentre, y tú lo ves en sus Trabajos. Puede cambiarlo con un clic; si no quieres que lo haga, quítale «Puede marcar tareas de revisión y consultas», y entonces la marca no le aplica. El pasante nunca marca."
           }
         },
         "s3": {
@@ -3374,6 +3374,10 @@
         "audit": {
           "title": "Muestra de celdas",
           "body": "En una revisión tabular revisa a mano una muestra de lo que extrajo la IA. Es opcional y su mentor la evalúa."
+        },
+        "reviewMark": {
+          "title": "Trabajo de revisión",
+          "body": "El mentor o el despacho marca un asunto o un tipo de solicitud como revisión rutinaria: ahí el pasante confirma o descarta lo que encuentra LiTT, sin postura."
         },
         "apps": {
           "title": "Claude y ChatGPT, con la misma regla",
@@ -8058,6 +8062,7 @@
           "intro": "{count, plural, one {LiTT eligió # respuesta} other {LiTT eligió # respuestas}}, repartidas entre las columnas. Tú no las escoges. Lee el pasaje citado y marca cada una.",
           "notReady": "Primero genera la tabla: todavía no hay respuestas terminadas de las que sacar una muestra.",
           "progress": "Marcaste {done} de {total}.",
+          "reviewed": "Las respuestas que revisaste",
           "stale": "La tabla se volvió a generar después de que empezaste a revisar esta muestra, así que venció. Elige una muestra nueva para revisarla otra vez.",
           "start": "Empezar a revisar la muestra",
           "startAnother": "Elegir una muestra nueva",
@@ -9346,7 +9351,8 @@
       "reasonAudit": "Revisión de una muestra terminada: espera tu evaluación",
       "reasonAuditFlagged": "{count, plural, one {# celda marcada incorrecta o incompleta} other {# celdas marcadas incorrectas o incompletas}}",
       "reviewAuditAria": "Evaluar la revisión de una muestra de {name}: {title}",
-      "firstQuestion": "Empezó con: «{question}»"
+      "firstQuestion": "Empezó con: «{question}»",
+      "firstWorkflow": "Empezó con el flujo «{title}»"
     },
     "route": {
       "chip": "Pasante · Nivel {n}",
@@ -9401,7 +9407,7 @@
       "label": "Trabajo de revisión",
       "labelOf": "Trabajo de revisión: {name}",
       "helpProject": "Qué hace: en este asunto, el pasante no escribe su postura; confirma o descarta lo que LiTT encuentre. Para qué: trabajo rutinario como ortografía, títulos de acciones contra estatutos, RFC o números mal transcritos y referencias cruzadas. Es opcional y el pasante puede cambiarlo con un clic.",
-      "helpType": "Qué hace: cuando un pasante trabaja una solicitud de este tipo, no escribe su postura; confirma o descarta lo que LiTT encuentre. Para qué: trabajo rutinario como ortografía, RFC o referencias cruzadas. Es opcional y el pasante puede cambiarlo con un clic.",
+      "helpType": "Trabajo de revisión: en una solicitud de este tipo el pasante no escribe su postura; confirma o descarta lo que LiTT encuentre (ortografía, RFC, referencias cruzadas). Es opcional y el pasante puede cambiarlo con un clic.",
       "notSaved": "No pudimos guardarlo. Se queda como estaba; inténtalo de nuevo."
     }
   },

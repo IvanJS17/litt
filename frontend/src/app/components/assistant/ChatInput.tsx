@@ -1,5 +1,6 @@
 "use client";
 
+import { HintMarkdown } from "./message/HintMarkdown";
 import { useSoftKeyboard } from "@/app/hooks/useSoftKeyboard";
 import {
     useState,
@@ -270,6 +271,9 @@ const TRAINING_ATTEMPT_ID = "chat-training-attempt";
  * room (the matter chat, a phone) never cuts its title off.
  */
 const TRAINING_CARD_CLASS = "mx-3.5 mt-3.5 max-h-[min(60dvh,28rem)] overflow-y-auto";
+
+/** A hint's text, as the answers' Markdown. */
+const renderHintText = (text: string) => <HintMarkdown text={text} />;
 
 function ChatInputForChatImpl(
     {
@@ -631,6 +635,7 @@ function ChatInputForChatImpl(
                   given: givenHints,
                   busy: hintBusy,
                   failed: hintFailed,
+                  renderText: renderHintText,
               }
             : null;
     // Listened for whether or not the stage asks for a position yet: a
@@ -1502,6 +1507,7 @@ function ChatInputForChatImpl(
                                               given: givenHints,
                                               busy: hintBusy,
                                               failed: hintFailed,
+                                              renderText: renderHintText,
                                           }
                                         : null
                                 }

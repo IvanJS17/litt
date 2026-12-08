@@ -142,6 +142,7 @@ describe("the first line of a work's question, for the mentor's inbox", () => {
         if (!shown.ok) throw new Error(shown.kind);
         expect(shown.data.works.length).toBeGreaterThan(0);
         for (const work of shown.data.works) expect(work).toHaveProperty("first_question", null);
+        for (const work of shown.data.works) expect(work).toHaveProperty("first_workflow", null);
     });
 });
 
@@ -151,16 +152,42 @@ describe("«Empezó con»: the pupil's own first question", () => {
 
     it("skips what another participant of a shared chat wrote first", async () => {
         const { db } = memoryDb({ chat_messages: [row(MENTOR, "Pregunta de la mentora", 1), row(PUPIL, "Pregunta de la pasante", 2)] });
-        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toBe("Pregunta de la pasante");
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toEqual({ question: "Pregunta de la pasante", workflow: null });
     });
 
     it("takes a message with no author (from before chats were shared) as the pupil's", async () => {
         const { db } = memoryDb({ chat_messages: [row(null, "Pregunta antigua", 1)] });
-        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toBe("Pregunta antigua");
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toEqual({ question: "Pregunta antigua", workflow: null });
     });
 
     it("is no line when every question is someone else's", async () => {
         const { db } = memoryDb({ chat_messages: [row(MENTOR, "Solo de la mentora", 1)] });
-        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toBeNull();
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toEqual({ question: null, workflow: null });
+    });
+
+    const workflowRow = (content: string, workflow: unknown) => ({ ...row(PUPIL, content, 1), workflow });
+
+    it("names the workflow a chat started with, never the internal instruction", async () => {
+        const { db } = memoryDb({ chat_messages: [workflowRow("implement workflow", { id: "wf-1", title: "Carta de rescisión por falta de pago" })] });
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toEqual({ question: null, workflow: "Carta de rescisión por falta de pago" });
+    });
+
+    it("names the workflow even when the pupil added a line after the instruction", async () => {
+        const { db } = memoryDb({ chat_messages: [workflowRow("implement workflow\nPara Comercializadora Ruiz.", { id: "wf-1", title: "Carta" })] });
+        expect(await firstQuestionOf(db, { surface: "chat", chatId: CHAT }, PUPIL)).toEqual({ question: null, workflow: "Carta" });
+    });
+
+    it("never shows the instruction when the title is not stored: the pupil's own line, or none", async () => {
+        const bare = memoryDb({ chat_messages: [workflowRow("implement workflow", null)] }).db;
+        expect(await firstQuestionOf(bare, { surface: "chat", chatId: CHAT }, PUPIL)).toEqual({ question: null, workflow: null });
+        const typed = memoryDb({ chat_messages: [workflowRow("implement workflow\nPara Comercializadora Ruiz.", null)] }).db;
+        expect(await firstQuestionOf(typed, { surface: "chat", chatId: CHAT }, PUPIL)).toEqual({ question: "Para Comercializadora Ruiz.", workflow: null });
+    });
+});
+
+describe("firstQuestionLine never returns a system string", () => {
+    it("drops the workflow instruction line", () => {
+        expect(firstQuestionLine("implement workflow")).toBeNull();
+        expect(firstQuestionLine("Implement Workflow\n¿Procede?")).toBe("¿Procede?");
     });
 });
