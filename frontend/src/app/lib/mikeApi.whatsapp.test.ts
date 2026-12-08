@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { assignWhatsappGroup, getWhatsappQr, getWhatsappStatus, startWhatsappLink, unassignWhatsappGroup, unlinkWhatsapp } from "./mikeApi";
+import { assignWhatsappGroup, getWhatsappQr, getWhatsappStatus, refreshWhatsappGroups, startWhatsappLink, unassignWhatsappGroup, unlinkWhatsapp } from "./mikeApi";
 
 // The WhatsApp link client calls: route, method and body, identifiers encoded; a malformed answer is a failed load.
 
@@ -53,5 +53,10 @@ describe("WhatsApp link calls", () => {
         expect(JSON.parse(String(last().body))).toEqual({ project_id: "p", matter_id: "m" });
         await unassignWhatsappGroup("o 1", "g/1");
         expect(last()).toMatchObject({ url: `${W}/groups/g%2F1/matter`, method: "DELETE" });
+    });
+
+    it("asks the worker to read the groups again with a POST and no body", async () => {
+        await refreshWhatsappGroups("o 1");
+        expect(last()).toMatchObject({ url: `${W}/groups/refresh`, method: "POST" });
     });
 });
