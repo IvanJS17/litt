@@ -1,4 +1,5 @@
 import { extractDocxBodyText } from "../docxTrackedChanges";
+import { withDocxNotes } from "../docxNotes";
 import { extractPdfTextForIndex } from "../pdfText";
 import type { OcrFill } from "../ocr/pages";
 import { docxToPdf } from "../convert";
@@ -6,7 +7,11 @@ import { extractPresentationText } from "../officeText";
 import { spreadsheetToLLMText } from "../spreadsheet";
 import { decodeMarkdownBytes, isMarkdownDocumentType, isSpreadsheetDocumentType, requiresLibreOfficeTextExtraction } from "../documentTypes";
 
-/** Complete text, using the same accepted DOCX view as the edit matcher. */
+/**
+ * Complete text, using the same accepted DOCX view as the edit matcher. For a
+ * Word file the body is followed by its comments, footnotes and endnotes (see
+ * docxNotes.ts): readers see them, and the body they match against is unchanged.
+ */
 export async function extractDocumentText(raw: ArrayBuffer, fileType: string, ocr?: OcrFill) {
   const type = fileType.toLowerCase();
   if (type === "pdf") return extractPdfTextForIndex(raw, ocr);
@@ -20,6 +25,7 @@ export async function extractDocumentText(raw: ArrayBuffer, fileType: string, oc
   if (type === "docx") {
     text = await extractDocxBodyText(Buffer.from(raw));
     if (!text) text = (await (await import("mammoth")).extractRawText({ buffer: Buffer.from(raw) })).value;
+    text = await withDocxNotes(text, Buffer.from(raw));
   } else if (isSpreadsheetDocumentType(type)) {
     text = spreadsheetToLLMText(Buffer.from(raw));
   } else if (type === "pptx") {

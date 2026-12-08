@@ -4,6 +4,7 @@
 
 import { validateDocxPackage } from "../docxpackagevalidation";
 import { extractDocxBodyText } from "../docxTrackedChanges";
+import { withDocxNotes } from "../docxNotes";
 import { compareDocx } from "../docxCompare";
 import { docxToMarkdown } from "../docxMarkdown";
 import { inspectDocx } from "../docxInventory";
@@ -54,9 +55,10 @@ export const EXTRACTION_OPS = {
   /** read_document views, one per file type. */
   pdfForModel: (bytes: ArrayBuffer) => extractPdfTextForModel(bytes),
   // The same accepted view the edit_document matcher anchors against, with
-  // mammoth as the fallback when it comes back empty.
+  // mammoth as the fallback when it comes back empty, then the file's comments
+  // and notes. A reader's view: whatever matches or edits uses docxBodyText.
   docxText: async (bytes: ArrayBuffer) =>
-    (await extractDocxBodyText(Buffer.from(bytes))) || mammothRawText(bytes),
+    withDocxNotes((await extractDocxBodyText(Buffer.from(bytes))) || (await mammothRawText(bytes)), Buffer.from(bytes)),
   /** Exactly the accepted body text the tracked-change matcher anchors against, with no fallback: empty when the body has no text. */
   docxBodyText: (bytes: ArrayBuffer) => extractDocxBodyText(Buffer.from(bytes)),
   spreadsheet: async (bytes: ArrayBuffer) =>

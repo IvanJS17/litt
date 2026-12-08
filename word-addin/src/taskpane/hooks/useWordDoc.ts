@@ -6,6 +6,7 @@ import { createRevisionIndex, type RevisionIndex } from "../lib/revisionIndex";
 import { createSerialBatcher } from "../lib/serialBatcher";
 import { reportWordFailure } from "../lib/errorReporting";
 import { toWordText } from "../lib/wordText";
+import { withComments, type WordCommentInfo } from "../lib/documentComments";
 import {
   renderDocumentMarkdown,
   stripStructuralMarkers,
@@ -661,6 +662,63 @@ function logErrorMessage(error: unknown): string {
     return error.message;
   }
   return clientTranslator()("word.wordOperationFailed");
+}
+
+/** WordApi 1.4 adds the comments collection. */
+function supportsComments(): boolean {
+  try {
+    return (
+      Office.context?.requirements?.isSetSupported?.("WordApi", "1.4") ?? false
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The comments of the body, each with the text it is attached to and its
+ * replies. A host without the API, or a read that fails, gives none: the
+ * document is then sent without them, never refused.
+ */
+async function readBodyComments(
+  context: Word.RequestContext,
+  body: Word.Body,
+): Promise<WordCommentInfo[]> {
+  if (!supportsComments()) return [];
+  try {
+    const comments = body.getComments();
+    comments.load(
+      "items/content,items/authorName,items/creationDate,items/resolved",
+    );
+    await context.sync();
+    const ranges = comments.items.map((comment) => {
+      const range = comment.getRange();
+      range.load("text");
+      comment.replies.load("items/content,items/authorName,items/creationDate");
+      return range;
+    });
+    await context.sync();
+    return comments.items.map((comment, index) => ({
+      author: comment.authorName,
+      date:
+        comment.creationDate instanceof Date
+          ? comment.creationDate.toISOString()
+          : "",
+      resolved: comment.resolved,
+      anchor: ranges[index]?.text ?? "",
+      content: comment.content,
+      replies: comment.replies.items.map((reply) => ({
+        author: reply.authorName,
+        date:
+          reply.creationDate instanceof Date
+            ? reply.creationDate.toISOString()
+            : "",
+        content: reply.content,
+      })),
+    }));
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -3088,7 +3146,8 @@ export function useWordDoc() {
         Word.run(async (context) => {
           const body = context.document.body;
           try {
-            return await renderBodyAsMarkdown(context, body);
+            const markdown = await renderBodyAsMarkdown(context, body);
+            return withComments(markdown, await readBodyComments(context, body));
           } catch (error) {
             reportWordFailure(error, {
               stage: "document-read",
@@ -3101,7 +3160,10 @@ export function useWordDoc() {
             );
             body.load("text");
             await context.sync();
-            return body.text;
+            return withComments(
+              body.text,
+              await readBodyComments(context, body),
+            );
           }
         }),
       ),
