@@ -421,7 +421,8 @@ describe("a hint that arrives under the sticky footer", () => {
     const target = (scroll.mock.contexts as HTMLElement[]).find((el) => el.dataset.slot === "training-bet-hint-text") as HTMLElement;
     expect(target).toHaveTextContent("Segunda pista");
     expect(target).not.toHaveTextContent("Primera pista");
-    expect(target.className).toContain("scroll-mb-24");
+    // Kept clear of the sticky footer by its height at that moment.
+    expect(target.style.scrollMarginBottom).toMatch(/^\d+px$/);
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 

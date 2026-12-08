@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useRef } from "react";
-import { REVEAL_CLEARANCE_CLASS, revealInScroll, useRevealInScroll } from "./revealInScroll";
+import { REVEAL_CLEARANCE_PX, revealInScroll, useRevealInScroll } from "./revealInScroll";
 
 afterEach(() => {
   delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
@@ -9,8 +9,14 @@ afterEach(() => {
 
 function Probe({ when }: { when: unknown }) {
   const ref = useRef<HTMLParagraphElement>(null);
-  useRevealInScroll(ref, when);
-  return <p ref={ref}>nuevo</p>;
+  const footer = useRef<HTMLDivElement>(null);
+  useRevealInScroll(ref, when, footer);
+  return (
+    <>
+      <p ref={ref}>nuevo</p>
+      <div ref={footer}>pie</div>
+    </>
+  );
 }
 
 describe("revealInScroll", () => {
@@ -24,8 +30,18 @@ describe("revealInScroll", () => {
     expect(() => revealInScroll(document.createElement("div"))).not.toThrow();
   });
 
-  it("clears the sticky footer of a card with the same margin the field uses", () => {
-    expect(REVEAL_CLEARANCE_CLASS).toBe("scroll-mb-24");
+  it("keeps the element clear of a sticky footer, as tall as it is now (a footer that wraps is taller)", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const footer = document.createElement("div");
+    const target = document.createElement("p");
+    footer.getBoundingClientRect = () => ({ height: 125.4 }) as DOMRect;
+    revealInScroll(target, footer);
+    expect(target.style.scrollMarginBottom).toBe(`${126 + REVEAL_CLEARANCE_PX}px`);
+    footer.getBoundingClientRect = () => ({ height: 72 }) as DOMRect;
+    revealInScroll(target, footer);
+    expect(target.style.scrollMarginBottom).toBe(`${72 + REVEAL_CLEARANCE_PX}px`);
+    expect(scroll).toHaveBeenCalledTimes(2);
   });
 
   it("reveals when its trigger turns on or changes, never for a falsy trigger", () => {
@@ -40,6 +56,7 @@ describe("revealInScroll", () => {
     expect(scroll).toHaveBeenCalledTimes(1);
     rerender(<Probe when={2} />);
     expect(scroll).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("nuevo").style.scrollMarginBottom).toBe(`${REVEAL_CLEARANCE_PX}px`);
     rerender(<Probe when={false} />);
     expect(scroll).toHaveBeenCalledTimes(2);
   });

@@ -1147,7 +1147,7 @@ of the ladder of three, counted by the server.
 - **It is brought into view.** The card keeps its actions in a footer that sticks to
   the bottom of the card's own scroll, so whatever arrives above it (the new hint,
   «LiTT está buscando una pista…», its failure line, the position's refusal) is
-  scrolled into view with `useRevealInScroll` and the `scroll-mb-24` clearance
+  scrolled into view with `useRevealInScroll` and the footer's own height as clearance (it is taller where its buttons wrap)
   (`packages/ui/src/revealInScroll.ts`): the one helper for anything that appears in
   answer to a click inside such a card. A new such element uses it too.
 
