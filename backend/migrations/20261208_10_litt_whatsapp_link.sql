@@ -48,6 +48,8 @@ create table if not exists public.whatsapp_sessions (
   closed_at timestamptz,
   lease_holder text check (lease_holder is null or char_length(lease_holder) <= 200),
   lease_expires_at timestamptz,
+  -- The page asks for the group list to be read again (opened, or the button); the worker serves it.
+  groups_requested_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

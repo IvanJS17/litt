@@ -15,6 +15,7 @@ import {
   assignWhatsappGroup,
   getWhatsappQr,
   getWhatsappStatus,
+  refreshWhatsappGroups,
   startWhatsappLink,
   unassignWhatsappGroup,
   unlinkWhatsapp,
@@ -26,6 +27,8 @@ import { cn } from "@/app/lib/utils";
 /** How often the page looks again while a code is shown, and while the number is linked. */
 export const WAITING_POLL_MS = 3_000;
 export const LINKED_POLL_MS = 30_000;
+/** After asking for the group list, how long the worker is given to read it before the page looks (it looks every few seconds). */
+export const GROUPS_REFRESH_LOOK_MS = 5_000;
 
 /** The codes the server answers for a change, each with its own sentence in the catalog. */
 const CODE_SENTENCES = {
@@ -78,9 +81,11 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
   /** Looking again now (after a change) is a new pulse: the loop starts over at the pace the new state asks for. */
   const [pulse, setPulse] = useState(0);
   const loaded = useRef(false);
+  const askedOnOpen = useRef(false);
   useEffect(() => {
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let lookTimer: ReturnType<typeof setTimeout> | undefined;
     const loop = async () => {
       let delay = 0;
       try {
@@ -88,6 +93,15 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
         if (!current) return;
         loaded.current = true;
         setFailed(false);
+        // Opening the page while the number is connected asks for the group list once; the server throttles, and a failure here is not worth saying.
+        if (next.available && next.session?.status === "connected" && !askedOnOpen.current) {
+          askedOnOpen.current = true;
+          void refreshWhatsappGroups(orgId)
+            .then(() => {
+              lookTimer = setTimeout(() => void reload().catch(() => undefined), GROUPS_REFRESH_LOOK_MS);
+            })
+            .catch(() => undefined);
+        }
         const state = next.session?.status;
         if (next.available && (state === "starting" || state === "waiting_qr")) delay = WAITING_POLL_MS;
         else if (next.available && (state === "connected" || state === "disconnected")) delay = LINKED_POLL_MS;
@@ -105,8 +119,9 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
     return () => {
       current = false;
       if (timer) clearTimeout(timer);
+      if (lookTimer) clearTimeout(lookTimer);
     };
-  }, [reload, pulse]);
+  }, [reload, pulse, orgId]);
 
   async function run(action: () => Promise<void>, couldNot: "whatsapp.couldNotSave" | "whatsapp.couldNotLink" = "whatsapp.couldNotSave") {
     if (busy) return false;
@@ -143,6 +158,14 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
       setPulse((value) => value + 1);
     });
   };
+
+  const refreshGroups = () =>
+    run(async () => {
+      await refreshWhatsappGroups(orgId);
+      setAnnouncement(t("whatsapp.announceRefreshing"));
+      await new Promise((resolve) => setTimeout(resolve, GROUPS_REFRESH_LOOK_MS));
+      await reload();
+    });
 
   const openAssign = (group: WhatsappGroup) => {
     const matters = status?.matters ?? [];
@@ -300,6 +323,9 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
                 <div className="min-w-0 space-y-2">
                   <h4 className="text-xs font-medium text-gray-900">{t("whatsapp.groups.title")}</h4>
                   <SettingsDescription>{t("whatsapp.groups.help")}</SettingsDescription>
+                  <TextButtonUI type="button" size="sm" className="pointer-coarse:min-h-11" disabled={busy} onClick={() => void refreshGroups()}>
+                    {t("whatsapp.groups.refresh")}
+                  </TextButtonUI>
                   {status.groups.length === 0 ? (
                     <p className="text-sm text-gray-700">{t("whatsapp.groups.none")}</p>
                   ) : (

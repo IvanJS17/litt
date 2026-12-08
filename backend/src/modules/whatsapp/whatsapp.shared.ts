@@ -30,6 +30,11 @@ export const RECONNECT_MAX_MS = 5 * 60_000;
 /** How often a connected session reports that it is alive, and how often its groups are read again. */
 export const SEEN_INTERVAL_MS = 60_000;
 export const GROUP_RESYNC_MS = 30 * 60_000;
+/** A read of the groups that failed is tried again after 2 minutes, then 4, 8, and never later than 10 (a rate limit passes in minutes). */
+export const GROUP_RETRY_MIN_MS = 2 * 60_000;
+export const GROUP_RETRY_MAX_MS = 10 * 60_000;
+/** However often people ask for the list, WhatsApp is asked at most this often. */
+export const GROUP_REQUEST_MIN_MS = 30_000;
 /** After this long without a lease renewal the service is shown as not responding. */
 export const WORKER_STALE_MS = 2 * 60_000;
 /** The most firms one worker process keeps connected (each live socket is some memory). */
@@ -115,6 +120,8 @@ export type SessionRow = {
   lease_holder: string | null;
   lease_expires_at: string | null;
   updated_at?: string | null;
+  /** Set by the page when a person wants the group list read again; the worker serves it. */
+  groups_requested_at?: string | null;
 };
 
 /** What a group JID looks like for each kind of chat. */

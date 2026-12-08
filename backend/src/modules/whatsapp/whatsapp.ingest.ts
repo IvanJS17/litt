@@ -14,7 +14,7 @@
  */
 
 import type { Db } from "../../lib/supabase";
-import { ASSIGNMENT_CACHE_MS, isGroupJid, type WaIncoming } from "./whatsapp.shared";
+import { ASSIGNMENT_CACHE_MS, MAX_GROUPS_PER_ORG, isGroupJid, type WaIncoming } from "./whatsapp.shared";
 
 export type IngestDrop = "not_group" | "unassigned";
 export type IngestDecision = { kind: "dropped"; reason: IngestDrop } | { kind: "assigned"; orgId: string; groupJid: string; matterId: string };
@@ -38,7 +38,7 @@ export function createIngest(deps: { db: Db; sink?: AssignedMessageSink; now?: (
   async function assignments(orgId: string): Promise<Map<string, string>> {
     const hit = cache.get(orgId);
     if (hit && now() - hit.at < ASSIGNMENT_CACHE_MS) return hit.assigned;
-    const { data, error } = await deps.db.from("whatsapp_groups").select("group_jid, matter_id").eq("org_id", orgId).not("matter_id", "is", null).limit(1000);
+    const { data, error } = await deps.db.from("whatsapp_groups").select("group_jid, matter_id").eq("org_id", orgId).not("matter_id", "is", null).limit(MAX_GROUPS_PER_ORG);
     if (error) throw error;
     const assigned = new Map(((data ?? []) as { group_jid: string; matter_id: string }[]).map((row) => [row.group_jid, row.matter_id]));
     cache.set(orgId, { at: now(), assigned });

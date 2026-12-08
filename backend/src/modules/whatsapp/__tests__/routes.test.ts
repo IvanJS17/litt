@@ -20,10 +20,6 @@ vi.mock("../../../middleware/auth", async () => {
   };
 });
 vi.mock("../../../lib/audit", () => ({ recordAudit: vi.fn(async () => undefined), insertAuditEvent: vi.fn() }));
-vi.mock("../../requests/requests.service", () => ({
-  checkIntakeTarget: vi.fn(async () => ({ ok: true, data: { organizationId: "00000000-0000-4000-8000-000000000100" } })),
-}));
-
 import { whatsappRouter } from "../whatsapp.routes";
 import { seal } from "../whatsapp.secrets";
 import { LAWYER, MATTER, ORG, OWNER, PROJECT, PUPIL, id, world } from "./world";
@@ -48,14 +44,26 @@ describe("the routes of the WhatsApp link", () => {
     const [found] = await routers(["whatsapp/whatsapp.routes.ts"]);
     const routes = found!.stack.flatMap((layer) => (layer.route ? [layer.route] : []));
     const written = routes.flatMap((route) => Object.keys(route.methods).map((method) => `${method} ${route.path}`)).sort();
-    expect(written).toEqual(["delete /groups/:groupId/matter", "delete /link", "get /", "get /qr", "post /link", "put /groups/:groupId/matter"]);
+    expect(written).toEqual(["delete /groups/:groupId/matter", "delete /link", "get /", "get /qr", "post /groups/refresh", "post /link", "put /groups/:groupId/matter"]);
     for (const route of routes) {
       const handlers = route.stack.map((entry) => entry.handle);
       const methods = Object.keys(route.methods);
       expect(handlers[0], `${methods} ${route.path} authenticates first`).toBe(requireAuth);
-      if (methods.some((method) => method !== "get"))
+      // Asking for the list again changes nothing a firm's matters receive, so it never asks for the second factor (the page uses it on opening).
+      if (methods.some((method) => method !== "get") && route.path !== "/groups/refresh")
         expect(handlers.indexOf(requireMfaIfEnrolled), `${methods} ${route.path} asks for the second factor`).toBeGreaterThan(0);
     }
+  });
+
+  it("asking for the groups again is for owners and admins only, and answers whether the worker was told", async () => {
+    tables().whatsapp_sessions!.push({ org_id: ORG, status: "connected", wanted: true, linked_by: OWNER });
+    as(PUPIL);
+    expect((await request(app).post(`${base}/groups/refresh`)).status).toBe(403);
+    as(OWNER);
+    const answer = await request(app).post(`${base}/groups/refresh`);
+    expect(answer.status).toBe(202);
+    expect(answer.body).toEqual({ requested: true });
+    expect(typeof tables().whatsapp_sessions![0]!.groups_requested_at).toBe("string");
   });
 
   it("the code is limited per person and cached by nobody", async () => {

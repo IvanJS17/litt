@@ -1451,6 +1451,7 @@
     "announceUnlinked": "The number was unlinked.",
     "announceAssigned": "Group assigned.",
     "announceUnassigned": "The group is no longer read.",
+    "announceRefreshing": "Refreshing the list of groups.",
     "unavailable": {
       "title": "This server does not offer WhatsApp",
       "body": "The WhatsApp link is turned off on this server. Ask whoever runs LiTT to turn it on."
@@ -1530,7 +1531,7 @@
     },
     "groups": {
       "title": "Groups the number is in",
-      "help": "Assign each group to a retainer matter. LiTT ignores groups that are not assigned.",
+      "help": "Assign each group to a matter. LiTT ignores groups that are not assigned.",
       "none": "There are no groups yet. Ask an admin of a client group to add the firm's number.",
       "people": "{count, plural, one {# person} other {# people}}",
       "unassigned": "Not assigned: LiTT ignores it",
@@ -1541,14 +1542,15 @@
       "stop": "Stop reading",
       "assignFor": "Assign the group {group} to a matter",
       "changeFor": "Change the matter of the group {group}",
-      "stopFor": "Stop reading the group {group}"
+      "stopFor": "Stop reading the group {group}",
+      "refresh": "Refresh the list"
     },
     "dialog": {
       "title": "Assign “{group}”",
       "matter": "Matter",
       "placeholder": "Choose a matter",
-      "help": "Only retainer matters you can write in are listed.",
-      "none": "You have no retainer matters you can write in. Ask to be given access to one.",
+      "help": "Only the firm's open matters where you are an owner or editor are listed.",
+      "none": "You are not an owner or editor of any open matter of the firm. Ask to be added to one.",
       "confirm": "Assign",
       "cancel": "Cancel"
     },

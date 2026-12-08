@@ -17,6 +17,15 @@ export const OTHER_FIRM_MATTER = id(132);
 export const OTHER_FIRM_PROJECT = id(142);
 export const NOT_MINE_MATTER = id(131);
 export const NOT_MINE_PROJECT = id(141);
+/** Matters that are not retainers: a private one the owner and the admin belong to, a public one the admin edits, one nobody here belongs to, one closed. */
+export const LITIGATION = id(133);
+export const LITIGATION_PROJECT = id(143);
+export const PUBLIC_MATTER = id(134);
+export const PUBLIC_PROJECT = id(144);
+export const HIDDEN_MATTER = id(135);
+export const HIDDEN_PROJECT = id(145);
+export const CLOSED_MATTER = id(136);
+export const CLOSED_PROJECT = id(146);
 
 /** The clock the fake lease functions read, so a test can let a lease lapse. */
 export const clock = { now: 1_800_000_000_000 };
@@ -51,6 +60,15 @@ export function world(extra: Record<string, Row[]> = {}) {
         { org_id: OTHER_ORG, user_id: STRANGER, role: "owner" },
         { org_id: PERSONAL_ORG, user_id: STRANGER, role: "owner" },
       ],
+      projects: [
+        { id: PROJECT, org_id: ORG, archived_at: null },
+        { id: NOT_MINE_PROJECT, org_id: ORG, archived_at: null },
+        { id: OTHER_FIRM_PROJECT, org_id: OTHER_ORG, archived_at: null },
+        { id: LITIGATION_PROJECT, org_id: ORG, archived_at: null },
+        { id: PUBLIC_PROJECT, org_id: ORG, archived_at: null },
+        { id: HIDDEN_PROJECT, org_id: ORG, archived_at: null },
+        { id: CLOSED_PROJECT, org_id: ORG, archived_at: null },
+      ],
       workspaces: [
         { id: id(110), organization_id: ORG },
         { id: id(111), organization_id: OTHER_ORG },
@@ -59,12 +77,21 @@ export function world(extra: Record<string, Row[]> = {}) {
         { id: MATTER, workspace_id: id(110), project_id: PROJECT, name: "Iguala Acme", is_retainer: true, visibility: "private", status: "open" },
         { id: NOT_MINE_MATTER, workspace_id: id(110), project_id: NOT_MINE_PROJECT, name: "Iguala Privada", is_retainer: true, visibility: "private", status: "open" },
         { id: OTHER_FIRM_MATTER, workspace_id: id(111), project_id: OTHER_FIRM_PROJECT, name: "Iguala Ajena", is_retainer: true, visibility: "private", status: "open" },
+        { id: LITIGATION, workspace_id: id(110), project_id: LITIGATION_PROJECT, name: "Litigio Acme", is_retainer: false, visibility: "private", status: "open" },
+        { id: PUBLIC_MATTER, workspace_id: id(110), project_id: PUBLIC_PROJECT, name: "Asunto del despacho", is_retainer: false, visibility: "public", status: "open" },
+        { id: HIDDEN_MATTER, workspace_id: id(110), project_id: HIDDEN_PROJECT, name: "Litigio Reservado", is_retainer: false, visibility: "private", status: "open" },
+        { id: CLOSED_MATTER, workspace_id: id(110), project_id: CLOSED_PROJECT, name: "Litigio Cerrado", is_retainer: false, visibility: "private", status: "closed" },
       ],
       matter_memberships: [
         { matter_id: MATTER, user_id: OWNER, role: "matter_owner", status: "active" },
         { matter_id: MATTER, user_id: ADMIN, role: "editor", status: "active" },
         { matter_id: NOT_MINE_MATTER, user_id: ADMIN, role: "viewer", status: "active" },
         { matter_id: OTHER_FIRM_MATTER, user_id: OWNER, role: "matter_owner", status: "active" },
+        { matter_id: LITIGATION, user_id: OWNER, role: "matter_owner", status: "active" },
+        { matter_id: LITIGATION, user_id: ADMIN, role: "editor", status: "active" },
+        { matter_id: PUBLIC_MATTER, user_id: ADMIN, role: "editor", status: "active" },
+        { matter_id: HIDDEN_MATTER, user_id: LAWYER, role: "matter_owner", status: "active" },
+        { matter_id: CLOSED_MATTER, user_id: OWNER, role: "matter_owner", status: "active" },
       ],
       ...extra,
     },

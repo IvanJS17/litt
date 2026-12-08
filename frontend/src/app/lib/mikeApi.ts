@@ -7911,6 +7911,11 @@ export async function assignWhatsappGroup(orgId: string, groupId: string, target
     await apiRequest("organizations.manage", `${whatsappPath(orgId)}/groups/${encodeURIComponent(groupId)}/matter`, jsonInit("PUT", target));
 }
 
+/** Asks the worker to read the group list again (the server reads WhatsApp at most every half minute, however often this is called). */
+export async function refreshWhatsappGroups(orgId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${whatsappPath(orgId)}/groups/refresh`, { method: "POST" });
+}
+
 export async function unassignWhatsappGroup(orgId: string, groupId: string): Promise<void> {
     await apiRequest("organizations.manage", `${whatsappPath(orgId)}/groups/${encodeURIComponent(groupId)}/matter`, { method: "DELETE" });
 }

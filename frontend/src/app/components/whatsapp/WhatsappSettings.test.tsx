@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { WhatsappGroup, WhatsappStatus } from "@mike/contracts";
 import { MikeApiError } from "@/app/lib/mikeApi";
-import { WAITING_POLL_MS, WhatsappSettings } from "./WhatsappSettings";
+import { GROUPS_REFRESH_LOOK_MS, WAITING_POLL_MS, WhatsappSettings } from "./WhatsappSettings";
 
 const mocks = vi.hoisted(() => ({
   getWhatsappStatus: vi.fn(),
@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   unlinkWhatsapp: vi.fn(),
   assignWhatsappGroup: vi.fn(),
   unassignWhatsappGroup: vi.fn(),
+  refreshWhatsappGroups: vi.fn(),
   notifyError: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
@@ -22,6 +23,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   unlinkWhatsapp: mocks.unlinkWhatsapp,
   assignWhatsappGroup: mocks.assignWhatsappGroup,
   unassignWhatsappGroup: mocks.unassignWhatsappGroup,
+  refreshWhatsappGroups: mocks.refreshWhatsappGroups,
 }));
 vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
   MfaVerificationPopup: ({ open, onVerified, onCancel }: { open: boolean; onVerified: () => void; onCancel: () => void }) =>
@@ -42,6 +44,7 @@ vi.mock("@/app/lib/userFacingError", () => ({
 }));
 
 const MATTER = { matter_id: "m-1", project_id: "p-1", name: "Iguala Acme" };
+const LITIGATION = { matter_id: "m-3", project_id: "p-3", name: "Litigio Acme (no es iguala)" };
 const SECOND = { matter_id: "m-2", project_id: "p-2", name: "Iguala Beta" };
 const group = (n: number, extra: Partial<WhatsappGroup> = {}): WhatsappGroup => ({
   id: `g-${n}`,
@@ -78,7 +81,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   load(status());
   mocks.getWhatsappQr.mockResolvedValue({ status: "starting", qr_svg: null, expires_at: null });
-  for (const name of ["startWhatsappLink", "unlinkWhatsapp", "assignWhatsappGroup", "unassignWhatsappGroup"] as const) mocks[name].mockResolvedValue(undefined);
+  for (const name of ["startWhatsappLink", "unlinkWhatsapp", "assignWhatsappGroup", "unassignWhatsappGroup", "refreshWhatsappGroups"] as const) mocks[name].mockResolvedValue(undefined);
 });
 
 describe("WhatsappSettings", () => {
@@ -188,6 +191,70 @@ describe("WhatsappSettings", () => {
     expect(mocks.assignWhatsappGroup).toHaveBeenCalledWith("org-1", "g-1", { project_id: "p-2", matter_id: "m-2" });
   });
 
+  it("the dialog offers exactly the matters the server listed, a litigation among them", async () => {
+    const user = userEvent.setup();
+    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)], matters: [MATTER, LITIGATION] }));
+    render(<WhatsappSettings orgId="org-1" />);
+    await user.click(await screen.findByRole("button", { name: /Assign the group Acme/ }));
+    const dialog = await screen.findByRole("dialog");
+    const options = within(within(dialog).getByRole("combobox", { name: "Matter" })).getAllByRole("option").map((option) => option.textContent);
+    // The first option is the placeholder; the rest are the server's list, in its order.
+    expect(options.slice(1)).toEqual([MATTER.name, LITIGATION.name]);
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Matter" }), "m-3");
+    await user.click(within(dialog).getByRole("button", { name: "Assign" }));
+    expect(mocks.assignWhatsappGroup).toHaveBeenCalledWith("org-1", "g-1", { project_id: "p-3", matter_id: "m-3" });
+  });
+
+  it("opening the page with the number connected asks for the group list once, and looks again after a few seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)] }));
+      render(<WhatsappSettings orgId="org-1" />);
+      await waitFor(() => expect(mocks.refreshWhatsappGroups).toHaveBeenCalledWith("org-1"));
+      const looks = mocks.getWhatsappStatus.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(GROUPS_REFRESH_LOOK_MS + 100);
+      });
+      expect(mocks.getWhatsappStatus.mock.calls.length).toBeGreaterThan(looks);
+      expect(mocks.refreshWhatsappGroups).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a number that is not connected does not ask; a refusal on opening is not said", async () => {
+    load(status({ session: session({ status: "waiting_qr", account_tail: null }) as WhatsappStatus["session"] }));
+    const { unmount } = render(<WhatsappSettings orgId="org-1" />);
+    await screen.findByRole("button", { name: "Cancel" }).catch(() => undefined);
+    expect(mocks.refreshWhatsappGroups).not.toHaveBeenCalled();
+    unmount();
+    mocks.refreshWhatsappGroups.mockRejectedValue(new Error("nope"));
+    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)] }));
+    render(<WhatsappSettings orgId="org-1" />);
+    await waitFor(() => expect(mocks.refreshWhatsappGroups).toHaveBeenCalled());
+    expect(mocks.notifyError).not.toHaveBeenCalled();
+  });
+
+  it("the Refresh the list button asks again and reads the list when the worker has had time", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)] }));
+      render(<WhatsappSettings orgId="org-1" />);
+      await user.click(await screen.findByRole("button", { name: "Refresh the list" }));
+      await waitFor(() => expect(mocks.refreshWhatsappGroups).toHaveBeenCalledTimes(2));
+      const looks = mocks.getWhatsappStatus.mock.calls.length;
+      load(status({ session: session() as WhatsappStatus["session"], groups: [group(1), group(2)] }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(GROUPS_REFRESH_LOOK_MS + 100);
+      });
+      expect(mocks.getWhatsappStatus.mock.calls.length).toBeGreaterThan(looks);
+      expect(await screen.findAllByTestId("whatsapp-group")).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("changing the matter starts at the current one; stopping reading takes the matter away", async () => {
     const user = userEvent.setup();
     load(status({ session: session() as WhatsappStatus["session"], groups: [group(1, { matter_id: "m-2", matter_name: "Iguala Beta", project_id: "p-2" })], matters: [MATTER, SECOND] }));
@@ -204,7 +271,7 @@ describe("WhatsappSettings", () => {
     load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)], matters: [] }));
     render(<WhatsappSettings orgId="org-1" />);
     await user.click(await screen.findByRole("button", { name: /Assign the group Acme/ }));
-    expect(await screen.findByText(/You have no retainer matters you can write in/)).toBeInTheDocument();
+    expect(await screen.findByText(/You are not an owner or editor of any open matter/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 

@@ -22,7 +22,10 @@ import type { Ingest } from "./whatsapp.ingest";
 import { open as openSealed, seal } from "./whatsapp.secrets";
 import {
   DEFAULT_MAX_SESSIONS,
+  GROUP_REQUEST_MIN_MS,
   GROUP_RESYNC_MS,
+  GROUP_RETRY_MAX_MS,
+  GROUP_RETRY_MIN_MS,
   LEASE_TTL_SECONDS,
   MAX_QR_ROUNDS,
   QR_TTL_MS,
@@ -60,14 +63,18 @@ type Live = {
   /** The number has been linked before (the first connection is what is audited). */
   linked: boolean;
   seenAt: number;
+  /** When the groups were last read, when they are due again, how many reads in a row failed, and the last request from the page that was served. */
   groupsAt: number;
+  groupsDue: number;
+  groupsFailures: number;
+  groupsServed: number;
   persisting: Promise<void>;
   /** What the socket reports is handled one event at a time, in the order it came. */
   events: Promise<void>;
 };
 
 const COLUMNS =
-  "org_id, status, closed_reason, last_error, wanted, creds_encrypted, creds_iv, creds_tag, qr_encrypted, qr_iv, qr_tag, qr_expires_at, account_tail, linked_by, linked_at, last_seen_at, closed_at, lease_holder, lease_expires_at";
+  "org_id, status, closed_reason, last_error, wanted, creds_encrypted, creds_iv, creds_tag, qr_encrypted, qr_iv, qr_tag, qr_expires_at, account_tail, linked_by, linked_at, last_seen_at, closed_at, lease_holder, lease_expires_at, groups_requested_at";
 
 // What WhatsApp says when it ends a connection (the library's DisconnectReason).
 const LOGGED_OUT = 401;
@@ -193,7 +200,14 @@ export class WhatsappManager {
       live.seenAt = now;
       await this.patch(row.org_id, { last_seen_at: new Date(now).toISOString() });
     }
-    if (row.status === "connected" && now - live.groupsAt >= GROUP_RESYNC_MS) await this.resyncGroups(row.org_id, live);
+    if (row.status === "connected") {
+      const asked = row.groups_requested_at ? Date.parse(row.groups_requested_at) : 0;
+      const wanted = asked > live.groupsServed && now - live.groupsAt >= GROUP_REQUEST_MIN_MS;
+      if (now >= live.groupsDue || wanted) {
+        if (wanted) live.groupsServed = asked;
+        await this.resyncGroups(row.org_id, live);
+      }
+    }
   }
 
   private async maybeOpen(row: SessionRow): Promise<void> {
@@ -212,6 +226,9 @@ export class WhatsappManager {
       linked: row.linked_at !== null,
       seenAt: 0,
       groupsAt: 0,
+      groupsDue: 0,
+      groupsFailures: 0,
+      groupsServed: 0,
       persisting: Promise.resolve(),
       events: Promise.resolve(),
     };
@@ -390,10 +407,14 @@ export class WhatsappManager {
     try {
       groups = await live.socket.fetchGroups();
     } catch (error) {
-      // Nothing is deleted on a failed read.
+      // Nothing is deleted on a failed read. It is tried again in minutes, waiting longer each time, so a rate limit can pass.
+      live.groupsFailures += 1;
+      live.groupsDue = live.groupsAt + Math.min(GROUP_RETRY_MIN_MS * 2 ** (live.groupsFailures - 1), GROUP_RETRY_MAX_MS);
       this.fail(error);
       return;
     }
+    live.groupsFailures = 0;
+    live.groupsDue = live.groupsAt + GROUP_RESYNC_MS;
     const { lostAssigned } = await syncGroups(this.db, orgId, groups, new Date(this.now()));
     this.deps.ingest.forget(orgId);
     for (const id of lostAssigned) await this.auditGroupLost(orgId, live, id);

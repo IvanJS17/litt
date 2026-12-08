@@ -5,6 +5,7 @@
 //     POST   /link                   ask to link a number: a pairing code appears
 //     GET    /qr                     the pairing code as an image (rate limited, never cached)
 //     DELETE /link                   unlink: the saved session is deleted, the device is logged out
+//     POST   /groups/refresh         ask the worker to read the groups again (no second factor: changes nothing a matter receives)
 //     PUT    /groups/:groupId/matter { project_id, matter_id }  assign the group to one matter
 //     DELETE /groups/:groupId/matter the group is ignored again
 //
@@ -19,7 +20,7 @@ import { sendServiceFailure, type ServiceResult } from "../../lib/serviceResult"
 import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
-import { assignGroup, getQr, getWhatsappStatus, startLink, unassignGroup, unlink } from "./whatsapp.service";
+import { assignGroup, getQr, getWhatsappStatus, requestGroupRefresh, startLink, unassignGroup, unlink } from "./whatsapp.service";
 
 function send<T>(res: Response, result: ServiceResult<T>, status = 200) {
   if (!result.ok) return void sendServiceFailure(res, result);
@@ -60,6 +61,10 @@ whatsappRouter.get("/qr", requireAuth, qrLimiter, asyncRoute(async (req, res) =>
 
 whatsappRouter.delete("/link", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   send(res, await unlink(createServerSupabase(), actor(req, res)));
+}));
+
+whatsappRouter.post("/groups/refresh", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await requestGroupRefresh(createServerSupabase(), actor(req, res)), 202);
 }));
 
 whatsappRouter.put("/groups/:groupId/matter", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {

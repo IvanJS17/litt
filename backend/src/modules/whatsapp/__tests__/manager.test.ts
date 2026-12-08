@@ -337,6 +337,82 @@ describe("groups", () => {
     expect(db.tables.whatsapp_groups).toHaveLength(2);
   });
 
+  it("a read of the groups that fails is tried again in minutes, not half an hour, and never faster than that", async () => {
+    const worker = await connected();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const socket = transport.sockets[0]!;
+    let reads = 0;
+    const fetchGroups = socket.fetchGroups.bind(socket);
+    socket.fetchGroups = async () => (reads++, fetchGroups());
+    socket.groupsError = new Error("rate limited");
+    clock.now += 31 * 60_000;
+    await worker.tick();
+    expect(reads).toBe(1);
+    // Ticks every few seconds do not hammer WhatsApp.
+    for (let i = 0; i < 20; i++) {
+      clock.now += 3_000;
+      await worker.tick();
+    }
+    expect(reads).toBe(1);
+    // After the first wait (two minutes) it reads again; still failing, the wait doubles.
+    clock.now += 2 * 60_000;
+    await worker.tick();
+    expect(reads).toBe(2);
+    clock.now += 3 * 60_000;
+    await worker.tick();
+    expect(reads).toBe(2);
+    // Once it works the list is back, and the next read is the ordinary one.
+    socket.groupsError = null;
+    socket.groups = [{ jid: "3@g.us", subject: "Gamma", participantCount: 2 }];
+    clock.now += 2 * 60_000;
+    await worker.tick();
+    expect(db.tables.whatsapp_groups!.map((group) => group.subject)).toEqual(["Gamma"]);
+    expect(reads).toBe(3);
+    clock.now += 20 * 60_000;
+    await worker.tick();
+    expect(reads).toBe(3);
+  });
+
+  it("the first read failing right after linking is also retried in minutes", async () => {
+    request();
+    const worker = manager("w1");
+    await worker.tick();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const socket = transport.sockets[0]!;
+    socket.groupsError = new Error("rate limited");
+    socket.handlers.onConnection({ kind: "open", accountJid: "5215512345678@s.whatsapp.net" });
+    await vi.waitFor(() => expect(session().status).toBe("connected"));
+    socket.groupsError = null;
+    socket.groups = [{ jid: "1@g.us", subject: "Acme", participantCount: 3 }];
+    clock.now += 2 * 60_000 + 1_000;
+    await worker.tick();
+    expect(db.tables.whatsapp_groups).toHaveLength(1);
+  });
+
+  it("a person asking for the list (the page opened, or the button) reads it at once, and asking again within half a minute does not read again", async () => {
+    const worker = await connected();
+    const socket = transport.sockets[0]!;
+    let reads = 0;
+    const fetchGroups = socket.fetchGroups.bind(socket);
+    socket.fetchGroups = async () => (reads++, fetchGroups());
+    socket.groups = [{ jid: "1@g.us", subject: "Acme", participantCount: 3 }, { jid: "2@g.us", subject: "Beta", participantCount: 8 }, { jid: "4@g.us", subject: "Delta", participantCount: 5 }];
+    clock.now += 60_000;
+    session().groups_requested_at = new Date(clock.now).toISOString();
+    await worker.tick();
+    expect(reads).toBe(1);
+    expect(db.tables.whatsapp_groups).toHaveLength(3);
+    // The same request is not served twice; a new one inside the throttle waits for it to pass.
+    await worker.tick();
+    expect(reads).toBe(1);
+    clock.now += 5_000;
+    session().groups_requested_at = new Date(clock.now).toISOString();
+    await worker.tick();
+    expect(reads).toBe(1);
+    clock.now += 30_000;
+    await worker.tick();
+    expect(reads).toBe(2);
+  });
+
   it("the people of a group are never kept: only a count", async () => {
     await connected();
     expect(JSON.stringify(db.tables.whatsapp_groups)).not.toMatch(/participants|@s\.whatsapp\.net/);

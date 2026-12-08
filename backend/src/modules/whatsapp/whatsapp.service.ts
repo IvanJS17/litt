@@ -4,7 +4,7 @@
  * connection runs in its own process (`src/whatsapp.ts`).
  */
 
-export { assignGroup, getQr, getWhatsappStatus, startLink, unassignGroup, unlink } from "./whatsapp.settings";
+export { assignGroup, getQr, getWhatsappStatus, requestGroupRefresh, startLink, unassignGroup, unlink } from "./whatsapp.settings";
 export { createIngest, dropAssignedMessage, type AssignedMessageSink, type Ingest, type IngestDecision } from "./whatsapp.ingest";
 export { WhatsappManager, accountTail, type ManagerDeps } from "./whatsapp.manager";
 export { createBaileysTransport } from "./whatsapp.baileys";

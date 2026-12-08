@@ -1451,6 +1451,7 @@
     "announceUnlinked": "El número se desvinculó.",
     "announceAssigned": "Grupo asignado.",
     "announceUnassigned": "El grupo ya no se lee.",
+    "announceRefreshing": "Actualizando la lista de grupos.",
     "unavailable": {
       "title": "Este servidor no ofrece WhatsApp",
       "body": "La vinculación de WhatsApp está apagada en este servidor. Pide a quien administra LiTT que la active."
@@ -1530,7 +1531,7 @@
     },
     "groups": {
       "title": "Grupos donde está el número",
-      "help": "Asigna cada grupo a un asunto de iguala. LiTT ignora los grupos sin asignar.",
+      "help": "Asigna cada grupo a un asunto. LiTT ignora los grupos sin asignar.",
       "none": "Todavía no hay grupos. Pide a un administrador de un grupo de cliente que agregue el número del despacho.",
       "people": "{count, plural, one {# persona} other {# personas}}",
       "unassigned": "Sin asignar: LiTT lo ignora",
@@ -1541,14 +1542,15 @@
       "stop": "Dejar de leer",
       "assignFor": "Asignar el grupo {group} a un asunto",
       "changeFor": "Cambiar el asunto del grupo {group}",
-      "stopFor": "Dejar de leer el grupo {group}"
+      "stopFor": "Dejar de leer el grupo {group}",
+      "refresh": "Actualizar la lista"
     },
     "dialog": {
       "title": "Asignar «{group}»",
       "matter": "Asunto",
       "placeholder": "Elige un asunto",
-      "help": "Solo aparecen asuntos de iguala donde puedes escribir.",
-      "none": "No tienes asuntos de iguala donde puedas escribir. Pide que te den acceso a uno.",
+      "help": "Solo aparecen los asuntos abiertos del despacho en los que eres propietario o editor.",
+      "none": "No eres propietario ni editor de ningún asunto abierto del despacho. Pide que te agreguen a uno.",
       "confirm": "Asignar",
       "cancel": "Cancelar"
     },

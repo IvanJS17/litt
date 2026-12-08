@@ -145,6 +145,9 @@ describe("second factor on membership, role, invitation, settings, access, shari
 // paths name none of the words above, so they are listed here and judged against the live router.
 // ---------------------------------------------------------------------------
 
+// Asking the worker to read the group list again changes nothing a matter receives and the page does it on
+// opening, so it is the one write that does not ask (owners and admins only, throttled).
+const WHATSAPP_NO_STEP_UP: [string, string][] = [["post", "/groups/refresh"]];
 const WHATSAPP_WRITES: [string, string][] = [
     ["post", "/link"],
     ["delete", "/link"],
@@ -164,7 +167,7 @@ describe("second factor on the WhatsApp link", () => {
 
     it("no other write is registered in that router without being listed here", async () => {
         const writes = (await routers(["whatsapp/whatsapp.routes.ts"])).flatMap(({ stack }) => stack).flatMap(({ route }) => (route ? Object.keys(route.methods).filter((m) => m !== "get").map((m) => [m, [route.path].flat()[0]]) : []));
-        expect(writes.sort()).toEqual([...WHATSAPP_WRITES].sort());
+        expect(writes.sort()).toEqual([...WHATSAPP_WRITES, ...WHATSAPP_NO_STEP_UP].sort());
     });
 });
 

@@ -127,9 +127,27 @@ or a pupil gets 403, a stranger and a personal workspace get 404. Every write as
 factor when the account has one (`requireMfaIfEnrolled`; `membershipStepUp.test.ts` lists these
 routes and checks the live router). The pairing code is shown only to the person who asks for it,
 as an image, with `Cache-Control: no-store` and a limit of 40 requests a minute per person
-(`RATE_LIMIT_WHATSAPP_QR_MAX`); it is never in the status, never logged. A group is assigned only to a
-private retainer matter **of the same firm** that the person can write in (the same rule as the
-requests mailbox).
+(`RATE_LIMIT_WHATSAPP_QR_MAX`); it is never in the status, never logged.
+
+### Which matters a group can go to
+
+A group goes to **one open matter of the same firm** in which the person who assigns is an active
+**owner or editor** (`matter_memberships`): a private matter exists only for its team, and a public
+one still needs a seat to change what it holds, the same seat `authorizeMatterMember` asks of every
+write in a matter. A retainer is **not** required: a litigation or any other matter takes a group.
+Not accepted: a matter of another firm, a private matter the person has no seat in, a viewer's seat,
+a closed matter, a matter of an archived project. One function (`eligibleMatters`,
+`whatsapp.matters.ts`) answers both questions: the page lists what it returns and `PUT …/matter`
+accepts only a pair `{ project_id, matter_id }` found in it, so the two cannot disagree (a test walks
+every matter of the test world for both).
+
+What is *not* decided here is what a message becomes. Requests (`matter_requests`, their rounds,
+Donna's triage, the monthly cap and the retainer's client profile) exist only for **retainer**
+matters in the requests module (`requests.intake.ts`, `requests.items.ts`, `requests.triage.*`
+answer «not a retainer» otherwise). W-3 reads `isRetainer` when it delivers a message of an
+assigned group: in a retainer it makes the request (and counts against the cap); in any other
+matter it does not make a request and does not count anything, and files the material in the
+matter some other way (to be chosen in W-3). Assigning is never blocked by this.
 
 ## Routes
 
@@ -138,9 +156,20 @@ GET    /orgs/:orgId/whatsapp                     status, groups, the matters a g
 POST   /orgs/:orgId/whatsapp/link                ask to link a number (202)
 GET    /orgs/:orgId/whatsapp/qr                  the pairing code as an SVG, while it is valid
 DELETE /orgs/:orgId/whatsapp/link                unlink
+POST   /orgs/:orgId/whatsapp/groups/refresh      read the group list again (202; no second factor)
 PUT    /orgs/:orgId/whatsapp/groups/:groupId/matter     { project_id, matter_id }
 DELETE /orgs/:orgId/whatsapp/groups/:groupId/matter
 ```
+
+## The group list stays fresh
+
+The library pushes changes of groups the number is in (joined, left, renamed), and the worker also
+reads the whole list when the number connects and every 30 minutes. A read that **fails** (WhatsApp
+limits these) is tried again after 2 minutes, then 4, 8 and at most every 10, until it works. A
+person can also ask: opening the page with the number connected, or the *Refresh the list* button,
+sets `whatsapp_sessions.groups_requested_at`; the worker serves it on its next pass (a few seconds),
+and never reads more than once every 30 seconds however many people ask, so WhatsApp is not
+hammered. Nothing is deleted on a failed read.
 
 ## Operations
 

@@ -12,8 +12,7 @@ import { recordAudit } from "../../lib/audit";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
-import { listIntakeMatters } from "../email-intake/emailIntake.service";
-import { checkIntakeTarget } from "../requests/requests.service";
+import { eligibleMatters } from "./whatsapp.matters";
 import { orgManager, type Actor } from "./whatsapp.access";
 import { qrSvg } from "./whatsapp.qr";
 import { open } from "./whatsapp.secrets";
@@ -24,6 +23,7 @@ import {
   WHATSAPP_MATTER_NOT_ELIGIBLE_CODE,
   WHATSAPP_UNAVAILABLE_CODE,
   WHATSAPP_UNLINKING_CODE,
+  GROUP_REQUEST_MIN_MS,
   WORKER_STALE_MS,
   whatsappEnabled,
   type SessionRow,
@@ -31,7 +31,7 @@ import {
 
 const NOT_FOUND = "Not found";
 const SESSION_COLUMNS =
-  "org_id, status, closed_reason, last_error, wanted, qr_encrypted, qr_iv, qr_tag, qr_expires_at, account_tail, linked_by, linked_at, last_seen_at, closed_at, lease_holder, lease_expires_at, updated_at";
+  "org_id, status, closed_reason, last_error, wanted, qr_encrypted, qr_iv, qr_tag, qr_expires_at, account_tail, linked_by, linked_at, last_seen_at, closed_at, lease_holder, lease_expires_at, updated_at, groups_requested_at";
 const CLEARED = {
   creds_encrypted: null,
   creds_iv: null,
@@ -76,8 +76,8 @@ export async function getWhatsappStatus(db: Db, actor: Actor, deps: SettingsDeps
   if (!whatsappEnabled()) return ok({ available: false, session: null, groups: [], matters: [] });
   try {
     const row = await loadSession(db, who.data.orgId);
-    if (!row || !row.wanted) return ok({ available: true, session: null, groups: [], matters: await mattersOrEmpty(db, actor) });
-    const matters = await listIntakeMatters(db, actor);
+    if (!row || !row.wanted) return ok({ available: true, session: null, groups: [], matters: await mattersOrEmpty(db, who.data.orgId, actor.userId) });
+    const matters = await eligibleMatters(db, who.data.orgId, actor.userId);
     if (!matters.ok) return matters;
     const byMatter = new Map(matters.data.map((matter) => [matter.matter_id, matter]));
     const { data, error } = await db
@@ -105,8 +105,8 @@ export async function getWhatsappStatus(db: Db, actor: Actor, deps: SettingsDeps
   }
 }
 
-async function mattersOrEmpty(db: Db, actor: Actor): Promise<EmailIntakeMatter[]> {
-  const matters = await listIntakeMatters(db, actor);
+async function mattersOrEmpty(db: Db, orgId: string, userId: string): Promise<EmailIntakeMatter[]> {
+  const matters = await eligibleMatters(db, orgId, userId);
   return matters.ok ? matters.data : [];
 }
 
@@ -212,7 +212,7 @@ async function groupOf(db: Db, orgId: string, groupId: unknown): Promise<Service
   return ok(data as { id: string; matter_id: string | null });
 }
 
-/** Assigns a group to one matter of the firm the person can write in (a private retainer). Replaces a previous assignment. */
+/** Assigns a group to one matter of the firm the person belongs to as owner or editor (`eligibleMatters`). Replaces a previous assignment. */
 export async function assignGroup(db: Db, actor: Actor & { groupId: unknown; body: unknown }): Promise<ServiceResult<{ assigned: true }>> {
   const who = await orgManager(db, actor);
   if (!who.ok) return who;
@@ -224,8 +224,10 @@ export async function assignGroup(db: Db, actor: Actor & { groupId: unknown; bod
   try {
     const group = await groupOf(db, who.data.orgId, actor.groupId);
     if (!group.ok) return group;
-    const target = await checkIntakeTarget(db, { matterId, projectId, userId: actor.userId, userEmail: actor.userEmail });
-    if (!target.ok || target.data.organizationId !== who.data.orgId)
+    // The very list the page shows: what it offers is what is accepted, nothing else.
+    const eligible = await eligibleMatters(db, who.data.orgId, actor.userId);
+    if (!eligible.ok) return eligible;
+    if (!eligible.data.some((matter) => matter.matter_id === matterId && matter.project_id === projectId))
       return failure("unprocessable", "That matter cannot receive WhatsApp requests.", WHATSAPP_MATTER_NOT_ELIGIBLE_CODE);
     const now = new Date().toISOString();
     const { error } = await db
@@ -272,6 +274,31 @@ export async function unassignGroup(db: Db, actor: Actor & { groupId: unknown })
       detail: { org_id: who.data.orgId, group_id: group.data.id, matter_id: group.data.matter_id, by: "person" },
     });
     return ok({ unassigned: true as const });
+  } catch (error) {
+    return internalFailure(error);
+  }
+}
+
+/**
+ * The page asks the worker to read the group list again (it was opened, or the person pressed the
+ * button). Only the request is recorded; the worker reads, at most once every
+ * `GROUP_REQUEST_MIN_MS`, so no number of clicks reaches WhatsApp more often. Nothing to do (and
+ * `requested: false`) when no number is connected.
+ */
+export async function requestGroupRefresh(db: Db, actor: Actor, deps: SettingsDeps = {}): Promise<ServiceResult<{ requested: boolean }>> {
+  const who = await orgManager(db, actor);
+  if (!who.ok) return who;
+  if (!whatsappEnabled()) return ok({ requested: false });
+  try {
+    const row = await loadSession(db, who.data.orgId);
+    if (!row || !row.wanted || row.status !== "connected") return ok({ requested: false });
+    const now = nowOf(deps);
+    // A request still waiting for the worker, or made a moment ago, is the same request.
+    const last = row.groups_requested_at ? Date.parse(row.groups_requested_at) : 0;
+    if (now - last < GROUP_REQUEST_MIN_MS) return ok({ requested: true });
+    const { error } = await db.from("whatsapp_sessions").update({ groups_requested_at: new Date(now).toISOString() }).eq("org_id", who.data.orgId);
+    if (error) return internalFailure(error);
+    return ok({ requested: true });
   } catch (error) {
     return internalFailure(error);
   }
