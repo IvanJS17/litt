@@ -10,7 +10,6 @@ import {
     recordTrainingNote,
     trainingEnginePlan,
     TRAINING_COUNTERPART_DONE_CODE,
-    TRAINING_HINT_LIMIT_CODE,
     TRAINING_MODE_NOT_ALLOWED_CODE,
     type TrainingSurface,
 } from "./index";
@@ -28,9 +27,7 @@ vi.mock("../trainingCounterpart", async (importOriginal) => ({
 const ORG = "00000000-0000-4000-8000-000000000010";
 const PROJECT = "00000000-0000-4000-8000-000000000020";
 const USER = "00000000-0000-4000-8000-000000000001";
-const OTHER = "00000000-0000-4000-8000-000000000002";
 const CHAT = "00000000-0000-4000-8000-0000000000c1";
-const OTHER_CHAT = "00000000-0000-4000-8000-0000000000c2";
 const ATTEMPT = "a".repeat(TRAINING_ATTEMPT_MIN_CHARS + 20);
 const NOW = Date.now();
 
