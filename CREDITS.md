@@ -26,6 +26,8 @@ infrastructure, and development workflow, including optional local integrations.
 | [linkedom](https://github.com/WebReflection/linkedom) | Parsing web pages on the backend. |
 | [ImapFlow](https://github.com/postalsys/imapflow) | Reading the new mail of a firm's requests mailbox over IMAP (MIT). |
 | [mailparser](https://github.com/nodemailer/mailparser) | Decoding an email into its text and attachments, in the isolated parser process (MIT). |
+| [Baileys](https://github.com/WhiskeySockets/Baileys) | Linking a firm's own WhatsApp number as a linked device, in its own worker process (MIT; its `libsignal` dependency is GPL-3.0). |
+| [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | Drawing the pairing code as an image on the server (MIT). |
 
 ## Application and interface
 

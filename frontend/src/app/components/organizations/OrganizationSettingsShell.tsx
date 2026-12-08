@@ -79,6 +79,7 @@ type OrganizationSettingsSection =
   | "providers"
   | "scan-reading"
   | "models-search"
+  | "whatsapp"
   | "privacy-data"
   | "training";
 

@@ -1,0 +1,160 @@
+import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The real library is never loaded: a fake stands in for it, so no test reaches WhatsApp.
+const h = vi.hoisted(() => ({ config: null as null | Record<string, unknown>, sock: null as null | Record<string, unknown>, imported: 0 }));
+vi.mock("baileys", () => {
+  h.imported += 1;
+  const makeWASocket = (config: Record<string, unknown>) => {
+    const ev = new EventEmitter() as EventEmitter & { on: EventEmitter["on"] };
+    const sock = {
+      ev,
+      config,
+      user: { id: "5215512345678:3@s.whatsapp.net", lid: "99887766:3@lid" },
+      ended: 0,
+      loggedOut: 0,
+      end() {
+        sock.ended += 1;
+      },
+      async logout() {
+        sock.loggedOut += 1;
+      },
+      async groupFetchAllParticipating() {
+        return { "1@g.us": { id: "1@g.us", subject: "Acme", size: 4, participants: [{ id: "a" }, { id: "b" }] } };
+      },
+    };
+    h.config = config;
+    h.sock = sock;
+    return sock;
+  };
+  return {
+    makeWASocket,
+    default: makeWASocket,
+    BufferJSON: { replacer: (_k: string, v: unknown) => v, reviver: (_k: string, v: unknown) => v },
+    initAuthCreds: () => ({ registrationId: 7, noiseKey: { public: "n" } }),
+    proto: { Message: { AppStateSyncKeyData: { fromObject: (value: unknown) => ({ revived: value }) } } },
+  };
+});
+
+import { PRIVACY_SETTINGS, createBaileysTransport } from "../whatsapp.baileys";
+import type { WaHandlers } from "../whatsapp.shared";
+
+const sock = () => h.sock as unknown as EventEmitter & { ev: EventEmitter; ended: number; loggedOut: number; config: Record<string, unknown> };
+const handlers = () => ({
+  onConnection: vi.fn(),
+  onMessage: vi.fn(),
+  onGroups: vi.fn(),
+  onGroupRemoved: vi.fn(),
+}) satisfies WaHandlers;
+
+beforeEach(() => {
+  vi.useRealTimers();
+  h.config = null;
+  h.sock = null;
+});
+
+describe("the WhatsApp library, as LiTT uses it", () => {
+  it("asks for no history and sends nothing by itself", async () => {
+    await createBaileysTransport().open({ auth: null, persist: async () => {}, handlers: handlers() });
+    expect(h.config).toMatchObject({ syncFullHistory: false, markOnlineOnConnect: false, generateHighQualityLinkPreview: false });
+    expect((h.config!.shouldSyncHistoryMessage as () => boolean)()).toBe(false);
+    expect(await (h.config!.getMessage as () => Promise<unknown>)()).toBeUndefined();
+    expect(PRIVACY_SETTINGS.syncFullHistory).toBe(false);
+    // Its own log is silent: it could carry message text and the pairing code.
+    const logger = h.config!.logger as { level: string; info: (x: unknown) => void };
+    expect(logger.level).toBe("silent");
+  });
+
+  it("does not subscribe to history or to anything else that carries other chats", async () => {
+    await createBaileysTransport().open({ auth: null, persist: async () => {}, handlers: handlers() });
+    const events = sock().ev.eventNames().map(String).sort();
+    expect(events).toEqual(["connection.update", "creds.update", "group-participants.update", "groups.update", "groups.upsert", "messages.upsert"]);
+    // The source says the same: no history, chats, contacts or status events.
+    const source = readFileSync(join(__dirname, "../whatsapp.baileys.ts"), "utf8");
+    expect(source).not.toMatch(/ev\.on\(\s*["'](messaging-history\.set|chats\.|contacts\.|presence|call)/);
+  });
+
+  it("reports the code, the connection and why it closed, without WhatsApp's words", async () => {
+    const seen = handlers();
+    await createBaileysTransport().open({ auth: null, persist: async () => {}, handlers: seen });
+    sock().ev.emit("connection.update", { qr: "2@code" });
+    sock().ev.emit("connection.update", { connection: "open" });
+    sock().ev.emit("connection.update", { connection: "close", lastDisconnect: { error: { output: { statusCode: 401 }, message: "a sentence from WhatsApp" } } });
+    sock().ev.emit("connection.update", { connection: "close", lastDisconnect: { error: new Error("no code") } });
+    expect(seen.onConnection.mock.calls.map((call) => call[0])).toEqual([
+      { kind: "qr", qr: "2@code" },
+      { kind: "open", accountJid: "5215512345678:3@s.whatsapp.net" },
+      { kind: "close", statusCode: 401 },
+      { kind: "close", statusCode: null },
+    ]);
+  });
+
+  it("hands over only the chat and who sent it, and only live messages", async () => {
+    const seen = handlers();
+    await createBaileysTransport().open({ auth: null, persist: async () => {}, handlers: seen });
+    const live = { key: { remoteJid: "1@g.us", fromMe: false }, message: { conversation: "hola" } };
+    sock().ev.emit("messages.upsert", { type: "notify", messages: [live, { key: {} }] });
+    sock().ev.emit("messages.upsert", { type: "append", messages: [live] });
+    expect(seen.onMessage).toHaveBeenCalledTimes(1);
+    expect(seen.onMessage).toHaveBeenCalledWith({ chatJid: "1@g.us", fromMe: false, raw: live });
+  });
+
+  it("saves the session as one text: the credentials at once, the keys a moment after the last change; and restores it", async () => {
+    vi.useFakeTimers();
+    const saved: string[] = [];
+    const first = await createBaileysTransport().open({ auth: null, persist: async (text) => void saved.push(text), handlers: handlers() });
+    sock().ev.emit("creds.update", { me: { id: "5215512345678:3@s.whatsapp.net" } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved).toHaveLength(1);
+    expect(JSON.parse(saved[0]!).creds).toMatchObject({ registrationId: 7, me: { id: "5215512345678:3@s.whatsapp.net" } });
+
+    const keys = (h.config!.auth as { keys: { set: (data: unknown) => Promise<void>; get: (type: string, ids: string[]) => Promise<unknown> } }).keys;
+    await keys.set({ session: { "a.0": "SESSION-A" } });
+    await keys.set({ session: { "b.0": "SESSION-B" } });
+    expect(saved).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(saved).toHaveLength(2);
+    expect(JSON.parse(saved[1]!).keys).toEqual({ session: { "a.0": "SESSION-A", "b.0": "SESSION-B" } });
+    await keys.set({ session: { "a.0": null } });
+    await first.close();
+    expect(JSON.parse(saved[saved.length - 1]!).keys).toEqual({ session: { "b.0": "SESSION-B" } });
+    expect(sock().ended).toBe(1);
+
+    // Opened again from the text: the same credentials and keys.
+    await createBaileysTransport().open({ auth: saved[saved.length - 1]!, persist: async () => {}, handlers: handlers() });
+    const restored = h.config!.auth as { creds: unknown; keys: { get: (type: string, ids: string[]) => Promise<unknown> } };
+    expect(restored.creds).toMatchObject({ registrationId: 7, me: { id: "5215512345678:3@s.whatsapp.net" } });
+    expect(await restored.keys.get("session", ["b.0", "zz"])).toEqual({ "b.0": "SESSION-B", zz: null });
+  });
+
+  it("reads the groups as an id, a name and a count, never the people", async () => {
+    const socket = await createBaileysTransport().open({ auth: null, persist: async () => {}, handlers: handlers() });
+    expect(await socket.fetchGroups()).toEqual([{ jid: "1@g.us", subject: "Acme", participantCount: 4 }]);
+  });
+
+  it("learns that the number was removed from a group, and refreshes the others a moment later", async () => {
+    vi.useFakeTimers();
+    const seen = handlers();
+    await createBaileysTransport().open({ auth: null, persist: async () => {}, handlers: seen });
+    sock().ev.emit("group-participants.update", { id: "1@g.us", action: "remove", participants: [{ id: "99887766:3@lid" }] });
+    expect(seen.onGroupRemoved).toHaveBeenCalledWith("1@g.us");
+    sock().ev.emit("group-participants.update", { id: "2@g.us", action: "remove", participants: [{ id: "somebody-else@lid" }] });
+    expect(seen.onGroupRemoved).toHaveBeenCalledTimes(1);
+    expect(seen.onGroups).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3_100);
+    expect(seen.onGroups).toHaveBeenCalledWith([{ jid: "1@g.us", subject: "Acme", participantCount: 4 }]);
+  });
+
+  it("logs the device out at WhatsApp on request, and says nothing more after it", async () => {
+    const seen = handlers();
+    const socket = await createBaileysTransport().open({ auth: null, persist: async () => {}, handlers: seen });
+    await socket.logout();
+    expect(sock().loggedOut).toBe(1);
+    sock().ev.emit("connection.update", { connection: "close" });
+    sock().ev.emit("messages.upsert", { type: "notify", messages: [{ key: { remoteJid: "1@g.us" } }] });
+    expect(seen.onConnection).not.toHaveBeenCalled();
+    expect(seen.onMessage).not.toHaveBeenCalled();
+  });
+});

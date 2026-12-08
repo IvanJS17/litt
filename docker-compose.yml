@@ -355,6 +355,9 @@ services:
       # container/machine, set WORKERS_MODE=none here and enable the
       # `worker` service below.
       - WORKERS_MODE=${WORKERS_MODE:-thread}
+      # WhatsApp link (docs/whatsapp.md): off unless set to `true`. The API only says whether the
+      # server offers it; the connection is held by the `whatsapp` service below.
+      - WHATSAPP_ENABLED=${WHATSAPP_ENABLED:-false}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -401,6 +404,33 @@ services:
   #     redis:
   #       condition: service_healthy
   #   restart: unless-stopped
+
+  # --- Optional: the WhatsApp worker (docs/whatsapp.md). The backend image with another
+  # command: one process holds the WhatsApp connection of every linked firm, outside the API.
+  # Off by default: it only exists with the `whatsapp` profile (`docker compose --profile
+  # whatsapp up`, or COMPOSE_PROFILES=whatsapp), and it exits at once unless WHATSAPP_ENABLED=true.
+  whatsapp:
+    profiles: ["whatsapp"]
+    image: mike-backend:local
+    command: ["node", "--enable-source-maps", "dist/whatsapp.js"]
+    env_file:
+      - path: ./backend/.env
+        required: false
+      - path: .env
+        required: false
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - SUPABASE_URL=http://gateway:8000
+      - SUPABASE_SECRET_KEY=${SUPABASE_SECRET_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU}
+      - WHATSAPP_ENABLED=${WHATSAPP_ENABLED:-false}
+    # The memory limit the production service uses (deploy/prod/compose.yaml).
+    mem_limit: 384m
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      backend:
+        condition: service_started
+    restart: on-failure
 
   frontend:
     build:

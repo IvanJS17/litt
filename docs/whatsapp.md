@@ -1,0 +1,164 @@
+# WhatsApp link (Donna, layer 5, WhatsApp slice 1)
+
+**Status:** Built, **off** by default (`WHATSAPP_ENABLED=false`, and the worker service only exists
+with the Compose profile `whatsapp`). This slice links a number, shows its status and the groups it
+is in, and lets an owner or admin assign each group to one matter. **No message content is read
+into LiTT, stored or sent to Donna yet**: that is the next slice. A real phone pairing has not been
+run; it is an owner test.
+
+A firm links **its own WhatsApp number** to LiTT the way WhatsApp Web is linked: it buys a prepaid
+SIM in the firm's name, installs WhatsApp on any phone, and scans a code shown in **Ajustes del
+despacho › WhatsApp** (the equivalent of *Linked devices*). A group admin adds that number to the
+client groups. An owner or admin assigns each group to **one matter**; a group with no matter is
+ignored. Losing the number (WhatsApp ends the session or blocks it) loses the number, **not** the
+firm's data in LiTT.
+
+This uses the WhatsApp Web protocol through the open-source library Baileys, not an official
+business interface. It has no guarantee of continuity: WhatsApp can end a session or block a number,
+and the page says what to do then.
+
+## What is stored
+
+| Where | What | Never |
+| --- | --- | --- |
+| `whatsapp_sessions` (one row per firm) | status, why it closed, the last four digits of the number, who linked it, when, the last signal, the lease of the process that holds the connection; the **saved WhatsApp session** (credentials and signal keys, the account itself) and the **pairing code**, both **encrypted** (AES-256-GCM, the connectors' key `lib/mcp/client.ts`) | the whole number, a message, a contact |
+| `whatsapp_groups` (one row per group) | the group id, its name, **how many people** it has, the matter it is assigned to, who assigned it and when | who is in it, any message, any file |
+| `audit_events` (insert-only) | `whatsapp.linked`, `whatsapp.unlinked`, `whatsapp.group_assigned`, `whatsapp.group_unassigned`, `whatsapp.session_closed`, with ids only | the number, a group's name, the code |
+
+Both tables have RLS on with **no policy** and no grant to `anon` or `authenticated`: the browser
+reads nothing; only the backend (`service_role`) does. Unlinking deletes the saved session and the
+code at once and the groups with them; the row goes when the process that holds the connection has
+logged the device out. When WhatsApp ends the session (removed from *Linked devices*, or blocked),
+the saved session is deleted and the status says so; the groups and their assignments stay, so
+linking the same number again does not lose them.
+
+**Privacy by construction** (all in `whatsapp.baileys.ts` and `whatsapp.ingest.ts`, with tests):
+
+- No history: `syncFullHistory` is off, every history notification is refused, and the history events
+  are not subscribed to. LiTT never reads a message from before the link.
+- Nothing is sent: no replies, no read receipts, `markOnlineOnConnect` off (the phone keeps its own
+  notifications). The library's own log is silent (it can carry message text and the code).
+- The **ingestion boundary** (`createIngest`) is the only place a received message is judged, from the
+  chat id alone, before anything is read: a chat that is not a group (personal chats, status
+  updates, broadcast lists, channels) is dropped; a group that is not assigned is dropped; only a
+  message of an **assigned** group reaches the **sink**. In this slice the sink drops it too, so
+  **no message content is stored anywhere**. The next slice (messages to Donna) plugs in by passing
+  its own sink to `createIngest` in `workers/whatsappWorker.ts`: one place.
+
+## Architecture
+
+```
+browser ──HTTPS──> API (/orgs/:orgId/whatsapp)  ──┐ reads and writes rows
+                                                  ├── whatsapp_sessions / whatsapp_groups (Postgres)
+litt-whatsapp (own process, same image) ──────────┘ holds the sockets, writes what happened
+        │
+        └── WebSocket ──> WhatsApp
+```
+
+- **Outside the API process.** The socket runs in `node dist/whatsapp.js` (`backend/src/whatsapp.ts`,
+  logic in `workers/whatsappWorker.ts` and `modules/whatsapp/whatsapp.manager.ts`): the backend image
+  with another command, like the other workers' topology (`worker.ts`). It is deliberately **not** in
+  `WORKER_REGISTRY`, which runs inside the API process. The API never loads the WhatsApp library.
+- **One process, every firm.** The manager looks at the sessions every 3 seconds and keeps a socket
+  per linked firm, up to `WHATSAPP_MAX_SESSIONS` (default 10).
+- **One live socket per firm.** A firm's socket is opened only by the process that holds its
+  **lease**: `whatsapp_claim_session(org, holder, ttl)` updates the row atomically (free, lapsed, or
+  already mine), the holder renews it on every pass (30 s lease), and a process that fails to renew
+  closes its socket at once, without logging the device out. A crashed process is replaced
+  by another one within the lease. It is a database lease and not a session advisory lock because the
+  backend reaches Postgres through PostgREST, where a session lock does not outlive a request.
+- **The API and the worker talk only through the row.** Link = a new row (`starting`); the worker
+  shows a code (`waiting_qr`), then `connected`; unlink = `wanted = false`, and the process that holds the
+  socket logs the device out and deletes the row. If the service does not answer for two minutes the
+  status says so (`worker_stale`).
+- **Reconnection** waits 2 s, then doubles up to 5 minutes (with jitter) and shows «sin conexión»;
+  WhatsApp asking for a new connection right after pairing is not a failure; a code nobody scans
+  is tried three times and then waits for a new request.
+- **Closed by WhatsApp:** 401 (the device was removed or the session logged out) and 403 (the
+  number blocked) are told apart as far as WhatsApp lets them be; both wipe the credentials, show an
+  alert and write `whatsapp.session_closed`. The distinction is best effort.
+
+## The flag
+
+`WHATSAPP_ENABLED=true` turns it on, nothing else does (`1` and `TRUE` are off). Off:
+
+- the API answers `available: false` and the page says the server does not offer it;
+- `POST /link` answers 503 `whatsapp_unavailable`;
+- the worker process exits at once with code 0 without connecting anything;
+- in `deploy/prod/compose.yaml` the service `litt-whatsapp` has `profiles: [whatsapp]`, so
+  `config --services` does not list it and `litt-deploy.sh` does not wait for it. To turn the
+  feature on set **both** `WHATSAPP_ENABLED=true` and `COMPOSE_PROFILES=whatsapp` in the stack's
+  `.env`. `deploy/prod/README.md` lists the steps. Only a service was added; no network was
+  renamed.
+
+## Memory
+
+Measured on 2026-12-08 on a disposable local stack with the backend image (Node 22), the worker
+process alone, reading `VmRSS` and `VmHWM` of the process (`/proc/<pid>/status`):
+
+| State of the worker | RSS | Peak (`VmHWM`) |
+| --- | --- | --- |
+| Started, no firm linked (the WhatsApp library is not loaded yet) | 147 MB | 166 MB |
+| 1 firm, socket open to WhatsApp, waiting for the code to be scanned | 191 MB | 208 MB |
+| 3 firms, the same state | 193 MB | 208 MB |
+
+The library is loaded once, when the first firm connects (about +45 MB); each further socket
+added about 1 MB. `docker stats` shows less (135 MB with one firm) because it leaves out file
+cache. The service has `mem_limit: 384m` in both compose files, which is about 175 MB over the
+one-firm peak, and the worker keeps at most `WHATSAPP_MAX_SESSIONS` firms (default 10). **Not
+measured:** a paired session with its signal keys and a real group list; that needs a real phone
+(owner test), so watch `docker stats litt-whatsapp` after the first real link and adjust the
+limit and `WHATSAPP_MAX_SESSIONS` together. The VPS has about 1.7 GB free.
+
+## Library
+
+`baileys` 7.0.0 (published 2026-12-01 12:49 UTC, so more than seven days old when the pull request
+was opened), license MIT (WhiskeySockets/Baileys), pinned exactly. Its
+dependencies were read for license and advisories: `libsignal` is GPL-3.0 (compatible with LiTT's
+AGPL-3.0-only), the rest are MIT, BSD or BlueOak; `scripts/audit-gate.mjs` passes with no new
+allowlist entry. The only package with an install script is `baileys` itself, and it only checks the
+Node version. The pairing code is drawn into an SVG by the server with `qrcode-generator` (MIT, no
+dependencies), so the browser needs no QR library and never receives the code as text.
+
+## Who can do what
+
+Link, unlink, assign and unassign are for **owners and admins** of a team firm; a member, a lawyer
+or a pupil gets 403, a stranger and a personal workspace get 404. Every write asks for the second
+factor when the account has one (`requireMfaIfEnrolled`; `membershipStepUp.test.ts` lists these
+routes and checks the live router). The pairing code is shown only to the person who asks for it,
+as an image, with `Cache-Control: no-store` and a limit of 40 requests a minute per person
+(`RATE_LIMIT_WHATSAPP_QR_MAX`); it is never in the status, never logged. A group is assigned only to a
+private retainer matter **of the same firm** that the person can write in (the same rule as the
+requests mailbox).
+
+## Routes
+
+```
+GET    /orgs/:orgId/whatsapp                     status, groups, the matters a group may go to
+POST   /orgs/:orgId/whatsapp/link                ask to link a number (202)
+GET    /orgs/:orgId/whatsapp/qr                  the pairing code as an SVG, while it is valid
+DELETE /orgs/:orgId/whatsapp/link                unlink
+PUT    /orgs/:orgId/whatsapp/groups/:groupId/matter     { project_id, matter_id }
+DELETE /orgs/:orgId/whatsapp/groups/:groupId/matter
+```
+
+## Operations
+
+- **Turn it on:** `WHATSAPP_ENABLED=true` and `COMPOSE_PROFILES=whatsapp` in `.env`, then
+  `up -d litt-whatsapp backend`. The migration `20261208_10_litt_whatsapp_link.sql` runs with
+  `db-init`.
+- **Turn it off:** set `WHATSAPP_ENABLED=false` and recreate `backend` and `litt-whatsapp` (or drop
+  the profile). Linked firms keep their saved session until they unlink; nothing connects.
+- **Logs:** `[report]` lines tagged `whatsapp-worker`. They carry no number, group name, message or
+  code.
+- **Inactivity** (according to WhatsApp): a linked device is closed if the phone is not used for
+  more than 14 days, and disconnected after 30 days of inactivity. The in-app guide says so.
+- **Backups** contain the encrypted session. Without the encryption key they are useless; with it
+  they are the account. Treat that key accordingly.
+- **A closed session** needs a person to link again; nothing in LiTT is lost.
+
+## Left for the next slice (W-3)
+
+Messages and files of assigned groups into Donna (requests or matter material with triage), the
+adjuntos decision, media (images and voice), and the sink in `workers/whatsappWorker.ts`. This slice
+only decides, per message, whether it would be read.

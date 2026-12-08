@@ -7882,6 +7882,40 @@ export async function markReportSent(
 }
 
 // ---------------------------------------------------------------------------
+// The firm's linked WhatsApp number (docs/whatsapp.md): owners and admins only
+// ---------------------------------------------------------------------------
+
+const whatsappPath = (orgId: string) => `/orgs/${encodeURIComponent(orgId)}/whatsapp`;
+
+export async function getWhatsappStatus(orgId: string): Promise<import("@mike/contracts").WhatsappStatus> {
+    const status = await apiRequest<import("@mike/contracts").WhatsappStatus>("organizations.manage", whatsappPath(orgId));
+    if (typeof status?.available !== "boolean" || !Array.isArray(status.groups) || !Array.isArray(status.matters)) throw new Error("Malformed WhatsApp status response");
+    return status;
+}
+
+export async function startWhatsappLink(orgId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${whatsappPath(orgId)}/link`, { method: "POST" });
+}
+
+export async function getWhatsappQr(orgId: string): Promise<import("@mike/contracts").WhatsappQr> {
+    const qr = await apiRequest<import("@mike/contracts").WhatsappQr>("organizations.manage", `${whatsappPath(orgId)}/qr`);
+    if (typeof qr?.status !== "string") throw new Error("Malformed WhatsApp code response");
+    return qr;
+}
+
+export async function unlinkWhatsapp(orgId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${whatsappPath(orgId)}/link`, { method: "DELETE" });
+}
+
+export async function assignWhatsappGroup(orgId: string, groupId: string, target: { project_id: string; matter_id: string }): Promise<void> {
+    await apiRequest("organizations.manage", `${whatsappPath(orgId)}/groups/${encodeURIComponent(groupId)}/matter`, jsonInit("PUT", target));
+}
+
+export async function unassignWhatsappGroup(orgId: string, groupId: string): Promise<void> {
+    await apiRequest("organizations.manage", `${whatsappPath(orgId)}/groups/${encodeURIComponent(groupId)}/matter`, { method: "DELETE" });
+}
+
+// ---------------------------------------------------------------------------
 // The firm's requests mailbox over IMAP (docs/email-intake.md): owners and admins only
 // ---------------------------------------------------------------------------
 

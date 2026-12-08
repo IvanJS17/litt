@@ -1,0 +1,11 @@
+/**
+ * Facade of the whatsapp module: a firm links its own WhatsApp number, sees the
+ * groups it is in, and assigns each one to a matter (docs/whatsapp.md). The
+ * connection runs in its own process (`src/whatsapp.ts`).
+ */
+
+export { assignGroup, getQr, getWhatsappStatus, startLink, unassignGroup, unlink } from "./whatsapp.settings";
+export { createIngest, dropAssignedMessage, type AssignedMessageSink, type Ingest, type IngestDecision } from "./whatsapp.ingest";
+export { WhatsappManager, accountTail, type ManagerDeps } from "./whatsapp.manager";
+export { createBaileysTransport } from "./whatsapp.baileys";
+export { whatsappEnabled, DEFAULT_MAX_SESSIONS, type WaTransport } from "./whatsapp.shared";

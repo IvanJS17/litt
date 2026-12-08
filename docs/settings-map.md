@@ -40,7 +40,7 @@ Ajustes (lo mío)
 
 Ajustes del despacho · <nombre>
   Despacho ................ General · Miembros
-  Llaves y servicios ...... Llaves del despacho · Lectura de escaneados · Modelos y búsqueda del despacho      (propietario y administrador)
+  Llaves y servicios ...... Llaves del despacho · Lectura de escaneados · Modelos y búsqueda del despacho · WhatsApp      (propietario y administrador)
   Formación y control ..... Formación · Auditoría (propietario y administrador) · Privacidad y datos (solo propietario) · Almacenamiento (propietario y administrador)
 ```
 
@@ -66,6 +66,7 @@ Ajustes del despacho · <nombre>
 | Llaves del despacho | firm | `/organizations/:orgId/settings/providers` | owners and administrators |
 | Lectura de escaneados | firm | `/organizations/:orgId/settings/scan-reading` | owners and administrators |
 | Modelos y búsqueda del despacho | firm | `/organizations/:orgId/settings/models-search` | owners and administrators (the «Modelo de Donna» of her channel work, on a key the firm itself saved; the default model for titles, tabular reviews and memory, among the models the firm offers; web search on or off in the firm's space and with which service the firm has a key for; asks for the second factor; each change is an event in the log) |
+| WhatsApp | firm | `/organizations/:orgId/settings/whatsapp` | owners and administrators (link the firm's own WhatsApp number by scanning a code, see whether it is connected, assign each group the number is in to one matter, and the setup guide; where the server does not offer it the tab says so; every change asks for the second factor and is an event in the log). [`whatsapp.md`](whatsapp.md) |
 | Formación | firm | `/organizations/:orgId/settings/training` | every member (owners and administrators also manage mentors) |
 | Auditoría | firm | `/organizations/:orgId/settings/audit` | owners and administrators |
 | Privacidad y datos | firm | `/organizations/:orgId/settings/privacy-data` | owners |

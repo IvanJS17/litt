@@ -4021,3 +4021,55 @@ export type EmailIntakePersonal = {
   rules: EmailIntakeRule[];
   matters: EmailIntakeMatter[];
 };
+
+// ---- WhatsApp link (docs/whatsapp.md) -----------------------------------------
+
+/** Where a firm's linked WhatsApp number stands. */
+export type WhatsappSessionStatus = "starting" | "waiting_qr" | "connected" | "disconnected" | "closed";
+
+/** Why WhatsApp ended the session, as far as it can be told (never WhatsApp's own words). */
+export type WhatsappClosedReason = "logged_out" | "banned" | "other";
+
+export type WhatsappSession = {
+  status: WhatsappSessionStatus;
+  closed_reason: WhatsappClosedReason | null;
+  /** Why a link did not complete or the connection dropped. */
+  last_error: "qr_expired" | "connection" | null;
+  /** The last four digits of the linked number; never the whole number. */
+  account_tail: string | null;
+  linked_at: string | null;
+  /** The last time the worker confirmed the number was connected. */
+  last_seen_at: string | null;
+  closed_at: string | null;
+  /** The service that holds the connection has not reported for a while. */
+  worker_stale: boolean;
+};
+
+/** A group the number is in: only what assigning it to a matter needs. */
+export type WhatsappGroup = {
+  id: string;
+  subject: string;
+  participant_count: number;
+  /** The matter the group is assigned to; null = ignored. */
+  matter_id: string | null;
+  project_id: string | null;
+  /** The matter's name for a reader who can open it; null when the reader cannot. */
+  matter_name: string | null;
+  assigned_at: string | null;
+};
+
+export type WhatsappStatus = {
+  /** False when the server does not offer the WhatsApp link (WHATSAPP_ENABLED is off). */
+  available: boolean;
+  session: WhatsappSession | null;
+  groups: WhatsappGroup[];
+  /** Matters the reader may assign a group to. */
+  matters: EmailIntakeMatter[];
+};
+
+/** The pairing code, drawn by the server as an SVG; shown only to an owner or admin. */
+export type WhatsappQr = {
+  status: WhatsappSessionStatus;
+  qr_svg: string | null;
+  expires_at: string | null;
+};
