@@ -9407,7 +9407,7 @@
       "label": "Trabajo de revisión",
       "labelOf": "Trabajo de revisión: {name}",
       "helpProject": "Qué hace: en este asunto, el pasante no escribe su postura; confirma o descarta lo que LiTT encuentre. Para qué: trabajo rutinario como ortografía, títulos de acciones contra estatutos, RFC o números mal transcritos y referencias cruzadas. Es opcional y el pasante puede cambiarlo con un clic.",
-      "helpType": "Trabajo de revisión: en una solicitud de este tipo el pasante no escribe su postura; confirma o descarta lo que LiTT encuentre (ortografía, RFC, referencias cruzadas). Es opcional y el pasante puede cambiarlo con un clic.",
+      "helpType": "Trabajo de revisión: en una solicitud de un tipo marcado el pasante no escribe su postura; confirma o descarta lo que LiTT encuentre (ortografía, RFC, referencias cruzadas). Es opcional y el pasante puede cambiarlo con un clic.",
       "notSaved": "No pudimos guardarlo. Se queda como estaba; inténtalo de nuevo."
     }
   },

@@ -22,6 +22,7 @@ import type {
   TrainingVerificationFindings,
   TrainingConfidenceLevel,
   TrainingFoundationAnswer,
+  TrainingHint,
   TrainingTurnMode,
   TrainingTurnNote,
   TrainingTurnNotes,
@@ -604,6 +605,23 @@ export async function putFoundationAnswer(
       body: JSON.stringify({ answer }),
     },
   );
+}
+
+/**
+ * LiTT training, «Pistas sin turno»: a hint asked from inside the card, the
+ * same route the web uses. It is no chat turn (no message, no held answer);
+ * the server counts it in the ladder of three. Needs a cloud chat that exists.
+ */
+export async function askTrainingHint(body: {
+  chat_id: string;
+  attempt: string;
+  question: string;
+}): Promise<TrainingHint> {
+  return apiRequest<TrainingHint>("training.manage", "/training-notes/hints", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }
 
 /**

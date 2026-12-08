@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { clsx } from "clsx";
 import { useTranslations } from "next-intl";
 import { GlassCardUI, PillButtonUI, TextButtonUI } from "@mike/ui";
 import type {
@@ -23,7 +24,7 @@ import {
 } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
-import { TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
+import { ROW_CHECKBOX_ALIGN_CLASS, TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
 import { ReviewMarkField } from "@/app/components/training/ReviewMarkField";
 import { RequestTypePlaybooks } from "./RequestTypePlaybooks";
 import { TYPE_NAME_MAX, typeName } from "./requestOptions";
@@ -38,6 +39,12 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
   const t = useTranslations();
   const mfa = useMfaStepUp();
   const headingId = useId();
+  const reviewHelpId = useId();
+  // Whoever may mark sees «Trabajo de revisión» in the rows; the list says what it is once.
+  const [reviewPresent, setReviewPresent] = useState(false);
+  const markReviewPresent = useCallback((present: boolean) => {
+    if (present) setReviewPresent(true);
+  }, []);
   const inputId = useId();
   const [list, setList] = useState<MatterRequestTypeList | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -236,7 +243,7 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
                       <label className="flex min-w-0 items-start gap-2 text-sm text-gray-900 pointer-coarse:min-h-11 pointer-coarse:items-center">
                         <input
                           type="checkbox"
-                          className={TABLE_CHECKBOX_CLASS}
+                          className={clsx(TABLE_CHECKBOX_CLASS, ROW_CHECKBOX_ALIGN_CLASS)}
                           aria-label={t("requests.types.formativeOf", { name: label })}
                           checked={type.formative}
                           disabled={busy}
@@ -248,7 +255,15 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
                       <p className="text-xs text-gray-600">{t("requests.types.formative")}</p>
                     ) : null}
                     {!type.archived ? (
-                      <ReviewMarkField orgId={orgId} scope="request_type" targetId={type.id} name={label} reserve={canManage} />
+                      <ReviewMarkField
+                        orgId={orgId}
+                        scope="request_type"
+                        targetId={type.id}
+                        name={label}
+                        reserve={canManage}
+                        describedBy={reviewHelpId}
+                        onPresent={markReviewPresent}
+                      />
                     ) : null}
                     {!type.archived && links ? (
                       <RequestTypePlaybooks
@@ -281,6 +296,10 @@ export function RequestTypesSettings({ orgId }: { orgId: string }) {
               <SettingsDescription>{t("requests.types.playbooksHelp")}</SettingsDescription>
             ) : null}
             {canManage ? <SettingsDescription>{t("requests.types.formativeHelp")}</SettingsDescription> : null}
+            {/* Said once for the whole list; each row's «Trabajo de revisión» checkbox is described by it. */}
+            {canManage || reviewPresent ? (
+              <SettingsDescription id={reviewHelpId}>{t("training.reviewMark.helpType")}</SettingsDescription>
+            ) : null}
             {nameTaken ? (
               <p role="alert" className="text-sm text-red-700">
                 {t("requests.types.nameTaken")}

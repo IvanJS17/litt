@@ -58,6 +58,7 @@ import {
     TrainingModesUI,
     focusTrainingAttempt,
     useTrainingStageStale,
+    useTrainingCardHints,
     TrainingUrgencyPassLineUI,
     TrainingKindLineUI,
     TrainingLevelLineUI,
@@ -95,7 +96,7 @@ import {
     formatUnsupportedDocumentWarning,
     partitionSupportedDocumentFiles,
 } from "@/app/lib/documentUploadValidation";
-import { errorCode, userFacingApiError } from "@/app/lib/userFacingError";
+import { userFacingApiError } from "@/app/lib/userFacingError";
 import {
     proposeAssistantKind,
     proposeTabularKind,
@@ -587,40 +588,20 @@ function ChatInputForChatImpl(
     };
     // «Pistas sin turno»: a hint asked from inside the card is no chat turn. It
     // shows in the card, the question and the position stay, and the server
-    // counts it in the same ladder of three. `hintNext` is the rung the server
-    // said comes next (undefined until a hint was given from this card).
-    const [givenHints, setGivenHints] = useState<{ step: number; text: string }[]>([]);
-    const [hintNext, setHintNext] = useState<1 | 2 | 3 | null | undefined>(undefined);
-    const [hintBusy, setHintBusy] = useState(false);
-    const [hintFailed, setHintFailed] = useState(false);
-    const resetGivenHints = () => {
-        setGivenHints([]);
-        setHintNext(undefined);
-        setHintFailed(false);
-    };
-    const askCardHint = async (question: string) => {
-        if (!chatId || hintBusy) return;
-        if (!isTrainingAttemptReady(attempt)) {
-            setHoldKind("hint");
-            return;
-        }
-        setHintBusy(true);
-        setHintFailed(false);
-        try {
-            const hint = await askTrainingHint({ chat_id: chatId, attempt: attempt.trim(), question: question.trim() });
-            setGivenHints((given) => [...given, { step: hint.step, text: hint.text }]);
-            setHintNext(hint.next_hint_level);
-            setHoldKind(null);
-        } catch (error) {
-            // The three were already used (another tab, or a hint in flight): say so, never «try again».
-            if (errorCode(error) === "training_hint_limit_reached") setHintNext(null);
-            else setHintFailed(true);
-        } finally {
-            setHintBusy(false);
-        }
-    };
+    // counts it in the same ladder of three. The state is the shared hook's
+    // (packages/ui), the same one the Word task pane uses.
     const hintOpen = trainingTurn.modes.includes("hint");
-    const nextRung = hintNext !== undefined ? hintNext : hintOpen ? trainingTurn.nextHintLevel : null;
+    const cardHints = useTrainingCardHints({
+        chatId,
+        attempt,
+        send: (body) => askTrainingHint(body),
+        stage: { open: hintOpen, next: trainingTurn.nextHintLevel },
+        onNeedsPosition: () => setHoldKind("hint"),
+        onGiven: () => setHoldKind(null),
+    });
+    const { given: givenHints, busy: hintBusy, failed: hintFailed, next: nextRung } = cardHints;
+    const resetGivenHints = cardHints.reset;
+    const askCardHint = cardHints.ask;
     // The held card: the question already went, so its text is the turn's own.
     const heldQuestion = (() => {
         const content = chatId ? getAssistantTurn(chatId)?.userMessage?.content : null;

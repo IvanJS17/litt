@@ -8,10 +8,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Locale } from "@litt/i18n";
 
-const { turn } = vi.hoisted(() => ({ turn: vi.fn() }));
+const { turn, hintApi } = vi.hoisted(() => ({ turn: vi.fn(), hintApi: vi.fn() }));
 vi.mock("../../../word-addin/src/taskpane/api/client", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../word-addin/src/taskpane/api/client")>()),
     getWordTrainingTurn: turn,
+    askTrainingHint: hintApi,
 }));
 vi.mock("../../../word-addin/src/taskpane/api/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../word-addin/src/taskpane/api/mikeApi")>()),
@@ -220,7 +221,7 @@ describe("Word composer — tarea de revisión", () => {
 
 describe("Word composer — «Tu postura»", () => {
     beforeEach(() => {
-        turn.mockReset().mockResolvedValue(stage({ verificationAllowed: false }));
+        hintApi.mockReset(); turn.mockReset().mockResolvedValue(stage({ verificationAllowed: false }));
     });
 
     it("is a normal composer until the question is sent, with one plain line", async () => {
@@ -286,22 +287,57 @@ describe("Word composer — «Tu postura»", () => {
         expect(sent).not.toHaveProperty("confidence");
     });
 
-    it("level 1 offers the hint in the card, level 2 only on request; a hint needs the position first", async () => {
+    it("level 1 offers the hint in the card; a hint needs the position first, and is asked of the no-turn route", async () => {
+        turn.mockResolvedValue(
+            stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
+        );
+        hintApi.mockResolvedValue({ id: "h1", step: 1, text: "Mira la **figura**.", next_hint_level: 2 });
+        const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
+        await send(QUESTION);
+        expect(screen.getByText("If you don't know where to start, there's a hint.")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
+        expect(hintApi).not.toHaveBeenCalled();
+        expect(screen.getByRole("alert")).toHaveTextContent("To ask for a hint, first write your position");
+        writePosition(ATTEMPT);
+        fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
+        await waitFor(() => expect(hintApi).toHaveBeenCalledTimes(1));
+        expect(hintApi).toHaveBeenCalledWith({ chat_id: "chat-1", attempt: ATTEMPT, question: QUESTION });
+        // The hint is in the card; no chat turn was made and the question stays in the composer.
+        expect(await screen.findByText("Hint 1 of 3")).toBeInTheDocument();
+        expect(card()?.textContent).toContain("Mira la");
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(box()).toHaveValue(QUESTION);
+        expect(positionField()).toHaveValue(ATTEMPT);
+        // The next ones are asked from the same card, with nothing retyped.
+        fireEvent.click(screen.getByRole("button", { name: "Show hint 2 of 3" }));
+        await waitFor(() => expect(hintApi).toHaveBeenCalledTimes(2));
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(box()).toHaveValue(QUESTION);
+    });
+
+    it("a chat that does not exist yet has no ladder to count in: the card offers no hint, and never makes one a turn", async () => {
+        turn.mockResolvedValue(
+            stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
+        );
+        await composer("en-US", { trainingChatId: null, trainingModesAllowed: true });
+        await send(QUESTION);
+        expect(card()).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Ask for a hint|Show hint/ })).toBeNull();
+        expect(hintApi).not.toHaveBeenCalled();
+    });
+
+    it("a hint asked with the composer empty says so and asks nothing", async () => {
         turn.mockResolvedValue(
             stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
         );
         const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
         await send(QUESTION);
-        expect(screen.getByText("If you don't know where to start, there's a hint.")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
-        expect(onSubmit).not.toHaveBeenCalled();
-        expect(screen.getByRole("alert")).toHaveTextContent("To ask for a hint, first write your position");
         writePosition(ATTEMPT);
+        type("");
         fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
-        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-        const sent = (onSubmit.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
-        expect(sent).toMatchObject({ attempt: ATTEMPT, training_mode: "hint" });
-        expect(sent).not.toHaveProperty("confidence");
+        expect(hintApi).not.toHaveBeenCalled();
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByText("Write your question and press it again.")).toBeInTheDocument();
     });
 
     it("keeps the round with the counterparty's lawyer outside the card, and sends it once the position is given", async () => {

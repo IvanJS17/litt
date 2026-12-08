@@ -1137,9 +1137,19 @@ of the ladder of three, counted by the server.
   opened by «Fijar mi postura de todos modos» at level 2 (F2), in the assistant, the
   matter chat and the tabular chat (`ChatInput`, `TrainingBetCardUI`). The hint shows
   inside the card under «Pista n de 3». Where the chat does not exist yet (the first
-  question of a tabular review or of Word) there is nothing to count against: the hint
-  stays a turn there. The Word task pane has its own composer and still asks the hint
-  as a turn.
+  question of a tabular review) there is nothing to count against: the hint stays a
+  turn there. **The Word task pane asks it the same way** (`askTrainingHint` in the
+  add-in's client, `useTrainingCardHints` in `packages/ui` for both hosts): inside the
+  card, no turn, the composer and the position untouched, drawn with the add-in's
+  Markdown. A Word chat is created by its first turn, so before it exists the card
+  offers no hint (never a hint turn that would take the question away); from the
+  second question on it does. The Word task pane has no hint turn any more.
+- **It is brought into view.** The card keeps its actions in a footer that sticks to
+  the bottom of the card's own scroll, so whatever arrives above it (the new hint,
+  «LiTT está buscando una pista…», its failure line, the position's refusal) is
+  scrolled into view with `useRevealInScroll` and the `scroll-mb-24` clearance
+  (`packages/ui/src/revealInScroll.ts`): the one helper for anything that appears in
+  answer to a click inside such a card. A new such element uses it too.
 
 ### The fixed rules
 
@@ -2382,7 +2392,10 @@ answer 404. No model is involved: the design review and the sample are code
 - **Marks.** For each sampled cell the person sees the answer and its cited
   passages and marks «Correcta», «Incompleta» or «Incorrecta», with an
   optional note (500 characters). When every cell is marked they finish the
-  audit and see their own counts per column, never a figure of a group.
+  audit and see their own counts per column, never a figure of a group. A
+  finished sample is read, not asked for: the section is titled «Tu resultado»
+  alone (no «Muestra para revisar a mano» above it) and the page drops the
+  entry text that asks to review by hand.
 - **Expiry.** If a sampled cell changes or disappears (the review was
   regenerated, edited or cleared) the audit becomes `stale` the next time
   anyone reads it, and the person draws another. The row keeps a keyed digest of

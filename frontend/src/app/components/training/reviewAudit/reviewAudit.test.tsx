@@ -217,6 +217,28 @@ describe("the pupil's page", () => {
         expect(screen.getByRole("heading", { name: "Las respuestas que revisaste" })).toBeInTheDocument();
     });
 
+    it("a finished sample is titled «Tu resultado» alone, with no «Muestra para revisar a mano» above it and no imperative entry text (m3)", async () => {
+        const done = audit({
+            status: "complete",
+            completed_at: "2026-11-08T11:00:00.000Z",
+            cells: [cell({ mark: "incorrect" })],
+            tally: [{ column_index: 0, column_name: "Rescisión", marked: 1, incorrect: 1, incomplete: 0 }],
+        });
+        vi.mocked(api.getReviewAudit).mockResolvedValue(state({ audit: done }));
+        renderEs(<ReviewAuditPage reviewId="r1" />);
+        const result = await screen.findByRole("heading", { name: "Tu resultado", level: 2 });
+        expect(screen.queryByRole("heading", { name: "Muestra para revisar a mano" })).toBeNull();
+        expect(screen.queryByText(/Revisa a mano una muestra/)).toBeNull();
+        expect(result.closest("section")).toHaveAccessibleName("Tu resultado");
+    });
+
+    it("while the sample is open (or not started) it keeps its title and the entry text", async () => {
+        vi.mocked(api.getReviewAudit).mockResolvedValue(state({ audit: audit() }));
+        renderEs(<ReviewAuditPage reviewId="r1" />);
+        expect(await screen.findByRole("heading", { name: "Muestra para revisar a mano", level: 2 })).toBeInTheDocument();
+        expect(screen.getByText(/Revisa a mano una muestra/)).toBeInTheDocument();
+    });
+
     it("still asks to mark each one while the sample is open", async () => {
         vi.mocked(api.getReviewAudit).mockResolvedValue(state({ audit: audit() }));
         renderEs(<ReviewAuditPage reviewId="r1" />);

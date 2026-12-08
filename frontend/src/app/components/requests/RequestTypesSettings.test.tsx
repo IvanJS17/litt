@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MatterRequestType } from "@mike/contracts";
 import { MikeApiError } from "@/app/lib/mikeApi";
+import { ROW_CHECKBOX_ALIGN_CLASS, TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
 import { RequestTypesSettings } from "./RequestTypesSettings";
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   linkRequestTypePlaybook: vi.fn(),
   unlinkRequestTypePlaybook: vi.fn(),
   notifyError: vi.fn(),
+  getTrainingReviewMarks: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
@@ -22,6 +24,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   listRequestTypePlaybooks: mocks.listRequestTypePlaybooks,
   linkRequestTypePlaybook: mocks.linkRequestTypePlaybook,
   unlinkRequestTypePlaybook: mocks.unlinkRequestTypePlaybook,
+  getTrainingReviewMarks: mocks.getTrainingReviewMarks,
 }));
 vi.mock("@/app/components/popups/MfaVerificationPopup", () => ({
   MfaVerificationPopup: ({ open, onVerified }: { open: boolean; onVerified: () => void }) =>
@@ -58,6 +61,7 @@ const noLinks = (over: object = {}) => ({ links: [], available: [READY, READY_2]
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.listRequestTypePlaybooks.mockResolvedValue(noLinks());
+  mocks.getTrainingReviewMarks.mockResolvedValue({ project_ids: [], request_type_ids: [] });
 });
 
 describe("RequestTypesSettings", () => {
@@ -152,6 +156,41 @@ describe("RequestTypesSettings", () => {
     const other = await screen.findByRole("group", { name: "Suggested playbooks for Other" });
     expect(within(other).getByRole("checkbox", { name: "Confidencialidad" })).toBeChecked();
     expect(within(other).getByRole("checkbox", { name: "Arrendamiento" })).not.toBeChecked();
+  });
+
+  it("explains «Review work» once for the whole list, and every row's checkbox is described by that one line", async () => {
+    mocks.listRequestTypes.mockResolvedValue({ types: [catalog[0], catalog[1]], can_manage: true });
+    render(<RequestTypesSettings orgId="org-1" />);
+    const boxes = await screen.findAllByRole("checkbox", { name: /^Review work: / });
+    expect(boxes).toHaveLength(2);
+    const help = screen.getAllByText(/^Review work: on a request of a marked type/);
+    expect(help).toHaveLength(1);
+    for (const box of boxes) expect(box).toHaveAccessibleDescription(help[0].textContent ?? "");
+  });
+
+  it("explains «Review work» once to a mentor who may mark but not manage, as soon as the marks are read", async () => {
+    mocks.listRequestTypes.mockResolvedValue({ types: [catalog[0], catalog[1]], can_manage: false });
+    render(<RequestTypesSettings orgId="org-1" />);
+    await screen.findAllByRole("checkbox", { name: /^Review work: / });
+    expect(await screen.findAllByText(/^Review work: on a request of a marked type/)).toHaveLength(1);
+  });
+
+  it("says nothing about «Review work» where nobody may mark", async () => {
+    mocks.getTrainingReviewMarks.mockRejectedValue(new Error("403"));
+    mocks.listRequestTypes.mockResolvedValue({ types: [catalog[0]], can_manage: false });
+    render(<RequestTypesSettings orgId="org-1" />);
+    await screen.findByText("Contracts with clients");
+    await waitFor(() => expect(mocks.getTrainingReviewMarks).toHaveBeenCalled());
+    expect(screen.queryByText(/on a request of a marked type/)).toBeNull();
+  });
+
+  it("aligns the checkboxes with their label's line, the design system's checkbox", async () => {
+    mocks.listRequestTypes.mockResolvedValue({ types: [catalog[0]], can_manage: true });
+    render(<RequestTypesSettings orgId="org-1" />);
+    for (const box of [await screen.findByRole("checkbox", { name: /^Review work: / }), screen.getByRole("checkbox", { name: /^Good for training/ })]) {
+      expect(box.className).toContain(TABLE_CHECKBOX_CLASS);
+      expect(box.className).toContain(ROW_CHECKBOX_ALIGN_CLASS);
+    }
   });
 
   it("says there are no ready playbooks when the firm has none", async () => {

@@ -121,4 +121,16 @@ describe("deleting for good from the Papelera when the person has two-step verif
         // The confirmation is back: its own button is the retry.
         expect(await screen.findByRole("dialog")).toBeVisible();
     });
+
+    it("while the code is asked for the delete, «Restore» of the row stays «Restore»: only the running action loads", async () => {
+        mount();
+        await confirmDelete();
+        await screen.findByRole("alertdialog");
+        const restore = screen.getByRole("button", { name: /Restore Convenio/ });
+        expect(restore).toHaveTextContent("Restore");
+        expect(restore).not.toHaveTextContent("Restoring");
+        expect(restore).not.toHaveAttribute("aria-busy", "true");
+        // Nothing else can be started meanwhile.
+        expect(restore).toBeDisabled();
+    });
 });

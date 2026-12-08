@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
+import { clsx } from "clsx";
 import { ToggleSwitchUI } from "@mike/ui";
-import { TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
+import { ROW_CHECKBOX_ALIGN_CLASS, TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
 import { getTrainingReviewMarks, setTrainingReviewMark } from "@/app/lib/mikeApi";
 
 /**
@@ -20,12 +21,18 @@ export function ReviewMarkField({
     targetId,
     name,
     reserve = false,
+    describedBy,
+    onPresent,
     className,
 }: {
     /** Set for a row of a list (the catalog of request types): one line, the explanation said once by the list. */
     name?: string;
     /** With `name`: keep the control's place (disabled) while the marks load, so the row does not jump. Only for someone who will be able to mark. */
     reserve?: boolean;
+    /** With `name`: the id of the list's one explanation, which the row's checkbox is described by (the row draws no help of its own). */
+    describedBy?: string;
+    /** With `name`: told when this control is, or is not, shown to this person, so the list says what it is once, and only to those who see it. */
+    onPresent?: (present: boolean) => void;
     orgId: string;
     scope: "project" | "request_type";
     targetId: string;
@@ -60,7 +67,11 @@ export function ReviewMarkField({
     }, [orgId, scope, targetId, key]);
 
     const loading = marked === null;
-    if (marked === "hidden" || (loading && !(reserve && name !== undefined))) return null;
+    const hidden = marked === "hidden" || (loading && !(reserve && name !== undefined));
+    useEffect(() => {
+        onPresent?.(!hidden);
+    }, [hidden, onPresent]);
+    if (hidden) return null;
 
     const change = (next: boolean) => {
         if (busy) return;
@@ -79,18 +90,15 @@ export function ReviewMarkField({
                 <label className="flex min-w-0 items-start gap-2 text-sm text-gray-900 pointer-coarse:min-h-11 pointer-coarse:items-center">
                     <input
                         type="checkbox"
-                        className={TABLE_CHECKBOX_CLASS}
+                        className={clsx(TABLE_CHECKBOX_CLASS, ROW_CHECKBOX_ALIGN_CLASS)}
                         aria-label={t("training.reviewMark.labelOf", { name })}
-                        aria-describedby={helpId}
+                        aria-describedby={describedBy}
                         checked={marked === true}
                         disabled={busy || loading}
                         onChange={() => change(marked !== true)}
                     />
                     <span className="min-w-0 break-words">{t("training.reviewMark.label")}</span>
                 </label>
-                <p id={helpId} className="ml-6 mt-0.5 text-xs text-gray-500">
-                    {t("training.reviewMark.helpType")}
-                </p>
                 {notSaved ? (
                     <p role="status" className="mt-1 text-xs text-gray-500">
                         {t("training.reviewMark.notSaved")}

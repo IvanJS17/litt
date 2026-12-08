@@ -66,6 +66,8 @@ export * from "./useReasoningDisclosure";
 export * from "./FirmCriteriaConsultedUI";
 export * from "./trainingAttempt";
 export * from "./TrainingBetCardUI";
+export * from "./revealInScroll";
+export * from "./useTrainingCardHints";
 export * from "./TrainingModesUI";
 export * from "./TrainingFindingsUI";
 export * from "./TrainingKindLineUI";

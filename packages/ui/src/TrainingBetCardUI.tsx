@@ -5,6 +5,7 @@ import { clsx } from "clsx";
 import { Check, Eye, Lightbulb, ListChecks, Lock } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 import type { TrainingConfidenceLevel } from "@mike/contracts";
+import { REVEAL_CLEARANCE_CLASS, useRevealInScroll } from "./revealInScroll";
 import {
   isTrainingAttemptReady,
   TRAINING_ATTEMPT_MIN_CHARS,
@@ -285,9 +286,13 @@ export function TrainingBetCardUI({
   // A refusal (the position is missing) is said beside the field: bring both into view, above the sticky actions.
   const fieldBoxRef = useRef<HTMLDivElement>(null);
   const holdOn = showHold && !(isTrainingAttemptReady(attempt) && !(needsConfidence && confidence === null));
-  useEffect(() => {
-    if (holdOn) fieldBoxRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [holdOn, holdKind]);
+  useRevealInScroll(fieldBoxRef, holdOn ? `hold-${holdKind ?? ""}` : null);
+  // A hint that arrives (or «preparing…», or its failure) lands above the sticky actions: bring it into view the same way.
+  const newestHintRef = useRef<HTMLDivElement>(null);
+  const hintStatusRef = useRef<HTMLParagraphElement>(null);
+  const hintsGiven = hint?.given?.length ?? 0;
+  useRevealInScroll(newestHintRef, hintsGiven > 0 ? hintsGiven : null);
+  useRevealInScroll(hintStatusRef, hint?.busy ? "busy" : hint?.failed ? "failed" : null);
   const titleId = `${id}-title`;
   const fieldId = `${id}-field`;
   const groupId = `${id}-group`;
@@ -412,7 +417,7 @@ export function TrainingBetCardUI({
       </div>
       ) : null}
 
-      <div ref={fieldBoxRef} className="flex min-w-0 scroll-mb-24 flex-col gap-1.5">
+      <div ref={fieldBoxRef} className={clsx("flex min-w-0 flex-col gap-1.5", REVEAL_CLEARANCE_CLASS)}>
         <label htmlFor={fieldId} className="text-sm font-medium text-foreground">
           {text.label}
         </label>
@@ -463,8 +468,13 @@ export function TrainingBetCardUI({
 
       {hint && working !== "saved" && hint.given && hint.given.length > 0 ? (
         <div data-slot="training-bet-hint" className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
-          {hint.given.map((given) => (
-            <div key={given.step} data-slot="training-bet-hint-text" className="min-w-0 space-y-0.5">
+          {hint.given.map((given, index) => (
+            <div
+              key={given.step}
+              ref={index === hint.given!.length - 1 ? newestHintRef : undefined}
+              data-slot="training-bet-hint-text"
+              className={clsx("min-w-0 space-y-0.5", REVEAL_CLEARANCE_CLASS)}
+            >
               <p className="text-xs font-medium text-foreground">{text.hintGiven(given.step)}</p>
               {hint.renderText ? (
                 <div className="min-w-0 break-words text-sm text-foreground [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5">
@@ -481,11 +491,11 @@ export function TrainingBetCardUI({
       {hint && working !== "saved" ? (
         <>
           {hint.busy ? (
-            <p role="status" className="text-xs text-muted-foreground">
+            <p ref={hintStatusRef} role="status" className={clsx("text-xs text-muted-foreground", REVEAL_CLEARANCE_CLASS)}>
               {text.hintWorking}
             </p>
           ) : hint.failed ? (
-            <p role="status" className="text-xs text-muted-foreground">
+            <p ref={hintStatusRef} role="status" className={clsx("text-xs text-muted-foreground", REVEAL_CLEARANCE_CLASS)}>
               {text.hintFailed}
             </p>
           ) : null}

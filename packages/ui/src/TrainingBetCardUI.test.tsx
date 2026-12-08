@@ -406,6 +406,52 @@ describe("a card for a workflow's work", () => {
   });
 });
 
+describe("a hint that arrives under the sticky footer", () => {
+  const scrolled = (scroll: ReturnType<typeof vi.fn>) =>
+    scroll.mock.contexts.map((el) => (el as HTMLElement).dataset.slot ?? (el as HTMLElement).textContent);
+
+  it("brings the newest hint into view, and not the ones already given", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const one = [{ step: 1, text: "Primera pista" }];
+    const { rerender } = render(<Harness hint={{ level: 1, next: 2, onAsk: () => {}, given: one }} />);
+    scroll.mockClear();
+    rerender(<Harness hint={{ level: 1, next: 3, onAsk: () => {}, given: [...one, { step: 2, text: "Segunda pista" }] }} />);
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    const target = scroll.mock.contexts.at(-1) as HTMLElement;
+    expect(target).toHaveTextContent("Segunda pista");
+    expect(target).not.toHaveTextContent("Primera pista");
+    expect(target.className).toContain("scroll-mb-24");
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("brings «preparing your hint» into view while it is asked, and the failure line when it fails", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const hint = { level: 1 as const, next: 1 as const, onAsk: () => {} };
+    const { rerender } = render(<Harness hint={hint} />);
+    scroll.mockClear();
+    rerender(<Harness hint={{ ...hint, busy: true }} />);
+    expect(scrolled(scroll).join("|")).toContain(betText.hintWorking);
+    scroll.mockClear();
+    rerender(<Harness hint={{ ...hint, failed: true }} />);
+    expect(scrolled(scroll).join("|")).toContain(betText.hintFailed);
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("brings «you used all 3» into view with the third hint", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const two = [{ step: 1, text: "a" }, { step: 2, text: "b" }];
+    const { rerender } = render(<Harness hint={{ level: 1, next: 3, onAsk: () => {}, given: two }} />);
+    scroll.mockClear();
+    rerender(<Harness hint={{ level: 1, next: null, onAsk: () => {}, given: [...two, { step: 3, text: "tercera" }] }} />);
+    const all = scroll.mock.contexts.map((el) => (el as HTMLElement).textContent).join("|");
+    expect(all).toContain("tercera");
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+});
+
 // Row 1 of the audit: the card opens at its title, however short the room.
 describe("opening at its title", () => {
   it("scrolls itself into view and to its top when it opens, if asked", () => {

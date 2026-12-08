@@ -102,6 +102,12 @@ const TABLE_PRIMARY_CELL_WIDTH_CLASS =
     "w-[248px] sm:w-[292px] md:w-[332px] shrink-0";
 export const TABLE_CHECKBOX_CLASS =
     "mr-3 h-2.5 w-2.5 shrink-0 rounded border-gray-200 cursor-pointer accent-black";
+/**
+ * A checkbox beside a one-line `text-sm` label outside a table (a settings
+ * row): the 10px box sits on the label's first line, not above it (the line is
+ * 20px tall). Touch targets centre it in their taller row instead.
+ */
+export const ROW_CHECKBOX_ALIGN_CLASS = "mt-[5px] pointer-coarse:mt-0";
 
 // A child checkbox is centered beneath its parent folder's 16px chevron.
 // Root padding is 12px; advancing one level crosses the 10px checkbox, its
