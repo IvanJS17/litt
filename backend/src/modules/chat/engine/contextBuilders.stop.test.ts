@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildStoppedAssistantMessage } from "./contextBuilders";
 import { deadlineMessage } from "../../../lib/streamRuns";
+import { stoppedTurnAuditStatus } from "../../../lib/audit.js";
 
 describe("stored stop outcomes", () => {
   it.each(["idle", "max_lifetime"] as const)(
@@ -46,8 +47,7 @@ describe("stored stop outcomes", () => {
     expect(result).toEqual({ events: [], citations: [] });
   });
 
-  it("does not audit a released held answer as a failure", async () => {
-    const { stoppedTurnAuditStatus } = await import("../../../lib/audit");
+  it("does not audit a released held answer as a failure", () => {
     expect(stoppedTurnAuditStatus("held_released")).toBe("cancelled");
     expect(stoppedTurnAuditStatus("idle")).toBe("failed");
   });
