@@ -187,7 +187,9 @@ describe("RequestTypesSettings", () => {
   it("aligns the checkboxes with their label's line, the design system's checkbox", async () => {
     mocks.listRequestTypes.mockResolvedValue({ types: [catalog[0]], can_manage: true });
     render(<RequestTypesSettings orgId="org-1" />);
-    for (const box of [await screen.findByRole("checkbox", { name: /^Review work: / }), screen.getByRole("checkbox", { name: /^Good for training/ })]) {
+    // Every checkbox of the section that sits beside a one-line label, the playbooks' too.
+    const playbook = await screen.findByRole("checkbox", { name: "Arrendamiento" });
+    for (const box of [await screen.findByRole("checkbox", { name: /^Review work: / }), screen.getByRole("checkbox", { name: /^Good for training/ }), playbook]) {
       expect(box.className).toContain(TABLE_CHECKBOX_CLASS);
       expect(box.className).toContain(ROW_CHECKBOX_ALIGN_CLASS);
     }

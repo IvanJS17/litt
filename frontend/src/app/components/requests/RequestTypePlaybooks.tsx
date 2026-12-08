@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { RequestTypePlaybook, RequestTypePlaybookOption } from "@mike/contracts";
-import { TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
+import { ROW_CHECKBOX_ALIGN_CLASS, TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
 
 /**
  * The playbooks suggested for one request type of the firm. An owner or admin
@@ -60,7 +60,7 @@ export function RequestTypePlaybooks({
                 <label className="flex min-w-0 items-start gap-2 text-sm text-gray-900 pointer-coarse:min-h-11 pointer-coarse:items-center">
                   <input
                     type="checkbox"
-                    className={TABLE_CHECKBOX_CLASS}
+                    className={`${TABLE_CHECKBOX_CLASS} ${ROW_CHECKBOX_ALIGN_CLASS}`}
                     checked={checked}
                     disabled={disabled}
                     onChange={() => onToggle(playbook, !checked)}

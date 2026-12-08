@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { GlassCardUI, PillButtonUI } from "@mike/ui";
 import type { PersonCapacityPerson, PersonCapacityValues, PersonCapacityView, PersonOwnLoad } from "@mike/contracts";
-import { TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
+import { ROW_CHECKBOX_ALIGN_CLASS, TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
 import { FormTextInput } from "@/app/components/ui/form-field";
 import { GuideTrigger } from "@/app/components/guides/GuideTrigger";
 import { SettingsHeading } from "@/app/components/settings/SettingsHeading";
@@ -260,7 +260,7 @@ export function PersonCapacitySettings({ orgId }: { orgId: string }) {
                                     <label className="flex min-w-0 items-start gap-2 text-sm text-gray-900 pointer-coarse:min-h-11 pointer-coarse:items-center">
                                       <input
                                         type="checkbox"
-                                        className={TABLE_CHECKBOX_CLASS}
+                                        className={`${TABLE_CHECKBOX_CLASS} ${ROW_CHECKBOX_ALIGN_CLASS}`}
                                         checked={checked}
                                         disabled={rowBusy || (!checked && draft.areas.length >= AREAS_MAX)}
                                         onChange={() =>
