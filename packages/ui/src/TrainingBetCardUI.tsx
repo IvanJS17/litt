@@ -290,8 +290,11 @@ export function TrainingBetCardUI({
   // A hint that arrives (or «preparing…», or its failure) lands above the sticky actions: bring it into view the same way.
   const newestHintRef = useRef<HTMLDivElement>(null);
   const hintStatusRef = useRef<HTMLParagraphElement>(null);
+  const hintNoteRef = useRef<HTMLParagraphElement>(null);
   const hintsGiven = hint?.given?.length ?? 0;
   useRevealInScroll(newestHintRef, hintsGiven > 0 ? hintsGiven : null);
+  // The line that follows the newest hint («¿Te sirve otra?», «Ya usaste las 3 pistas.») is read with it.
+  useRevealInScroll(hintNoteRef, hintsGiven > 0 ? hintsGiven : null);
   useRevealInScroll(hintStatusRef, hint?.busy ? "busy" : hint?.failed ? "failed" : null);
   const titleId = `${id}-title`;
   const fieldId = `${id}-field`;
@@ -500,9 +503,11 @@ export function TrainingBetCardUI({
             </p>
           ) : null}
           {hint.next === null ? (
-            <p className="text-xs text-muted-foreground">{text.hintsUsed}</p>
+            <p ref={hintNoteRef} className={clsx("text-xs text-muted-foreground", REVEAL_CLEARANCE_CLASS)}>
+              {text.hintsUsed}
+            </p>
           ) : hint.level === 1 || hint.next > 1 ? (
-            <p className="min-w-0 break-words text-xs text-muted-foreground">
+            <p ref={hintNoteRef} className={clsx("min-w-0 break-words text-xs text-muted-foreground", REVEAL_CLEARANCE_CLASS)}>
               {hint.next > 1 ? text.hintMore : text.hintOffer}
             </p>
           ) : null}

@@ -418,7 +418,7 @@ describe("a hint that arrives under the sticky footer", () => {
     scroll.mockClear();
     rerender(<Harness hint={{ level: 1, next: 3, onAsk: () => {}, given: [...one, { step: 2, text: "Segunda pista" }] }} />);
     expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
-    const target = scroll.mock.contexts.at(-1) as HTMLElement;
+    const target = (scroll.mock.contexts as HTMLElement[]).find((el) => el.dataset.slot === "training-bet-hint-text") as HTMLElement;
     expect(target).toHaveTextContent("Segunda pista");
     expect(target).not.toHaveTextContent("Primera pista");
     expect(target.className).toContain("scroll-mb-24");
@@ -448,6 +448,8 @@ describe("a hint that arrives under the sticky footer", () => {
     rerender(<Harness hint={{ level: 1, next: null, onAsk: () => {}, given: [...two, { step: 3, text: "tercera" }] }} />);
     const all = scroll.mock.contexts.map((el) => (el as HTMLElement).textContent).join("|");
     expect(all).toContain("tercera");
+    // The line that closes it is the last thing brought into view, so it is not left under the footer.
+    expect((scroll.mock.contexts.at(-1) as HTMLElement).textContent).toBe(betText.hintsUsed);
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 });
