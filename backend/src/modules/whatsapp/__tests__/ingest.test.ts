@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createIngest, dropAssignedMessage } from "../whatsapp.ingest";
-import { MATTER, ORG, OTHER_ORG, world } from "./world";
+import { PROJECT, ORG, OTHER_ORG, world } from "./world";
 
 const GROUP = "120363111@g.us";
 let db: ReturnType<typeof world>;
@@ -10,9 +10,9 @@ beforeEach(() => {
   clock = 1_000;
   db = world({
     whatsapp_groups: [
-      { id: "g1", org_id: ORG, group_jid: GROUP, subject: "Acme", participant_count: 3, matter_id: MATTER },
-      { id: "g2", org_id: ORG, group_jid: "120363222@g.us", subject: "Sin asignar", participant_count: 3, matter_id: null },
-      { id: "g3", org_id: OTHER_ORG, group_jid: "120363333@g.us", subject: "Otro despacho", participant_count: 3, matter_id: MATTER },
+      { id: "g1", org_id: ORG, group_jid: GROUP, subject: "Acme", participant_count: 3, project_id: PROJECT },
+      { id: "g2", org_id: ORG, group_jid: "120363222@g.us", subject: "Sin asignar", participant_count: 3, project_id: null },
+      { id: "g3", org_id: OTHER_ORG, group_jid: "120363333@g.us", subject: "Otro despacho", participant_count: 3, project_id: PROJECT },
     ],
   });
 });
@@ -52,9 +52,9 @@ describe("the ingestion boundary", () => {
     const sink = vi.fn(async () => {});
     const message = text(GROUP);
     const decision = await createIngest({ db: db.db, sink }).handle(ORG, message);
-    expect(decision).toEqual({ kind: "assigned", orgId: ORG, groupJid: GROUP, matterId: MATTER });
+    expect(decision).toEqual({ kind: "assigned", orgId: ORG, groupJid: GROUP, projectId: PROJECT });
     expect(sink).toHaveBeenCalledTimes(1);
-    expect(sink).toHaveBeenCalledWith({ orgId: ORG, groupJid: GROUP, matterId: MATTER }, message.raw);
+    expect(sink).toHaveBeenCalledWith({ orgId: ORG, groupJid: GROUP, projectId: PROJECT }, message.raw);
   });
 
   it("in this slice the message of an assigned group is dropped too: no message content is stored anywhere", async () => {
@@ -63,17 +63,17 @@ describe("the ingestion boundary", () => {
     expect(decision.kind).toBe("assigned");
     expect(snapshot()).toBe(before);
     expect(snapshot()).not.toContain("texto que no debe guardarse");
-    await expect(dropAssignedMessage({ orgId: ORG, groupJid: GROUP, matterId: MATTER }, {})).resolves.toBeUndefined();
+    await expect(dropAssignedMessage({ orgId: ORG, groupJid: GROUP, projectId: PROJECT }, {})).resolves.toBeUndefined();
   });
 
   it("learns of a change of assignment within seconds, or at once when told", async () => {
     const ingest = createIngest({ db: db.db, now: () => clock });
     expect((await ingest.handle(ORG, text(GROUP))).kind).toBe("assigned");
-    db.tables.whatsapp_groups![0]!.matter_id = null;
+    db.tables.whatsapp_groups![0]!.project_id = null;
     expect((await ingest.handle(ORG, text(GROUP))).kind).toBe("assigned");
     clock += 6_000;
     expect((await ingest.handle(ORG, text(GROUP))).kind).toBe("dropped");
-    db.tables.whatsapp_groups![0]!.matter_id = MATTER;
+    db.tables.whatsapp_groups![0]!.project_id = PROJECT;
     ingest.forget(ORG);
     expect((await ingest.handle(ORG, text(GROUP))).kind).toBe("assigned");
   });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { GlassCardUI, PillButtonUI, TextButtonUI } from "@mike/ui";
-import type { EmailIntakeMatter, WhatsappGroup, WhatsappQr, WhatsappStatus } from "@mike/contracts";
+import type { WhatsappGroup, WhatsappProject, WhatsappQr, WhatsappStatus } from "@mike/contracts";
 import { Modal } from "@/app/components/modals/Modal";
 import { ConfirmPopup } from "@/app/components/popups/ConfirmPopup";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
@@ -168,19 +168,19 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
     });
 
   const openAssign = (group: WhatsappGroup) => {
-    const matters = status?.matters ?? [];
+    const matters = status?.projects ?? [];
     setSentence(null);
     setAssigning(group);
     // One decision: the current matter, or the only one there is, is already chosen.
-    setChosen(group.matter_id && matters.some((matter) => matter.matter_id === group.matter_id) ? group.matter_id : matters.length === 1 ? matters[0]!.matter_id : "");
+    setChosen(group.project_id && matters.some((matter) => matter.project_id === group.project_id) ? group.project_id : matters.length === 1 ? matters[0]!.project_id : "");
   };
 
   const assign = async () => {
     const group = assigning;
-    const matter = status?.matters.find((candidate) => candidate.matter_id === chosen);
+    const matter = status?.projects.find((candidate) => candidate.project_id === chosen);
     if (!group || !matter) return;
     const done = await run(async () => {
-      await mfa.run(() => assignWhatsappGroup(orgId, group.id, { project_id: matter.project_id, matter_id: matter.matter_id }));
+      await mfa.run(() => assignWhatsappGroup(orgId, group.id, { project_id: matter.project_id }));
       setAnnouncement(t("whatsapp.announceAssigned"));
       setPulse((value) => value + 1);
     });
@@ -200,7 +200,7 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
   const showingCode = state === "starting" || state === "waiting_qr";
   const qrExpired = state === "disconnected" && session?.last_error === "qr_expired";
   const reconnecting = state === "disconnected" && !qrExpired;
-  const matters: EmailIntakeMatter[] = status?.matters ?? [];
+  const matters: WhatsappProject[] = status?.projects ?? [];
 
   return (
     <section aria-labelledby={headingId} className="space-y-3">
@@ -337,20 +337,20 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
                             <span className="text-gray-600"> · {t("whatsapp.groups.people", { count: group.participant_count })}</span>
                           </p>
                           <p className="break-words text-sm text-gray-700">
-                            {group.matter_id ? t("whatsapp.groups.assignedTo", { matter: group.matter_name ?? t("whatsapp.groups.matterHidden") }) : t("whatsapp.groups.unassigned")}
+                            {group.project_id ? t("whatsapp.groups.assignedTo", { matter: group.matter_name ?? t("whatsapp.groups.matterHidden") }) : t("whatsapp.groups.unassigned")}
                           </p>
                           <div className="flex flex-wrap gap-2">
                             <TextButtonUI
                               type="button"
                               size="sm"
                               className="pointer-coarse:min-h-11"
-                              aria-label={t(group.matter_id ? "whatsapp.groups.changeFor" : "whatsapp.groups.assignFor", { group: group.subject })}
+                              aria-label={t(group.project_id ? "whatsapp.groups.changeFor" : "whatsapp.groups.assignFor", { group: group.subject })}
                               disabled={busy}
                               onClick={() => openAssign(group)}
                             >
-                              {t(group.matter_id ? "whatsapp.groups.change" : "whatsapp.groups.assign")}
+                              {t(group.project_id ? "whatsapp.groups.change" : "whatsapp.groups.assign")}
                             </TextButtonUI>
-                            {group.matter_id ? (
+                            {group.project_id ? (
                               <TextButtonUI
                                 type="button"
                                 size="sm"
@@ -406,7 +406,7 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
               <select id={selectId} className={SELECT_CLASS} value={chosen} disabled={busy} onChange={(event) => setChosen(event.target.value)}>
                 <option value="">{t("whatsapp.dialog.placeholder")}</option>
                 {matters.map((matter) => (
-                  <option key={matter.matter_id} value={matter.matter_id}>
+                  <option key={matter.project_id} value={matter.project_id}>
                     {matter.name}
                   </option>
                 ))}

@@ -7889,7 +7889,7 @@ const whatsappPath = (orgId: string) => `/orgs/${encodeURIComponent(orgId)}/what
 
 export async function getWhatsappStatus(orgId: string): Promise<import("@mike/contracts").WhatsappStatus> {
     const status = await apiRequest<import("@mike/contracts").WhatsappStatus>("organizations.manage", whatsappPath(orgId));
-    if (typeof status?.available !== "boolean" || !Array.isArray(status.groups) || !Array.isArray(status.matters)) throw new Error("Malformed WhatsApp status response");
+    if (typeof status?.available !== "boolean" || !Array.isArray(status.groups) || !Array.isArray(status.projects)) throw new Error("Malformed WhatsApp status response");
     return status;
 }
 
@@ -7907,7 +7907,7 @@ export async function unlinkWhatsapp(orgId: string): Promise<void> {
     await apiRequest("organizations.manage", `${whatsappPath(orgId)}/link`, { method: "DELETE" });
 }
 
-export async function assignWhatsappGroup(orgId: string, groupId: string, target: { project_id: string; matter_id: string }): Promise<void> {
+export async function assignWhatsappGroup(orgId: string, groupId: string, target: { project_id: string }): Promise<void> {
     await apiRequest("organizations.manage", `${whatsappPath(orgId)}/groups/${encodeURIComponent(groupId)}/matter`, jsonInit("PUT", target));
 }
 

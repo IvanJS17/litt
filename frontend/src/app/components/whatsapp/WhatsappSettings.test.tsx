@@ -44,7 +44,7 @@ vi.mock("@/app/lib/userFacingError", () => ({
 }));
 
 const MATTER = { matter_id: "m-1", project_id: "p-1", name: "Iguala Acme" };
-const LITIGATION = { matter_id: "m-3", project_id: "p-3", name: "Litigio Acme (no es iguala)" };
+const LITIGATION = { matter_id: null, project_id: "p-3", name: "Litigio Acme (no es iguala)" };
 const SECOND = { matter_id: "m-2", project_id: "p-2", name: "Iguala Beta" };
 const group = (n: number, extra: Partial<WhatsappGroup> = {}): WhatsappGroup => ({
   id: `g-${n}`,
@@ -71,7 +71,7 @@ const status = (extra: Partial<WhatsappStatus> = {}): WhatsappStatus => ({
   available: true,
   session: null,
   groups: [],
-  matters: [MATTER],
+  projects: [MATTER],
   ...extra,
 });
 const load = (value: WhatsappStatus) => mocks.getWhatsappStatus.mockResolvedValue(value);
@@ -150,7 +150,7 @@ describe("WhatsappSettings", () => {
   });
 
   it("connected: shows the number's tail, the three groups, and which ones LiTT ignores", async () => {
-    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1), group(2, { matter_id: "m-1", matter_name: "Iguala Acme", project_id: "p-1" }), group(3, { matter_id: "m-9", matter_name: null })] }));
+    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1), group(2, { project_id: "p-1", matter_name: "Iguala Acme" }), group(3, { project_id: "p-9" })] }));
     render(<WhatsappSettings orgId="org-1" />);
     expect(await screen.findByText("Connected · number ending in 5678")).toBeInTheDocument();
     const rows = screen.getAllByTestId("whatsapp-group");
@@ -171,38 +171,38 @@ describe("WhatsappSettings", () => {
     render(<WhatsappSettings orgId="org-1" />);
     await user.click(await screen.findByRole("button", { name: "Assign the group Acme - asuntos to a matter" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("combobox", { name: "Matter" })).toHaveValue("m-1");
-    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1, { matter_id: "m-1", matter_name: "Iguala Acme", project_id: "p-1" })] }));
+    expect(within(dialog).getByRole("combobox", { name: "Matter" })).toHaveValue("p-1");
+    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1, { project_id: "p-1", matter_name: "Iguala Acme" })] }));
     await user.click(within(dialog).getByRole("button", { name: "Assign" }));
-    expect(mocks.assignWhatsappGroup).toHaveBeenCalledWith("org-1", "g-1", { project_id: "p-1", matter_id: "m-1" });
+    expect(mocks.assignWhatsappGroup).toHaveBeenCalledWith("org-1", "g-1", { project_id: "p-1" });
     expect(await screen.findByText("Assigned to Iguala Acme")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("with several matters nothing is chosen for you, and Assign waits for the choice", async () => {
     const user = userEvent.setup();
-    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)], matters: [MATTER, SECOND] }));
+    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)], projects: [MATTER, SECOND] }));
     render(<WhatsappSettings orgId="org-1" />);
     await user.click(await screen.findByRole("button", { name: /Assign the group Acme/ }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "Assign" })).toBeDisabled();
-    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Matter" }), "m-2");
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Matter" }), "p-2");
     await user.click(within(dialog).getByRole("button", { name: "Assign" }));
-    expect(mocks.assignWhatsappGroup).toHaveBeenCalledWith("org-1", "g-1", { project_id: "p-2", matter_id: "m-2" });
+    expect(mocks.assignWhatsappGroup).toHaveBeenCalledWith("org-1", "g-1", { project_id: "p-2" });
   });
 
   it("the dialog offers exactly the matters the server listed, a litigation among them", async () => {
     const user = userEvent.setup();
-    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)], matters: [MATTER, LITIGATION] }));
+    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)], projects: [MATTER, LITIGATION] }));
     render(<WhatsappSettings orgId="org-1" />);
     await user.click(await screen.findByRole("button", { name: /Assign the group Acme/ }));
     const dialog = await screen.findByRole("dialog");
     const options = within(within(dialog).getByRole("combobox", { name: "Matter" })).getAllByRole("option").map((option) => option.textContent);
     // The first option is the placeholder; the rest are the server's list, in its order.
     expect(options.slice(1)).toEqual([MATTER.name, LITIGATION.name]);
-    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Matter" }), "m-3");
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Matter" }), "p-3");
     await user.click(within(dialog).getByRole("button", { name: "Assign" }));
-    expect(mocks.assignWhatsappGroup).toHaveBeenCalledWith("org-1", "g-1", { project_id: "p-3", matter_id: "m-3" });
+    expect(mocks.assignWhatsappGroup).toHaveBeenCalledWith("org-1", "g-1", { project_id: "p-3" });
   });
 
   it("opening the page with the number connected asks for the group list once, and looks again after a few seconds", async () => {
@@ -257,10 +257,10 @@ describe("WhatsappSettings", () => {
 
   it("changing the matter starts at the current one; stopping reading takes the matter away", async () => {
     const user = userEvent.setup();
-    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1, { matter_id: "m-2", matter_name: "Iguala Beta", project_id: "p-2" })], matters: [MATTER, SECOND] }));
+    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1, { project_id: "p-2", matter_name: "Iguala Beta" })], projects: [MATTER, SECOND] }));
     render(<WhatsappSettings orgId="org-1" />);
     await user.click(await screen.findByRole("button", { name: /Change the matter of the group Acme/ }));
-    expect(within(await screen.findByRole("dialog")).getByRole("combobox", { name: "Matter" })).toHaveValue("m-2");
+    expect(within(await screen.findByRole("dialog")).getByRole("combobox", { name: "Matter" })).toHaveValue("p-2");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "Stop reading the group Acme - asuntos" }));
     expect(mocks.unassignWhatsappGroup).toHaveBeenCalledWith("org-1", "g-1");
@@ -268,10 +268,10 @@ describe("WhatsappSettings", () => {
 
   it("with no matter to choose says so instead of an empty list", async () => {
     const user = userEvent.setup();
-    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)], matters: [] }));
+    load(status({ session: session() as WhatsappStatus["session"], groups: [group(1)], projects: [] }));
     render(<WhatsappSettings orgId="org-1" />);
     await user.click(await screen.findByRole("button", { name: /Assign the group Acme/ }));
-    expect(await screen.findByText(/You are not an owner or editor of any open matter/)).toBeInTheDocument();
+    expect(await screen.findByText(/There are no firm matters that you can edit/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 

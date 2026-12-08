@@ -22,21 +22,23 @@ vi.mock("../../../middleware/auth", async () => {
 vi.mock("../../../lib/audit", () => ({ recordAudit: vi.fn(async () => undefined), insertAuditEvent: vi.fn() }));
 import { whatsappRouter } from "../whatsapp.routes";
 import { seal } from "../whatsapp.secrets";
-import { LAWYER, MATTER, ORG, OWNER, PROJECT, PUPIL, id, world } from "./world";
+import { LAWYER, ORG, OWNER, PROJECT, PUPIL, id, seedProjects, world } from "./world";
 
 const app = express().use(express.json()).use("/orgs/:orgId/whatsapp", whatsappRouter);
 const as = (user: string) => void (h.caller.id = user);
 const base = `/orgs/${ORG}/whatsapp`;
 const GROUP = id(500);
+let P: Awaited<ReturnType<typeof seedProjects>>["P"];
 const tables = () => (h.state as ReturnType<typeof world>).tables;
 
-beforeEach(() => {
+beforeEach(async () => {
   process.env.MCP_CONNECTORS_ENCRYPTION_SECRET = "test-secret-for-the-whatsapp-suite";
   process.env.WHATSAPP_ENABLED = "true";
   h.state = world({
     whatsapp_sessions: [],
-    whatsapp_groups: [{ id: GROUP, org_id: ORG, group_jid: "1@g.us", subject: "Acme", participant_count: 3, matter_id: null }],
+    whatsapp_groups: [{ id: GROUP, org_id: ORG, group_jid: "1@g.us", subject: "Acme", participant_count: 3, project_id: null }],
   });
+  ({ P } = await seedProjects(h.state as ReturnType<typeof world>));
 });
 
 describe("the routes of the WhatsApp link", () => {
@@ -97,13 +99,13 @@ describe("the routes of the WhatsApp link", () => {
         request(app).get(`${base}/qr`),
         request(app).post(`${base}/link`),
         request(app).delete(`${base}/link`),
-        request(app).put(`${base}/groups/${GROUP}/matter`).send({ matter_id: MATTER, project_id: PROJECT }),
+        request(app).put(`${base}/groups/${GROUP}/matter`).send({ project_id: PROJECT }),
         request(app).delete(`${base}/groups/${GROUP}/matter`),
       ]);
       expect(answers.map((answer) => answer.status)).toEqual(Array(6).fill(403));
     }
     expect(tables().whatsapp_sessions).toEqual([]);
-    expect(tables().whatsapp_groups![0]!.matter_id ?? null).toBeNull();
+    expect(tables().whatsapp_groups![0]!.project_id ?? null).toBeNull();
   });
 
   it("an owner links, sees the status, assigns a group and unlinks", async () => {
@@ -112,10 +114,14 @@ describe("the routes of the WhatsApp link", () => {
     tables().whatsapp_sessions![0]!.status = "connected";
     const status = await request(app).get(base);
     expect(status.status).toBe(200);
-    expect(status.body).toMatchObject({ available: true, session: { status: "connected" }, groups: [{ id: GROUP, subject: "Acme", matter_id: null }] });
+    expect(status.body).toMatchObject({ available: true, session: { status: "connected" }, groups: [{ id: GROUP, subject: "Acme", project_id: null }] });
     expect(status.text).not.toContain("1@g.us");
-    expect((await request(app).put(`${base}/groups/${GROUP}/matter`).send({ matter_id: MATTER, project_id: PROJECT })).status).toBe(200);
-    expect(tables().whatsapp_groups![0]!.matter_id).toBe(MATTER);
+    expect((await request(app).put(`${base}/groups/${GROUP}/matter`).send({ project_id: P.ownerOpen })).status).toBe(200);
+    expect(tables().whatsapp_groups![0]!.project_id).toBe(P.ownerOpen);
+    // A project of another firm is refused with its code.
+    const refused = await request(app).put(`${base}/groups/${GROUP}/matter`).send({ project_id: P.otherFirm });
+    expect(refused.status).toBe(422);
+    expect(refused.body).toMatchObject({ code: "whatsapp_matter_not_eligible" });
     expect((await request(app).delete(`${base}/groups/${GROUP}/matter`)).status).toBe(200);
     expect((await request(app).delete(`${base}/link`)).status).toBe(200);
   });
@@ -123,7 +129,7 @@ describe("the routes of the WhatsApp link", () => {
   it("with the flag off it says the server does not offer it, and linking answers 503 with its code", async () => {
     delete process.env.WHATSAPP_ENABLED;
     as(OWNER);
-    expect((await request(app).get(base)).body).toEqual({ available: false, session: null, groups: [], matters: [] });
+    expect((await request(app).get(base)).body).toEqual({ available: false, session: null, groups: [], projects: [] });
     const refused = await request(app).post(`${base}/link`);
     expect(refused.status).toBe(503);
     expect(refused.body.code).toBe("whatsapp_unavailable");

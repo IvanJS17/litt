@@ -22,13 +22,13 @@ const last = () => {
 
 describe("WhatsApp link calls", () => {
     it("reads the status", async () => {
-        reply({ available: true, session: null, groups: [], matters: [] });
-        expect(await getWhatsappStatus("o 1")).toEqual({ available: true, session: null, groups: [], matters: [] });
+        reply({ available: true, session: null, groups: [], projects: [] });
+        expect(await getWhatsappStatus("o 1")).toEqual({ available: true, session: null, groups: [], projects: [] });
         expect(last()).toMatchObject({ url: W, method: "GET" });
     });
 
     it("a status that is not the contract is a failed load", async () => {
-        for (const body of [{}, { available: true, groups: {}, matters: [] }, { available: "yes", groups: [], matters: [] }]) {
+        for (const body of [{}, { available: true, groups: {}, projects: [] }, { available: "yes", groups: [], projects: [] }]) {
             reply(body);
             await expect(getWhatsappStatus("o 1")).rejects.toThrow(/Malformed/);
         }
@@ -48,9 +48,9 @@ describe("WhatsApp link calls", () => {
     });
 
     it("assigns a group to a matter and takes it back, with the group id encoded", async () => {
-        await assignWhatsappGroup("o 1", "g/1", { project_id: "p", matter_id: "m" });
+        await assignWhatsappGroup("o 1", "g/1", { project_id: "p" });
         expect(last()).toMatchObject({ url: `${W}/groups/g%2F1/matter`, method: "PUT" });
-        expect(JSON.parse(String(last().body))).toEqual({ project_id: "p", matter_id: "m" });
+        expect(JSON.parse(String(last().body))).toEqual({ project_id: "p" });
         await unassignWhatsappGroup("o 1", "g/1");
         expect(last()).toMatchObject({ url: `${W}/groups/g%2F1/matter`, method: "DELETE" });
     });

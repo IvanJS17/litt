@@ -1549,8 +1549,8 @@
       "title": "Asignar «{group}»",
       "matter": "Asunto",
       "placeholder": "Elige un asunto",
-      "help": "Solo aparecen los asuntos abiertos del despacho en los que eres propietario o editor.",
-      "none": "No eres propietario ni editor de ningún asunto abierto del despacho. Pide que te agreguen a uno.",
+      "help": "Aparecen los asuntos del despacho que puedes editar.",
+      "none": "No hay asuntos del despacho que puedas editar. Crea uno o pide acceso a quien lo lleva.",
       "confirm": "Asignar",
       "cancel": "Cancelar"
     },

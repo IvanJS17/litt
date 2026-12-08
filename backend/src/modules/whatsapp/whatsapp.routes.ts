@@ -1,12 +1,12 @@
 // HTTP layer of the whatsapp module (docs/whatsapp.md).
 //
 //   /orgs/:orgId/whatsapp   (whatsappRouter): owner or admin of the firm, never a pupil
-//     GET    /                       status, the groups the number is in, the matters a group may go to
+//     GET    /                       status, the groups the number is in, the matters (projects) a group may go to
 //     POST   /link                   ask to link a number: a pairing code appears
 //     GET    /qr                     the pairing code as an image (rate limited, never cached)
 //     DELETE /link                   unlink: the saved session is deleted, the device is logged out
 //     POST   /groups/refresh         ask the worker to read the groups again (no second factor: changes nothing a matter receives)
-//     PUT    /groups/:groupId/matter { project_id, matter_id }  assign the group to one matter
+//     PUT    /groups/:groupId/matter { project_id }  assign the group to one matter (a project)
 //     DELETE /groups/:groupId/matter the group is ignored again
 //
 // Linking, unlinking and assigning change what the firm's matters receive, so each write asks for

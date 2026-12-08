@@ -1,4 +1,5 @@
 import { memoryDb, type Row } from "../../../__tests__/helpers/memoryDb";
+import { createProject } from "../../projects/projects.crud";
 import type { Db } from "../../../lib/supabase";
 import type { WaGroupInfo, WaHandlers, WaSocket, WaTransport } from "../whatsapp.shared";
 
@@ -17,15 +18,27 @@ export const OTHER_FIRM_MATTER = id(132);
 export const OTHER_FIRM_PROJECT = id(142);
 export const NOT_MINE_MATTER = id(131);
 export const NOT_MINE_PROJECT = id(141);
-/** Matters that are not retainers: a private one the owner and the admin belong to, a public one the admin edits, one nobody here belongs to, one closed. */
-export const LITIGATION = id(133);
-export const LITIGATION_PROJECT = id(143);
-export const PUBLIC_MATTER = id(134);
-export const PUBLIC_PROJECT = id(144);
-export const HIDDEN_MATTER = id(135);
-export const HIDDEN_PROJECT = id(145);
-export const CLOSED_MATTER = id(136);
-export const CLOSED_PROJECT = id(146);
+
+/**
+ * The two database functions the access verdict asks, answered from the same tables (the SQL itself
+ * is covered by the database suites): which of the projects are bound to a private matter the person
+ * has no active seat in, and whether a private project has no owner left (never, in these worlds).
+ */
+const appFunctions = {
+  private_matter_denied_project_ids: (args: Record<string, unknown>, tables: Record<string, Row[]>) =>
+    ((args.p_project_ids as string[]) ?? []).filter((projectId) => {
+      const matter = (tables.matters ?? []).find((row) => row.project_id === projectId && row.visibility === "private");
+      if (!matter) return false;
+      return !(tables.matter_memberships ?? []).some((seat) => seat.matter_id === matter.id && seat.user_id === args.p_user_id && seat.status === "active");
+    }),
+  org_item_is_ownerless: () => false,
+  // What create_project_with_memory does in SQL: one private project owned by its creator.
+  create_project_with_memory: (args: Record<string, unknown>, tables: Record<string, Row[]>) => {
+    const row = { id: crypto.randomUUID(), user_id: args.p_user_id, name: args.p_name, org_id: args.p_org_id, visibility: "private", archived_at: null };
+    (tables.projects ??= []).push(row);
+    return row;
+  },
+};
 
 /** The clock the fake lease functions read, so a test can let a lease lapse. */
 export const clock = { now: 1_800_000_000_000 };
@@ -60,42 +73,16 @@ export function world(extra: Record<string, Row[]> = {}) {
         { org_id: OTHER_ORG, user_id: STRANGER, role: "owner" },
         { org_id: PERSONAL_ORG, user_id: STRANGER, role: "owner" },
       ],
-      projects: [
-        { id: PROJECT, org_id: ORG, archived_at: null },
-        { id: NOT_MINE_PROJECT, org_id: ORG, archived_at: null },
-        { id: OTHER_FIRM_PROJECT, org_id: OTHER_ORG, archived_at: null },
-        { id: LITIGATION_PROJECT, org_id: ORG, archived_at: null },
-        { id: PUBLIC_PROJECT, org_id: ORG, archived_at: null },
-        { id: HIDDEN_PROJECT, org_id: ORG, archived_at: null },
-        { id: CLOSED_PROJECT, org_id: ORG, archived_at: null },
-      ],
       workspaces: [
         { id: id(110), organization_id: ORG },
         { id: id(111), organization_id: OTHER_ORG },
       ],
-      matters: [
-        { id: MATTER, workspace_id: id(110), project_id: PROJECT, name: "Iguala Acme", is_retainer: true, visibility: "private", status: "open" },
-        { id: NOT_MINE_MATTER, workspace_id: id(110), project_id: NOT_MINE_PROJECT, name: "Iguala Privada", is_retainer: true, visibility: "private", status: "open" },
-        { id: OTHER_FIRM_MATTER, workspace_id: id(111), project_id: OTHER_FIRM_PROJECT, name: "Iguala Ajena", is_retainer: true, visibility: "private", status: "open" },
-        { id: LITIGATION, workspace_id: id(110), project_id: LITIGATION_PROJECT, name: "Litigio Acme", is_retainer: false, visibility: "private", status: "open" },
-        { id: PUBLIC_MATTER, workspace_id: id(110), project_id: PUBLIC_PROJECT, name: "Asunto del despacho", is_retainer: false, visibility: "public", status: "open" },
-        { id: HIDDEN_MATTER, workspace_id: id(110), project_id: HIDDEN_PROJECT, name: "Litigio Reservado", is_retainer: false, visibility: "private", status: "open" },
-        { id: CLOSED_MATTER, workspace_id: id(110), project_id: CLOSED_PROJECT, name: "Litigio Cerrado", is_retainer: false, visibility: "private", status: "closed" },
-      ],
-      matter_memberships: [
-        { matter_id: MATTER, user_id: OWNER, role: "matter_owner", status: "active" },
-        { matter_id: MATTER, user_id: ADMIN, role: "editor", status: "active" },
-        { matter_id: NOT_MINE_MATTER, user_id: ADMIN, role: "viewer", status: "active" },
-        { matter_id: OTHER_FIRM_MATTER, user_id: OWNER, role: "matter_owner", status: "active" },
-        { matter_id: LITIGATION, user_id: OWNER, role: "matter_owner", status: "active" },
-        { matter_id: LITIGATION, user_id: ADMIN, role: "editor", status: "active" },
-        { matter_id: PUBLIC_MATTER, user_id: ADMIN, role: "editor", status: "active" },
-        { matter_id: HIDDEN_MATTER, user_id: LAWYER, role: "matter_owner", status: "active" },
-        { matter_id: CLOSED_MATTER, user_id: OWNER, role: "matter_owner", status: "active" },
-      ],
+      projects: [],
+      matters: [],
+      matter_memberships: [],
       ...extra,
     },
-    { whatsapp_claim_session: claim, whatsapp_release_session: release },
+    { whatsapp_claim_session: claim, whatsapp_release_session: release, ...appFunctions },
     { unique: { whatsapp_groups: ["org_id", "group_jid"] } },
   );
 }
@@ -151,3 +138,52 @@ export function fakeTransport() {
 }
 
 export const dbOf = (w: ReturnType<typeof world>): Db => w.db;
+
+/**
+ * Projects as the app makes them: through `createProject`, the service behind «new matter», never
+ * by inserting rows. A retainer or a succession is a project that later gets a `matters` row for its
+ * private team, which is added here the way those flows do it.
+ */
+export async function seedProjects(db: ReturnType<typeof world>) {
+  const make = async (userId: string, name: string, orgId: string, visibility: "organization" | "private") => {
+    const created = await createProject(db.db, { userId, name, org_id: orgId, visibility });
+    if (!created.ok) throw new Error(`could not create ${name}: ${created.kind}`);
+    return (created.project as { id: string }).id;
+  };
+  const team = (projectId: string, name: string, seats: [string, string][], extra: Record<string, unknown> = {}) => {
+    const matterId = crypto.randomUUID();
+    db.tables.matters!.push({ id: matterId, workspace_id: id(110), project_id: projectId, name, is_retainer: true, visibility: "private", status: "open", ...extra });
+    for (const [userId, role] of seats) db.tables.matter_memberships!.push({ matter_id: matterId, user_id: userId, role, status: "active" });
+    return matterId;
+  };
+  const P = {
+    /** The owner's own projects, open to the firm and private. */
+    ownerOpen: await make(OWNER, "Asunto abierto del dueño", ORG, "organization"),
+    ownerPrivate: await make(OWNER, "Asunto privado del dueño", ORG, "private"),
+    /** The admin's own private project, and one the admin did not make, open to the firm. */
+    adminPrivate: await make(ADMIN, "Asunto privado de la administradora", ORG, "private"),
+    /** Another person's private project: nobody else in the firm sees it. */
+    lawyerPrivate: await make(LAWYER, "Asunto privado de la abogada", ORG, "private"),
+    /** Another firm's, and an archived one. */
+    otherFirm: await make(STRANGER, "Asunto de otro despacho", OTHER_ORG, "organization"),
+    archived: await make(OWNER, "Asunto archivado", ORG, "organization"),
+    /** Private teams (a retainer): the owner and the admin write; the admin only reads; a closed one. */
+    team: await make(OWNER, "Iguala Acme", ORG, "private"),
+    viewerTeam: await make(OWNER, "Iguala solo lectura", ORG, "private"),
+    closedTeam: await make(OWNER, "Iguala cerrada", ORG, "private"),
+  };
+  db.tables.projects!.find((row) => row.id === P.archived)!.archived_at = "2026-12-01T00:00:00Z";
+  // The admin is shared into the owner's team projects through the Access panel (an override), as a team
+  // is: editor on two of them, viewer on the third. The matter seat below is a second, separate condition.
+  db.tables.project_org_access_overrides = [
+    { project_id: P.team, org_id: ORG, user_id: ADMIN, role: "editor" },
+    { project_id: P.viewerTeam, org_id: ORG, user_id: ADMIN, role: "viewer" },
+    { project_id: P.closedTeam, org_id: ORG, user_id: ADMIN, role: "editor" },
+  ];
+  const M = {
+    team: team(P.team, "Iguala Acme", [[OWNER, "matter_owner"], [ADMIN, "editor"]]),
+    viewerTeam: team(P.viewerTeam, "Iguala solo lectura", [[OWNER, "matter_owner"], [ADMIN, "viewer"]]),
+    closedTeam: team(P.closedTeam, "Iguala cerrada", [[OWNER, "matter_owner"], [ADMIN, "editor"]], { status: "closed" }),
+  };
+  return { P, M };
+}
