@@ -289,7 +289,7 @@ describe("Word composer — «Tu postura»", () => {
 
     it("level 1 offers the hint in the card; a hint needs the position first, and is asked of the no-turn route", async () => {
         turn.mockResolvedValue(
-            stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
+            stage({ modes: ["counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
         );
         hintApi.mockResolvedValue({ id: "h1", step: 1, text: "Mira la **figura**.", next_hint_level: 2 });
         const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
@@ -315,20 +315,54 @@ describe("Word composer — «Tu postura»", () => {
         expect(box()).toHaveValue(QUESTION);
     });
 
-    it("a chat that does not exist yet has no ladder to count in: the card offers no hint, and never makes one a turn", async () => {
+    it("the first question of a chat that does not exist yet is offered the hint too, by the same route: the server starts the chat, no turn is made, and the question then goes into it", async () => {
         turn.mockResolvedValue(
-            stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
+            stage({ modes: ["counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
         );
-        await composer("en-US", { trainingChatId: null, trainingModesAllowed: true });
+        hintApi.mockResolvedValue({ id: "h1", step: 1, text: "Mira la figura.", next_hint_level: 2, chat_id: "made-w1", model: "gpt-6-luna" });
+        const onSubmit = await composer("en-US", { trainingChatId: null, trainingModesAllowed: true, wordDocumentId: "00000000-0000-4000-8000-0000000000d1" });
         await send(QUESTION);
         expect(card()).toBeInTheDocument();
+        writePosition(ATTEMPT);
+        fireEvent.click(screen.getByRole("button", { name: "Ask for a hint" }));
+        await waitFor(() => expect(hintApi).toHaveBeenCalledTimes(1));
+        expect(hintApi).toHaveBeenCalledWith({
+            surface: "word",
+            document_id: "00000000-0000-4000-8000-0000000000d1",
+            model: "gpt-6-luna",
+            attempt: ATTEMPT,
+            question: QUESTION,
+        });
+        expect(await screen.findByText("Hint 1 of 3")).toBeInTheDocument();
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(box()).toHaveValue(QUESTION);
+        expect(positionField()).toHaveValue(ATTEMPT);
+        // The next hint is on the chat the first one started: one ladder.
+        fireEvent.click(screen.getByRole("button", { name: "Show hint 2 of 3" }));
+        await waitFor(() => expect(hintApi).toHaveBeenCalledTimes(2));
+        expect(hintApi).toHaveBeenLastCalledWith({ chat_id: "made-w1", attempt: ATTEMPT, question: QUESTION });
+        // The question is sent into that chat, a plain turn.
+        fireEvent.click(screen.getAllByRole("radio")[2]);
+        reveal();
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        const sent = (onSubmit.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+        expect(sent).toMatchObject({ chat_id: "made-w1", model: "gpt-6-luna" });
+        expect(sent).not.toHaveProperty("training_mode");
+    });
+
+    it("a chat kept on this device only has no ladder: the card offers no hint", async () => {
+        turn.mockResolvedValue(
+            stage({ modes: ["counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
+        );
+        await composer("en-US", { trainingChatId: null, trainingModesAllowed: false, wordDocumentId: "d1" });
+        await send(QUESTION);
         expect(screen.queryByRole("button", { name: /Ask for a hint|Show hint/ })).toBeNull();
         expect(hintApi).not.toHaveBeenCalled();
     });
 
     it("a hint asked with the composer empty says so and asks nothing", async () => {
         turn.mockResolvedValue(
-            stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
+            stage({ modes: ["counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false, level: 1 }),
         );
         const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
         await send(QUESTION);
@@ -342,7 +376,7 @@ describe("Word composer — «Tu postura»", () => {
 
     it("keeps the round with the counterparty's lawyer outside the card, and sends it once the position is given", async () => {
         turn.mockResolvedValue(
-            stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false }),
+            stage({ modes: ["counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false }),
         );
         const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
         type("Procede por el impago.");
@@ -366,7 +400,7 @@ describe("Word composer — «Tu postura»", () => {
 
     it("the offer of the round with nothing written is neutral guidance, never red, and plain Send then goes in the round", async () => {
         turn.mockResolvedValue(
-            stage({ modes: ["hint", "counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false }),
+            stage({ modes: ["counterpart"], nextHintLevel: 1, counterpartNextStep: 1, verificationAllowed: false }),
         );
         const onSubmit = await composer("en-US", { trainingChatId: "chat-1", trainingModesAllowed: true });
         fireEvent.click(screen.getByRole("button", { name: "Test it against the counterparty's lawyer" }));

@@ -437,13 +437,13 @@ describe("ChatInput — «Tu postura»", () => {
     describe("the hint, inside the card", () => {
         const open = {
             ...owed,
-            modes: ["hint", "counterpart"] as Modes,
+            modes: ["counterpart"] as Modes,
             nextHintLevel: 1 as 1 | 2 | 3 | null,
             counterpartNextStep: 1 as 1 | 2 | 3 | null,
         };
         const withClose = {
             ...open,
-            modes: ["hint", "counterpart", "counterpart_close"] as Modes,
+            modes: ["counterpart", "counterpart_close"] as Modes,
             counterpartNextStep: 2 as 1 | 2 | 3 | null,
         };
 
@@ -631,7 +631,7 @@ describe("ChatInput — «Tu postura»", () => {
             });
 
             it("is not offered where the server opens no round", () => {
-                vi.mocked(useTrainingStage).mockReturnValue({ ...owed, modes: ["hint"] as Modes, nextHintLevel: 1 });
+                vi.mocked(useTrainingStage).mockReturnValue({ ...owed, modes: [] as Modes, nextHintLevel: 1 });
                 renderComposer(vi.fn(), true);
                 expect(screen.queryByRole("button", NONE)).toBeNull();
             });
@@ -1353,7 +1353,7 @@ describe("ChatInput — consulta de datos en el asistente", () => {
 
     it("a consultation owes nothing and offers no hint or round", () => {
         vi.mocked(useTrainingStage).mockReturnValue(
-            pasante({ modes: ["hint", "counterpart"] as Modes, nextHintLevel: 1, counterpartNextStep: 1 }),
+            pasante({ modes: ["counterpart"] as Modes, nextHintLevel: 1, counterpartNextStep: 1 }),
         );
         renderComposer(vi.fn(), true);
         type(LOOKUP);

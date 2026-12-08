@@ -135,7 +135,7 @@ const PASANTE: TrainingEffectiveStage = {
     confidence_required: true,
     verification_allowed: true,
     urgency_pass: null,
-    modes: ["hint", "counterpart"],
+    modes: ["counterpart"],
     next_hint_level: 1,
     counterpart_next_step: 1,
 };

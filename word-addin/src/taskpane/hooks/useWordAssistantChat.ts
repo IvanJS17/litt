@@ -360,6 +360,8 @@ export function useWordAssistantChat({
           input.kind === "resume"
             ? input.chatId
             : (input.chatId ?? chatId ??
+              // A hint on the first question already started this chat: the question goes into it.
+              submission?.chat_id ??
               (wordChatStorage === "local" ? crypto.randomUUID() : undefined));
         if (requestChatId && !chatId) {
           onChatIdChange(requestChatId);

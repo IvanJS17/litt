@@ -8587,24 +8587,9 @@
         "counterpartOffer": "Optional: test your position against the counterparty's lawyer",
         "counterpartWhat": "What is this?",
         "counterpartStatus": "Turn {step} of 3 in this round.",
-        "hintButton": "Ask for a hint",
-        "hintExplain": "A hint points the way and never gives the answer. It starts from your position and your question.",
-        "hintNext": "Next: hint {level} of 3, {name}.",
-        "hintsDone": "You already asked for all three hints in this conversation. Send your question to see the answer.",
         "more": "More ways to practice",
         "needsQuestion": "Write your question and press it again.",
         "region": "Help for this turn",
-        "rungState": {
-          "next": "next",
-          "pending": "pending",
-          "used": "used"
-        },
-        "rungs": {
-          "focus": "Focus",
-          "review": "What to review",
-          "where": "Where to look"
-        },
-        "rungsLabel": "Rungs of the hint ladder",
         "counterpartReply": "Reply to opposing counsel (turn {step} of 3)",
         "counterpartArmed": "Write how you want to defend your position and press Send.",
         "counterpartArmedCancel": "Never mind",

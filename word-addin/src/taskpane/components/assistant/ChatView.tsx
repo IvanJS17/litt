@@ -76,6 +76,8 @@ interface ChatViewProps
     onEditApplyModeChange: (mode: WordEditApplyMode) => void;
     /** LiTT training: the chat whose notes the hint ladder is counted from (cloud chats only). */
     trainingChatId?: string | null;
+    /** The open document: where the server starts the chat a first-question hint is counted on. */
+    wordDocumentId?: string;
     /** LiTT training: false for a chat kept on this device only, where the server offers no hint. */
     trainingModesAllowed?: boolean;
 }
@@ -194,6 +196,7 @@ export function ChatView({
     editApplyMode,
     onEditApplyModeChange,
     trainingChatId,
+    wordDocumentId,
     trainingModesAllowed,
 }: ChatViewProps): React.ReactElement {
     const t = useTranslations();
@@ -943,6 +946,7 @@ export function ChatView({
                 editApplyMode={editApplyMode}
                 onEditApplyModeChange={onEditApplyModeChange}
                 trainingChatId={trainingChatId}
+                wordDocumentId={wordDocumentId}
                 trainingModesAllowed={trainingModesAllowed}
                 // A chat kept on this device has no notes the server can read:
                 // the pane says whether it already holds an earlier question.

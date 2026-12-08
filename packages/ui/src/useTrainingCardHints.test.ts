@@ -33,7 +33,7 @@ describe("useTrainingCardHints", () => {
     expect(onNeedsPosition).toHaveBeenCalled();
   });
 
-  it("needs a chat that exists: with none it asks nothing", async () => {
+  it("with no chat and nowhere to start one, asks nothing", async () => {
     const { result, send } = setup({ chatId: null });
     await act(async () => result.current.ask("¿Procede?"));
     expect(send).not.toHaveBeenCalled();
@@ -59,5 +59,48 @@ describe("useTrainingCardHints", () => {
     await act(async () => result.current.ask("¿Procede?"));
     rerender({ ...props, chatId: "chat-2" });
     expect(result.current.given).toEqual([]);
+  });
+
+  describe("the first question, before the chat exists", () => {
+    const START = { surface: "chat" as const, project_id: "p1", model: "m1", credential_ref: "user:k" };
+    const started = (step: 1 | 2 | 3, next: 1 | 2 | 3 | null): TrainingHint => ({ ...hint(step, next), chat_id: "made-1", model: "m1" });
+
+    it("asks with where to start the chat and the route to pin, and no chat id: still no turn", async () => {
+      const { result, send } = setup({ chatId: null, start: START });
+      send.mockResolvedValueOnce(started(1, 2));
+      await act(async () => result.current.ask("¿Procede?"));
+      expect(send).toHaveBeenCalledWith({ attempt: POSITION, question: "¿Procede?", ...START });
+      expect(result.current.given).toEqual([{ step: 1, text: "pista 1" }]);
+      expect(result.current.next).toBe(2);
+    });
+
+    it("keeps the chat the server made: the next hint names it (one ladder), and the host reads it to send the question there", async () => {
+      const { result, send } = setup({ chatId: null, start: START });
+      send.mockResolvedValueOnce(started(1, 2)).mockResolvedValueOnce(hint(2, 3));
+      await act(async () => result.current.ask("¿Procede?"));
+      expect(result.current.startedChat).toEqual({ chatId: "made-1", model: "m1" });
+      await act(async () => result.current.ask("¿Procede?"));
+      expect(send).toHaveBeenLastCalledWith({ chat_id: "made-1", attempt: POSITION, question: "¿Procede?" });
+      expect(result.current.given).toHaveLength(2);
+    });
+
+    it("forgets the started chat when the host adopts a chat of its own, or on reset", async () => {
+      const { result, rerender, props, send } = setup({ chatId: null, start: START });
+      send.mockResolvedValue(started(1, 2));
+      await act(async () => result.current.ask("¿Procede?"));
+      rerender({ ...props, chatId: "made-1" });
+      expect(result.current.startedChat).toBeNull();
+      expect(result.current.given).toEqual([]);
+      rerender({ ...props, chatId: null });
+      await act(async () => result.current.ask("¿Procede?"));
+      act(() => result.current.reset());
+      expect(result.current.startedChat).toBeNull();
+    });
+
+    it("an existing chat never sends the start", async () => {
+      const { result, send } = setup({ start: START });
+      await act(async () => result.current.ask("¿Procede?"));
+      expect(send).toHaveBeenCalledWith({ chat_id: "chat-1", attempt: POSITION, question: "¿Procede?" });
+    });
   });
 });

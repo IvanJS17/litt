@@ -123,19 +123,9 @@ const WORDS: Record<string, string> = {
   "modes.counterpartFull": "This round already had three turns.",
   "modes.counterpartOffer": "Optional: test your position against the counterparty's lawyer",
   "modes.counterpartWhat": "What is this?",
-  "modes.hintButton": "Ask for a hint",
-  "modes.hintExplain": "A hint never gives the answer.",
   "modes.more": "More ways to practice",
-  "modes.hintsDone": "You already asked for all three hints.",
   "modes.needsQuestion": "Write your question and press it again.",
   "modes.region": "Help for this turn",
-  "modes.rungState.next": "next",
-  "modes.rungState.pending": "pending",
-  "modes.rungState.used": "used",
-  "modes.rungs.focus": "Focus",
-  "modes.rungs.review": "What to review",
-  "modes.rungs.where": "Where to look",
-  "modes.rungsLabel": "Rungs of the hint ladder",
   noComparison: "No comparison: this chat is only on this device. To get one, save chats in the cloud in Settings.",
   noteCloseHeading: "How the round went",
   noteModeCounterpartClose: "Close of the round",
@@ -183,8 +173,6 @@ export const fakeTranslate: TrainingTranslate = (key, values) => {
       return `Hint ${values?.n} of 3`;
     case "bet.hintShow":
       return `Show hint ${values?.n} of 3`;
-    case "modes.hintNext":
-      return `Next: hint ${values?.level} of 3, ${values?.name}.`;
     case "modes.counterpartStatus":
       return `Turn ${values?.step} of 3.`;
     case "noteModeHint":

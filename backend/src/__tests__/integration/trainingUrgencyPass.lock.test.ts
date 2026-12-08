@@ -134,7 +134,7 @@ describe("an urgency pass and the modes (hints, counterpart)", () => {
         const { db, tables } = setup();
         tables.training_turn_notes = [];
         tables.organizations = [{ id: ORG, kind: "team", deleted_at: null }];
-        expect(await begin(db, "hint")).toMatchObject({ ok: true, plan: { mode: "hint", step: 1 } });
+        expect(await begin(db, "counterpart")).toMatchObject({ ok: true, plan: { mode: "counterpart", step: 1 } });
 
         tables.training_urgency_passes.push({
             id: "pass-1",
@@ -155,7 +155,7 @@ describe("an urgency pass and the modes (hints, counterpart)", () => {
         expect(during).toMatchObject({ stage: "pasante", passActive: true });
 
         tables.training_urgency_passes[0].expires_at = minutesFromNow(-1);
-        expect(await begin(db, "hint")).toMatchObject({ ok: true });
+        expect(await begin(db, "counterpart")).toMatchObject({ ok: true });
     });
 });
 

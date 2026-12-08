@@ -449,8 +449,10 @@ describe("a hint that arrives under the sticky footer", () => {
     rerender(<Harness hint={{ level: 1, next: null, onAsk: () => {}, given: [...two, { step: 3, text: "tercera" }] }} />);
     const all = scroll.mock.contexts.map((el) => (el as HTMLElement).textContent).join("|");
     expect(all).toContain("tercera");
-    // The line that closes it is the last thing brought into view, so it is not left under the footer.
-    expect((scroll.mock.contexts.at(-1) as HTMLElement).textContent).toBe(betText.hintsUsed);
+    // The line that closes it is brought into view too, so it is not left under the footer…
+    expect(all).toContain(betText.hintsUsed);
+    // …but the hint is the last one: a long hint is read from its first line, never pushed out by the line.
+    expect((scroll.mock.contexts.at(-1) as HTMLElement).textContent).toContain("tercera");
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 });

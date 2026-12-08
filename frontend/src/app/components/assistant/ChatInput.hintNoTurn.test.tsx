@@ -108,7 +108,8 @@ const stage = (over: Record<string, unknown> = {}) => ({
     verificationAllowed: false,
     level: 1 as const,
     criterionAttemptOwed: true,
-    modes: ["hint"] as import("@mike/contracts").TrainingTurnMode[],
+    // A hint is no turn mode: the ladder's next rung is what says it is open.
+    modes: [] as import("@mike/contracts").TrainingTurnMode[],
     nextHintLevel: 1 as 1 | 2 | 3 | null,
     counterpartNextStep: null as 1 | 2 | 3 | null,
     ...over,
@@ -208,7 +209,7 @@ describe("ChatInput — a hint without a turn", () => {
 
     describe("level 2, on request before the next question (F2)", () => {
         beforeEach(() => {
-            vi.mocked(useTrainingStage).mockReturnValue(stage({ level: 2 as const, modes: ["hint"] }));
+            vi.mocked(useTrainingStage).mockReturnValue(stage({ level: 2 as const }));
         });
 
         it("keeps the question in the composer and the card open, and sends no turn", async () => {
@@ -226,16 +227,67 @@ describe("ChatInput — a hint without a turn", () => {
             expect(positionField()).toHaveValue(ATTEMPT);
         });
 
-        it("with a chat that does not exist yet there is nothing to count against: the hint stays a turn there", () => {
-            const onSubmit = vi.fn();
-            render(<Composer onSubmit={onSubmit} chatId={null} stanceLater={false} />);
-            const box = screen.getByPlaceholderText("How can I help?");
-            fireEvent.change(box, { target: { value: QUESTION } });
-            fireEvent.keyDown(box, { key: "Enter" });
-            writePosition(ATTEMPT);
-            askHint();
-            expect(askTrainingHint).not.toHaveBeenCalled();
-            expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ training_mode: "hint" }));
+        // The first question of a chat that does not exist yet: the same path, never a turn.
+        describe("the first question, with no chat yet", () => {
+            const FIRST = { surface: "chat", project_id: "p1", model: "gpt-6-luna" };
+            const startedHint = { id: "h1", step: 1 as const, text: HINT_1, next_hint_level: 2 as const, chat_id: "made-1", model: "gpt-6-luna" };
+
+            function asked() {
+                const onSubmit = vi.fn();
+                render(<Composer onSubmit={onSubmit} chatId={null} stanceLater={false} />);
+                const box = screen.getByPlaceholderText("How can I help?");
+                fireEvent.change(box, { target: { value: QUESTION } });
+                fireEvent.keyDown(box, { key: "Enter" });
+                writePosition(ATTEMPT);
+                return onSubmit;
+            }
+
+            it("asks the no-turn route with where to start the chat, keeps the question in the composer and creates no turn", async () => {
+                vi.mocked(askTrainingHint).mockResolvedValue(startedHint);
+                const onSubmit = asked();
+                askHint();
+                expect(await screen.findByText(HINT_1)).toBeInTheDocument();
+                expect(askTrainingHint).toHaveBeenCalledWith({ ...FIRST, attempt: ATTEMPT, question: QUESTION });
+                expect(onSubmit).not.toHaveBeenCalled();
+                expect(screen.getByPlaceholderText("How can I help?")).toHaveValue(QUESTION);
+                expect(positionField()).toHaveValue(ATTEMPT);
+                expect(screen.getByRole("button", { name: "Show hint 2 of 3" })).toBeInTheDocument();
+            });
+
+            it("keeps one ladder: the second hint names the chat the first one started", async () => {
+                vi.mocked(askTrainingHint).mockResolvedValueOnce(startedHint).mockResolvedValueOnce({ id: "h2", step: 2, text: "Mira el título de rentas.", next_hint_level: 3 });
+                asked();
+                askHint();
+                await screen.findByText(HINT_1);
+                askHint();
+                await screen.findByText("Mira el título de rentas.");
+                expect(askTrainingHint).toHaveBeenLastCalledWith({ chat_id: "made-1", attempt: ATTEMPT, question: QUESTION });
+            });
+
+            it("sends the question into that chat afterwards, on the model it was pinned to, as a plain turn (never training_mode hint)", async () => {
+                vi.mocked(askTrainingHint).mockResolvedValue(startedHint);
+                const onSubmit = asked();
+                askHint();
+                await screen.findByText(HINT_1);
+                fireEvent.click(screen.getAllByRole("radio")[2]);
+                fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
+                await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+                const sent = onSubmit.mock.calls[0][0] as Record<string, unknown>;
+                expect(sent).toMatchObject({ chat_id: "made-1", model: "gpt-6-luna", attempt: expect.stringContaining(ATTEMPT), content: QUESTION });
+                expect(sent).not.toHaveProperty("training_mode");
+                expect(sent).not.toHaveProperty("credential_ref");
+            });
+
+            it("asks for the question first, with a neutral line, when none is written: no chat is started", () => {
+                render(<Composer onSubmit={vi.fn()} chatId={null} stanceLater={false} />);
+                const box = screen.getByPlaceholderText("How can I help?");
+                fireEvent.change(box, { target: { value: "x" } });
+                fireEvent.keyDown(box, { key: "Enter" });
+                fireEvent.change(box, { target: { value: "" } });
+                writePosition(ATTEMPT);
+                askHint();
+                expect(askTrainingHint).not.toHaveBeenCalled();
+            });
         });
     });
 });

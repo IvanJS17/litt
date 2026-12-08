@@ -2777,7 +2777,7 @@ export async function putTrainingTurnKind(messageId: string) {
  * «Pistas sin turno»: a hint asked from inside the card. It is no chat turn (no
  * message, no held answer); the server counts it in the same ladder of three.
  */
-export async function askTrainingHint(body: { chat_id: string; attempt: string; question: string }) {
+export async function askTrainingHint(body: import("@mike/contracts").TrainingHintRequest) {
     return supervisionWrite<import("@mike/contracts").TrainingHint>("/training-notes/hints", "POST", body);
 }
 
@@ -5156,7 +5156,7 @@ export async function streamChat(payload: {
     attempt_later?: boolean;
     /** LiTT training: how sure they are of it, 1 to 4; the server requires it with the approach. */
     confidence?: import("@mike/contracts").TrainingConfidenceLevel;
-    /** LiTT training: ask for a hint or a round with the counterparty's lawyer; the server picks the rung. */
+    /** LiTT training: ask for a round with the counterparty's lawyer; the server picks the turn. */
     training_mode?: import("@mike/contracts").TrainingTurnMode;
     /** LiTT training: a review task (`verification`) is sent without a position; absent is a judgment question. */
     message_kind?: import("@mike/client").TrainingMessageKind;
@@ -5198,7 +5198,7 @@ export async function streamProjectChat(payload: {
     attempt_later?: boolean;
     /** LiTT training: how sure they are of it, 1 to 4; the server requires it with the approach. */
     confidence?: import("@mike/contracts").TrainingConfidenceLevel;
-    /** LiTT training: ask for a hint or a round with the counterparty's lawyer; the server picks the rung. */
+    /** LiTT training: ask for a round with the counterparty's lawyer; the server picks the turn. */
     training_mode?: import("@mike/contracts").TrainingTurnMode;
     /** LiTT training: a review task (`verification`) is sent without a position; absent is a judgment question. */
     message_kind?: import("@mike/client").TrainingMessageKind;

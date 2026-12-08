@@ -29,17 +29,9 @@ describe("useTrainingText", () => {
         expect(note.confidence("Sin duda")).toBe("Cómo lo dijiste: Sin duda");
     });
 
-    it("words the hints and the counterparty round in es-MX, addressing the user as tú", () => {
+    it("words the counterparty round in es-MX, addressing the user as tú", () => {
         const { result } = renderHook(() => useTrainingText(), { wrapper: inLocale("es-MX", esMX as typeof enUS) });
         const { modes, note, closeMessage, needsQuestion } = result.current;
-        expect(modes.hintButton).toBe("Pedir una pista");
-        expect(modes.hintNext(2, modes.rungs[2])).toBe("Sigue: pista 2 de 3, Dónde buscar.");
-        expect([1, 2, 3].map((rung) => modes.rungs[rung as 1 | 2 | 3])).toEqual([
-            "Enfoque",
-            "Dónde buscar",
-            "Qué revisar",
-        ]);
-        expect(modes.rungState).toEqual({ used: "usada", next: "siguiente", pending: "pendiente" });
         expect(modes.counterpartStatus(3)).toBe("Turno 3 de 3 de esta ronda.");
         expect(modes.closeButton).toBe("Cerrar la ronda");
         expect(closeMessage).toBe("Cierro la ronda con el abogado de la contraparte.");

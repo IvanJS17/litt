@@ -59,6 +59,7 @@ import {
     focusTrainingAttempt,
     useTrainingStageStale,
     useTrainingCardHints,
+    type TrainingHintStart,
     TrainingUrgencyPassLineUI,
     TrainingKindLineUI,
     TrainingLevelLineUI,
@@ -184,6 +185,8 @@ interface Props {
      * keys drafts and selections and may be namespaced (tabular reviews).
      */
     chatId?: string | null;
+    /** The review a review chat belongs to: where the server starts the chat a first-question hint is counted on. */
+    tabularReviewId?: string;
     /**
      * Keeps the unsent text and attachments when the composer unmounts and
      * restores them when the same chat's composer mounts again (a side chat
@@ -296,6 +299,7 @@ function ChatInputForChatImpl(
         chatReasoningLevel,
         chatKey,
         chatId,
+        tabularReviewId,
         draftStore,
         offerCredentialChoice = true,
         trainingTurns = false,
@@ -590,11 +594,29 @@ function ChatInputForChatImpl(
     // shows in the card, the question and the position stay, and the server
     // counts it in the same ladder of three. The state is the shared hook's
     // (packages/ui), the same one the Word task pane uses.
-    const hintOpen = trainingTurn.modes.includes("hint");
+    // A hint is no turn mode: it is open when the ladder has a rung.
+    const hintOpen = trainingTurn.nextHintLevel !== null;
+    // The first question of a chat that does not exist yet: the server starts
+    // the chat the hint is counted on (pinned to the route chosen here), and
+    // the question is then sent into it. Where it can start one depends on the
+    // surface; without a model there is nothing to pin yet.
+    const hintStart: TrainingHintStart | null = !model
+        ? null
+        : trainingKindSurface === "tabular"
+          ? tabularReviewId
+              ? { surface: "tabular", review_id: tabularReviewId, model }
+              : null
+          : {
+                surface: "chat",
+                ...(projectId ? { project_id: projectId } : workspaceOrgId ? { org_id: workspaceOrgId } : {}),
+                model,
+                ...(offerCredentialChoice && !routeFixed && credential.value ? { credential_ref: credential.value } : {}),
+            };
     const cardHints = useTrainingCardHints({
         chatId,
         attempt,
         send: (body) => askTrainingHint(body),
+        start: hintStart,
         stage: { open: hintOpen, next: trainingTurn.nextHintLevel },
         onNeedsPosition: () => setHoldKind("hint"),
         onGiven: () => setHoldKind(null),
@@ -602,6 +624,12 @@ function ChatInputForChatImpl(
     const { given: givenHints, busy: hintBusy, failed: hintFailed, next: nextRung } = cardHints;
     const resetGivenHints = cardHints.reset;
     const askCardHint = cardHints.ask;
+    // A hint that started the chat pinned it: the route is fixed from there, as it is after a first answer.
+    const hintChat = cardHints.startedChat;
+    const routeFixedNow = routeFixed || hintChat !== null;
+    useEffect(() => {
+        if (hintChat?.model) setModel(hintChat.model);
+    }, [hintChat?.model, setModel]);
     // The held card: the question already went, so its text is the turn's own.
     const heldQuestion = (() => {
         const content = chatId ? getAssistantTurn(chatId)?.userMessage?.content : null;
@@ -685,7 +713,7 @@ function ChatInputForChatImpl(
 
     const handleModelChange = useCallback(
         (nextModel: string) => {
-            if (routeFixed) return;
+            if (routeFixedNow) return;
             setModel(nextModel);
             // Keep rapid picker changes ordered so the final database value
             // always matches the final visible selection.
@@ -693,7 +721,7 @@ function ChatInputForChatImpl(
                 .catch(() => false)
                 .then(() => persistChatModelSelection(nextModel, chatKey));
         },
-        [chatKey, persistChatModelSelection, routeFixed, setModel],
+        [chatKey, persistChatModelSelection, routeFixedNow, setModel],
     );
 
     const handleReasoningChange = useCallback(
@@ -1065,23 +1093,21 @@ function ChatInputForChatImpl(
             // The send is held until the position is given. The first send
             // opens the card; after that, what the position still lacks is said.
             if (!stanceOpen) {
-                setStanceMode(turnMode && turnMode !== "hint" ? turnMode : null);
+                setStanceMode(turnMode ?? null);
                 setStanceOpen(true);
                 focusTrainingAttempt(`${trainingAttemptId}-field`);
                 return;
             }
             if (!isTrainingAttemptReady(attempt)) {
-                setHoldKind(turnMode === "hint" ? "hint" : "reveal");
+                setHoldKind("reveal");
                 return;
             }
-            // A hint is not rated: it has no answer for the mark to be compared with.
-            if (needsConfidence && turnMode !== "hint" && confidence === null) {
+            if (needsConfidence && confidence === null) {
                 setHoldKind("reveal");
                 return;
             }
         }
-        // A hint is not rated: it has no answer for the mark to be compared with.
-        const rated = needsConfidence && owesStance && !sendFirst && turnMode !== "hint";
+        const rated = needsConfidence && owesStance && !sendFirst;
         setValue("");
         draftStore?.delete(draftKey);
         if (textareaRef.current) {
@@ -1110,16 +1136,12 @@ function ChatInputForChatImpl(
         setModeErrorAt(null);
         setArmedRound(false);
         setHoldKind(null);
-        // A hint is asked from a position that may be rewritten with it in
-        // view, and asked unrated: both stay, and so does the card, for the
-        // turn that follows. Any other turn starts the next position afresh.
-        if (turnMode !== "hint") {
-            resetGivenHints();
-            setAttempt("");
-            setConfidence(null);
-            setStanceOpen(false);
-            setStanceMode(null);
-        }
+        // A turn starts the next position afresh (a hint is no turn: it never gets here).
+        resetGivenHints();
+        setAttempt("");
+        setConfidence(null);
+        setStanceOpen(false);
+        setStanceMode(null);
 
         onSubmit?.({
             role: "user",
@@ -1127,10 +1149,12 @@ function ChatInputForChatImpl(
             files: files.length > 0 ? files : undefined,
             workflow: workflow ?? undefined,
             playbook: selectedPlaybook ?? undefined,
-            model,
-            ...(offerCredentialChoice && !routeFixed && credential.value
+            model: hintChat?.model || model,
+            ...(offerCredentialChoice && !routeFixedNow && credential.value
                 ? { credential_ref: credential.value }
                 : {}),
+            // The chat a hint started: the question goes into it, so the hints already given stay on its ladder.
+            ...(hintChat && !chatId ? { chat_id: hintChat.chatId } : {}),
             reasoning: reasoningLevel,
             ...(owesStance && !sendFirst ? { attempt: attempt.trim() } : {}),
             ...(sendFirst ? { attempt_later: true } : {}),
@@ -1244,7 +1268,6 @@ function ChatInputForChatImpl(
                         compact
                         state={{ ...trainingTurn, modes: ["counterpart"] }}
                         text={trainingText.modes}
-                        hideHint
                         onPick={handleMode}
                         disabled={!composerOpen || isLoading}
                         error={
@@ -1472,16 +1495,15 @@ function ChatInputForChatImpl(
                                 voluntary={voluntaryAttempt && attemptSkipped}
                                 round={stanceMode === "counterpart"}
                                 hint={
-                                    trainingTurn.modes.length > 0 || givenHints.length > 0
+                                    hintOpen || trainingTurn.modes.length > 0 || givenHints.length > 0
                                         ? {
                                               level:
                                                   trainingTurn.level === 2
                                                       ? 2
                                                       : 1,
                                               next: nextRung,
-                                              // With a chat to count against the hint stays in the card; a chat that does not exist yet has no ladder, so it is a turn there.
+                                              // The hint stays in the card, with or without a chat yet: it is never a turn.
                                               onAsk: () => {
-                                                  if (!chatId) return handleMode("hint");
                                                   if (!value.trim()) return setModeErrorAt(value);
                                                   void askCardHint(value);
                                               },
@@ -1521,7 +1543,6 @@ function ChatInputForChatImpl(
                             className="px-4 pt-3"
                             state={trainingTurn}
                             text={trainingText.modes}
-                            hideHint
                             onPick={handleMode}
                             disabled={!composerOpen || isLoading}
                             error={modeError && !stanceOpen ? trainingText.needsQuestion : null}
@@ -1640,7 +1661,7 @@ function ChatInputForChatImpl(
                                     reasoningLevel={reasoningLevel}
                                     onReasoningChange={handleReasoningChange}
                                     working={isLoading}
-                                    locked={routeFixed}
+                                    locked={routeFixedNow}
                                     askForChoice
                                     previousModelId={previousModelId}
                                     choiceRequest={modelChoiceRequest}
@@ -1649,7 +1670,7 @@ function ChatInputForChatImpl(
                                     }
                                 />
                             )}
-                            {!chatSettingsLoading && offerCredentialChoice && !routeFixed && composerOpen && model !== "" && (
+                            {!chatSettingsLoading && offerCredentialChoice && !routeFixedNow && composerOpen && model !== "" && (
                                 <ChatCredentialPicker
                                     options={credential.options}
                                     value={credential.value}

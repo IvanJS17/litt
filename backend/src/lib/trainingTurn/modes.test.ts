@@ -10,7 +10,6 @@ import {
     recordTrainingNote,
     trainingEnginePlan,
     TRAINING_COUNTERPART_DONE_CODE,
-    TRAINING_HINT_LIMIT_CODE,
     TRAINING_MODE_NOT_ALLOWED_CODE,
     type TrainingSurface,
 } from "./index";
@@ -28,9 +27,7 @@ vi.mock("../trainingCounterpart", async (importOriginal) => ({
 const ORG = "00000000-0000-4000-8000-000000000010";
 const PROJECT = "00000000-0000-4000-8000-000000000020";
 const USER = "00000000-0000-4000-8000-000000000001";
-const OTHER = "00000000-0000-4000-8000-000000000002";
 const CHAT = "00000000-0000-4000-8000-0000000000c1";
-const OTHER_CHAT = "00000000-0000-4000-8000-0000000000c2";
 const ATTEMPT = "a".repeat(TRAINING_ATTEMPT_MIN_CHARS + 20);
 const NOW = Date.now();
 
@@ -108,8 +105,9 @@ beforeEach(() => {
 });
 
 describe("readMode", () => {
-    it("reads the three modes, nothing as no mode, and anything else as unknown", () => {
-        expect(readMode("hint")).toBe("hint");
+    it("reads the round's two modes, nothing as no mode, and anything else (a hint included) as unknown", () => {
+        // A hint is never a turn: it is asked from the card (POST /training-notes/hints), whatever the chat.
+        expect(readMode("hint")).toBeUndefined();
         expect(readMode("counterpart")).toBe("counterpart");
         expect(readMode("counterpart_close")).toBe("counterpart_close");
         for (const none of [undefined, null, ""]) expect(readMode(none)).toBeNull();
@@ -119,9 +117,20 @@ describe("readMode", () => {
     });
 });
 
+describe("a hint is not a turn mode", () => {
+    it.each(["chat", "project_chat", "tabular", "word"] as const)(
+        "%s: training_mode hint is refused with training_mode_not_allowed, with or without a chat, for a pasante with every need met",
+        async (surface) => {
+            for (const chatId of [CHAT, null]) {
+                expect(await begin("hint", { surface, chatId })).toMatchObject({ ok: false, code: TRAINING_MODE_NOT_ALLOWED_CODE });
+            }
+        },
+    );
+});
+
 describe("modes: surface × stage × pass × mode", () => {
     const SURFACES: TrainingSurface[] = ["chat", "project_chat", "tabular", "word"];
-    const MODES = ["hint", "counterpart", "counterpart_close", "criteria_contrast", "nonsense"] as const;
+    const MODES = ["counterpart", "counterpart_close", "criteria_contrast", "nonsense"] as const;
     for (const surface of SURFACES) {
         for (const stage of [null, "junior", "pasante"] as const) {
             for (const pass of [false, true]) {
@@ -130,7 +139,7 @@ describe("modes: surface × stage × pass × mode", () => {
                     const passApplies = pass && surface !== "word";
                     const open = stage === "pasante" && !passApplies;
                     // A close needs a round to close; a pasante with one open is exercised below.
-                    const known = mode === "hint" || mode === "counterpart";
+                    const known = mode === "counterpart";
                     it(`${surface} · ${stage ?? "no stage"} · ${pass ? "pass" : "no pass"} · ${mode}`, async () => {
                         const begun = await begin(mode, {
                             stage,
@@ -155,12 +164,12 @@ describe("modes: surface × stage × pass × mode", () => {
     }
 
     it("an urgency pass turns the modes off, and the pass ending turns them back on", async () => {
-        expect(await begin("hint", { pass: true })).toMatchObject({ ok: false, code: TRAINING_MODE_NOT_ALLOWED_CODE });
-        expect(await begin("hint", { pass: false })).toMatchObject({ ok: true });
+        expect(await begin("counterpart", { pass: true })).toMatchObject({ ok: false, code: TRAINING_MODE_NOT_ALLOWED_CODE });
+        expect(await begin("counterpart", { pass: false })).toMatchObject({ ok: true });
     });
 
     it("a chat the server keeps no notes of (Word with local storage) has no modes", async () => {
-        expect(await begin("hint", { surface: "word", persisted: false })).toMatchObject({
+        expect(await begin("counterpart", { surface: "word", persisted: false })).toMatchObject({
             ok: false,
             code: TRAINING_MODE_NOT_ALLOWED_CODE,
         });
@@ -179,8 +188,8 @@ describe("modes: surface × stage × pass × mode", () => {
         });
     });
 
-    it("a mode still owes the approach (a hint is asked from a planteamiento)", async () => {
-        expect(await begin("hint", { body: { attempt: undefined } })).toMatchObject({
+    it("a mode still owes the approach (the round is asked from a planteamiento)", async () => {
+        expect(await begin("counterpart", { body: { attempt: undefined } })).toMatchObject({
             ok: false,
             code: TRAINING_ATTEMPT_REQUIRED_CODE,
         });
@@ -188,81 +197,6 @@ describe("modes: surface × stage × pass × mode", () => {
             ok: false,
             code: TRAINING_ATTEMPT_REQUIRED_CODE,
         });
-    });
-});
-
-describe("the hint ladder is the server's", () => {
-    it("starts at 1 and climbs with the chat's own hint notes, whatever the client says", async () => {
-        const forged = { step: 3, hint_level: 3, level: 3, next_hint_level: 3, mode_step: 3 };
-        const rung = async (notes: Row[]) => {
-            const begun = await begin("hint", { notes, body: forged });
-            return begun.ok ? begun.plan.step : begun;
-        };
-        expect(await rung([])).toBe(1);
-        expect(await rung([hint(1)])).toBe(2);
-        sequence = 0;
-        expect(await rung([hint(1), hint(2)])).toBe(3);
-    });
-
-    it("refuses a fourth hint, with its own code", async () => {
-        const notes = [hint(1), hint(2), hint(3)];
-        expect(await begin("hint", { notes })).toMatchObject({
-            ok: false,
-            status: 400,
-            code: TRAINING_HINT_LIMIT_CODE,
-        });
-    });
-
-    it("starts over after the full answer, and never repeats or skips a rung", async () => {
-        const climbed = [hint(1), hint(2), hint(3), note()];
-        expect(await begin("hint", { notes: climbed })).toMatchObject({ ok: true, plan: { step: 1 } });
-        // Hints 1 and 3 with a plain turn between them: the ladder after the plain turn is at 1.
-        sequence = 0;
-        const gap = [hint(1), hint(2), note(), hint(1)];
-        expect(await begin("hint", { notes: gap })).toMatchObject({ ok: true, plan: { step: 2 } });
-    });
-
-    it("counts only this person's notes of this chat", async () => {
-        const notes = [
-            hint(1, { trainee_user_id: OTHER }),
-            hint(2, { trainee_user_id: OTHER }),
-            hint(1, { chat_id: OTHER_CHAT }),
-            hint(2, { chat_id: OTHER_CHAT }),
-        ];
-        expect(await begin("hint", { notes })).toMatchObject({ ok: true, plan: { step: 1 } });
-        expect(await begin("hint", { notes, chatId: null })).toMatchObject({ ok: true, plan: { step: 1 } });
-    });
-
-    it("reads each surface's own chat column", async () => {
-        const notes = [hint(1, { chat_id: null, word_chat_id: CHAT }), hint(2, { chat_id: null, word_chat_id: CHAT })];
-        expect(await begin("hint", { notes, surface: "word" })).toMatchObject({ ok: true, plan: { step: 3 } });
-        expect(await begin("hint", { notes, surface: "chat" })).toMatchObject({ ok: true, plan: { step: 1 } });
-    });
-
-    it("is not rated and not contrasted: any mark sent with a hint is dropped, and none is required", async () => {
-        const withMark = await begin("hint", { body: { confidence: 4 } });
-        expect(withMark).toMatchObject({ ok: true, plan: { confidence: null } });
-        const noMark = await begin("hint", { body: { confidence: undefined } });
-        expect(noMark).toMatchObject({ ok: true, plan: { confidence: null } });
-        // The counterpart is a rated approach like any other.
-        expect(await begin("counterpart", { body: { confidence: undefined } })).toMatchObject({
-            ok: false,
-            code: "training_confidence_required",
-        });
-    });
-
-    it("throws when the chat's notes cannot be read, so a rung is never guessed", async () => {
-        const { db, failNext } = world("pasante", false);
-        failNext("training_turn_notes", "select", { message: "down" });
-        await expect(
-            beginTrainingTurn(db, {
-                surface: "chat",
-                userId: USER,
-                scope: { orgId: ORG, projectId: PROJECT },
-                body: { attempt: ATTEMPT, confidence: 3, training_mode: "hint" },
-                chatId: CHAT,
-            }),
-        ).rejects.toBeTruthy();
     });
 });
 
@@ -335,7 +269,7 @@ describe("the counterparty's lawyer round", () => {
 });
 
 describe("what a mode asks of the engine", () => {
-    it.each(["hint", "counterpart", "counterpart_close"] as const)(
+    it.each(["counterpart", "counterpart_close"] as const)(
         "%s only restricts: no writers, no ask_inputs, no subagents, and the server's footer",
         async (mode) => {
             const notes = mode === "counterpart_close" ? [counterpart(1)] : [];
@@ -354,7 +288,7 @@ describe("what a mode asks of the engine", () => {
         },
     );
 
-    it.each(["hint", "counterpart", "counterpart_close"] as const)(
+    it.each(["counterpart", "counterpart_close"] as const)(
         "%s never offers the methodology calculator, even if an earlier behavior had set it",
         async (mode) => {
             const notes = mode === "counterpart_close" ? [counterpart(1)] : [];
@@ -378,7 +312,7 @@ describe("what a mode asks of the engine", () => {
     );
 
     it("a junior's mode is refused, so the methodology turn is never a mode turn", async () => {
-        expect(await begin("hint", { stage: "junior" })).toMatchObject({ ok: false, code: TRAINING_MODE_NOT_ALLOWED_CODE });
+        expect(await begin("counterpart", { stage: "junior" })).toMatchObject({ ok: false, code: TRAINING_MODE_NOT_ALLOWED_CODE });
     });
 
     it("says the rung in the hint's text and never asks for the conclusion", () => {
@@ -403,9 +337,9 @@ describe("what a mode asks of the engine", () => {
     });
 
     it("puts a mode's text before another behavior's and keeps the limits already set", async () => {
-        const begun = await begin("hint");
+        const begun = await begin("counterpart");
         if (!begun.ok) throw new Error(begun.code);
-        expect(begun.plan.systemAddendum?.startsWith("ESTE TURNO ES UNA PISTA")).toBe(true);
+        expect(begun.plan.systemAddendum?.startsWith("ESTE TURNO ES UNA RONDA")).toBe(true);
     });
 });
 
@@ -424,11 +358,6 @@ describe("the note of a mode", () => {
         if (!result.ok) throw new Error("note");
         return { plan: begun.plan, note: result.note!, row: tables.training_turn_notes.at(-1)! };
     }
-
-    it("a hint is recorded pending until it is delivered, with its rung and no mark", async () => {
-        const { row } = await recorded("hint", [hint(1)]);
-        expect(row).toMatchObject({ mode: "hint", step: 2, contrast_status: "pending", confidence: null, attempt: ATTEMPT });
-    });
 
     it("a counterpart turn is provisional too, and the close waits for its own contrast", async () => {
         expect((await recorded("counterpart")).row).toMatchObject({ mode: "counterpart", step: 1, contrast_status: "pending" });
@@ -453,9 +382,7 @@ describe("the note of a mode", () => {
         expect(tables.training_turn_notes[0]).toMatchObject({ mode: null, step: null, contrast_status: "pending" });
     });
 
-    it("finishes a hint or a counterpart turn without a contrast, and a close with the round's", async () => {
-        const hinted = await recorded("hint");
-        finishTrainingTurn(world("pasante", false).db, { plan: hinted.plan, note: hinted.note, completed: true, answer: "pista", model: "m" });
+    it("finishes a counterpart turn without a contrast, and a close with the round's", async () => {
         const turn = await recorded("counterpart");
         finishTrainingTurn(world("pasante", false).db, { plan: turn.plan, note: turn.note, completed: true, answer: "objeción", model: "m" });
         expect(launchTurnContrast).not.toHaveBeenCalled();
@@ -474,8 +401,8 @@ describe("the note of a mode", () => {
         });
     });
 
-    it("a delivered hint or counterpart turn settles as skipped; one that was not stays provisional", async () => {
-        for (const mode of ["hint", "counterpart"]) {
+    it("a delivered counterpart turn settles as skipped; one that was not stays provisional", async () => {
+        for (const mode of ["counterpart"]) {
             const done = await recorded(mode);
             const { db, tables } = world("pasante", false, [{ id: done.note.id, mode, contrast_status: "pending" }]);
             finishTrainingTurn(db, { plan: done.plan, note: done.note, completed: true, answer: "x", model: "m" });
@@ -489,13 +416,11 @@ describe("the note of a mode", () => {
         }
     });
 
-    it("an aborted turn does not climb the ladder: two aborts, then the first rung is still the next", async () => {
+    it("an aborted turn does not climb the round: two aborts, then the first turn is still the next", async () => {
         const pending = (mode: string, step: number) => ({ mode, step, contrast_status: "pending" });
-        for (const [mode, expected] of [["hint", 1], ["counterpart", 1]] as const) {
-            const aborted = await recorded(mode, [pending(mode, 1), pending(mode, 2)]);
-            expect(aborted.row).toMatchObject({ mode, step: expected });
-        }
-        const delivered = await recorded("hint", [hint(1), pending("hint", 2), pending("hint", 3)]);
+        const aborted = await recorded("counterpart", [pending("counterpart", 1), pending("counterpart", 2)]);
+        expect(aborted.row).toMatchObject({ mode: "counterpart", step: 1 });
+        const delivered = await recorded("counterpart", [counterpart(1), pending("counterpart", 2), pending("counterpart", 3)]);
         expect(delivered.row.step).toBe(2);
     });
 

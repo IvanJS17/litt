@@ -390,8 +390,14 @@ export interface Message {
   trainingAnswerLost?: boolean;
   /** LiTT training: the thermometer mark (1 to 4) that goes with `attempt`. */
   confidence?: TrainingConfidenceLevel;
-  /** LiTT training: this turn is a hint or a round with the counterparty's lawyer; the server picks the rung. */
+  /** LiTT training: this turn is a round with the counterparty's lawyer; the server picks the turn. (A hint is never a turn.) */
   training_mode?: TrainingTurnMode;
+  /**
+   * LiTT training: the chat a hint on this first question started (the server
+   * made it, empty and pinned). The question is sent into it instead of a new
+   * one, so the hints already given stay on its ladder.
+   */
+  chat_id?: string;
   /**
    * LiTT training: this turn is a review task (`verification`), sent without a
    * position. Absent means a judgment question (`criterion`).

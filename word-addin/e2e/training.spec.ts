@@ -624,13 +624,14 @@ async function mockModesStage(
   return urls;
 }
 
-test("a hint is asked from the card of a chat that exists: no turn, the question and the position stay, three rungs", async ({
+test("a hint is asked from the card, on the FIRST question too: no turn, the question and the position stay, three rungs, one ladder", async ({
   addin,
   page,
 }) => {
   let rung: number | null = 1;
-  const urls = await mockModesStage(page, () => ({
-    modes: rung ? ["hint", "counterpart"] : ["counterpart"],
+  await mockModesStage(page, () => ({
+    // A hint is no turn mode: the ladder's next rung says it is open.
+    modes: ["counterpart"],
     next_hint_level: rung,
     counterpart_next_step: 1,
   }));
@@ -644,22 +645,26 @@ test("a hint is asked from the card of a chat that exists: no turn, the question
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ id: `h${step}`, step, text: `Pista número ${step}, con **negritas**.`, next_hint_level: rung }),
+      body: JSON.stringify({
+        id: `h${step}`,
+        step,
+        text: `Pista número ${step}, con **negritas**.`,
+        next_hint_level: rung,
+        // Only the first one starts the chat: the server made it, empty and pinned.
+        ...(step === 1 ? { chat_id: "hint-chat", model: "gpt-6-luna" } : {}),
+      }),
     });
+  });
+  const turns: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/word-chat")) turns.push(request.url());
   });
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();
 
-  // The first question has no chat to count in: the card offers no hint yet.
-  await sendQuestion(page);
-  await expect(page.getByRole("button", { name: /Ask for a hint|Show hint/ })).toHaveCount(0);
-  await givePosition(page);
-  await expect(page.getByText("Mira qué figura está en juego.")).toBeVisible();
-  rung = 1;
-
-  // The next question is in a chat that exists: the hint is asked inside the card.
-  const second = "¿Y si el arrendatario pagó tarde?";
-  await sendQuestion(page, second);
+  // The FIRST question has no chat yet: the card offers the hint all the same.
+  const question = "¿Procede la rescisión por falta de pago?";
+  await sendQuestion(page, question);
   const hint = page.getByRole("button", { name: "Ask for a hint" });
   await expect(hint).toBeVisible();
   await expect(page.getByText("If you don't know where to start, there's a hint.")).toBeVisible();
@@ -669,31 +674,38 @@ test("a hint is asked from the card of a chat that exists: no turn, the question
   await expect(page.getByRole("alert").filter({ hasText: "To ask for a hint" })).toBeVisible();
   const field = positionField(page);
   await field.fill(ATTEMPT);
-  const turns: string[] = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().endsWith("/word-chat")) turns.push(request.url());
-  });
   await hint.click();
   await expect(page.getByText("Hint 1 of 3")).toBeVisible();
-  expect(asked[0]).toEqual({ chat_id: "hint-chat", attempt: ATTEMPT, question: second });
+  // No chat id: it says where the server starts the chat (the open document) and the model to pin.
+  expect(asked[0]).toMatchObject({ surface: "word", attempt: ATTEMPT, question });
+  expect(asked[0]?.chat_id).toBeUndefined();
+  expect(typeof asked[0]?.document_id).toBe("string");
   await expect(page.getByRole("button", { name: "Show hint 2 of 3" })).toBeVisible();
   await expect(page.getByText("Want another one?")).toBeVisible();
-  expect(urls.some((url) => url.includes("chat_id=hint-chat"))).toBe(true);
 
   // Nothing was sent as a turn, and nothing was eaten: the question and the position are where they were.
-  await expect(page.getByPlaceholder("How can I help?")).toHaveValue(second);
+  await expect(page.getByPlaceholder("How can I help?")).toHaveValue(question);
   await expect(field).toHaveValue(ATTEMPT);
   expect(turns).toEqual([]);
 
-  // The next ones come from the same card, with nothing retyped; the ladder used up says so.
+  // The next ones come from the same card on the chat the first one started; the ladder used up says so.
   await page.getByRole("button", { name: "Show hint 2 of 3" }).click();
   await expect(page.getByText("Hint 2 of 3")).toBeVisible();
+  expect(asked[1]).toEqual({ chat_id: "hint-chat", attempt: ATTEMPT, question });
   await page.getByRole("button", { name: "Show hint 3 of 3" }).click();
   await expect(page.getByText("Hint 3 of 3")).toBeVisible();
   await expect(page.getByRole("button", { name: /Show hint|Ask for a hint/ })).toHaveCount(0);
   await expect(page.getByText("You've used all 3 hints.")).toBeVisible();
-  await expect(page.getByPlaceholder("How can I help?")).toHaveValue(second);
+  await expect(page.getByPlaceholder("How can I help?")).toHaveValue(question);
   expect(turns).toEqual([]);
+
+  // The question is then sent as a plain turn into the chat the hints were counted on.
+  const request = page.waitForRequest("**/word-chat");
+  await givePosition(page);
+  const sent = (await request).postDataJSON();
+  expect(sent.chat_id).toBe("hint-chat");
+  expect(sent.training_mode).toBeUndefined();
+  await expect(page.getByText("Mira qué figura está en juego.")).toBeVisible();
 });
 
 test("a counterparty round waits for the position, takes its turns and is closed with a line of its own", async ({
@@ -703,7 +715,7 @@ test("a counterparty round waits for the position, takes its turns and is closed
   let turns = 0;
   await mockModesStage(page, () => ({
     modes: [
-      ...(turns < 3 ? ["hint", "counterpart"] : ["hint"]),
+      ...(turns < 3 ? ["counterpart"] : []),
       ...(turns > 0 ? ["counterpart_close"] : []),
     ],
     next_hint_level: 1,
@@ -796,7 +808,7 @@ test("a chat kept on this device only is offered no hint and no round", async ({
   page,
 }) => {
   const urls = await mockModesStage(page, () => ({
-    modes: ["hint", "counterpart"],
+    modes: ["counterpart"],
     next_hint_level: 1,
     counterpart_next_step: 1,
   }));
@@ -997,7 +1009,7 @@ test("at 350 px the training lines sit inside the composer sheet, one at a time,
   await page.setViewportSize(PANE);
   await mockModesStage(page, () => ({
     verification_allowed: true,
-    modes: ["hint", "counterpart"],
+    modes: ["counterpart"],
     next_hint_level: 1,
     counterpart_next_step: 1,
   }));
@@ -1037,7 +1049,7 @@ test("at 350 px the training lines sit inside the composer sheet, one at a time,
 test("at 350 px the stance card opens with its title in view", async ({ addin, page }) => {
   await page.setViewportSize(PANE);
   await mockModesStage(page, () => ({
-    modes: ["hint", "counterpart"],
+    modes: ["counterpart"],
     next_hint_level: 1,
     counterpart_next_step: 1,
   }));
@@ -1062,7 +1074,7 @@ test("a chat kept on this device says the position is not compared, and says it 
   page,
 }) => {
   await page.setViewportSize(PANE);
-  await mockModesStage(page, () => ({ modes: ["hint", "counterpart"], next_hint_level: 1, counterpart_next_step: 1 }));
+  await mockModesStage(page, () => ({ modes: ["counterpart"], next_hint_level: 1, counterpart_next_step: 1 }));
   await addin.mockChatStream(["Procede la rescisión."]);
   await addin.gotoTaskpane();
   await addin.expectAuthedShell();

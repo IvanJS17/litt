@@ -162,6 +162,8 @@ interface ChatInputProps {
    * device only: the server keeps no notes of it and offers no hint there.
    */
   trainingChatId?: string | null;
+  /** LiTT training: the open document, where the server starts the chat a first-question hint is counted on. */
+  wordDocumentId?: string;
   /** LiTT training: false where the server cannot count rungs (device-only chats). */
   trainingModesAllowed?: boolean;
   /**
@@ -195,6 +197,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       onEditApplyModeChange,
       trainingChatId = null,
       trainingModesAllowed = false,
+      wordDocumentId,
       trainingEarlierTurn = false,
     },
     ref,
@@ -385,21 +388,36 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       trainingModes.state.modes.length > 0
         ? trainingModes.state
         : null;
+    // A hint is no turn mode: it is open when the server says the ladder has a rung
+    // (a chat kept on this device has no notes to count: none is offered).
+    const hintRung = stageOwesAttempt && !verification && trainingModesAllowed && trainingModes && trainingModes.chatId === trainingChatId
+      ? trainingModes.state.nextHintLevel
+      : null;
     // «Pistas sin turno», the web's path: a hint asked from inside the card is
     // no chat turn. It shows in the card, and the question and the position
-    // stay. It needs a chat that exists (the server counts the rungs in it), so
-    // the card offers none before the first answer.
+    // stay. On the first question (no chat yet) the server starts the cloud
+    // chat the rungs are counted in and the question is then sent into it,
+    // exactly as on the web.
     const cardHints = useTrainingCardHints({
       chatId: trainingModesAllowed ? trainingChatId : null,
       attempt,
       send: (body) => askTrainingHint(body),
+      start:
+        trainingModesAllowed && wordDocumentId && model
+          ? { surface: "word", document_id: wordDocumentId, model }
+          : null,
       stage: {
-        open: modesState?.modes.includes("hint") ?? false,
-        next: modesState?.nextHintLevel ?? null,
+        open: hintRung !== null,
+        next: hintRung,
       },
       onNeedsPosition: () => setHoldKind("hint"),
       onGiven: () => setHoldKind(null),
     });
+    // A hint that started the chat pinned it to the model it was asked with.
+    const hintChat = cardHints.startedChat;
+    useEffect(() => {
+      if (hintChat?.model) setModel(hintChat.model);
+    }, [hintChat?.model, setModel]);
     // While a round is open and has a turn left, plain Send answers the
     // counterparty (the button says which turn).
     const roundAnswers =
@@ -787,11 +805,13 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           files: files.length > 0 ? files : undefined,
           workflow: selectedWorkflow ?? undefined,
           playbook: selectedPlaybook ?? undefined,
-          model,
+          model: hintChat?.model || model,
           reasoning: resolvedReasoningLevel,
           ...(owesStance ? { attempt: attempt.trim() } : {}),
           ...(rated && confidence !== null ? { confidence } : {}),
           ...(turnMode ? { training_mode: turnMode } : {}),
+          // The chat a hint started: the question goes into it, on the model it was pinned to.
+          ...(hintChat && !trainingChatId ? { chat_id: hintChat.chatId } : {}),
           ...(verification ? { message_kind: "verification" as const } : {}),
         },
         {
@@ -946,7 +966,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 voluntary={voluntaryAttempt && attemptSkipped}
                 round={stanceMode === "counterpart"}
                 hint={
-                  modesState && trainingModesAllowed && trainingChatId
+                  trainingModesAllowed && (modesState !== null || hintRung !== null || cardHints.given.length > 0)
                     ? {
                         level: trainingLevel === 2 ? 2 : 1,
                         next: cardHints.next,
@@ -1093,7 +1113,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                       className="mt-1"
                       state={modesState}
                       text={trainingText.modes}
-                      hideHint
                       onPick={(mode) => sendTurn(mode)}
                       disabled={isResponseLoading}
                       error={

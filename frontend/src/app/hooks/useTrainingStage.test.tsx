@@ -129,7 +129,7 @@ describe("useTrainingStage", () => {
     describe("hints and the counterparty's lawyer", () => {
         const withModes = () => ({
             ...answer(true),
-            modes: ["hint", "counterpart"] as ("hint" | "counterpart")[],
+            modes: ["counterpart"] as "counterpart"[],
             next_hint_level: 2 as 1 | 2 | 3,
             counterpart_next_step: 1 as 1 | 2 | 3,
         });
@@ -139,7 +139,7 @@ describe("useTrainingStage", () => {
             const { result } = renderHook(() =>
                 useTrainingStage({ orgId: "o1", projectId: "p1", chatId: "c1" }),
             );
-            await waitFor(() => expect(result.current.modes).toEqual(["hint", "counterpart"]));
+            await waitFor(() => expect(result.current.modes).toEqual(["counterpart"]));
             expect(result.current.nextHintLevel).toBe(2);
             expect(result.current.counterpartNextStep).toBe(1);
             expect(getTrainingStage).toHaveBeenCalledWith({ orgId: "o1", projectId: "p1", chatId: "c1" });
@@ -192,7 +192,7 @@ describe("useTrainingStage", () => {
                     useTrainingStage({ orgId: "o1", projectId: "p1", chatId }),
                 { initialProps: { chatId: "c1" as string | null } },
             );
-            await waitFor(() => expect(result.current.modes).toHaveLength(2));
+            await waitFor(() => expect(result.current.modes).toHaveLength(1));
             let release: (value: ReturnType<typeof withModes>) => void = () => {};
             vi.mocked(getTrainingStage).mockImplementationOnce(
                 () => new Promise((resolve) => (release = resolve)) as never,

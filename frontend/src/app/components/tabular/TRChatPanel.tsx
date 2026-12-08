@@ -1314,7 +1314,8 @@ export function TRChatPanel({
         // The transcript as it stood before this turn. Retry rewinds to it so
         // resending cannot duplicate the question or the failed answer.
         const transcriptBeforeSend = retry?.transcript ?? messages;
-        const targetChatId = retry ? retry.chatId : currentChatId;
+        // A hint on the first question already started this chat: the question goes into it.
+        const targetChatId = retry ? retry.chatId : (currentChatId ?? message.chat_id ?? null);
         // Build messages array for backend (plain text history)
         const history = buildTabularChatHistory(transcriptBeforeSend);
         const allMessages = [...history, { role: "user", content: trimmed }];
@@ -2197,6 +2198,7 @@ export function TRChatPanel({
                     }
                     // «Responder» names the chat's own id, not the draft key.
                     chatId={currentChatId}
+                    tabularReviewId={reviewId}
                 />
             </div>
             <WarningPopup

@@ -105,7 +105,7 @@ const withPupil = () => {
 };
 
 /** The modes of a pasante who owes an approach on a chat with no notes yet, and of anybody else. */
-const FIRST_RUNG = { modes: ["hint", "counterpart"], next_hint_level: 1, counterpart_next_step: 1 } as const;
+const FIRST_RUNG = { modes: ["counterpart"], next_hint_level: 1, counterpart_next_step: 1 } as const;
 const NO_MODES = { modes: [], next_hint_level: null, counterpart_next_step: null } as const;
 
 describe("mentors", () => {
@@ -766,23 +766,23 @@ describe("GET /training/stage: the modes and the rung the next hint would be", (
     });
 
     it("counts the rungs from the caller's own notes, and closes the ladder after three", async () => {
-        expect(await stage()).toMatchObject({ modes: ["hint", "counterpart"], next_hint_level: 1, counterpart_next_step: 1 });
+        expect(await stage()).toMatchObject({ modes: ["counterpart"], next_hint_level: 1, counterpart_next_step: 1 });
         rows("training_turn_notes").push(note("hint", 1, 1));
         expect(await stage()).toMatchObject({ next_hint_level: 2 });
         rows("training_turn_notes").push(note("hint", 2, 2), note("hint", 3, 3));
         expect(await stage()).toMatchObject({ modes: ["counterpart"], next_hint_level: null });
         // The full answer starts the ladder over.
         rows("training_turn_notes").push(note(null, null, 4));
-        expect(await stage()).toMatchObject({ modes: ["hint", "counterpart"], next_hint_level: 1 });
+        expect(await stage()).toMatchObject({ modes: ["counterpart"], next_hint_level: 1 });
     });
 
     it("offers the round while it has turns left, and the close once it has begun", async () => {
         rows("training_turn_notes").push(note("counterpart", 1, 1), note("counterpart", 2, 2));
-        expect(await stage()).toMatchObject({ modes: ["hint", "counterpart", "counterpart_close"], counterpart_next_step: 3 });
+        expect(await stage()).toMatchObject({ modes: ["counterpart", "counterpart_close"], counterpart_next_step: 3 });
         rows("training_turn_notes").push(note("counterpart", 3, 3));
-        expect(await stage()).toMatchObject({ modes: ["hint", "counterpart_close"], counterpart_next_step: null });
+        expect(await stage()).toMatchObject({ modes: ["counterpart_close"], counterpart_next_step: null });
         rows("training_turn_notes").push(note("counterpart_close", 3, 4));
-        expect(await stage()).toMatchObject({ modes: ["hint", "counterpart"], counterpart_next_step: 1 });
+        expect(await stage()).toMatchObject({ modes: ["counterpart"], counterpart_next_step: 1 });
     });
 
     it("ignores another person's notes and a chat id that is not a uuid", async () => {

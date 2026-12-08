@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type {
   TrainingConfidenceLevel,
-  TrainingTurnMode,
+  TrainingNoteMode,
   TrainingVerdictValue,
 } from "@mike/contracts";
 import {
@@ -55,7 +55,7 @@ export interface TrainingNoteView {
   /** The level (1 or 2) the pasante had when the turn ran; absent on older notes. */
   level?: 1 | 2 | null;
   /** A hint or a turn of a round with the counterparty's lawyer (card 6); absent on plain turns. */
-  mode?: TrainingTurnMode | null;
+  mode?: TrainingNoteMode | null;
   /** The rung of the hint, or the turn of the round. */
   step?: 1 | 2 | 3 | null;
 }

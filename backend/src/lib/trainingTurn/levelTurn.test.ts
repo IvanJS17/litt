@@ -149,9 +149,8 @@ describe("level 2", () => {
         const { db } = world({ level: 2, notes: [note({ attempt: stance, mode: null, step: null })] });
         const round = await begin(db, { training_mode: "counterpart" });
         expect(round.ok && round.plan).toMatchObject({ mode: "counterpart", step: 1, attempt: stance, attemptOwed: false, attemptInherited: true });
-        // The round is a note of its own, so the ladder counts it (the third round is the last).
-        const hint = await begin(db, { training_mode: "hint" });
-        expect(hint.ok && hint.plan).toMatchObject({ mode: "hint", step: 1, attempt: stance, confidence: null });
+        // A hint is no turn at any level: it is refused here, whatever the chat holds.
+        expect(await begin(db, { training_mode: "hint" })).toMatchObject({ ok: false, code: "training_mode_not_allowed" });
     });
 
     it("keeps the step and the ceiling when the stance is the chat's", async () => {
@@ -170,11 +169,11 @@ describe("level 2", () => {
         const other = world({ level: 2, notes: [note({ chat_id: OTHER_CHAT })] });
         expect(await begin(other.db, { training_mode: "counterpart" })).toMatchObject({ ok: false, code: TRAINING_ATTEMPT_REQUIRED_CODE });
         const one = world({ level: 1, notes: [note()] });
-        expect(await begin(one.db, { training_mode: "hint" })).toMatchObject({ ok: false, code: TRAINING_ATTEMPT_REQUIRED_CODE });
+        expect(await begin(one.db, { training_mode: "counterpart" })).toMatchObject({ ok: false, code: TRAINING_ATTEMPT_REQUIRED_CODE });
         // A voluntary approach is still taken as before.
         const withNote = world({ level: 2, notes: [note()] });
-        const hint = await begin(withNote.db, { attempt: GOOD, training_mode: "hint" });
-        expect(hint.ok && hint.plan).toMatchObject({ mode: "hint", attempt: GOOD });
+        const round = await begin(withNote.db, { attempt: GOOD, confidence: 3, training_mode: "counterpart" });
+        expect(round.ok && round.plan).toMatchObject({ mode: "counterpart", attempt: GOOD });
     });
 
 });

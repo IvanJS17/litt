@@ -127,11 +127,11 @@ export type TrainingTurnOutcome = {
 };
 
 /**
- * A turn mode: a pasante's hint or round with the counterparty's lawyer, or a
- * junior's criteria contrast (two subagents, then the person's explanation).
+ * A turn mode: a pasante's round with the counterparty's lawyer, or a junior's
+ * criteria contrast (two subagents, then the person's explanation). A hint is
+ * not one: it is asked from the card and never takes the question.
  */
 export type TrainingMode =
-    | "hint"
     | "counterpart"
     | "counterpart_close"
     | "criteria_contrast"

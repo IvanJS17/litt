@@ -886,13 +886,14 @@ export interface TrainingEffectiveStage {
      */
     confidence_required?: boolean;
     /**
-     * Layer 3, hints and the counterparty's lawyer: the modes open to the
-     * caller now (`TrainingTurnMode`), counted by the server from the
-     * caller's own notes of `chat_id`. Empty when the turn owes no approach
-     * (another stage, an urgency pass). Absent from older servers.
+     * Layer 3, the counterparty's lawyer: the turn modes open to the caller
+     * now (`TrainingTurnMode`), counted by the server from the caller's own
+     * notes of `chat_id`. Empty when the turn owes no approach (another
+     * stage, an urgency pass). A hint is not one (it is no turn): it is open
+     * when `next_hint_level` is not null. Absent from older servers.
      */
     modes?: TrainingTurnMode[];
-    /** The rung the next hint would be, or null when the ladder is used up or no hint is open. */
+    /** The rung the next hint would be (asked from the card), or null when the ladder is used up or no hint is open. */
     next_hint_level?: 1 | 2 | 3 | null;
     /** The step the next counterpart turn would take, or null when the round is full or none is open. */
     counterpart_next_step?: 1 | 2 | 3 | null;
@@ -928,6 +929,27 @@ export interface TrainingEffectiveStage {
     criterion_attempt_owed?: boolean;
 }
 
+/**
+ * The body of POST /training-notes/hints. On a chat that exists: `chat_id`. On
+ * the first question of a chat that does not exist yet there is no `chat_id`
+ * and the request says where the server starts the chat the hint is counted
+ * on: `surface` "chat" (`project_id` of the matter, or `org_id` of the
+ * workspace), "tabular" (`review_id`) or "word" (`document_id`), and the route
+ * to pin it to (`model`, `credential_ref`), as the first turn would.
+ */
+export interface TrainingHintRequest {
+    chat_id?: string;
+    attempt: string;
+    question: string;
+    surface?: "chat" | "word" | "tabular";
+    project_id?: string;
+    org_id?: string;
+    review_id?: string;
+    document_id?: string;
+    model?: string;
+    credential_ref?: string;
+}
+
 /** POST /training-notes/hints: a hint from the card, with no chat turn. */
 export interface TrainingHint {
     id: string;
@@ -936,6 +958,10 @@ export interface TrainingHint {
     text: string;
     /** The rung the next hint would be; null when the three are used. */
     next_hint_level: 1 | 2 | 3 | null;
+    /** Only when the hint started the chat (the first question): the chat the question is then sent into. */
+    chat_id?: string;
+    /** Only with `chat_id`: the model the chat was pinned to (it is the one the question is sent with). */
+    model?: string;
 }
 
 /** GET /orgs/:orgId/training/review-marks: what a mentor, owner or admin has marked «revisión» (403 for anybody else). */
@@ -1232,24 +1258,27 @@ export interface TrainingTurnNote {
   topics?: string[] | null;
   /** The answer carried a citation that could not be verified: the turn does not count as evidence. */
   answer_unverified?: boolean;
-  /** `hint` or `counterpart*` turns (card 6); `step` is the rung or the turn of the round. Absent on plain turns. */
-  mode?: TrainingTurnMode | null;
+  /** `hint` (a rung asked from the card, never a turn) or `counterpart*` turns (card 6); `step` is the rung or the turn of the round. Absent on plain turns. */
+  mode?: TrainingNoteMode | null;
   step?: 1 | 2 | 3 | null;
 }
 
 // --- Training layer 3, card 6: ladder hints and counterpart (begin) ---
 /**
  * What a turn can be besides a plain question, sent as `training_mode`:
- * `hint` (a rung of the ladder, no answer), `counterpart` (a turn of a round
- * with the counterparty's lawyer, up to three) and `counterpart_close`
- * (ends the round with a contrast). The server picks the step.
+ * `counterpart` (a turn of a round with the counterparty's lawyer, up to
+ * three) and `counterpart_close` (ends the round with a contrast). The server
+ * picks the step. A hint is NOT one: it is never sent as a turn
+ * (`training_mode: "hint"` is refused with `training_mode_not_allowed`); it is
+ * asked from the card with `POST /training-notes/hints` (`TrainingHint`).
  */
 export type TrainingTurnMode =
-  | "hint"
   | "counterpart"
   | "counterpart_close"
   | "criteria_contrast"
   | "criteria_explain";
+/** What a turn note records: the turn modes, and `hint` for a rung asked from the card. */
+export type TrainingNoteMode = "hint" | TrainingTurnMode;
 // --- Training layer 3, card 6 (end) ---
 
 /** GET /training-notes/chats/:chatId (404 when the caller may read none). */

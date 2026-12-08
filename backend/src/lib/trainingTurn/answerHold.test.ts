@@ -85,9 +85,9 @@ describe("a turn that sends the question first", () => {
         expect((await begin(junior.db, { attempt_later: true }))).toMatchObject({ ok: true, plan: { holdAnswer: false } });
     });
 
-    it("holds nothing in a mode: a hint or a round turn builds on a stance that is already written", async () => {
+    it("holds nothing in a mode: a round turn builds on a stance that is already written", async () => {
         const { db } = world();
-        expect(await begin(db, { attempt_later: true, training_mode: "hint" })).toMatchObject({ ok: false });
+        expect(await begin(db, { attempt_later: true, training_mode: "counterpart" })).toMatchObject({ ok: false });
     });
 
     it("holds nothing where the server cannot keep the stance: Word", async () => {

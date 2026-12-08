@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDb } from "../../__tests__/helpers/memoryDb";
 import { TRAINING_ATTEMPT_MIN_CHARS } from "../../lib/training";
 import { ladderOf, loadLadderNotes, UNVERIFIED_LEGAL_FOOTER } from "../../lib/trainingHint";
-import { askTrainingHint, TRAINING_HINT_QUESTION_REQUIRED_CODE, type HintDeps } from "./trainingHint";
+import { ok } from "../../lib/serviceResult";
+import { askTrainingHint, defaultHintDeps, TRAINING_HINT_QUESTION_REQUIRED_CODE, type HintDeps } from "./trainingHint";
 
 const ORG = "00000000-0000-4000-8000-000000000010";
 const PROJECT = "00000000-0000-4000-8000-000000000020";
@@ -37,6 +38,16 @@ const deps: HintDeps = {
     complete: (p) => complete(p),
     open: async () => ({ open: true, projectId: PROJECT }),
     egress: async () => {},
+    // The chat of a first question: the tests make the row the real start makes (a pinned chat of the pupil).
+    start: async (db, { surface }) => {
+        const { data } = await db
+            .from("chats")
+            .insert({ user_id: PUPIL, project_id: PROJECT, org_id: ORG, model: "m", model_provider: "claude", credential_ref: "user:k" })
+            .select("id")
+            .single();
+        return ok({ surface: surface === "word" ? "word" : "chat", chatId: (data as { id: string }).id, model: "m" });
+    },
+    discard: defaultHintDeps.discard,
 };
 const ask = (db: ReturnType<typeof world>["db"], body: Record<string, unknown>, actor = PUPIL) =>
     askTrainingHint(db, { actorId: actor, actorEmail: null, body }, deps);
@@ -241,5 +252,71 @@ describe("the 3-hint limit under concurrency", () => {
         complete.mockResolvedValue("Una pista.");
         for (let i = 0; i < 4; i += 1) await ask(state.db, { chat_id: CHAT, attempt: GOOD, question: QUESTION });
         expect(steps(state)).toEqual([1, 2, 3]);
+    });
+});
+
+// The first question of a chat that does not exist yet: the hint is still no
+// turn and still one rung of the ladder. The server makes the (empty, pinned)
+// chat the ladder is counted on and returns its id, so the first question is
+// sent into it. A hint that fails leaves no chat and no rung.
+describe("a hint on the first question, before the chat exists", () => {
+    const FIRST = { surface: "chat", project_id: PROJECT, model: "m", attempt: GOOD, question: QUESTION };
+    const chatsOf = (state: ReturnType<typeof world>) => state.tables.chats.filter((c) => c.id !== CHAT);
+
+    it("makes the chat, gives rung 1 on it and returns its id, writing no message", async () => {
+        const state = world();
+        const res = await ask(state.db, FIRST);
+        expect(res).toMatchObject({ ok: true, data: { step: 1, next_hint_level: 2, model: "m" } });
+        const made = chatsOf(state);
+        expect(made).toHaveLength(1);
+        expect((res as { data: { chat_id: string } }).data.chat_id).toBe(made[0].id);
+        expect(state.tables.training_turn_notes[0]).toMatchObject({ chat_id: made[0].id, mode: "hint", step: 1, trainee_user_id: PUPIL });
+        expect(state.tables.chat_messages).toEqual([]);
+    });
+
+    it("keeps one ladder on that chat: the next hint names it and takes rung 2, and the fourth is refused", async () => {
+        const state = world();
+        const first = (await ask(state.db, FIRST)) as { data: { chat_id: string } };
+        const again = { chat_id: first.data.chat_id, attempt: GOOD, question: QUESTION };
+        expect(await ask(state.db, again)).toMatchObject({ ok: true, data: { step: 2 } });
+        expect(await ask(state.db, again)).toMatchObject({ ok: true, data: { step: 3 } });
+        expect(await ask(state.db, again)).toMatchObject({ ok: false, code: "training_hint_limit_reached" });
+        expect(chatsOf(state)).toHaveLength(1);
+    });
+
+    it("leaves no chat and no rung when the model fails", async () => {
+        const state = world();
+        complete.mockRejectedValueOnce(new Error("boom"));
+        expect(await ask(state.db, FIRST)).toMatchObject({ ok: false, code: "training_hint_unavailable" });
+        expect(chatsOf(state)).toEqual([]);
+        expect(state.tables.training_turn_notes).toEqual([]);
+    });
+
+    it("leaves no chat when it is refused (a junior, a missing position, no question), and calls no model", async () => {
+        const junior = world({ stage: "junior" });
+        expect(await ask(junior.db, FIRST)).toMatchObject({ ok: false, code: "training_mode_not_allowed" });
+        expect(chatsOf(junior)).toEqual([]);
+        const state = world();
+        expect(await ask(state.db, { ...FIRST, attempt: "corto" })).toMatchObject({ ok: false });
+        expect(await ask(state.db, { ...FIRST, question: "" })).toMatchObject({ ok: false, code: TRAINING_HINT_QUESTION_REQUIRED_CODE });
+        expect(chatsOf(state)).toEqual([]);
+        expect(complete).not.toHaveBeenCalled();
+    });
+
+    it("says nothing and makes nothing when the chat cannot be started (no key, a matter the pupil cannot open)", async () => {
+        const state = world();
+        const blocked: HintDeps = { ...deps, start: async () => ({ ok: false, kind: "conflict", detail: "sin llave", code: "chat_route_credential_required" }) };
+        const res = await askTrainingHint(state.db, { actorId: PUPIL, actorEmail: null, body: FIRST }, blocked);
+        expect(res).toMatchObject({ ok: false, code: "chat_route_credential_required" });
+        expect(complete).not.toHaveBeenCalled();
+        expect(state.tables.training_turn_notes).toEqual([]);
+    });
+
+    it("does not let a chat id of somebody else's be taken for the first question", async () => {
+        expect(await ask(world({ chatUser: OTHER }).db, { ...FIRST, chat_id: CHAT })).toMatchObject({ ok: false, kind: "not_found" });
+    });
+
+    it("answers 404 for a first question on a surface the server does not start chats for", async () => {
+        expect(await ask(world().db, { ...FIRST, surface: "elsewhere" })).toMatchObject({ ok: false, kind: "not_found" });
     });
 });
