@@ -5,7 +5,7 @@
 
 import type { LawAlertItem, LawAlertMateria, LawAlertStats, LawAlertStatus, LawAlertSweepQuery, MatterLawAlerts, ProfilePerson } from "@mike/contracts";
 import { getOrgRole } from "../../lib/access";
-import { selectInBatches } from "../../lib/batchedQuery";
+import { selectAllByKey, selectInBatches } from "../../lib/batchedQuery";
 import { CONTEXTLEX_SOURCE_ID, configuredLegalSources, isCanonicalSourceUrl, legalSourcesEnabledFor } from "../../lib/legalSources";
 import { listUserMcpConnectors } from "../../lib/mcpConnectors";
 import { internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
@@ -20,8 +20,6 @@ import type { AlertClassification } from "./lawAlerts.sweepShared";
 
 /** The most alerts one screen holds; more is said, never cut silently. */
 export const LAW_ALERTS_SCREEN_MAX = 500;
-/** The most rows the counts read (the columns are three small ones); well above any iguala's real volume. */
-const STATS_MAX = 20000;
 
 type AlertRow = {
   id: string;
@@ -109,13 +107,11 @@ export function tallyAlerts(rows: readonly Pick<AlertRow, "status" | "classifica
 }
 
 async function alertStats(db: Db, matterId: string): Promise<LawAlertStats> {
-  const { data, error } = await db
-    .from("law_alerts")
-    .select("status, classification, outside_materias")
-    .eq("matter_id", matterId)
-    .limit(STATS_MAX);
-  if (error) throw new Error("law-alerts read: stats failed", { cause: error });
-  return tallyAlerts((data ?? []) as unknown as Pick<AlertRow, "status" | "classification" | "outside_materias">[]);
+  // Keyset-paged on the primary key: the total is exact whatever the gateway's max_rows.
+  const rows = await selectAllByKey<Pick<AlertRow, "id" | "status" | "classification" | "outside_materias">>("law-alerts stats", () =>
+    db.from("law_alerts").select("id, status, classification, outside_materias").eq("matter_id", matterId),
+  );
+  return tallyAlerts(rows);
 }
 
 /** What a matter that is not an iguala shows: nothing is read for it. */
@@ -192,8 +188,10 @@ export async function getMatterLawAlerts(db: Db, actor: LawAlertActor): Promise<
       connection: base.can_switch ? await connectionOf(db, actor.userId, organizationId) : null,
       last_query: await lastQuery(db, organizationId, status.titular_user_id),
       people,
-      alerts: items.filter((entry) => !entry.filtered).map((entry) => entry.item).sort(order),
-      filtered: items.filter((entry) => entry.filtered).map((entry) => entry.item).sort(order),
+      // Status first, then the filter: a reviewed alert stays with the decided ones (still marked outside the
+      // materias if it is), and the folder holds only what is still undecided: the same partition as the counts.
+      alerts: items.filter((entry) => !entry.filtered || entry.item.status !== "pending").map((entry) => entry.item).sort(order),
+      filtered: items.filter((entry) => entry.filtered && entry.item.status === "pending").map((entry) => entry.item).sort(order),
       stats: await alertStats(db, matterId),
       truncated: all.length > LAW_ALERTS_SCREEN_MAX,
     });

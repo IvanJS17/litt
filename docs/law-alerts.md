@@ -134,7 +134,7 @@ line, not an error.
 
 **Counts (N5).** The `GET` payload has a `stats` object, with the same access as the rest of that route:
 `{ accepted, dismissed, pending, filtered_out, unclassified }`, over **all** the iguala's alerts (not only the
-500 listed). Each alert is in exactly one bucket: `accepted` and `dismissed` whatever Jev or the filter said;
+500 listed). The lists use the same partition (status first, then the filter): «Ya decididos» holds every reviewed or dismissed alert, even one the filter had set aside, and the folded «Descartados por el filtro» holds only what is still undecided, so its size is `filtered_out`. Each alert is in exactly one bucket: `accepted` and `dismissed` whatever Jev or the filter said;
 otherwise `filtered_out` (classed `no` or outside the client's materias), `unclassified` (Jev gave no valid
 answer) or `pending`. Under the status the screen shows one plain line, «De {n} avisos: {a} revisados, {d}
 descartados, {p} pendientes» (pending there includes the unclassified), plus «{f} dejados fuera por el filtro»

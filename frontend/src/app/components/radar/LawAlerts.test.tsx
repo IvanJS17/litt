@@ -50,12 +50,26 @@ describe("LawAlerts: the counts line", () => {
   it("omits the filtered part when none, and the whole line when there are no alerts", async () => {
     show(lawAlerts({ stats: { accepted: 1, dismissed: 0, pending: 0, filtered_out: 0, unclassified: 0 } }));
     const first = view();
-    expect(await screen.findByText("De 1 aviso: 1 revisados, 0 descartados, 0 pendientes")).toBeInTheDocument();
+    expect(await screen.findByText("De 1 aviso: 1 revisado, 0 descartados, 0 pendientes")).toBeInTheDocument();
     first.unmount();
     show();
     view();
     await screen.findByText("Cambios de ley");
     expect(screen.queryByText(/^De \d+ avis/)).not.toBeInTheDocument();
+  });
+
+  it("matches the folders: a reviewed alert the filter had set aside is in «Ya decididos», not in the filter's folder", async () => {
+    show(
+      lawAlerts({
+        alerts: [alertItem({ id: "a1", status: "accepted", classification: "no", decided_by: "user-ana", decided_at: "2026-12-09T15:00:00Z" })],
+        filtered: [alertItem({ id: "f1", classification: "no" }), alertItem({ id: "f2", classification: "no" })],
+        stats: { accepted: 1, dismissed: 0, pending: 0, filtered_out: 2, unclassified: 0 },
+      }),
+    );
+    view();
+    expect(await screen.findByText("De 3 avisos: 1 revisado, 0 descartados, 0 pendientes · 2 dejados fuera por el filtro")).toBeInTheDocument();
+    expect(screen.getByText("Ya decididos (1)")).toBeInTheDocument();
+    expect(screen.getByText("Descartados por el filtro (2)")).toBeInTheDocument();
   });
 
   it("reads in English", async () => {

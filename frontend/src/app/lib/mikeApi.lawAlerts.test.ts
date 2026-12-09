@@ -36,7 +36,7 @@ describe("law alerts API", () => {
         else expect(init.body).toBeUndefined();
     });
 
-    it.each([[{}], [[]], [null], [{ ...good, alerts: {} }], [{ ...good, status: undefined }], [{ ...good, filtered: undefined }], [{ ...good, people: null }]])(
+    it.each([[{}], [[]], [null], [{ ...good, alerts: {} }], [{ ...good, status: undefined }], [{ ...good, filtered: undefined }], [{ ...good, people: null }], [{ ...good, stats: { accepted: 1 } }], [{ ...good, stats: { ...good.stats, pending: "2" } }], [{ ...good, stats: undefined }]])(
         "a malformed screen reply is a failure: %j",
         async (answer) => {
             reply(answer);
