@@ -7082,6 +7082,69 @@ export async function setMatterRetainer(
     );
 }
 
+/** The role of a person on an iguala's team (the matter roles). */
+export type RetainerTeamRole = "matter_owner" | "editor" | "viewer";
+
+export type RetainerTeamMember = {
+    user_id: string;
+    role: RetainerTeamRole;
+    /** Why the person is proposed for a new iguala's team. */
+    reason?: "project_owner" | "you" | "access";
+};
+
+export type RetainerTeamSetup = {
+    /** `create`: the asunto has no matter yet. `edit`: the team it has. */
+    mode: "create" | "edit";
+    matter_id: string | null;
+    project_id: string;
+    project_owner_id: string | null;
+    team: RetainerTeamMember[];
+    members: {
+        user_id: string;
+        display_name: string | null;
+        email: string | null;
+        org_role: string;
+        /** In training: never offered as Responsable. */
+        in_training?: boolean;
+    }[];
+};
+
+/** Who is proposed for a new iguala's team, or the team the matter has. */
+export async function getRetainerTeamSetup(projectId: string): Promise<RetainerTeamSetup> {
+    const setup = await apiRequest<RetainerTeamSetup>(
+        "matter.requests",
+        `/projects/${encodeURIComponent(projectId)}/matters/team-setup`,
+    );
+    if (!Array.isArray(setup?.team) || !Array.isArray(setup?.members))
+        throw new Error("Malformed retainer team response");
+    return setup;
+}
+
+/** Make the asunto an iguala: its private matter, its team and the mark, in one step. */
+export async function createRetainer(
+    projectId: string,
+    team: { user_id: string; role: RetainerTeamRole }[],
+): Promise<{ matter_id: string; project_id: string; is_retainer: true }> {
+    return apiRequest(
+        "matter.requests",
+        `/projects/${encodeURIComponent(projectId)}/matters/retainer`,
+        jsonInit("POST", { team }),
+    );
+}
+
+/** Replace the team of the matter (its owner). */
+export async function setMatterTeam(
+    projectId: string,
+    matterId: string,
+    team: { user_id: string; role: RetainerTeamRole }[],
+): Promise<{ matter_id: string }> {
+    return apiRequest(
+        "matter.requests",
+        `${matterRequestsPath(projectId, matterId)}/team`,
+        jsonInit("PUT", { team }),
+    );
+}
+
 export async function listRequestTypes(
     orgId: string,
 ): Promise<import("@mike/contracts").MatterRequestTypeList> {

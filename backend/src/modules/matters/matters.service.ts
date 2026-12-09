@@ -41,10 +41,20 @@ import {
 
 export {
   authorizeMatterMember,
+  refuseTrainee,
+  RETAINER_TRAINEE_CODE,
   MATTER_WRITE_REQUIRED_CODE,
   type MatterAccess,
   type MatterMemberRole,
 } from "./matters.access";
+export {
+  createRetainerMatter,
+  readRetainerTeamSetup,
+  setMatterTeam,
+  type CreatedRetainer,
+  type RetainerTeamSetup,
+  type TeamMember,
+} from "./matters.create";
 export {
   MATTER_NOT_PRIVATE_CODE,
   RETAINER_HAS_REQUESTS_CODE,

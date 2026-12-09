@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     addRequestMember,
     createMatterRequest,
+    createRetainer,
     createRequestType,
     decideTriageItem,
     getDonnaUsage,
@@ -13,6 +14,7 @@ import {
     getPersonCapacity,
     getTeamLoad,
     getRequestCounts,
+    getRetainerTeamSetup,
     linkMatterRequestRound,
     linkRequestTypePlaybook,
     listRequestTypePlaybooks,
@@ -20,6 +22,7 @@ import {
     listRequestMemberCandidates,
     listRequestTypes,
     setMatterRetainer,
+    setMatterTeam,
     setPersonCapacity,
     unlinkMatterRequestRound,
     unlinkRequestTypePlaybook,
@@ -50,6 +53,9 @@ describe("matter requests API", () => {
         ["link round", () => linkMatterRequestRound("p 1", "m 1", "r 1", { chat_id: "c" } as never), `${M}/requests/r%201/rounds`, "POST", { chat_id: "c" }],
         ["unlink round", () => unlinkMatterRequestRound("p 1", "m 1", "r 1", "d 1"), `${M}/requests/r%201/rounds/d%201`, "DELETE", undefined],
         ["retainer", () => setMatterRetainer("p 1", "m 1", true), `${M}/retainer`, "PUT", { is_retainer: true }],
+        ["create an iguala", () => createRetainer("p 1", [{ user_id: "u", role: "matter_owner" }]), "/api/projects/p%201/matters/retainer", "POST", { team: [{ user_id: "u", role: "matter_owner" }] }],
+        ["set the team", () => setMatterTeam("p 1", "m 1", [{ user_id: "u", role: "viewer" }]), `${M}/team`, "PUT", { team: [{ user_id: "u", role: "viewer" }] }],
+        ["team setup", async () => { reply({ mode: "create", matter_id: null, project_id: "p", project_owner_id: null, team: [], members: [] }); return getRetainerTeamSetup("p 1"); }, "/api/projects/p%201/matters/team-setup", "GET", undefined],
         ["list types", () => listRequestTypes("o 1"), "/api/orgs/o%201/request-types", "GET", undefined],
         ["create type", () => createRequestType("o 1", "Poderes"), "/api/orgs/o%201/request-types", "POST", { name: "Poderes" }],
         ["person capacity", async () => { reply({ mine: { open_cap: null, practice_areas: [], updated_at: null }, history: [], practice_area_options: [], people: [] }); return getPersonCapacity("o 1"); }, "/api/orgs/o%201/capacity", "GET", undefined],
@@ -86,6 +92,11 @@ describe("matter requests API", () => {
     it.each([[{}], [null], [{ open_count: "2" }]])("treats %j as a failed own load", async (body) => {
         reply(body);
         await expect(getOwnLoad("o 1")).rejects.toThrow("Malformed");
+    });
+
+    it.each([[{}], [null], [{ team: [] }], [{ members: [] }], [{ team: {}, members: [] }]])("treats %j as a failed team setup", async (body) => {
+        reply(body);
+        await expect(getRetainerTeamSetup("p 1")).rejects.toThrow("Malformed");
     });
 
     it.each([[{}], [null], [{ people: "none" }]])("treats %j as a failed team load", async (body) => {

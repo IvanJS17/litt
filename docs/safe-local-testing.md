@@ -111,6 +111,34 @@ finding links. Unlike the SQL test, it retains unique synthetic rows and local
 DOCX evidence for inspection. Remove them only when done with the disposable
 test environment. Never use a production database or real storage keys.
 
+## Fixtures Create Root Rows Through the App
+
+A feature test builds its world through the application's own service or route,
+never with raw SQL. The firm (`createOrg`), its members (`createInvitation` and
+`acceptInvitation`), an asunto (`createProject`), who may open it
+(`setOrgAccessOverride`), a pupil (`designateMentor`, `assignPupil`,
+`setStage`) and an iguala (`createRetainerMatter`) all have an application path,
+so the test uses it. A row written by SQL that no application path writes makes a
+feature look finished when a person cannot reach it: that is how `matters` came
+to have no way in for months, with every iguala feature green on seeded data
+and unreachable in production. `backend/src/__tests__/integration/retainerCreate.supabase.test.ts`
+is the model.
+
+Exceptions, each one a decision and not a shortcut:
+
+- The sign-in identity (`auth.users`) belongs to the identity provider: create
+  it with its admin API.
+- A test of the database itself (a constraint, a trigger, row-level security,
+  a migration run twice) in a disposable database may insert the rows it tests
+  with SQL, because the thing under test is the database and not the
+  application path. Say so at the top of the file.
+- A row that only an external process writes (a WhatsApp group the worker
+  reads, a mailbox message the poller reads) may be seeded when the test is of
+  what the application does with it.
+
+If the application has no path that writes a root row your feature needs, that
+is the bug to fix first.
+
 ## Clean Up After Testing
 
 After testing, delete:
