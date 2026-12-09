@@ -26,6 +26,7 @@ import {
   checkChannelRoute,
   checkIntakeTarget,
   createIntakeRequest,
+  findIntakeRequest,
   donnaEnabled,
   linkIntakeDocuments,
   listOpenIntakeRequests,
@@ -262,11 +263,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     const latest = (current as { trashed_at: string | null } | null)?.trashed_at ? null : { documentId, versionId };
 
     const files = rows.filter((row) => row.document_id && row.version_id).map((row) => ({ documentId: row.document_id!, versionId: row.version_id! }));
-    // A request this batch already made (the process died after making it): it is not made twice.
-    const madeBefore = rows.find((row) => row.request_id)?.request_id ?? null;
-    const outcome: Record<string, unknown> = madeBefore
-      ? { donna: "already_given", request_id: madeBefore }
-      : await toDonna({ orgId, groupJid, batchId, userId: group.assigned_by, projectId: group.project_id, subject: group.subject.slice(0, MAX_SUBJECT_CHARS), rows, conversation: conversationLines(rows), latest, files });
+    const outcome: Record<string, unknown> = await toDonna({ orgId, groupJid, batchId, userId: group.assigned_by, projectId: group.project_id, subject: group.subject.slice(0, MAX_SUBJECT_CHARS), rows, conversation: conversationLines(rows), latest, files });
     // Given (or nothing to give): now the record keeps no content.
     await deps.db.from("whatsapp_messages").update({ status: "done", sender_name: null, body: null }).eq("batch_id", batchId);
     await recordAudit(deps.db, {
@@ -354,9 +351,11 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     const texts = batch.rows.filter((row) => row.kind === "text" || row.kind === "file");
     if (texts.length === 0) return { donna: "nothing_to_read" };
     const conversation = batch.conversation;
-    const open = await listOpenIntakeRequests(deps.db, matter.id, MAX_OPEN_REQUESTS_SHOWN);
+    // A request this batch already made (the process died before the rest was done): finish it, do not classify again.
+    const resumed = await findIntakeRequest(deps.db, matter.id, `whatsapp:${batch.batchId}`);
+    const open = resumed ? ({ ok: true, data: [] } as const) : await listOpenIntakeRequests(deps.db, matter.id, MAX_OPEN_REQUESTS_SHOWN);
     if (!open.ok) throw open.kind === "error" ? open.error : new Error("open requests unreadable");
-    const verdict: BatchVerdict = await classify(deps.db, { userId: batch.userId, orgId: batch.orgId, projectId: batch.projectId, matterId: matter.id }, { conversation, open: open.data });
+    const verdict: BatchVerdict = resumed ? { kind: "new" } : await classify(deps.db, { userId: batch.userId, orgId: batch.orgId, projectId: batch.projectId, matterId: matter.id }, { conversation, open: open.data });
     if (verdict.kind === "unavailable") return { donna: "classification_unavailable", reason: verdict.code };
     if (verdict.kind === "conversation") return { donna: "conversation" };
 
@@ -364,17 +363,21 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     if (verdict.kind === "new") {
       const first = texts.find((row) => !(row.body ?? "").startsWith("[")) ?? texts[0];
       const title = `${(first.body ?? "").replace(/\s+/g, " ").trim().slice(0, TITLE_MAX)}` || "Mensaje de WhatsApp";
-      const created = await createIntakeRequest(deps.db, { ...target, title, receivedOn: dayOf(batch.rows[0].sent_at), via: "whatsapp" });
+      // One request per batch: the key rides on the request, so a process that died after making it finds it again.
+      const created = await createIntakeRequest(deps.db, { ...target, title, receivedOn: dayOf(batch.rows[0].sent_at), via: "whatsapp", intakeKey: `whatsapp:${batch.batchId}` });
       if (!created.ok) {
         if (created.kind === "error") throw created.error;
         return { donna: "request_refused", reason: created.kind };
       }
       // Marked at once: from here the request is Donna's channel work (the firm's model and key only).
-      await deps.db.from("whatsapp_messages").update({ request_id: created.data.requestId, starts_request: true }).eq("batch_id", batch.batchId);
+      const { error: markError } = await deps.db.from("whatsapp_messages").update({ request_id: created.data.requestId, starts_request: true }).eq("batch_id", batch.batchId);
+      if (markError) throw markError;
       const linked = await linkIntakeDocuments(deps.db, { ...target, requestId: created.data.requestId, documents, via: "whatsapp" });
       if (!linked.ok && linked.kind === "error") throw linked.error;
-      triage(deps.db, { ...target, requestId: created.data.requestId, organizationId: created.data.organizationId });
-      return { donna: "request_created", request_id: created.data.requestId };
+      // A request found again was already read (or is being read): only what changed is read, and never a second place in the cap for the same material.
+      if (created.data.existing) documentTriage(deps.db, { ...target, requestId: created.data.requestId, organizationId: created.data.organizationId });
+      else triage(deps.db, { ...target, requestId: created.data.requestId, organizationId: created.data.organizationId });
+      return { donna: created.data.existing ? "request_resumed" : "request_created", request_id: created.data.requestId };
     }
 
     // A follow-up: new material of an existing request, in its next round.

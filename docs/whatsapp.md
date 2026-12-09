@@ -247,8 +247,8 @@ write in the matter; if not, the batch waits (and is deleted if the group is una
 **Durability and retention.** Closing a batch is two steps. First the lines are written to the day's document and the
 messages are marked `written`, **keeping their text**. Only after Donna has been given the batch (a request made, a follow-up
 linked, or the decision that nothing is to be made) are the text and the sender's name cleared and the messages marked `done`.
-A process that dies in between leaves `written` rows: any pass, 5 minutes later, finishes them (a request already made for the
-batch is not made again). **Retention:** whatever happens (the person who assigned the group lost write access, the storage is
+A process that dies in between leaves `written` rows: any pass, 5 minutes later, finishes them (the request of a batch carries the key `whatsapp:<batch id>` in `matter_requests.intake_key`, unique per matter: a pass that finds it
+continues that request instead of making another, and does not ask the classifier again). **Retention:** whatever happens (the person who assigned the group lost write access, the storage is
 full, the database fails), the text and name of a message that is still waiting after **24 hours** are cleared and the message
 is marked `expired`; a `[report]` line says how many. 24 hours is the 10 quiet minutes plus a working day to fix the cause; the
 text of an expired message is not recoverable from the record. A group whose batch keeps failing is reported at most every 10
@@ -275,4 +275,4 @@ the source `whatsapp`. Settings › WhatsApp shows each assigned group's last me
 watch `docker stats litt-whatsapp` after the first real group.
 
 **Left.** Images and voice notes: a line (`[imagen]`, `[nota de voz]`) says one was sent and no bytes are kept; reading
-them (OCR, transcription) is the next slice. The antivirus decision. Known small gaps: if the process dies between making a request and marking the messages, the batch can be given to Donna twice (a duplicate card); a batch whose writer lost access waits until retention clears it, with no notice yet in Settings.
+them (OCR, transcription) is the next slice. The antivirus decision. Known small gap: a batch whose writer lost access waits until retention clears it, with no notice yet in Settings.

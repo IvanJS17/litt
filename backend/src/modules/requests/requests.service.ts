@@ -13,6 +13,7 @@ export {
   checkChannelRoute,
   checkIntakeTarget,
   createIntakeRequest,
+  findIntakeRequest,
   linkIntakeDocuments,
   listOpenIntakeRequests,
   nextIntakeRound,

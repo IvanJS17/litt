@@ -187,11 +187,23 @@ describe("MatterRequests", () => {
     expect(screen.queryByRole("button", { name: "Mark as retainer" })).not.toBeInTheDocument();
   });
 
-  it("says why a retainer with requests cannot be unmarked", async () => {
+  it("says why a retainer with requests cannot be unmarked, before any click and never in red", async () => {
+    renderPage();
+    const unmark = await screen.findByRole("button", { name: "Stop treating this matter as a retainer" });
+    expect(unmark).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("This matter already has requests, so it stays a retainer.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.click(unmark);
+    expect(mocks.setMatterRetainer).not.toHaveBeenCalled();
+  });
+
+  it("answers a refusal that raced the list with the same plain explanation, not an alert", async () => {
+    mocks.listMatterRequests.mockResolvedValue(list({ requests: [] }));
     mocks.setMatterRetainer.mockRejectedValue({ code: "retainer_has_requests" });
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Stop treating this matter as a retainer" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("This matter already has requests, so it stays a retainer.");
+    expect(await screen.findByRole("status")).toHaveTextContent("This matter already has requests, so it stays a retainer.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(mocks.notifyError).not.toHaveBeenCalled();
   });
 

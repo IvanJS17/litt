@@ -29,7 +29,7 @@ import { MODULES, type Found, type Layer, routers } from "./helpers/routeRegistr
 import { destroyingFunctions, destroyingRoutes, sourceFiles, type FoundRoute } from "./helpers/destroysBytes";
 
 // What makes a write a membership, role, invitation, settings, access, sharing, visibility or mentoring change.
-const SENSITIVE_PATH = /(^|\/)(members?|roles?|invitations?|owners?|settings?|access|shares?|visibility|mentors?|pupils?)(\/|$|:)|\/(owner|retainer|drive-folder)(\/|$)/i;
+const SENSITIVE_PATH = /(^|\/)(members?|team|roles?|invitations?|owners?|settings?|access|shares?|visibility|mentors?|pupils?)(\/|$|:)|\/(owner|retainer|drive-folder)(\/|$)/i;
 
 // Routes that match but legitimately skip the second factor, with the reason.
 // An entry is keyed by method, path, file and the exported router's name, and

@@ -55,11 +55,17 @@ export async function checkIntakeTarget(db: Db, target: IntakeTarget): Promise<S
   return ok({ organizationId: access.data.organizationId });
 }
 
+/** The request made for an intake key in a matter, if any. */
+export async function findIntakeRequest(db: Db, matterId: string, intakeKey: string): Promise<string | null> {
+  const { data } = await db.from("matter_requests").select("id").eq("matter_id", matterId).eq("intake_key", intakeKey).limit(1);
+  return ((data ?? []) as { id: string }[])[0]?.id ?? null;
+}
+
 /** The draft request of one received email. The title is its subject, shortened. */
 export async function createIntakeRequest(
   db: Db,
-  target: IntakeTarget & { title: string; receivedOn?: string; via?: IntakeChannel },
-): Promise<ServiceResult<{ requestId: string; organizationId: string }>> {
+  target: IntakeTarget & { title: string; receivedOn?: string; via?: IntakeChannel; /** One request per key and matter: asking again returns the one that exists (`existing`). */ intakeKey?: string },
+): Promise<ServiceResult<{ requestId: string; organizationId: string; existing?: boolean }>> {
   try {
     const access = await writable(db, target);
     if (!access.ok) return access;
@@ -81,9 +87,15 @@ export async function createIntakeRequest(
         version: 1,
         received_on: target.receivedOn ?? today(),
         created_by: target.userId,
+        ...(target.intakeKey ? { intake_key: target.intakeKey } : {}),
       })
       .select("id")
       .single();
+    if (target.intakeKey && error && (error as { code?: string }).code === UNIQUE_VIOLATION) {
+      // A request for this key was made before (a run that died after making it): it is the one.
+      const found = await findIntakeRequest(db, access.data.matterId, target.intakeKey);
+      if (found) return ok({ requestId: found, organizationId: access.data.organizationId, existing: true });
+    }
     if (error || !data) return internalFailure(error);
     const requestId = (data as { id: string }).id;
     await recordRequestEvent(db, {

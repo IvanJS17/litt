@@ -707,6 +707,12 @@ export function ProjectWorkspaceProvider({
                         canEdit={canDo("access.manage")}
                         onClose={() => setProjectDetailsOpen(false)}
                         onSave={handleProjectDetailsSave}
+                        onRetainerChanged={() => {
+                            // The sections of an iguala (Solicitudes, Ficha, Radar, Reporte) follow the matter.
+                            getProject(projectId)
+                                .then((loaded) => setProject(loaded))
+                                .catch(() => undefined);
+                        }}
                         onShareProject={() => {
                             setProjectDetailsOpen(false);
                             setAccessModalOpen(true);

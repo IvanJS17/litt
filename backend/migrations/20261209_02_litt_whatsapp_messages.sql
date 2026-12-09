@@ -24,6 +24,13 @@ alter table public.whatsapp_groups
 
 -- Set by the worker when the server cannot keep what a group sends ('storage': no file storage configured); the firm's
 -- page says so. Null when all is well.
+-- One request per closed batch: the batch's key is kept on the request, so a worker that dies after making it and
+-- tries again finds it instead of making a second card (whatsapp.batch.ts).
+alter table public.matter_requests
+  add column if not exists intake_key text check (intake_key is null or char_length(intake_key) <= 100);
+create unique index if not exists matter_requests_intake_key_once
+  on public.matter_requests (matter_id, intake_key) where intake_key is not null;
+
 alter table public.whatsapp_sessions
   add column if not exists intake_problem text check (intake_problem is null or intake_problem in ('storage'));
 

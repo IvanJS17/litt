@@ -465,19 +465,35 @@ describe("a process that dies, and a server that cannot keep what arrives", () =
     expect(documents.versions).toHaveLength(1);
   });
 
-  it("does not make the request twice when the process died right after making it", async () => {
-    sayNew();
+  it("does not make the request twice when the process died right after inserting it and before marking the messages", async () => {
+    // The classifier answers, then the process dies at the very next write to the messages (the mark that follows the insert).
+    classify.mockImplementationOnce(async () => {
+      db.failNext("whatsapp_messages", "update", { code: "57P01", message: "terminating connection" });
+      return { kind: "new" };
+    });
     await deliver(textMessage(IGUALA, "X2", "Necesitamos un contrato de servicios"));
     quiet();
-    classify.mockImplementationOnce(() => Promise.reject(new Error("killed")));
     await runner().tick();
-    const made = await createIntakeRequest(db.db, { matterId: M.team, projectId: P.team, userId: OWNER, title: "Hecha antes de morir" });
-    db.tables.whatsapp_messages![0]!.request_id = made.ok ? made.data.requestId : null;
+    // The request exists, the messages do not know it, and Donna was not started.
+    expect(db.tables.matter_requests).toHaveLength(1);
+    expect(db.tables.matter_requests![0]!.intake_key).toMatch(/^whatsapp:/);
+    expect(messages()[0]).toMatchObject({ status: "written" });
+    expect(messages()[0]!.request_id ?? null).toBeNull();
+    expect(triage).not.toHaveBeenCalled();
+    // Another pass after the stale period finds that request by the batch's key: no second card, no new question to the classifier.
     wallClock += 6 * 60_000;
     await runner().tick();
     expect(db.tables.matter_requests).toHaveLength(1);
     expect(classify).toHaveBeenCalledTimes(1);
-    expect(messages()[0]).toMatchObject({ status: "done", body: null });
+    expect(messages()[0]).toMatchObject({ status: "done", body: null, sender_name: null, starts_request: true, request_id: db.tables.matter_requests![0]!.id });
+    expect(db.tables.matter_request_rounds!.length).toBeGreaterThan(0);
+    expect(documentTriage).toHaveBeenCalledTimes(1);
+    expect(triage).not.toHaveBeenCalled();
+    // And a third pass changes nothing.
+    wallClock += 6 * 60_000;
+    await runner().tick();
+    expect(db.tables.matter_requests).toHaveLength(1);
+    expect(h.audits.filter((event) => event.action === "whatsapp.batch_written")).toHaveLength(1);
   });
 
   it("a batch that cannot be written does not keep the client's text past the retention limit, and says so", async () => {
