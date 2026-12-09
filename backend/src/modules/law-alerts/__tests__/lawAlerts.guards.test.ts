@@ -36,3 +36,36 @@ describe("law_alert_runs migration", () => {
     }
   });
 });
+
+const sweepFile = readdirSync(migrationsDir).find((name) => /^20261209_11_litt_law_alert_sweep\.sql$/.test(name));
+const sweepSql = sweepFile ? readFileSync(join(migrationsDir, sweepFile), "utf8").toLowerCase() : "";
+
+describe("law_alert_sweep migration", () => {
+  it("is the next free 20261209 number and is in schema.sql and its ledger", () => {
+    expect(sweepFile).toBe("20261209_11_litt_law_alert_sweep.sql");
+    const schema = readFileSync(resolve(migrationsDir, "../schema.sql"), "utf8");
+    expect(schema).toContain("-- 20261209_11_litt_law_alert_sweep.sql");
+    expect(schema).toContain("('20261209_11_litt_law_alert_sweep.sql')");
+  });
+  it("creates the four tables, each with RLS on and no write for the browser", () => {
+    for (const table of ["matter_law_alert_settings", "law_alert_sweeps", "law_alert_notices", "law_alerts"]) {
+      expect(sweepSql).toMatch(new RegExp(`create table if not exists public\\.${table}\\b`));
+      expect(sweepSql).toMatch(new RegExp(`alter table public\\.${table} enable row level security`));
+      expect(sweepSql).toMatch(new RegExp(`revoke all on public\\.${table} from public, anon, authenticated`));
+    }
+    expect(sweepSql).not.toMatch(/grant [^;]*(insert|update|delete)[^;]* to authenticated/);
+    // Nothing is ever deleted by the backend.
+    expect(sweepSql).not.toMatch(/grant [^;]*delete[^;]* to service_role/);
+  });
+  it("has no foreign key to an account or a firm", () => {
+    expect(sweepSql).not.toMatch(/references\s+(auth\.users|public\.organizations)/);
+  });
+  it("holds no law text and no token", () => {
+    for (const column of ["body", "text_of_law", "content", "token", "summary"])
+      expect(sweepSql, column).not.toMatch(new RegExp(`\\b${column}\\b\\s+(text|jsonb|varchar)`));
+  });
+  it("is re-runnable: tables if not exists, triggers and policies dropped first", () => {
+    expect(sweepSql.match(/create trigger/g)?.length).toBe(sweepSql.match(/drop trigger if exists/g)?.length);
+    expect(sweepSql.match(/create policy/g)?.length).toBe(sweepSql.match(/drop policy if exists/g)?.length);
+  });
+});

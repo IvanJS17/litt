@@ -28,6 +28,7 @@ vi.mock("../../../lib/observability/report", async (importOriginal) => ({
 }));
 
 import { McpOAuthRequiredError } from "../../../lib/mcp/oauth";
+import { payloadOf } from "../lawAlerts.dofNotices";
 import { LAW_ALERT_FAILURE_CODES, fetchDofNotices } from "../lawAlerts.service";
 
 const ORG = "00000000-0000-4000-8000-0000000000a1";
@@ -370,5 +371,40 @@ describe("fetchDofNotices", () => {
     const w = world({ insertError: true });
     const result = await run(w, ANA);
     expect(result.ok).toBe(false);
+  });
+});
+
+describe("fetchDofNotices: what the N1 review asked to close", () => {
+  it("refuses an oversized text answer before parsing it", async () => {
+    const parse = vi.spyOn(JSON, "parse");
+    const big = { content: [{ type: "text", text: `{"pad":"${"x".repeat(250_000)}"}` }] };
+    expect(payloadOf(big)).toBeNull();
+    // The 250 KB text never reached JSON.parse; a small one still does.
+    expect(parse.mock.calls.some(([text]) => typeof text === "string" && text.length > 200_000)).toBe(false);
+    expect(payloadOf({ content: [{ type: "text", text: '{"a":1}' }] })).toEqual({ a: 1 });
+    parse.mockRestore();
+  });
+
+  it.each([["2026-02-31"], ["2026-13-01"], ["2026-00-10"]])("refuses %s as a publication date, and as an effective date", async (date) => {
+    for (const bad of [{ published_at: date }, { effective_from: date }]) {
+      sdk.answer = () => page([notice(bad)]);
+      const result = await run(world(), ANA);
+      expect(result.ok && result.data.status === "failed" && result.data.code, date).toBe("invalid_response");
+    }
+  });
+
+  it("keeps a real calendar date, leap day included", async () => {
+    sdk.answer = () => page([notice({ published_at: "2028-02-29", effective_from: "2028-03-01" })]);
+    const result = await run(world(), ANA);
+    expect(result.ok && result.data.status).toBe("ok");
+  });
+
+  it("cuts a very long official title to 500 characters instead of refusing the page", async () => {
+    sdk.answer = () => page([notice({ official_title: "L".repeat(900) }), notice({ event_key: "otro", title: "Otro aviso" })]);
+    const result = await run(world(), ANA);
+    if (!result.ok || result.data.status !== "ok") throw new Error("expected ok");
+    expect(result.data.notices).toHaveLength(2);
+    expect(result.data.notices[0].official_title).toHaveLength(500);
+    expect(result.data.notices[1].title).toBe("Otro aviso");
   });
 });

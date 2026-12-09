@@ -90,14 +90,16 @@ type RecordValue = Record<string, unknown>;
 const record = (value: unknown): RecordValue | null =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as RecordValue) : null;
 
-/** The structured payload of a tool result, or null. */
-function payloadOf(result: unknown): unknown {
+/** The structured payload of a tool result, or null. (Exported for its test.) */
+export function payloadOf(result: unknown): unknown {
   const root = record(result);
   const structured = record(root?.structuredContent);
   if (structured) return structured;
   for (const block of Array.isArray(root?.content) ? root.content : []) {
     const value = record(block);
     if (value?.type !== "text" || typeof value.text !== "string") continue;
+    // Bound the text BEFORE parsing it: an oversized answer is refused, never parsed.
+    if (value.text.length > DOF_ANSWER_MAX_CHARS) return null;
     try {
       return JSON.parse(value.text);
     } catch {

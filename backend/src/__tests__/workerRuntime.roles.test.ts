@@ -30,6 +30,8 @@ vi.mock("../modules/uploads/uploads.service", () => ({
   startUploadProcessingWorkers: mocks.startUploads,
 }));
 vi.mock("../lib/supabase", () => ({ createServerSupabase: vi.fn() }));
+const lawAlerts = vi.hoisted(() => ({ enqueueDueLawAlertSweeps: vi.fn(async () => 0) }));
+vi.mock("../modules/law-alerts/lawAlerts.service.js", () => lawAlerts);
 vi.mock("../lib/observability/report", () => ({ reportError: vi.fn() }));
 
 import { startAllWorkers, stopAllWorkers } from "../workerRuntime";
@@ -107,5 +109,38 @@ describe("mcp-refresh-sweep failures", () => {
     );
     expect(reports).toHaveLength(1);
     expect(diagnosticErrorTags(reports[0]![0])).toEqual({ failure_code: "ECONNREFUSED" });
+  });
+});
+
+describe("law-alerts sweep timer", () => {
+  it("asks for the day's sweeps every 15 minutes on the jobs role, and never on the uploads role", async () => {
+    vi.useFakeTimers();
+    vi.mocked(createServerSupabase).mockReturnValue({} as never);
+    startAllWorkers(["uploads"]);
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(lawAlerts.enqueueDueLawAlertSweeps).not.toHaveBeenCalled();
+    await stopAllWorkers();
+
+    startAllWorkers(["jobs"]);
+    await vi.advanceTimersByTimeAsync(14 * 60_000);
+    expect(lawAlerts.enqueueDueLawAlertSweeps).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(lawAlerts.enqueueDueLawAlertSweeps).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(lawAlerts.enqueueDueLawAlertSweeps).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a failing tick once, under its own component, and keeps ticking", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(createServerSupabase).mockReturnValue({} as never);
+    lawAlerts.enqueueDueLawAlertSweeps.mockRejectedValue(new Error("database down"));
+    startAllWorkers(["jobs"]);
+    await vi.advanceTimersByTimeAsync(3 * 15 * 60_000);
+    const reports = vi.mocked(reportError).mock.calls.filter(
+      ([, context]) => (context as { tags?: { component?: string } })?.tags?.component === "law-alerts-sweep",
+    );
+    expect(reports).toHaveLength(1);
+    expect(lawAlerts.enqueueDueLawAlertSweeps).toHaveBeenCalledTimes(3);
   });
 });

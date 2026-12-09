@@ -73,7 +73,7 @@ export const CONTEXTLEX_ENTRY: LegalSourceEntry = {
         "get_jurisprudence",
     ],
     userTools: ["review_foundations"],
-    systemTools: ["list_dof_notices"],
+    systemTools: ["list_dof_notices", "list_coverage"],
     // Bounds as ContextLex MX declares them (apps/mcp/server.py list_dof_notices).
     systemToolArguments: {
         list_dof_notices: {
@@ -82,6 +82,10 @@ export const CONTEXTLEX_ENTRY: LegalSourceEntry = {
             status: { kind: "enum", values: ["detected", "reconciled", "mismatch"] },
             limit: { kind: "int", min: 1, max: 100 },
             offset: { kind: "int", min: 0, max: 10_000 },
+        },
+        // The materia of a notice's law: the sweep reads the coverage list with the titular's connection.
+        list_coverage: {
+            query: { kind: "string", max: 120 },
         },
     },
     argumentLimits: {
@@ -164,18 +168,17 @@ export function legalSourceForServerUrl(
 
 /**
  * On the closed list; a button's tool when the person pressed the button; a
- * system tool only when LiTT's own sweep asks (`"system"`).
+ * system tool only when LiTT's own sweep asks (`"system"`), and then ONLY a
+ * system tool: the sweep's reach is `systemTools`, nothing else on the closed
+ * list and no button's tool.
  */
 export function legalSourceToolAllowed(
     source: LegalSourceEntry,
     toolName: string,
     initiator: LegalSourceInitiator,
 ): boolean {
-    return (
-        source.allowedTools.includes(toolName) ||
-        (initiator === true && source.userTools.includes(toolName)) ||
-        (initiator === "system" && source.systemTools.includes(toolName))
-    );
+    if (initiator === "system") return source.systemTools.includes(toolName);
+    return source.allowedTools.includes(toolName) || (initiator === true && source.userTools.includes(toolName));
 }
 
 function isIsoDate(value: unknown): boolean {
@@ -221,7 +224,7 @@ export function legalSourceCallProblem(
     if (!legalSourceToolAllowed(source, toolName, initiator)) {
         return `${source.displayName} does not offer the tool ${toolName} in LiTT.`;
     }
-    const rules = source.systemTools.includes(toolName) ? source.systemToolArguments[toolName] : undefined;
+    const rules = initiator === "system" ? source.systemToolArguments[toolName] : undefined;
     if (rules) {
         for (const [name, value] of Object.entries(args)) {
             const rule = rules[name];

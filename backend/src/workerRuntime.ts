@@ -66,6 +66,18 @@ const emailIntakeFailures = createPollFailureGate({
 });
 let emailIntakeTimer: ReturnType<typeof setInterval> | null = null;
 
+/**
+ * «Cambios de ley» (docs/law-alerts.md): every few minutes, from 08:00 America/Mexico_City, queue the day's sweep
+ * of each firm that has a radar on and has not been swept today (one job per firm and day, dedupeKey).
+ */
+const LAW_ALERT_TICK_MS = 15 * 60 * 1000;
+const lawAlertFailures = createPollFailureGate({
+    label: "[law-alerts-sweep]",
+    baseDelayMs: LAW_ALERT_TICK_MS,
+    maxDelayMs: LAW_ALERT_TICK_MS,
+});
+let lawAlertTimer: ReturnType<typeof setInterval> | null = null;
+
 let sweepTimer: ReturnType<typeof setInterval> | null = null;
 let initialSweep: ReturnType<typeof setTimeout> | null = null;
 let mcpRefreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -202,6 +214,22 @@ export function startAllWorkers(
             });
     emailIntakeTimer = setInterval(runEmailIntakeSweep, EMAIL_INTAKE_SWEEP_INTERVAL_MS);
     emailIntakeTimer.unref();
+
+    const runLawAlertTick = () =>
+        void (async () => {
+            const { enqueueDueLawAlertSweeps } = await import("./modules/law-alerts/lawAlerts.service.js");
+            await enqueueDueLawAlertSweeps(createServerSupabase());
+        })()
+            .then(() => lawAlertFailures.success())
+            .catch((thrown) => {
+                const error = asReportableError(thrown);
+                if (lawAlertFailures.failure(error).report) {
+                    reportError(error, { tags: { component: "law-alerts-sweep" } });
+                    console.error("[law-alerts-sweep] failed", error);
+                }
+            });
+    lawAlertTimer = setInterval(runLawAlertTick, LAW_ALERT_TICK_MS);
+    lawAlertTimer.unref();
 }
 
 /** Stop everything gracefully; safe to call more than once. */
@@ -210,7 +238,9 @@ export async function stopAllWorkers(): Promise<void> {
     if (sweepTimer) clearInterval(sweepTimer);
     if (mcpRefreshTimer) clearInterval(mcpRefreshTimer);
     if (emailIntakeTimer) clearInterval(emailIntakeTimer);
+    if (lawAlertTimer) clearInterval(lawAlertTimer);
     emailIntakeTimer = null;
+    lawAlertTimer = null;
     initialSweep = null;
     sweepTimer = null;
     mcpRefreshTimer = null;
