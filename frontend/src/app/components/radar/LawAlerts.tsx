@@ -11,7 +11,7 @@ import { SkeletonLine } from "@/app/components/shared/TablePrimitive";
 import { decideLawAlert, getMatterLawAlerts, setMatterLawAlerts } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
 import { LawAlertCard } from "./LawAlertCard";
-import { useLawAlertWords } from "./lawAlertText";
+import { LAW_ALERT_ANCHOR, useLawAlertWords } from "./lawAlertText";
 import { profileHref } from "./radarOptions";
 
 const CONNECTORS_HREF = "/settings/connectors";
@@ -37,6 +37,11 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
   const [busyId, setBusyId] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Where the focus goes once the screen is read again (an element id, in order of preference).
+  const focusAfter = useRef<string[]>([]);
+  const [focusTick, setFocusTick] = useState(0);
+  const arrived = useRef(false);
+  const [target, setTarget] = useState<string | null>(null);
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
@@ -61,6 +66,33 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
     };
   }, [projectId, matterId, reload]);
 
+  // Coming from «Hoy»: once the block is there, scroll to it and to the alert that was clicked, and focus it.
+  useEffect(() => {
+    if (!data?.retainer || arrived.current) return;
+    arrived.current = true;
+    const hash = decodeURIComponent(window.location.hash.slice(1));
+    if (!hash.startsWith(LAW_ALERT_ANCHOR) && hash !== "cambios-de-ley") return;
+    const card = hash.startsWith(LAW_ALERT_ANCHOR) ? document.getElementById(hash) : null;
+    if (card) {
+      card.closest("details")?.setAttribute("open", "");
+      setTarget(hash.slice(LAW_ALERT_ANCHOR.length));
+      card.scrollIntoView({ block: "start" });
+      card.focus({ preventScroll: true });
+    } else document.getElementById("cambios-de-ley")?.scrollIntoView({ block: "start" });
+  }, [data]);
+
+  // After a decision or a switch the focus goes to the next alert or to a heading, never to the page.
+  useEffect(() => {
+    for (const id of focusAfter.current) {
+      const element = document.getElementById(id);
+      if (element) {
+        element.focus();
+        focusAfter.current = [];
+        return;
+      }
+    }
+  }, [data, focusTick]);
+
   // After a click the screen reads again: the state of every alert is the server's.
   const refresh = useCallback(async () => {
     try {
@@ -70,19 +102,29 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
     }
   }, [projectId, matterId]);
 
-  async function decide(alertId: string, verb: "accept" | "dismiss", reason?: string) {
+  async function decide(alertId: string, verb: "accept" | "dismiss", list: readonly string[], reason?: string) {
     setBusyId(alertId);
     setNote(null);
+    const at = list.indexOf(alertId);
+    const next = list[at + 1] ?? list[at - 1];
+    const own = `${LAW_ALERT_ANCHOR}${alertId}`;
+    const afterDecision = [...(next ? [`${LAW_ALERT_ANCHOR}${next}`] : []), "law-alerts-pending-title", "law-alerts-title"];
     try {
       await decideLawAlert(projectId, matterId, alertId, verb, reason);
+      focusAfter.current = afterDecision;
       await refresh();
     } catch (error) {
       if (errorCode(error) === "law_alert_not_pending") {
         setNote(t("lawAlerts.actions.alreadyDecided"));
+        focusAfter.current = afterDecision;
         await refresh();
-      } else notifyError(error, { action: t("lawAlerts.actions.couldNotAct") });
+      } else {
+        focusAfter.current = [own, "law-alerts-title"];
+        notifyError(error, { action: t("lawAlerts.actions.couldNotAct") });
+      }
     } finally {
       setBusyId(null);
+      setFocusTick((value) => value + 1);
     }
   }
 
@@ -91,19 +133,26 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
     setNote(null);
     try {
       await setMatterLawAlerts(projectId, matterId, on);
+      focusAfter.current = ["law-alerts-title"];
       await refresh();
     } catch (error) {
       const code = errorCode(error);
       if (code && NOT_READY.has(code)) await refresh();
       else notifyError(error, { action: t("lawAlerts.switch.couldNotChange") });
+      focusAfter.current = ["law-alerts-title"];
     } finally {
       setSwitching(false);
+      setFocusTick((value) => value + 1);
     }
   }
 
   const heading = (
     <div className="space-y-1">
-      <h2 id="law-alerts-title" className="font-serif text-lg text-gray-900">
+      <h2
+        id="law-alerts-title"
+        tabIndex={-1}
+        className="rounded font-serif text-lg text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
         {t("lawAlerts.title")}
       </h2>
       <p className="text-sm text-gray-600">{t("lawAlerts.subtitle")}</p>
@@ -175,6 +224,11 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
           .join(" · ")
       : null;
 
+  // «Buscó…» only describes a review of this iguala: never while it waits for its first one, and never a review that ran before it was on.
+  const queryIsCurrent =
+    status.state !== "waiting" &&
+    !(data.last_query && status.enabled_at && new Date(data.last_query.consulted_at) < new Date(status.enabled_at));
+
   let statusBlock: React.ReactNode;
   switch (status.state) {
     case "off":
@@ -244,13 +298,29 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
 
   // The switch: one decision per step; what is missing is said before the button, never after a failed click.
   let control: React.ReactNode = null;
+  // Someone else holds the check and it is not running (it failed, or paused): whoever can switch and has a connection may take it over.
+  const takeOver = on && !!status.titular_user_id && !isTitular && (status.state === "unreviewed" || status.state === "paused");
   if (data.can_switch) {
     if (on && status.state !== "paused") {
-      control = (
+      const offButton = (
         <PillButtonUI type="button" tone="white" size="sm" className="pointer-coarse:min-h-11" disabled={switching} onClick={() => void turn(false)}>
           {switching ? t("lawAlerts.switch.turningOff") : t("lawAlerts.switch.off")}
         </PillButtonUI>
       );
+      control =
+        takeOver && data.profile_ready && data.connection === "connected" ? (
+          <div className="space-y-2">
+            <p className="text-sm text-gray-700">{t("lawAlerts.switch.takeOverNote")}</p>
+            <div className="flex flex-wrap gap-2">
+              <PillButtonUI type="button" tone="black" size="sm" className="pointer-coarse:min-h-11" disabled={switching} aria-busy={switching} onClick={() => void turn(true)}>
+                {switching ? t("lawAlerts.switch.turningOn") : t("lawAlerts.switch.onMine")}
+              </PillButtonUI>
+              {offButton}
+            </div>
+          </div>
+        ) : (
+          offButton
+        );
     } else if (!data.profile_ready) {
       control = (
         <p className="text-sm text-gray-700">
@@ -276,8 +346,9 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
         <div className="space-y-2">
           <p className="text-sm text-gray-700">{t("lawAlerts.status.offCan")}</p>
           <PillButtonUI type="button" tone="black" size="sm" className="pointer-coarse:min-h-11" disabled={switching} aria-busy={switching} onClick={() => void turn(true)}>
-            {switching ? t("lawAlerts.switch.turningOn") : t("lawAlerts.switch.on")}
+            {switching ? t("lawAlerts.switch.turningOn") : takeOver ? t("lawAlerts.switch.onMine") : t("lawAlerts.switch.on")}
           </PillButtonUI>
+          {takeOver ? <p className="text-sm text-gray-700">{t("lawAlerts.switch.takeOverNote")}</p> : null}
         </div>
       );
     }
@@ -285,7 +356,7 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
     control = <p className="text-sm text-gray-500">{t("lawAlerts.status.offCannot")}</p>;
   }
 
-  const card = (item: MatterLawAlerts["alerts"][number], setAside: boolean) => (
+  const card = (item: MatterLawAlerts["alerts"][number], setAside: boolean, list: MatterLawAlerts["alerts"]) => (
     <li key={item.id}>
       <LawAlertCard
         item={item}
@@ -293,8 +364,9 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
         canWrite={data.can_write}
         setAside={setAside}
         busy={busyId === item.id}
-        onAccept={() => void decide(item.id, "accept")}
-        onDismiss={(reason) => void decide(item.id, "dismiss", reason)}
+        highlighted={target === item.id}
+        onAccept={() => void decide(item.id, "accept", list.map((entry) => entry.id))}
+        onDismiss={(reason) => void decide(item.id, "dismiss", list.map((entry) => entry.id), reason)}
       />
     </li>
   );
@@ -304,7 +376,7 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
         {title}
       </summary>
       {hint ? <p className="text-xs text-gray-600">{hint}</p> : null}
-      <ul className="space-y-3">{items.map((item) => card(item, setAside))}</ul>
+      <ul className="space-y-3">{items.map((item) => card(item, setAside, items))}</ul>
     </details>
   );
 
@@ -318,20 +390,26 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
           </p>
         ) : null}
         {statsLine ? <p className="text-xs text-gray-600">{statsLine}</p> : null}
-        {on && data.last_query ? (
+        {on && data.last_query && queryIsCurrent ? (
           <p className="break-words text-xs text-gray-600">
             {t("lawAlerts.query", { since: day(data.last_query.since), when: moment(data.last_query.consulted_at) })}
           </p>
         ) : null}
       </div>
       {control}
-      {!data.can_write ? <p className="text-xs text-gray-500">{t("lawAlerts.readOnly")}</p> : null}
+      {!data.can_write ? <p className="text-xs text-gray-500">{t(data.in_training ? "lawAlerts.readOnlyTraining" : "lawAlerts.readOnly")}</p> : null}
       <div aria-live="polite">{note ? <p className="text-sm text-gray-700">{note}</p> : null}</div>
 
       {pending.length > 0 ? (
         <div className="space-y-2">
-          <h3 className="text-sm font-medium text-gray-900">{t("lawAlerts.list.pending")}</h3>
-          <ul className="space-y-3">{pending.map((item) => card(item, false))}</ul>
+          <h3
+            id="law-alerts-pending-title"
+            tabIndex={-1}
+            className="rounded text-sm font-medium text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            {t("lawAlerts.list.pending", { count: pending.length })}
+          </h3>
+          <ul className="space-y-3">{pending.map((item) => card(item, false, pending))}</ul>
         </div>
       ) : null}
       {decided.length > 0 ? folded(t("lawAlerts.list.decided", { count: decided.length }), decided, false) : null}

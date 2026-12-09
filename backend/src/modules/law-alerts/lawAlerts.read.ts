@@ -130,6 +130,7 @@ export async function getMatterLawAlerts(db: Db, actor: LawAlertActor): Promise<
     const base = {
       retainer: isRetainer,
       can_write: isRetainer && access.data.canWrite && !trainee,
+      in_training: trainee,
       profile_ready: isRetainer && (await dbSweepStore(db).profiles([matterId])).get(matterId) != null,
       can_switch: isRetainer && !trainee && (role === "matter_owner" || orgRole === "owner" || orgRole === "admin"),
     };

@@ -5268,6 +5268,7 @@
     "reviewerUnknown": "Lo revisa quien lo encendió, con su cuenta de ContextLex MX, desde {since}.",
     "query": "Buscó: avisos del DOF desde {since} · consultado el {when}",
     "readOnly": "Solo lectura: con tu rol no puedes revisar ni descartar avisos.",
+    "readOnlyTraining": "Quien está en formación lee los avisos; los decide un abogado.",
     "truncated": "Hay más avisos de los que se muestran aquí.",
     "stats": {
       "line": "De {total, plural, one {# aviso} other {# avisos}}: {accepted, plural, one {# revisado} other {# revisados}}, {dismissed, plural, one {# descartado} other {# descartados}}, {pending, plural, one {# pendiente} other {# pendientes}}",
@@ -5310,6 +5311,8 @@
     "switch": {
       "on": "Encender",
       "turningOn": "Encendiendo…",
+    "onMine": "Encender con mi cuenta",
+    "takeOverNote": "Encenderlo con tu cuenta cambia de quién es la cuenta de ContextLex MX que hace la consulta diaria.",
       "off": "Apagar",
       "turningOff": "Apagando…",
       "connect": "Para encenderlo, conecta tu cuenta de ContextLex MX en Ajustes › Conectores.",
@@ -5320,7 +5323,7 @@
       "couldNotChange": "No se pudo cambiar el estado de Cambios de ley."
     },
     "list": {
-      "pending": "Por revisar",
+      "pending": "Por revisar ({count})",
       "decided": "Ya decididos ({count})",
       "filtered": "Descartados por el filtro ({count})",
       "filteredHint": "Jev no los marcó como probables o quedan fuera de las materias del cliente. Se guardan para que puedas detectar una omisión."
@@ -5361,7 +5364,7 @@
     },
     "today": {
       "item": "Cambio de ley ({mark}): {title}",
-      "open": "Abrir los cambios de ley de {matter}",
+      "dateNote": "En los cambios de ley, la fecha es la de su publicación en el Diario Oficial.",
       "couldNotLoad": "No se pudieron cargar los cambios de ley.",
       "retry": "Reintentar",
       "truncated": "Hay más cambios de ley de los que se muestran aquí. Abre cada iguala para verlos."
