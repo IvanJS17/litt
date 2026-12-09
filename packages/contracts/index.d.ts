@@ -3766,6 +3766,8 @@ export type MatterLawAlerts = {
   titular_name: string | null;
   /** May accept or dismiss: owner or editor of the iguala, never a person in training. */
   can_write: boolean;
+  /** The caller is in training: why a lawyer of the iguala may still be unable to decide. */
+  in_training: boolean;
   /** May turn the radar on or off: the Responsable or a firm owner/admin on the team, never a person in training. */
   can_switch: boolean;
   /** The client's giro and materias are both filled in: without them the radar does not run. */

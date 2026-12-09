@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import enUS from "../../../../../packages/i18n/messages/en-US.json";
@@ -403,6 +403,139 @@ describe("LawAlerts: the switch's answers that are not errors", () => {
     await user.click(await screen.findByRole("button", { name: "Encender" }));
     await waitFor(() => expect(mocks.getMatterLawAlerts).toHaveBeenCalledTimes(2));
     expect(mocks.notifyError).not.toHaveBeenCalled();
+  });
+});
+
+describe("LawAlerts: design pass", () => {
+  const unreviewedOther = (over = {}) =>
+    lawAlerts({
+      status: lawStatus({ state: "unreviewed", titular_user_id: "user-beto", unreviewed_since: "2026-12-08", last_failure: { code: "no_connection", label: "not_connected", day: "2026-12-09" } }),
+      titular_name: "Beto Editor",
+      ...over,
+    });
+
+  it("waiting, or a query older than the switch, never shows «Buscó…»", async () => {
+    show(lawAlerts({ status: lawStatus({ state: "waiting", last_ok_day: null }) }));
+    const first = view();
+    await screen.findByText(/La primera revisión será mañana/);
+    expect(screen.queryByText(/Buscó/)).not.toBeInTheDocument();
+    first.unmount();
+    show(lawAlerts({ status: lawStatus({ enabled_at: "2026-12-09T20:00:00Z" }), last_query: { since: "2026-12-09", consulted_at: "2026-12-09T14:00:05Z" } }));
+    view();
+    await screen.findByText("Cambios de ley");
+    expect(screen.queryByText(/Buscó/)).not.toBeInTheDocument();
+  });
+
+  it("another person's unreviewed iguala: «Encender con mi cuenta» turns it on in one click, with the gray explanation and «Apagar» kept", async () => {
+    const user = userEvent.setup();
+    show(unreviewedOther());
+    view();
+    expect(await screen.findByText(/cambia de quién es la cuenta de ContextLex MX que hace la consulta diaria/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apagar" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Encender con mi cuenta" }));
+    expect(mocks.setMatterLawAlerts).toHaveBeenCalledWith("project-1", "matter-1", true);
+    expect(mocks.notifyError).not.toHaveBeenCalled();
+  });
+
+  it("paused with another titular says «con mi cuenta»; it is not offered to the titular, without a connection, or to who cannot switch", async () => {
+    show(lawAlerts({ status: lawStatus({ state: "paused", titular_user_id: "user-beto", paused_reason: "no_account_to_review" }) }));
+    const first = view();
+    expect(await screen.findByRole("button", { name: "Encender con mi cuenta" })).toBeInTheDocument();
+    first.unmount();
+    for (const [data, user] of [
+      [unreviewedOther(), "user-beto"],
+      [unreviewedOther({ connection: "not_connected" }), "user-ana"],
+      [unreviewedOther({ can_switch: false, connection: null }), "user-ana"],
+    ] as const) {
+      mocks.userId = user;
+      show(data);
+      const again = view();
+      await screen.findByText(/Sin revisar desde/);
+      expect(screen.queryByRole("button", { name: "Encender con mi cuenta" })).not.toBeInTheDocument();
+      again.unmount();
+    }
+  });
+
+  it("«Por revisar (n)» counts the pending alerts", async () => {
+    show(lawAlerts({ alerts: [alertItem({ id: "a1" }), alertItem({ id: "a2" })] }));
+    view();
+    expect(await screen.findByRole("heading", { name: "Por revisar (2)" })).toBeInTheDocument();
+  });
+
+  it("a person in training reads that a lawyer decides, not the role line", async () => {
+    show(lawAlerts({ alerts: [alertItem()], can_write: false, can_switch: false, connection: null, in_training: true }));
+    view();
+    expect(await screen.findByText("Quien está en formación lee los avisos; los decide un abogado.")).toBeInTheDocument();
+    expect(screen.queryByText(/con tu rol/)).not.toBeInTheDocument();
+  });
+
+  it("opening «Descartar» focuses the reason; cancelling gives the focus back to the button", async () => {
+    const user = userEvent.setup();
+    show(lawAlerts({ alerts: [alertItem()] }));
+    view();
+    await user.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect(screen.getByLabelText(/Motivo/)).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("button", { name: "Descartar" })).toHaveFocus();
+  });
+
+  it("after «Revisar» the focus goes to the next alert, then to the list heading or the title, never the page", async () => {
+    const user = userEvent.setup();
+    const both = lawAlerts({ alerts: [alertItem({ id: "a1" }), alertItem({ id: "a2", title: "Segundo" })] });
+    show(both);
+    mocks.decideLawAlert.mockResolvedValue({});
+    view();
+    await user.click((await screen.findAllByRole("button", { name: "Revisar" }))[0]);
+    mocks.getMatterLawAlerts.mockResolvedValue(lawAlerts({ alerts: [alertItem({ id: "a1", status: "accepted", decided_by: "user-ana", decided_at: "2026-12-09T15:00:00Z" }), alertItem({ id: "a2", title: "Segundo" })] }));
+    await waitFor(() => expect(document.getElementById("aviso-a2")).toHaveFocus());
+  });
+
+  it("after the last «Revisar» the focus goes to the title; after «Apagar» too", async () => {
+    const user = userEvent.setup();
+    show(lawAlerts({ alerts: [alertItem()] }));
+    mocks.decideLawAlert.mockImplementation(async () => {
+      show(lawAlerts({ alerts: [alertItem({ status: "accepted", decided_by: "user-ana", decided_at: "2026-12-09T15:00:00Z" })] }));
+    });
+    view();
+    await user.click(await screen.findByRole("button", { name: "Revisar" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Cambios de ley" })).toHaveFocus());
+    await user.click(screen.getByRole("button", { name: "Apagar" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Cambios de ley" })).toHaveFocus());
+  });
+
+  describe("arriving from «Hoy»", () => {
+    const scrolls: Element[] = [];
+    beforeEach(() => {
+      scrolls.length = 0;
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolls.push(this);
+      };
+    });
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    it("scrolls to the clicked alert once the block loads, marks it and focuses it", async () => {
+      window.history.replaceState(null, "", "/#aviso-a2");
+      show(lawAlerts({ alerts: [alertItem({ id: "a1" }), alertItem({ id: "a2", title: "Segundo" })] }));
+      view();
+      await waitFor(() => expect(document.getElementById("aviso-a2")).toHaveFocus());
+      expect(scrolls).toContain(document.getElementById("aviso-a2"));
+      expect(document.getElementById("aviso-a2")?.className).toContain("ring-2");
+      expect(document.getElementById("aviso-a1")?.className).not.toContain("ring-2");
+    });
+
+    it("opens the folder when the alert is in a folded list; scrolls to the block for #cambios-de-ley", async () => {
+      window.history.replaceState(null, "", "/#aviso-d1");
+      show(lawAlerts({ alerts: [alertItem({ id: "d1", status: "accepted", decided_by: "user-ana", decided_at: "2026-12-09T15:00:00Z" })] }));
+      const first = view();
+      await waitFor(() => expect(document.getElementById("aviso-d1")).toHaveFocus());
+      expect(document.getElementById("aviso-d1")?.closest("details")).toHaveAttribute("open");
+      first.unmount();
+      scrolls.length = 0;
+      window.history.replaceState(null, "", "/#cambios-de-ley");
+      view();
+      await screen.findByText("Cambios de ley");
+      await waitFor(() => expect(scrolls.map((el) => el.id)).toEqual(["cambios-de-ley"]));
+    });
   });
 });
 

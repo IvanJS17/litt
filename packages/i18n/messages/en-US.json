@@ -5278,6 +5278,7 @@
     "reviewerUnknown": "The person who turned it on reviews it with their ContextLex MX account, starting {since}.",
     "query": "Searched: DOF notices since {since} · checked on {when}",
     "readOnly": "Read-only: your role cannot review or dismiss notices.",
+    "readOnlyTraining": "People in training read the notices; a lawyer decides them.",
     "truncated": "There are more notices than are shown here.",
     "stats": {
       "line": "Of {total, plural, one {# notice} other {# notices}}: {accepted, plural, other {# reviewed}}, {dismissed, plural, other {# dismissed}}, {pending, plural, other {# pending}}",
@@ -5320,6 +5321,8 @@
     "switch": {
       "on": "Turn on",
       "turningOn": "Turning on…",
+    "onMine": "Turn on with my account",
+    "takeOverNote": "Turning it on with your account changes whose ContextLex MX account runs the daily check.",
       "off": "Turn off",
       "turningOff": "Turning off…",
       "connect": "To turn it on, connect your ContextLex MX account in Settings › Connectors.",
@@ -5330,7 +5333,7 @@
       "couldNotChange": "Law changes could not be switched."
     },
     "list": {
-      "pending": "To review",
+      "pending": "To review ({count})",
       "decided": "Already decided ({count})",
       "filtered": "Set aside by the filter ({count})",
       "filteredHint": "Jev did not mark them as likely, or they fall outside the client's materias. They are kept so you can catch an omission."
@@ -5371,7 +5374,7 @@
     },
     "today": {
       "item": "Law change ({mark}): {title}",
-      "open": "Open the law changes of {matter}",
+      "dateNote": "For law changes, the date is when the Diario Oficial published them.",
       "couldNotLoad": "Law changes could not be loaded.",
       "retry": "Try again",
       "truncated": "There are more law changes than are shown here. Open each iguala to see them."

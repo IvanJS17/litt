@@ -66,10 +66,13 @@ export function TodayRadar({ orgId }: { orgId: string }) {
     };
   }, [orgId, key]);
 
+  const count = (data?.items.length ?? 0) + (alerts?.items.length ?? 0);
+
   return (
     <section aria-labelledby="radar-today-title" className="shrink-0 space-y-2 px-4 py-3 md:px-6">
       <h2 id="radar-today-title" className="font-serif text-lg text-gray-900">
         {t("radar.today.title")}
+        {count > 0 ? ` (${count})` : ""}
       </h2>
       {failed ? (
         <p role="alert" className="text-sm text-red-700">
@@ -118,8 +121,7 @@ export function TodayRadar({ orgId }: { orgId: string }) {
             return (
               <li key={`law-alert:${alert.id}`} className="min-w-0 break-words text-sm">
                 <Link
-                  href={lawAlertsHref(alert.project_id, alert.matter_id)}
-                  aria-label={t("lawAlerts.today.open", { matter })}
+                  href={lawAlertsHref(alert.project_id, alert.matter_id, alert.id)}
                   className="rounded text-gray-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <span className="font-medium">{alertDay(alert.published_at)}</span>
@@ -146,6 +148,7 @@ export function TodayRadar({ orgId }: { orgId: string }) {
       {alerts?.truncated ? <p className="text-xs text-gray-500">{t("lawAlerts.today.truncated")}</p> : null}
       {data?.truncated ? <p className="text-xs text-gray-500">{t("radar.today.truncated")}</p> : null}
       <p className="text-xs text-gray-500">{t("radar.disclaimer")}</p>
+      {alerts && alerts.items.length > 0 ? <p className="text-xs text-gray-500">{t("lawAlerts.today.dateNote")}</p> : null}
     </section>
   );
 }

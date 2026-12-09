@@ -15,5 +15,9 @@ export function useLawAlertWords() {
   return { day, moment, mark, materia };
 }
 
-export const lawAlertsHref = (projectId: string, matterId: string) =>
-  `/projects/${encodeURIComponent(projectId)}/matters/${encodeURIComponent(matterId)}/radar#cambios-de-ley`;
+/** The id of an alert's card in the iguala's screen: the target of a link from «Hoy». */
+export const LAW_ALERT_ANCHOR = "aviso-";
+
+/** With an alert id the link lands on that alert; without it, on the block. */
+export const lawAlertsHref = (projectId: string, matterId: string, alertId?: string) =>
+  `/projects/${encodeURIComponent(projectId)}/matters/${encodeURIComponent(matterId)}/radar#${alertId ? `${LAW_ALERT_ANCHOR}${encodeURIComponent(alertId)}` : "cambios-de-ley"}`;

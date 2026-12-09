@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { PillButtonUI, TextButtonUI } from "@mike/ui";
 import type { LawAlertItem } from "@mike/contracts";
 import { FormTextInput } from "@/app/components/ui/form-field";
 import { REASON_MAX } from "./radarOptions";
-import { useLawAlertWords } from "./lawAlertText";
+import { LAW_ALERT_ANCHOR, useLawAlertWords } from "./lawAlertText";
 
 /**
  * One law alert: what the Diario Oficial published, with its official link only
@@ -22,6 +22,7 @@ export function LawAlertCard({
   canWrite,
   setAside,
   busy,
+  highlighted = false,
   onAccept,
   onDismiss,
 }: {
@@ -31,6 +32,8 @@ export function LawAlertCard({
   /** In the folded list «Descartados por el filtro». */
   setAside: boolean;
   busy: boolean;
+  /** The alert the person came for from «Hoy»: marked and focused by the list. */
+  highlighted?: boolean;
   onAccept: () => void;
   onDismiss: (reason: string) => void;
 }) {
@@ -41,6 +44,13 @@ export function LawAlertCard({
   const [reason, setReason] = useState("");
   const [missingReason, setMissingReason] = useState(false);
   const pending = item.status === "pending";
+  // Opening «Descartar» moves the focus to its field; cancelling gives it back to the button that opened it.
+  const wasDismissing = useRef(false);
+  useEffect(() => {
+    if (dismissing) document.getElementById(`${id}-reason`)?.focus();
+    else if (wasDismissing.current) document.getElementById(`${id}-dismiss`)?.focus();
+    wasDismissing.current = dismissing;
+  }, [dismissing, id]);
   const who = (item.decided_by ? names.get(item.decided_by) : null) ?? t("lawAlerts.history.unknownPerson");
   const history =
     pending || !item.decided_at
@@ -61,7 +71,12 @@ export function LawAlertCard({
   }
 
   return (
-    <article aria-labelledby={`${id}-title`} className="min-w-0 space-y-2 rounded-xl bg-app-surface/60 p-4">
+    <article
+      id={`${LAW_ALERT_ANCHOR}${item.id}`}
+      tabIndex={-1}
+      aria-labelledby={`${id}-title`}
+      className={`min-w-0 scroll-mt-4 space-y-2 rounded-xl bg-app-surface/60 p-4 focus-visible:outline-none ${highlighted ? "ring-2 ring-focus ring-offset-2" : ""}`}
+    >
       <header className="space-y-1">
         <p className="text-xs font-medium text-gray-700">
           {mark(item.classification)}
@@ -138,6 +153,7 @@ export function LawAlertCard({
             ) : null}
             {!setAside ? (
               <PillButtonUI
+                id={`${id}-dismiss`}
                 type="button"
                 tone="white"
                 size="sm"
