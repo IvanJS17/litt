@@ -180,7 +180,7 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
                                             </SettingsTag>
                                         ) : null}
                                     </div>
-                                    {overview?.in_training.includes(member.user_id) ? (
+                                    {overview?.in_training?.includes(member.user_id) ? (
                                         <p className="text-sm text-gray-500">{t("training.org.mentorIsTrainee")}</p>
                                     ) : (
                                     <label className="flex shrink-0 items-center gap-2 text-sm text-gray-700">
