@@ -752,8 +752,8 @@ export async function getMemberHandover(
         otherIds.some((id) => typeof id !== "string" || !id)
     )) return { ok: false, kind: "validation", detail: "Choose valid organization members." };
     const userIds = [...new Set([params.targetUserId, ...((otherIds ?? []) as string[])])];
-    for (const gate of await authorizeRemovals(db, { ...params, targetUserIds: userIds }))
-        if (!gate.ok) return gate;
+    const gates = await authorizeRemovals(db, { ...params, targetUserIds: userIds });
+    for (const gate of gates) if (!gate.ok) return gate;
     const loaded = await loadMemberHandover(db, params.orgId, userIds);
     if (!loaded.ok)
         return { ok: false, kind: "db_error", detail: loaded.detail };
@@ -761,8 +761,12 @@ export async function getMemberHandover(
     // out of the list. Said only to an owner or admin, and only when there are
     // asuntos to hand over; the server refuses them in any case.
     const handover = { ...loaded.handover };
-    if (handover.projects.length > 0 && isOrgAdmin((await getOrgRole(params.actorId, params.orgId, db)) ?? "member"))
-        handover.in_training_user_ids = [...(await listTrainingMemberIds(db, params.orgId))];
+    // The actor is an owner or admin when they remove somebody else, or leave as one.
+    const actorIsAdmin = gates.some((gate) => gate.ok && (!gate.isSelf || isOrgAdmin(gate.targetRole)));
+    if (handover.projects.length > 0 && actorIsAdmin) {
+        const inTraining = [...(await listTrainingMemberIds(db, params.orgId))];
+        if (inTraining.length > 0) handover.in_training_user_ids = inTraining;
+    }
     return { ok: true, handover };
 }
 

@@ -56,8 +56,7 @@ begin
     raise exception 'The new carrier must be another current member of the organization'
       using errcode = '22023';
   end if;
-  if exists (select 1 from public.training_stages ts
-             where ts.org_id = project_org and ts.trainee_user_id = p_target_user_id) then
+  if public.matter_member_in_training(project_org, p_target_user_id) then
     raise exception 'A person in training cannot carry an asunto' using errcode = 'LT004';
   end if;
   perform 1 from public.projects where id = p_project_id for update;
