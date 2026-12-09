@@ -68,15 +68,11 @@ maybeDescribe("a pupil with a mentor and no stage is in training", () => {
         // The stack is disposable; a firm cannot be deleted by a query.
     });
 
-    it("reads as in training in the one TypeScript definition and the SQL function", async () => {
+    it("reads as in training in the one TypeScript definition (the SQL function is exercised through the rules below)", async () => {
         expect(await isTrainingMember(db, person.pupil.id, orgId)).toBe(true);
         expect(await isTrainingMember(db, person.lawyer.id, orgId)).toBe(false);
         const overview = await getOrgTraining(db, owner());
         expect(overview.ok && overview.data.in_training).toEqual([person.pupil.id]);
-        const sql = await admin.rpc("matter_member_in_training", { p_org_id: orgId, p_user_id: person.pupil.id });
-        // Not callable by the API roles; the service role may.
-        expect(sql.error).toBeNull();
-        expect(sql.data).toBe(true);
     });
 
     it("does not carry what they create: the mentor does, and the pupil keeps editor access", async () => {
