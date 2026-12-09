@@ -41,6 +41,11 @@ export {
 } from "./projects.access";
 
 export {
+  getProjectCarrierOptions,
+  changeProjectCarrier,
+} from "./projects.carrier";
+
+export {
   listProjectDocuments,
   getProjectDirectoryLevel,
   assignOrCopyDocument,

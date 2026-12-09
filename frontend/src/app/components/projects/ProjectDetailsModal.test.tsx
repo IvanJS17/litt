@@ -3,7 +3,13 @@ import { userFacingApiError } from "@/app/lib/userFacingError";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
-import { MikeApiError, getProject, listOrgs } from "@/app/lib/mikeApi";
+import {
+    MikeApiError,
+    changeProjectCarrier,
+    getProject,
+    getProjectCarrierOptions,
+    listOrgs,
+} from "@/app/lib/mikeApi";
 import type { Project } from "@/app/components/shared/types";
 import { ProjectDetailsModal } from "./ProjectDetailsModal";
 
@@ -11,6 +17,8 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     listOrgs: vi.fn(),
     getProject: vi.fn(),
+    getProjectCarrierOptions: vi.fn(),
+    changeProjectCarrier: vi.fn(),
     getTrainingReviewMarks: vi.fn().mockResolvedValue({ project_ids: [], request_type_ids: [] }),
 }));
 
@@ -412,5 +420,124 @@ describe("Donna's switch in the project details", () => {
         render(<ProjectDetailsModal open project={{ ...project, org_id: null }} canEdit onClose={vi.fn()} onSave={vi.fn()} />);
         await screen.findByLabelText("Organisation");
         expect(screen.queryByRole("switch", { name: "Turn on Donna in this project" })).toBeNull();
+    });
+});
+
+describe("ProjectDetailsModal: who leads the matter", () => {
+    const pedrito = { user_id: "u-pedrito", display_name: "Pedrito", email: "pedrito@despacho.example" };
+    const juanito = { user_id: "u-juanito", display_name: "Juanito", email: "juanito@despacho.example" };
+    const options = (hasTeam = false) => ({ carrier: pedrito, has_team: hasTeam, candidates: [juanito] });
+    const asRole = (role: string) =>
+        vi.mocked(listOrgs).mockResolvedValue([{ id: "org-1", name: "Elite Law LLP", role } as never]);
+    const open = (extra: Partial<React.ComponentProps<typeof ProjectDetailsModal>> = {}) =>
+        render(
+            <ProjectDetailsModal
+                open
+                project={project}
+                canEdit
+                onClose={vi.fn()}
+                onSave={vi.fn()}
+                {...extra}
+            />,
+        );
+    const choose = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+        await user.click(await screen.findByRole("button", { name: "Who leads the matter" }));
+        await user.click(await screen.findByRole("menuitem", { name: new RegExp(name) }));
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(changeProjectCarrier).mockReset();
+        vi.mocked(getProjectCarrierOptions).mockReset();
+        vi.mocked(getProject).mockResolvedValue({ ...project, donna_enabled: true } as never);
+        vi.mocked(getProjectCarrierOptions).mockResolvedValue(options());
+        vi.mocked(changeProjectCarrier).mockResolvedValue({ user_id: juanito.user_id, previous_user_id: pedrito.user_id, matter_id: null });
+    });
+
+    it.each(["owner", "admin"])("offers the choice to a firm %s, showing who leads it now", async (role) => {
+        asRole(role);
+        open();
+        expect(await screen.findByText("Who leads the matter")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Who leads the matter" })).toHaveTextContent("Pedrito");
+        expect(getProjectCarrierOptions).toHaveBeenCalledWith("project-1");
+    });
+
+    it("does not offer it, nor ask the server, to a lawyer", async () => {
+        asRole("member");
+        open();
+        await screen.findByLabelText("Organisation");
+        expect(screen.queryByText("Who leads the matter")).toBeNull();
+        expect(getProjectCarrierOptions).not.toHaveBeenCalled();
+    });
+
+    it("leaves the field out when the server refuses (in training, or cannot open it)", async () => {
+        asRole("admin");
+        vi.mocked(getProjectCarrierOptions).mockRejectedValue(new MikeApiError({ status: 403, message: "x", code: "carrier_forbidden" }));
+        open();
+        await screen.findByLabelText("Organisation");
+        expect(screen.queryByText("Who leads the matter")).toBeNull();
+    });
+
+    it("hands the asunto over in one step: says what happens to the previous carrier and makes no other change", async () => {
+        asRole("admin");
+        const user = userEvent.setup();
+        const onSave = vi.fn();
+        const onCarrierChanged = vi.fn();
+        open({ onSave, onCarrierChanged });
+        await choose(user, "Juanito");
+        expect(screen.getByText("Pedrito keeps their access to the matter.")).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Update" }));
+        await waitFor(() => expect(changeProjectCarrier).toHaveBeenCalledWith("project-1", "u-juanito"));
+        expect(onSave).not.toHaveBeenCalled();
+        expect(onCarrierChanged).toHaveBeenCalledWith("u-juanito");
+        expect(await screen.findByText("Updated")).toBeInTheDocument();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("on an iguala says the previous carrier stays on the team as editor", async () => {
+        asRole("admin");
+        vi.mocked(getProjectCarrierOptions).mockResolvedValue(options(true));
+        const user = userEvent.setup();
+        open({ project: { ...project, visibility: "private", private_matter: true } });
+        await choose(user, "Juanito");
+        expect(screen.getByText("Pedrito stays on the team as an editor.")).toBeInTheDocument();
+    });
+
+    it("does not offer to save until somebody else is chosen", async () => {
+        asRole("admin");
+        open();
+        await screen.findByText("Who leads the matter");
+        expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+    });
+
+    it("says nothing when the second-factor code is declined, and asks again after it is accepted", async () => {
+        asRole("admin");
+        const needs = () => new MikeApiError({ status: 403, message: "MFA verification required", code: "mfa_verification_required" });
+        vi.mocked(changeProjectCarrier).mockRejectedValueOnce(needs()).mockRejectedValueOnce(needs()).mockResolvedValueOnce({ user_id: "u-juanito", previous_user_id: "u-pedrito", matter_id: null });
+        const user = userEvent.setup();
+        open();
+        await choose(user, "Juanito");
+        await user.click(screen.getByRole("button", { name: "Update" }));
+        const dialog = await screen.findByRole("alertdialog");
+        await user.click(within(dialog).getByRole("button", { name: "Decline second factor" }));
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+        expect(changeProjectCarrier).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByText("MFA verification required")).toBeNull();
+
+        await user.click(screen.getByRole("button", { name: "Update" }));
+        await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Verify second factor" }));
+        await waitFor(() => expect(changeProjectCarrier).toHaveBeenCalledTimes(3));
+        expect(await screen.findByText("Updated")).toBeInTheDocument();
+    });
+
+    it("shows the refusal in words and keeps the choice", async () => {
+        asRole("admin");
+        vi.mocked(changeProjectCarrier).mockRejectedValue(new MikeApiError({ status: 400, message: "People in training cannot carry an asunto.", code: "carrier_target_trainee" }));
+        const user = userEvent.setup();
+        open();
+        await choose(user, "Juanito");
+        await user.click(screen.getByRole("button", { name: "Update" }));
+        expect(await screen.findByText("People in training cannot carry an asunto.")).toBeInTheDocument();
     });
 });

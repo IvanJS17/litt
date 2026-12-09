@@ -298,6 +298,12 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     add_member_forbidden: "forbidden",
     cannot_add_self: "validation",
     already_member: "conflict",
+    // Changing who carries an asunto: only a firm owner or admin outside training (403);
+    // the new carrier is another current member who is not in training (400); the same person (409).
+    carrier_forbidden: "forbidden",
+    carrier_target_invalid: "validation",
+    carrier_target_trainee: "validation",
+    carrier_unchanged: "conflict",
     triage_in_progress: "conflict",
     triage_item_decided: "conflict",
     triage_item_obsolete: "conflict",

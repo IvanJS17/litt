@@ -607,7 +607,12 @@ export function ProjectWorkspaceProvider({
                         search={search}
                         activeSection={activeSection}
                         creatingReview={creatingReview}
-                        canManageProject={canDo("access.manage")}
+                        // A firm owner or admin edits the details too: «Quién lleva el asunto» is theirs.
+                        canManageProject={
+                            canDo("access.manage") ||
+                            project?.org_role === "owner" ||
+                            project?.org_role === "admin"
+                        }
                         roleKnown={roleKnown}
                         onBackToProjects={() => router.push("/projects")}
                         onProjectRoot={openProjectRoot}
@@ -707,6 +712,11 @@ export function ProjectWorkspaceProvider({
                         canEdit={canDo("access.manage")}
                         onClose={() => setProjectDetailsOpen(false)}
                         onSave={handleProjectDetailsSave}
+                        onCarrierChanged={(userId) =>
+                            setProject((prev) =>
+                                prev ? { ...prev, user_id: userId } : prev,
+                            )
+                        }
                         onShareProject={() => {
                             setProjectDetailsOpen(false);
                             setAccessModalOpen(true);

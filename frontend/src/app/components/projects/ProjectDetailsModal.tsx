@@ -15,7 +15,15 @@ import type {
     ContentVisibility,
     Project,
 } from "@/app/components/shared/types";
-import { getProject, listOrgs, type Org } from "@/app/lib/mikeApi";
+import {
+    changeProjectCarrier,
+    getProject,
+    getProjectCarrierOptions,
+    listOrgs,
+    type Org,
+    type ProjectCarrierOptions,
+    type ProjectCarrierPerson,
+} from "@/app/lib/mikeApi";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { userFacingApiError } from "@/app/lib/userFacingError";
 import { ReviewMarkField } from "@/app/components/training/ReviewMarkField";
@@ -23,6 +31,22 @@ import { ProjectPracticeField } from "./ProjectPracticeField";
 import { useTranslations } from "next-intl";
 
 const PERSONAL_WORKSPACE = "__personal__";
+
+function personLabel(person: ProjectCarrierPerson): string {
+    return person.display_name || person.email || "";
+}
+
+function carrierSelectOptions(options: ProjectCarrierOptions, none: string) {
+    const people = options.carrier
+        ? [options.carrier, ...options.candidates]
+        : options.candidates;
+    const rows = people.map((person) => ({
+        value: person.user_id,
+        label: personLabel(person),
+        suffix: person.display_name && person.email ? person.email : undefined,
+    }));
+    return options.carrier ? rows : [{ value: "", label: none }, ...rows];
+}
 
 interface ProjectDetailsModalProps {
     open: boolean;
@@ -39,6 +63,8 @@ interface ProjectDetailsModalProps {
         donnaEnabled?: boolean;
     }) => Promise<void>;
     onShareProject?: () => void;
+    /** The asunto now has this carrier (the person stays in the firm). */
+    onCarrierChanged?: (userId: string) => void;
 }
 
 export function ProjectDetailsModal({
@@ -48,6 +74,7 @@ export function ProjectDetailsModal({
     onClose,
     onSave,
     onShareProject,
+    onCarrierChanged,
 }: ProjectDetailsModalProps) {
     const t = useTranslations();
     const mfa = useMfaStepUp();
@@ -60,6 +87,10 @@ export function ProjectDetailsModal({
     const [donnaCurrent, setDonnaCurrent] = useState<boolean | null>(null);
     const [donnaDraft, setDonnaDraft] = useState(true);
     const [orgs, setOrgs] = useState<Org[]>([]);
+    // Who carries the asunto: offered only to the firm owner or an admin, whom the server answers.
+    const [carrierOptions, setCarrierOptions] =
+        useState<ProjectCarrierOptions | null>(null);
+    const [carrierDraft, setCarrierDraft] = useState("");
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -128,10 +159,34 @@ export function ProjectDetailsModal({
         };
     }, [open]);
 
+    const currentOrgRole = orgs.find((org) => org.id === projectOrgId)?.role;
+    const mayOfferCarrier = currentOrgRole === "owner" || currentOrgRole === "admin";
+    useEffect(() => {
+        setCarrierOptions(null);
+        if (!open || !projectId || !projectOrgId || !mayOfferCarrier) return;
+        let cancelled = false;
+        getProjectCarrierOptions(projectId)
+            .then((options) => {
+                if (cancelled) return;
+                setCarrierOptions(options);
+                setCarrierDraft(options.carrier?.user_id ?? "");
+            })
+            // A refusal (in training, cannot open it) simply leaves the field out.
+            .catch(() => {
+                if (!cancelled) setCarrierOptions(null);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [open, projectId, projectOrgId, mayOfferCarrier]);
+
     const trimmedName = nameDraft.trim();
     const trimmedCm = cmDraft.trim();
     const trimmedPractice = practiceDraft.trim();
-    const hasChanges = useMemo(() => {
+    const carrierCurrentId = carrierOptions?.carrier?.user_id ?? "";
+    const carrierChanged =
+        !!carrierOptions && !!carrierDraft && carrierDraft !== carrierCurrentId;
+    const detailsChanged = useMemo(() => {
         if (!project) return false;
         return (
             trimmedName !== project.name ||
@@ -142,6 +197,7 @@ export function ProjectDetailsModal({
             (!!project.org_id && donnaCurrent !== null && donnaDraft !== donnaCurrent)
         );
     }, [project, trimmedCm, trimmedName, trimmedPractice, visibilityDraft, donnaCurrent, donnaDraft]);
+    const hasChanges = detailsChanged || carrierChanged;
 
     // The select falls back to rendering its raw value when no option matches,
     // so a failed (or still pending) listOrgs used to show the organization's
@@ -166,27 +222,48 @@ export function ProjectDetailsModal({
     if (!project) return null;
 
     async function handleSave() {
-        if (!canEdit || saving || !hasChanges || !trimmedName) return;
+        if ((!canEdit && !carrierChanged) || saving || !hasChanges || !trimmedName)
+            return;
         setSaving(true);
         setSaved(false);
         setError(null);
         try {
-            await mfa.run(() => onSave({
-                name: trimmedName,
-                cmNumber: trimmedCm,
-                practice:
-                    trimmedPractice && trimmedPractice !== "Other"
-                        ? trimmedPractice
-                        : "",
-                ...(project?.org_id &&
-                visibilityDraft !== (project.visibility ?? "private")
-                    ? { visibility: visibilityDraft }
-                    : {}),
-                ...(project?.org_id && donnaCurrent !== null && donnaDraft !== donnaCurrent
-                    ? { donnaEnabled: donnaDraft }
-                    : {}),
-            }));
+            if (canEdit && detailsChanged)
+                await mfa.run(() => onSave({
+                    name: trimmedName,
+                    cmNumber: trimmedCm,
+                    practice:
+                        trimmedPractice && trimmedPractice !== "Other"
+                            ? trimmedPractice
+                            : "",
+                    ...(project?.org_id &&
+                    visibilityDraft !== (project.visibility ?? "private")
+                        ? { visibility: visibilityDraft }
+                        : {}),
+                    ...(project?.org_id && donnaCurrent !== null && donnaDraft !== donnaCurrent
+                        ? { donnaEnabled: donnaDraft }
+                        : {}),
+                }));
             if (project?.org_id && donnaCurrent !== null) setDonnaCurrent(donnaDraft);
+            if (carrierChanged && carrierOptions) {
+                const chosen = carrierOptions.candidates.find(
+                    (person) => person.user_id === carrierDraft,
+                );
+                await mfa.run(() => changeProjectCarrier(project!.id, carrierDraft));
+                // The previous carrier is a candidate from now on, the new one is not.
+                const previous = carrierOptions.carrier;
+                setCarrierOptions({
+                    ...carrierOptions,
+                    carrier: chosen ?? null,
+                    candidates: [
+                        ...carrierOptions.candidates.filter(
+                            (person) => person.user_id !== carrierDraft,
+                        ),
+                        ...(previous ? [previous] : []),
+                    ],
+                });
+                onCarrierChanged?.(carrierDraft);
+            }
             setSaved(true);
         } catch (err: unknown) {
             // Declining the code prompt is the person's choice, not a failure: say nothing.
@@ -223,7 +300,7 @@ export function ProjectDetailsModal({
                 ) : null
             }
             primaryAction={
-                canEdit
+                canEdit || carrierOptions
                     ? {
                           label: saving ? t("projects.updating") : t("projects.update"),
                           onClick: () => void handleSave(),
@@ -231,7 +308,7 @@ export function ProjectDetailsModal({
                       }
                     : undefined
             }
-            cancelAction={canEdit ? undefined : false}
+            cancelAction={canEdit || carrierOptions ? undefined : false}
         >
             {mfa.popup}
             <div data-modal-scroll="vertical" className="flex min-h-0 flex-1 overflow-y-auto flex-col gap-6 py-1">
@@ -297,6 +374,45 @@ export function ProjectDetailsModal({
                         {t("projects.practiceHelp")}
                     </p>
                 </div>
+
+                {carrierOptions ? (
+                    <div data-slot="project-carrier">
+                        <FieldLabel htmlFor="project-details-carrier">
+                            {t("projects.carrierLabel")}
+                        </FieldLabel>
+                        <ModalSelect
+                            id="project-details-carrier"
+                            value={carrierDraft}
+                            onChange={(next) => {
+                                setCarrierDraft(next);
+                                setSaved(false);
+                                setError(null);
+                            }}
+                            disabled={saving}
+                            options={carrierSelectOptions(
+                                carrierOptions,
+                                t("projects.carrierNone"),
+                            )}
+                        />
+                        <p
+                            data-slot="project-carrier-note"
+                            className="mt-1.5 text-xs text-gray-500"
+                        >
+                            {carrierChanged && carrierOptions.carrier
+                                ? t(
+                                      carrierOptions.has_team
+                                          ? "projects.carrierTeamNote"
+                                          : "projects.carrierAccessNote",
+                                      {
+                                          previous: personLabel(
+                                              carrierOptions.carrier,
+                                          ),
+                                      },
+                                  )
+                                : t("projects.carrierHelp")}
+                        </p>
+                    </div>
+                ) : null}
 
                 <div>
                     <FieldLabel htmlFor="project-details-org">
