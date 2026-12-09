@@ -9,17 +9,18 @@ import {
     FieldLabel,
     FormTextInput,
 } from "@/app/components/ui/form-field";
-import { ToggleSwitchUI } from "@mike/ui";
+import { TextButtonUI, ToggleSwitchUI } from "@mike/ui";
 import { AccessVisibilityField } from "@/app/components/modals/AccessVisibilityField";
 import type {
     ContentVisibility,
     Project,
 } from "@/app/components/shared/types";
-import { getProject, listOrgs, type Org } from "@/app/lib/mikeApi";
+import { getProject, listOrgs, setMatterRetainer, type Org } from "@/app/lib/mikeApi";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
-import { userFacingApiError } from "@/app/lib/userFacingError";
+import { errorCode, notifyError, userFacingApiError } from "@/app/lib/userFacingError";
 import { ReviewMarkField } from "@/app/components/training/ReviewMarkField";
 import { ProjectPracticeField } from "./ProjectPracticeField";
+import { RetainerTeamModal } from "./RetainerTeamModal";
 import { useTranslations } from "next-intl";
 
 const PERSONAL_WORKSPACE = "__personal__";
@@ -39,6 +40,8 @@ interface ProjectDetailsModalProps {
         donnaEnabled?: boolean;
     }) => Promise<void>;
     onShareProject?: () => void;
+    /** The asunto became (or stopped being) an iguala, or its team changed: the caller reloads what it shows. */
+    onRetainerChanged?: () => void;
 }
 
 export function ProjectDetailsModal({
@@ -48,6 +51,7 @@ export function ProjectDetailsModal({
     onClose,
     onSave,
     onShareProject,
+    onRetainerChanged,
 }: ProjectDetailsModalProps) {
     const t = useTranslations();
     const mfa = useMfaStepUp();
@@ -59,6 +63,20 @@ export function ProjectDetailsModal({
     // Donna's switch. List rows do not carry it, so the project's detail is read once.
     const [donnaCurrent, setDonnaCurrent] = useState<boolean | null>(null);
     const [donnaDraft, setDonnaDraft] = useState(true);
+    // The iguala switch. What the person may do comes from the asunto's detail,
+    // read again after each change so the switch never shows a stale state.
+    type RetainerControls = {
+        matterId: string | null;
+        retainer: boolean;
+        role: string | null;
+        hasRequests: boolean;
+        canMark: boolean;
+    };
+    const [retainer, setRetainer] = useState<RetainerControls | null>(null);
+    const [retainerTick, setRetainerTick] = useState(0);
+    const [retainerBusy, setRetainerBusy] = useState(false);
+    const [teamStep, setTeamStep] = useState<"create" | "edit" | null>(null);
+    const [retainerNote, setRetainerNote] = useState<"off" | "on" | null>(null);
     const [orgs, setOrgs] = useState<Org[]>([]);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -114,6 +132,31 @@ export function ProjectDetailsModal({
     }, [open, projectId, projectOrgId, projectDonna]);
 
     useEffect(() => {
+        if (!open || !projectId || !projectOrgId) {
+            setRetainer(null);
+            return;
+        }
+        let cancelled = false;
+        getProject(projectId)
+            .then((detail) => {
+                if (cancelled) return;
+                setRetainer({
+                    matterId: detail.matter_id ?? null,
+                    retainer: detail.matter_retainer === true,
+                    role: detail.matter_role ?? null,
+                    hasRequests: detail.matter_has_requests === true,
+                    canMark: detail.can_mark_retainer === true,
+                });
+            })
+            .catch(() => {
+                if (!cancelled) setRetainer(null);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [open, projectId, projectOrgId, retainerTick]);
+
+    useEffect(() => {
         if (!open) return;
         let cancelled = false;
         listOrgs()
@@ -164,6 +207,33 @@ export function ProjectDetailsModal({
     }, [orgs, project?.org_id, project?.organization_name]);
 
     if (!project) return null;
+
+    async function changeRetainer(next: boolean) {
+        if (!retainer || retainerBusy || !projectId) return;
+        // Turning it on for an asunto with no team yet is one step: who forms it.
+        if (next && !retainer.matterId) {
+            setTeamStep("create");
+            return;
+        }
+        if (!retainer.matterId) return;
+        setRetainerBusy(true);
+        try {
+            await mfa.run(() => setMatterRetainer(projectId, retainer.matterId!, next));
+            setRetainerNote(next ? "on" : "off");
+            setRetainerTick((value) => value + 1);
+            onRetainerChanged?.();
+        } catch (err: unknown) {
+            if (isAbortError(err)) return;
+            if (errorCode(err) === "retainer_has_requests") {
+                // The explanation is already on the page; refresh so the switch shows why.
+                setRetainerTick((value) => value + 1);
+                return;
+            }
+            notifyError(err, { action: t("retainerCreate.couldNotChange") });
+        } finally {
+            setRetainerBusy(false);
+        }
+    }
 
     async function handleSave() {
         if (!canEdit || saving || !hasChanges || !trimmedName) return;
@@ -234,6 +304,21 @@ export function ProjectDetailsModal({
             cancelAction={canEdit ? undefined : false}
         >
             {mfa.popup}
+            <RetainerTeamModal
+                open={teamStep !== null}
+                projectId={project.id}
+                projectName={project.name}
+                mode={teamStep ?? "create"}
+                matterId={retainer?.matterId ?? null}
+                onClose={() => setTeamStep(null)}
+                onDone={() => {
+                    const created = teamStep === "create";
+                    setTeamStep(null);
+                    setRetainerNote(created ? "on" : null);
+                    setRetainerTick((value) => value + 1);
+                    onRetainerChanged?.();
+                }}
+            />
             <div data-modal-scroll="vertical" className="flex min-h-0 flex-1 overflow-y-auto flex-col gap-6 py-1">
                 <div>
                     <FieldLabel htmlFor="project-details-name">
@@ -357,6 +442,50 @@ export function ProjectDetailsModal({
                         <p id="project-details-donna-help" className="mt-1.5 text-xs text-gray-500">
                             {canEdit ? t("donna.project.help") : t("donna.project.readOnly")}
                         </p>
+                    </div>
+                ) : null}
+
+                {project.org_id && retainer && (retainer.matterId || retainer.canMark) ? (
+                    <div data-slot="retainer-switch">
+                        <FieldLabel as="p">{t("retainerCreate.label")}</FieldLabel>
+                        <ToggleSwitchUI
+                            checked={retainer.retainer}
+                            onCheckedChange={(next) => void changeRetainer(next)}
+                            disabled={
+                                retainerBusy ||
+                                (!!retainer.matterId && retainer.role !== "matter_owner") ||
+                                (retainer.retainer && retainer.hasRequests)
+                            }
+                            aria-label={t("retainerCreate.label")}
+                            aria-describedby="project-details-retainer-help"
+                        >
+                            {retainer.retainer ? t("projects.on") : t("projects.off")}
+                        </ToggleSwitchUI>
+                        <p id="project-details-retainer-help" className="mt-1.5 text-xs text-gray-500">
+                            {retainer.matterId && retainer.role !== "matter_owner"
+                                ? t("retainerCreate.onlyOwner")
+                                : retainer.retainer && retainer.hasRequests
+                                  ? t("retainerCreate.hasRequests")
+                                  : retainer.retainer
+                                    ? t("retainerCreate.helpOn")
+                                    : t("retainerCreate.help")}
+                        </p>
+                        {retainerNote === "off" && !retainer.retainer ? (
+                            <p className="mt-1.5 text-xs text-gray-500">{t("retainerCreate.offDone")}</p>
+                        ) : null}
+                        {retainerNote === "on" && retainer.retainer ? (
+                            <p className="mt-1.5 text-xs text-gray-500">{t("retainerCreate.onDone")}</p>
+                        ) : null}
+                        {retainer.matterId && retainer.role === "matter_owner" ? (
+                            <TextButtonUI
+                                type="button"
+                                size="sm"
+                                className="mt-1 pointer-coarse:min-h-11"
+                                onClick={() => setTeamStep("edit")}
+                            >
+                                {t("retainerCreate.editTeam")}
+                            </TextButtonUI>
+                        ) : null}
                     </div>
                 ) : null}
 

@@ -289,13 +289,13 @@ export function MatterRequests({ projectId, matterId }: { projectId: string; mat
                     type="button"
                     size="sm"
                     className="pointer-coarse:min-h-11"
-                    disabled={retainerBusy}
+                    disabled={retainerBusy || data.requests.length > 0}
                     onClick={() => void changeRetainer(false)}
                   >
                     {t("requests.retainer.unmark")}
                   </TextButtonUI>
-                  {retainerBlocked ? (
-                    <p role="alert" className="text-xs text-red-700">
+                  {retainerBlocked || data.requests.length > 0 ? (
+                    <p role="status" className="text-xs text-gray-500">
                       {t("requests.retainer.hasRequests")}
                     </p>
                   ) : null}

@@ -82,6 +82,47 @@ its first read.
 `audit_events`. RLS is on every table: members read, nobody in the browser
 writes (only `service_role`).
 
+## Making an iguala (create from the app)
+
+A person says «asunto» for a project. An iguala is that project bound to a
+**private matter with a team**, marked as a retainer. Nothing in the app created
+a `matters` row (nor a `workspaces` row) before; this is the path.
+
+- **Where.** «Editar detalles» of the asunto has **Es iguala**. Turning it on opens
+  one step, «Quién forma el equipo de esta iguala»: the asunto's owner (as
+  `matter_owner`), the person marking and the people who already had explicit
+  access to the asunto (`editor`, or `viewer` if their access was read-only).
+  **Not** every member of the firm: anyone else is added from the picker. «La
+  iguala es privada: solo su equipo abre el asunto, la ficha del cliente y las
+  solicitudes.» Confirming is one server operation.
+- **Who.** The asunto's owner (`projects.user_id`), or an owner or admin of the
+  firm who reaches the asunto (it is open to the firm, or they hold an
+  owner/editor role on it). Never a person in training (`retainer_trainee`), a
+  member who only has access to the asunto, or someone from another firm
+  (`404`). The asunto's owner, if still in the firm, must stay on the team.
+- **What (one transaction, `create_retainer_matter`).** The firm's workspace (the
+  first iguala of a firm creates it: the app never did), the private matter bound
+  to the project with `is_retainer`, the team in `matter_memberships` (the
+  existing triggers make the project private and write each member's project
+  role), and the insert-only audit events `matter.created` and
+  `matter.retainer_marked`, ids only. A refused team writes nothing.
+- **The team afterwards.** «Editar equipo» (the matter owner) replaces the team in
+  one transaction (`set_matter_team`): people added, role changed, removed (their
+  membership is revoked and their access ends at once). The matter always keeps
+  an active owner. Audited as `matter.team_changed`. Adding one person from a
+  request («Agregar y asignar») still works and stays an `editor`.
+- **Turning it off.** Only clears `is_retainer`; refused while the matter holds
+  requests (the switch is disabled and says why, there is no error after a
+  click). The asunto stays private with its team.
+- **After.** Solicitudes, Ficha del cliente, Radar and Reporte appear as for any
+  retainer; the email rules and the WhatsApp group assignment list it.
+
+| Route | Who |
+|---|---|
+| `GET /projects/:projectId/matters/team-setup` | who is proposed for a new iguala's team (the asunto's owner, a firm owner/admin who reaches it), or the matter's team (its owner) |
+| `POST /projects/:projectId/matters/retainer` `{ "team": [{ "user_id", "role" }] }` | as above; second factor when enrolled; `201`; `409 matter_exists`, `403 retainer_forbidden`/`retainer_trainee`, `400 matter_team_invalid`/`matter_team_owner_missing`/`matter_team_project_owner_missing` |
+| `PUT /projects/:projectId/matters/:matterId/team` `{ "team": [...] }` | matter owner; second factor when enrolled |
+
 ## API
 
 | Route | Who |

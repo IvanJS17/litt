@@ -18,6 +18,7 @@ import {
   parseContentVisibility,
 } from "../../lib/access";
 import { can } from "../../lib/permissions";
+import { resolveTrainingStage } from "../../lib/training";
 import { reportableServiceError } from "../../lib/serviceResult";
 import { filterParticipatingProjects, type ProjectParticipationRow } from "./projects.participation";
 import {
@@ -608,6 +609,55 @@ async function loadPrivateMatter(
   };
 }
 
+/**
+ * What the viewer may do with the iguala switch of the asunto's details:
+ * `can_mark_retainer` (no matter yet: the asunto's owner, or an owner or admin
+ * of the firm, never a person in training), and for an asunto with a matter
+ * `matter_role` (the viewer's seat there) and `matter_has_requests` (an iguala
+ * with requests cannot stop being one). Fails closed on a read error.
+ */
+async function loadRetainerControls(
+  db: Db,
+  args: {
+    projectId: string;
+    userId: string;
+    orgId: string | null;
+    isCreator: boolean;
+    orgRole: string | null;
+    matterId: string | null;
+  },
+): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: unknown }> {
+  if (!args.orgId) return { ok: true, value: {} };
+  if (args.matterId) {
+    const [{ data: seat, error: seatError }, { data: held, error: heldError }] = await Promise.all([
+      db
+        .from("matter_memberships")
+        .select("role")
+        .eq("matter_id", args.matterId)
+        .eq("user_id", args.userId)
+        .eq("status", "active")
+        .maybeSingle(),
+      db.from("matter_requests").select("id").eq("matter_id", args.matterId).limit(1),
+    ]);
+    if (seatError || heldError) return { ok: false, error: seatError ?? heldError };
+    return {
+      ok: true,
+      value: {
+        matter_role: (seat as { role?: string } | null)?.role ?? null,
+        matter_has_requests: ((held ?? []) as unknown[]).length > 0,
+      },
+    };
+  }
+  const mayMark = args.isCreator || args.orgRole === "owner" || args.orgRole === "admin";
+  if (!mayMark) return { ok: true, value: { can_mark_retainer: false } };
+  try {
+    const stage = await resolveTrainingStage(db, args.userId, { orgId: args.orgId, projectId: args.projectId });
+    return { ok: true, value: { can_mark_retainer: stage === null } };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
 export async function getProjectDetail(
   db: Db,
   args: { projectId: string; userId: string; userEmail?: string },
@@ -653,6 +703,15 @@ export async function getProjectDetail(
   const privateMatter = await loadPrivateMatter(db, projectId);
   if (!privateMatter.ok)
     return { ok: false, kind: "db_error", error: privateMatter.error };
+  const controls = await loadRetainerControls(db, {
+    projectId,
+    userId,
+    orgId: (project as { org_id?: string | null }).org_id ?? null,
+    isCreator: access.isCreator,
+    orgRole: access.orgRole,
+    matterId: privateMatter.matterId,
+  });
+  if (!controls.ok) return { ok: false, kind: "db_error", error: controls.error };
   return {
     ok: true,
     body: {
@@ -666,6 +725,8 @@ export async function getProjectDetail(
             matter_retainer: privateMatter.retainer,
           }
         : {}),
+      // The retainer switch of «Editar detalles»: what the viewer may do with it.
+      ...controls.value,
       is_owner: access.isCreator,
       access_role: access.projectRole,
       org_role: access.orgRole,

@@ -78,6 +78,12 @@ export interface Project {
   matter_id?: string;
   /** Detail payload: that matter is marked as a retainer (it takes requests). */
   matter_retainer?: boolean;
+  /** Detail payload: the caller's seat in that matter (null when they have none). */
+  matter_role?: string | null;
+  /** Detail payload: that matter holds requests, so it cannot stop being a retainer. */
+  matter_has_requests?: boolean;
+  /** Detail payload: the asunto has no matter and the caller may make it an iguala. */
+  can_mark_retainer?: boolean;
   organization_name?: string | null;
   direct_grant_count?: number;
   owner_display_name?: string | null;

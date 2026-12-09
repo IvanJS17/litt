@@ -46,6 +46,14 @@ export {
   type MatterMemberRole,
 } from "./matters.access";
 export {
+  createRetainerMatter,
+  readRetainerTeamSetup,
+  setMatterTeam,
+  type CreatedRetainer,
+  type RetainerTeamSetup,
+  type TeamMember,
+} from "./matters.create";
+export {
   MATTER_NOT_PRIVATE_CODE,
   RETAINER_HAS_REQUESTS_CODE,
   setMatterRetainer,
