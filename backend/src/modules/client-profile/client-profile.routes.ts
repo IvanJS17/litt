@@ -6,6 +6,8 @@
 //     POST   /facts/:factId/confirm   the lawyer confirms it
 //     POST   /facts/:factId/reject    the lawyer rejects it
 //     POST   /facts/batch             confirm or reject several (each one its own decision)
+//     GET    /line-of-business        the client's giro and materias (who saved them, when)
+//     PUT    /line-of-business        the lawyer saves them: { giro, materias } (not a person in training)
 //     GET    /extraction              where a version's text would go (null: no button)
 //     POST   /versions/:versionId/extract   the space's AI proposes facts from one version
 //
@@ -28,7 +30,9 @@ import {
   extractProfileFacts,
   getClientProfile,
   getExtractionRoute,
+  getLineOfBusiness,
   rejectProfileFact,
+  saveLineOfBusiness,
 } from "./client-profile.service";
 
 function send<T>(res: Response, result: ServiceResult<T>, status = 200) {
@@ -82,6 +86,14 @@ clientProfileRouter.post("/facts/:factId/reject", requireAuth, requireMfaIfEnrol
     factId: req.params.factId,
     body: req.body,
   }));
+}));
+
+clientProfileRouter.get("/line-of-business", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await getLineOfBusiness(createServerSupabase(), matterActor(req, res)));
+}));
+
+clientProfileRouter.put("/line-of-business", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await saveLineOfBusiness(createServerSupabase(), { ...matterActor(req, res), body: req.body }));
 }));
 
 clientProfileRouter.get("/extraction", requireAuth, asyncRoute(async (req, res) => {

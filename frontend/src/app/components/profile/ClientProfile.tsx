@@ -24,6 +24,7 @@ import {
   rejectProfileFact,
 } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
+import { ClientLineOfBusiness } from "./ClientLineOfBusiness";
 import { MatterSectionNav } from "./MatterSectionNav";
 import { BatchResult, ProfileBatchBar, ProposalCheckbox, type BatchSummary } from "./ProfileBatchBar";
 import { ProfileFactCard } from "./ProfileFactCard";
@@ -282,6 +283,7 @@ export function ClientProfile({ projectId, matterId }: { projectId: string; matt
           </section>
         ) : (
           <div className="space-y-5">
+            <ClientLineOfBusiness projectId={projectId} matterId={matterId} />
             {adding ? (
               <section className={`${LIQUID_SUBTLE_PANEL_SURFACE_CLASS} p-4 md:p-5`}>
                 <ProfileFactForm
