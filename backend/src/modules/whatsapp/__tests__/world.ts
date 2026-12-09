@@ -83,7 +83,7 @@ export function world(extra: Record<string, Row[]> = {}) {
       ...extra,
     },
     { whatsapp_claim_session: claim, whatsapp_release_session: release, ...appFunctions },
-    { unique: { whatsapp_groups: ["org_id", "group_jid"] } },
+    { unique: { whatsapp_groups: ["org_id", "group_jid"], whatsapp_messages: ["org_id", "group_jid", "wa_message_id"] } },
   );
 }
 

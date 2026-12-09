@@ -7,7 +7,10 @@
 import { internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 
-/** Whether a direct rule delivered the email this request was made from (no person accepted it). */
+/**
+ * Whether no person accepted the request: a direct rule delivered the email it was made from, or it was made
+ * from a WhatsApp group the firm assigned (assigning the group is the acceptance, docs/whatsapp.md).
+ */
 export async function isDirectRuleRequest(db: Db, requestId: string): Promise<ServiceResult<boolean>> {
   const { data, error } = await db
     .from("email_intake_messages")
@@ -16,5 +19,8 @@ export async function isDirectRuleRequest(db: Db, requestId: string): Promise<Se
     .eq("delivered_by_rule", true)
     .limit(1);
   if (error) return internalFailure(error);
-  return ok(((data ?? []) as unknown[]).length > 0);
+  if (((data ?? []) as unknown[]).length > 0) return ok(true);
+  const { data: viaGroup, error: groupError } = await db.from("whatsapp_messages").select("id").eq("request_id", requestId).eq("starts_request", true).limit(1);
+  if (groupError) return internalFailure(groupError);
+  return ok(((viaGroup ?? []) as unknown[]).length > 0);
 }

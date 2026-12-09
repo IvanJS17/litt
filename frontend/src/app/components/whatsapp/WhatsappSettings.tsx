@@ -339,6 +339,16 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
                           <p className="break-words text-sm text-gray-700">
                             {group.project_id ? t("whatsapp.groups.assignedTo", { matter: group.matter_name ?? t("whatsapp.groups.matterHidden") }) : t("whatsapp.groups.unassigned")}
                           </p>
+                          {group.project_id ? (
+                            <p className="break-words text-sm text-gray-700" data-testid="whatsapp-group-last-message">
+                              {group.last_message_at ? t("whatsapp.groups.lastMessage", { when: when(group.last_message_at) }) : t("whatsapp.groups.noMessages")}
+                            </p>
+                          ) : null}
+                          {group.donna_not_run ? (
+                            <p role="status" className="break-words text-sm text-gray-900">
+                              {t(group.donna_not_run === "donna_key_missing" ? "whatsapp.groups.donnaNotRunKey" : "whatsapp.groups.donnaNotRunModel")}
+                            </p>
+                          ) : null}
                           <div className="flex flex-wrap gap-2">
                             <TextButtonUI
                               type="button"

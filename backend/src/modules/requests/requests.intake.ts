@@ -18,12 +18,15 @@ import type { Db } from "../../lib/supabase";
 import { recordRequestEvent } from "./requests.events";
 import { NOT_A_RETAINER_CODE, TITLE_MAX, today } from "./requests.shared";
 import { notRunReason, type DonnaNotRunReason } from "./requests.triage.channel";
-import { donnaEnabled, scheduleAutoTriage } from "./requests.triage.run";
+import { donnaEnabled, scheduleAutoTriage, scheduleDocumentTriage } from "./requests.triage.run";
 import { loadTypes } from "./requests.types";
 
 const UNIQUE_VIOLATION = "23505";
 /** Every document of one email is round 1: the email is one round, not several. */
 const INTAKE_ROUND = 1;
+
+/** Where an intake request came from; the request's history says so. */
+export type IntakeChannel = "email" | "whatsapp";
 
 export type IntakeTarget = {
   matterId: string;
@@ -55,7 +58,7 @@ export async function checkIntakeTarget(db: Db, target: IntakeTarget): Promise<S
 /** The draft request of one received email. The title is its subject, shortened. */
 export async function createIntakeRequest(
   db: Db,
-  target: IntakeTarget & { title: string; receivedOn?: string },
+  target: IntakeTarget & { title: string; receivedOn?: string; via?: IntakeChannel },
 ): Promise<ServiceResult<{ requestId: string; organizationId: string }>> {
   try {
     const access = await writable(db, target);
@@ -88,7 +91,7 @@ export async function createIntakeRequest(
       matterId: access.data.matterId,
       actorUserId: target.userId,
       action: "created",
-      detail: { type_id: type.id, complexity: "standard", status: "received", channel: "email" },
+      detail: { type_id: type.id, complexity: "standard", status: "received", channel: target.via ?? "email" },
     });
     return ok({ requestId, organizationId: access.data.organizationId });
   } catch (error) {
@@ -103,7 +106,7 @@ export async function createIntakeRequest(
  */
 export async function linkIntakeDocuments(
   db: Db,
-  target: IntakeTarget & { requestId: string; documents: { documentId: string; versionId: string }[] },
+  target: IntakeTarget & { requestId: string; documents: { documentId: string; versionId: string }[]; round?: number; via?: IntakeChannel },
 ): Promise<ServiceResult<null>> {
   try {
     const access = await writable(db, target);
@@ -112,7 +115,7 @@ export async function linkIntakeDocuments(
       const { error } = await db.from("matter_request_rounds").insert({
         request_id: target.requestId,
         matter_id: access.data.matterId,
-        round_number: INTAKE_ROUND,
+        round_number: target.round ?? INTAKE_ROUND,
         round_date: today(),
         document_id: document.documentId,
         version_id: document.versionId,
@@ -125,7 +128,7 @@ export async function linkIntakeDocuments(
         matterId: access.data.matterId,
         actorUserId: target.userId,
         action: "round_linked",
-        detail: { round_number: INTAKE_ROUND, document_id: document.documentId, version_id: document.versionId, channel: "email" },
+        detail: { round_number: target.round ?? INTAKE_ROUND, document_id: document.documentId, version_id: document.versionId, channel: "email" },
       });
     }
     return ok(null);
@@ -150,6 +153,42 @@ export function startIntakeTriage(
 }
 
 /**
+ * New material reached a request that already exists (a follow-up in a WhatsApp group): Donna reads it
+ * again, coalesced with any other material that arrives within moments. Skipped by the run itself when
+ * nothing new was linked, and refused (no run, no place in the cap) when the firm has no Donna model.
+ */
+export function startIntakeDocumentTriage(db: Db, target: IntakeTarget & { requestId: string; organizationId: string }): void {
+  scheduleDocumentTriage(db, {
+    userId: target.userId,
+    userEmail: target.userEmail,
+    orgId: target.organizationId,
+    projectId: target.projectId,
+    matterId: target.matterId,
+    requestId: target.requestId,
+  });
+}
+
+/** The matter's requests still open, newest first, as a short list (id and title) for a classifier. */
+export async function listOpenIntakeRequests(db: Db, matterId: string, limit: number): Promise<ServiceResult<{ id: string; title: string }[]>> {
+  const { data, error } = await db
+    .from("matter_requests")
+    .select("id, title, status")
+    .eq("matter_id", matterId)
+    .in("status", ["received", "in_review", "with_client", "with_counterparty"])
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) return internalFailure(error);
+  return ok(((data ?? []) as { id: string; title: string }[]).map((row) => ({ id: row.id, title: row.title })));
+}
+
+/** The highest negotiation round the request has, so new material can go in the next one. */
+export async function nextIntakeRound(db: Db, requestId: string): Promise<number> {
+  const { data } = await db.from("matter_request_rounds").select("round_number").eq("request_id", requestId).order("round_number", { ascending: false }).limit(1);
+  const top = ((data ?? []) as { round_number: number }[])[0]?.round_number ?? 0;
+  return Math.min(top + 1, 99);
+}
+
+/**
  * For a message a direct rule sends: can Donna's channel work run? With Donna on in the
  * matter's project it needs the firm's «Modelo de Donna» on a key the firm saved. When it
  * cannot, the request is still made, Donna does not read it and the reason is recorded
@@ -166,4 +205,20 @@ export async function checkChannelRoute(
   if (routed.ok) return { ok: true };
   if (routed.kind === "error") throw routed.error;
   return { ok: false, code: notRunReason(routed.code) };
+}
+
+/**
+ * Where each request came from, when a WhatsApp group made it: the group's name as the firm saw it. Read at the
+ * moment, so a renamed group shows its new name; a request made any other way has no source.
+ */
+export async function loadRequestSources(db: Db, requestIds: string[]): Promise<Map<string, { kind: "whatsapp"; group: string }>> {
+  const sources = new Map<string, { kind: "whatsapp"; group: string }>();
+  if (requestIds.length === 0) return sources;
+  const { data } = await db.from("whatsapp_messages").select("request_id, org_id, group_jid").in("request_id", requestIds).eq("starts_request", true).limit(2_000);
+  const made = (data ?? []) as { request_id: string; org_id: string; group_jid: string }[];
+  if (made.length === 0) return sources;
+  const { data: groups } = await db.from("whatsapp_groups").select("org_id, group_jid, subject").in("group_jid", [...new Set(made.map((row) => row.group_jid))]);
+  const names = new Map(((groups ?? []) as { org_id: string; group_jid: string; subject: string }[]).map((row) => [`${row.org_id}|${row.group_jid}`, row.subject]));
+  for (const row of made) if (!sources.has(row.request_id)) sources.set(row.request_id, { kind: "whatsapp", group: (names.get(`${row.org_id}|${row.group_jid}`) ?? "").slice(0, 200) });
+  return sources;
 }

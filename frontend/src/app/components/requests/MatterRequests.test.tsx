@@ -123,6 +123,18 @@ describe("MatterRequests", () => {
     expect(screen.queryByLabelText("Loading requests")).not.toBeInTheDocument();
   });
 
+  it("says in the list and in the detail that a WhatsApp group made a request, and says nothing for any other", async () => {
+    const whatsapp = row({ id: "req-wa", title: "Revisar poder", source: { kind: "whatsapp", group: "Iguala Acme: asuntos" } });
+    mocks.listMatterRequests.mockResolvedValue(list({ requests: [whatsapp, row({ id: "req-2", title: "Contrato a mano" })] }));
+    mocks.getMatterRequest.mockResolvedValue(detail({ ...whatsapp }));
+    renderPage();
+    const first = await screen.findByRole("button", { name: /Revisar poder/ });
+    expect(first).toHaveTextContent("WhatsApp · Iguala Acme: asuntos");
+    expect(screen.getByRole("button", { name: /Contrato a mano/ })).not.toHaveTextContent("WhatsApp");
+    await userEvent.click(first);
+    expect(await screen.findByTestId("request-source")).toHaveTextContent("Came in through WhatsApp · Iguala Acme: asuntos");
+  });
+
   it("lets a long title wrap instead of cutting it", async () => {
     const long = "Contrato marco de prestación de servicios profesionales ".repeat(6).trim() + "X".repeat(60);
     mocks.listMatterRequests.mockResolvedValue(list({ requests: [row({ title: long })] }));

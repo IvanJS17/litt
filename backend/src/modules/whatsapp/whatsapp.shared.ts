@@ -45,6 +45,26 @@ export const ASSIGNMENT_CACHE_MS = 5_000;
 export const MAX_GROUPS_PER_ORG = 500;
 export const MAX_SUBJECT_CHARS = 200;
 
+// ---- Messages of an assigned group (docs/whatsapp.md) ----------------------------
+
+/** A batch closes when its group has been quiet this long, or holds this many messages. */
+export const BATCH_QUIET_MS = 10 * 60_000;
+export const BATCH_MAX_MESSAGES = 30;
+/** How often the worker looks for batches that can close. */
+export const BATCH_TICK_MS = 30_000;
+/** A batch taken by a process that died is taken again after this long. */
+export const BATCH_CLAIM_STALE_MS = 15 * 60_000;
+/** The most text kept of one message, the most sender-name characters, the most open requests a classifier is shown. */
+export const MAX_MESSAGE_CHARS = 4_000;
+export const MAX_SENDER_CHARS = 60;
+export const MAX_OPEN_REQUESTS_SHOWN = 15;
+/** The text of one batch that goes to the classifier (the end of it, where the latest words are). */
+export const MAX_CLASSIFY_CHARS = 6_000;
+/** A file of a group is stored only up to this size (the library is asked for no more). */
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+/** Most files one group may store per day. */
+export const MAX_FILES_PER_GROUP_DAY = 40;
+
 // ---- Codes ------------------------------------------------------------------
 
 export const WHATSAPP_UNAVAILABLE_CODE = "whatsapp_unavailable";
@@ -69,7 +89,16 @@ export type WaGroupInfo = { jid: string; subject: string; participantCount: numb
  * decide; `raw` is the library's own object and goes nowhere unless the group
  * is assigned (`whatsapp.ingest.ts`).
  */
-export type WaIncoming = { chatJid: string; fromMe: boolean; raw: unknown };
+export type WaIncoming = {
+  chatJid: string;
+  fromMe: boolean;
+  raw: unknown;
+  /**
+   * Downloads the file of a document message, only when asked and never more than `maxBytes` (null when it
+   * cannot be had or is larger). Only the library's transport sets it.
+   */
+  download?: (maxBytes: number) => Promise<Buffer | null>;
+};
 
 export type WaHandlers = {
   onConnection: (update: WaConnectionUpdate) => void;

@@ -20,7 +20,7 @@ export type IngestDrop = "not_group" | "unassigned";
 export type IngestDecision = { kind: "dropped"; reason: IngestDrop } | { kind: "assigned"; orgId: string; groupJid: string; projectId: string };
 
 /** Where a message of an assigned group goes. The default drops it. */
-export type AssignedMessageSink = (target: { orgId: string; groupJid: string; projectId: string }, message: WaIncoming["raw"]) => Promise<void>;
+export type AssignedMessageSink = (target: { orgId: string; groupJid: string; projectId: string }, message: WaIncoming) => Promise<void>;
 
 export const dropAssignedMessage: AssignedMessageSink = async () => {};
 
@@ -51,7 +51,7 @@ export function createIngest(deps: { db: Db; sink?: AssignedMessageSink; now?: (
       const projectId = (await assignments(orgId)).get(message.chatJid);
       if (!projectId) return { kind: "dropped", reason: "unassigned" };
       const target = { orgId, groupJid: message.chatJid, projectId };
-      await sink(target, message.raw);
+      await sink(target, message);
       return { kind: "assigned", ...target };
     },
     forget(orgId) {
