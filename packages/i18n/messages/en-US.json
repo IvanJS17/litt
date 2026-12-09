@@ -1320,8 +1320,16 @@
       },
       "hints": {
         "chooseVisionModel": "An administrator can choose, in the firm's settings, a Donna model that reads images.",
-        "addTranscriptionKey": "An administrator can add a Groq key in the firm's settings → Voice notes (3 steps)."
-      }
+        "addTranscriptionKey": "An administrator can add a Groq key in the firm's settings › Voice notes (3 steps).",
+        "whereModel": "Open firm settings › Models and search",
+        "whereVoiceNotes": "Open firm settings › Voice notes"
+      },
+      "outdated": {
+        "imageModel": "It was saved before the firm chose the Donna model. To read it, upload a new version.",
+        "imageKey": "It was saved before the firm saved the key for the Donna model. To read it, upload a new version.",
+        "audioKey": "It was saved before the firm saved the transcription key. To transcribe it, upload a new version."
+      },
+      "openOriginal": "Open {name} in a new tab"
     },
     "split": {
       "action": "Split file…",
@@ -1804,7 +1812,7 @@
       "law_alert_switch_off": "The firm's legal sources are off.",
       "matter_has_owner": "This matter already has an owner.",
       "retainer_forbidden": "Only the person who runs the asunto, or a firm owner or admin, can make it a retainer.",
-      "retainer_trainee": "A person in training cannot create a retainer; ask your mentor or an administrator.",
+      "retainer_trainee": "Someone in training cannot make this change; ask your mentor or an administrator.",
       "matter_exists": "This asunto already has a private team. Reload the page to see it.",
       "matter_team_invalid": "Check the team: each person must be a current member of the firm with a single role.",
       "matter_team_owner_missing": "Choose at least one person in charge.",
@@ -1942,6 +1950,7 @@
       "carrier_target_trainee": "People in training cannot lead a matter: choose a lawyer.",
       "carrier_unchanged": "That person is already responsible for this matter.",
       "successor_trainee": "People in training cannot lead a matter: choose a lawyer to take it over.",
+      "trainee_owns_iguala_team": "Change the Responsable of that retainer's team first (Edit details › Is a retainer › Edit team).",
       "trainee_carries_asunto": "Hand this person's matters to someone else first (Edit details › Who leads the matter).",
       "trainee_is_mentor": "This person is a mentor: assign their pupils to another mentor first.",
       "mentor_is_trainee": "A person in training cannot be a mentor."
@@ -4987,6 +4996,8 @@
     "carrierHelp": "Only the firm owner or an admin can change this.",
     "carrierLabel": "Who leads the matter",
     "carrierNone": "Nobody",
+    "carrierTargetNowTraining": "{name} entered training; choose someone else.",
+    "carrierThatPerson": "That person",
     "carrierTeamNote": "{previous} stays on the team as an editor.",
     "chatNotDeleted": "Chat not deleted",
     "chatNotRenamed": "Chat not renamed",
@@ -9632,6 +9643,8 @@
     "org": {
       "loadFailed": "Could not load training.",
       "memberIntro": "Here you read your firm's criteria. Your own training (your mentor and your stages) is in Settings → My training.",
+      "ownsIgualaTeam": "Change the Responsable of the team of the retainer {iguala} first (Edit details › Is a retainer › Edit team).",
+      "ownsIgualaTeamGeneric": "Change the Responsable of that retainer's team first (Edit details › Is a retainer › Edit team).",
       "carriesAsunto": "Hand this person's matters to someone else first (Edit details › Who leads the matter).",
       "mentorIsTrainee": "A person in training cannot be a mentor.",
       "isMentor": "Assign this person's pupils to another mentor first.",

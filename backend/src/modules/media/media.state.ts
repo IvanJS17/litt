@@ -4,12 +4,13 @@
  * route does, through the documents module); a batch reads documents of its own matter.
  */
 
-import { ensureDocAccess } from "../../lib/access";
+import { ensureDocAccess, getOrgRole, isOrgAdmin } from "../../lib/access";
 import { loadVersionTextState } from "../../lib/documentTextCache";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
-import { mediaKindOf } from "./media.read";
+import { mediaKindOf, type MediaDeps } from "./media.read";
+import { causeNoLongerHolds } from "./media.outdated";
 import { unreadLine, type MediaKind, type MediaReason, type MediaStatus } from "./media.shared";
 
 export type MediaView = {
@@ -19,6 +20,10 @@ export type MediaView = {
   provider: string | null;
   /** The reading or the transcript (with its label), or the line that says why there is none; null while it is not ready. */
   text: string | null;
+  /** The reason it was left unread was about the firm's setup and no longer holds: a new version would be read. */
+  outdated?: true;
+  /** The firm whose settings this reader can change (an owner or admin of the document's firm), so the page can link to them. */
+  settings_org_id?: string;
 };
 
 type Row = { version_id: string; source_revision: string; kind: MediaKind; status: MediaStatus; reason: MediaReason | null; provider: string | null };
@@ -42,12 +47,18 @@ export async function loadMediaStates(db: Db, versions: readonly { id: string; f
 }
 
 /** The state and the text of one version. A document that is not a picture or a recording has none. */
-export async function loadMediaView(db: Db, documentId: string, version: { id: string; file_type: string | null; text_revision?: string | null }): Promise<MediaView | null> {
+export async function loadMediaView(
+  db: Db,
+  documentId: string,
+  version: { id: string; file_type: string | null; text_revision?: string | null },
+  owner?: { orgId: string | null; userId: string; deps?: Pick<MediaDeps, "resolveRoute" | "firmKeys"> },
+): Promise<MediaView | null> {
   const state = (await loadMediaStates(db, [version])).get(version.id);
   if (!state) return null;
   if (state.status === "processing") return { ...state, text: null };
   const text = (await loadVersionTextState(db, documentId, version.id))?.text ?? null;
-  return { ...state, text: text ?? (state.reason ? unreadLine(state.kind, state.reason) : null) };
+  const outdated = owner ? await causeNoLongerHolds(db, { kind: state.kind, reason: state.reason, orgId: owner.orgId, userId: owner.userId }, owner.deps) : false;
+  return { ...state, text: text ?? (state.reason ? unreadLine(state.kind, state.reason) : null), ...(outdated ? { outdated: true as const } : {}) };
 }
 
 /**
@@ -56,7 +67,7 @@ export async function loadMediaView(db: Db, documentId: string, version: { id: s
  */
 export async function getDocumentMedia(
   db: Db,
-  args: { documentId: string; userId: string; userEmail: string | undefined; versionId: string | null },
+  args: { documentId: string; userId: string; userEmail: string | undefined; versionId: string | null; deps?: Pick<MediaDeps, "resolveRoute" | "firmKeys"> },
 ): Promise<ServiceResult<MediaView>> {
   try {
     const { data, error } = await db.from("documents").select("id, user_id, project_id, org_id, workflow_id, trashed_at").eq("id", args.documentId).maybeSingle();
@@ -65,8 +76,9 @@ export async function getDocumentMedia(
     if (!doc || !(await ensureDocAccess(doc, args.userId, args.userEmail, db)).ok) return failure("not_found", "Document not found");
     const active = await loadActiveVersion(args.documentId, db, args.versionId);
     if (!active) return failure("not_found", "No file available");
-    const view = await loadMediaView(db, args.documentId, active);
-    return view ? ok(view) : failure("not_found", "This document is not a picture or a voice note");
+    const view = await loadMediaView(db, args.documentId, active, { orgId: doc.org_id, userId: doc.user_id ?? args.userId, deps: args.deps });
+    const admin = view && doc.org_id && isOrgAdmin(await getOrgRole(args.userId, doc.org_id, db));
+    return view ? ok(admin && doc.org_id ? { ...view, settings_org_id: doc.org_id } : view) : failure("not_found", "This document is not a picture or a voice note");
   } catch (error) {
     return internalFailure(error);
   }

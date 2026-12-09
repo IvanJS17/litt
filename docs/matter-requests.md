@@ -117,8 +117,8 @@ a `matters` row (nor a `workspaces` row) before; this is the path.
   `matter_team_trainee_owner`) and so do the services, with the check of adding a
   person from a request (`isTrainingMember`); a seat of that kind that
   already exists reads as «Edita» in the team step and cannot act. A pupil who owns the
-  asunto is told «Una persona en formación no puede crear una iguala; pídeselo a
-  tu mentor o a un administrador», and a mentor or admin who reaches it can mark
+  asunto is told «Quien está en formación no puede hacer este cambio; pídeselo a
+  tu mentor o a un administrador» (one sentence for every action behind `retainer_trainee`; marking an iguala has its own line on the switch), and a mentor or admin who reaches it can mark
   it with the pupil on the team as editor. The retainer cap and report were
   already closed to them (`report_trainee`). The same holds for the two older ways of getting an owner seat:
   naming an owner (`assign_matter_owner`) refuses a pupil
@@ -249,3 +249,14 @@ never read its requests. What they get is **numbers**: `GET
 Hours, estimates or time tracking; a client entity; the public request form;
 notifications; the client's own view. (Classification of requests by a model is
 Donna's triage: docs/request-triage.md.)
+
+## A capability flag uses the predicate its write uses
+
+Every flag a page uses to offer an action (`can_write`, `can_decide`, `can_switch`, `can_edit`…) is computed with the
+same «in training» predicate the server's write refuses with: `isTrainingMember` / `listTrainingMemberIds` (a stage OR a
+mentor assigned), through `refuseTrainee` where the write uses it. `resolveTrainingStage` answers which stage somebody is
+at (release of work, approvals) and is never the question for a flag: a pupil without a stage would be offered a form the
+save then refuses. `capabilityFlagsTrainingPredicate.test.ts` keeps the modules to it, and `inTrainingPupils.supabase.test.ts`
+checks the flags against the real writes. Putting someone in training while they lead the TEAM of an iguala (without
+carrying the asunto) is refused with `trainee_owns_iguala_team` (and `params.iguala`), which sends to «Editar detalles › Es iguala
+› Editar equipo»; carrying an asunto stays `trainee_carries_asunto` («Quién lleva el asunto»).

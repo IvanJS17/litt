@@ -1320,8 +1320,16 @@
       },
       "hints": {
         "chooseVisionModel": "Un administrador puede elegir, en Ajustes del despacho, un modelo de Donna que lea imágenes.",
-        "addTranscriptionKey": "Un administrador puede agregar una llave de Groq en Ajustes del despacho → Notas de voz (3 pasos)."
-      }
+        "addTranscriptionKey": "Un administrador puede agregar una llave de Groq en Ajustes del despacho › Notas de voz (3 pasos).",
+        "whereModel": "Abrir Ajustes del despacho › Modelos y búsqueda",
+        "whereVoiceNotes": "Abrir Ajustes del despacho › Notas de voz"
+      },
+      "outdated": {
+        "imageModel": "Se guardó antes de que el despacho eligiera el modelo de Donna. Para leerla, sube una versión nueva.",
+        "imageKey": "Se guardó antes de que el despacho guardara la llave del modelo de Donna. Para leerla, sube una versión nueva.",
+        "audioKey": "Se guardó antes de que el despacho guardara la llave de transcripción. Para transcribirla, sube una versión nueva."
+      },
+      "openOriginal": "Abrir {name} en otra pestaña"
     },
     "split": {
       "action": "Separar expediente…",
@@ -1804,7 +1812,7 @@
       "law_alert_switch_off": "Las fuentes legales del despacho están apagadas.",
       "matter_has_owner": "Este asunto ya tiene propietario.",
       "retainer_forbidden": "Solo quien lleva el asunto, o un propietario o administrador del despacho, puede hacerlo iguala.",
-      "retainer_trainee": "Una persona en formación no puede crear una iguala; pídeselo a tu mentor o a un administrador.",
+      "retainer_trainee": "Quien está en formación no puede hacer este cambio; pídeselo a tu mentor o a un administrador.",
       "matter_exists": "Este asunto ya tiene un equipo privado. Recarga la página para verlo.",
       "matter_team_invalid": "Revisa el equipo: cada persona debe ser miembro actual del despacho y tener una sola función.",
       "matter_team_owner_missing": "Elige al menos a una persona responsable.",
@@ -1942,6 +1950,7 @@
       "carrier_target_trainee": "Las personas en formación no pueden llevar un asunto: elige a un abogado.",
       "carrier_unchanged": "Esa persona ya lleva este asunto.",
       "successor_trainee": "Las personas en formación no pueden llevar un asunto: elige a un abogado para que lo reciba.",
+      "trainee_owns_iguala_team": "Primero cambia el Responsable del equipo de su iguala (Editar detalles › Es iguala › Editar equipo).",
       "trainee_carries_asunto": "Primero pasa sus asuntos a otra persona (Editar detalles › Quién lleva el asunto).",
       "trainee_is_mentor": "Esta persona es mentora: primero asigna a sus pasantes otro mentor.",
       "mentor_is_trainee": "Una persona en formación no puede ser mentora."
@@ -4987,6 +4996,8 @@
     "carrierHelp": "Solo el propietario o un administrador del despacho puede cambiarlo.",
     "carrierLabel": "Quién lleva el asunto",
     "carrierNone": "Nadie",
+    "carrierTargetNowTraining": "{name} entró en formación; elige a otra persona.",
+    "carrierThatPerson": "Esa persona",
     "carrierTeamNote": "{previous} se queda en el equipo como editor.",
     "chatNotDeleted": "No se borró el chat",
     "chatNotRenamed": "No se renombró el chat",
@@ -9632,6 +9643,8 @@
     "org": {
       "loadFailed": "No se pudo cargar la formación.",
       "memberIntro": "Aquí lees los criterios de tu despacho. Tu formación personal (tu mentor y tus etapas) está en Ajustes → Mi formación.",
+      "ownsIgualaTeam": "Primero cambia el Responsable del equipo de la iguala {iguala} (Editar detalles › Es iguala › Editar equipo).",
+      "ownsIgualaTeamGeneric": "Primero cambia el Responsable del equipo de esa iguala (Editar detalles › Es iguala › Editar equipo).",
       "carriesAsunto": "Primero pasa sus asuntos a otra persona (Editar detalles › Quién lleva el asunto).",
       "mentorIsTrainee": "Una persona en formación no puede ser mentora.",
       "isMentor": "Primero asigna a sus pasantes otro mentor.",

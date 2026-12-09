@@ -183,6 +183,8 @@ export class MikeApiError extends Error {
     status: number;
     code: string | null;
     requestId: string | null;
+    /** Plain values the server sends for the sentence (a name); never markup. */
+    params: Record<string, string> | null;
     reportingOwner?: typeof BACKEND_REPORTING_OWNER;
 
     constructor(args: {
@@ -190,6 +192,7 @@ export class MikeApiError extends Error {
         status: number;
         code?: string | null;
         requestId?: string | null;
+        params?: Record<string, string> | null;
         reportingOwner?: typeof BACKEND_REPORTING_OWNER;
     }) {
         super(args.message);
@@ -197,8 +200,17 @@ export class MikeApiError extends Error {
         this.status = args.status;
         this.code = args.code ?? null;
         this.requestId = args.requestId ?? null;
+        this.params = args.params ?? null;
         this.reportingOwner = args.reportingOwner;
     }
+}
+
+function stringParams(value: unknown): Record<string, string> | null {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const entries = Object.entries(value).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+    );
+    return entries.length ? Object.fromEntries(entries) : null;
 }
 
 export const INTERNAL_ERROR_MESSAGE = "Something went wrong. Please try again.";
@@ -400,6 +412,7 @@ async function toApiError(
             detail?: unknown;
             code?: unknown;
             request_id?: unknown;
+            params?: unknown;
         };
         const requestId =
             typeof parsed.request_id === "string"
@@ -420,6 +433,7 @@ async function toApiError(
             status: response.status,
             code,
             requestId,
+            params: stringParams(parsed.params),
             ...(parsed.reporting_owner === BACKEND_REPORTING_OWNER ? { reportingOwner: BACKEND_REPORTING_OWNER } : {}),
             // A 4xx whose body carries no usable `detail` is a malformed
             // error response, and it is treated as one. `API error: 409` used

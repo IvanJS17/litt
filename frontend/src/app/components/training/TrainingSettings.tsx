@@ -22,6 +22,7 @@ import {
     getMyTraining,
     listOrgMembers,
     releaseTrainingPupil,
+    MikeApiError,
     removeTrainingStage,
     setTrainingStage,
     type OrgMember,
@@ -254,7 +255,7 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
     const [candidate, setCandidate] = useState("");
     const [busy, setBusy] = useState(false);
     // Somebody who carries an asunto is not put in training until it is handed over: said in one plain line, not as a failure.
-    const [carriesNote, setCarriesNote] = useState<"carries" | "mentor" | null>(null);
+    const [carriesNote, setCarriesNote] = useState<string | null>(null);
     const mfa = useMfaStepUp();
 
     const load = useCallback(async () => {
@@ -277,8 +278,18 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
             await load();
         } catch (error) {
             const code = errorCode(error);
-            if (code === "trainee_carries_asunto" || code === "trainee_is_mentor")
-                return void setCarriesNote(code === "trainee_is_mentor" ? "mentor" : "carries");
+            if (code === "trainee_carries_asunto" || code === "trainee_owns_iguala_team" || code === "trainee_is_mentor") {
+                const iguala = error instanceof MikeApiError ? error.params?.iguala : undefined;
+                return void setCarriesNote(
+                    code === "trainee_is_mentor"
+                        ? t("training.org.isMentor")
+                        : code === "trainee_owns_iguala_team"
+                          ? iguala
+                              ? t("training.org.ownsIgualaTeam", { iguala })
+                              : t("training.org.ownsIgualaTeamGeneric")
+                          : t("training.org.carriesAsunto"),
+                );
+            }
             notifyError(error, {
                 action,
                 operation: "training.manage",
@@ -335,7 +346,7 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
             </SettingsRow>
             {carriesNote ? (
                 <SettingsRow>
-                    <SettingsDescription id="trainee-carries-asunto">{t(carriesNote === "mentor" ? "training.org.isMentor" : "training.org.carriesAsunto")}</SettingsDescription>
+                    <SettingsDescription id="trainee-carries-asunto">{carriesNote}</SettingsDescription>
                 </SettingsRow>
             ) : null}
             {data?.pupils.length === 0 && (

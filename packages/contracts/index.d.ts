@@ -42,6 +42,10 @@ export type DocumentMedia = {
   provider: string | null;
   /** The reading or the transcript (with its label), or the line that says why there is none; null while processing. */
   text: string | null;
+  /** The reason it was left unread was about the firm's setup and no longer holds: a new version would be read. */
+  outdated?: true;
+  /** The firm whose settings this reader can change (an owner or admin of the document's firm). */
+  settings_org_id?: string;
 };
 
 export type SourceDocumentMetadata = {

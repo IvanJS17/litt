@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { getDocumentFile, getDocumentMedia, type DocumentMedia } from "@/app/lib/mikeApi";
+import { firmSettingsHref } from "@/app/lib/settingsMap";
 import { cn } from "@/app/lib/utils";
 import { viewRoundingClass, type ViewRounding } from "./viewRounding";
 
@@ -131,8 +133,10 @@ export function MediaView({ documentId, versionId = null, filename, kind, rounde
             ) : !url ? (
                 <div role="status" aria-label={t(kind === "image" ? "documents.media.loadingImage" : "documents.media.loadingAudio")} className="h-48 w-full animate-pulse rounded-lg bg-gray-100" />
             ) : kind === "image" ? (
-                // eslint-disable-next-line @next/next/no-img-element -- an object URL of the file the viewer fetched with its session
-                <img src={url} alt={filename} className="max-h-[60vh] w-full rounded-lg bg-gray-50 object-contain" />
+                <a href={url} target="_blank" rel="noreferrer" aria-label={t("documents.media.openOriginal", { name: filename })} className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- an object URL of the file the viewer fetched with its session */}
+                    <img src={url} alt={filename} className="max-h-[60vh] w-full rounded-lg bg-gray-50 object-contain" />
+                </a>
             ) : (
                 <audio controls preload="metadata" src={url} aria-label={t("documents.media.audioLabel", { name: filename })} className="w-full" />
             )}
@@ -150,13 +154,39 @@ export function MediaView({ documentId, versionId = null, filename, kind, rounde
                     </>
                 ) : (
                     <>
-                        <p className="text-sm text-gray-800">{reasonLine ?? t(kind === "image" ? "documents.media.reason.imageProviderError" : "documents.media.reason.audioProviderError")}</p>
-                        {media.reason === "no_vision" || media.reason === "no_donna_model" ? <p className="text-xs text-gray-500">{t("documents.media.hints.chooseVisionModel")}</p> : null}
-                        {media.reason === "no_transcription_key" ? <p className="text-xs text-gray-500">{t("documents.media.hints.addTranscriptionKey")}</p> : null}
+                        <p className="text-sm text-gray-800">{media.outdated ? t(OUTDATED_KEYS[kind === "image" ? (media.reason === "no_firm_key" ? "imageKey" : "imageModel") : "audioKey"]) : (reasonLine ?? t(kind === "image" ? "documents.media.reason.imageProviderError" : "documents.media.reason.audioProviderError"))}</p>
+                        {media.outdated ? null : media.reason === "no_vision" || media.reason === "no_donna_model" ? (
+                            <Hint orgId={media.settings_org_id} section="models-search" plain={t("documents.media.hints.chooseVisionModel")} where={t("documents.media.hints.whereModel")} />
+                        ) : media.reason === "no_transcription_key" ? (
+                            <Hint orgId={media.settings_org_id} section="providers" plain={t("documents.media.hints.addTranscriptionKey")} where={t("documents.media.hints.whereVoiceNotes")} />
+                        ) : null}
                     </>
                 )}
             </section>
         </div>
+    );
+}
+
+const OUTDATED_KEYS = {
+    imageModel: "documents.media.outdated.imageModel",
+    imageKey: "documents.media.outdated.imageKey",
+    audioKey: "documents.media.outdated.audioKey",
+} as const;
+
+/** What an administrator can do about it: the path as plain text, and a link to it when this reader can administer. */
+function Hint({ orgId, section, plain, where }: { orgId: string | undefined; section: "models-search" | "providers"; plain: string; where: string }) {
+    return (
+        <p className="text-xs text-gray-500">
+            {plain}
+            {orgId ? (
+                <>
+                    {" "}
+                    <Link href={firmSettingsHref(orgId, section)} className="font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2">
+                        {where}
+                    </Link>
+                </>
+            ) : null}
+        </p>
     );
 }
 

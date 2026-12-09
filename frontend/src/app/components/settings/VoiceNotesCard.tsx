@@ -66,17 +66,21 @@ export function VoiceNotesCard({
           <>
             <SettingsRow>
               <div className="min-w-0 space-y-2">
-                <SettingsLabel>{t("settings.voiceNotes.guideTitle")}</SettingsLabel>
-                <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-600">
-                  <li>
-                    {t("settings.voiceNotes.guideStep1")}{" "}
-                    <a href={GROQ_CONSOLE} target="_blank" rel="noreferrer" className={LINK_CLASS}>
-                      {t("settings.voiceNotes.siteLink")}
-                    </a>
-                  </li>
-                  <li>{t("settings.voiceNotes.guideStep2")}</li>
-                  <li>{t("settings.voiceNotes.guideStep3")}</li>
-                </ol>
+                {provider === null ? (
+                  <>
+                    <SettingsLabel>{t("settings.voiceNotes.guideTitle")}</SettingsLabel>
+                    <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-600">
+                      <li>
+                        {t("settings.voiceNotes.guideStep1")}{" "}
+                        <a href={GROQ_CONSOLE} target="_blank" rel="noreferrer" className={LINK_CLASS}>
+                          {t("settings.voiceNotes.siteLink")}
+                        </a>
+                      </li>
+                      <li>{t("settings.voiceNotes.guideStep2")}</li>
+                      <li>{t("settings.voiceNotes.guideStep3")}</li>
+                    </ol>
+                  </>
+                ) : null}
                 <SettingsNotice
                   bodyId={disclaimerId}
                   entries={[

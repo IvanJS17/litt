@@ -4,6 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { acceptInvitation, createInvitation, createOrg, removeMember } from "../../lib/orgs";
 import type { Db } from "../../lib/supabase";
 import { isTrainingMember } from "../../lib/training";
+import { decideProfileFacts, getClientProfile, getLineOfBusiness, saveLineOfBusiness } from "../../modules/client-profile/client-profile.service";
+import { enableLawAlerts } from "../../modules/law-alerts/lawAlerts.settings";
+import { getMatterLawAlerts } from "../../modules/law-alerts/lawAlerts.read";
 import { createRetainerMatter } from "../../modules/matters/matters.create";
 import { changeProjectCarrier } from "../../modules/projects/projects.carrier";
 import { createProject } from "../../modules/projects/projects.crud";
@@ -129,6 +132,39 @@ maybeDescribe("a pupil with a mentor and no stage is in training", () => {
         expect(changed).toMatchObject({ ok: false, code: "carrier_target_trainee" });
         const own = await project("penalista", "Asunto fiscal creado por el penalista");
         expect(own.user_id).toBe(person.mentor.id);
+    });
+
+    // The class rule: a flag the page uses to offer an action (can_write, can_decide, can_switch) is computed with
+    // the SAME predicate the server's write uses (isTrainingMember: a stage OR a mentor). A pupil with a mentor and
+    // no stage is the case that told the two apart: the form was offered, and refused on save.
+    it("every capability flag agrees with what the server then accepts, for a pupil without a stage", async () => {
+        const made = await createProject(db, { userId: person.lawyer.id, name: "Iguala con pasante", cm_number: `CM-${suffix}`, org_id: orgId, visibility: "private" });
+        if (!made.ok) throw new Error(JSON.stringify(made));
+        const projectId = String(made.project.id);
+        const retainer = await createRetainerMatter(db, {
+            userId: person.lawyer.id, userEmail: person.lawyer.email, projectId,
+            team: [{ user_id: person.lawyer.id, role: "matter_owner" }, { user_id: person.pupil.id, role: "editor" }],
+        });
+        if (!retainer.ok) throw new Error(JSON.stringify(retainer));
+        const matterId = retainer.data.matter_id;
+        const scope = (name: string) => ({ ...as(name), projectId, matterId });
+        const refused = { ok: false, kind: "forbidden", code: "retainer_trainee" };
+
+        // giro y materias
+        expect(await getLineOfBusiness(db, scope("pupil"))).toMatchObject({ ok: true, data: { can_write: false } });
+        expect(await saveLineOfBusiness(db, { ...scope("pupil"), body: { giro: "x", materias: ["civil"] } })).toMatchObject(refused);
+        expect(await getLineOfBusiness(db, scope("lawyer"))).toMatchObject({ ok: true, data: { can_write: true } });
+        expect(await saveLineOfBusiness(db, { ...scope("lawyer"), body: { giro: "x", materias: ["civil"] } })).toMatchObject({ ok: true });
+
+        // the client's profile: deciding a fact
+        expect(await getClientProfile(db, scope("pupil"))).toMatchObject({ ok: true, data: { can_decide: false } });
+        expect(await decideProfileFacts(db, { ...scope("pupil"), body: { action: "confirm", factIds: [] } })).toMatchObject(refused);
+        expect(await getClientProfile(db, scope("lawyer"))).toMatchObject({ ok: true, data: { can_decide: true } });
+
+        // Cambios de ley: the switch and deciding an alert
+        expect(await getMatterLawAlerts(db, scope("pupil"))).toMatchObject({ ok: true, data: { can_switch: false, can_write: false } });
+        expect(await enableLawAlerts(db, scope("pupil"))).toMatchObject(refused);
+        expect(await getMatterLawAlerts(db, scope("lawyer"))).toMatchObject({ ok: true, data: { can_switch: true, can_write: true } });
     });
 
     function as(name: string) {

@@ -308,4 +308,50 @@ describe("what the page asks", () => {
     expect((await loadMediaView(db.db, documentId, { id: versionId, file_type: "jpg", text_revision: REVISION }))!.status).toBe("processing");
     expect(await loadMediaView(db.db, documentId, { id: versionId, file_type: "pdf", text_revision: REVISION })).toBeNull();
   });
+
+  describe("a picture or a note saved before the firm's setup", () => {
+    const stale = (fileType: string, kind: "image" | "audio", reason: string) => {
+      const { versionId, documentId } = seed(fileType, kind === "image" ? IMAGE_BYTES : AUDIO_BYTES);
+      tables.document_version_media!.push({ version_id: versionId, source_revision: REVISION, kind, status: kind === "image" ? "unread" : "untranscribed", reason, provider: null });
+      tables.document_versions!.find((row) => row.id === versionId)!.version_number = 1;
+      tables.documents!.find((row) => row.id === documentId)!.current_version_id = versionId;
+      return { versionId, documentId };
+    };
+    const ask = (documentId: string, versionId: string, deps = {}) => getDocumentMedia(db.db, { documentId, userId: USER, userEmail: undefined, versionId, deps });
+
+    it("an image left for «no Donna model» is outdated once a model that reads pictures resolves, and not before", async () => {
+      const { versionId, documentId } = stale("jpg", "image", "no_donna_model");
+      const none = { resolveRoute: vi.fn(async () => failure("conflict", "no model", "donna_model_required")) };
+      expect(await ask(documentId, versionId, none)).toMatchObject({ ok: true, data: { reason: "no_donna_model" } });
+      expect((await ask(documentId, versionId, none) as { data: Record<string, unknown> }).data.outdated).toBeUndefined();
+      const reads = route("claude-sonnet-5-5");
+      expect(await ask(documentId, versionId, reads)).toMatchObject({ ok: true, data: { reason: "no_donna_model", outdated: true } });
+      // A model that does not read pictures does not make a new reading succeed: it is not outdated.
+      const blind = route("gpt-3.5-turbo", "openai");
+      expect(modelReadsImages("gpt-3.5-turbo")).toBe(false);
+      expect((await ask(documentId, versionId, blind) as { data: Record<string, unknown> }).data.outdated).toBeUndefined();
+    });
+
+    it("a voice note left for «no key» is outdated once the firm has saved a key that transcribes", async () => {
+      const { versionId, documentId } = stale("ogg", "audio", "no_transcription_key");
+      expect((await ask(documentId, versionId, { firmKeys: vi.fn(async () => ({})) }) as { data: Record<string, unknown> }).data.outdated).toBeUndefined();
+      const withKey = { firmKeys: vi.fn(async () => ({ openai: "sk-synthetic" })) };
+      expect(await ask(documentId, versionId, withKey as never)).toMatchObject({ ok: true, data: { reason: "no_transcription_key", outdated: true } });
+    });
+
+    it("a reason that is not about the setup (too large, daily cap, held) is never outdated", async () => {
+      const { versionId, documentId } = stale("jpg", "image", "too_large");
+      const reads = route("claude-sonnet-5-5");
+      expect((await ask(documentId, versionId, reads) as { data: Record<string, unknown> }).data.outdated).toBeUndefined();
+      expect(reads.resolveRoute).not.toHaveBeenCalled();
+    });
+
+    it("says which firm's settings the reader can change only when they are an owner or admin of it", async () => {
+      const { versionId, documentId } = stale("jpg", "image", "no_vision");
+      tables.org_members = [{ org_id: ORG, user_id: USER, role: "member" }];
+      expect((await ask(documentId, versionId) as { data: Record<string, unknown> }).data.settings_org_id).toBeUndefined();
+      tables.org_members = [{ org_id: ORG, user_id: USER, role: "admin" }];
+      expect(await ask(documentId, versionId)).toMatchObject({ ok: true, data: { settings_org_id: ORG } });
+    });
+  });
 });

@@ -273,6 +273,27 @@ describe("Ajustes del despacho → Formación, for an owner or admin", () => {
         await waitFor(() => expect(screen.queryByText(/Primero pasa sus asuntos/)).toBeNull());
     });
 
+    it("for the Responsable of an iguala's team, names the iguala and points to Editar equipo, in gray", async () => {
+        const team = new api.MikeApiError({ status: 409, message: "x", code: "trainee_owns_iguala_team", params: { iguala: "Iguala Aurora" } });
+        vi.mocked(api.assignTrainingPupil).mockRejectedValueOnce(team);
+        renderEs(<OrganizationTraining />);
+        fireEvent.change(await screen.findByRole("combobox", { name: "Elegir mentor para Eva Libre" }), { target: { value: "mentor-1" } });
+        const line = await screen.findByText("Primero cambia el Responsable del equipo de la iguala Iguala Aurora (Editar detalles › Es iguala › Editar equipo).");
+        expect(line.className).not.toMatch(/red/);
+        expect(screen.queryByText(/Quién lleva el asunto/)).toBeNull();
+        expect(notifyError).not.toHaveBeenCalled();
+    });
+
+    it("for the Responsable of an iguala's team the caller cannot open, says so without naming it", async () => {
+        const team = new api.MikeApiError({ status: 409, message: "x", code: "trainee_owns_iguala_team" });
+        vi.mocked(api.assignTrainingPupil).mockRejectedValueOnce(team);
+        renderEs(<OrganizationTraining />);
+        fireEvent.change(await screen.findByRole("combobox", { name: "Elegir mentor para Eva Libre" }), { target: { value: "mentor-1" } });
+        const line = await screen.findByText("Primero cambia el Responsable del equipo de esa iguala (Editar detalles › Es iguala › Editar equipo).");
+        expect(line.className).not.toMatch(/red/);
+        expect(notifyError).not.toHaveBeenCalled();
+    });
+
     it("explains why a mentor with aprendices cannot be retired", async () => {
         const conflict = Object.assign(new Error("conflict"), { code: "training_mentor_has_pupils" });
         vi.mocked(api.removeTrainingMentor).mockRejectedValueOnce(conflict);

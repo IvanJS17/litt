@@ -20,6 +20,7 @@ import {
     getProject,
     getProjectCarrierOptions,
     listOrgs,
+    MikeApiError,
     type Org,
     type ProjectCarrierOptions,
     type ProjectCarrierPerson,
@@ -114,6 +115,8 @@ export function ProjectDetailsModal({
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // A refusal the person can act on (a 4xx: somebody entered training meanwhile, a name taken) is said in gray; only a fault is red.
+    const [errorIsFault, setErrorIsFault] = useState(false);
     const projectId = project?.id ?? null;
     const projectName = project?.name ?? "";
     const projectCmNumber = project?.cm_number ?? "";
@@ -300,6 +303,7 @@ export function ProjectDetailsModal({
         setSaving(true);
         setSaved(false);
         setError(null);
+        setErrorIsFault(false);
         try {
             if (canEdit && detailsChanged)
                 await mfa.run(() => onSave({
@@ -341,11 +345,30 @@ export function ProjectDetailsModal({
         } catch (err: unknown) {
             // Declining the code prompt is the person's choice, not a failure: say nothing.
             if (isAbortError(err)) return;
+            const code = errorCode(err);
+            const refusal =
+                err instanceof MikeApiError && err.status >= 400 && err.status < 500;
+            if (code === "carrier_target_trainee" && projectId) {
+                // The person entered training while the form was open: say so, and offer only who can still carry it.
+                const chosen = carrierOptions?.candidates.find((person) => person.user_id === carrierDraft);
+                const name = chosen?.display_name || chosen?.email;
+                setError(t("projects.carrierTargetNowTraining", { name: name || t("projects.carrierThatPerson") }));
+                setErrorIsFault(false);
+                void getProjectCarrierOptions(projectId)
+                    .then((options) => {
+                        setCarrierOptions(options);
+                        setCarrierDraft(options.carrier?.user_id ?? "");
+                    })
+                    .catch(() => undefined);
+                return;
+            }
             // An intentional 4xx (a name conflict, a refusal) says something
-            // the generic line cannot; anything else still falls back to it.
+            // the generic line cannot, in gray; anything else is a fault and
+            // still falls back to the generic red line.
             setError(
                 userFacingApiError(err, t("projects.couldNotUpdateProjectDetails")),
             );
+            setErrorIsFault(!refusal);
         } finally {
             setSaving(false);
         }
@@ -367,7 +390,7 @@ export function ProjectDetailsModal({
             }
             footerStatus={
                 error ? (
-                    <span className="text-sm text-red-600">{error}</span>
+                    <span className={errorIsFault ? "text-sm text-red-600" : "text-sm text-gray-500"}>{error}</span>
                 ) : saved ? (
                     <span className="text-sm text-gray-400">{t("projects.updated")}</span>
                 ) : null

@@ -718,6 +718,19 @@ describe("apiRequest plumbing (via thin wrappers)", () => {
         });
     });
 
+    it.each([
+        [{ iguala: "Aurora", n: 3 }, { iguala: "Aurora" }],
+        [{ n: 3 }, null],
+        [["Aurora"], null],
+        ["Aurora", null],
+        [null, null],
+    ])("keeps only plain string params of a refusal: %j", async (params, expected) => {
+        fetchMock.mockResolvedValue(
+            jsonResponse({ code: "trainee_owns_iguala_team", detail: "x", params }, { status: 409 }),
+        );
+        await expect(getUserProfile()).rejects.toMatchObject({ status: 409, params: expected });
+    });
+
     // MIKE-BACKEND-H / MIKE-FRONTEND-F: a missing migration used to reach
     // the screen as "Something went wrong", and an unreachable backend made
     // the gateway answer 502. The server side now answers 503 with a code
