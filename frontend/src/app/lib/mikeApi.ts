@@ -1875,6 +1875,49 @@ export async function updateProject(
     });
 }
 
+/** Someone an asunto can be handed to, or who carries it now. */
+export interface ProjectCarrierPerson {
+    user_id: string;
+    display_name: string | null;
+    email: string | null;
+}
+
+/**
+ * Who carries an asunto and who it may be handed to: only for a firm owner or
+ * admin outside training (anybody else is refused, 403).
+ */
+export interface ProjectCarrierOptions {
+    carrier: ProjectCarrierPerson | null;
+    /** The asunto has a team (an iguala): the previous carrier stays on it as editor. */
+    has_team: boolean;
+    candidates: ProjectCarrierPerson[];
+}
+
+export async function getProjectCarrierOptions(
+    projectId: string,
+): Promise<ProjectCarrierOptions> {
+    return apiRequest<ProjectCarrierOptions>(
+        "projects.manage",
+        `/projects/${encodeURIComponent(projectId)}/owner`,
+    );
+}
+
+/** Hand the asunto to another firm member; the person stays in the firm. */
+export async function changeProjectCarrier(
+    projectId: string,
+    userId: string,
+): Promise<{ user_id: string; previous_user_id: string | null; matter_id: string | null }> {
+    return apiRequest(
+        "projects.manage",
+        `/projects/${encodeURIComponent(projectId)}/owner`,
+        {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ user_id: userId }),
+        },
+    );
+}
+
 export async function deleteProject(projectId: string): Promise<void> {
     await withStepUp(() => apiRequest("projects.manage", `/projects/${projectId}`, { method: "DELETE" }));
 }

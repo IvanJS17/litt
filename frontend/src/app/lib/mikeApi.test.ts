@@ -301,6 +301,8 @@ import {
     parseTabularChatSelectionKey,
     updateMcpConnector,
     updateProject,
+    getProjectCarrierOptions,
+    changeProjectCarrier,
     updateProjectMemory,
     updateChatModel,
     updateChatReasoningLevel,
@@ -3351,6 +3353,18 @@ describe("thin endpoint wrappers", () => {
             url: "/projects/p1",
             method: "PATCH",
             body: { name: "Renamed", practice: null },
+        },
+        {
+            name: "getProjectCarrierOptions",
+            call: () => getProjectCarrierOptions("p1"),
+            url: "/projects/p1/owner",
+        },
+        {
+            name: "changeProjectCarrier",
+            call: () => changeProjectCarrier("p1", "u2"),
+            url: "/projects/p1/owner",
+            method: "PUT",
+            body: { user_id: "u2" },
         },
         {
             name: "deleteProject",

@@ -103,12 +103,24 @@ export function MemberDepartureDialog({
   }, [orgId, departingIds, hasRoster]);
 
   const roster = members ?? loadedMembers;
+  // Asuntos are never handed to a person in training, so they are not offered
+  // while there are asuntos to hand over (the rest goes to whoever is named).
+  const leftOut = useMemo(
+    () =>
+      new Set(
+        (handover?.projects.length ?? 0) > 0
+          ? (handover?.in_training_user_ids ?? [])
+          : [],
+      ),
+    [handover],
+  );
   const candidates = useMemo(
     () =>
       (roster ?? [])
         .filter(
           (member) =>
-            !departing.some((gone) => gone.user_id === member.user_id),
+            !departing.some((gone) => gone.user_id === member.user_id) &&
+            !leftOut.has(member.user_id),
         )
         .map((member) => {
           const name = member.display_name?.trim();
@@ -118,7 +130,7 @@ export function MemberDepartureDialog({
             suffix: name && member.email ? `(${member.email})` : undefined,
           };
         }),
-    [roster, departing, t],
+    [roster, departing, leftOut, t],
   );
 
   const projects = handover?.projects ?? [];
@@ -133,6 +145,7 @@ export function MemberDepartureDialog({
   const sharedDocuments = handover?.sharedDocuments ?? 0;
   const owed = projects.length + workflows.length + sharedChats + sharedReviews + sharedDocuments;
   const defaultSuccessor = (roster ?? []).find((member) => member.role === "owner" &&
+    !leftOut.has(member.user_id) &&
     !departing.some((gone) => gone.user_id === member.user_id))?.user_id ?? "";
   const selectedSuccessor = successor || defaultSuccessor;
   const titles = [...projects, ...workflows]

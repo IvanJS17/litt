@@ -8371,6 +8371,9 @@ begin
     join public.user_profiles p on p.user_id=m.user_id where m.org_id=p_org_id and m.user_id=p_to_user_id;
   if not found then raise exception 'Choose a current organization member' using errcode='23514'; end if;
   if p_kind='project' then
+    -- A person in training never ends up carrying an asunto (SQLSTATE LT004).
+    if public.matter_member_in_training(p_org_id,p_to_user_id) then
+      raise exception 'A person in training cannot carry an asunto' using errcode='LT004'; end if;
     select p.visibility into visibility from public.projects p where p.id=p_item_id and p.org_id=p_org_id;
     if target_role<>'owner' or visibility<>'organization' then
       insert into public.project_org_access_overrides(project_id,org_id,user_id,role,assigned_by)
@@ -26425,6 +26428,252 @@ alter table public.document_versions
     'email_intake'::text,
     'whatsapp'::text
   ]));
+-- LiTT 20261209_03_litt_change_project_carrier: a firm owner or admin changes who carries an asunto.
+--
+-- Who carries an asunto (projects.user_id) can change while the person stays in
+-- the firm: a firm owner or admin names another current member. One database
+-- call, under the organization lock departures and membership changes take, so
+-- the carrier, the matter's team and the access of the previous carrier move
+-- together or not at all.
+--
+-- A matter (iguala or any asunto with a matters row): the new carrier ends as
+-- matter_owner and the previous carrier stays on the team as editor; the
+-- triggers on matter_memberships keep the project's access in step.
+-- Any other asunto: the new carrier is the creator, which is what ownership
+-- gives; the previous carrier keeps the access grants they had and, when the
+-- asunto is private and they had none, becomes editor (nobody is removed).
+-- Chats and documents are not touched.
+--
+-- Errors: P0002 the asunto is unknown to the actor; 42501 the actor is a member
+-- but neither owner nor admin; LT004 the target is in training; 22023 the target is not a current member (or is
+-- deleting their account) or already carries the asunto.
+create or replace function public.change_project_carrier(
+  p_actor_id uuid,
+  p_project_id uuid,
+  p_target_user_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  project_org uuid; previous uuid; project_visibility text; archived timestamptz;
+  actor_role text; previous_role text; matter uuid;
+begin
+  select p.org_id, p.user_id, p.visibility, p.archived_at
+    into project_org, previous, project_visibility, archived
+  from public.projects p where p.id = p_project_id;
+  if project_org is null or archived is not null then
+    raise exception 'Not found' using errcode = 'P0002';
+  end if;
+  perform 1 from public.organizations
+  where id = project_org and deleted_at is null and kind = 'team' for update;
+  if not found then raise exception 'Not found' using errcode = 'P0002'; end if;
+  select m.role into actor_role from public.org_members m
+  where m.org_id = project_org and m.user_id = p_actor_id;
+  if actor_role is null then raise exception 'Not found' using errcode = 'P0002'; end if;
+  if actor_role not in ('owner', 'admin') then
+    raise exception 'Only an organization owner or admin can change who carries an asunto'
+      using errcode = '42501';
+  end if;
+  -- The actor must be able to open the asunto (a private one, or an iguala's, is not
+  -- opened by a role alone) and must not be in training: the service asks the same.
+  if public.project_access_role(p_project_id, previous, project_org, p_actor_id::text,
+       (select p.email from public.user_profiles p where p.user_id = p_actor_id)) is null then
+    raise exception 'Not found' using errcode = 'P0002';
+  end if;
+  if public.matter_member_in_training(project_org, p_actor_id) then
+    raise exception 'Only an organization owner or admin can change who carries an asunto'
+      using errcode = '42501';
+  end if;
+  if p_target_user_id is null
+     or not exists (select 1 from public.org_members m
+                    where m.org_id = project_org and m.user_id = p_target_user_id)
+     or exists (select 1 from public.user_profiles p
+                where p.user_id = p_target_user_id and p.account_deletion_requested_at is not null)
+     or p_target_user_id is not distinct from previous then
+    raise exception 'The new carrier must be another current member of the organization'
+      using errcode = '22023';
+  end if;
+  if public.matter_member_in_training(project_org, p_target_user_id) then
+    raise exception 'A person in training cannot carry an asunto' using errcode = 'LT004';
+  end if;
+  perform 1 from public.projects where id = p_project_id for update;
+  select mt.id into matter from public.matters mt where mt.project_id = p_project_id for update;
+
+  update public.projects set user_id = p_target_user_id where id = p_project_id;
+  -- The creator is always an owner: an override of theirs is redundant now.
+  delete from public.project_org_access_overrides
+  where project_id = p_project_id and user_id = p_target_user_id;
+
+  if matter is not null then
+    insert into public.matter_memberships(matter_id, user_id, role, status)
+    values (matter, p_target_user_id, 'matter_owner', 'active')
+    on conflict (matter_id, user_id) do update set role = 'matter_owner', status = 'active';
+    if previous is not null then
+      insert into public.matter_memberships(matter_id, user_id, role, status)
+      values (matter, previous, 'editor', 'active')
+      on conflict (matter_id, user_id) do update set role = 'editor', status = 'active';
+    end if;
+  elsif previous is not null and project_visibility is distinct from 'organization' then
+    select m.role into previous_role from public.org_members m
+    where m.org_id = project_org and m.user_id = previous;
+    if previous_role is not null
+       and not exists (select 1 from public.project_org_access_overrides o
+                       where o.project_id = p_project_id and o.user_id = previous) then
+      insert into public.project_org_access_overrides(project_id, org_id, user_id, role, assigned_by)
+      values (p_project_id, project_org, previous, 'editor', p_actor_id);
+    end if;
+  end if;
+
+  insert into public.audit_events(user_id, org_id, action, surface, project_id, detail)
+  values (p_actor_id, project_org, 'project.owner_changed', 'project', p_project_id,
+    jsonb_build_object('org_id', project_org, 'project_id', p_project_id,
+      'matter_id', matter, 'previous_user_id', previous, 'target_user_id', p_target_user_id));
+
+  return jsonb_build_object('project_id', p_project_id, 'matter_id', matter,
+    'previous_user_id', previous, 'owner_user_id', p_target_user_id);
+end;
+$$;
+
+revoke all on function public.change_project_carrier(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.change_project_carrier(uuid, uuid, uuid) to service_role;
+
+-- LiTT 20261209_05_litt_trainee_carries_asunto: nobody who carries an asunto is put in training.
+--
+-- Nobody who carries an asunto (projects.user_id) or holds a matter_owner seat on
+-- an iguala is put in training. Assigning a pupil and writing a first stage are
+-- refused by the database itself (SQLSTATE LT005), in the statement that would
+-- write the row, after taking the organization lock that carrier changes
+-- (change_project_carrier) and departures take: a check and a write cannot be
+-- torn apart by a concurrent handover. The asunto is handed over first (Editar
+-- detalles > Quién lleva el asunto); nothing is moved automatically.
+create or replace function public.refuse_trainee_who_carries_asunto()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  perform 1 from public.organizations where id = new.org_id for update;
+  if exists (select 1 from public.projects p
+             where p.org_id = new.org_id and p.user_id = new.trainee_user_id and p.archived_at is null)
+     or exists (select 1
+                from public.matter_memberships mm
+                join public.matters mt on mt.id = mm.matter_id
+                join public.workspaces w on w.id = mt.workspace_id
+                where w.organization_id = new.org_id and mm.user_id = new.trainee_user_id
+                  and mm.role = 'matter_owner' and mm.status = 'active') then
+    raise exception 'Someone who carries an asunto cannot be put in training: hand it to another person first'
+      using errcode = 'LT005';
+  end if;
+  -- A mentor is not put in training either: assign their pupils to another mentor first.
+  if exists (select 1 from public.training_mentors tm
+             where tm.org_id = new.org_id and tm.user_id = new.trainee_user_id) then
+    raise exception 'A mentor cannot be put in training: assign their pupils another mentor first'
+      using errcode = 'LT006';
+  end if;
+  return new;
+end;
+$$;
+
+-- And nobody in training is made a mentor (the pupils' new projects are carried by their mentor).
+create or replace function public.refuse_trainee_as_mentor()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  perform 1 from public.organizations where id = new.org_id for update;
+  if public.matter_member_in_training(new.org_id, new.user_id) then
+    raise exception 'A person in training cannot be a mentor' using errcode = 'LT007';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.refuse_trainee_as_mentor() from public, anon, authenticated;
+
+drop trigger if exists training_mentors_not_trainee on public.training_mentors;
+create trigger training_mentors_not_trainee
+  before insert on public.training_mentors
+  for each row execute function public.refuse_trainee_as_mentor();
+
+revoke all on function public.refuse_trainee_who_carries_asunto() from public, anon, authenticated;
+
+drop trigger if exists training_pupils_not_carrier on public.training_pupils;
+create trigger training_pupils_not_carrier
+  before insert on public.training_pupils
+  for each row execute function public.refuse_trainee_who_carries_asunto();
+
+drop trigger if exists training_stages_not_carrier on public.training_stages;
+create trigger training_stages_not_carrier
+  before insert on public.training_stages
+  for each row execute function public.refuse_trainee_who_carries_asunto();
+
+-- LiTT 20261209_06_litt_trainee_project_mentor_carries: a pupil's new firm project is carried by the mentor.
+--
+-- A person in training who creates a project of the firm does not carry it: their
+-- mentor does, and the pupil keeps editor access. The row is changed before it is
+-- written, after taking the organization lock that setStage / assignPupil
+-- (20261209_05) and carrier changes take, so creating and putting in training
+-- cannot race. Personal projects (no organization) are untouched.
+create or replace function public.project_created_by_trainee_goes_to_mentor()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare mentor uuid;
+begin
+  if new.org_id is null or new.user_id is null then return new; end if;
+  perform 1 from public.organizations where id = new.org_id for update;
+  if not public.matter_member_in_training(new.org_id, new.user_id) then return new; end if;
+  select tp.mentor_user_id into mentor from public.training_pupils tp
+  where tp.org_id = new.org_id and tp.trainee_user_id = new.user_id;
+  -- Guard only: a stage needs a pupil row, which has a mentor, and a mentor is never in
+  -- training (20261209_05), so neither case is reachable today.
+  if mentor is null then return new; end if;
+  if public.matter_member_in_training(new.org_id, mentor) then
+    raise exception 'The mentor of a person in training cannot carry an asunto' using errcode = 'LT006';
+  end if;
+  perform set_config('mike.trainee_project_creator', new.user_id::text, true);
+  new.user_id := mentor;
+  return new;
+end;
+$$;
+
+create or replace function public.project_created_by_trainee_gives_editor()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare pupil uuid := nullif(current_setting('mike.trainee_project_creator', true), '')::uuid;
+begin
+  if pupil is null then return null; end if;
+  perform set_config('mike.trainee_project_creator', '', true);
+  insert into public.project_org_access_overrides(project_id, org_id, user_id, role, assigned_by)
+  values (new.id, new.org_id, pupil, 'editor', new.user_id)
+  on conflict (project_id, user_id) do nothing;
+  return null;
+end;
+$$;
+
+revoke all on function public.project_created_by_trainee_goes_to_mentor() from public, anon, authenticated;
+revoke all on function public.project_created_by_trainee_gives_editor() from public, anon, authenticated;
+
+drop trigger if exists projects_trainee_to_mentor on public.projects;
+create trigger projects_trainee_to_mentor
+  before insert on public.projects
+  for each row execute function public.project_created_by_trainee_goes_to_mentor();
+
+drop trigger if exists projects_trainee_editor on public.projects;
+create trigger projects_trainee_editor
+  after insert on public.projects
+  for each row execute function public.project_created_by_trainee_gives_editor();
 
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
@@ -26765,5 +27014,9 @@ insert into public.schema_migrations (filename) values
   ('20261208_11_litt_docx_text_with_comments.sql'),
   ('20261208_12_litt_whatsapp_project.sql'),
   ('20261209_01_litt_retainer_create.sql'),
-  ('20261209_02_litt_whatsapp_messages.sql')
+  ('20261209_02_litt_whatsapp_messages.sql'),
+  ('20261209_03_litt_change_project_carrier.sql'),
+  ('20261209_04_litt_no_trainee_carrier.sql'),
+  ('20261209_05_litt_trainee_carries_asunto.sql'),
+  ('20261209_06_litt_trainee_project_mentor_carries.sql')
 on conflict (filename) do nothing;

@@ -138,7 +138,7 @@ async function signedIn(page: Page, s: Scenario) {
         if (p === `/orgs/${FIRM}/split-classes`) return ok({ classes: SPLIT, custom: false, defaults: SPLIT, max: 19, can_manage: manages });
         if (p === "/user/split-classes") return ok({ classes: SPLIT, custom: false, defaults: SPLIT, max: 19 });
         if (p === `/orgs/${FIRM}/training/mentors` || p === `/orgs/${FIRM}/training`) {
-            return ok({ mentors: [ME.admin], pupils: [{ trainee_user_id: ME.member, mentor_user_id: ME.admin }] });
+            return ok({ in_training: [ME.member], mentors: [ME.admin], pupils: [{ trainee_user_id: ME.member, mentor_user_id: ME.admin }] });
         }
         if (p === `/orgs/${FIRM}/request-types`) {
             return ok({

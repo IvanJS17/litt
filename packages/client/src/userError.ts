@@ -298,6 +298,19 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     add_member_forbidden: "forbidden",
     cannot_add_self: "validation",
     already_member: "conflict",
+    // Changing who carries an asunto: only a firm owner or admin outside training (403);
+    // the new carrier is another current member who is not in training (400); the same person (409).
+    carrier_forbidden: "forbidden",
+    carrier_target_invalid: "validation",
+    carrier_target_trainee: "validation",
+    carrier_unchanged: "conflict",
+    // A handover of asuntos (departure, recovery) never names a person in training (400).
+    successor_trainee: "validation",
+    // Putting someone in training while they carry an asunto or lead an iguala (409): hand it over first.
+    trainee_carries_asunto: "conflict",
+    // A mentor is not put in training, and nobody in training is made a mentor (409).
+    trainee_is_mentor: "conflict",
+    mentor_is_trainee: "conflict",
     triage_in_progress: "conflict",
     triage_item_decided: "conflict",
     triage_item_obsolete: "conflict",

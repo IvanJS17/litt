@@ -81,6 +81,12 @@ maybeDescribe("an iguala is created from the app", () => {
         });
         if (!made.ok) throw new Error(`project ${name}: ${JSON.stringify(made)}`);
         asunto[name] = String(made.project.id);
+        // The app no longer lets a person in training carry what they create (the mentor does);
+        // these cases are about legacy data, so the pupil is put back as the carrier by SQL.
+        if (owner === "pupil") {
+            expect((await admin.from("projects").update({ user_id: person.pupil.id }).eq("id", asunto[name])).error).toBeNull();
+            expect((await admin.from("project_org_access_overrides").delete().eq("project_id", asunto[name]).eq("user_id", person.pupil.id)).error).toBeNull();
+        }
         return asunto[name];
     }
     const as = (name: string) => ({ userId: person[name].id, userEmail: person[name].email });

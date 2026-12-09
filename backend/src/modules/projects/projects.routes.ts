@@ -37,6 +37,8 @@ import {
   revokeProjectAccess,
   updateProject,
   deleteProject,
+  getProjectCarrierOptions,
+  changeProjectCarrier,
   exportProjectManifest,
   listProjectDocuments,
   getProjectDirectoryLevel,
@@ -402,6 +404,31 @@ projectsRouter.delete(
     res.status(204).send();
   }),
 );
+
+// GET /projects/:projectId/owner — who carries the asunto and who it may be
+// handed to; only for a firm owner or admin who can open it.
+projectsRouter.get("/:projectId/owner", requireAuth, asyncRoute(async (req, res) => {
+  const result = await getProjectCarrierOptions(createServerSupabase(), {
+    projectId: req.params.projectId,
+    userId: res.locals.userId as string,
+    userEmail: res.locals.userEmail as string | undefined,
+  });
+  if (!result.ok) return void sendServiceFailure(res, result);
+  res.json(result.data);
+}));
+
+// PUT /projects/:projectId/owner — change who carries the asunto; the person
+// stays in the firm. Changes who can reach and own it: second factor.
+projectsRouter.put("/:projectId/owner", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  const result = await changeProjectCarrier(createServerSupabase(), {
+    projectId: req.params.projectId,
+    userId: res.locals.userId as string,
+    userEmail: res.locals.userEmail as string | undefined,
+    body: req.body,
+  });
+  if (!result.ok) return void sendServiceFailure(res, result);
+  res.json(result.data);
+}));
 
 // PATCH /projects/:projectId
 projectsRouter.patch("/:projectId", requireAuth, requireMfaIfBodyCarries("visibility"), asyncRoute(async (req, res) => {

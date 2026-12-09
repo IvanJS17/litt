@@ -19,7 +19,7 @@ import {
     type TrainingOrgOverview,
 } from "@/app/lib/mikeApi";
 import { isOrgAdmin } from "@/app/lib/permissions";
-import { notifyError, userFacingApiError } from "@/app/lib/userFacingError";
+import { errorCode, notifyError, userFacingApiError } from "@/app/lib/userFacingError";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { FirmCriteriaSection } from "./firmCriteria/FirmCriteriaSettings";
 import { MemberIdentity, membersById } from "./trainingShared";
@@ -62,6 +62,8 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
     const [overview, setOverview] = useState<TrainingOrgOverview | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [saving, setSaving] = useState<string | null>(null);
+    // Somebody who carries an asunto is not put in training until it is handed over: said in one plain line, not as a failure.
+    const [carriesNote, setCarriesNote] = useState<"carries" | "mentor" | null>(null);
 
     const load = useCallback(async () => {
         try {
@@ -98,10 +100,14 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
 
     const run = async (key: string, action: string, change: () => Promise<void>) => {
         setSaving(key);
+        setCarriesNote(null);
         try {
             await mfa.run(change);
             await load();
         } catch (error) {
+            const code = errorCode(error);
+            if (code === "trainee_carries_asunto" || code === "trainee_is_mentor")
+                return void setCarriesNote(code === "trainee_is_mentor" ? "mentor" : "carries");
             notifyError(error, {
                 action,
                 operation: "training.manage",
@@ -136,6 +142,9 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
             {mfa.popup}
             <SettingsHeading id="mentores-y-aprendices">{t("training.org.mentorsHeading")}</SettingsHeading>
             <SettingsDescription>{t("training.org.mentorsHelpShort")}</SettingsDescription>
+            {carriesNote ? (
+                <SettingsDescription id="trainee-carries-asunto">{t(carriesNote === "mentor" ? "training.org.isMentor" : "training.org.carriesAsunto")}</SettingsDescription>
+            ) : null}
             <SettingsMoreInfo>
                 <SettingsDescription>{t("training.org.mentorsHelpMore")}</SettingsDescription>
             </SettingsMoreInfo>
@@ -171,6 +180,9 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
                                             </SettingsTag>
                                         ) : null}
                                     </div>
+                                    {overview?.in_training?.includes(member.user_id) ? (
+                                        <p className="text-sm text-gray-500">{t("training.org.mentorIsTrainee")}</p>
+                                    ) : (
                                     <label className="flex shrink-0 items-center gap-2 text-sm text-gray-700">
                                         {t("training.mentor")}
                                         <ToggleSwitchUI
@@ -183,6 +195,7 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
                                             }}
                                         />
                                     </label>
+                                    )}
                                 </div>
                                 {pupils.length > 0 && (
                                     <p className="text-sm text-gray-500 break-words">

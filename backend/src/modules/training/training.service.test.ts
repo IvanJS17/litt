@@ -481,6 +481,7 @@ describe("reads", () => {
         expect(overview).toEqual({
             ok: true,
             data: {
+                in_training: [PUPIL],
                 mentors: [MENTOR, MENTOR2],
                 pupils: [{ trainee_user_id: PUPIL, mentor_user_id: MENTOR }],
             },
@@ -892,5 +893,57 @@ describe("GET /training/stage: a junior's criteria contrast (layer 3, card 13)",
             ok: true,
             data: { stage: null, ...NO_MODES },
         });
+    });
+});
+
+describe("somebody who carries an asunto is not put in training", () => {
+    // The refusal itself is the database's (SQLSTATE LT005, in the statement that writes the row:
+    // traineeCarries.postgres.test.ts); here, that the service says it with one clear code.
+    const carries = { code: "LT005", message: "Someone who carries an asunto cannot be put in training" };
+
+    it("assigning a pupil: refused with a code that says to hand the asuntos over first, nothing is written", async () => {
+        state.failNext("training_pupils", "insert", carries);
+        expect(await assignPupil(state.db, { ...as(MENTOR), userId: PUPIL })).toMatchObject({
+            ok: false,
+            kind: "conflict",
+            code: "trainee_carries_asunto",
+        });
+        expect(rows("training_pupils")).toEqual([]);
+        expect(audits).toEqual([]);
+        // The same person, once their asuntos are elsewhere (the database no longer refuses): it works.
+        expect(await assignPupil(state.db, { ...as(MENTOR), userId: PUPIL })).toMatchObject({ ok: true });
+    });
+
+    it("setting a first stage: refused the same way, nothing is written", async () => {
+        withPupil();
+        state.failNext("training_stages", "insert", carries);
+        expect(await setStage(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, stage: "pasante" })).toMatchObject({
+            ok: false,
+            kind: "conflict",
+            code: "trainee_carries_asunto",
+        });
+        expect(rows("training_stages")).toEqual([]);
+        expect(await setStage(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, stage: "pasante" })).toMatchObject({ ok: true });
+    });
+});
+
+describe("mentors and people in training are disjoint", () => {
+    it("designating a person in training as mentor is refused with a code, nothing written", async () => {
+        rows("training_stages").push({ org_id: ORG, trainee_user_id: PUPIL, practice: null, stage: "pasante" });
+        expect(await designateMentor(state.db, { ...as(ADMIN), userId: PUPIL })).toMatchObject({ ok: false, kind: "conflict", code: "mentor_is_trainee" });
+        expect(rows("training_mentors").some((r) => r.user_id === PUPIL)).toBe(false);
+    });
+
+    it("the database refuses it too, in the write (LT007)", async () => {
+        state.failNext("training_mentors", "insert", { code: "LT007", message: "A person in training cannot be a mentor" });
+        expect(await designateMentor(state.db, { ...as(ADMIN), userId: MEMBER })).toMatchObject({ ok: false, code: "mentor_is_trainee" });
+    });
+
+    it("putting a mentor in training is refused with a code (LT006), assigning or setting a stage", async () => {
+        state.failNext("training_stages", "insert", { code: "LT006", message: "A mentor cannot be put in training" });
+        withPupil();
+        expect(await setStage(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, stage: "pasante" })).toMatchObject({ ok: false, kind: "conflict", code: "trainee_is_mentor" });
+        state.failNext("training_pupils", "insert", { code: "LT006", message: "A mentor cannot be put in training" });
+        expect(await assignPupil(state.db, { ...as(MENTOR), userId: MEMBER })).toMatchObject({ ok: false, code: "trainee_is_mentor" });
     });
 });
