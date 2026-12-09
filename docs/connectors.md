@@ -331,10 +331,26 @@ person presses the button (`userInitiated`), with that person's own connection.
   (`document.foundations_review_sent`) with the document, the surface and the
   number of characters, and no content.
 
-**Not here.** `list_changes` and `list_dof_notices` (Donna's radar) are outside
-this list. Legal Data Hunter is not enabled; it would be a second entry of the
-same registry.
+**System tools.** The registry also has `systemTools`: tools LiTT's own scheduled
+work runs, never the assistant. The first is `list_dof_notices` (Diario Oficial
+notices, for «Cambios de ley»). A system tool is outside the closed list and is
+not offered to the chat, a subagent, the connected-applications catalog or the
+Word add-in; it runs only for the `law-alerts` module, with the connection of
+the one person it names (never a colleague's, even if they have one) and only if
+the firm's switch is on and that person is an active member who is not in
+training. Its arguments are bounded in the registry (`since` a date, `work` up to
+300 characters, `status` one of `detected`, `reconciled`, `mismatch`, `limit` 1–100,
+`offset` 0–10,000) and the answer is read strictly: a malformed or oversized one
+is refused whole. A notice with no `https` link is not called official. Each run
+leaves an insert-only row in `law_alert_runs` (who, when, the query sent, how
+many notices, and a static failure code) and an audit event, with no notice and
+no token; a failure is shown with the «no verificado: falla de ContextLex MX»
+label. There is no screen, no timer and no stored notice yet.
+
+**Not here.** `list_changes` is outside this list. Legal Data Hunter is not
+enabled; it would be a second entry of the same registry.
 
 Existing deployments must apply
-`backend/migrations/20261203_01_litt_legal_sources_flag.sql`. Fresh installations
-already include it in `backend/schema.sql`.
+`backend/migrations/20261203_01_litt_legal_sources_flag.sql` and
+`backend/migrations/20261209_08_litt_law_alert_runs.sql`. Fresh installations
+already include them in `backend/schema.sql`.
