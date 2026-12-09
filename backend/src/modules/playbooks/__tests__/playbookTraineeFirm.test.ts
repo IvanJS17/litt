@@ -1,6 +1,6 @@
 // A person in training makes playbooks only in their personal space: the
 // firm's playbooks fix what the firm accepts, as its criteria do, so the same
-// check (hasTrainingStageIn) refuses them with 403 playbooks_firm_trainee.
+// check (isTrainingMember) refuses them with 403 playbooks_firm_trainee.
 // Using a firm playbook, reading and deleting one's own, and everything
 // personal, stay allowed.
 import { beforeEach, describe, expect, it, vi } from "vitest";

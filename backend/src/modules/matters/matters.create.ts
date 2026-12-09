@@ -20,7 +20,7 @@
 
 import { checkProjectAccess } from "../../lib/access";
 import { listMembers } from "../../lib/orgs";
-import { resolveTrainingStage } from "../../lib/training";
+import { isTrainingMember, listTrainingMemberIds } from "../../lib/training";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
@@ -172,9 +172,7 @@ async function proposedTeam(
 async function firmMembers(db: Db, userId: string, orgId: string): Promise<FirmMember[]> {
   const listed = await listMembers(db, { userId, orgId });
   if (!listed.ok) throw new Error("firm members read failed");
-  const { data: stages, error } = await db.from("training_stages").select("trainee_user_id").eq("org_id", orgId);
-  if (error) throw new Error("training stages read failed", { cause: error });
-  const inTraining = new Set(((stages ?? []) as { trainee_user_id: string }[]).map((row) => row.trainee_user_id));
+  const inTraining = await listTrainingMemberIds(db, orgId);
   return (listed.members as { user_id: string; role: string; email: string | null; display_name: string | null }[]).map(
     (member) => ({
       user_id: member.user_id,
@@ -231,7 +229,7 @@ export async function readRetainerTeamSetup(
     }
     if (!access.isCreator && access.orgRole !== "owner" && access.orgRole !== "admin")
       return failure("forbidden", "Only the owner of the asunto or a firm owner or admin can mark a retainer.", RETAINER_FORBIDDEN_CODE);
-    if ((await resolveTrainingStage(db, input.userId, { orgId, projectId })) !== null)
+    if (await isTrainingMember(db, input.userId, orgId))
       return failure("forbidden", "People in training cannot mark a retainer.", RETAINER_TRAINEE_CODE);
     const team = await proposedTeam(db, { projectId, orgId, ownerId, actorId: input.userId, members });
     return ok({ mode: "create", matter_id: null, project_id: projectId, project_owner_id: ownerId, team, members });

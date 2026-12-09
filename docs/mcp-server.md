@@ -760,7 +760,7 @@ the second factor in the web, so both declare `mfa: "aal2"` (see «Second factor
 the review is saved): an edit changes it, so a review prepared on the old rules answers `playbook_changed` when
 submitted, and an edit made on a stale read is refused before writing. An edit that would leave out a rule or topic
 is `would_remove_rules`. The edit is a patch (rules matched by id; a field left out keeps its value; source references stay), and text that exists is never emptied (`would_empty_rules`); a ready playbook that could no longer run a review is refused (`would_break_playbook`). A pasante or junior in any stage is `training_stage_refused` for a firm's playbook; the
-service's own rule (`playbooks_firm_trainee`, `hasTrainingStageIn`) stays behind it. Audit: the strict `mcp.*` row and
+service's own rule (`playbooks_firm_trainee`, `isTrainingMember`) stays behind it. Audit: the strict `mcp.*` row and
 an insert-only `mcp.playbook_created|updated` row with `channel: mcp` and the hash before and after, never the rules.
 Tests: `mcp.tools.playbookWrites.routes.test.ts`, `mcp.catalog.test.ts`.
 

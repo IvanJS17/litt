@@ -130,6 +130,7 @@ beforeEach(() => {
             { matter_id: PUBLIC_MATTER, user_id: OWNER, status: "active", role: "matter_owner" },
         ],
         training_stages: [{ org_id: ORG, trainee_user_id: PASANTE, practice: null, stage: "pasante" }],
+        training_pupils: [],
         user_profiles: [{ user_id: EDITOR, display_name: "Elena Editora", email: "elena@example.test" }],
         documents: [
             { id: DOC, project_id: PROJECT, archived_at: null },
@@ -440,6 +441,16 @@ describe("creating and changing a request", () => {
         // An apprentice can be assigned work at the apprentice level.
         const assigned = await create({ assignee_user_id: PASANTE, assignee_level: "apprentice" });
         expect(assigned.status).toBe(201);
+    });
+
+    it("suggests the apprentice level for a person with a mentor and no stage (in training, O11)", async () => {
+        as(OWNER);
+        tables().training_pupils.push({ org_id: ORG, trainee_user_id: EDITOR, mentor_user_id: OWNER });
+        const listed = await request(app).get(base);
+        const levels = Object.fromEntries(
+            listed.body.assignees.map((a: { user_id: string; suggested_level: string | null }) => [a.user_id, a.suggested_level]),
+        );
+        expect(levels[EDITOR]).toBe("apprentice");
     });
 
     it("tells somebody who assigns whether each candidate is within or near their capacity, and never a number", async () => {

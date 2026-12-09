@@ -230,6 +230,7 @@ beforeEach(async () => {
         user_profiles: [{ user_id: EDITOR, display_name: "Elena Editora", email: "elena@example.test" }],
         user_api_keys: [await keyRow({ kind: "user", id: EDITOR }, "claude", "sk-own")].map((row) => ({ ...row, user_id: EDITOR })),
         training_stages: [],
+        training_pupils: [],
         matter_profile_facts: [],
         matter_profile_fact_events: [],
         matter_obligation_rule_events: [],

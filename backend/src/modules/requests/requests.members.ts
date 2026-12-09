@@ -23,11 +23,11 @@ import { getOrgRole } from "../../lib/access";
 import { recordAudit } from "../../lib/audit";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
-import { resolveTrainingStage } from "../../lib/training";
+import { isTrainingMember } from "../../lib/training";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { isUuid } from "../../lib/uuid";
 import { authorizeMatterMember, type MatterAccess } from "../matters/matters.service";
-import { suggestedLevel } from "./requests.assignees";
+import { suggestedLevel, traineeStages } from "./requests.assignees";
 import { recordRequestEvent } from "./requests.events";
 import { ASSIGN_TRAINEE_CODE, INVALID_REQUEST_CODE, NOT_A_RETAINER_CODE } from "./requests.shared";
 
@@ -52,11 +52,7 @@ async function authorize(db: Db, actor: Actor): Promise<ServiceResult<MatterAcce
   const access = await authorizeMatterMember(db, { ...actor, write: true });
   if (!access.ok) return access;
   if (!access.data.isRetainer) return failure("conflict", "The matter is not a retainer.", NOT_A_RETAINER_CODE);
-  const stage = await resolveTrainingStage(db, actor.userId, {
-    orgId: access.data.organizationId,
-    projectId: access.data.projectId,
-  });
-  if (stage !== null) return failure("forbidden", "People in training cannot add people to a matter.", ASSIGN_TRAINEE_CODE);
+  if (await isTrainingMember(db, actor.userId, access.data.organizationId)) return failure("forbidden", "People in training cannot add people to a matter.", ASSIGN_TRAINEE_CODE);
   if (!(await mayAddMembers(db, actor.userId, access.data)))
     return failure("forbidden", "Only the matter owner or a firm admin can add a person.", ADD_MEMBER_FORBIDDEN_CODE);
   return access;
@@ -97,15 +93,12 @@ export async function listMemberCandidates(
     );
     if (people.length === 0) return ok({ candidates: [] });
     const ids = people.map((row) => row.user_id);
-    const stages = await db
-      .from("training_stages")
-      .select("trainee_user_id, stage")
-      .eq("org_id", organizationId)
-      .in("trainee_user_id", ids);
-    if (stages.error) return internalFailure(stages.error);
-    const stageOf = new Map<string, string>();
-    for (const row of (stages.data ?? []) as unknown as { trainee_user_id: string; stage: string }[])
-      if (stageOf.get(row.trainee_user_id) !== "pasante") stageOf.set(row.trainee_user_id, row.stage);
+    let stageOf: Map<string, string>;
+    try {
+      stageOf = await traineeStages(db, organizationId, ids);
+    } catch (error) {
+      return internalFailure(error);
+    }
     const profiles = await loadCreatorProfiles(db, ids.map((user_id) => ({ user_id })));
     return ok({
       candidates: people

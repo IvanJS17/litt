@@ -59,7 +59,7 @@ import type { ExtractionOp } from "../../lib/extraction/ops";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
 import { isVersionHeld } from "../../lib/trainingRelease";
-import { hasTrainingStageIn } from "../../lib/training";
+import { isTrainingMember } from "../../lib/training";
 import {
   prepareDocumentReviewEdits,
   discardUnpublishedReviewUpload,
@@ -952,7 +952,7 @@ export const PLAYBOOKS_FIRM_TRAINEE_CODE = "playbooks_firm_trainee";
 /**
  * The firm's playbooks fix what the firm accepts, as its criteria do, so the
  * same rule governs both: a person with a training stage in the organization
- * (hasTrainingStageIn, the check the criteria use) cannot create, import,
+ * (isTrainingMember, the check the criteria use) cannot create, import,
  * edit, copy into, share or publish them. A personal playbook (no
  * organization) is always allowed. Refused before anything is stored.
  */
@@ -962,7 +962,7 @@ export async function assertNotTraineeForFirmPlaybooks(
   orgId: string | null,
 ): Promise<void> {
   if (!orgId) return;
-  if (!(await hasTrainingStageIn(db, userId, orgId)))
+  if (!(await isTrainingMember(db, userId, orgId)))
     return;
   throw new PlaybookRequestError(
     "People in training cannot write the firm's playbooks: your mentor or a responsible lawyer publishes them. You can make yours in your personal space.",
@@ -3483,6 +3483,6 @@ export async function playbookConfiguration(
   );
   // The page shows "create" and "import" disabled, with the reason, to a
   // person in training in a firm (the server refuses them either way).
-  const canWriteFirm = !orgId || !(await hasTrainingStageIn(db, userId, orgId));
+  const canWriteFirm = !orgId || !(await isTrainingMember(db, userId, orgId));
   return { availableModelIds, defaultModel, canWriteFirm };
 }

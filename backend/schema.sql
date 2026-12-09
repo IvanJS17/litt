@@ -25902,7 +25902,8 @@ create index if not exists whatsapp_groups_project_idx
 -- The one question «is this person in training in this firm?» in SQL. Every
 -- function that writes role 'matter_owner' in matter_memberships asks it (a
 -- guard in backend/src/__tests__ walks schema.sql and fails otherwise). Same
--- definition as resolveTrainingStage: a stage in the firm.
+-- definition as isTrainingMember: a stage in the firm or a mentor assigned
+-- (20261209_09).
 create or replace function public.matter_member_in_training(p_org_id uuid, p_user_id uuid)
 returns boolean
 language sql
@@ -25910,7 +25911,9 @@ stable
 set search_path = public
 as $$
   select exists (select 1 from public.training_stages t
-                 where t.org_id = p_org_id and t.trainee_user_id = p_user_id);
+                 where t.org_id = p_org_id and t.trainee_user_id = p_user_id)
+      or exists (select 1 from public.training_pupils tp
+                 where tp.org_id = p_org_id and tp.trainee_user_id = p_user_id);
 $$;
 
 revoke all on function public.matter_member_in_training(uuid, uuid) from public, anon, authenticated;
@@ -27219,5 +27222,6 @@ insert into public.schema_migrations (filename) values
   ('20261209_06_litt_trainee_project_mentor_carries.sql'),
   ('20261209_07_litt_media_reading.sql'),
   ('20261209_08_litt_law_alert_runs.sql'),
+  ('20261209_09_litt_in_training_includes_pupils.sql'),
   ('20261209_10_litt_client_line_of_business.sql')
 on conflict (filename) do nothing;

@@ -453,6 +453,11 @@ describe("reads", () => {
         expect(await getMyTraining(state.db, { userId: MEMBER })).toEqual({ ok: true, data: { memberships: [] } });
     });
 
+    it("a failed read of the stages is an internal failure, never a pupil with no stages", async () => {
+        state.failNext("training_stages", "select", { message: "down" });
+        expect(await getMyTraining(state.db, { userId: PUPIL })).toMatchObject({ ok: false, kind: "error" });
+    });
+
     it("sends only the mentor's name: never their email, null when they have none", async () => {
         rows("training_pupils")[0].mentor_user_id = MENTOR2;
         const result = await getMyTraining(state.db, { userId: PUPIL });

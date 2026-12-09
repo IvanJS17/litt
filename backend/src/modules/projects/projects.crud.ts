@@ -18,7 +18,7 @@ import {
   parseContentVisibility,
 } from "../../lib/access";
 import { can } from "../../lib/permissions";
-import { resolveTrainingStage } from "../../lib/training";
+import { isTrainingMember } from "../../lib/training";
 import { reportableServiceError } from "../../lib/serviceResult";
 import { filterParticipatingProjects, type ProjectParticipationRow } from "./projects.participation";
 import {
@@ -632,7 +632,7 @@ async function loadRetainerControls(
   // never marks, unmarks or changes the team of an iguala. A read failure fails closed.
   let inTraining: boolean;
   try {
-    inTraining = (await resolveTrainingStage(db, args.userId, { orgId: args.orgId, projectId: args.projectId })) !== null;
+    inTraining = await isTrainingMember(db, args.userId, args.orgId);
   } catch (error) {
     return { ok: false, error };
   }

@@ -109,6 +109,7 @@ beforeEach(() => {
         ],
         user_profiles: [{ user_id: "user-1", terms_accepted_version: LEGAL_VERSION }],
         training_stages: [],
+        training_pupils: [],
         mcp_tool_calls: [],
         audit_events: [],
     };
@@ -257,6 +258,27 @@ describe("live revalidation on every call", () => {
         expect(h.ran).toEqual([]);
         const allowed = textOf(await call(access, "probe_run", { workspace: "personal" }));
         expect(allowed).toEqual({ ok: true, workspace: "personal", mode: "B" });
+    });
+
+    it("holds for a pupil with a mentor and no stage (O11): mode A, refused where the client's own AI runs", async () => {
+        const { access } = await connect();
+        tables().training_pupils.push({ org_id: ORG, trainee_user_id: "user-1", mentor_user_id: "mentor-1" });
+        expect(tables().training_stages).toEqual([]);
+        const me = await who(access);
+        expect(me.workspace_modes).toEqual({ personal: "B", [ORG]: "A" });
+        const refused = textOf(await call(access, "probe_run", { workspace: ORG }));
+        expect(refused.code).toBe("mode_not_available");
+        expect(h.ran).toEqual([]);
+        tables().training_pupils.length = 0;
+        expect((await who(access)).workspace_modes[ORG]).toBe("B");
+    });
+
+    it("fails closed when the mentor assignment cannot be read either", async () => {
+        const { access } = await connect();
+        h.state!.failNext("training_pupils", "select", { message: "connection to 10.0.0.5 refused", code: "08006" });
+        const res = await call(access, "whoami");
+        expect(res.status).toBe(500);
+        expect(JSON.stringify(res.body) + res.text).not.toMatch(/10\.0\.0\.5|training_pupils/);
     });
 
     it("also holds for a stage in one practice area, and for the junior stage", async () => {

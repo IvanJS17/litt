@@ -40,7 +40,8 @@ import {
 } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import {
-    hasTrainingStageIn,
+    isTrainingMember,
+    listTrainingMemberIds,
     isStorablePractice,
     isTrainingStage,
     normalizePractice,
@@ -365,18 +366,18 @@ export async function getOrgTraining(
     if (!role.ok) return role;
     if (!isOrgAdmin(role.data))
         return failure("forbidden", "Only an organization owner or admin can do that.");
-    const [mentors, stages, pupils] = await Promise.all([
+    const [mentors, inTraining, pupils] = await Promise.all([
         db.from("training_mentors").select("user_id").eq("org_id", actor.orgId),
-        db.from("training_stages").select("trainee_user_id").eq("org_id", actor.orgId),
+        listTrainingMemberIds(db, actor.orgId),
         db
             .from("training_pupils")
             .select("trainee_user_id, mentor_user_id")
             .eq("org_id", actor.orgId),
     ]);
-    const error = mentors.error ?? pupils.error ?? stages.error;
+    const error = mentors.error ?? pupils.error;
     if (error) return internalFailure(error);
     return ok({
-        in_training: [...new Set(((stages.data ?? []) as { trainee_user_id: string }[]).map((row) => row.trainee_user_id))],
+        in_training: [...inTraining],
         mentors: ((mentors.data ?? []) as { user_id: string }[]).map((row) => row.user_id),
         pupils: (pupils.data ?? []) as PupilRow[],
     });
@@ -448,7 +449,7 @@ export async function designateMentor(
     const existing = await isMentor(db, actor.orgId, userId);
     if (!existing.ok) return existing;
     if (existing.data) return ok({ user_id: userId });
-    if (await hasTrainingStageIn(db, userId, actor.orgId)) return MENTOR_IS_TRAINEE;
+    if (await isTrainingMember(db, userId, actor.orgId)) return MENTOR_IS_TRAINEE;
     const { error } = await db.from("training_mentors").insert({
         org_id: actor.orgId,
         user_id: userId,

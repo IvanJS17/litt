@@ -14,7 +14,7 @@
 
 import { checkProjectAccess, getOrgRole } from "../../lib/access";
 import { failure, internalFailure, ok, type ServiceFailure, type ServiceResult } from "../../lib/serviceResult";
-import { resolveTrainingStage } from "../../lib/training";
+import { isTrainingMember } from "../../lib/training";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 
@@ -128,7 +128,7 @@ export const RETAINER_TRAINEE_CODE = "retainer_trainee";
 /**
  * A person in training does not decide who reaches a retainer, whether a matter
  * is one, or what it includes (docs/matter-requests.md). The same check as
- * adding a person from a request (`resolveTrainingStage`, the training module's
+ * adding a person from a request (`isTrainingMember`, the training module's
  * one definition), asked of the server whatever seat the person holds. A read
  * failure throws.
  */
@@ -137,8 +137,7 @@ export async function refuseTrainee(
   userId: string,
   scope: { organizationId: string; projectId: string },
 ): Promise<ServiceFailure | null> {
-  const stage = await resolveTrainingStage(db, userId, { orgId: scope.organizationId, projectId: scope.projectId });
-  return stage === null
+  return !(await isTrainingMember(db, userId, scope.organizationId))
     ? null
     : failure("forbidden", "People in training cannot decide this for a retainer.", RETAINER_TRAINEE_CODE);
 }

@@ -48,9 +48,10 @@ describe("a person in training is never given matter_owner in SQL", () => {
         expect(body, `${name} writes matter_memberships without matter_member_in_training`).toMatch(CHECKS);
     });
 
-    it("the check itself is defined once and is the training stage of the firm", () => {
+    it("the check itself is defined once: a stage or a mentor assigned, in the firm", () => {
         const body = bodies.get("matter_member_in_training") ?? "";
         expect(body).toMatch(/from public\.training_stages/);
+        expect(body).toMatch(/from public\.training_pupils/);
         expect(body).toMatch(/trainee_user_id = p_user_id/);
     });
 

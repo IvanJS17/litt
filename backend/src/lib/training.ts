@@ -88,33 +88,45 @@ export function pickEffectiveStage(
  * a stage. (Word has no organization or project: see resolveWordTrainingStage.)
  */
 /**
- * Whether the person has a training stage of any practice area in the
- * organization. The one question that decides who writes the firm's content
- * (its criteria, its playbooks): someone with a stage does not. A read
- * failure throws, so a failed read never reads as "no stage".
+ * The people of an organization who are in training: THE one definition,
+ * mirrored in SQL by public.matter_member_in_training. Someone is in training
+ * when they hold a stage (any practice area) OR have a mentor assigned
+ * (training_pupils), stage or not. They are never offered, and never
+ * accepted, as the one who carries an asunto or as a mentor, and they do not
+ * write the firm's content. `userIds` narrows the question. A read failure
+ * throws, so a failed read never reads as "not in training".
  */
-export async function hasTrainingStageIn(db: Db, userId: string, orgId: string): Promise<boolean> {
-    const { data, error } = await db
-        .from("training_stages")
-        .select("practice")
-        .eq("org_id", orgId)
-        .eq("trainee_user_id", userId)
-        .limit(1);
-    if (error) throw readFailure(error);
-    return (data ?? []).length > 0;
+export async function listTrainingMemberIds(db: Db, orgId: string, userIds?: string[]): Promise<Set<string>> {
+    const ids = new Set<string>();
+    for (const table of ["training_stages", "training_pupils"] as const) {
+        let query = db.from(table).select("trainee_user_id").eq("org_id", orgId);
+        if (userIds) query = query.in("trainee_user_id", userIds);
+        const { data, error } = await query;
+        if (error) throw readFailure(error);
+        for (const row of (data ?? []) as { trainee_user_id: string }[]) ids.add(row.trainee_user_id);
+    }
+    return ids;
 }
 
 /**
- * The people of an organization who are in training (any stage, any practice
- * area). They are never offered, and never accepted, as the one who carries an
- * asunto. `userIds` narrows the question. A read failure throws.
+ * The same definition on the other axis: of `orgIds`, the organizations in
+ * which this person is in training (a stage or a mentor assigned). A read
+ * failure throws, so the caller fails closed.
  */
-export async function listTrainingMemberIds(db: Db, orgId: string, userIds?: string[]): Promise<Set<string>> {
-    let query = db.from("training_stages").select("trainee_user_id").eq("org_id", orgId);
-    if (userIds) query = query.in("trainee_user_id", userIds);
-    const { data, error } = await query;
-    if (error) throw readFailure(error);
-    return new Set(((data ?? []) as { trainee_user_id: string }[]).map((row) => row.trainee_user_id));
+export async function listTrainingOrgIds(db: Db, userId: string, orgIds: string[]): Promise<Set<string>> {
+    const ids = new Set<string>();
+    if (orgIds.length === 0) return ids;
+    for (const table of ["training_stages", "training_pupils"] as const) {
+        const { data, error } = await db.from(table).select("org_id").eq("trainee_user_id", userId).in("org_id", orgIds);
+        if (error) throw readFailure(error);
+        for (const row of (data ?? []) as { org_id: string }[]) ids.add(row.org_id);
+    }
+    return ids;
+}
+
+/** Whether one person is in training in the organization (see listTrainingMemberIds). */
+export async function isTrainingMember(db: Db, userId: string, orgId: string): Promise<boolean> {
+    return (await listTrainingMemberIds(db, orgId, [userId])).has(userId);
 }
 
 export type TrainingScope = { orgId: string | null; projectId?: string | null };

@@ -214,9 +214,8 @@ document, not that it **justifies** the rule: that judgement is the lawyer's.
 ### Who can request and decide
 
 An owner or editor **who is not in training**. A person with a training stage
-(`pasante` or `junior` that applies where they work: the stage of the
-project's practice area, or the one that covers all of them; the one resolver
-`resolveTrainingStage`, [`training.md`](training.md)) gets `403`
+(a stage in any practice area, or a mentor assigned; the one definition
+`isTrainingMember`, [`training.md`](training.md)) gets `403`
 `rule_suggestions_trainee` on the run, each decision and the batch, before any
 route, egress record or model call. They still read the radar and the
 suggestions, read-only (`can_write: false`, no versions, no button). Deciding
