@@ -23,7 +23,7 @@ import { REASONING_LEVELS, type ReasoningLevel } from "../../../../lib/llm/types
 import { SUBAGENT_ROUTES_UNREADABLE_FOR_MODEL } from "../../../../lib/subagentRoutes";
 import { CITATIONS_OPEN_TAG } from "../citations";
 import { spotlightAsync, withDocumentList } from "../contextBuilders";
-import { createDocLabelResolver, type DocIndex, type DocStore } from "../types";
+import { createDocLabelResolver, type CitationMode, type DocIndex, type DocStore } from "../types";
 import {
     actionLabel,
     keepNewest,
@@ -297,6 +297,8 @@ export type DelegateContext = {
     chatModel: string;
     reasoning: ReasoningLevel;
     systemPrompt: string;
+    /** How this answer (and so its subagents) records citations. */
+    citationMode?: CitationMode;
     webTurnState: WebTurnState;
     docStore: DocStore;
     docIndex: DocIndex;
@@ -390,11 +392,12 @@ function sourceLines(citations: unknown[]): string[] {
 
 /** runLLMStream's errors carry the turn so far. */
 function partialRun(error: unknown): SubagentResult {
-    const { fullText, events } = (error ?? {}) as Partial<SubagentResult>;
+    const { fullText, events, citations } = (error ?? {}) as Partial<SubagentResult>;
     return {
         fullText: typeof fullText === "string" ? fullText : "",
         events: Array.isArray(events) ? events : [],
-        citations: [],
+        // A "tool" run keeps what it had recorded; a "block" run has none.
+        citations: Array.isArray(citations) ? citations : [],
     };
 }
 
@@ -431,8 +434,11 @@ async function childMessages(
     ];
 }
 
-const CITE_INSTRUCTION =
-    "To rely on a finding, cite its source in your own <CITATIONS> block, copying doc_id or cluster_id, page and quote exactly from the Sources lines; the brief's [N] markers are their ref. Keep web pages as markdown links.";
+const CITE_INSTRUCTION: Record<CitationMode, string> = {
+    block:
+        "To rely on a finding, cite its source in your own <CITATIONS> block, copying doc_id or cluster_id, page and quote exactly from the Sources lines; the brief's [N] markers are their ref. Keep web pages as markdown links.",
+    tool: "To rely on a finding, record its source with cite_sources before you write your answer, copying doc_id, page and quote exactly from the Sources lines; the brief's [N] markers are their ref. Keep web pages as markdown links.",
+};
 
 const CANNOT_CONTINUE = "That delegation cannot be continued. Start a new delegation.";
 
@@ -567,6 +573,7 @@ async function delegationResultText(
     citations: unknown[],
     approvals: ConnectorApprovalItem[],
     nonce: string | undefined,
+    citationMode: CitationMode,
 ): Promise<string> {
     const { delegation_id: id, title, status, brief, question } = event;
     if (status === "failed" && event.route_unavailable) {
@@ -598,7 +605,7 @@ async function delegationResultText(
         status === "incomplete"
             ? "stopped at its time or token budget, so its brief is partial"
             : "completed";
-    return `Delegated task "${title}" ${outcome} (${provenance}).\n${await untrusted(body, nonce)}${changesMade}\n${CITE_INSTRUCTION}`;
+    return `Delegated task "${title}" ${outcome} (${provenance}).\n${await untrusted(body, nonce)}${changesMade}\n${CITE_INSTRUCTION[citationMode]}`;
 }
 
 function subagentApprovals(events: AssistantEvent[], title: string): ConnectorApprovalItem[] {
@@ -801,7 +808,7 @@ async function runDelegateCallInner(
             reasoning,
             routeUnavailable: governed.detail,
         });
-        return { content: await delegationResultText(event, [], [], ctx.nonce), event };
+        return { content: await delegationResultText(event, [], [], ctx.nonce, ctx.citationMode ?? "block"), event };
     }
 
     const stopper = subagentStopper(ctx.signal, preset.timeoutMs);
@@ -904,7 +911,7 @@ async function runDelegateCallInner(
     }
 
     return {
-        content: await delegationResultText(event, outcome.citations, approvals, ctx.nonce),
+        content: await delegationResultText(event, outcome.citations, approvals, ctx.nonce, ctx.citationMode ?? "block"),
         event,
         approvals,
         ...(connectionEnded ? { connectionEnded } : {}),

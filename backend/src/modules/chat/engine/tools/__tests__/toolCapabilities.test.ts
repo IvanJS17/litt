@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CITE_DOCUMENTS_TOOL } from "../../citeSources";
 import { ASK_PARENT_TOOL, delegateTool } from "../delegateTools";
 import { FIRM_CRITERIA_TOOL } from "../firmCriteriaTool";
 import { METHODOLOGY_TOOL } from "../methodologyTool";
@@ -33,6 +34,7 @@ const OWN_TOOLS = [
   ...webToolsFor("provider"),
   METHODOLOGY_TOOL,
   FIRM_CRITERIA_TOOL,
+  CITE_DOCUMENTS_TOOL,
   delegateTool(null),
   ASK_PARENT_TOOL,
   ...WORD_CLIENT_TOOLS,

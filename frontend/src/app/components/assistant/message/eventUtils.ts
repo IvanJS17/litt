@@ -54,6 +54,7 @@ export function connectorToolLabel(
 
 const TOOL_CALL_LABEL_KEYS = {
     create_text_card: "assistant.eventUtils.toolCreateTextCard",
+    cite_sources: "assistant.eventUtils.toolCiteSources",
     ask_inputs: "assistant.eventUtils.toolAskInputs",
     generate_docx: "assistant.eventUtils.toolGenerateDocx",
     generate_excel: "assistant.eventUtils.toolGenerateExcel",

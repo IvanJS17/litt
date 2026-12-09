@@ -1268,9 +1268,6 @@ export function AssistantChatColumn({
                                                         citations={msg.citations}
                                                         reviewRefs={reviewRefsOf(msg)}
                                                         findings={{ messageId: msg.id, persisted: true }}
-                                                        citationStatus={
-                                                            msg.citationStatus
-                                                        }
                                                         activeCitation={
                                                             activeCitation
                                                         }

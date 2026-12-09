@@ -480,6 +480,7 @@ export async function runProjectChatTurn(
                 legalVersion: LEGAL_VERSION,
             });
             const { fullText, events, citations } = await runLLMStream({
+                citationMode: "tool",
                 onCitationSupportInputs: citationSupport?.collect,
                 onActivity: sink.touch,
                 apiMessages,
@@ -518,7 +519,7 @@ export async function runProjectChatTurn(
                 nonce,
                 emitDone: false,
             });
-            throwIfTurnStopped(sink.signal, { fullText, events });
+            throwIfTurnStopped(sink.signal, { fullText, events, citations });
 
             // The answer is made. It is shown, saved and contrasted only once
             // the pupil's stance is stored; a stop before that ends the turn
@@ -560,7 +561,7 @@ export async function runProjectChatTurn(
                     });
                     // A turn stopped while the save was pending ends as stopped,
                     // not as a save failure (the stop path saves it again).
-                    throwIfTurnStopped(sink.signal, { fullText, events });
+                    throwIfTurnStopped(sink.signal, { fullText, events, citations });
                     write(
                         `data: ${JSON.stringify({
                             type: "error",
@@ -590,7 +591,7 @@ export async function runProjectChatTurn(
             // being saved (or while the title was awaited). A stop seen here
             // still ends it as stopped: no fallback title, no memory
             // consolidation, and the stored answer gets the stop label.
-            throwIfTurnStopped(sink.signal, { fullText, events });
+            throwIfTurnStopped(sink.signal, { fullText, events, citations });
 
             if (!chatTitle && lastUser?.content) {
                 const title = lastUser.content.slice(0, 120);
@@ -713,6 +714,7 @@ export async function runProjectChatTurn(
                               fullText: err.fullText,
                               events: err.events,
                               buildCitations: (fullText) =>
+                                  err.citations ??
                                   extractCitations(fullText, docIndex),
                           });
                     let saveError: unknown | null = null;
@@ -775,7 +777,10 @@ export async function runProjectChatTurn(
             const errorFullText =
                 err instanceof AssistantStreamError ? err.fullText : "";
             try {
-                const citations = extractCitations(errorFullText, docIndex);
+                const citations =
+                    err instanceof AssistantStreamError && err.citations
+                        ? err.citations
+                        : extractCitations(errorFullText, docIndex);
                 const saved = askInputsResponse
                     ? null
                     : await insertAssistantMessage(db, {

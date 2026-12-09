@@ -28,6 +28,8 @@ export const TOOL_CAPABILITIES: Readonly<Record<string, readonly ToolCapability[
   ask_inputs: ["read", "person"],
   // Reads: documents, workflows, tables, the web.
   create_text_card: ["read"],
+  // Records what the answer cites; nothing leaves the server and nothing is written.
+  cite_sources: ["read"],
   read_document: ["read"],
   find_documents: ["read"],
   find_in_document: ["read"],

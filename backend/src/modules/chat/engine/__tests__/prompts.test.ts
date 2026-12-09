@@ -19,12 +19,14 @@ describe("buildSystemPrompt", () => {
         }
     });
 
-    it("always contains the citation contract the parser depends on", () => {
+    it("tells the model to record citations with cite_sources before the answer, not to end it with a block", () => {
         for (const prompt of [buildSystemPrompt()]) {
-            expect(prompt).toContain("<CITATIONS>");
-            expect(prompt).toContain("</CITATIONS>");
+            expect(prompt).not.toContain("<CITATIONS>");
             expect(prompt).toContain(
-                `Every [N] marker must have exactly one matching entry with "ref": N.`,
+                "Record citations with the cite_sources tool BEFORE writing the answer",
+            );
+            expect(prompt).toContain(
+                `Every [N] marker in the answer must have a recorded entry with "ref": N`,
             );
             expect(prompt).toContain(
                 `"doc_id" must be the exact chat-local label you were given`,

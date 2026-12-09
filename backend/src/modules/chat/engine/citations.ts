@@ -35,9 +35,9 @@ type ParsedDocumentCitation = {
   quotes: DocumentQuote[];
 };
 
-type ParsedCitation = ParsedDocumentCitation;
+export type ParsedCitation = ParsedDocumentCitation;
 
-function normalizeCitation(raw: unknown): ParsedCitation | null {
+export function normalizeCitation(raw: unknown): ParsedCitation | null {
   if (!raw || typeof raw !== "object") return null;
   const c = raw as Record<string, unknown>;
   const markerRef =

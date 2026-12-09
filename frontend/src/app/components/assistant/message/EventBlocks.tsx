@@ -16,6 +16,7 @@ import { notifyError } from "@/app/lib/userFacingError";
 import { TrainingHeldNoteUI } from "@mike/ui";
 import type { AssistantEvent } from "../../shared/types";
 import { FileTypeIcon } from "../../shared/FileTypeIcon";
+import { SourceTypeIcon } from "./CitationSources";
 import { RESPONSE_GLASS_SURFACE, withoutMarkdownNode } from "./messageStyles";
 import { useTranslations } from "next-intl";
 
@@ -597,6 +598,118 @@ export function WorkflowAppliedBlock({
                     </span>
                 )}
             </div>
+        </EventBlock>
+    );
+}
+
+type CitedSource = Extract<
+    AssistantEvent,
+    { type: "citations_recorded" }
+>["sources"][number];
+
+/** A cite_sources call: what the answer recorded as its citations. */
+export function CitationsRecordedBlock({
+    refs,
+    removedRefs = [],
+    sources,
+    quotesNotFound,
+    rejected,
+    isStreaming,
+    interrupted,
+    showConnector,
+    openSource,
+}: {
+    refs: number[];
+    removedRefs?: number[];
+    sources: CitedSource[];
+    quotesNotFound: number;
+    rejected: number;
+    isStreaming?: boolean;
+    /** The turn ended before the call reported its result. */
+    interrupted?: boolean;
+    showConnector?: boolean;
+    /** Opens a source, when its citation can be opened. */
+    openSource?: (source: CitedSource) => (() => void) | undefined;
+}) {
+    const t = useTranslations();
+    const recorded = refs.length > 0;
+    const removed = removedRefs.length > 0;
+    const changes = removed && recorded
+        ? t("assistant.eventBlocks.citationsRemovedRecorded", {
+              removed: removedRefs.length,
+              recorded: refs.length,
+          })
+        : removed
+          ? t("assistant.eventBlocks.citationsRemoved", { count: removedRefs.length })
+          : recorded
+            ? t("assistant.eventBlocks.citationsRecorded", { count: refs.length })
+            : null;
+    const failed = !isStreaming && !interrupted && !changes;
+    const label = isStreaming
+        ? t("assistant.eventBlocks.citationsRecording")
+        : interrupted
+          ? t("assistant.eventBlocks.citationsStopped")
+          : (changes ?? t("assistant.eventBlocks.citationsFailed"));
+    const problems =
+        isStreaming || interrupted
+            ? []
+            : [
+                  quotesNotFound > 0 &&
+                      t("assistant.eventBlocks.citationsQuotesNotFound", { count: quotesNotFound }),
+                  rejected > 0 &&
+                      t("assistant.eventBlocks.citationsRefused", { count: rejected }),
+              ].filter((problem): problem is string => !!problem);
+    return (
+        <EventBlock
+            showConnector={showConnector}
+            isStreaming={isStreaming}
+            dotColor={failed ? "red" : interrupted ? "gray" : "green"}
+        >
+            {/* One flex row like the read step's, so each source's icon and
+                name sit on the label's line; several sources wrap. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <EventLabel className="shrink-0">{label}</EventLabel>
+                {recorded && !isStreaming && sources.length > 0 ? (
+                    <>
+                        <span className="shrink-0">{t("assistant.eventBlocks.citationsFrom")}</span>
+                        {sources.map((source, index) => {
+                            const open = openSource?.(source);
+                            const content = (
+                                <>
+                                    <SourceTypeIcon type={source.type} filename={source.name} />
+                                    <span className="truncate">{source.name}</span>
+                                </>
+                            );
+                            return (
+                                <span
+                                    key={source.ref}
+                                    className="flex min-w-0 max-w-full items-center"
+                                >
+                                    {open ? (
+                                        <button
+                                            type="button"
+                                            onClick={open}
+                                            className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-left align-middle transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                                        >
+                                            {content}
+                                        </button>
+                                    ) : (
+                                        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle">
+                                            {content}
+                                        </span>
+                                    )}
+                                    {index < sources.length - 1 ? (
+                                        <span aria-hidden="true">,</span>
+                                    ) : null}
+                                </span>
+                            );
+                        })}
+                    </>
+                ) : null}
+            </div>
+            {problems.length > 0 ? (
+                <span className="block">{problems.join("; ")}</span>
+            ) : null}
         </EventBlock>
     );
 }
