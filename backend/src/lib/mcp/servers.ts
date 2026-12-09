@@ -7,6 +7,7 @@ import { AppError } from "../appError";
 import { reportError } from "../observability/report";
 import { createServerSupabase } from "../supabase";
 import {
+    type LegalSourceInitiator,
     legalSourceCallArguments,
     legalSourceCallProblem,
     legalSourceForServerUrl,
@@ -588,7 +589,7 @@ async function resolveCallableTool(
     owner: ConnectorOwner,
     openaiToolName: string,
     db: Db,
-    userInitiated = false,
+    userInitiated: LegalSourceInitiator = false,
 ): Promise<{ connector: ConnectorRow; tool: ToolCacheRow } | null> {
     const { data, error } = await db
         .from("user_mcp_connector_tools")
@@ -621,7 +622,7 @@ async function legalSourceBlocked(
     connector: Pick<ConnectorRow, "server_url">,
     toolName: string,
     db: Db,
-    userInitiated = false,
+    userInitiated: LegalSourceInitiator = false,
 ): Promise<boolean> {
     const source = legalSourceForServerUrl(connector.server_url);
     if (!source) return false;
@@ -793,7 +794,7 @@ async function callResolvedTool(
     args: Record<string, unknown>,
     db: Db,
     approvedFingerprint?: string,
-    userInitiated = false,
+    userInitiated: LegalSourceInitiator = false,
 ): Promise<McpToolCallResult> {
     const started = Date.now();
     const source = legalSourceForServerUrl(connector.server_url);
@@ -1122,7 +1123,9 @@ export async function executeMcpToolOnServer(
                 Number(a.connector.id === request.preferConnectorId),
         );
     for (const chosen of candidates) {
-        const userInitiated = request.userInitiated === true;
+        const userInitiated: LegalSourceInitiator = request.systemInitiated
+            ? "system"
+            : request.userInitiated === true;
         if (await legalSourceBlocked(owner, chosen.connector, chosen.tool.tool_name, db, userInitiated)) continue;
         return callResolvedTool(
             owner,

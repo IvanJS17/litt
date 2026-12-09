@@ -17,6 +17,16 @@ import type { Db } from "./supabase";
 
 export const CONTEXTLEX_SOURCE_ID = "contextlex-mx";
 
+/** One argument of a system tool: what LiTT sends is checked against it. */
+export type SystemArgumentRule =
+    | { readonly kind: "isoDate" }
+    | { readonly kind: "string"; readonly max: number }
+    | { readonly kind: "enum"; readonly values: readonly string[] }
+    | { readonly kind: "int"; readonly min: number; readonly max: number };
+
+/** Who asks for a call: the assistant (false), a person's button (true) or LiTT's own sweep. */
+export type LegalSourceInitiator = boolean | "system";
+
 export type LegalSourceEntry = {
     readonly id: string;
     /** The name shown to people and used for the connector. */
@@ -28,6 +38,14 @@ export type LegalSourceEntry = {
      * (never offered to the assistant), with the person's own connection.
      */
     readonly userTools: readonly string[];
+    /**
+     * Tools LiTT's own scheduled work runs with a named person's connection.
+     * They are NEVER offered to the assistant, a subagent, the connected-apps
+     * catalog or the Word add-in: only the law-alerts module names them.
+     */
+    readonly systemTools: readonly string[];
+    /** Per argument, the exact shape a system tool takes; any other argument is refused. */
+    readonly systemToolArguments: Readonly<Record<string, Readonly<Record<string, SystemArgumentRule>>>>;
     /** The longest string each tool takes, per argument; others are unchecked. */
     readonly argumentLimits: Readonly<Record<string, Readonly<Record<string, number>>>>;
     /**
@@ -55,6 +73,17 @@ export const CONTEXTLEX_ENTRY: LegalSourceEntry = {
         "get_jurisprudence",
     ],
     userTools: ["review_foundations"],
+    systemTools: ["list_dof_notices"],
+    // Bounds as ContextLex MX declares them (apps/mcp/server.py list_dof_notices).
+    systemToolArguments: {
+        list_dof_notices: {
+            since: { kind: "isoDate" },
+            work: { kind: "string", max: 300 },
+            status: { kind: "enum", values: ["detected", "reconciled", "mismatch"] },
+            limit: { kind: "int", min: 1, max: 100 },
+            offset: { kind: "int", min: 0, max: 10_000 },
+        },
+    },
     argumentLimits: {
         review_foundations: { text: 250_000 },
         resolve_instrument: { query: 500 },
@@ -133,31 +162,73 @@ export function legalSourceForServerUrl(
     );
 }
 
-/** On the closed list, or a button's tool when the person pressed the button. */
+/**
+ * On the closed list; a button's tool when the person pressed the button; a
+ * system tool only when LiTT's own sweep asks (`"system"`).
+ */
 export function legalSourceToolAllowed(
     source: LegalSourceEntry,
     toolName: string,
-    userInitiated: boolean,
+    initiator: LegalSourceInitiator,
 ): boolean {
     return (
         source.allowedTools.includes(toolName) ||
-        (userInitiated && source.userTools.includes(toolName))
+        (initiator === true && source.userTools.includes(toolName)) ||
+        (initiator === "system" && source.systemTools.includes(toolName))
     );
+}
+
+function isIsoDate(value: unknown): boolean {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function systemArgumentProblem(name: string, value: unknown, rule: SystemArgumentRule): string | null {
+    switch (rule.kind) {
+        case "isoDate":
+            return isIsoDate(value) ? null : `The argument ${name} must be a date as YYYY-MM-DD.`;
+        case "string":
+            return typeof value === "string" && value.length >= 1 && value.length <= rule.max
+                ? null
+                : `The argument ${name} must be text of 1 to ${rule.max} characters.`;
+        case "enum":
+            return typeof value === "string" && rule.values.includes(value)
+                ? null
+                : `The argument ${name} must be one of ${rule.values.join(", ")}.`;
+        case "int":
+            return typeof value === "number" &&
+                Number.isInteger(value) &&
+                value >= rule.min &&
+                value <= rule.max
+                ? null
+                : `The argument ${name} must be a whole number from ${rule.min} to ${rule.max}.`;
+    }
 }
 
 /**
  * Why a call to a source's tool cannot go out, in words for the model, or
  * null when it can: the tool is not on the closed list, or an argument is
- * longer than the server takes.
+ * longer than the server takes. A system tool takes only the arguments its
+ * rules name, each inside its bounds.
  */
 export function legalSourceCallProblem(
     source: LegalSourceEntry,
     toolName: string,
     args: Record<string, unknown>,
-    userInitiated = false,
+    initiator: LegalSourceInitiator = false,
 ): string | null {
-    if (!legalSourceToolAllowed(source, toolName, userInitiated)) {
+    if (!legalSourceToolAllowed(source, toolName, initiator)) {
         return `${source.displayName} does not offer the tool ${toolName} in LiTT.`;
+    }
+    const rules = source.systemTools.includes(toolName) ? source.systemToolArguments[toolName] : undefined;
+    if (rules) {
+        for (const [name, value] of Object.entries(args)) {
+            const rule = rules[name];
+            if (!rule) return `The argument ${name} is not one ${toolName} takes.`;
+            const problem = systemArgumentProblem(name, value, rule);
+            if (problem) return problem;
+        }
     }
     for (const [name, max] of Object.entries(source.argumentLimits[toolName] ?? {})) {
         const value = args[name];

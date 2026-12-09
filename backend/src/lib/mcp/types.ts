@@ -84,6 +84,11 @@ export type McpServerToolRequest = {
      * the source's button tools may run, which the assistant's never can.
      */
     userInitiated?: boolean;
+    /**
+     * LiTT's own scheduled work asks (never the assistant or a button): the
+     * source's system tools may run, with this person's connection.
+     */
+    systemInitiated?: boolean;
 };
 
 /**
