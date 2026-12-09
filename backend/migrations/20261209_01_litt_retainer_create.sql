@@ -450,4 +450,3 @@ begin
   return jsonb_build_object('matter_id', p_matter_id, 'owner_user_id', p_target_user_id);
 end;
 $$;
-
