@@ -111,6 +111,16 @@ a `matters` row (nor a `workspaces` row) before; this is the path.
   membership is revoked and their access ends at once). The matter always keeps
   an active owner. Audited as `matter.team_changed`. Adding one person from a
   request («Agregar y asignar») still works and stays an `editor`.
+- **People in training decide nothing here.** They cannot mark or unmark an
+  iguala, change its team or be its Responsable (`matter_owner`): at most they
+  edit. The database functions refuse it (`retainer_trainee`,
+  `matter_team_trainee_owner`) and so do the services, with the check of adding a
+  person from a request (`resolveTrainingStage`); a seat of that kind that
+  already exists reads as «Edita» in the team step and cannot act. A pupil who owns the
+  asunto is told «Una persona en formación no puede crear una iguala; pídeselo a
+  tu mentor o a un administrador», and a mentor or admin who reaches it can mark
+  it with the pupil on the team as editor. The retainer cap and report were
+  already closed to them (`report_trainee`).
 - **Turning it off.** Only clears `is_retainer`; refused while the matter holds
   requests (the switch is disabled and says why, there is no error after a
   click). The asunto stays private with its team.

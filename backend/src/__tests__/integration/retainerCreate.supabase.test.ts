@@ -13,6 +13,7 @@ import {
     setMatterTeam,
 } from "../../modules/matters/matters.create";
 import { setMatterRetainer } from "../../modules/matters/matters.retainer";
+import { setRetainerCap } from "../../modules/retainer-report/retainer-report.service";
 import { createProject, getProjectDetail } from "../../modules/projects/projects.crud";
 import { createIntakeRequest } from "../../modules/requests/requests.service";
 import { assignPupil, designateMentor, setStage } from "../../modules/training/training.service";
@@ -302,6 +303,79 @@ maybeDescribe("an iguala is created from the app", () => {
         expect(rules.ok && rules.data.map((row) => row.project_id)).not.toContain(second);
         // Marking it again needs no new team: the matter is already there.
         expect((await setMatterRetainer(db, { ...as("colleague"), projectId: second, matterId: secondMatter, isRetainer: true })).ok).toBe(true);
+    });
+
+    // People in training do not decide who reaches a retainer or whether a matter is one
+    // (the rule of requests.members.ts, assign_trainee), whatever seat they hold.
+    describe("a person in training", () => {
+        let withPupil = "";
+        let matterId = "";
+
+        it("can be on the team as an editor, never Responsable — in the setup, in creating and in editing", async () => {
+            withPupil = await project("lawyer", "Asunto con pasante", "organization");
+            expect((await admin.from("projects").select("id").eq("id", withPupil)).data).toHaveLength(1);
+            const setup = await readRetainerTeamSetup(db, { ...as("lawyer"), projectId: withPupil });
+            if (!setup.ok) throw new Error("setup");
+            expect(setup.data.members.find((m) => m.user_id === person.pupil.id)?.in_training).toBe(true);
+            expect(setup.data.members.find((m) => m.user_id === person.mentor.id)?.in_training).toBe(false);
+
+            expect(await createRetainerMatter(db, { ...as("lawyer"), projectId: withPupil, team: team(["lawyer", "editor"], ["pupil", "matter_owner"]) })).toMatchObject({ ok: false, kind: "validation", code: "matter_team_trainee_owner" });
+            expect(await matterOf(withPupil)).toBeNull();
+
+            const made = await createRetainerMatter(db, { ...as("lawyer"), projectId: withPupil, team: team(["lawyer", "matter_owner"], ["pupil", "editor"]) });
+            if (!made.ok) throw new Error(JSON.stringify(made));
+            matterId = made.data.matter_id;
+            expect(await setMatterTeam(db, { ...as("lawyer"), projectId: withPupil, matterId, team: team(["lawyer", "editor"], ["pupil", "matter_owner"]) })).toMatchObject({ ok: false, code: "matter_team_trainee_owner" });
+            expect((await roster(matterId)).find((row) => row.user_id === person.pupil.id)?.role).toBe("editor");
+        });
+
+        it("cannot change the team, unmark the iguala or set its cap, even as a legacy matter_owner", async () => {
+            // Legacy data the app no longer writes: a pupil promoted to owner by SQL.
+            expect((await admin.from("matter_memberships").update({ role: "matter_owner" }).eq("matter_id", matterId).eq("user_id", person.pupil.id)).error).toBeNull();
+            const seat = { ...as("pupil"), projectId: withPupil, matterId };
+            expect(await setMatterTeam(db, { ...seat, team: team(["pupil", "matter_owner"]) })).toMatchObject({ ok: false, kind: "forbidden", code: "retainer_trainee" });
+            expect(await setMatterRetainer(db, { ...seat, isRetainer: false })).toMatchObject({ ok: false, kind: "forbidden", code: "retainer_trainee" });
+            expect(await setRetainerCap(db, { ...seat, body: { included_requests: 5 } })).toMatchObject({ ok: false, kind: "forbidden", code: "report_trainee" });
+            expect(await readRetainerTeamSetup(db, { ...as("pupil"), projectId: withPupil })).toMatchObject({ ok: false, code: "retainer_trainee" });
+            // The database says the same when the service is skipped.
+            const direct = await admin.rpc("set_matter_team", { p_actor_id: person.pupil.id, p_matter_id: matterId, p_team: team(["pupil", "matter_owner"]) });
+            expect(direct.error?.code).toBe("42501");
+            expect(direct.error?.hint).toBe("retainer_trainee");
+            expect((await matterOf(withPupil))?.is_retainer).toBe(true);
+            const detail = await getProjectDetail(db, { projectId: withPupil, userId: person.pupil.id, userEmail: person.pupil.email });
+            expect(detail).toMatchObject({ ok: true, body: { matter_role: "matter_owner", retainer_in_training: true } });
+            // The real owner can fix the legacy seat: the pupil goes back to editing.
+            expect((await setMatterTeam(db, { ...as("lawyer"), projectId: withPupil, matterId, team: team(["lawyer", "matter_owner"], ["pupil", "editor"]) })).ok).toBe(true);
+            expect((await roster(matterId)).find((row) => row.user_id === person.pupil.id)?.role).toBe("editor");
+        });
+
+        it("cannot make an iguala of its own asunto, and is told so by the detail", async () => {
+            const own = asunto["Asunto del pasante"];
+            expect(await createRetainerMatter(db, { ...as("pupil"), projectId: own, team: team(["pupil", "editor"], ["mentor", "matter_owner"]) })).toMatchObject({ ok: false, code: "retainer_trainee" });
+            expect(await getProjectDetail(db, { projectId: own, userId: person.pupil.id, userEmail: person.pupil.email })).toMatchObject({
+                ok: true,
+                body: { can_mark_retainer: false, retainer_in_training: true },
+            });
+        });
+
+        it("has its asunto marked by an admin or a mentor, who proposes the pupil as editor", async () => {
+            const own = asunto["Asunto del pasante"];
+            const setup = await readRetainerTeamSetup(db, { ...as("boss"), projectId: own });
+            // The admin does not reach a private asunto of a pupil; the pupil shares it first.
+            expect(setup.ok).toBe(false);
+            expect((await setOrgAccessOverride(db, { kind: "project", resourceId: own, orgId, userId: person.boss.id, role: "editor", assignedBy: person.pupil.id })).ok).toBe(true);
+            const proposed = await readRetainerTeamSetup(db, { ...as("boss"), projectId: own });
+            if (!proposed.ok) throw new Error(JSON.stringify(proposed));
+            expect(proposed.data.team.find((row) => row.user_id === person.pupil.id)).toMatchObject({ role: "editor", reason: "project_owner" });
+            expect(await createRetainerMatter(db, { ...as("boss"), projectId: own, team: team(["pupil", "matter_owner"], ["boss", "editor"]) })).toMatchObject({ ok: false, code: "matter_team_trainee_owner" });
+            expect((await createRetainerMatter(db, { ...as("boss"), projectId: own, team: team(["pupil", "editor"], ["boss", "matter_owner"]) })).ok).toBe(true);
+
+            const mentorOwn = await project("mentor", "Asunto del mentor", "private");
+            expect((await createRetainerMatter(db, { ...as("mentor"), projectId: mentorOwn, team: team(["mentor", "matter_owner"], ["pupil", "editor"]) })).ok).toBe(true);
+            // The mentor, not in training, changes that team.
+            const mentorMatter = (await matterOf(mentorOwn))!.id;
+            expect((await setMatterTeam(db, { ...as("mentor"), projectId: mentorOwn, matterId: mentorMatter, team: team(["mentor", "matter_owner"]) })).ok).toBe(true);
+        });
     });
 
     it("keeps one firm out of another's asuntos", async () => {

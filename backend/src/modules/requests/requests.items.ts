@@ -12,6 +12,7 @@ import type {
 } from "@mike/contracts";
 import {
   authorizeMatterMember,
+  refuseTrainee,
   type MatterAccess,
 } from "../matters/matters.service";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
@@ -76,7 +77,12 @@ export async function listMatterRequests(
     const access = await authorizeMatterMember(db, actor);
     if (!access.ok) return access;
     const { matterId, organizationId, canWrite, isRetainer, role } = access.data;
-    const base = { retainer: isRetainer, can_manage_retainer: role === "matter_owner" };
+    // Marking and unmarking a retainer is for its owner, and never for a person in training.
+    const base = {
+      retainer: isRetainer,
+      can_manage_retainer:
+        role === "matter_owner" && (await refuseTrainee(db, actor.userId, access.data)) === null,
+    };
     if (!isRetainer)
       return ok({ ...base, requests: [], types: [], assignees: [], can_write: false, can_assign: false, can_add_member: false });
     const types = await loadTypes(db, organizationId);

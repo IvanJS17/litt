@@ -41,6 +41,8 @@ import {
 
 export {
   authorizeMatterMember,
+  refuseTrainee,
+  RETAINER_TRAINEE_CODE,
   MATTER_WRITE_REQUIRED_CODE,
   type MatterAccess,
   type MatterMemberRole,

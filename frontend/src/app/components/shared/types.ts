@@ -84,6 +84,8 @@ export interface Project {
   matter_has_requests?: boolean;
   /** Detail payload: the asunto has no matter and the caller may make it an iguala. */
   can_mark_retainer?: boolean;
+  /** Detail payload: the caller is in training, so the iguala switch is explained, not offered. */
+  retainer_in_training?: boolean;
   organization_name?: string | null;
   direct_grant_count?: number;
   owner_display_name?: string | null;

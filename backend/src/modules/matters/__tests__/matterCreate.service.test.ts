@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-const { checkProjectAccess, resolveTrainingStage, authorizeMatterMember } = vi.hoisted(() => ({
+const { checkProjectAccess, resolveTrainingStage, authorizeMatterMember, refuseTrainee } = vi.hoisted(() => ({
   checkProjectAccess: vi.fn(),
   resolveTrainingStage: vi.fn(),
   authorizeMatterMember: vi.fn(),
+  refuseTrainee: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("../../../lib/access", () => ({ checkProjectAccess }));
 vi.mock("../../../lib/training", () => ({ resolveTrainingStage }));
-vi.mock("../matters.access", () => ({ authorizeMatterMember }));
+vi.mock("../matters.access", () => ({ authorizeMatterMember, refuseTrainee, RETAINER_TRAINEE_CODE: "retainer_trainee" }));
 vi.mock("../../../lib/orgs", () => ({ listMembers: vi.fn() }));
 
 import type { Db } from "../../../lib/supabase";
@@ -97,6 +98,20 @@ describe("setMatterTeam", () => {
       code: "matter_owner_required",
     });
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("refuses a person in training who holds an owner seat, before the database", async () => {
+    authorizeMatterMember.mockResolvedValue({ ok: true, data: { matterId: MATTER, role: "matter_owner" } });
+    refuseTrainee.mockResolvedValueOnce({ ok: false, kind: "forbidden", detail: "no", code: "retainer_trainee" });
+    const { db, rpc } = dbWith({});
+    expect(await setMatterTeam(db, { ...input, matterId: MATTER, team: [owner] })).toMatchObject({ ok: false, kind: "forbidden", code: "retainer_trainee" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("maps the database refusal of a trainee Responsable", async () => {
+    checkProjectAccess.mockResolvedValue({ ok: true, project: { org_id: ORG } });
+    const { db } = dbWith({ error: { code: "22023", hint: "matter_team_trainee_owner", message: "raw" } });
+    expect(await createRetainerMatter(db, { ...input, team: [owner] })).toMatchObject({ ok: false, kind: "validation", code: "matter_team_trainee_owner" });
   });
 
   it("answers a stranger as if the matter did not exist", async () => {

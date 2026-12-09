@@ -8,7 +8,7 @@
 import { recordAudit } from "../../lib/audit";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
-import { authorizeMatterMember } from "./matters.access";
+import { authorizeMatterMember, refuseTrainee } from "./matters.access";
 
 export const RETAINER_HAS_REQUESTS_CODE = "retainer_has_requests";
 export const MATTER_NOT_PRIVATE_CODE = "matter_not_private";
@@ -34,6 +34,8 @@ export async function setMatterRetainer(
   if (input.isRetainer && !access.data.isPrivate)
     return failure("conflict", "Only a private matter can be a retainer.", MATTER_NOT_PRIVATE_CODE);
   try {
+    const trainee = await refuseTrainee(db, input.userId, access.data);
+    if (trainee) return trainee;
     if (!input.isRetainer) {
       const { data: held, error: heldError } = await db
         .from("matter_requests")

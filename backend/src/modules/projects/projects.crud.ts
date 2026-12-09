@@ -628,6 +628,14 @@ async function loadRetainerControls(
   },
 ): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: unknown }> {
   if (!args.orgId) return { ok: true, value: {} };
+  // «In training» is the training module's one definition; a person in training
+  // never marks, unmarks or changes the team of an iguala. A read failure fails closed.
+  let inTraining: boolean;
+  try {
+    inTraining = (await resolveTrainingStage(db, args.userId, { orgId: args.orgId, projectId: args.projectId })) !== null;
+  } catch (error) {
+    return { ok: false, error };
+  }
   if (args.matterId) {
     const [{ data: seat, error: seatError }, { data: held, error: heldError }] = await Promise.all([
       db
@@ -645,17 +653,13 @@ async function loadRetainerControls(
       value: {
         matter_role: (seat as { role?: string } | null)?.role ?? null,
         matter_has_requests: ((held ?? []) as unknown[]).length > 0,
+        retainer_in_training: inTraining,
       },
     };
   }
   const mayMark = args.isCreator || args.orgRole === "owner" || args.orgRole === "admin";
   if (!mayMark) return { ok: true, value: { can_mark_retainer: false } };
-  try {
-    const stage = await resolveTrainingStage(db, args.userId, { orgId: args.orgId, projectId: args.projectId });
-    return { ok: true, value: { can_mark_retainer: stage === null } };
-  } catch (error) {
-    return { ok: false, error };
-  }
+  return { ok: true, value: { can_mark_retainer: !inTraining, retainer_in_training: inTraining } };
 }
 
 export async function getProjectDetail(

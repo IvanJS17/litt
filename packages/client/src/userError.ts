@@ -513,6 +513,7 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     matter_exists: "conflict",
     matter_team_invalid: "validation",
     matter_team_owner_missing: "validation",
+    matter_team_trainee_owner: "validation",
     matter_team_project_owner_missing: "validation",
     // Ours, not theirs
     internal_error: "server",

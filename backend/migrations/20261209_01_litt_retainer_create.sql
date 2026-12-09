@@ -17,7 +17,8 @@
 --      P0002 unknown to the actor; 42501 not allowed (hint retainer_forbidden
 --      or retainer_trainee); 55000 the project already has a matter (hint
 --      matter_exists); 22023 the team is not valid (hint matter_team_invalid
---      or matter_team_owner_missing or matter_team_project_owner_missing).
+--      or matter_team_owner_missing or matter_team_project_owner_missing or
+--      matter_team_trainee_owner: a person in training is never Responsable).
 -- 2. set_matter_team(actor, matter, team): the matter's active owner replaces
 --    the team (people added, changed, removed) in one transaction; the matter
 --    keeps at least one active owner. Errors as above; 42501 hint
@@ -61,6 +62,14 @@ begin
        or exists (select 1 from public.user_profiles p
                   where p.user_id = member and p.account_deletion_requested_at is not null) then
       raise exception 'The team is not valid' using errcode = '22023', hint = 'matter_team_invalid';
+    end if;
+    -- A person in training is never Responsable: their most is editing
+    -- (the rule of adding a person from a request, assign_trainee).
+    if member_role = 'matter_owner' and exists (
+         select 1 from public.training_stages t
+         where t.org_id = p_org_id and t.trainee_user_id = member) then
+      raise exception 'A person in training cannot be the owner of a retainer'
+        using errcode = '22023', hint = 'matter_team_trainee_owner';
     end if;
     seen := seen || member;
     if member_role = 'matter_owner' then owners := owners + 1; end if;
@@ -212,6 +221,11 @@ begin
   if not found then raise exception 'Not found' using errcode = 'P0002'; end if;
   if matter.visibility <> 'private' then
     raise exception 'Only a private matter has a team' using errcode = '55000', hint = 'matter_not_private';
+  end if;
+  if exists (select 1 from public.training_stages t
+             where t.org_id = matter.org_id and t.trainee_user_id = p_actor_id) then
+    raise exception 'People in training cannot change the team of a retainer'
+      using errcode = '42501', hint = 'retainer_trainee';
   end if;
   perform 1 from public.matter_memberships mm
   where mm.matter_id = p_matter_id and mm.user_id = p_actor_id

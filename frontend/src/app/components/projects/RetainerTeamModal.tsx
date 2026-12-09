@@ -65,7 +65,14 @@ export function RetainerTeamModal({
             .then((loaded) => {
                 if (cancelled) return;
                 setSetup(loaded);
-                setRows(loaded.team.map(({ user_id, role }) => ({ user_id, role })));
+                const training = new Set(loaded.members.filter((member) => member.in_training).map((member) => member.user_id));
+                // A person in training is never Responsable: an old seat shows as the editor it can be.
+                setRows(
+                    loaded.team.map(({ user_id, role }) => ({
+                        user_id,
+                        role: role === "matter_owner" && training.has(user_id) ? "editor" : role,
+                    })),
+                );
             })
             .catch(() => {
                 if (!cancelled) setLoadFailed(true);
@@ -183,7 +190,10 @@ export function RetainerTeamModal({
                                                     ),
                                                 )
                                             }
-                                            options={ROLES.map((role) => ({ value: role, label: roleLabel(role) }))}
+                                            options={ROLES.filter((role) => role !== "matter_owner" || !person?.in_training).map((role) => ({
+                                                value: role,
+                                                label: roleLabel(role),
+                                            }))}
                                             className="w-40"
                                         />
                                         {pinned(row.user_id) ? (

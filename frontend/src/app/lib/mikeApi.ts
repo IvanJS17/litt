@@ -7104,6 +7104,8 @@ export type RetainerTeamSetup = {
         display_name: string | null;
         email: string | null;
         org_role: string;
+        /** In training: never offered as Responsable. */
+        in_training?: boolean;
     }[];
 };
 

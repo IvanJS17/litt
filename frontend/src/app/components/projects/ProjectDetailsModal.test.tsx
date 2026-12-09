@@ -454,6 +454,23 @@ describe("Donna's switch in the project details", () => {
             expect(toggle).toHaveAttribute("aria-checked", "false");
         });
 
+        it("explains, without red, why a person in training cannot make an iguala", async () => {
+            detail({ can_mark_retainer: false, retainer_in_training: true });
+            open();
+            const toggle = await screen.findByRole("switch", { name: "Is a retainer" });
+            expect(toggle).toBeDisabled();
+            expect(screen.getByText("A person in training cannot create a retainer; ask your mentor or an administrator.")).toBeInTheDocument();
+            expect(screen.queryByRole("alert")).toBeNull();
+        });
+
+        it("does not let a person in training with an owner seat change the iguala or its team", async () => {
+            detail({ matter_id: "matter-1", matter_retainer: true, matter_role: "matter_owner", matter_has_requests: false, private_matter: true, retainer_in_training: true });
+            open();
+            const toggle = await screen.findByRole("switch", { name: "Is a retainer" });
+            expect(toggle).toBeDisabled();
+            expect(screen.queryByRole("button", { name: "Edit team" })).toBeNull();
+        });
+
         it("is not offered to someone who may not mark the asunto", async () => {
             detail({ can_mark_retainer: false });
             open();

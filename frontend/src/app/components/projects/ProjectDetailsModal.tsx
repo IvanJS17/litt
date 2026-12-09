@@ -71,6 +71,7 @@ export function ProjectDetailsModal({
         role: string | null;
         hasRequests: boolean;
         canMark: boolean;
+        inTraining: boolean;
     };
     const [retainer, setRetainer] = useState<RetainerControls | null>(null);
     const [retainerTick, setRetainerTick] = useState(0);
@@ -146,6 +147,7 @@ export function ProjectDetailsModal({
                     role: detail.matter_role ?? null,
                     hasRequests: detail.matter_has_requests === true,
                     canMark: detail.can_mark_retainer === true,
+                    inTraining: detail.retainer_in_training === true,
                 });
             })
             .catch(() => {
@@ -445,7 +447,7 @@ export function ProjectDetailsModal({
                     </div>
                 ) : null}
 
-                {project.org_id && retainer && (retainer.matterId || retainer.canMark) ? (
+                {project.org_id && retainer && (retainer.matterId || retainer.canMark || retainer.inTraining) ? (
                     <div data-slot="retainer-switch">
                         <FieldLabel as="p">{t("retainerCreate.label")}</FieldLabel>
                         <ToggleSwitchUI
@@ -453,6 +455,7 @@ export function ProjectDetailsModal({
                             onCheckedChange={(next) => void changeRetainer(next)}
                             disabled={
                                 retainerBusy ||
+                                retainer.inTraining ||
                                 (!!retainer.matterId && retainer.role !== "matter_owner") ||
                                 (retainer.retainer && retainer.hasRequests)
                             }
@@ -462,7 +465,9 @@ export function ProjectDetailsModal({
                             {retainer.retainer ? t("projects.on") : t("projects.off")}
                         </ToggleSwitchUI>
                         <p id="project-details-retainer-help" className="mt-1.5 text-xs text-gray-500">
-                            {retainer.matterId && retainer.role !== "matter_owner"
+                            {retainer.inTraining
+                                ? t("retainerCreate.inTraining")
+                                : retainer.matterId && retainer.role !== "matter_owner"
                                 ? t("retainerCreate.onlyOwner")
                                 : retainer.retainer && retainer.hasRequests
                                   ? t("retainerCreate.hasRequests")
@@ -476,7 +481,7 @@ export function ProjectDetailsModal({
                         {retainerNote === "on" && retainer.retainer ? (
                             <p className="mt-1.5 text-xs text-gray-500">{t("retainerCreate.onDone")}</p>
                         ) : null}
-                        {retainer.matterId && retainer.role === "matter_owner" ? (
+                        {retainer.matterId && retainer.role === "matter_owner" && !retainer.inTraining ? (
                             <TextButtonUI
                                 type="button"
                                 size="sm"

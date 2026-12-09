@@ -201,6 +201,33 @@ describe("RetainerTeamModal", () => {
         expect(createRetainer).not.toHaveBeenCalled();
     });
 
+    it("never offers Responsable to a person in training, and shows an old owner seat as editor", async () => {
+        const user = userEvent.setup();
+        vi.mocked(getRetainerTeamSetup).mockResolvedValue({
+            ...createSetup,
+            mode: "edit",
+            matter_id: "matter-1",
+            members: members.map((member) => (member.user_id === CARLA ? { ...member, in_training: true } : member)),
+            team: [
+                { user_id: ANA, role: "matter_owner" },
+                { user_id: CARLA, role: "matter_owner" },
+            ],
+        });
+        renderStep({ mode: "edit", matterId: "matter-1" });
+        const role = await screen.findByRole("button", { name: "Role of Carla Member" });
+        expect(role).toHaveTextContent("Edits");
+        await user.click(role);
+        expect(await screen.findByText("Read only")).toBeInTheDocument();
+        expect(screen.getAllByText("In charge")).toHaveLength(1);
+        await user.keyboard("{Escape}");
+        await user.click(screen.getByRole("button", { name: "Save team" }));
+        await waitFor(() => expect(setMatterTeam).toHaveBeenCalled());
+        expect(setMatterTeam).toHaveBeenCalledWith("project-1", "matter-1", [
+            { user_id: ANA, role: "matter_owner" },
+            { user_id: CARLA, role: "editor" },
+        ]);
+    });
+
     it("says plainly when the team could not be prepared", async () => {
         vi.mocked(getRetainerTeamSetup).mockRejectedValue(new Error("network"));
         renderStep();

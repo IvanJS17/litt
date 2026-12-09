@@ -24,7 +24,7 @@ import { resolveTrainingStage } from "../../lib/training";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
-import { authorizeMatterMember } from "./matters.access";
+import { authorizeMatterMember, refuseTrainee, RETAINER_TRAINEE_CODE } from "./matters.access";
 import { MATTER_NOT_PRIVATE_CODE } from "./matters.retainer";
 
 export type TeamRole = "matter_owner" | "editor" | "viewer";
@@ -33,7 +33,8 @@ export type TeamMember = { user_id: string; role: TeamRole };
 const TEAM_ROLES: ReadonlySet<string> = new Set(["matter_owner", "editor", "viewer"]);
 
 export const RETAINER_FORBIDDEN_CODE = "retainer_forbidden";
-export const RETAINER_TRAINEE_CODE = "retainer_trainee";
+export { RETAINER_TRAINEE_CODE };
+export const MATTER_TEAM_TRAINEE_OWNER_CODE = "matter_team_trainee_owner";
 export const MATTER_EXISTS_CODE = "matter_exists";
 export const MATTER_TEAM_INVALID_CODE = "matter_team_invalid";
 export const MATTER_TEAM_OWNER_MISSING_CODE = "matter_team_owner_missing";
@@ -47,6 +48,8 @@ export type FirmMember = {
   display_name: string | null;
   email: string | null;
   org_role: string;
+  /** In training: never offered as Responsable (their most is editing). */
+  in_training: boolean;
 };
 
 export type TeamSetupMember = TeamMember & {
@@ -113,6 +116,7 @@ function sqlFailure(error: { code?: string | null; hint?: string | null }): Serv
         "validation",
         "The team is not valid.",
         error.hint === MATTER_TEAM_OWNER_MISSING_CODE ||
+          error.hint === MATTER_TEAM_TRAINEE_OWNER_CODE ||
           error.hint === MATTER_TEAM_PROJECT_OWNER_MISSING_CODE
           ? error.hint
           : MATTER_TEAM_INVALID_CODE,
@@ -131,8 +135,10 @@ async function proposedTeam(
 ): Promise<TeamSetupMember[]> {
   const inFirm = new Map(input.members.map((member) => [member.user_id, member]));
   const team = new Map<string, TeamSetupMember>();
+  // A person in training is proposed as an editor at most: never Responsable.
+  const ownerRole = (userId: string): TeamRole => (inFirm.get(userId)?.in_training ? "editor" : "matter_owner");
   if (input.ownerId && inFirm.has(input.ownerId))
-    team.set(input.ownerId, { user_id: input.ownerId, role: "matter_owner", reason: "project_owner" });
+    team.set(input.ownerId, { user_id: input.ownerId, role: ownerRole(input.ownerId), reason: "project_owner" });
   if (!team.has(input.actorId) && inFirm.has(input.actorId))
     team.set(input.actorId, { user_id: input.actorId, role: "editor", reason: "you" });
 
@@ -166,12 +172,16 @@ async function proposedTeam(
 async function firmMembers(db: Db, userId: string, orgId: string): Promise<FirmMember[]> {
   const listed = await listMembers(db, { userId, orgId });
   if (!listed.ok) throw new Error("firm members read failed");
+  const { data: stages, error } = await db.from("training_stages").select("trainee_user_id").eq("org_id", orgId);
+  if (error) throw new Error("training stages read failed", { cause: error });
+  const inTraining = new Set(((stages ?? []) as { trainee_user_id: string }[]).map((row) => row.trainee_user_id));
   return (listed.members as { user_id: string; role: string; email: string | null; display_name: string | null }[]).map(
     (member) => ({
       user_id: member.user_id,
       display_name: member.display_name ?? null,
       email: member.email ?? null,
       org_role: member.role,
+      in_training: inTraining.has(member.user_id),
     }),
   );
 }
@@ -206,6 +216,8 @@ export async function readRetainerTeamSetup(
       if (!seat.ok) return seat;
       if (seat.data.role !== "matter_owner")
         return failure("forbidden", "Only the matter owner can change the team.", MATTER_OWNER_REQUIRED_CODE);
+      const trainee = await refuseTrainee(db, input.userId, seat.data);
+      if (trainee) return trainee;
       const { data: seats, error: seatError } = await db
         .from("matter_memberships")
         .select("user_id, role")
@@ -269,6 +281,8 @@ export async function setMatterTeam(
   if (seat.data.role !== "matter_owner")
     return failure("forbidden", "Only the matter owner can change the team.", MATTER_OWNER_REQUIRED_CODE);
   try {
+    const trainee = await refuseTrainee(db, input.userId, seat.data);
+    if (trainee) return trainee;
     const { error } = await db.rpc("set_matter_team", {
       p_actor_id: input.userId,
       p_matter_id: seat.data.matterId,
