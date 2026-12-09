@@ -919,6 +919,32 @@ describe("somebody who carries an asunto is not put in training", () => {
         expect(await assignPupil(state.db, { ...as(MENTOR), userId: PUPIL })).toMatchObject({ ok: true });
     });
 
+    it("the Responsable of an iguala's team who carries nothing is told about the TEAM, naming the iguala, not about the carrier", async () => {
+        state.tables.projects = [{ id: id(300), org_id: ORG, user_id: OWNER, name: "Iguala Aurora", archived_at: null }];
+        state.tables.matters = [{ id: id(310), project_id: id(300), is_retainer: true }];
+        state.tables.matter_memberships = [{ matter_id: id(310), user_id: PUPIL, role: "matter_owner", status: "active" }];
+        state.failNext("training_pupils", "insert", carries);
+        expect(await assignPupil(state.db, { ...as(MENTOR), userId: PUPIL })).toMatchObject({
+            ok: false,
+            kind: "conflict",
+            code: "trainee_owns_iguala_team",
+            params: { iguala: "Iguala Aurora" },
+            detail: expect.stringContaining("Editar detalles > Es iguala > Editar equipo"),
+        });
+        expect(rows("training_pupils")).toEqual([]);
+    });
+
+    it("somebody who carries an asunto is told about the carrier even if they also lead an iguala's team", async () => {
+        state.tables.projects = [
+            { id: id(301), org_id: ORG, user_id: PUPIL, name: "Asunto", archived_at: null },
+            { id: id(300), org_id: ORG, user_id: OWNER, name: "Iguala Aurora", archived_at: null },
+        ];
+        state.tables.matters = [{ id: id(310), project_id: id(300), is_retainer: true }];
+        state.tables.matter_memberships = [{ matter_id: id(310), user_id: PUPIL, role: "matter_owner", status: "active" }];
+        state.failNext("training_pupils", "insert", carries);
+        expect(await assignPupil(state.db, { ...as(MENTOR), userId: PUPIL })).toMatchObject({ ok: false, code: "trainee_carries_asunto" });
+    });
+
     it("setting a first stage: refused the same way, nothing is written", async () => {
         withPupil();
         state.failNext("training_stages", "insert", carries);

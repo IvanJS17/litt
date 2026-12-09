@@ -14,7 +14,6 @@ import { recordAudit } from "../../lib/audit";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { loadCreatorProfiles } from "../../lib/userLookup";
-import { resolveTrainingStage } from "../../lib/training";
 import { authorizeMatterMember, refuseTrainee } from "../matters/matters.service";
 import { cleanText, isRecord, NOT_A_RETAINER_CODE, type Parsed } from "./client-profile.shared";
 
@@ -117,10 +116,10 @@ export async function getLineOfBusiness(db: Db, actor: Actor): Promise<ServiceRe
       .eq("matter_id", access.data.matterId)
       .maybeSingle();
     if (error) return internalFailure(error);
-    const training = access.data.canWrite
-      ? await resolveTrainingStage(db, actor.userId, { orgId: access.data.organizationId, projectId: access.data.projectId })
-      : null;
-    return present(db, (data as unknown as Row | null) ?? null, access.data.canWrite && training === null);
+    // The same predicate as the save below (refuseTrainee: a stage OR a mentor), so the form
+    // is offered exactly when the server will take it.
+    const canWrite = access.data.canWrite && (await refuseTrainee(db, actor.userId, access.data)) === null;
+    return present(db, (data as unknown as Row | null) ?? null, canWrite);
   } catch (error) {
     return internalFailure(error);
   }

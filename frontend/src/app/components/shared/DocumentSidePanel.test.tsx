@@ -27,11 +27,11 @@ const doc: Document = {
 
 function renderPanel(
     onClose = vi.fn(),
-    options: { readOnly?: boolean; versions?: DocumentVersion[] } = {},
+    options: { readOnly?: boolean; versions?: DocumentVersion[]; doc?: Document } = {},
 ) {
     render(
         <DocumentSidePanel
-            doc={doc}
+            doc={options.doc ?? doc}
             readOnly={options.readOnly ?? true}
             versions={options.versions ?? []}
             versionsLoading={false}
@@ -56,6 +56,16 @@ it("stays open for portaled menus opened from the viewer, but closes on a real o
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.pointerDown(document.body);
     expect(onClose).toHaveBeenCalledOnce();
+});
+
+it.each([
+    ["recibo.jpg", "jpg", false],
+    ["nota.ogg", "ogg", false],
+    ["agreement.docx", "docx", true],
+])("shows «Pages» in the document data only for a document that has pages (%s)", (filename, file_type, shown) => {
+    renderPanel(vi.fn(), { doc: { ...doc, filename, file_type } });
+    expect(screen.getAllByText("Type").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Pages") !== null).toBe(shown);
 });
 
 it("titles the document view and lists the latest version first", () => {

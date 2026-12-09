@@ -308,6 +308,8 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     successor_trainee: "validation",
     // Putting someone in training while they carry an asunto or lead an iguala (409): hand it over first.
     trainee_carries_asunto: "conflict",
+    // The same refusal when the person only leads the TEAM of an iguala (names it in `params.iguala`).
+    trainee_owns_iguala_team: "conflict",
     // A mentor is not put in training, and nobody in training is made a mentor (409).
     trainee_is_mentor: "conflict",
     mentor_is_trainee: "conflict",
@@ -630,10 +632,15 @@ function withoutTrailingPunctuation(text: string): string {
     return text.slice(0, end);
 }
 
+const ALREADY_A_FAILURE = /^(no\s|couldn['’]t\s|could not\s|can['’]t\s|cannot\s|unable to\s|failed to\s)/i;
+
 function titleFor(kind: UserErrorKind, action?: string): string {
     const t = clientTranslator();
     if (action) {
         const trimmed = withoutTrailingPunctuation(action.trim());
+        // An action that is already the failure sentence ("No se pudo guardar el giro", "Couldn't save the
+        // line") is the title as it stands: wrapping it again said "No fue posible No se pudo guardar…".
+        if (trimmed && ALREADY_A_FAILURE.test(trimmed)) return trimmed;
         if (trimmed) return t("errors.couldnt", { action: trimmed });
     }
     return t(`errors.title.${kind}`);

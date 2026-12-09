@@ -38,6 +38,16 @@ describe("VoiceNotesCard", () => {
     expect(screen.queryByLabelText("Groq key")).toBeNull();
   });
 
+  it("with Groq already transcribing, drops the three steps and keeps the key field with Save and Remove", () => {
+    render(<VoiceNotesCard {...base} provider="groq" hasGroqKey />);
+    expect(screen.getByText("Today they are transcribed with the firm's Groq key.")).toBeInTheDocument();
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open Groq" })).toBeNull();
+    expect(screen.getByLabelText("Groq key")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /save/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /remove/i })).toBeInTheDocument();
+  });
+
   it("shows nothing to a member who cannot manage the firm's keys", () => {
     render(<VoiceNotesCard {...base} canManage={false} />);
     expect(screen.queryByRole("list")).toBeNull();

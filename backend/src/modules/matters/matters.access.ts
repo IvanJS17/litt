@@ -139,5 +139,5 @@ export async function refuseTrainee(
 ): Promise<ServiceFailure | null> {
   return !(await isTrainingMember(db, userId, scope.organizationId))
     ? null
-    : failure("forbidden", "People in training cannot decide this for a retainer.", RETAINER_TRAINEE_CODE);
+    : failure("forbidden", "People in training cannot make this change.", RETAINER_TRAINEE_CODE);
 }

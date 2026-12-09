@@ -663,13 +663,35 @@ describe("ProjectDetailsModal: who leads the matter", () => {
         expect(await screen.findByText("Updated")).toBeInTheDocument();
     });
 
-    it("shows the refusal in words and keeps the choice", async () => {
+    it("a person who entered training meanwhile: says so in gray and offers only who can still carry it", async () => {
         asRole("admin");
         vi.mocked(changeProjectCarrier).mockRejectedValue(new MikeApiError({ status: 400, message: "People in training cannot carry an asunto.", code: "carrier_target_trainee" }));
         const user = userEvent.setup();
         open();
         await choose(user, "Juanito");
+        // The options reloaded after the refusal no longer list him.
+        vi.mocked(getProjectCarrierOptions).mockResolvedValue({ carrier: pedrito, has_team: false, candidates: [] });
         await user.click(screen.getByRole("button", { name: "Update" }));
-        expect(await screen.findByText("People in training cannot carry an asunto.")).toBeInTheDocument();
+        const line = await screen.findByText("Juanito entered training; choose someone else.");
+        expect(line).not.toHaveClass("text-red-600");
+        expect(line).toHaveClass("text-gray-500");
+        await waitFor(() => expect(getProjectCarrierOptions).toHaveBeenCalledTimes(2));
+        await user.click(await screen.findByRole("button", { name: "Who leads the matter" }));
+        expect(screen.queryByRole("menuitem", { name: /Juanito/ })).toBeNull();
+    });
+
+    it("another refusal (a 4xx) is said in gray; a fault stays red", async () => {
+        asRole("admin");
+        vi.mocked(changeProjectCarrier).mockRejectedValueOnce(new MikeApiError({ status: 409, message: "This person already leads this asunto.", code: "carrier_unchanged" }));
+        const user = userEvent.setup();
+        open();
+        await choose(user, "Juanito");
+        await user.click(screen.getByRole("button", { name: "Update" }));
+        expect(await screen.findByText(/already leads/i)).toHaveClass("text-gray-500");
+
+        vi.mocked(changeProjectCarrier).mockRejectedValueOnce(new MikeApiError({ status: 500, message: "boom" }));
+        await user.click(screen.getByRole("button", { name: "Update" }));
+        const fault = await screen.findByText(/could not|couldn't|Something went wrong/i);
+        expect(fault).toHaveClass("text-red-600");
     });
 });

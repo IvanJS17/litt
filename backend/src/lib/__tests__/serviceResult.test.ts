@@ -49,6 +49,15 @@ describe("serviceResult", () => {
     expect(res.body).toEqual({ detail: "busy", code: "in_progress" });
   });
 
+  it("surfaces plain params for the interface sentence, only when there are some", () => {
+    const res = fakeRes();
+    sendServiceFailure(res as never, failure("conflict", "busy", "in_progress", { iguala: "Aurora" }));
+    expect(res.body).toEqual({ detail: "busy", code: "in_progress", params: { iguala: "Aurora" } });
+    const plain = fakeRes();
+    sendServiceFailure(plain as never, failure("conflict", "busy", "in_progress"));
+    expect(plain.body).not.toHaveProperty("params");
+  });
+
   it("routes internal errors through sendInternalError without leaking them", () => {
     const res = fakeRes();
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});

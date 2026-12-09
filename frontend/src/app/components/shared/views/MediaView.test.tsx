@@ -46,6 +46,39 @@ describe("MediaView", () => {
     expect(screen.queryByRole("heading", { name: /Automatic/ })).toBeNull();
   });
 
+  it("opens the original picture in another tab", async () => {
+    api.getDocumentMedia.mockResolvedValue(media({ text: "Lectura automática de la imagen\n\nTexto" }));
+    render(<MediaView documentId="d" filename="recibo.png" kind="image" />);
+    const link = await screen.findByRole("link", { name: "Open recibo.png in a new tab" });
+    expect(link).toHaveAttribute("href", "blob:synthetic");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noreferrer"));
+  });
+
+  it.each([
+    ["image", "no_donna_model", "It was saved before the firm chose the Donna model. To read it, upload a new version."],
+    ["image", "no_firm_key", "It was saved before the firm saved the key for the Donna model. To read it, upload a new version."],
+    ["audio", "no_transcription_key", "It was saved before the firm saved the transcription key. To transcribe it, upload a new version."],
+  ])("a %s saved before the setup (%s) says so once the cause no longer holds, without the old instruction", async (kind, reason, line) => {
+    api.getDocumentMedia.mockResolvedValue(media({ kind, status: kind === "image" ? "unread" : "untranscribed", reason, text: "x", outdated: true, settings_org_id: "org-1" }));
+    render(<MediaView documentId="d" filename="f" kind={kind as "image" | "audio"} />);
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    expect(screen.queryByText(/An administrator can/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /firm settings/ })).toBeNull();
+  });
+
+  it("links the settings path only for somebody who can administer, and writes it with ›", async () => {
+    api.getDocumentMedia.mockResolvedValue(media({ kind: "audio", status: "untranscribed", reason: "no_transcription_key", text: "x" }));
+    const { unmount } = render(<MediaView documentId="d" filename="n.ogg" kind="audio" />);
+    expect(await screen.findByText(/firm's settings › Voice notes \(3 steps\)/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Voice notes/ })).toBeNull();
+    unmount();
+    api.getDocumentMedia.mockResolvedValue(media({ kind: "audio", status: "untranscribed", reason: "no_transcription_key", text: "x", settings_org_id: "org-1" }));
+    render(<MediaView documentId="d" filename="n.ogg" kind="audio" />);
+    const link = await screen.findByRole("link", { name: "Open firm settings › Voice notes" });
+    expect(link.getAttribute("href")).toContain("org-1");
+  });
+
   it("says it is reading while the job runs, and asks again", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     api.getDocumentMedia.mockResolvedValueOnce(media({ status: "processing" })).mockResolvedValue(media({ text: "Lectura automática de la imagen\n\nListo" }));

@@ -850,14 +850,17 @@ export function DocumentSidePanel({
                                         : "—"
                                 }
                             />
-                            <DataRow
-                                label={t("shared.documentSidePanel.pages")}
-                                value={
-                                    selectedPageCount != null
-                                        ? String(selectedPageCount)
-                                        : "—"
-                                }
-                            />
+                            {/* A picture or a voice note has no pages. */}
+                            {selectedViewType === "image" || selectedViewType === "audio" ? null : (
+                                <DataRow
+                                    label={t("shared.documentSidePanel.pages")}
+                                    value={
+                                        selectedPageCount != null
+                                            ? String(selectedPageCount)
+                                            : "—"
+                                    }
+                                />
+                            )}
                             <TrainingVersionStatus
                                 documentId={doc.id}
                                 versionId={selectedVersionId}

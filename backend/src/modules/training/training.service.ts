@@ -21,6 +21,7 @@
 // organization, the actor and the affected user. Never the stage, the practice
 // area or the mentor: those are learning data (docs/training.md).
 
+import { carriesFailure } from "./training.carries";
 import type {
     TrainingEffectiveStage,
     TrainingMembership,
@@ -515,12 +516,6 @@ function mentorHasPupils() {
  * themselves. An owner or admin may assign a member to any mentor, and move a
  * pupil who already has one. Never an owner or an admin as the pupil.
  */
-const TRAINEE_CARRIES_ASUNTO = failure(
-    "conflict",
-    "This person carries an asunto. Hand their asuntos to someone else first (Editar detalles > Quién lleva el asunto).",
-    "trainee_carries_asunto",
-);
-
 const MENTOR_IS_TRAINEE = failure(
     "conflict",
     "A person in training cannot be a mentor.",
@@ -595,7 +590,7 @@ export async function assignPupil(
         });
         if (error) {
             // The database refuses someone who carries an asunto, in this very statement (LT005).
-            if (error.code === "LT005") return TRAINEE_CARRIES_ASUNTO;
+            if (error.code === "LT005") return carriesFailure(db, actor.orgId, traineeId);
             if (error.code === "LT006") return MENTOR_IN_TRAINING;
             if (error.code === "23505")
                 return failure(
@@ -716,7 +711,7 @@ export async function setStage(
               updated_at: now,
           });
     if (error) {
-        if (error.code === "LT005") return TRAINEE_CARRIES_ASUNTO;
+        if (error.code === "LT005") return carriesFailure(db, actor.orgId, actor.userId);
         if (error.code === "LT006") return MENTOR_IN_TRAINING;
         if (error.code === "23505")
             return failure("conflict", "The stage changed meanwhile. Try again.");

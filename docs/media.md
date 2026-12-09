@@ -90,6 +90,14 @@ the text; the viewer (`MediaView`) shows the picture or an audio player, then th
 the plain line that says why there is none. A job that fails keeps the state «processing» until its retries run out, then
 «failed».
 
+A reason that depends on the firm's setup (`no_donna_model`, `no_firm_key`, `no_vision`, `no_transcription_key`) is kept as it was
+when the version was saved. When the same GET finds that the cause no longer holds (a Donna model that reads pictures now
+resolves on the firm's key; a firm key that transcribes exists) it adds `outdated: true`, and the viewer says «Se guardó antes de
+que el despacho eligiera el modelo…; para leerla, sube una versión nueva». There is no «Leer ahora»: a reading is queued only
+when a version is stored, with the firm's key, rule 7, the daily cap and the audit of that path; a second entry point would
+need all of them again. For an owner or admin of the firm the response also carries `settings_org_id`, so the hint links to
+the settings page that fixes it.
+
 ## In a WhatsApp group
 
 `whatsapp.sink.ts` downloads a group's picture, voice note, audio or file within its type's limit, checks it, converts HEIC and

@@ -41,6 +41,8 @@ export type ServiceFailure =
       detail: string;
       /** Optional machine-readable code surfaced to the client. */
       code?: string;
+      /** Optional plain values the interface language puts into its sentence (a name). */
+      params?: Record<string, string>;
     }
   | { ok: false; kind: "error"; error: unknown };
 
@@ -54,8 +56,10 @@ export function failure(
   kind: Exclude<ServiceFailureKind, "error">,
   detail: string,
   code?: string,
+  params?: Record<string, string>,
 ): ServiceFailure {
-  return code ? { ok: false, kind, detail, code } : { ok: false, kind, detail };
+  const base = code ? { ok: false as const, kind, detail, code } : { ok: false as const, kind, detail };
+  return params ? { ...base, params } : base;
 }
 
 // A service's `{ data, error }` from supabase-js carries a PLAIN object
@@ -116,5 +120,6 @@ export function sendServiceFailure(
   return res.status(STATUS_FOR_KIND[failure.kind]).json({
     ...(failure.code ? { code: failure.code } : {}),
     detail: failure.detail,
+    ...(failure.params ? { params: failure.params } : {}),
   });
 }
