@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   decideProfileFacts: vi.fn(),
   getProfileExtractionRoute: vi.fn(),
   extractProfileFacts: vi.fn(),
+  getClientLineOfBusiness: vi.fn(),
   notifyError: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
@@ -25,6 +26,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   decideProfileFacts: mocks.decideProfileFacts,
   getProfileExtractionRoute: mocks.getProfileExtractionRoute,
   extractProfileFacts: mocks.extractProfileFacts,
+  getClientLineOfBusiness: mocks.getClientLineOfBusiness,
 }));
 vi.mock("@/app/lib/userFacingError", () => ({
   notifyError: mocks.notifyError,
@@ -79,6 +81,16 @@ beforeEach(() => {
   mocks.getClientProfile.mockResolvedValue(profile());
   // No route by default: the button of assisted extraction is not offered.
   mocks.getProfileExtractionRoute.mockResolvedValue(null);
+  // Nothing captured in «Giro y materias» (its own suite is ClientLineOfBusiness.test.tsx).
+  mocks.getClientLineOfBusiness.mockResolvedValue({
+    retainer: true,
+    can_write: false,
+    giro: null,
+    materias: [],
+    has_law_alert_profile: false,
+    captured_by: null,
+    captured_at: null,
+  });
 });
 
 describe("ClientProfile", () => {

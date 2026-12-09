@@ -3162,6 +3162,41 @@ export type ClientProfile = {
   people: ProfilePerson[];
 };
 
+/** The closed list of areas of law of a client's line of business (the eleven ContextLex MX uses). */
+export type ClientMateria =
+  | "penal"
+  | "civil"
+  | "mercantil"
+  | "fiscal"
+  | "laboral"
+  | "administrativo"
+  | "electoral"
+  | "constitucional"
+  | "ambiental"
+  | "salud"
+  | "educacion";
+
+/** The client's line of business (giro) and materias of an iguala, as the lawyer captured them. */
+export type ClientLineOfBusiness = {
+  /** The matter is a private retainer; only then does it take a giro. */
+  retainer: boolean;
+  /** The caller may save it: matter owner or editor who is not in training. */
+  can_write: boolean;
+  /** Short text (at most 120 characters) the lawyer wrote; null while nothing is captured. */
+  giro: string | null;
+  materias: ClientMateria[];
+  /** Giro and at least one materia are captured: what the law-change radar needs to run. */
+  has_law_alert_profile: boolean;
+  /** Who saved it and when; null while nothing is saved. */
+  captured_by: ProfilePerson | null;
+  captured_at: string | null;
+};
+
+export type ClientLineOfBusinessInput = {
+  giro: string;
+  materias: ClientMateria[];
+};
+
 export type ProfileFactInput = {
   kind: ProfileFactKind;
   label: string;
