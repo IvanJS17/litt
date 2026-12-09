@@ -509,6 +509,12 @@ function mentorHasPupils() {
  * themselves. An owner or admin may assign a member to any mentor, and move a
  * pupil who already has one. Never an owner or an admin as the pupil.
  */
+const TRAINEE_CARRIES_ASUNTO = failure(
+    "conflict",
+    "This person carries an asunto. Hand their asuntos to someone else first (Editar detalles > Quién lleva el asunto).",
+    "trainee_carries_asunto",
+);
+
 export async function assignPupil(
     db: Db,
     actor: Actor & { userId: unknown; mentorUserId?: unknown },
@@ -570,6 +576,8 @@ export async function assignPupil(
             assigned_by: actor.actorId,
         });
         if (error) {
+            // The database refuses someone who carries an asunto, in this very statement (LT005).
+            if (error.code === "LT005") return TRAINEE_CARRIES_ASUNTO;
             if (error.code === "23505")
                 return failure(
                     "conflict",
@@ -689,6 +697,7 @@ export async function setStage(
               updated_at: now,
           });
     if (error) {
+        if (error.code === "LT005") return TRAINEE_CARRIES_ASUNTO;
         if (error.code === "23505")
             return failure("conflict", "The stage changed meanwhile. Try again.");
         if (error.code === "23514") return failure("validation", "Choose a practice area.");

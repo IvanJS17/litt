@@ -717,6 +717,12 @@ export function ProjectWorkspaceProvider({
                                 prev ? { ...prev, user_id: userId } : prev,
                             )
                         }
+                        onRetainerChanged={() => {
+                            // The sections of an iguala (Solicitudes, Ficha, Radar, Reporte) follow the matter.
+                            getProject(projectId)
+                                .then((loaded) => setProject(loaded))
+                                .catch(() => undefined);
+                        }}
                         onShareProject={() => {
                             setProjectDetailsOpen(false);
                             setAccessModalOpen(true);

@@ -1727,6 +1727,13 @@
       "invitation_already_member": "Esa persona ya es miembro de este despacho.",
       "invitation_email_invalid": "Escribe una dirección de correo válida.",
       "matter_has_owner": "Este asunto ya tiene propietario.",
+      "retainer_forbidden": "Solo quien lleva el asunto, o un propietario o administrador del despacho, puede hacerlo iguala.",
+      "retainer_trainee": "Una persona en formación no puede crear una iguala; pídeselo a tu mentor o a un administrador.",
+      "matter_exists": "Este asunto ya tiene un equipo privado. Recarga la página para verlo.",
+      "matter_team_invalid": "Revisa el equipo: cada persona debe ser miembro actual del despacho y tener una sola función.",
+      "matter_team_owner_missing": "Elige al menos a una persona responsable.",
+      "matter_team_trainee_owner": "Una persona en formación no puede ser Responsable de una iguala. Elige a otra persona o déjala como Edita.",
+      "matter_team_project_owner_missing": "Quien lleva el asunto debe seguir en el equipo.",
       "matter_not_retainer": "Este asunto no es una iguala, así que no tiene ficha del cliente, solicitudes ni radar de vencimientos.",
       "matter_owner_required": "Solo quien lleva el asunto puede hacer esto.",
       "matter_owner_target_invalid": "Elige a un miembro actual del despacho.",
@@ -1858,7 +1865,8 @@
       "carrier_target_invalid": "Elige a otro miembro actual del despacho.",
       "carrier_target_trainee": "Las personas en formación no pueden llevar un asunto: elige a un abogado.",
       "carrier_unchanged": "Esa persona ya lleva este asunto.",
-      "successor_trainee": "Las personas en formación no pueden llevar un asunto: elige a un abogado para que lo reciba."
+      "successor_trainee": "Las personas en formación no pueden llevar un asunto: elige a un abogado para que lo reciba.",
+      "trainee_carries_asunto": "Primero pasa sus asuntos a otra persona (Editar detalles › Quién lleva el asunto)."
     },
     "couldnt": "No fue posible {action}",
     "couldntTryAgain": "No fue posible {action}. Inténtalo de nuevo.",
@@ -9410,6 +9418,7 @@
     "org": {
       "loadFailed": "No se pudo cargar la formación.",
       "memberIntro": "Aquí lees los criterios de tu despacho. Tu formación personal (tu mentor y tus etapas) está en Ajustes → Mi formación.",
+      "carriesAsunto": "Primero pasa sus asuntos a otra persona (Editar detalles › Quién lleva el asunto).",
       "pupilHasMentor": "Esta persona ya tiene mentor. Solo el propietario o un administrador puede cambiarlo.",
       "mentorHasPupils": "Esta persona todavía tiene aprendices. Libéralos o asígnales otro mentor primero.",
       "mentorLabel": "Su mentor:",
@@ -10352,5 +10361,40 @@
     "upcoming": "{count, plural, =0 {sin vencimientos} one {# vencimiento en los próximos 90 días} other {# vencimientos en los próximos 90 días}}",
     "truncated": "Hay igualas que no se muestran aquí. Abre cada asunto para verlas.",
     "legend": "Son cifras de la iguala, no una evaluación de desempeño de nadie."
+  },
+  "retainerCreate": {
+    "label": "Es iguala",
+    "help": "Una iguala lleva las solicitudes continuas de un cliente: ficha del cliente, radar de vencimientos y reporte. Al activarla eliges quién forma su equipo.",
+    "helpOn": "Este asunto es una iguala privada. Sus solicitudes, la ficha del cliente, el radar y el reporte están en las secciones del asunto.",
+    "onlyOwner": "Solo quien lleva el asunto puede cambiar esto.",
+    "inTraining": "Una persona en formación no puede crear una iguala; pídeselo a tu mentor o a un administrador.",
+    "hasRequests": "Esta iguala ya tiene solicitudes, así que sigue siendo una iguala.",
+    "offDone": "Ya no es una iguala. El asunto sigue siendo privado, con su equipo.",
+    "onDone": "Listo: el asunto es una iguala privada con su equipo.",
+    "editTeam": "Editar equipo",
+    "couldNotChange": "No se pudo cambiar la marca de iguala.",
+    "couldNotCreate": "No se pudo crear la iguala.",
+    "couldNotSave": "No se pudo guardar el equipo.",
+    "breadcrumb": "Equipo de la iguala",
+    "title": "Quién forma el equipo de esta iguala",
+    "why": "La iguala es privada: solo su equipo abre el asunto, la ficha del cliente y las solicitudes.",
+    "optional": "Puedes cambiar el equipo después, en Editar detalles.",
+    "teamLabel": "Equipo de la iguala",
+    "roleOf": "Función de {name}",
+    "remove": "Quitar a {name} del equipo",
+    "addLabel": "Agregar a alguien del despacho",
+    "addPlaceholder": "Elegir persona",
+    "roleHelp": "Responsable: lleva el asunto y administra el equipo. Edita: trabaja en el asunto y en sus solicitudes. Solo lectura: ve el asunto sin cambiarlo.",
+    "needsOwner": "Elige al menos a una persona responsable.",
+    "confirmCreate": "Crear iguala",
+    "confirmSave": "Guardar equipo",
+    "working": "Guardando…",
+    "loading": "Preparando el equipo…",
+    "loadFailed": "No se pudo preparar el equipo de esta iguala. Cierra esta ventana e inténtalo de nuevo.",
+    "role": {
+      "matter_owner": "Responsable",
+      "editor": "Edita",
+      "viewer": "Solo lectura"
+    }
   }
 }

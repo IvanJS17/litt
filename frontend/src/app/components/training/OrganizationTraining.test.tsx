@@ -59,6 +59,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     listPlaybooks: vi.fn(async () => []),
 }));
 vi.mock("@/app/lib/userFacingError", () => ({
+    errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null,
     notifyError: vi.fn(),
     userFacingApiError: () => "No se pudo cargar la formación.",
 }));
@@ -238,6 +239,21 @@ describe("Ajustes del despacho → Formación, for an owner or admin", () => {
             esMX.errors.action.releasePupil,
         ]);
         for (const action of actions()) expect(action, action).not.toMatch(/\b(the|designate|remove|assign|release|pupil)\b/i);
+    });
+
+    it("says in one plain line, with no error popup, to hand over the asuntos of someone who carries one", async () => {
+        const carries = Object.assign(new Error("conflict"), { code: "trainee_carries_asunto" });
+        vi.mocked(api.assignTrainingPupil).mockRejectedValueOnce(carries);
+        renderEs(<OrganizationTraining />);
+        fireEvent.change(await screen.findByRole("combobox", { name: "Elegir mentor para Eva Libre" }), { target: { value: "mentor-1" } });
+        const line = await screen.findByText("Primero pasa sus asuntos a otra persona (Editar detalles › Quién lleva el asunto).");
+        expect(line.className).not.toMatch(/red/);
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(notifyError).not.toHaveBeenCalled();
+        // Not automatic: nothing else was called, and the next change clears the line.
+        expect(api.releaseTrainingPupil).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByRole("combobox", { name: "Elegir mentor para Eva Libre" }), { target: { value: "mentor-1" } });
+        await waitFor(() => expect(screen.queryByText(/Primero pasa sus asuntos/)).toBeNull());
     });
 
     it("explains why a mentor with aprendices cannot be retired", async () => {

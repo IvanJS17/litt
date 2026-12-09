@@ -894,3 +894,34 @@ describe("GET /training/stage: a junior's criteria contrast (layer 3, card 13)",
         });
     });
 });
+
+describe("somebody who carries an asunto is not put in training", () => {
+    // The refusal itself is the database's (SQLSTATE LT005, in the statement that writes the row:
+    // traineeCarries.postgres.test.ts); here, that the service says it with one clear code.
+    const carries = { code: "LT005", message: "Someone who carries an asunto cannot be put in training" };
+
+    it("assigning a pupil: refused with a code that says to hand the asuntos over first, nothing is written", async () => {
+        state.failNext("training_pupils", "insert", carries);
+        expect(await assignPupil(state.db, { ...as(MENTOR), userId: PUPIL })).toMatchObject({
+            ok: false,
+            kind: "conflict",
+            code: "trainee_carries_asunto",
+        });
+        expect(rows("training_pupils")).toEqual([]);
+        expect(audits).toEqual([]);
+        // The same person, once their asuntos are elsewhere (the database no longer refuses): it works.
+        expect(await assignPupil(state.db, { ...as(MENTOR), userId: PUPIL })).toMatchObject({ ok: true });
+    });
+
+    it("setting a first stage: refused the same way, nothing is written", async () => {
+        withPupil();
+        state.failNext("training_stages", "insert", carries);
+        expect(await setStage(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, stage: "pasante" })).toMatchObject({
+            ok: false,
+            kind: "conflict",
+            code: "trainee_carries_asunto",
+        });
+        expect(rows("training_stages")).toEqual([]);
+        expect(await setStage(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, stage: "pasante" })).toMatchObject({ ok: true });
+    });
+});

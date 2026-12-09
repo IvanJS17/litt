@@ -5,6 +5,11 @@ import { createServerSupabase } from "../../lib/supabase";
 import { sendServiceFailure } from "../../lib/serviceResult";
 import type { AuthenticatedIdentity } from "../../lib/recovery/identity/authStateMatrix";
 import {
+  createRetainerMatter,
+  readRetainerTeamSetup,
+  setMatterTeam,
+} from "./matters.create";
+import {
   assignMatterOwner,
   DRIVE_FOLDER_ID_PATTERN,
   listMattersWithoutOwner,
@@ -63,6 +68,52 @@ function requestedFolder(
     ? { value: folder }
     : { invalid: true };
 }
+
+function actorOf(res: Response) {
+  return {
+    userId: res.locals.userId as string,
+    userEmail: (res.locals.userEmail as string | undefined) ?? null,
+  };
+}
+
+function teamOf(body: unknown): unknown {
+  return typeof body === "object" && body !== null && !Array.isArray(body)
+    ? (body as { team?: unknown }).team
+    : undefined;
+}
+
+/** What the team step shows: who is proposed for a new iguala's team, or the team of the matter (docs/matter-requests.md). */
+matterSettingsRouter.get("/team-setup", requireAuth, async (req, res) => {
+  const result = await readRetainerTeamSetup(createServerSupabase(), {
+    ...actorOf(res),
+    projectId: req.params.projectId,
+  });
+  if (!result.ok) return sendServiceFailure(res, result);
+  return res.json(result.data);
+});
+
+/** Make the asunto an iguala: its private matter, its team and the retainer mark, in one transaction. */
+matterSettingsRouter.post("/retainer", requireAuth, requireMfaIfEnrolled, async (req, res) => {
+  const result = await createRetainerMatter(createServerSupabase(), {
+    ...actorOf(res),
+    projectId: req.params.projectId,
+    team: teamOf(req.body),
+  });
+  if (!result.ok) return sendServiceFailure(res, result);
+  return res.status(201).json(result.data);
+});
+
+/** Replace the team of the matter (its active owner). */
+matterSettingsRouter.put("/:matterId/team", requireAuth, requireMfaIfEnrolled, async (req, res) => {
+  const result = await setMatterTeam(createServerSupabase(), {
+    ...actorOf(res),
+    projectId: req.params.projectId,
+    matterId: req.params.matterId,
+    team: teamOf(req.body),
+  });
+  if (!result.ok) return sendServiceFailure(res, result);
+  return res.json(result.data);
+});
 
 matterSettingsRouter.get("/:matterId/drive-folder", requireAuth, async (req, res) => {
   const ids = requestIds(req);

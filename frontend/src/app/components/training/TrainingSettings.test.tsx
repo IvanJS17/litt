@@ -64,6 +64,7 @@ vi.mock("@/app/contexts/WorkspaceContext", () => ({
     useWorkspace: () => ({ organizations: [{ id: "org-1", name: "Despacho Ruiz" }] }),
 }));
 vi.mock("@/app/lib/userFacingError", () => ({
+    errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null,
     notifyError: vi.fn(),
     userFacingApiError: () => "No se pudo cargar tu formación.",
 }));
@@ -195,6 +196,22 @@ describe("Ajustes → Formación", () => {
         );
         await waitFor(() => expect(api.releaseTrainingPupil).toHaveBeenCalledTimes(2));
         expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("says in one plain line, with no error popup, to hand over the asuntos of a pupil who carries one", async () => {
+        vi.mocked(api.getMyTraining).mockResolvedValue([{ org_id: "org-1", is_mentor: true, mentor_user_id: null, stages: [] }]);
+        vi.mocked(api.getMyPupils).mockResolvedValue({ pupils: [{ user_id: "pupil-1", stages: [] }], candidates: [] });
+        vi.mocked(api.setTrainingStage).mockRejectedValueOnce(Object.assign(new Error("conflict"), { code: "trainee_carries_asunto" }));
+        render(
+            <IntlClientProvider locale="es-MX" messages={esMX}>
+                <TrainingSettings />
+            </IntlClientProvider>,
+        );
+        fireEvent.click(await screen.findByRole("button", { name: "Guardar etapa" }));
+        const line = await screen.findByText("Primero pasa sus asuntos a otra persona (Editar detalles › Quién lleva el asunto).");
+        expect(line.className).not.toMatch(/red/);
+        expect(notifyError).not.toHaveBeenCalled();
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("names what failed in Spanish: no English fragment reaches the title of a failed change", async () => {

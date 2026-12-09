@@ -9,6 +9,7 @@ import {
     getProject,
     getProjectCarrierOptions,
     listOrgs,
+    setMatterRetainer,
 } from "@/app/lib/mikeApi";
 import type { Project } from "@/app/components/shared/types";
 import { ProjectDetailsModal } from "./ProjectDetailsModal";
@@ -19,6 +20,16 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     getProject: vi.fn(),
     getProjectCarrierOptions: vi.fn(),
     changeProjectCarrier: vi.fn(),
+    setMatterRetainer: vi.fn(),
+    getRetainerTeamSetup: vi.fn().mockResolvedValue({
+        mode: "create",
+        matter_id: null,
+        project_id: "project-1",
+        project_owner_id: "user-1",
+        team: [{ user_id: "user-1", role: "matter_owner", reason: "project_owner" }],
+        members: [{ user_id: "user-1", display_name: "Ana Owner", email: "ana@example.test", org_role: "member" }],
+    }),
+    createRetainer: vi.fn().mockResolvedValue({ matter_id: "matter-1", project_id: "project-1", is_retainer: true }),
     getTrainingReviewMarks: vi.fn().mockResolvedValue({ project_ids: [], request_type_ids: [] }),
 }));
 
@@ -420,6 +431,127 @@ describe("Donna's switch in the project details", () => {
         render(<ProjectDetailsModal open project={{ ...project, org_id: null }} canEdit onClose={vi.fn()} onSave={vi.fn()} />);
         await screen.findByLabelText("Organisation");
         expect(screen.queryByRole("switch", { name: "Turn on Donna in this project" })).toBeNull();
+    });
+
+    // «Es iguala»: one switch, one step to choose the team, nothing red after a click.
+    describe("Retainer (iguala) switch", () => {
+        const detail = (extra: Record<string, unknown>) =>
+            vi.mocked(getProject).mockResolvedValue({ ...project, donna_enabled: true, ...extra } as never);
+        const open = (props: Partial<Project> = {}, onRetainerChanged = vi.fn()) =>
+            render(
+                <ProjectDetailsModal
+                    open
+                    project={{ ...project, organization_name: "Elite Law LLP", visibility: "organization", ...props }}
+                    canEdit
+                    onClose={vi.fn()}
+                    onSave={vi.fn()}
+                    onRetainerChanged={onRetainerChanged}
+                />,
+            );
+
+        it("is offered to the asunto's owner, and turning it on opens the team step instead of saving", async () => {
+            detail({ can_mark_retainer: true });
+            const user = userEvent.setup();
+            open();
+            const toggle = await screen.findByRole("switch", { name: "Is a retainer" });
+            expect(toggle).toHaveAttribute("aria-checked", "false");
+            await user.click(toggle);
+            expect(await screen.findByText("Who forms this retainer's team")).toBeInTheDocument();
+            expect(screen.getByText("A retainer is private: only its team opens the asunto, the client profile and the requests.")).toBeInTheDocument();
+            // Nothing was made by the click itself, and the switch still says off.
+            expect(setMatterRetainer).not.toHaveBeenCalled();
+            expect(toggle).toHaveAttribute("aria-checked", "false");
+        });
+
+        it("explains, without red, why a person in training cannot make an iguala", async () => {
+            detail({ can_mark_retainer: false, retainer_in_training: true });
+            open();
+            const toggle = await screen.findByRole("switch", { name: "Is a retainer" });
+            expect(toggle).toBeDisabled();
+            expect(screen.getByText("A person in training cannot create a retainer; ask your mentor or an administrator.")).toBeInTheDocument();
+            expect(screen.queryByRole("alert")).toBeNull();
+        });
+
+        it("does not let a person in training with an owner seat change the iguala or its team", async () => {
+            detail({ matter_id: "matter-1", matter_retainer: true, matter_role: "matter_owner", matter_has_requests: false, private_matter: true, retainer_in_training: true });
+            open();
+            const toggle = await screen.findByRole("switch", { name: "Is a retainer" });
+            expect(toggle).toBeDisabled();
+            expect(screen.queryByRole("button", { name: "Edit team" })).toBeNull();
+        });
+
+        it("is not offered to someone who may not mark the asunto", async () => {
+            detail({ can_mark_retainer: false });
+            open();
+            await screen.findByLabelText("Organisation");
+            await waitFor(() => expect(getProject).toHaveBeenCalled());
+            expect(screen.queryByRole("switch", { name: "Is a retainer" })).toBeNull();
+        });
+
+        it("turns an iguala off when it has no requests, saying the asunto stays private with its team", async () => {
+            detail({ matter_id: "matter-1", matter_retainer: true, matter_role: "matter_owner", matter_has_requests: false, private_matter: true });
+            vi.mocked(setMatterRetainer).mockResolvedValue({ matter_id: "matter-1", is_retainer: false });
+            const onRetainerChanged = vi.fn();
+            const user = userEvent.setup();
+            open({}, onRetainerChanged);
+            const toggle = await screen.findByRole("switch", { name: "Is a retainer" });
+            expect(toggle).toHaveAttribute("aria-checked", "true");
+            detail({ matter_id: "matter-1", matter_retainer: false, matter_role: "matter_owner", matter_has_requests: false, private_matter: true });
+            await user.click(toggle);
+            expect(setMatterRetainer).toHaveBeenCalledWith("project-1", "matter-1", false);
+            expect(await screen.findByText("It is no longer a retainer. The asunto stays private, with its team.")).toBeInTheDocument();
+            expect(onRetainerChanged).toHaveBeenCalled();
+        });
+
+        it("disables the switch of an iguala with requests and says why, before any click", async () => {
+            detail({ matter_id: "matter-1", matter_retainer: true, matter_role: "matter_owner", matter_has_requests: true, private_matter: true });
+            open();
+            const toggle = await screen.findByRole("switch", { name: "Is a retainer" });
+            expect(toggle).toBeDisabled();
+            expect(screen.getByText("This retainer already has requests, so it stays a retainer.")).toBeInTheDocument();
+            expect(screen.queryByRole("alert")).toBeNull();
+        });
+
+        it("shows a member of the team who is not its owner the state, read only", async () => {
+            detail({ matter_id: "matter-1", matter_retainer: true, matter_role: "editor", matter_has_requests: false, private_matter: true });
+            open();
+            const toggle = await screen.findByRole("switch", { name: "Is a retainer" });
+            expect(toggle).toBeDisabled();
+            expect(screen.getByText("Only the person who runs the asunto can change this.")).toBeInTheDocument();
+            expect(screen.queryByRole("button", { name: "Edit team" })).toBeNull();
+        });
+
+        it("offers the owner of the matter to edit the team", async () => {
+            detail({ matter_id: "matter-1", matter_retainer: true, matter_role: "matter_owner", matter_has_requests: false, private_matter: true });
+            const user = userEvent.setup();
+            open();
+            await user.click(await screen.findByRole("button", { name: "Edit team" }));
+            expect(await screen.findByText("Who forms this retainer's team")).toBeInTheDocument();
+        });
+
+        it("marks again an existing private matter that is not a retainer without asking for a team", async () => {
+            detail({ matter_id: "matter-1", matter_retainer: false, matter_role: "matter_owner", matter_has_requests: false, private_matter: true });
+            vi.mocked(setMatterRetainer).mockResolvedValue({ matter_id: "matter-1", is_retainer: true });
+            const user = userEvent.setup();
+            open();
+            await user.click(await screen.findByRole("switch", { name: "Is a retainer" }));
+            expect(setMatterRetainer).toHaveBeenCalledWith("project-1", "matter-1", true);
+            expect(screen.queryByText("Who forms this retainer's team")).toBeNull();
+        });
+
+        it("cancelling the second factor of the switch is silent", async () => {
+            detail({ matter_id: "matter-1", matter_retainer: true, matter_role: "matter_owner", matter_has_requests: false, private_matter: true });
+            vi.mocked(setMatterRetainer).mockRejectedValue(
+                new MikeApiError({ status: 403, code: "mfa_verification_required", message: "second factor" }),
+            );
+            const user = userEvent.setup();
+            open();
+            await user.click(await screen.findByRole("switch", { name: "Is a retainer" }));
+            await user.click(await screen.findByRole("button", { name: "Decline second factor" }));
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(screen.queryByText(/Could not change the retainer mark/)).toBeNull();
+            expect(await screen.findByRole("switch", { name: "Is a retainer" })).toHaveAttribute("aria-checked", "true");
+        });
     });
 });
 

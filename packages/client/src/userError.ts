@@ -306,6 +306,8 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     carrier_unchanged: "conflict",
     // A handover of asuntos (departure, recovery) never names a person in training (400).
     successor_trainee: "validation",
+    // Putting someone in training while they carry an asunto or lead an iguala (409): hand it over first.
+    trainee_carries_asunto: "conflict",
     triage_in_progress: "conflict",
     triage_item_decided: "conflict",
     triage_item_obsolete: "conflict",
@@ -514,6 +516,15 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // A matter that still has an active owner cannot be given another one;
     // retrying does not help (the list of matters without an owner does).
     matter_has_owner: "conflict",
+    // Making an asunto an iguala: who may, and the team it needs. Retrying the
+    // same request cannot help; the message says what to change.
+    retainer_forbidden: "forbidden",
+    retainer_trainee: "forbidden",
+    matter_exists: "conflict",
+    matter_team_invalid: "validation",
+    matter_team_owner_missing: "validation",
+    matter_team_trainee_owner: "validation",
+    matter_team_project_owner_missing: "validation",
     // Ours, not theirs
     internal_error: "server",
     upstream_unavailable: "unavailable",

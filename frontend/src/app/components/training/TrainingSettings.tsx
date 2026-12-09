@@ -30,7 +30,7 @@ import {
     type TrainingStage,
     type TrainingStageEntry,
 } from "@/app/lib/mikeApi";
-import { notifyError, userFacingApiError } from "@/app/lib/userFacingError";
+import { errorCode, notifyError, userFacingApiError } from "@/app/lib/userFacingError";
 import { useFirmPracticeAreas } from "./firmPracticeAreas";
 import { MemberIdentity, membersById } from "./trainingShared";
 import { usePracticeLabel, useStageLabel } from "./supervision/supervisionShared";
@@ -253,6 +253,8 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
     const [data, setData] = useState<TrainingMyPupils | null>(null);
     const [candidate, setCandidate] = useState("");
     const [busy, setBusy] = useState(false);
+    // Somebody who carries an asunto is not put in training until it is handed over: said in one plain line, not as a failure.
+    const [carriesNote, setCarriesNote] = useState(false);
     const mfa = useMfaStepUp();
 
     const load = useCallback(async () => {
@@ -269,10 +271,12 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
 
     const run = async (action: string, change: () => Promise<void>) => {
         setBusy(true);
+        setCarriesNote(false);
         try {
             await mfa.run(change);
             await load();
         } catch (error) {
+            if (errorCode(error) === "trainee_carries_asunto") return void setCarriesNote(true);
             notifyError(error, {
                 action,
                 operation: "training.manage",
@@ -327,6 +331,11 @@ function MyPupils({ orgId, orgName }: { orgId: string; orgName: string }) {
                     </div>
                 )}
             </SettingsRow>
+            {carriesNote ? (
+                <SettingsRow>
+                    <SettingsDescription id="trainee-carries-asunto">{t("training.org.carriesAsunto")}</SettingsDescription>
+                </SettingsRow>
+            ) : null}
             {data?.pupils.length === 0 && (
                 <SettingsRow>
                     <SettingsDescription>{t("training.todaviaNoTienesPupilosAqui")}</SettingsDescription>

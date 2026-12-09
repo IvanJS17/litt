@@ -19,7 +19,7 @@ import {
     type TrainingOrgOverview,
 } from "@/app/lib/mikeApi";
 import { isOrgAdmin } from "@/app/lib/permissions";
-import { notifyError, userFacingApiError } from "@/app/lib/userFacingError";
+import { errorCode, notifyError, userFacingApiError } from "@/app/lib/userFacingError";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
 import { FirmCriteriaSection } from "./firmCriteria/FirmCriteriaSettings";
 import { MemberIdentity, membersById } from "./trainingShared";
@@ -62,6 +62,8 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
     const [overview, setOverview] = useState<TrainingOrgOverview | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [saving, setSaving] = useState<string | null>(null);
+    // Somebody who carries an asunto is not put in training until it is handed over: said in one plain line, not as a failure.
+    const [carriesNote, setCarriesNote] = useState(false);
 
     const load = useCallback(async () => {
         try {
@@ -98,10 +100,12 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
 
     const run = async (key: string, action: string, change: () => Promise<void>) => {
         setSaving(key);
+        setCarriesNote(false);
         try {
             await mfa.run(change);
             await load();
         } catch (error) {
+            if (errorCode(error) === "trainee_carries_asunto") return void setCarriesNote(true);
             notifyError(error, {
                 action,
                 operation: "training.manage",
@@ -136,6 +140,9 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
             {mfa.popup}
             <SettingsHeading id="mentores-y-aprendices">{t("training.org.mentorsHeading")}</SettingsHeading>
             <SettingsDescription>{t("training.org.mentorsHelpShort")}</SettingsDescription>
+            {carriesNote ? (
+                <SettingsDescription id="trainee-carries-asunto">{t("training.org.carriesAsunto")}</SettingsDescription>
+            ) : null}
             <SettingsMoreInfo>
                 <SettingsDescription>{t("training.org.mentorsHelpMore")}</SettingsDescription>
             </SettingsMoreInfo>
