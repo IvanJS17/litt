@@ -1,4 +1,3 @@
-import { Loader2 } from "lucide-react";
 import { FileTypeIcon } from "../../shared/FileTypeIcon";
 import { LegalSourceIcon } from "../../shared/LegalSourceIcon";
 import { legalSourceIconKind } from "../../shared/documentCapabilities";
@@ -47,14 +46,30 @@ export function citationTooltip(annotation: Citation, t: AppTranslate): string {
     return verification ? `${source} — ${verification}` : source;
 }
 
+/**
+ * The icon for a cited source: a source from a legal source is titled, not
+ * named like a file, so its document type picks the icon, as in the panel;
+ * anything else by its filename.
+ */
+export function SourceTypeIcon({
+    type,
+    filename,
+}: {
+    type?: string | null;
+    filename: string;
+}) {
+    const legalIcon = legalSourceIconKind(type);
+    if (legalIcon) return <LegalSourceIcon kind={legalIcon} />;
+    return <FileTypeIcon fileType={filename} className="h-3.5 w-3.5" />;
+}
+
 function CitationSourceIcon({ annotation }: { annotation: Citation }) {
     if (annotation.kind === "case") return <LegalSourceIcon kind="case" />;
-    // A source from a legal source is titled, not named like a file, so its
-    // document type picks the icon, as in the panel.
-    const legalIcon = legalSourceIconKind(annotation.document?.type);
-    if (legalIcon) return <LegalSourceIcon kind={legalIcon} />;
     return (
-        <FileTypeIcon fileType={annotation.filename} className="h-3.5 w-3.5" />
+        <SourceTypeIcon
+            type={annotation.document?.type}
+            filename={annotation.filename}
+        />
     );
 }
 
@@ -135,8 +150,6 @@ export function CitationsBlock({
     onCitationClick,
     onOpenSource,
     canOpenSource,
-    showWhenEmpty = false,
-    isLoading = false,
     reviewRefs,
 }: {
     citations: Citation[];
@@ -144,14 +157,12 @@ export function CitationsBlock({
     onCitationClick?: (citation: Citation) => void;
     onOpenSource?: (citation: Citation) => void;
     canOpenSource?: (citation: Citation) => boolean;
-    showWhenEmpty?: boolean;
-    isLoading?: boolean;
     /** Citation numbers the automatic check put in the low band. */
     reviewRefs?: readonly number[];
 }) {
     const t = useTranslations();
     const rows = buildCitationSourceRows(citations, t);
-    if (rows.length === 0 && !showWhenEmpty) return null;
+    if (rows.length === 0) return null;
 
     return (
         <div className="mt-2 mb-3">
@@ -160,9 +171,6 @@ export function CitationsBlock({
                     <h3 className="text-base font-serif text-gray-900">
                         {t("assistant.citationSources.citations")}
                     </h3>
-                    {isLoading && (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400" />
-                    )}
                 </div>
                 <div>
                     {rows.map((row) => {

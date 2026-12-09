@@ -6,6 +6,11 @@ import { readSseFrames } from "@/app/lib/sse";
 import { clientTranslator } from "@mike/client";
 import { reportGatewayLimit } from "@/app/lib/errorReporting";
 import { isPanelDocument } from "@/app/components/shared/types";
+import {
+  citationsRecordedEvent,
+  isRecordingCitations,
+  recordingCitationsEvent,
+} from "@/app/lib/citationsRecorded";
 import type { AssistantEvent, Citation } from "@/app/components/shared/types";
 import type { AssistantTurnHandle } from "@/app/lib/assistantTurnTypes";
 import type {
@@ -743,6 +748,26 @@ export async function consumeAssistantTurnStream(
           continue;
         }
 
+        if (data.type === "citations_recorded_start") {
+          // Opens when the model starts writing the call, so the step covers
+          // the time it spends writing the quotes.
+          if (!eventsRef.current.some(isRecordingCitations)) {
+            pushEvent(recordingCitationsEvent());
+          }
+          continue;
+        }
+
+        if (data.type === "citations_recorded") {
+          const recorded = citationsRecordedEvent(data);
+          // Completes the step its start frame opened, or adds it.
+          if (!updateMatchingEvent(isRecordingCitations, () => recorded)) {
+            pushEvent(recorded);
+          }
+          // The model writes the answer next.
+          pushThinkingPlaceholder();
+          continue;
+        }
+
         if (data.type === "text_card") {
           if (
             typeof data.card_id === "string" &&
@@ -1230,18 +1255,14 @@ export async function consumeAssistantTurnStream(
         }
 
         if (data.type === "citations") {
-          const status =
-            data.status === "started" ||
-            data.status === "partial" ||
-            data.status === "final"
-              ? data.status
-              : "final";
           const incoming = (data.citations ?? []) as Citation[];
-          if (status === "started" || status === "partial") {
+          // Recorded with cite_sources before the answer: the markers link
+          // as they stream. A block the model wrote anyway arrives only in
+          // the final frame.
+          if (data.status === "started" || data.status === "partial") {
             updateLatestAssistantMessage((message) => ({
               ...message,
               citations: incoming,
-              citationStatus: status,
             }));
             continue;
           }
@@ -1252,10 +1273,16 @@ export async function consumeAssistantTurnStream(
           // against a streaming block.
           finalizeStreamingContent();
           clearStreamingPlaceholders();
+          // A citations step opens when the model starts writing the call;
+          // one cut off before the call was complete never gets its result.
+          updateMatchingEvent(isRecordingCitations, (event) => ({
+            ...event,
+            isStreaming: false,
+            interrupted: true,
+          }));
           updateLatestAssistantMessage((message) => ({
             ...message,
             citations: incoming,
-            citationStatus: incoming.length ? "final" : undefined,
           }));
           continue;
         }

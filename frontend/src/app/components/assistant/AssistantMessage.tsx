@@ -41,6 +41,7 @@ import {
     withDelegationEvents,
 } from "./message/eventUtils";
 import { preprocessCitations } from "./message/citationUtils";
+import { currentCitationSteps } from "@/app/lib/citationsRecorded";
 import { useSmoothedReveal } from "./message/useSmoothedReveal";
 import { MarkdownContent } from "./message/MarkdownContent";
 import { FindingsSlot } from "@/app/components/training/review/FindingsSlot";
@@ -49,6 +50,7 @@ import { EditCardsSection } from "./message/EditCardsSection";
 import { FirmCriteriaConsulted } from "./message/FirmCriteriaConsulted";
 import {
     AskInputsBlock,
+    CitationsRecordedBlock,
     DocCreatedBlock,
     DocDownloadBlock,
     DocEditBlock,
@@ -93,7 +95,6 @@ interface Props {
      * nothing is saved. The block itself is never drawn.
      */
     findings?: { messageId: string | undefined; persisted: boolean };
-    citationStatus?: "started" | "partial" | "final";
     activeCitation?: Citation | null;
     onCitationClick?: (citation: Citation) => void;
     onOpenCitationSource?: (citation: Citation) => void;
@@ -165,7 +166,6 @@ function AssistantMessageImpl({
     citations = EMPTY_CITATIONS,
     reviewRefs,
     findings: findingsHost = NO_FINDINGS_HOST,
-    citationStatus,
     activeCitation,
     onCitationClick,
     onOpenCitationSource,
@@ -319,8 +319,18 @@ function AssistantMessageImpl({
         !!onOpenCitationSource ||
         (citation.kind !== "case" && !!onOpenDocument);
     const eventsWithDelegated = withDelegationEvents(events ?? []);
-    const showCitationBlock =
-        !!citationStatus || (!isStreaming && citations.length > 0);
+    // The list waits until the answer is finished: the citations recorded
+    // before the answer arrive first, and the list must not sit under prose
+    // that is still being written.
+    const showCitationBlock = !isStreaming && citations.length > 0;
+    // A cited source opens through the first citation that cites it.
+    const citationSteps = currentCitationSteps(events ?? []);
+    const openCitedSource = ({ ref }: { ref: number }) => {
+        const citation = citations.find((c) => c.ref === ref);
+        return citation && canOpenCitationSource(citation)
+            ? () => handleOpenCitationSource(citation)
+            : undefined;
+    };
     // What was searched in each call to a legal source that failed.
     const failedLegalSources = eventsWithDelegated.flatMap((event) =>
         event.type === "mcp_tool_call" && event.failure ? [event.searched ?? ""] : [],
@@ -620,6 +630,26 @@ function AssistantMessageImpl({
                                       versionNumber:
                                           event.version_number ?? null,
                                   })
+                            : undefined
+                    }
+                />
+            );
+        }
+        if (event.type === "citations_recorded") {
+            return (
+                <CitationsRecordedBlock
+                    key={globalIdx}
+                    refs={event.refs}
+                    removedRefs={event.removed_refs}
+                    sources={event.sources}
+                    quotesNotFound={event.quotes_not_found}
+                    rejected={event.rejected}
+                    isStreaming={!!event.isStreaming}
+                    interrupted={!!event.interrupted}
+                    showConnector={showConnector}
+                    openSource={(source) =>
+                        citationSteps.get(source.ref) === event
+                            ? openCitedSource(source)
                             : undefined
                     }
                 />
@@ -1126,11 +1156,6 @@ function AssistantMessageImpl({
                         onCitationClick={onCitationClick}
                         onOpenSource={handleOpenCitationSource}
                         canOpenSource={canOpenCitationSource}
-                        showWhenEmpty={!!citationStatus}
-                        isLoading={
-                            citationStatus === "started" ||
-                            citationStatus === "partial"
-                        }
                     />
                 )}
 
