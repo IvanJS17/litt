@@ -282,9 +282,13 @@ matter now:
 - Real end-to-end test of the MCP server with Claude and ChatGPT, run by the owner
   (`LITT_MCP_SERVER=enabled` since 2026-11-17, host `https://mcp.litt.asteroitt.com`):
   login and a tool call not yet run. Mode B's run record does not name the reviewed version (TD-049).
-- Legal sources through MCP (experimental, not started): adapt the deferred upstream Legal
-  Data Hunter mechanism, with ContextLex MX as the first source. Legal Data Hunter itself
-  comes later on the same mechanism.
+- Legal sources through MCP (experimental, off by default): ContextLex MX is connected since
+  2026-12-03/04 as a per-person OAuth connector (each person signs in with their own account,
+  each firm pays its own, LiTT holds no key), with a switch per workspace, a closed read-only
+  tool list, citations that reopen with the viewer's connection, and «Revisar fundamentos»
+  (`review_foundations`); see `docs/connectors.md`. In progress: a system tool
+  (`list_dof_notices`) for the «Cambios de ley» sweep, connection and run record only (no
+  screen, timer or stored notices yet). Legal Data Hunter comes later on the same registry.
 - Small follow-up: the latent `waitFor` pattern at `WorkspaceContext.test.tsx:433`.
 - PostgREST memory grows slowly; contained by a 256 MiB limit with no swap. The
   re-measure due 2026-11-22 was not done (TD-048).
