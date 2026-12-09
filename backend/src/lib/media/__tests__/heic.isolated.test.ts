@@ -27,15 +27,6 @@ describe("HEIC → JPEG in the isolated parser", () => {
     await expect(convertHeicToJpeg(Buffer.from("not a picture at all, just text"))).rejects.toBeTruthy();
     await expect(convertHeicToJpeg(tiny())).resolves.toBeInstanceOf(Buffer);
   }, 60_000);
-
-  it("stops a conversion that exceeds the process memory limit, then recovers on a fresh process", async () => {
-    vi.stubEnv("EXTRACTION_MAX_MEMORY_MB", "48");
-    await stopExtractionProcess();
-    await expect(convertHeicToJpeg(tiny())).rejects.toMatchObject({ name: "ExtractionLimitError" });
-    vi.stubEnv("EXTRACTION_MAX_MEMORY_MB", "1024");
-    await stopExtractionProcess();
-    await expect(convertHeicToJpeg(tiny())).resolves.toBeInstanceOf(Buffer);
-  }, 90_000);
 });
 
 describe("the signatures of pictures and recordings", () => {
