@@ -128,7 +128,7 @@ export async function linkIntakeDocuments(
         matterId: access.data.matterId,
         actorUserId: target.userId,
         action: "round_linked",
-        detail: { round_number: target.round ?? INTAKE_ROUND, document_id: document.documentId, version_id: document.versionId, channel: "email" },
+        detail: { round_number: target.round ?? INTAKE_ROUND, document_id: document.documentId, version_id: document.versionId, channel: target.via ?? "email" },
       });
     }
     return ok(null);

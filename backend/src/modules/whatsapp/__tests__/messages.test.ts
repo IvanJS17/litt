@@ -290,7 +290,8 @@ describe("an iguala", () => {
     expect(db.tables.matter_requests![0]).toMatchObject({ matter_id: M.team, status: "received", created_by: OWNER });
     expect(String(db.tables.matter_requests![0]!.title)).toContain("Necesitamos revisar el contrato");
     expect(db.tables.matter_request_rounds).toHaveLength(2);
-    expect(db.tables.matter_request_events!.some((event) => (event.detail as { channel?: string }).channel === "whatsapp")).toBe(true);
+    const channels = db.tables.matter_request_events!.map((event) => [event.action, (event.detail as { channel?: string }).channel]);
+    expect(channels).toEqual([["created", "whatsapp"], ["round_linked", "whatsapp"], ["round_linked", "whatsapp"]]);
     // Marked as made by the group before Donna starts: her route is the firm's model alone.
     const requestId = db.tables.matter_requests![0]!.id;
     expect(messages().every((row) => row.request_id === requestId && row.starts_request === true)).toBe(true);
