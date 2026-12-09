@@ -53,7 +53,11 @@ describe("what leaves for Jev", () => {
     // A title cannot close its own block: the closing tag it carries is neutralized.
     expect(state.aviso.titulo.split("</titulo-aviso").length - 1).toBeLessThanOrEqual(1);
     expect(state.cliente.giro).not.toContain("múltiples\n");
-    expect(state.cliente.giro.replace(/<[^>]*>/g, "").trim().length).toBeLessThanOrEqual(120);
+    // The giro itself, between the opening tag and the closing one.
+    const giro = state.cliente.giro;
+    const inner = giro.slice(giro.indexOf(">") + 1, giro.lastIndexOf("</")).trim();
+    expect(inner.startsWith("líneas múltiples")).toBe(true);
+    expect([...inner].length).toBeLessThanOrEqual(120);
     expect(state.aviso.ley).not.toBeNull();
     expect((await lawAlertJevState({ ...input, lawName: null })).aviso.ley).toBeNull();
   });
