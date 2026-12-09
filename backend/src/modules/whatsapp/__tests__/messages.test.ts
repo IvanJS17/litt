@@ -465,6 +465,47 @@ describe("a process that dies, and a server that cannot keep what arrives", () =
     expect(documents.versions).toHaveLength(1);
   });
 
+  it("a batch that crosses midnight and dies between its two days keeps the text of the day it never wrote", async () => {
+    const at = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+    const dated = (id: string, body: string, when: string) => {
+      const message = textMessage(ASUNTO, id, body);
+      (message.raw as { messageTimestamp: number }).messageTimestamp = at(when);
+      return message;
+    };
+    await deliver(dated("M1", "mensaje del primer día", "2026-12-07T18:00:00Z"));
+    await deliver(dated("M2", "mensaje del segundo día", "2026-12-08T18:00:00Z"));
+    quiet();
+    // The first day is written; the process dies hard while the second is being written (the call never returns).
+    let calls = 0;
+    const dying = createBatchRunner({
+      db: db.db,
+      storage: () => true,
+      now: () => wallClock,
+      append: ((dbArg: unknown, args: unknown) => (++calls === 1 ? documents.append(dbArg, args as never) : new Promise(() => {}))) as never,
+      classify,
+      triage,
+      documentTriage,
+      channelGate,
+    });
+    void dying.tick();
+    await vi.waitFor(() => expect(calls).toBe(2));
+    expect(messages().map((row) => row.status).sort()).toEqual(["batching", "written"]);
+    // Another process takes over after the recovery period and concludes what was written.
+    wallClock += 6 * 60_000;
+    await runner().tick();
+    const second = messages().find((row) => row.status !== "done")!;
+    expect(second).toMatchObject({ status: "batching", body: expect.stringContaining("segundo día"), sender_name: "Cliente Prueba" });
+    expect(messages().filter((row) => row.status === "done").every((row) => row.body === null)).toBe(true);
+    // The text of the day that was not written is released and written by a later batch, nothing lost.
+    wallClock += 11 * 60_000;
+    await runner().tick();
+    quiet();
+    await runner().tick();
+    expect(text()).toContain("mensaje del primer día");
+    expect(text()).toContain("mensaje del segundo día");
+    expect(messages().every((row) => row.status === "done" && row.body === null)).toBe(true);
+  });
+
   it("does not make the request twice when the process died right after inserting it and before marking the messages", async () => {
     // The classifier answers, then the process dies at the very next write to the messages (the mark that follows the insert).
     classify.mockImplementationOnce(async () => {
