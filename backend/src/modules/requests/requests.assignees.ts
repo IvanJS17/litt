@@ -8,9 +8,28 @@
  */
 
 import type { MatterRequestAssignee, MatterRequestLevel } from "@mike/contracts";
+import { listTrainingMemberIds } from "../../lib/training";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
+
+/**
+ * The stage each person in training holds, for those of `ids`: the most junior
+ * wins when a person has several (pasante before junior). Somebody in training
+ * only by having a mentor (no stage yet) reads as pasante, the strictest.
+ * Who is in training is the one definition (listTrainingMemberIds). A read failure throws.
+ */
+export async function traineeStages(db: Db, orgId: string, ids: string[]): Promise<Map<string, string>> {
+  const inTraining = await listTrainingMemberIds(db, orgId, ids);
+  const stageOf = new Map<string, string>();
+  if (inTraining.size === 0) return stageOf;
+  const stages = await db.from("training_stages").select("trainee_user_id, stage").eq("org_id", orgId).in("trainee_user_id", [...inTraining]);
+  if (stages.error) throw stages.error;
+  for (const row of (stages.data ?? []) as unknown as { trainee_user_id: string; stage: string }[])
+    if (stageOf.get(row.trainee_user_id) !== "pasante") stageOf.set(row.trainee_user_id, row.stage);
+  for (const id of inTraining) if (!stageOf.has(id)) stageOf.set(id, "pasante");
+  return stageOf;
+}
 
 export function suggestedLevel(
   stage: string | null,
@@ -41,27 +60,18 @@ export async function listAssignees(
   if (members.length === 0) return ok([]);
   const ids = members.map((member) => member.user_id);
 
-  const [orgMembers, stages] = await Promise.all([
+  const [orgMembers, stageOf] = await Promise.all([
     db.from("org_members").select("user_id, role").eq("org_id", input.organizationId).in("user_id", ids),
-    db
-      .from("training_stages")
-      .select("trainee_user_id, stage")
-      .eq("org_id", input.organizationId)
-      .in("trainee_user_id", ids),
+    traineeStages(db, input.organizationId, ids).catch((error) => ({ error })),
   ]);
   if (orgMembers.error) return internalFailure(orgMembers.error);
-  if (stages.error) return internalFailure(stages.error);
+  if ("error" in stageOf) return internalFailure(stageOf.error);
   const orgRoleOf = new Map(
     ((orgMembers.data ?? []) as unknown as { user_id: string; role: string }[]).map((row) => [
       row.user_id,
       row.role,
     ]),
   );
-  // The most junior stage wins when a person has several (pasante before junior).
-  const stageOf = new Map<string, string>();
-  for (const row of (stages.data ?? []) as unknown as { trainee_user_id: string; stage: string }[]) {
-    if (stageOf.get(row.trainee_user_id) !== "pasante") stageOf.set(row.trainee_user_id, row.stage);
-  }
   const profiles = await loadCreatorProfiles(
     db,
     ids.map((user_id) => ({ user_id })),

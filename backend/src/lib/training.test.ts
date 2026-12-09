@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { memoryDb } from "../__tests__/helpers/memoryDb";
 import {
+    isTrainingMember,
+    listTrainingMemberIds,
+    listTrainingOrgIds,
     checkTrainingTurn,
     normalizePractice,
     pickEffectiveStage,
@@ -84,6 +87,38 @@ describe("resolveTrainingStage", () => {
         const { db, failNext } = setup();
         failNext("training_stages", "select", { message: "down" });
         await expect(resolveTrainingStage(db, USER, { orgId: ORG })).rejects.toThrow();
+    });
+});
+
+describe("who is in training: one definition, any practice area (O11)", () => {
+    const db = () =>
+        memoryDb({
+            training_stages: [
+                { org_id: "org", trainee_user_id: "penalista", practice: "penal", stage: "pasante" },
+                { org_id: "other", trainee_user_id: "elsewhere", practice: null, stage: "junior" },
+            ],
+            training_pupils: [
+                { org_id: "org", trainee_user_id: "penalista", mentor_user_id: "m" },
+                { org_id: "org", trainee_user_id: "sin-etapa", mentor_user_id: "m" },
+            ],
+        }).db;
+
+    it("a stage in one area, or a mentor with no stage, is in training; nobody else, and only in that firm", async () => {
+        expect([...(await listTrainingMemberIds(db(), "org"))].sort()).toEqual(["penalista", "sin-etapa"]);
+        expect(await isTrainingMember(db(), "elsewhere", "org")).toBe(false);
+        expect([...(await listTrainingOrgIds(db(), "sin-etapa", ["org", "other"]))]).toEqual(["org"]);
+    });
+
+    it("a pasante in penal does not carry asuntos of another area (fiscal): the rule is per person and firm", async () => {
+        expect(await isTrainingMember(db(), "penalista", "org")).toBe(true);
+        // The stage engine still answers per practice area; only the in-training gates ignore it.
+        expect(await resolveTrainingStage(db(), "penalista", { orgId: "org" })).toBeNull();
+    });
+
+    it("a failed read throws", async () => {
+        const failing = memoryDb({ training_stages: [], training_pupils: [] });
+        failing.failNext("training_pupils", "select", { message: "down" });
+        await expect(listTrainingMemberIds(failing.db, "org")).rejects.toBeDefined();
     });
 });
 

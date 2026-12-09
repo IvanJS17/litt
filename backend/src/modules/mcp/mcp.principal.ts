@@ -14,7 +14,7 @@ import { hasAcceptedCurrentTerms } from "../../lib/termsGate";
 import { getOrgRole } from "../../lib/access";
 import { managedByCreatingOrg, PERSONAL_WORKSPACE_DISABLED_DETAIL } from "../../lib/managedAccounts";
 import { readAuthorizationStamp } from "../../lib/authorizationEpoch";
-import { isTrainingStage } from "../../lib/training";
+import { listTrainingOrgIds } from "../../lib/training";
 import { MCP_SCOPES, type McpScope } from "./mcp.config";
 import { grantIsLive, grantPredatesSignOut, loadGrant } from "./mcp.grants";
 
@@ -77,22 +77,18 @@ const deny = (status: 401 | 403, code: string, detail: string): Denial => ({
 const dbFailure = (message: string, cause: unknown) =>
     new AppError("mcp.db_failed", `[mcp] ${message}`, { cause });
 
-/** The organizations (of `orgIds`) in which this person is an apprentice. */
+/**
+ * The organizations (of `orgIds`) in which this person is an apprentice: in
+ * training, a stage in any practice area or a mentor assigned (the one
+ * definition, lib/training), so a client cannot tell which practice area a
+ * later call will touch. A read failure fails closed.
+ */
 async function apprenticeOrgs(db: Db, userId: string, orgIds: string[]): Promise<Set<string>> {
-    if (orgIds.length === 0) return new Set();
-    const { data, error } = await db
-        .from("training_stages")
-        .select("org_id, stage")
-        .eq("trainee_user_id", userId)
-        .in("org_id", orgIds);
-    if (error) throw dbFailure("training stage lookup failed", error);
-    // Any stage, in any practice area, makes the workspace mode A: a client
-    // cannot tell which practice area a later call will touch.
-    return new Set(
-        ((data ?? []) as { org_id: string; stage: string }[])
-            .filter((row) => isTrainingStage(row.stage))
-            .map((row) => row.org_id),
-    );
+    try {
+        return await listTrainingOrgIds(db, userId, orgIds);
+    } catch (error) {
+        throw dbFailure("training lookup failed", error);
+    }
 }
 
 /**

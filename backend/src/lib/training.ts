@@ -108,6 +108,22 @@ export async function listTrainingMemberIds(db: Db, orgId: string, userIds?: str
     return ids;
 }
 
+/**
+ * The same definition on the other axis: of `orgIds`, the organizations in
+ * which this person is in training (a stage or a mentor assigned). A read
+ * failure throws, so the caller fails closed.
+ */
+export async function listTrainingOrgIds(db: Db, userId: string, orgIds: string[]): Promise<Set<string>> {
+    const ids = new Set<string>();
+    if (orgIds.length === 0) return ids;
+    for (const table of ["training_stages", "training_pupils"] as const) {
+        const { data, error } = await db.from(table).select("org_id").eq("trainee_user_id", userId).in("org_id", orgIds);
+        if (error) throw readFailure(error);
+        for (const row of (data ?? []) as { org_id: string }[]) ids.add(row.org_id);
+    }
+    return ids;
+}
+
 /** Whether one person is in training in the organization (see listTrainingMemberIds). */
 export async function isTrainingMember(db: Db, userId: string, orgId: string): Promise<boolean> {
     return (await listTrainingMemberIds(db, orgId, [userId])).has(userId);

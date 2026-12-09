@@ -27,7 +27,7 @@ import { isTrainingMember } from "../../lib/training";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { isUuid } from "../../lib/uuid";
 import { authorizeMatterMember, type MatterAccess } from "../matters/matters.service";
-import { suggestedLevel } from "./requests.assignees";
+import { suggestedLevel, traineeStages } from "./requests.assignees";
 import { recordRequestEvent } from "./requests.events";
 import { ASSIGN_TRAINEE_CODE, INVALID_REQUEST_CODE, NOT_A_RETAINER_CODE } from "./requests.shared";
 
@@ -93,15 +93,12 @@ export async function listMemberCandidates(
     );
     if (people.length === 0) return ok({ candidates: [] });
     const ids = people.map((row) => row.user_id);
-    const stages = await db
-      .from("training_stages")
-      .select("trainee_user_id, stage")
-      .eq("org_id", organizationId)
-      .in("trainee_user_id", ids);
-    if (stages.error) return internalFailure(stages.error);
-    const stageOf = new Map<string, string>();
-    for (const row of (stages.data ?? []) as unknown as { trainee_user_id: string; stage: string }[])
-      if (stageOf.get(row.trainee_user_id) !== "pasante") stageOf.set(row.trainee_user_id, row.stage);
+    let stageOf: Map<string, string>;
+    try {
+      stageOf = await traineeStages(db, organizationId, ids);
+    } catch (error) {
+      return internalFailure(error);
+    }
     const profiles = await loadCreatorProfiles(db, ids.map((user_id) => ({ user_id })));
     return ok({
       candidates: people

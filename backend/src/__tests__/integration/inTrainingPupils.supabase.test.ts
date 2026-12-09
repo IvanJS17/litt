@@ -7,7 +7,7 @@ import { isTrainingMember } from "../../lib/training";
 import { createRetainerMatter } from "../../modules/matters/matters.create";
 import { changeProjectCarrier } from "../../modules/projects/projects.carrier";
 import { createProject } from "../../modules/projects/projects.crud";
-import { assignPupil, designateMentor, getOrgTraining } from "../../modules/training/training.service";
+import { assignPupil, designateMentor, getOrgTraining, setStage } from "../../modules/training/training.service";
 
 // «In training» = a stage OR a mentor assigned (owner decision 2026-12-09): one
 // definition, public.matter_member_in_training in SQL and isTrainingMember in
@@ -53,11 +53,11 @@ maybeDescribe("a pupil with a mentor and no stage is in training", () => {
         process.env.SUPABASE_SECRET_KEY ??= serviceKey!;
         admin = createClient(url!, serviceKey!, { auth: { persistSession: false, autoRefreshToken: false } });
         db = admin as unknown as Db;
-        for (const name of ["owner", "mentor", "pupil", "lawyer", "busy", "responsible", "other"]) await identity(name);
+        for (const name of ["owner", "mentor", "pupil", "lawyer", "busy", "responsible", "other", "penalista"]) await identity(name);
         const org = await createOrg(db, { userId: person.owner.id, name: `Despacho ${suffix}`, userEmail: person.owner.email });
         if (!org.ok) throw new Error(JSON.stringify(org));
         orgId = String(org.org.id);
-        for (const name of ["mentor", "pupil", "lawyer", "busy", "responsible", "other"]) await join(name);
+        for (const name of ["mentor", "pupil", "lawyer", "busy", "responsible", "other", "penalista"]) await join(name);
         expect((await designateMentor(db, { ...owner(), userId: person.mentor.id })).ok).toBe(true);
         // The pupil has a mentor and NEVER a stage.
         expect((await assignPupil(db, { ...mentor(), userId: person.pupil.id })).ok).toBe(true);
@@ -119,6 +119,16 @@ maybeDescribe("a pupil with a mentor and no stage is in training", () => {
         expect((await designateMentor(db, { ...owner(), userId: person.other.id })).ok).toBe(true);
         const res = await assignPupil(db, { ...mentor(), userId: person.other.id });
         expect(res).toMatchObject({ ok: false, kind: "conflict", code: "trainee_is_mentor", detail: "This person is a mentor. Assign their pupils to another mentor first." });
+    });
+
+    it("a pasante in one practice area (penal) carries no asunto of another (fiscal): the rule is per person and firm", async () => {
+        expect((await assignPupil(db, { ...mentor(), userId: person.penalista.id })).ok).toBe(true);
+        expect((await setStage(db, { ...mentor(), userId: person.penalista.id, practice: "penal", stage: "pasante" })).ok).toBe(true);
+        const fiscal = await project("lawyer", "Asunto fiscal");
+        const changed = await changeProjectCarrier(db, { ...as("owner"), projectId: fiscal.id, body: { user_id: person.penalista.id } });
+        expect(changed).toMatchObject({ ok: false, code: "carrier_target_trainee" });
+        const own = await project("penalista", "Asunto fiscal creado por el penalista");
+        expect(own.user_id).toBe(person.mentor.id);
     });
 
     function as(name: string) {

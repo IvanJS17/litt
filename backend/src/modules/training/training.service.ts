@@ -140,7 +140,7 @@ export async function getMyTraining(
             .select("org_id, practice, stage")
             .eq("trainee_user_id", args.userId),
     ]);
-    const error = mentors.error ?? pupils.error;
+    const error = mentors.error ?? pupils.error ?? stages.error;
     if (error) return internalFailure(error);
     const byOrg = new Map<string, TrainingMembership>();
     const entry = (orgId: string) => {

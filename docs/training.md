@@ -118,8 +118,8 @@ matter.
 
 **Who is in training** (owner decision 2026-12-09): a person with a stage in any practice area **or** with a mentor assigned (`training_pupils`), stage or not. One definition: `isTrainingMember` / `listTrainingMemberIds` (`backend/src/lib/training.ts`) and `public.matter_member_in_training` in SQL (migration `20261209_09`); every rule below uses it, none re-implements it.
 
-Beyond the turn rules, a person with a stage that applies where they work (their project's practice
-area, or the stage that covers all of them) cannot:
+Beyond the turn rules, a person in training (above: a stage in any practice area, or a mentor
+assigned; the rules below are per person and firm, not per practice area) cannot:
 
 - request or decide the AI's rule suggestions of a retainer matter (Radar), nor
   propose or decide rule proposals from a law text: `403`

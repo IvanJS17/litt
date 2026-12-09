@@ -26,8 +26,8 @@ negotiation rounds is the effort measure.
   organization owner or admin without a membership gets the same `404` as a
   stranger. Writing needs the `matter_owner` or `editor` role; `viewer` and
   `technical_operator` read and get `403 matter_write_required`. The marking of
-  the retainer is the `matter_owner`'s alone. **A person in training** (a stage
-  for them in the organization and project, `resolveTrainingStage`) reads and
+  the retainer is the `matter_owner`'s alone. **A person in training** (a stage in any
+  practice area, or a mentor assigned, in the organization: `isTrainingMember`) reads and
   edits a request but does not assign: giving it an assignee, changing or taking
   it off answers `403 assign_trainee` before anything is written, the same rule
   as deciding on Donna's card.
@@ -115,7 +115,7 @@ a `matters` row (nor a `workspaces` row) before; this is the path.
   iguala, change its team or be its Responsable (`matter_owner`): at most they
   edit. The database functions refuse it (`retainer_trainee`,
   `matter_team_trainee_owner`) and so do the services, with the check of adding a
-  person from a request (`resolveTrainingStage`); a seat of that kind that
+  person from a request (`isTrainingMember`); a seat of that kind that
   already exists reads as «Edita» in the team step and cannot act. A pupil who owns the
   asunto is told «Una persona en formación no puede crear una iguala; pídeselo a
   tu mentor o a un administrador», and a mentor or admin who reaches it can mark
