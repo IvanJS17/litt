@@ -2707,6 +2707,8 @@ export type MatterRequest = {
   closed_on: string | null;
   /** Distinct round numbers linked to the request: the effort measure. */
   round_count: number;
+  /** Set when a WhatsApp group made the request: the group's name. Null for any other origin. */
+  source?: { kind: "whatsapp"; group: string } | null;
   version: number;
   created_at: string;
   updated_at: string;
@@ -4043,6 +4045,8 @@ export type WhatsappSession = {
   closed_at: string | null;
   /** The service that holds the connection has not reported for a while. */
   worker_stale: boolean;
+  /** The server cannot keep what the groups send (no file storage): the page says to tell support. Null when all is well. */
+  intake_problem: "storage" | null;
 };
 
 /** A matter (a project of the firm) a group may be assigned to. `matter_id` is set only for a project bound to a private team. */
@@ -4064,6 +4068,10 @@ export type WhatsappGroup = {
   /** The matter's name for a reader who can open it; null when the reader cannot. */
   matter_name: string | null;
   assigned_at: string | null;
+  /** When the last message of the group was received; null before the first. */
+  last_message_at: string | null;
+  /** Set when the group goes to an iguala and Donna cannot read it: the firm has no model or no key for her. */
+  donna_not_run: "donna_model_missing" | "donna_key_missing" | null;
 };
 
 export type WhatsappStatus = {

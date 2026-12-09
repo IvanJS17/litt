@@ -13,6 +13,7 @@
  *    documents to draft. It never classifies, and Jev never drafts.
  */
 
+import { jevFence } from "../../lib/jevState";
 import type { MatterRequestComplexity, MatterRequestTypeSeed, TriageUrgency } from "@mike/contracts";
 import { choiceQuestion, noulQuestion, readChoice, readNoul, readScore, scoreQuestion, type JevQuestion, type JevResponse } from "../../lib/jev";
 import { envInt } from "../../lib/runtimeConfig";
@@ -154,8 +155,17 @@ const URGENCY_CRITERIA: string[] = [
 
 export type TriageDocument = { versionId: string; documentId: string; text: string; partial: boolean };
 
-/** The request as Jev reads it: the title and each document under an opaque id. */
-export function jevState(title: string, docs: readonly TriageDocument[]) {
+/** The request as Jev reads it: the title and each document under an opaque id, every text inside a fenced block (rule 13). */
+export async function jevState(title: string, docs: readonly TriageDocument[]) {
+  const fence = jevFence(["titulo", "documento"]);
+  return {
+    titulo: await fence(title, "titulo"),
+    documentos: await Promise.all(docs.map(async (doc, index) => ({ id: docId(index), texto: await fence(doc.text, "documento") }))),
+  };
+}
+
+/** The same state without fences: what the run's input hash is made of, so it does not change with each call's nonce. */
+export function jevPlainState(title: string, docs: readonly TriageDocument[]) {
   return {
     titulo: title,
     documentos: docs.map((doc, index) => ({ id: docId(index), texto: doc.text })),

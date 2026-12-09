@@ -1484,15 +1484,15 @@
       },
       "reads": {
         "title": "Qué lee LiTT",
-        "body": "Solo los grupos que asignes a un asunto."
+        "body": "Solo los grupos que asignes a un asunto: sus mensajes y archivos. Lo que escriben llega a ese asunto; las imágenes y las notas de voz aún no se procesan."
       },
       "never": {
         "title": "Qué nunca lee",
         "body": "Tus chats personales, los estados, las listas de difusión ni los grupos sin asignar. Tampoco trae mensajes anteriores a la vinculación."
       },
       "now": {
-        "title": "Hasta dónde llega por ahora",
-        "body": "LiTT conecta el número y lista sus grupos. Los mensajes de los grupos todavía no se guardan ni llegan a Donna: eso viene en el siguiente paso."
+        "title": "Qué pasa con lo que se lee",
+        "body": "Asignar un grupo es aceptar su contenido. En una iguala, Donna lee cada petición como una solicitud y cuenta para el límite del mes; en cualquier otro asunto, los archivos se guardan como documentos y la conversación de cada día queda en un solo documento. LiTT nunca escribe en el grupo ni responde al cliente."
       }
     },
     "status": {
@@ -1504,6 +1504,7 @@
       "seen": "Última señal: {when}",
       "disconnected": "Sin conexión por ahora. LiTT reintenta sola; no tienes que hacer nada.",
       "qrExpired": "El código venció sin escanearse.",
+      "intakeStorage": "El servidor no puede guardar lo que llega por WhatsApp; avisa a soporte.",
       "stale": "El servicio de WhatsApp no responde. Avisa a quien administra LiTT en este servidor."
     },
     "closed": {
@@ -1531,11 +1532,15 @@
     },
     "groups": {
       "title": "Grupos donde está el número",
-      "help": "Asigna cada grupo a un asunto. LiTT ignora los grupos sin asignar.",
+      "help": "Asigna cada grupo a un asunto. LiTT ignora los grupos sin asignar. Los mensajes llegan al asunto unos minutos después de que la conversación se calma.",
       "none": "Todavía no hay grupos. Pide a un administrador de un grupo de cliente que agregue el número del despacho.",
       "people": "{count, plural, one {# persona} other {# personas}}",
       "unassigned": "Sin asignar: LiTT lo ignora",
       "assignedTo": "Asignado a {matter}",
+      "lastMessage": "Último mensaje: {when}",
+      "noMessages": "Sin mensajes recibidos todavía",
+      "donnaNotRunModel": "Donna no leerá este grupo: el despacho no ha elegido su modelo. Los mensajes se guardan en el asunto, pero no se crean solicitudes.",
+      "donnaNotRunKey": "Donna no leerá este grupo: el despacho no tiene guardada la llave de su modelo. Los mensajes se guardan en el asunto, pero no se crean solicitudes.",
       "matterHidden": "otro asunto (sin acceso)",
       "assign": "Asignar a un asunto",
       "change": "Cambiar asunto",
@@ -5889,6 +5894,7 @@
       "emptyTitle": "Aquí no hay solicitudes",
       "emptyWrite": "Crea la primera solicitud de esta iguala.",
       "emptyRead": "Todavía nadie ha creado una solicitud en este asunto.",
+      "fromWhatsapp": "WhatsApp · {group}",
       "assignedTo": "{name} ({level})"
     },
     "fields": {
@@ -5944,6 +5950,7 @@
       "couldNotSave": "No se pudo guardar la solicitud.",
       "saving": "Guardando…",
       "save": "Guardar cambios",
+      "fromWhatsapp": "Llegó por WhatsApp · {group}",
       "datesOpen": "Recibida el {received}.",
       "datesClosed": "Recibida el {received} y cerrada el {closed}.",
       "assignTrainee": "Las personas en formación no asignan solicitudes. Lo hace un abogado responsable."

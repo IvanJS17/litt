@@ -9,7 +9,20 @@ export {
   listMatterRequests,
   updateMatterRequest,
 } from "./requests.items";
-export { checkChannelRoute, checkIntakeTarget, createIntakeRequest, linkIntakeDocuments, startIntakeTriage } from "./requests.intake";
+export {
+  checkChannelRoute,
+  checkIntakeTarget,
+  createIntakeRequest,
+  findIntakeRequest,
+  linkIntakeDocuments,
+  listOpenIntakeRequests,
+  nextIntakeRound,
+  startIntakeDocumentTriage,
+  startIntakeTriage,
+  type IntakeChannel,
+} from "./requests.intake";
+export { channelGap } from "./requests.triage.channel";
+export { donnaEnabled } from "./requests.triage.run";
 export { getFirmRequestCounts } from "./requests.counts";
 export { getPersonCapacity, setPersonCapacity } from "./requests.capacity";
 export { getOwnLoad, getTeamLoad } from "./requests.load";

@@ -1,4 +1,5 @@
 import { memoryDb, type Row } from "../../../__tests__/helpers/memoryDb";
+import { createRetainerMatter } from "../../matters/matters.create";
 import { createProject } from "../../projects/projects.crud";
 import type { Db } from "../../../lib/supabase";
 import type { WaGroupInfo, WaHandlers, WaSocket, WaTransport } from "../whatsapp.shared";
@@ -32,6 +33,18 @@ const appFunctions = {
       return !(tables.matter_memberships ?? []).some((seat) => seat.matter_id === matter.id && seat.user_id === args.p_user_id && seat.status === "active");
     }),
   org_item_is_ownerless: () => false,
+  // What create_retainer_matter does in SQL (its own database suites cover the SQL): the firm's workspace once, the
+  // project's private matter marked as a retainer, and the team's seats. The service in matters.create.ts calls it.
+  create_retainer_matter: (args: Record<string, unknown>, tables: Record<string, Row[]>) => {
+    const project = (tables.projects ?? []).find((row) => row.id === args.p_project_id)!;
+    let workspace = (tables.workspaces ?? []).find((row) => row.organization_id === project.org_id);
+    if (!workspace) (tables.workspaces ??= []).push((workspace = { id: crypto.randomUUID(), organization_id: project.org_id }));
+    const matterId = crypto.randomUUID();
+    (tables.matters ??= []).push({ id: matterId, workspace_id: workspace.id, project_id: project.id, name: project.name, is_retainer: true, visibility: "private", status: "open", created_by: args.p_actor_id });
+    for (const member of args.p_team as { user_id: string; role: string }[])
+      (tables.matter_memberships ??= []).push({ matter_id: matterId, user_id: member.user_id, role: member.role, status: "active" });
+    return { matter_id: matterId };
+  },
   // What create_project_with_memory does in SQL: one private project owned by its creator.
   create_project_with_memory: (args: Record<string, unknown>, tables: Record<string, Row[]>) => {
     const row = { id: crypto.randomUUID(), user_id: args.p_user_id, name: args.p_name, org_id: args.p_org_id, visibility: "private", archived_at: null };
@@ -83,7 +96,7 @@ export function world(extra: Record<string, Row[]> = {}) {
       ...extra,
     },
     { whatsapp_claim_session: claim, whatsapp_release_session: release, ...appFunctions },
-    { unique: { whatsapp_groups: ["org_id", "group_jid"] } },
+    { unique: { whatsapp_groups: ["org_id", "group_jid"], whatsapp_messages: ["org_id", "group_jid", "wa_message_id"] }, uniqueWhenSet: { matter_requests: ["matter_id", "intake_key"] } },
   );
 }
 
@@ -150,11 +163,12 @@ export async function seedProjects(db: ReturnType<typeof world>) {
     if (!created.ok) throw new Error(`could not create ${name}: ${created.kind}`);
     return (created.project as { id: string }).id;
   };
-  const team = (projectId: string, name: string, seats: [string, string][], extra: Record<string, unknown> = {}) => {
-    const matterId = crypto.randomUUID();
-    db.tables.matters!.push({ id: matterId, workspace_id: id(110), project_id: projectId, name, is_retainer: true, visibility: "private", status: "open", ...extra });
-    for (const [userId, role] of seats) db.tables.matter_memberships!.push({ matter_id: matterId, user_id: userId, role, status: "active" });
-    return matterId;
+  // An iguala is made through the service behind «marcar como iguala» (createRetainerMatter), never by inserting rows.
+  const team = async (projectId: string, _name: string, seats: [string, string][], extra: Record<string, unknown> = {}) => {
+    const made = await createRetainerMatter(db.db, { userId: OWNER, userEmail: null, projectId, team: seats.map(([user_id, role]) => ({ user_id, role })) });
+    if (!made.ok) throw new Error(`could not make the iguala: ${made.kind}`);
+    Object.assign(db.tables.matters!.find((row) => row.id === made.data.matter_id)!, extra);
+    return made.data.matter_id;
   };
   const P = {
     /** The owner's own projects, open to the firm and private. */
@@ -181,9 +195,9 @@ export async function seedProjects(db: ReturnType<typeof world>) {
     { project_id: P.closedTeam, org_id: ORG, user_id: ADMIN, role: "editor" },
   ];
   const M = {
-    team: team(P.team, "Iguala Acme", [[OWNER, "matter_owner"], [ADMIN, "editor"]]),
-    viewerTeam: team(P.viewerTeam, "Iguala solo lectura", [[OWNER, "matter_owner"], [ADMIN, "viewer"]]),
-    closedTeam: team(P.closedTeam, "Iguala cerrada", [[OWNER, "matter_owner"], [ADMIN, "editor"]], { status: "closed" }),
+    team: await team(P.team, "Iguala Acme", [[OWNER, "matter_owner"], [ADMIN, "editor"]]),
+    viewerTeam: await team(P.viewerTeam, "Iguala solo lectura", [[OWNER, "matter_owner"], [ADMIN, "viewer"]]),
+    closedTeam: await team(P.closedTeam, "Iguala cerrada", [[OWNER, "matter_owner"], [ADMIN, "editor"]], { status: "closed" }),
   };
   return { P, M };
 }

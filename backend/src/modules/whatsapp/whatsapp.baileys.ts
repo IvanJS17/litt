@@ -71,6 +71,14 @@ export function createBaileysTransport(): WaTransport {
   };
 }
 
+/** The file of a document message, only up to `maxBytes`; null when it cannot be had. Called only for an assigned group. */
+async function downloadDocument(baileys: Baileys, sock: Socket, message: Parameters<Baileys["downloadMediaMessage"]>[0], maxBytes: number): Promise<Buffer | null> {
+  const declared = Number((message.message?.documentMessage ?? message.message?.documentWithCaptionMessage?.message?.documentMessage)?.fileLength ?? 0);
+  if (declared > maxBytes) return null;
+  const bytes = await baileys.downloadMediaMessage(message, "buffer", {}, { logger: silentLogger as never, reuploadRequest: sock.updateMediaMessage });
+  return Buffer.isBuffer(bytes) && bytes.byteLength <= maxBytes ? bytes : null;
+}
+
 async function connect(
   baileys: Baileys,
   authText: string | null,
@@ -167,7 +175,7 @@ async function connect(
     for (const message of messages) {
       const chatJid = message.key?.remoteJid;
       if (!chatJid) continue;
-      handlers.onMessage({ chatJid, fromMe: message.key.fromMe === true, raw: message });
+      handlers.onMessage({ chatJid, fromMe: message.key.fromMe === true, raw: message, download: (maxBytes) => downloadDocument(baileys, sock, message, maxBytes) });
     }
   });
 

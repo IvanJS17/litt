@@ -18,7 +18,7 @@ export function memoryDb(
     tables: Record<string, Row[]>,
     rpcs: Record<string, RpcHandler> = {},
     /** PostgREST's `max_rows`: a select returns at most this many rows, silently. */
-    options: { maxRows?: number; /** Columns that are unique together, by table: an insert that repeats them fails with 23505. */ unique?: Record<string, string[]>; /** An identity column by table: an insert numbers it, 1, 2, 3 ... as `generated always as identity` does. */ identity?: Record<string, string> } = {},
+    options: { maxRows?: number; /** Columns that are unique together, by table: an insert that repeats them fails with 23505. */ unique?: Record<string, string[]>; /** Like `unique`, but a row with a null in one of the columns conflicts with nothing (a partial unique index `where col is not null`). */ uniqueWhenSet?: Record<string, string[]>; /** An identity column by table: an insert numbers it, 1, 2, 3 ... as `generated always as identity` does. */ identity?: Record<string, string> } = {},
 ) {
     const failures: { table: string; op: string; error: unknown }[] = [];
     const from = (table: string) => {
@@ -51,6 +51,9 @@ export function memoryDb(
                 }));
                 const unique = options.unique?.[table];
                 if (unique && inserted.some((row) => rows.some((existing) => unique.every((column) => existing[column] === (row as Row)[column]))))
+                    return { data: null, error: { code: "23505", message: `duplicate key value violates unique constraint on ${table}` } };
+                const partial = options.uniqueWhenSet?.[table];
+                if (partial && inserted.some((row) => partial.every((column) => (row as Row)[column] != null) && rows.some((existing) => partial.every((column) => existing[column] === (row as Row)[column]))))
                     return { data: null, error: { code: "23505", message: `duplicate key value violates unique constraint on ${table}` } };
                 rows.push(...inserted);
                 return { data: inserted.map(project), error: null };

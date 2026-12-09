@@ -466,14 +466,14 @@ export async function storeDerivedDocument(
         bytes: Buffer;
         /** A type the product stores (`ALLOWED_DOCUMENT_TYPES`); the conversions pass md, docx or pdf. */
         fileType: string;
-        source: "converted" | "compared" | "split" | "generated" | "mcp_client" | "email_intake";
+        source: "converted" | "compared" | "split" | "generated" | "mcp_client" | "email_intake" | "whatsapp";
         /** A PDF that is made from known pages (a split): its page count. */
         pageCount?: number;
     },
 ): Promise<ServiceResult<DocumentConversionResult>> {
     const { doc, filename, bytes: output, fileType, source } = args;
     const label =
-        source === "compared" ? "compare" : source === "split" ? "split" : source === "generated" || source === "mcp_client" ? "note" : source === "email_intake" ? "email-intake" : "convert";
+        source === "compared" ? "compare" : source === "split" ? "split" : source === "generated" || source === "mcp_client" ? "note" : source === "email_intake" ? "email-intake" : source === "whatsapp" ? "whatsapp" : "convert";
     const documentId = randomUUID();
     const key = versionStorageKey(args.userId, documentId, randomUUID().replace(/-/g, ""), filename);
     try {

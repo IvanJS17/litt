@@ -1484,15 +1484,15 @@
       },
       "reads": {
         "title": "What LiTT reads",
-        "body": "Only the groups you assign to a matter."
+        "body": "Only the groups you assign to a matter: their messages and files. What they write reaches that matter; images and voice notes are not processed yet."
       },
       "never": {
         "title": "What it never reads",
         "body": "Your personal chats, status updates, broadcast lists or groups that are not assigned. It does not fetch messages from before the link, either."
       },
       "now": {
-        "title": "How far it goes for now",
-        "body": "LiTT connects the number and lists its groups. Group messages are not yet saved or sent to Donna: that comes in the next step."
+        "title": "What happens to what is read",
+        "body": "Assigning a group accepts its content. In an iguala (retainer), Donna reads each petition as a request and it counts toward the month's limit; in any other matter, files are saved as documents and each day's conversation becomes one document. LiTT never writes to the group or answers the client."
       }
     },
     "status": {
@@ -1504,6 +1504,7 @@
       "seen": "Last signal: {when}",
       "disconnected": "No connection for now. LiTT keeps trying on its own; you do not need to do anything.",
       "qrExpired": "The code expired without being scanned.",
+      "intakeStorage": "The server cannot save what arrives through WhatsApp; tell support.",
       "stale": "The WhatsApp service is not responding. Tell whoever runs LiTT on this server."
     },
     "closed": {
@@ -1531,11 +1532,15 @@
     },
     "groups": {
       "title": "Groups the number is in",
-      "help": "Assign each group to a matter. LiTT ignores groups that are not assigned.",
+      "help": "Assign each group to a matter. LiTT ignores groups that are not assigned. Messages reach the matter a few minutes after the conversation goes quiet.",
       "none": "There are no groups yet. Ask an admin of a client group to add the firm's number.",
       "people": "{count, plural, one {# person} other {# people}}",
       "unassigned": "Not assigned: LiTT ignores it",
       "assignedTo": "Assigned to {matter}",
+      "lastMessage": "Last message: {when}",
+      "noMessages": "No messages received yet",
+      "donnaNotRunModel": "Donna will not read this group: the firm has not chosen her model. Messages are saved in the matter, but no requests are made.",
+      "donnaNotRunKey": "Donna will not read this group: the firm has no saved key for her model. Messages are saved in the matter, but no requests are made.",
       "matterHidden": "another matter (no access)",
       "assign": "Assign to a matter",
       "change": "Change matter",
@@ -5889,6 +5894,7 @@
       "emptyTitle": "No requests here",
       "emptyWrite": "Create the first request of this retainer.",
       "emptyRead": "Nobody has created a request in this matter yet.",
+      "fromWhatsapp": "WhatsApp · {group}",
       "assignedTo": "{name} ({level})"
     },
     "fields": {
@@ -5944,6 +5950,7 @@
       "couldNotSave": "Could not save the request.",
       "saving": "Saving…",
       "save": "Save changes",
+      "fromWhatsapp": "Came in through WhatsApp · {group}",
       "datesOpen": "Received on {received}.",
       "datesClosed": "Received on {received} and closed on {closed}.",
       "assignTrainee": "People in training do not assign requests. A responsible lawyer does."

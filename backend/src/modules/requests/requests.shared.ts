@@ -83,8 +83,8 @@ export type RequestRow = {
   updated_at: string;
 };
 
-export function toRequest(row: RequestRow, roundCount: number): MatterRequest {
-  return { ...row, round_count: roundCount };
+export function toRequest(row: RequestRow, roundCount: number, source: MatterRequest["source"] = null): MatterRequest {
+  return { ...row, round_count: roundCount, source };
 }
 
 export type EventRow = {

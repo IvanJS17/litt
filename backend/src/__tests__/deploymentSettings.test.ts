@@ -28,7 +28,7 @@ import { parse } from "yaml";
 const repoRoot = path.resolve(__dirname, "../../..");
 
 const FAMILY =
-  /^(RATE_LIMIT_|HTTP_(HEADERS_TIMEOUT|REQUEST_TIMEOUT|KEEP_ALIVE_TIMEOUT)_MS$|HTTP_MAX_CONNECTIONS$|LITT_MCP_|STORAGE_QUOTA_|DONNA_|LITT_CITATION|TRUST_PROXY_HOPS$)[A-Z0-9_]*$/;
+  /^(RATE_LIMIT_|HTTP_(HEADERS_TIMEOUT|REQUEST_TIMEOUT|KEEP_ALIVE_TIMEOUT)_MS$|HTTP_MAX_CONNECTIONS$|LITT_MCP_|STORAGE_QUOTA_|R2_(ENDPOINT_URL|ACCESS_KEY_ID|SECRET_ACCESS_KEY|BUCKET_NAME)$|TYPESAFE_API_KEY$|DONNA_|LITT_CITATION|TRUST_PROXY_HOPS$)[A-Z0-9_]*$/;
 const NAME = "[A-Z][A-Z0-9_]{3,}";
 
 // service in compose.yaml -> where its source lives.
@@ -43,6 +43,45 @@ const IGNORED: Record<string, Record<string, string>> = {
   backend: {},
   "litt-web": {},
   "litt-word": {},
+};
+
+// The WhatsApp worker runs `dist/whatsapp.js` from the backend image with its own environment: it needs exactly the
+// settings read by the files that entry point reaches, so its scan follows the imports from `backend/src/whatsapp.ts`.
+function importClosure(entry: string): string[] {
+  const seen = new Set<string>();
+  const queue = [entry];
+  while (queue.length > 0) {
+    const file = queue.pop()!;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const text = readFileSync(path.join(repoRoot, file), "utf8");
+    for (const match of text.matchAll(/(?:from\s*|import\s*\(\s*|require\(\s*)["'](\.{1,2}\/[^"']*)["']/g)) {
+      const base = path.posix.normalize(path.posix.join(path.posix.dirname(file), match[1]));
+      for (const candidate of [`${base}.ts`, `${base}/index.ts`]) {
+        try {
+          if (statSync(path.join(repoRoot, candidate)).isFile() && !isTestFile(candidate)) queue.push(candidate);
+        } catch {
+          /* not this one */
+        }
+      }
+    }
+  }
+  return [...seen];
+}
+
+// Settings the worker's import closure names but whose code it never runs (it serves no HTTP and no upload route).
+const WORKER_IGNORED: Record<string, string> = {
+  HTTP_HEADERS_TIMEOUT_MS: "limits of the API's HTTP server; the worker opens none",
+  HTTP_KEEP_ALIVE_TIMEOUT_MS: "limits of the API's HTTP server; the worker opens none",
+  HTTP_MAX_CONNECTIONS: "limits of the API's HTTP server; the worker opens none",
+  HTTP_REQUEST_TIMEOUT_MS: "limits of the API's HTTP server; the worker opens none",
+  LITT_CITATION_CHECK: "the citation check runs on a chat turn in the API; the worker never reaches it",
+  LITT_CITATION_CHECK_DAILY_MAX_PER_PERSON: "the citation check runs on a chat turn in the API; the worker never reaches it",
+  RATE_LIMIT_UPLOAD_SESSION_CREATE_MAX_PER_HOUR: "limiter of the upload routes; the worker serves no route",
+  RATE_LIMIT_UPLOAD_SESSION_MUTATION_MAX: "limiter of the upload routes; the worker serves no route",
+  RATE_LIMIT_UPLOAD_SESSION_MUTATION_WINDOW_MINUTES: "limiter of the upload routes; the worker serves no route",
+  RATE_LIMIT_UPLOAD_SESSION_POLL_MAX: "limiter of the upload routes; the worker serves no route",
+  RATE_LIMIT_UPLOAD_SESSION_POLL_WINDOW_MINUTES: "limiter of the upload routes; the worker serves no route",
 };
 
 const isTestFile = (file: string) =>
@@ -111,6 +150,20 @@ describe("settings the deployment passes to each service", () => {
       `process.env?.RATE_LIMIT_E_MAX; const { DONNA_F, STORAGE_QUOTA_G: g, HTTP_MAX_CONNECTIONS = 5, other } = process.env;`,
     );
     expect([...found].sort()).toEqual(["DONNA_F", "HTTP_MAX_CONNECTIONS", "RATE_LIMIT_E_MAX", "STORAGE_QUOTA_G"]);
+  });
+
+  it("the WhatsApp worker receives every setting the files its entry point reaches read (storage, Jev key, caps)", () => {
+    const files = importClosure("backend/src/whatsapp.ts");
+    expect(files.length).toBeGreaterThan(20);
+    const read = new Set<string>();
+    for (const file of files) for (const name of settingsRead(readFileSync(path.join(repoRoot, file), "utf8"))) read.add(name);
+    for (const name of ["R2_ENDPOINT_URL", "R2_BUCKET_NAME", "TYPESAFE_API_KEY", "STORAGE_QUOTA_BYTES_PER_MEMBER"]) expect(read.has(name), name).toBe(true);
+    const passed = new Set(Object.keys(compose.services["litt-whatsapp"]?.environment ?? {}));
+    for (const [name, reason] of Object.entries(WORKER_IGNORED)) {
+      expect(reason.trim().length, `reason for ${name}`).toBeGreaterThan(0);
+      expect(passed.has(name), `${name} is ignored but compose passes it`).toBe(false);
+    }
+    expect([...read].filter((name) => !passed.has(name) && !(name in WORKER_IGNORED)).sort()).toEqual([]);
   });
 
   for (const [service, { roots, extensions }] of Object.entries(SERVICES)) {

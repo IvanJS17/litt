@@ -352,6 +352,14 @@ names, the storage limit), `backend/src/lib/extraction/__tests__/mailParse.test.
 `frontend/src/app/components/requests/EmailIntakeSettings.test.tsx` (including the
 «¿Qué es esto?» that opens the guide `donna_email_intake`).
 
+## The same path from WhatsApp
+
+A WhatsApp group the firm assigned to an iguala reaches Donna through the same intake as a direct rule: a draft request
+(`createIntakeRequest`, `channel: whatsapp` in its history), its material linked as rounds (`linkIntakeDocuments`), Donna's
+triage (`startIntakeTriage`) and the month's cap. It is channel work too: no person accepted it, so Donna reads it only on the firm's
+«Modelo de Donna» and key (`isDirectRuleRequest` also recognises a request a group made). What differs, and why, is in
+[`whatsapp.md`](whatsapp.md) (with no model nothing is created; the material is kept).
+
 ## Not here
 
 Gmail and Outlook APIs, IDLE, replies or receipts, reading the inbox history,

@@ -200,6 +200,8 @@ describe("nothing empties the Papelera by itself", () => {
             "application/exports/buildJsonExport.ts",
             "lib/recovery/persistence/supabaseAiReadRepository.ts",
             "modules/documents/documents.rename.ts",
+            "modules/documents/documents.whatsapp.ts",
+            "modules/whatsapp/whatsapp.batch.ts",
             "modules/requests/requests.rounds.ts",
             "modules/source-documents/sourceDocuments.reviewFoundations.ts",
             "modules/workflows/workflows.assets.ts",

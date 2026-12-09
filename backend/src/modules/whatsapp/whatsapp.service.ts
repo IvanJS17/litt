@@ -8,4 +8,6 @@ export { assignGroup, getQr, getWhatsappStatus, requestGroupRefresh, startLink, 
 export { createIngest, dropAssignedMessage, type AssignedMessageSink, type Ingest, type IngestDecision } from "./whatsapp.ingest";
 export { WhatsappManager, accountTail, type ManagerDeps } from "./whatsapp.manager";
 export { createBaileysTransport } from "./whatsapp.baileys";
-export { whatsappEnabled, DEFAULT_MAX_SESSIONS, type WaTransport } from "./whatsapp.shared";
+export { whatsappEnabled, BATCH_TICK_MS, DEFAULT_MAX_SESSIONS, type WaTransport } from "./whatsapp.shared";
+export { createWhatsappSink } from "./whatsapp.sink";
+export { createBatchRunner, type BatchRunner } from "./whatsapp.batch";
