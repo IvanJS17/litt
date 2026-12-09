@@ -5,7 +5,7 @@
  */
 
 import type { MatterRequestComplexity, SuggestedOwner, TriageCard, TriageDecision, TriageItem, TriageRun, TriageUrgency } from "@mike/contracts";
-import { resolveTrainingStage } from "../../lib/training";
+import { isTrainingMember } from "../../lib/training";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
@@ -28,10 +28,10 @@ const NOT_FOUND = "Not found";
 /**
  * People in training see the card and cannot decide on it, as with rule
  * suggestions (radar.trainee.ts): "in training" is the training module's one
- * definition, a stage for the person in the organization and project.
+ * definition (isTrainingMember).
  */
 export async function isTraineeIn(db: Db, userId: string, orgId: string, projectId: string): Promise<boolean> {
-  return (await resolveTrainingStage(db, userId, { orgId, projectId })) !== null;
+  return await isTrainingMember(db, userId, orgId);
 }
 /** A request created this recently, with the switch on and no run yet, is still being analysed. */
 const FRESH_MS = 3 * 60_000;

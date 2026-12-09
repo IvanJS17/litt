@@ -156,6 +156,7 @@ const { trainingStage, urgencyPasses } = vi.hoisted(() => ({
 vi.mock("../../lib/training", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../lib/training")>()),
     resolveTrainingStage: vi.fn(async () => trainingStage.value),
+    isTrainingMember: vi.fn(async () => trainingStage.value !== null),
 }));
 // The contrast of a pasante's turn is a model call; every other call to
 // completeText in this suite is a title, which is stubbed separately.

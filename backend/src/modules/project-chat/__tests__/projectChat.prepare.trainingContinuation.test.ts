@@ -43,7 +43,7 @@ vi.mock("../../user/user.service", async (importOriginal) => ({
 }));
 vi.mock("../../../lib/access", async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    checkProjectAccess: vi.fn(async () => ({ ok: true, projectRole: "owner", project: { id: "p1", org_id: null, user_id: "u1" } })),
+    checkProjectAccess: vi.fn(async () => ({ ok: true, projectRole: "owner", project: { id: "p1", org_id: "org1", user_id: "u1" } })),
     ensureChatAccess: vi.fn(async () => ({ ok: true, projectRole: "owner" })),
 }));
 vi.mock("../../../lib/contentAccess", async (importOriginal) => ({
@@ -60,6 +60,7 @@ vi.mock("../../chat/chat.history", async (importOriginal) => ({
 vi.mock("../../../lib/training", async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     resolveTrainingStage: vi.fn(async () => stage.value),
+    isTrainingMember: vi.fn(async () => stage.value !== null),
 }));
 vi.mock("../../chat/engine/index", async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),

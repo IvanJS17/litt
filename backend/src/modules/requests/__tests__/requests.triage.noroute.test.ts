@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDb } from "../../../__tests__/helpers/memoryDb";
 import type { Db } from "../../../lib/supabase";
 
-vi.mock("../../../lib/training", () => ({ resolveTrainingStage: vi.fn(async () => null) }));
+vi.mock("../../../lib/training", () => ({ resolveTrainingStage: vi.fn(async () => null), isTrainingMember: vi.fn(async () => false) }));
 vi.mock("../../matters/matters.service", () => ({
   authorizeMatterMember: vi.fn(async () => ({
     ok: true,

@@ -23,7 +23,7 @@ import { getOrgRole } from "../../lib/access";
 import { recordAudit } from "../../lib/audit";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
-import { resolveTrainingStage } from "../../lib/training";
+import { isTrainingMember } from "../../lib/training";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { isUuid } from "../../lib/uuid";
 import { authorizeMatterMember, type MatterAccess } from "../matters/matters.service";
@@ -52,11 +52,7 @@ async function authorize(db: Db, actor: Actor): Promise<ServiceResult<MatterAcce
   const access = await authorizeMatterMember(db, { ...actor, write: true });
   if (!access.ok) return access;
   if (!access.data.isRetainer) return failure("conflict", "The matter is not a retainer.", NOT_A_RETAINER_CODE);
-  const stage = await resolveTrainingStage(db, actor.userId, {
-    orgId: access.data.organizationId,
-    projectId: access.data.projectId,
-  });
-  if (stage !== null) return failure("forbidden", "People in training cannot add people to a matter.", ASSIGN_TRAINEE_CODE);
+  if (await isTrainingMember(db, actor.userId, access.data.organizationId)) return failure("forbidden", "People in training cannot add people to a matter.", ASSIGN_TRAINEE_CODE);
   if (!(await mayAddMembers(db, actor.userId, access.data)))
     return failure("forbidden", "Only the matter owner or a firm admin can add a person.", ADD_MEMBER_FORBIDDEN_CODE);
   return access;

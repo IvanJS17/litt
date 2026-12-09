@@ -116,6 +116,8 @@ matter.
 
 ### What a person in training cannot do
 
+**Who is in training** (owner decision 2026-12-09): a person with a stage in any practice area **or** with a mentor assigned (`training_pupils`), stage or not. One definition: `isTrainingMember` / `listTrainingMemberIds` (`backend/src/lib/training.ts`) and `public.matter_member_in_training` in SQL (migration `20261209_09`); every rule below uses it, none re-implements it.
+
 Beyond the turn rules, a person with a stage that applies where they work (their project's practice
 area, or the stage that covers all of them) cannot:
 
@@ -128,8 +130,8 @@ area, or the stage that covers all of them) cannot:
 - create, import (from a file, a saved document or with questions), edit, copy into the firm,
   share, or publish (mark ready or as a model) a **firm playbook**: `403`
   `playbooks_firm_trainee`. The firm's playbooks fix what the firm accepts, as its criteria do, so
-  the same check governs both: a person with a stage of any practice area in the firm
-  (`hasTrainingStageIn`, `backend/src/lib/training.ts`, the one the firm's criteria use). Their
+  the same check governs both: a person in training in the firm
+  (`isTrainingMember`, `backend/src/lib/training.ts`, the one the firm's criteria use). Their
   **personal** playbooks stay fully theirs (create, import, edit, share, copy a firm playbook into
   the personal space), and running or reading a firm playbook stays open. They may still delete
   a firm playbook they created. Firm playbooks a pupil created before this rule are left as they

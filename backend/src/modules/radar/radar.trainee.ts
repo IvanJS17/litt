@@ -5,19 +5,19 @@
  * They still see the radar and the results, read-only.
  *
  * "In training" is the one definition of the training module:
- * resolveTrainingStage returns a stage (pasante or junior) for the person in
- * the organization and project. There is no second definition here.
+ * isTrainingMember (a stage, or a mentor assigned) in the organization.
+ * There is no second definition here.
  */
 
-import { resolveTrainingStage } from "../../lib/training";
+import { isTrainingMember } from "../../lib/training";
 import { failure, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 
 export const RULE_SUGGESTIONS_TRAINEE_CODE = "rule_suggestions_trainee";
 
-/** True when the person has a training stage in that organization and project. A read failure throws. */
+/** True when the person is in training in that organization. A read failure throws. */
 export async function isTraineeIn(db: Db, userId: string, orgId: string, projectId: string): Promise<boolean> {
-  return (await resolveTrainingStage(db, userId, { orgId, projectId })) !== null;
+  return await isTrainingMember(db, userId, orgId);
 }
 
 /**

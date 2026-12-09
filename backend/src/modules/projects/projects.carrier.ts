@@ -12,7 +12,7 @@
 import { checkProjectAccess } from "../../lib/access";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
-import { listTrainingMemberIds, resolveTrainingStage } from "../../lib/training";
+import { isTrainingMember, listTrainingMemberIds } from "../../lib/training";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { isUuid } from "../../lib/uuid";
 
@@ -45,8 +45,7 @@ async function authorize(db: Db, actor: Actor): Promise<ServiceResult<Scope>> {
   if (!orgId) return NOT_FOUND;
   const forbidden = failure("forbidden", "Only a firm owner or admin can change who carries an asunto.", CARRIER_FORBIDDEN_CODE);
   if (access.orgRole !== "owner" && access.orgRole !== "admin") return forbidden;
-  const stage = await resolveTrainingStage(db, actor.userId, { orgId, projectId: actor.projectId });
-  if (stage !== null) return forbidden;
+  if (await isTrainingMember(db, actor.userId, orgId)) return forbidden;
   const { data: matter, error: matterError } = await db.from("matters").select("id").eq("project_id", actor.projectId).maybeSingle();
   if (matterError) return internalFailure(matterError);
   return ok({

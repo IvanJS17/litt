@@ -7,7 +7,7 @@
 
 import type { RetainerReport, RetainerReportLocale } from "@mike/contracts";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
-import { resolveTrainingStage } from "../../lib/training";
+import { isTrainingMember } from "../../lib/training";
 import type { Db } from "../../lib/supabase";
 import { loadFacts } from "../client-profile/client-profile.service";
 import { authorizeMatterMember, type MatterAccess } from "../matters/matters.service";
@@ -32,7 +32,7 @@ const NOT_FOUND = "Not found";
  * requests) does not generate the report: refused before anything is read.
  */
 export async function isInTraining(db: Db, userId: string, access: MatterAccess): Promise<boolean> {
-  return (await resolveTrainingStage(db, userId, { orgId: access.organizationId, projectId: access.projectId })) !== null;
+  return access.organizationId ? isTrainingMember(db, userId, access.organizationId) : false;
 }
 
 export const traineeFailure = () =>

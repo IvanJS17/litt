@@ -18,7 +18,7 @@ import {
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { mayAddMembers } from "./requests.members";
-import { resolveTrainingStage } from "../../lib/training";
+import { isTrainingMember } from "../../lib/training";
 import { isUuid } from "../../lib/uuid";
 import { listAssignees } from "./requests.assignees";
 import { getAssigneeStatuses } from "./requests.load";
@@ -112,7 +112,7 @@ export async function listMatterRequests(
       ? await getAssigneeStatuses(db, organizationId, actor.userId, assignees.data.map((person) => person.user_id))
       : null;
     const canAssign =
-      canWrite && (await resolveTrainingStage(db, actor.userId, { orgId: organizationId, projectId: access.data.projectId })) === null;
+      canWrite && !(await isTrainingMember(db, actor.userId, organizationId));
     return ok({
       ...base,
       requests: rows.map((row) => toRequest(row, counts.data.get(row.id) ?? 0, sources.get(row.id) ?? null)),
@@ -208,8 +208,7 @@ async function checkAssignee(
  * the training module's one definition, read before anything is written.
  */
 async function notInTraining(db: Db, userId: string, access: MatterAccess): Promise<ServiceResult<null>> {
-  const stage = await resolveTrainingStage(db, userId, { orgId: access.organizationId, projectId: access.projectId });
-  if (stage !== null)
+  if (await isTrainingMember(db, userId, access.organizationId))
     return failure("forbidden", "People in training cannot assign requests.", ASSIGN_TRAINEE_CODE);
   return ok(null);
 }
