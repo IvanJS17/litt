@@ -148,7 +148,7 @@ export function ClientLineOfBusiness({ projectId, matterId }: { projectId: strin
     );
 
   return (
-    <section aria-labelledby={`${id}-title`} className={`${LIQUID_SUBTLE_PANEL_SURFACE_CLASS} p-4 md:p-5`}>
+    <section id="giro-y-materias" aria-labelledby={`${id}-title`} className={`${LIQUID_SUBTLE_PANEL_SURFACE_CLASS} p-4 md:p-5`}>
       <form
         className="space-y-4"
         onSubmit={(event) => {

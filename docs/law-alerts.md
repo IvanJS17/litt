@@ -1,8 +1,8 @@
 # Law alerts («Cambios de ley»)
 
-**Status:** In progress. The connection (N1), the client's giro and materias (N2) and the daily sweep with
-its storage and classification (N3) are built. The screen (N4) is not: nothing here is visible to a person
-yet, the feature is off by default, and no real call to ContextLex MX or Jev has been made.
+**Status:** In progress. The connection (N1), the client's giro and materias (N2), the daily sweep with its
+storage and classification (N3) and the screen with its routes (N4) are built. The feature is off by default
+and no real call to ContextLex MX or Jev has been made.
 
 A retainer client's lawyer wants to know when the Diario Oficial publishes a change that may touch the client.
 «Cambios de ley» reads the notices ContextLex MX has already detected, keeps them for the firm, and, for each
@@ -92,13 +92,42 @@ characters (the database refuses anything else). The Responsable, an editor or a
 decide; a person in training or a viewer may not. Each decision is audited with ids, not content. Alerts are
 never deleted. Nothing here has a foreign key to an account or a firm, so erasing either is never blocked.
 
-## What the screen (N4) will read
+## The screen and its routes (N4)
 
-`lawAlertStatusFor(matterId)` returns `off`, `needs_profile`, `paused`, `unreviewed` (with the last good day,
-the failure code and its label kind), `waiting` (on, nothing has run yet: no claim) or `ok`. The list shows
-`probablemente` and `tal_vez` first; the alerts Jev classed `no`, and those outside the client's materias, are
-kept in a folded list so a lawyer can catch an omission. Every alert carries the fixed line «Un aviso no es el
-texto reformado ni prueba vigencia».
+**Where it shows.** Inside the iguala's Radar page, as its own block «Cambios de ley» (anchor
+`#cambios-de-ley`), and in «Hoy» of the firm's home, in the same list as the pending deadlines.
+
+**Routes** (`lawAlerts.routes.ts`; `requireAuth`; team members of the iguala only, 404 outside; no MFA step-up
+because nothing here changes who can reach a matter):
+
+| Route | What |
+|---|---|
+| `GET /projects/:projectId/matters/:matterId/law-alerts` | status, titular, the query the last review sent, the alerts, the filtered list, who may act |
+| `POST .../law-alerts/enable`, `POST .../law-alerts/disable` | the switch (Responsable, or owner/admin on the team; never a person in training) |
+| `POST .../law-alerts/alerts/:alertId/accept` | «Revisar» |
+| `POST .../law-alerts/alerts/:alertId/dismiss` | body `{ reason }`, 1 to 500 characters |
+| `GET /orgs/:orgId/law-alerts/today` | pending `probablemente` and `tal_vez` alerts of the igualas where the caller is an active member |
+
+**What it shows.** The status `lawAlertStatusFor` returns, in words:
+
+- `off`: the radar is off; for who may turn it on, one line says it will be checked with their own ContextLex MX
+  account every morning and notices arrive from today. Without a ContextLex MX connection (or with the firm's
+  switch off, or no giro and materias) the screen says so and links to the place, before the button.
+- `needs_profile`: links to «Giro y materias» of the client profile.
+- `paused`: «Pausado: sin cuenta que lo revise», and who can fix it.
+- `unreviewed`: «Sin revisar desde {fecha}» with the «no verificado: falla de ContextLex MX» label, the cause and
+  who fixes it. It never says there are no changes.
+- `waiting`: «La primera revisión será mañana a las 8:00»; nothing else is claimed.
+- `ok`: the last review's day. Only here, with nothing pending, does it say there is nothing to review.
+
+The query is shown as sent («Buscó: avisos del DOF desde … · consultado el …»). The list shows pending
+`probablemente` and `tal_vez` first, then `unclassified`, each with title, publication date, the official link
+only when the notice is official (otherwise «enlace no oficial»), the materia, Jev's mark and the fixed line
+«Un aviso no es el texto reformado ni prueba vigencia.». The alerts Jev classed `no`, and those outside the
+client's materias, are in a folded list «Descartados por el filtro (N)»; they can only be reviewed, so an
+omission can be caught. A person who cannot decide (a viewer, a person in training) reads the same screen with a
+gray read-only line. A decision that lost a race (`law_alert_not_pending`) refreshes the list with a neutral
+line, not an error.
 
 ## Limits
 

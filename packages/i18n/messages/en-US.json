@@ -1796,6 +1796,12 @@
       "invalid_radar_action": "Check the reason: it must be text of up to 500 characters.",
       "invitation_already_member": "That person is already a member of this organization.",
       "invitation_email_invalid": "Enter a valid email address.",
+      "law_alert_forbidden": "Only the iguala's Responsable, or a firm owner or admin on its team, can switch Law changes.",
+      "law_alert_not_a_retainer": "Law changes are only for igualas.",
+      "law_alert_not_pending": "Someone else already decided this notice.",
+      "law_alert_profile_missing": "Fill in the client's giro and materias first.",
+      "law_alert_reason_required": "Write a reason of 1 to 500 characters to dismiss a notice.",
+      "law_alert_switch_off": "The firm's legal sources are off.",
       "matter_has_owner": "This matter already has an owner.",
       "retainer_forbidden": "Only the person who runs the asunto, or a firm owner or admin, can make it a retainer.",
       "retainer_trainee": "A person in training cannot create a retainer; ask your mentor or an administrator.",
@@ -5248,6 +5254,112 @@
     "removePendingFile": "Remove {filename} from the upload list",
     "existingDocumentsHeading": "Add documents you already have in LiTT",
     "pendingFileUploaded": "Uploaded"
+  },
+  "lawAlerts": {
+    "title": "Law changes",
+    "nav": "Law changes",
+    "subtitle": "Notices from the Diario Oficial that may touch this client. They inform the lawyer; LiTT sends nothing to anyone.",
+    "fixedNotice": "A notice is not the amended text and does not prove it is in force.",
+    "loading": "Loading law changes",
+    "couldNotLoad": "Law changes could not be loaded.",
+    "retry": "Try again",
+    "reviewer": "{name} reviews it with their ContextLex MX account, starting {since}.",
+    "reviewerUnknown": "The person who turned it on reviews it with their ContextLex MX account, starting {since}.",
+    "query": "Searched: DOF notices since {since} · checked on {when}",
+    "readOnly": "Read-only: your role cannot review or dismiss notices.",
+    "truncated": "There are more notices than are shown here.",
+    "status": {
+      "off": "Off.",
+      "offCan": "It will be checked with your ContextLex MX account every morning; notices arrive from today on.",
+      "offCannot": "The iguala's Responsable, or a firm owner or admin on its team, turns it on.",
+      "needsProfile": "On, but it does not run: the client's giro and materias are missing.",
+      "needsProfileLink": "Fill them in under Giro y materias in the client profile",
+      "paused": "Paused: no account to check it.",
+      "pausedCan": "Turn it on again so it is checked with your account.",
+      "pausedCannot": "The iguala's Responsable, or a firm owner or admin on its team, can fix it.",
+      "unreviewed": "Not checked since {date}.",
+      "unverified": "Not verified: ContextLex MX failure.",
+      "waiting": "The first check will be tomorrow at 8:00 (Mexico City time).",
+      "ok": "Last check: {date}.",
+      "okEmpty": "There are no notices to review."
+    },
+    "cause": {
+      "no_connection": "Cause: {name} has not connected ContextLex MX.",
+      "revoked": "Cause: {name}'s ContextLex MX connection was revoked or expired.",
+      "quota": "Cause: the query quota of {name}'s account is used up.",
+      "service_down": "Cause: ContextLex MX did not respond.",
+      "invalid_response": "Cause: ContextLex MX answered something LiTT could not read.",
+      "too_many_notices": "Cause: there were more notices than one check reads.",
+      "not_recorded": "Cause: LiTT could not save the record of the check.",
+      "switch_off": "Cause: the firm's legal sources are off.",
+      "not_allowed": "Cause: the account that checks it can no longer do so."
+    },
+    "fix": {
+      "retryTomorrow": "It is tried again tomorrow at 8:00.",
+      "reconnectSelf": "Connect ContextLex MX in Settings › Connectors.",
+      "reconnectOther": "{name} fixes it in Settings › Connectors. Another person with permission can turn it on again with their own account.",
+      "reconnectOtherUnknown": "The person who turned it on fixes it in Settings › Connectors. Another person with permission can turn it on again with their own account.",
+      "firm": "A firm owner or admin can turn on legal sources in the firm's settings."
+    },
+    "switch": {
+      "on": "Turn on",
+      "turningOn": "Turning on…",
+      "off": "Turn off",
+      "turningOff": "Turning off…",
+      "connect": "To turn it on, connect your ContextLex MX account in Settings › Connectors.",
+      "connectLink": "Open Settings › Connectors",
+      "firmOff": "To turn it on, a firm owner or admin must turn on legal sources.",
+      "needProfile": "Before turning it on, fill in the client's giro and materias in the profile.",
+      "needProfileLink": "Open Giro y materias in the profile",
+      "couldNotChange": "Law changes could not be switched."
+    },
+    "list": {
+      "pending": "To review",
+      "decided": "Already decided ({count})",
+      "filtered": "Set aside by the filter ({count})",
+      "filteredHint": "Jev did not mark them as likely, or they fall outside the client's materias. They are kept so you can catch an omission."
+    },
+    "card": {
+      "mark": {
+        "probablemente": "Probably affects",
+        "tal_vez": "Maybe",
+        "unclassified": "Unclassified",
+        "no": "Does not affect (per Jev)"
+      },
+      "outside": "Outside their materias",
+      "published": "Published on {date}",
+      "effectiveFrom": "Takes effect on {date}",
+      "rule": "Rule for taking effect: {rule}",
+      "work": "Law: {work}",
+      "materia": "Materia: {materia}",
+      "officialLink": "Open in the Diario Oficial",
+      "unofficial": "unofficial link"
+    },
+    "actions": {
+      "accept": "Review",
+      "accepting": "Reviewing…",
+      "dismiss": "Dismiss",
+      "dismissConfirm": "Dismiss notice",
+      "dismissing": "Dismissing…",
+      "cancel": "Cancel",
+      "reasonLabel": "Reason (up to 500 characters)",
+      "reasonRequired": "Write the reason to dismiss.",
+      "alreadyDecided": "Someone else already decided this notice; the list was refreshed.",
+      "couldNotAct": "Your decision could not be saved."
+    },
+    "history": {
+      "accepted": "Reviewed by {name} · {date}",
+      "dismissed": "Dismissed by {name} · {date}",
+      "reason": "Reason: {reason}",
+      "unknownPerson": "someone on the team"
+    },
+    "today": {
+      "item": "Law change ({mark}): {title}",
+      "open": "Open the law changes of {matter}",
+      "couldNotLoad": "Law changes could not be loaded.",
+      "retry": "Try again",
+      "truncated": "There are more law changes than are shown here. Open each iguala to see them."
+    }
   },
   "radar": {
     "title": "Deadline radar",

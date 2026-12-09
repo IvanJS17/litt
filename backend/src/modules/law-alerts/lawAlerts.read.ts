@@ -13,6 +13,7 @@ import type { Db } from "../../lib/supabase";
 import { isTrainingMember } from "../../lib/training";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { authorizeMatterMember } from "../matters/matters.service";
+import { dbSweepStore } from "./lawAlerts.store";
 import type { LawAlertActor } from "./lawAlerts.settings";
 import { lawAlertStatusFor } from "./lawAlerts.status";
 import type { AlertClassification } from "./lawAlerts.sweepShared";
@@ -102,6 +103,7 @@ export async function getMatterLawAlerts(db: Db, actor: LawAlertActor): Promise<
       retainer: isRetainer,
       status,
       can_write: isRetainer && access.data.canWrite && !trainee,
+      profile_ready: isRetainer && (await dbSweepStore(db).profiles([matterId])).get(matterId) != null,
       can_switch: isRetainer && !trainee && (role === "matter_owner" || orgRole === "owner" || orgRole === "admin"),
     };
     if (!isRetainer) {

@@ -3679,6 +3679,9 @@ export type RadarToday = {
 // (docs/law-alerts.md). An alert informs the lawyer; it sends nothing.
 // ---------------------------------------------------------------------------
 
+export type LawAlertFailureCode =
+  | "no_connection" | "revoked" | "quota" | "service_down" | "invalid_response"
+  | "switch_off" | "not_allowed" | "too_many_notices" | "not_recorded";
 export type LawAlertState = "off" | "needs_profile" | "paused" | "unreviewed" | "waiting" | "ok";
 export type LawAlertClassification = "probablemente" | "tal_vez" | "no" | "unclassified";
 export type LawAlertDecision = "pending" | "accepted" | "dismissed";
@@ -3694,7 +3697,7 @@ export type LawAlertStatus = {
   since_date: string | null;
   last_ok_day: string | null;
   unreviewed_since: string | null;
-  last_failure: { code: string; label: LegalSourceFailure; day: string } | null;
+  last_failure: { code: LawAlertFailureCode; label: LegalSourceFailure; day: string } | null;
   paused_reason: "no_account_to_review" | null;
 };
 
@@ -3729,6 +3732,8 @@ export type MatterLawAlerts = {
   can_write: boolean;
   /** May turn the radar on or off: the Responsable or a firm owner/admin on the team, never a person in training. */
   can_switch: boolean;
+  /** The client's giro and materias are both filled in: without them the radar does not run. */
+  profile_ready: boolean;
   /** The caller's own way to start a review; null for a person who cannot turn it on. */
   connection: "connected" | "not_connected" | "switch_off" | null;
   last_query: LawAlertSweepQuery | null;

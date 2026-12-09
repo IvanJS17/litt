@@ -194,6 +194,7 @@ describe("reading the screen", () => {
             status: { state: "off" },
             can_switch: true,
             can_write: true,
+            profile_ready: true,
             connection: "connected",
             alerts: [],
             filtered: [],
@@ -300,6 +301,7 @@ describe("turning it on and off", () => {
     it("explains in codes, not network errors, what is missing: the switch and the giro and materias", async () => {
         as(OWNER);
         tables().matter_client_line_of_business.length = 0;
+        expect((await request(app).get(base)).body.profile_ready).toBe(false);
         const noProfile = await request(app).post(`${base}/enable`);
         expect(noProfile.status).toBe(409);
         expect(noProfile.body.code).toBe("law_alert_profile_missing");
