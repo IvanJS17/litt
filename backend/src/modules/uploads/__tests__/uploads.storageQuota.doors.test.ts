@@ -60,6 +60,7 @@ describe("who asks the storage quota", () => {
       "modules/documents/documents.routes.ts",
       "modules/documents/documents.trackedEdits.ts",
       "modules/documents/documents.versions.ts",
+      "modules/documents/documents.whatsapp.ts",
       "modules/orgs/orgs.storageUsage.ts",
       "modules/playbooks/playbooks.operations.ts",
       "modules/projects/projects.documents.ts",
@@ -141,6 +142,7 @@ describe("who asks the storage quota", () => {
       "modules/documents/documents.markdown.ts",
       "modules/documents/documents.reviewPublication.ts",
       "modules/documents/documents.trackedEdits.ts",
+      "modules/documents/documents.whatsapp.ts",
     ]);
   });
 

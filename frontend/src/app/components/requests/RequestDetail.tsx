@@ -112,6 +112,11 @@ export function RequestDetail({ projectId, matterId, request, types, assignees, 
             ? t("requests.detail.datesClosed", { received: dateOnly(request.received_on), closed: dateOnly(request.closed_on) })
             : t("requests.detail.datesOpen", { received: dateOnly(request.received_on) })}
         </p>
+        {request.source?.kind === "whatsapp" ? (
+          <p className="break-words text-sm text-gray-600" data-testid="request-source">
+            {t("requests.detail.fromWhatsapp", { group: request.source.group || "—" })}
+          </p>
+        ) : null}
         <Field id={`${id}-title`} label={t("requests.fields.title")}>
           <FormTextInput
             id={`${id}-title`}

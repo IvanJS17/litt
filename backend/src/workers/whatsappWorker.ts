@@ -6,11 +6,15 @@ import {
   DEFAULT_MAX_SESSIONS,
   WhatsappManager,
   createBaileysTransport,
+  BATCH_TICK_MS,
+  createBatchRunner,
   createIngest,
+  createWhatsappSink,
   whatsappEnabled,
 } from "../modules/whatsapp/whatsapp.service";
 
 let manager: WhatsappManager | null = null;
+let batchTimer: ReturnType<typeof setInterval> | null = null;
 
 /**
  * Starts the process that holds the firms' WhatsApp connections (docs/whatsapp.md).
@@ -24,16 +28,28 @@ export function startWhatsappWorker(): WhatsappManager | null {
   manager = new WhatsappManager({
     db,
     transport: createBaileysTransport(),
-    ingest: createIngest({ db }),
+    ingest: createIngest({ db, sink: createWhatsappSink({ db }) }),
     holder: `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`,
     maxSessions: envInt("WHATSAPP_MAX_SESSIONS", DEFAULT_MAX_SESSIONS),
   });
   manager.start();
+  // Closing the batches of the groups' messages (conversation documents, requests): every half minute, one pass at a time.
+  const batches = createBatchRunner({ db });
+  void batches.startup().catch(() => {});
+  let running = false;
+  batchTimer = setInterval(() => {
+    if (running) return;
+    running = true;
+    batches.tick().catch(() => {}).finally(() => (running = false));
+  }, BATCH_TICK_MS);
+  batchTimer.unref?.();
   return manager;
 }
 
 export async function stopWhatsappWorker(): Promise<void> {
   const current = manager;
   manager = null;
+  if (batchTimer) clearInterval(batchTimer);
+  batchTimer = null;
   await current?.stop();
 }

@@ -65,7 +65,7 @@ describe.skipIf(!container)("nobody who carries an asunto is put in training, in
             create function auth.uid() returns uuid language sql stable as
                 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
         psql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
-        for (const file of ["20261209_03_litt_change_project_carrier.sql", "20261209_04_litt_no_trainee_carrier.sql", "20261209_05_litt_trainee_carries_asunto.sql"]) {
+        for (const file of ["20261209_03_litt_change_project_carrier.sql", "20261209_04_litt_no_trainee_carrier.sql", "20261209_05_litt_trainee_carries_asunto.sql", "20261209_06_litt_trainee_project_mentor_carries.sql"]) {
             const sql = readFileSync(resolve(process.cwd(), "migrations", file), "utf8");
             psql(sql);
             psql(sql);
@@ -145,5 +145,26 @@ describe.skipIf(!container)("nobody who carries an asunto is put in training, in
         expect(putInTraining.code).not.toBe(0);
         expect(putInTraining.err).toContain("carries");
         expect(pupils(CARLA)).toBe("0");
+    }, 60_000);
+
+    it("a pupil who creates a firm project does not carry it: the mentor does, and the pupil is an editor", () => {
+        psql(`insert into public.projects(id, name, org_id, user_id, visibility) values (${q(60)}, 'Del pasante', ${q(ORG)}, ${q(BETO)}, 'private')`);
+        expect(psql(`select user_id from public.projects where id = ${q(60)}`)).toBe(uid(ADMIN));
+        expect(psql(`select role from public.project_org_access_overrides where project_id = ${q(60)} and user_id = ${q(BETO)}`)).toBe("editor");
+        // A lawyer's own project, and a personal project of a pupil, stay as they are.
+        psql(`insert into public.projects(id, name, org_id, user_id, visibility) values (${q(61)}, 'Del abogado', ${q(ORG)}, ${q(JUANITO)}, 'private'), (${q(62)}, 'Personal', null, ${q(BETO)}, 'private')`);
+        expect(psql(`select user_id from public.projects where id = ${q(61)}`)).toBe(uid(JUANITO));
+        expect(psql(`select user_id from public.projects where id = ${q(62)}`)).toBe(uid(BETO));
+    });
+
+    it("creating a project while being put in training cannot leave a pupil carrying it", async () => {
+        // Eva is made a pupil in a session that holds the organization lock; her project insert waits for it.
+        psql(`insert into auth.users(id, email) values (${q(8)}, 'u8@example.test'); insert into public.user_profiles(user_id, email) values (${q(8)}, 'u8@example.test') on conflict do nothing; insert into public.org_members(org_id, user_id, role) values (${q(ORG)}, ${q(8)}, 'member');`);
+        const training = session(`begin; ${pupil(8)}; ${stage(8)}; select pg_sleep(2); commit;`);
+        await new Promise((wait) => setTimeout(wait, 800));
+        const creating = await session(`insert into public.projects(id, name, org_id, user_id, visibility) values (${q(63)}, 'Carrera', ${q(ORG)}, ${q(8)}, 'private');`);
+        expect((await training).code).toBe(0);
+        expect(creating.code).toBe(0);
+        expect(psql(`select user_id from public.projects where id = ${q(63)}`)).toBe(uid(ADMIN));
     }, 60_000);
 });

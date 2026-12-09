@@ -275,6 +275,7 @@ export function MatterRequests({ projectId, matterId }: { projectId: string; mat
                                 : t("requests.fields.unassigned"),
                               t("requests.rounds.count", { count: request.round_count }),
                               day(request.received_on),
+                              ...(request.source?.kind === "whatsapp" ? [t("requests.list.fromWhatsapp", { group: request.source.group || "—" })] : []),
                             ].join(" · ")}
                           </span>
                         </button>

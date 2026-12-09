@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ audits: [] as Record<string, unknown>[] }));
+const h = vi.hoisted(() => ({ audits: [] as Record<string, unknown>[], gap: null as string | null }));
+vi.mock("../../requests/requests.service", () => ({ channelGap: vi.fn(async () => ({ ok: true, data: h.gap })) }));
 vi.mock("../../../lib/audit", () => ({
   recordAudit: vi.fn(async (_db: unknown, event: Record<string, unknown>) => void h.audits.push(event)),
   insertAuditEvent: vi.fn(),
@@ -338,5 +339,23 @@ describe("assigning a group to a matter (a project)", () => {
     expect(await unassignGroup(db.db, { ...as(ADMIN), groupId: GROUP })).toEqual({ ok: true, data: { unassigned: true } });
     expect(h.audits.map((event) => event.action)).toEqual(["whatsapp.group_assigned", "whatsapp.group_unassigned"]);
     expect(await unassignGroup(db.db, { ...as(OWNER), groupId: OTHER_GROUP })).toMatchObject({ ok: false, kind: "not_found" });
+  });
+});
+
+describe("what the page shows about the messages", () => {
+  it("each group's last message time, and why Donna cannot read an iguala's group (never for another matter)", async () => {
+    link();
+    db.tables.whatsapp_groups![0]!.project_id = P.team;
+    db.tables.whatsapp_groups![0]!.last_message_at = "2026-12-08T18:30:00Z";
+    db.tables.whatsapp_groups!.push({ id: id(502), org_id: ORG, group_jid: "2@g.us", subject: "Otro", participant_count: 2, project_id: P.ownerOpen, matter_id: null });
+    h.gap = "donna_model_missing";
+    const status = await getWhatsappStatus(db.db, as(OWNER));
+    if (!status.ok) throw new Error("status failed");
+    const byName = Object.fromEntries(status.data.groups.map((group) => [group.subject, group]));
+    expect(byName.Acme).toMatchObject({ last_message_at: "2026-12-08T18:30:00Z", donna_not_run: "donna_model_missing" });
+    expect(byName.Otro).toMatchObject({ last_message_at: null, donna_not_run: null });
+    h.gap = null;
+    const ready = await getWhatsappStatus(db.db, as(OWNER));
+    expect(ready.ok && ready.data.groups.every((group) => group.donna_not_run === null)).toBe(true);
   });
 });

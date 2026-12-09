@@ -54,6 +54,8 @@ const group = (n: number, extra: Partial<WhatsappGroup> = {}): WhatsappGroup => 
   project_id: null,
   matter_name: null,
   assigned_at: null,
+  last_message_at: null,
+  donna_not_run: null,
   ...extra,
 });
 const session = (extra: Record<string, unknown> = {}) => ({
@@ -65,6 +67,7 @@ const session = (extra: Record<string, unknown> = {}) => ({
   last_seen_at: "2026-12-08T16:00:00Z",
   closed_at: null,
   worker_stale: false,
+  intake_problem: null,
   ...extra,
 });
 const status = (extra: Partial<WhatsappStatus> = {}): WhatsappStatus => ({
@@ -101,9 +104,10 @@ describe("WhatsappSettings", () => {
     expect(within(guide).getAllByRole("listitem")).toHaveLength(5);
     expect(within(guide).getByText("Get a prepaid SIM in the firm's name.")).toBeInTheDocument();
     expect(within(guide).getByText(/According to WhatsApp, a linked device is closed if that phone is not used for more than 14 days/)).toBeInTheDocument();
-    expect(within(guide).getByText("Only the groups you assign to a matter.")).toBeInTheDocument();
+    expect(within(guide).getByText(/^Only the groups you assign to a matter: their messages and files/)).toBeInTheDocument();
+    expect(within(guide).getByText(/never writes to the group or answers the client/)).toBeInTheDocument();
     expect(within(guide).getByText(/Your personal chats, status updates, broadcast lists/)).toBeInTheDocument();
-    expect(within(guide).getByText(/not yet saved or sent to Donna/)).toBeInTheDocument();
+    expect(within(guide).getByText(/Assigning a group accepts its content/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Link number" })).toHaveLength(1);
   });
 
@@ -163,6 +167,46 @@ describe("WhatsappSettings", () => {
     // The guide is folded away once the number works.
     expect(screen.getByTestId("whatsapp-guide")).not.toHaveAttribute("open");
     expect(screen.queryByRole("button", { name: "Link number" })).toBeNull();
+  });
+
+  it("an assigned group shows when its last message arrived (or that none did); an unassigned one shows neither", async () => {
+    load(
+      status({
+        session: session() as WhatsappStatus["session"],
+        groups: [group(1), group(2, { project_id: "p-1", matter_name: "Iguala Acme", last_message_at: "2026-12-08T18:30:00Z" }), group(3, { project_id: "p-3", matter_name: "Litigio" })],
+      }),
+    );
+    render(<WhatsappSettings orgId="org-1" />);
+    await screen.findByText("Connected · number ending in 5678");
+    const rows = screen.getAllByTestId("whatsapp-group");
+    expect(within(rows[0]!).queryByTestId("whatsapp-group-last-message")).toBeNull();
+    expect(within(rows[1]!).getByTestId("whatsapp-group-last-message")).toHaveTextContent(/^Last message: .*2026.*12:30/);
+    expect(within(rows[2]!).getByTestId("whatsapp-group-last-message")).toHaveTextContent("No messages received yet");
+  });
+
+  it("says plainly, with no alarm, when Donna cannot read an iguala's group because the firm has no model or no key", async () => {
+    load(
+      status({
+        session: session() as WhatsappStatus["session"],
+        groups: [
+          group(1, { project_id: "p-1", matter_name: "Iguala Acme", donna_not_run: "donna_model_missing" }),
+          group(2, { project_id: "p-2", matter_name: "Iguala Beta", donna_not_run: "donna_key_missing" }),
+          group(3, { project_id: "p-3", matter_name: "Litigio" }),
+        ],
+      }),
+    );
+    render(<WhatsappSettings orgId="org-1" />);
+    await screen.findByText("Connected · number ending in 5678");
+    const rows = screen.getAllByTestId("whatsapp-group");
+    expect(within(rows[0]!).getByRole("status")).toHaveTextContent("the firm has not chosen her model");
+    expect(within(rows[1]!).getByRole("status")).toHaveTextContent("no saved key");
+    expect(within(rows[2]!).queryByRole("status")).toBeNull();
+  });
+
+  it("says, in a plain alert, when the server cannot save what arrives through WhatsApp", async () => {
+    load(status({ session: session({ intake_problem: "storage" }) as WhatsappStatus["session"], groups: [group(1, { project_id: "p-1", matter_name: "Iguala Acme" })] }));
+    render(<WhatsappSettings orgId="org-1" />);
+    expect(await screen.findByTestId("whatsapp-intake-problem")).toHaveTextContent("The server cannot save what arrives through WhatsApp; tell support.");
   });
 
   it("assigns a group in one decision: the only matter is already chosen", async () => {

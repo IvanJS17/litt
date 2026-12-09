@@ -1,9 +1,10 @@
-# WhatsApp link (Donna, layer 5, WhatsApp slice 1)
+# WhatsApp link (Donna, layer 5, WhatsApp slices 1 to 3)
 
 **Status:** Built, **off** by default (`WHATSAPP_ENABLED=false`, and the worker service only exists
-with the Compose profile `whatsapp`). This slice links a number, shows its status and the groups it
-is in, and lets an owner or admin assign each group to one matter. **No message content is read
-into LiTT, stored or sent to Donna yet**: that is the next slice. A real phone pairing has not been
+with the Compose profile `whatsapp`). Slice 1 links a number, shows its status and the groups it is
+in, and lets an owner or admin assign each group to one matter. **Slice 3 (W-3, below): the messages
+and files of an ASSIGNED group reach LiTT**: in an iguala they feed Donna, in any other matter they
+become matter material. Images and voice notes are not processed yet. A real phone pairing has not been
 run; it is an owner test.
 
 A firm links **its own WhatsApp number** to LiTT the way WhatsApp Web is linked: it buys a prepaid
@@ -22,10 +23,12 @@ and the page says what to do then.
 | Where | What | Never |
 | --- | --- | --- |
 | `whatsapp_sessions` (one row per firm) | status, why it closed, the last four digits of the number, who linked it, when, the last signal, the lease of the process that holds the connection; the **saved WhatsApp session** (credentials and signal keys, the account itself) and the **pairing code**, both **encrypted** (AES-256-GCM, the connectors' key `lib/mcp/client.ts`) | the whole number, a message, a contact |
-| `whatsapp_groups` (one row per group) | the group id, its name, **how many people** it has, the matter it is assigned to, who assigned it and when | who is in it, any message, any file |
-| `audit_events` (insert-only) | `whatsapp.linked`, `whatsapp.unlinked`, `whatsapp.group_assigned`, `whatsapp.group_unassigned`, `whatsapp.session_closed`, with ids only | the number, a group's name, the code |
+| `whatsapp_groups` (one row per group) | the group id, its name, **how many people** it has, the matter it is assigned to, who assigned it and when, **when its last message arrived** | who is in it, any message, any file |
+| `whatsapp_messages` (W-3) | per message of an **assigned** group: WhatsApp's message id (so a redelivery is stored once), a **hash** of the sender's id with the firm's id, the kind (text, file, image, voice), the time, the stored document and the request it fed. The sender's **name as WhatsApp shows it** and the **text** wait here **only until the batch closes**, then are cleared | the sender's number, the text after the batch is written, image or voice bytes, anything of an unassigned group, a 1:1 chat or a status |
+| `whatsapp_days` (W-3) | which document is the conversation of a group on a day | any text |
+| `audit_events` (insert-only) | `whatsapp.linked`, `whatsapp.unlinked`, `whatsapp.group_assigned`, `whatsapp.group_unassigned`, `whatsapp.session_closed`, `whatsapp.file_stored`, `whatsapp.batch_written` (batch id, counts, document, request, what Donna did) and `llm.egress` for each classification, with ids only | the number, a group's name, the code |
 
-Both tables have RLS on with **no policy** and no grant to `anon` or `authenticated`: the browser
+All four tables have RLS on with **no policy** and no grant to `anon` or `authenticated`: the browser
 reads nothing; only the backend (`service_role`) does. Unlinking deletes the saved session and the
 code at once and the groups with them; the row goes when the process that holds the connection has
 logged the device out. When WhatsApp ends the session (removed from *Linked devices*, or blocked),
@@ -41,9 +44,8 @@ linking the same number again does not lose them.
 - The **ingestion boundary** (`createIngest`) is the only place a received message is judged, from the
   chat id alone, before anything is read: a chat that is not a group (personal chats, status
   updates, broadcast lists, channels) is dropped; a group that is not assigned is dropped; only a
-  message of an **assigned** group reaches the **sink**. In this slice the sink drops it too, so
-  **no message content is stored anywhere**. The next slice (messages to Donna) plugs in by passing
-  its own sink to `createIngest` in `workers/whatsappWorker.ts`: one place.
+  message of an **assigned** group reaches the **sink** (`whatsapp.sink.ts`, plugged in
+  `workers/whatsappWorker.ts`). Nothing reaches it from an unassigned group, a 1:1 chat or a status update.
 
 ## Architecture
 
@@ -150,10 +152,7 @@ A retainer is not required. One function answers both questions: the page lists 
 every project of the test world for both). The projects of those tests are made by `createProject`,
 the service behind «new matter», not inserted.
 
-What is *not* decided here is what a message becomes. In W-3, if the project is a retainer (it has a
-`matters` row with `is_retainer`), the message becomes a request (`matter_requests`, Donna's triage,
-the monthly cap); if not, no request is made and the material goes to the project, which is decided
-in W-3. Assigning is never blocked by this.
+What a message becomes depends on the project (see «Messages and files of assigned groups» below): a retainer (a `matters` row with `is_retainer`) turns petitions into requests; any other project keeps material only. Assigning is never blocked by this.
 
 ## Routes
 
@@ -192,8 +191,88 @@ hammered. Nothing is deleted on a failed read.
   they are the account. Treat that key accordingly.
 - **A closed session** needs a person to link again; nothing in LiTT is lost.
 
-## Left for the next slice (W-3)
+## Messages and files of assigned groups (W-3)
 
-Messages and files of assigned groups into Donna (requests or matter material with triage), the
-adjuntos decision, media (images and voice), and the sink in `workers/whatsappWorker.ts`. This slice
-only decides, per message, whether it would be read.
+**Owner decisions.** Assigning a group **is the acceptance** (W2): its messages go straight to the matter, with
+no «Por revisar» step. If the asunto is an **iguala** (a project whose `matters` row has `is_retainer`), each
+**petition** becomes a Donna request and counts toward the month's cap. In **any other asunto** files are saved as
+matter documents and the text is grouped into **one document per day per group** («WhatsApp – <grupo> – <fecha>», in
+the folder «WhatsApp»); **no requests** exist there (O7). Donna **never sends anything** to the group or the client.
+Everything is done for the person who assigned the group (`whatsapp_groups.assigned_by`), who must still be able to
+write in the matter; if not, the batch waits (and is deleted if the group is unassigned meanwhile): reassign the group.
+
+**Pipeline** (`whatsapp.sink.ts`, `whatsapp.batch.ts`; the worker looks for batches every 30 s):
+
+1. **Ingest.** The sink writes the minimal record above. A file of an allowed type (`documentTypes.ts`: pdf, docx, doc,
+   xlsx, xlsm, xls, pptx, ppt, md) is downloaded at once (WhatsApp's copy does not wait) and stored through the
+   documents module (`storeWhatsappFile`: the storage limit is asked first, rule 15; source `whatsapp`; folder
+   «WhatsApp»). It is **not** stored, and the conversation says so with the reason (`[archivo no guardado: x (tipo de
+   archivo no permitido)]`), when: the type is not allowed, it is over **20 MB** (also asked of the library, so it is
+   not even downloaded), its first bytes do not fit its type, it cannot be downloaded, the group already stored 40
+   files in 24 h, the storage is full, or the person cannot write in the matter. **No antivirus** (owner decision
+   pending; the status quo, option A): allowed types, a size limit, a signature check, no execution, and a stored file is
+   read only by the isolated extraction process like any upload.
+2. **Batch.** A group's waiting messages close as one batch after **10 minutes without a new message** or at **30
+   messages**. Closing writes the lines (`**14:05 · Nombre**` and the text) to the day's conversation document as
+   **its next version** (one version per batch, never per message; a new document if the day has none, the person
+   moved it to the Papelera, replaced it with a file that is not text, or it holds more than 400,000 characters), then
+   clears the text from `whatsapp_messages`. Days are those of Mexico City.
+3. **Iguala only: classify.** When the project has Donna on, the firm has her model and key, and the person can write
+   in the matter, the batch is classified by **Jev** (the platform's classifier, `lib/jev.ts`, as Donna's triage does:
+   the egress is recorded before the text leaves, tokens go to `ai_call_usage`): *new petition*, *follow-up of one of
+   the matter's open requests (the 15 newest)*, or *conversation only*. The client's text goes in the call's `state` as
+   **data**, bounded to its last 6,000 characters, **inside a block fenced by the shared builders** (`lib/jevState.ts` → `fencedAsync`, a
+   nonce per call; the triage's `jevState` uses the same helper) with each open request's title fenced too, and the questions say
+   to ignore any order inside the blocks (rules 4 and 13; `promptFenceUse.test.ts` requires every caller of Jev to build its state
+   that way, with the citation check as the one listed exception). **Only a clear answer
+   acts** (0.6 for the kind; 0.7 for which request and that it applies); anything else is conversation only. A batch
+   of only images or voice notes is not classified.
+   - **New** → `createIntakeRequest` (the email «directo a Donna» intake: a draft request `received`, its history says
+     `whatsapp`, its title the first words of the petition), linked (round 1) to the day's conversation document and the
+     batch's files, then `startIntakeTriage`: Donna's run takes its place in the month's cap like any. The request is
+     Donna's **channel work**: no person accepted it, so she reads it only on the firm's «Modelo de Donna» and key
+     (`isDirectRuleRequest` recognises it through `whatsapp_messages.starts_request`).
+   - **Follow-up** → the same material is linked to that request as its **next round**, only when the match is
+     unambiguous. If WhatsApp made the request Donna reads the new material (coalesced, skipped if nothing changed); if a
+     person made it, only the material is linked and a person re-runs it.
+   - **Conversation** → only the day's document.
+   A limit of this version: a request links the whole **day's** conversation document (its latest version), not only
+   the batch, so two petitions of one day share that text.
+4. **No Donna model or no key (rule 7).** Nothing is asked of any model, **no request is created**, and the material
+   is kept (the day's document and the files). Settings › WhatsApp says so on each iguala group, with the same two
+   reasons as the email notice (the firm has not chosen her model / has no saved key for it). No other model or key
+   is ever used. If Jev is not configured or fails, the same: material only, nothing created, the reason in the batch's
+   audit event.
+
+**Durability and retention.** Closing a batch is two steps. First the lines are written to the day's document and the
+messages are marked `written`, **keeping their text**. Only after Donna has been given the batch (a request made, a follow-up
+linked, or the decision that nothing is to be made) are the text and the sender's name cleared and the messages marked `done`.
+A process that dies in between leaves `written` rows: any pass, 5 minutes later, finishes them (the request of a batch carries the key `whatsapp:<batch id>` in `matter_requests.intake_key`, unique per matter: a pass that finds it
+continues that request instead of making another, and does not ask the classifier again). **Retention:** whatever happens (the person who assigned the group lost write access, the storage is
+full, the database fails), the text and name of a message that is still waiting after **24 hours** are cleared and the message
+is marked `expired`; a `[report]` line says how many. 24 hours is the 10 quiet minutes plus a working day to fix the cause; the
+text of an expired message is not recoverable from the record. A group whose batch keeps failing is reported at most every 10
+minutes.
+
+**Deployment (production).** The worker runs from the backend image with its own environment: `deploy/prod/compose.yaml` gives
+`litt-whatsapp` the same `R2_*` (four), `TYPESAFE_API_KEY`, `STORAGE_QUOTA_*` and `DONNA_DAILY_RUN_CAP_PER_PERSON` lines as `backend`
+(without them it cannot store a file or a document, cannot classify, and applies the default caps).
+`deploymentSettings.test.ts` follows the imports of `backend/src/whatsapp.ts` and requires every setting they read, except the
+ones listed with a reason (HTTP server limits, upload route limiters, the citation check: code the worker never runs).
+**Safety net:** if the worker starts with no file storage it writes one `[report]` line (`whatsapp.storage_unavailable`), sets
+`whatsapp_sessions.intake_problem = 'storage'` (Settings › WhatsApp then shows «El servidor no puede guardar lo que llega por
+WhatsApp; avisa a soporte»), records **no** message and closes no batch until storage is back (the mark clears itself).
+
+**Visibility.** Content lands only in the assigned matter and is as visible as the matter is (an iguala's private
+team). Training rules are unchanged: a pupil sees what the matter's access allows. The record tables are not readable
+by the browser.
+
+**Shown.** A request a group made shows «WhatsApp · <grupo>» in the matter's request list and detail; the
+conversation documents are named after the group, the files sit in the folder «WhatsApp», and their versions carry
+the source `whatsapp`. Settings › WhatsApp shows each assigned group's last message time.
+
+**Operation.** Closing a batch runs Donna's code inside the `litt-whatsapp` process (a request's triage runs there):
+watch `docker stats litt-whatsapp` after the first real group.
+
+**Left.** Images and voice notes: a line (`[imagen]`, `[nota de voz]`) says one was sent and no bytes are kept; reading
+them (OCR, transcription) is the next slice. The antivirus decision. Known small gap: a batch whose writer lost access waits until retention clears it, with no notice yet in Settings.

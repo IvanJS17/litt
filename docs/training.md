@@ -3038,3 +3038,5 @@ never «{n} veces». The learning data itself (an approach, a contrast, an AI
 line, a question, an explanation) is shown as written and never translated.
 Nothing of it is audited beyond ids and counts, and none of it is returned
 with a score, an average or a ranking.
+
+A pupil who creates a project of the firm does not carry it: their mentor does (`user_id`), and the pupil keeps editor access (migration `20261209_06`, same organization lock as `setStage`). Nobody in training carries an asunto by any path.

@@ -98,7 +98,7 @@ describe("the WhatsApp library, as LiTT uses it", () => {
     sock().ev.emit("messages.upsert", { type: "notify", messages: [live, { key: {} }] });
     sock().ev.emit("messages.upsert", { type: "append", messages: [live] });
     expect(seen.onMessage).toHaveBeenCalledTimes(1);
-    expect(seen.onMessage).toHaveBeenCalledWith({ chatJid: "1@g.us", fromMe: false, raw: live });
+    expect(seen.onMessage).toHaveBeenCalledWith({ chatJid: "1@g.us", fromMe: false, raw: live, download: expect.any(Function) });
   });
 
   it("saves the session as one text: the credentials at once, the keys a moment after the last change; and restores it", async () => {

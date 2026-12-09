@@ -54,7 +54,7 @@ describe("the ingestion boundary", () => {
     const decision = await createIngest({ db: db.db, sink }).handle(ORG, message);
     expect(decision).toEqual({ kind: "assigned", orgId: ORG, groupJid: GROUP, projectId: PROJECT });
     expect(sink).toHaveBeenCalledTimes(1);
-    expect(sink).toHaveBeenCalledWith({ orgId: ORG, groupJid: GROUP, projectId: PROJECT }, message.raw);
+    expect(sink).toHaveBeenCalledWith({ orgId: ORG, groupJid: GROUP, projectId: PROJECT }, message);
   });
 
   it("in this slice the message of an assigned group is dropped too: no message content is stored anywhere", async () => {
@@ -63,7 +63,7 @@ describe("the ingestion boundary", () => {
     expect(decision.kind).toBe("assigned");
     expect(snapshot()).toBe(before);
     expect(snapshot()).not.toContain("texto que no debe guardarse");
-    await expect(dropAssignedMessage({ orgId: ORG, groupJid: GROUP, projectId: PROJECT }, {})).resolves.toBeUndefined();
+    await expect(dropAssignedMessage({ orgId: ORG, groupJid: GROUP, projectId: PROJECT }, text(GROUP))).resolves.toBeUndefined();
   });
 
   it("learns of a change of assignment within seconds, or at once when told", async () => {

@@ -12,6 +12,7 @@ import { recordAudit } from "../../lib/audit";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
+import { channelGap } from "../requests/requests.service";
 import { eligibleProjects } from "./whatsapp.projects";
 import { orgManager, type Actor } from "./whatsapp.access";
 import { qrSvg } from "./whatsapp.qr";
@@ -31,7 +32,7 @@ import {
 
 const NOT_FOUND = "Not found";
 const SESSION_COLUMNS =
-  "org_id, status, closed_reason, last_error, wanted, qr_encrypted, qr_iv, qr_tag, qr_expires_at, account_tail, linked_by, linked_at, last_seen_at, closed_at, lease_holder, lease_expires_at, updated_at, groups_requested_at";
+  "org_id, status, closed_reason, last_error, wanted, qr_encrypted, qr_iv, qr_tag, qr_expires_at, account_tail, linked_by, linked_at, last_seen_at, closed_at, lease_holder, lease_expires_at, updated_at, groups_requested_at, intake_problem";
 const CLEARED = {
   creds_encrypted: null,
   creds_iv: null,
@@ -67,6 +68,7 @@ function toSession(row: SessionRow, now: number): WhatsappSession {
     last_seen_at: row.last_seen_at,
     closed_at: row.closed_at,
     worker_stale: needsWorker && !leaseAlive && lapsed,
+    intake_problem: row.intake_problem ?? null,
   };
 }
 
@@ -82,12 +84,14 @@ export async function getWhatsappStatus(db: Db, actor: Actor, deps: SettingsDeps
     const byProject = new Map(projects.data.map((project) => [project.project_id, project]));
     const { data, error } = await db
       .from("whatsapp_groups")
-      .select("id, subject, participant_count, project_id, matter_id, assigned_at")
+      .select("id, subject, participant_count, project_id, matter_id, assigned_at, last_message_at")
       .eq("org_id", who.data.orgId)
       .order("subject", { ascending: true })
       .limit(MAX_GROUPS_PER_ORG);
     if (error) return internalFailure(error);
-    const groups: WhatsappGroup[] = ((data ?? []) as { id: string; subject: string; participant_count: number; project_id: string | null; matter_id: string | null; assigned_at: string | null }[]).map((group) => {
+    const rows = (data ?? []) as { id: string; subject: string; participant_count: number; project_id: string | null; matter_id: string | null; assigned_at: string | null; last_message_at: string | null }[];
+    const notice = await donnaNotice(db, who.data.orgId, actor.userId, rows.map((row) => row.project_id).filter((one): one is string => !!one));
+    const groups: WhatsappGroup[] = rows.map((group) => {
       // The name only for a reader who may use that project; the id alone says nothing.
       const project = group.project_id ? byProject.get(group.project_id) : undefined;
       return {
@@ -98,11 +102,33 @@ export async function getWhatsappStatus(db: Db, actor: Actor, deps: SettingsDeps
         matter_id: group.matter_id,
         matter_name: project?.name ?? null,
         assigned_at: group.assigned_at,
+        last_message_at: group.last_message_at,
+        donna_not_run: group.project_id && notice.projects.has(group.project_id) ? notice.reason : null,
       };
     });
     return ok({ available: true, session: toSession(row, nowOf(deps)), groups, projects: projects.data });
   } catch (error) {
     return internalFailure(error);
+  }
+}
+
+/**
+ * Why Donna cannot read the groups assigned to an iguala (the firm has not chosen her model, or has no key for it):
+ * the same two reasons the email intake shows. Null when she can, or when no group goes to an iguala. A failure to
+ * find out says nothing rather than something wrong.
+ */
+async function donnaNotice(db: Db, orgId: string, userId: string, projectIds: string[]): Promise<{ projects: Set<string>; reason: "donna_model_missing" | "donna_key_missing" | null }> {
+  const none = { projects: new Set<string>(), reason: null };
+  if (projectIds.length === 0) return none;
+  try {
+    const { data, error } = await db.from("matters").select("project_id").in("project_id", projectIds).eq("is_retainer", true);
+    if (error) return none;
+    const projects = new Set(((data ?? []) as { project_id: string }[]).map((row) => row.project_id));
+    if (projects.size === 0) return none;
+    const gap = await channelGap(db, { userId, orgId });
+    return gap.ok && gap.data ? { projects, reason: gap.data } : none;
+  } catch {
+    return none;
   }
 }
 

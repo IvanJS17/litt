@@ -59,6 +59,7 @@ import {
   docId,
   hasAlarmWord,
   JEV_SURFACE,
+  jevPlainState,
   jevState,
   parseGenerative,
   readClassification,
@@ -475,9 +476,9 @@ async function runTriage(
 
     const selection = selectDocuments(rounds.data, request.title);
     const candidates: Candidate[] = assignees.data.map((one) => ({ user_id: one.user_id, role: one.role }));
-    const state = jevState(request.title, selection.read);
+    const state = await jevState(request.title, selection.read);
     const charsSent = request.title.length + selection.read.reduce((sum, doc) => sum + doc.text.length, 0);
-    const inputSha = sha256(JSON.stringify(state));
+    const inputSha = sha256(JSON.stringify(jevPlainState(request.title, selection.read)));
 
     // 1. Jev classifies.
     const plan = buildJevQuestions(types.data, candidates);
