@@ -7,10 +7,12 @@ vi.mock("../../../lib/audit", () => ({
 }));
 vi.mock("../../../lib/aiCallUsage", () => ({ recordAiCallUsage: vi.fn(async () => {}), estimateCostUsd: () => null, meteredCompletion: vi.fn() }));
 
+import { createIntakeRequest } from "../../requests/requests.service";
 import { createBatchRunner } from "../whatsapp.batch";
 import { createIngest } from "../whatsapp.ingest";
 import { WhatsappManager } from "../whatsapp.manager";
 import { createWhatsappSink } from "../whatsapp.sink";
+import type { WaIncoming } from "../whatsapp.shared";
 import { BATCH_MAX_MESSAGES, BATCH_QUIET_MS, MAX_FILE_BYTES } from "../whatsapp.shared";
 import { conversationFilename } from "../../documents/documents.whatsapp";
 import { OWNER, ORG, clock, fakeTransport, seedProjects, world } from "./world";
@@ -84,7 +86,7 @@ const voiceMessage = (chat: string, id: string) => ({
 const PDF = Buffer.from("%PDF-1.4 sintetico");
 
 /** The firm's number delivers a message through the fake transport, as the library would. */
-async function deliver(message: ReturnType<typeof textMessage>) {
+async function deliver(message: WaIncoming) {
   const socket = transport.sockets[0]!;
   socket.handlers.onMessage(message);
   await new Promise((resolve) => setTimeout(resolve, 5));
@@ -174,7 +176,7 @@ describe("what is stored from a group", () => {
   });
 
   it("ignores what is not a message of the conversation (a reaction, an empty text)", async () => {
-    await deliver({ ...textMessage(ASUNTO, "D1", ""), raw: { key: { remoteJid: ASUNTO, id: "D1" }, message: { reactionMessage: { text: "👍" } } } });
+    await deliver({ chatJid: ASUNTO, fromMe: false, raw: { key: { remoteJid: ASUNTO, id: "D1" }, message: { reactionMessage: { text: "👍" } } } });
     await deliver(textMessage(ASUNTO, "D2", "   "));
     expect(messages()).toHaveLength(0);
   });
@@ -319,8 +321,7 @@ describe("an iguala", () => {
   });
 
   it("does not make Donna read again a request a person made: only material", async () => {
-    const created = await import("../../requests/requests.service");
-    const made = await created.createIntakeRequest(db.db, { matterId: M.team, projectId: P.team, userId: OWNER, title: "Solicitud hecha por una persona" });
+    const made = await createIntakeRequest(db.db, { matterId: M.team, projectId: P.team, userId: OWNER, title: "Solicitud hecha por una persona" });
     expect(made.ok).toBe(true);
     const requestId = made.ok ? made.data.requestId : "";
     classify.mockResolvedValue({ kind: "follow_up", requestId });
