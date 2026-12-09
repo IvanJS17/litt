@@ -107,14 +107,18 @@ function MentorsAndPupils({ orgId }: { orgId: string }) {
             await load();
         } catch (error) {
             const code = errorCode(error);
-            if (code === "trainee_carries_asunto" || code === "trainee_owns_iguala_team" || code === "trainee_is_mentor")
+            if (code === "trainee_carries_asunto" || code === "trainee_owns_iguala_team" || code === "trainee_is_mentor") {
+                const iguala = error instanceof MikeApiError ? error.params?.iguala : undefined;
                 return void setCarriesNote(
                     code === "trainee_is_mentor"
                         ? t("training.org.isMentor")
                         : code === "trainee_owns_iguala_team"
-                          ? t("training.org.ownsIgualaTeam", { iguala: (error instanceof MikeApiError && error.params?.iguala) || "" })
+                          ? iguala
+                              ? t("training.org.ownsIgualaTeam", { iguala })
+                              : t("training.org.ownsIgualaTeamGeneric")
                           : t("training.org.carriesAsunto"),
                 );
+            }
             notifyError(error, {
                 action,
                 operation: "training.manage",

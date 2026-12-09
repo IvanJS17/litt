@@ -9641,6 +9641,7 @@
       "loadFailed": "Could not load training.",
       "memberIntro": "Here you read your firm's criteria. Your own training (your mentor and your stages) is in Settings → My training.",
       "ownsIgualaTeam": "Change the Responsable of the team of the retainer {iguala} first (Edit details › Is a retainer › Edit team).",
+      "ownsIgualaTeamGeneric": "Change the Responsable of that retainer's team first (Edit details › Is a retainer › Edit team).",
       "carriesAsunto": "Hand this person's matters to someone else first (Edit details › Who leads the matter).",
       "mentorIsTrainee": "A person in training cannot be a mentor.",
       "isMentor": "Assign this person's pupils to another mentor first.",

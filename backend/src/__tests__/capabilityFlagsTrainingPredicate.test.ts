@@ -18,8 +18,31 @@ function sources(dir: string): string[] {
     });
 }
 
-const FLAG = /\bcan_(write|decide|switch|edit|assign|add_member|mark|approve)\w*\s*[:=]/;
+const FLAG = /\bcan_[a-z_]+\s*[:=]/;
 const STAGE_LOOKUP = /\b(resolveTrainingStage|getEffectiveTrainingStage)\b|from\("training_stages"\)/;
+
+/** Every capability flag `modules/` computes today (name only, read-only
+ *  comparisons). The scan test below pins this list so a 17th flag added
+ *  tomorrow without updating it fails loudly here instead of silently
+ *  escaping the regex (W1: the previous word-list only matched 7 of 16). */
+const ALL_FLAG_NAMES = [
+    "can_add_member",
+    "can_assign",
+    "can_create_org",
+    "can_decide",
+    "can_delete",
+    "can_edit",
+    "can_leave",
+    "can_manage",
+    "can_manage_retainer",
+    "can_mark_retainer",
+    "can_organize",
+    "can_resolve",
+    "can_restore",
+    "can_set",
+    "can_switch",
+    "can_write",
+];
 
 /** Files that read a stage AND compute a capability flag, with the reason the stage is the right question there. */
 const STAGE_BASED_ON_PURPOSE: Record<string, string> = {};
@@ -43,6 +66,14 @@ describe("capability flags use the training predicate the write uses", () => {
                 "law-alerts/lawAlerts.read.ts",
             ]),
         );
+        // The regex must see every flag the modules compute today, not only the
+        // three files above: a flag outside ALL_FLAG_NAMES fails here, visibly,
+        // instead of silently escaping both this scan and the guard above.
+        const names = new Set<string>();
+        for (const { text } of files) {
+            for (const match of text.match(new RegExp(FLAG.source, "g")) ?? []) names.add(match.replace(/\s*[:=]$/, ""));
+        }
+        expect([...names].sort()).toEqual(ALL_FLAG_NAMES);
     });
 
     it("the line of business is offered by the same refusal its save uses", () => {

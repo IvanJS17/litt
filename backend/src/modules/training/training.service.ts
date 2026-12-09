@@ -590,7 +590,8 @@ export async function assignPupil(
         });
         if (error) {
             // The database refuses someone who carries an asunto, in this very statement (LT005).
-            if (error.code === "LT005") return carriesFailure(db, actor.orgId, traineeId);
+            if (error.code === "LT005")
+                return carriesFailure(db, actor.orgId, traineeId, { actorId: actor.actorId, actorEmail: actor.actorEmail });
             if (error.code === "LT006") return MENTOR_IN_TRAINING;
             if (error.code === "23505")
                 return failure(
@@ -711,7 +712,8 @@ export async function setStage(
               updated_at: now,
           });
     if (error) {
-        if (error.code === "LT005") return carriesFailure(db, actor.orgId, actor.userId);
+        if (error.code === "LT005")
+            return carriesFailure(db, actor.orgId, actor.userId, { actorId: actor.actorId, actorEmail: actor.actorEmail });
         if (error.code === "LT006") return MENTOR_IN_TRAINING;
         if (error.code === "23505")
             return failure("conflict", "The stage changed meanwhile. Try again.");

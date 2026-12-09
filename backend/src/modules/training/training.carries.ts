@@ -2,8 +2,13 @@
 // asunto, or they are the Responsable of the TEAM of an iguala without carrying
 // it. The two are solved in different places of the interface, so the answer
 // says which one applies (and, for the iguala, which one). The refusal itself is
-// the database's; this only reads, to word it.
+// the database's; this only reads, to word it. An iguala is a private matter
+// (project_private_matter_denied), so the iguala's NAME is given to the actor
+// (the mentor or owner/admin making the call) only if they can open it
+// themselves — never to someone who is merely told a team they cannot see
+// exists.
 
+import { checkProjectAccess } from "../../lib/access";
 import { failure, internalFailure, type ServiceFailure } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 
@@ -16,8 +21,19 @@ const CARRIES = failure(
     TRAINEE_CARRIES_ASUNTO_CODE,
 );
 
-/** The failure for LT005. A read failure while diagnosing falls back to the carrier wording. */
-export async function carriesFailure(db: Db, orgId: string, userId: string): Promise<ServiceFailure> {
+/**
+ * The failure for LT005. `actor` is whoever is making the call (a mentor in
+ * assignPupil, or the pupil's current mentor in setStage): the iguala's name
+ * only reaches the response when `actor` can open that project themselves.
+ * A read failure while diagnosing is reported as an internal error (500),
+ * never silently downgraded to this wording.
+ */
+export async function carriesFailure(
+    db: Db,
+    orgId: string,
+    userId: string,
+    actor: { actorId: string; actorEmail?: string | null },
+): Promise<ServiceFailure> {
     try {
         const carried = await db
             .from("projects")
@@ -45,15 +61,16 @@ export async function carriesFailure(db: Db, orgId: string, userId: string): Pro
         if (matters.error) return internalFailure(matters.error);
         const projectIds = (matters.data ?? []).map((row: { project_id: string }) => row.project_id);
         if (projectIds.length === 0) return CARRIES;
-        const projects = await db.from("projects").select("name").eq("org_id", orgId).in("id", projectIds).order("name").limit(1);
+        const projects = await db.from("projects").select("id, name").eq("org_id", orgId).in("id", projectIds).order("name").limit(1);
         if (projects.error) return internalFailure(projects.error);
-        const name = (projects.data ?? [])[0]?.name;
-        if (typeof name !== "string") return CARRIES;
+        const project = (projects.data ?? [])[0] as { id: string; name: string } | undefined;
+        if (!project || typeof project.name !== "string") return CARRIES;
+        const access = await checkProjectAccess(project.id, actor.actorId, actor.actorEmail ?? null, db);
         return failure(
             "conflict",
             "This person is the Responsable of an iguala's team. Change the team's Responsable first (Editar detalles > Es iguala > Editar equipo).",
             TRAINEE_OWNS_IGUALA_TEAM_CODE,
-            { iguala: name },
+            access.ok ? { iguala: project.name } : undefined,
         );
     } catch (error) {
         return internalFailure(error);

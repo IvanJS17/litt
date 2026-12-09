@@ -919,10 +919,13 @@ describe("somebody who carries an asunto is not put in training", () => {
         expect(await assignPupil(state.db, { ...as(MENTOR), userId: PUPIL })).toMatchObject({ ok: true });
     });
 
-    it("the Responsable of an iguala's team who carries nothing is told about the TEAM, naming the iguala, not about the carrier", async () => {
-        state.tables.projects = [{ id: id(300), org_id: ORG, user_id: OWNER, name: "Iguala Aurora", archived_at: null }];
+    it("the Responsable of an iguala's team who carries nothing is named only when the mentor can open that iguala", async () => {
+        state.tables.projects = [{ id: id(300), org_id: ORG, user_id: OWNER, name: "Iguala Aurora", archived_at: null, private_to: MENTOR }];
         state.tables.matters = [{ id: id(310), project_id: id(300), is_retainer: true }];
-        state.tables.matter_memberships = [{ matter_id: id(310), user_id: PUPIL, role: "matter_owner", status: "active" }];
+        state.tables.matter_memberships = [
+            { matter_id: id(310), user_id: PUPIL, role: "matter_owner", status: "active" },
+            { matter_id: id(310), user_id: MENTOR, role: "lawyer", status: "active" },
+        ];
         state.failNext("training_pupils", "insert", carries);
         expect(await assignPupil(state.db, { ...as(MENTOR), userId: PUPIL })).toMatchObject({
             ok: false,
@@ -931,6 +934,22 @@ describe("somebody who carries an asunto is not put in training", () => {
             params: { iguala: "Iguala Aurora" },
             detail: expect.stringContaining("Editar detalles > Es iguala > Editar equipo"),
         });
+        expect(rows("training_pupils")).toEqual([]);
+    });
+
+    it("the Responsable of an iguala's team who carries nothing, told to a mentor OUTSIDE that team, gets a generic answer with no name", async () => {
+        state.tables.projects = [{ id: id(300), org_id: ORG, user_id: OWNER, name: "Iguala Aurora", archived_at: null, private_to: PUPIL }];
+        state.tables.matters = [{ id: id(310), project_id: id(300), is_retainer: true }];
+        state.tables.matter_memberships = [{ matter_id: id(310), user_id: PUPIL, role: "matter_owner", status: "active" }];
+        state.failNext("training_pupils", "insert", carries);
+        const result = await assignPupil(state.db, { ...as(MENTOR), userId: PUPIL });
+        expect(result).toMatchObject({
+            ok: false,
+            kind: "conflict",
+            code: "trainee_owns_iguala_team",
+            detail: expect.stringContaining("Editar detalles > Es iguala > Editar equipo"),
+        });
+        expect(result).not.toHaveProperty("params");
         expect(rows("training_pupils")).toEqual([]);
     });
 

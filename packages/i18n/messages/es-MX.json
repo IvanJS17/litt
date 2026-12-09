@@ -9641,6 +9641,7 @@
       "loadFailed": "No se pudo cargar la formación.",
       "memberIntro": "Aquí lees los criterios de tu despacho. Tu formación personal (tu mentor y tus etapas) está en Ajustes → Mi formación.",
       "ownsIgualaTeam": "Primero cambia el Responsable del equipo de la iguala {iguala} (Editar detalles › Es iguala › Editar equipo).",
+      "ownsIgualaTeamGeneric": "Primero cambia el Responsable del equipo de esa iguala (Editar detalles › Es iguala › Editar equipo).",
       "carriesAsunto": "Primero pasa sus asuntos a otra persona (Editar detalles › Quién lleva el asunto).",
       "mentorIsTrainee": "Una persona en formación no puede ser mentora.",
       "isMentor": "Primero asigna a sus pasantes otro mentor.",
