@@ -169,7 +169,8 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
       .update({ body: line, status: "pending", claimed_at: null, document_id: document?.document_id ?? null, version_id: document?.version_id ?? null })
       .eq("org_id", target.orgId)
       .eq("group_jid", target.groupJid)
-      .eq("wa_message_id", message.waMessageId);
+      .eq("wa_message_id", message.waMessageId)
+      .eq("status", "batching");
     if (updateError) throw updateError;
     await deps.db.from("whatsapp_groups").update({ last_message_at: new Date(now()).toISOString() }).eq("org_id", target.orgId).eq("group_jid", target.groupJid);
     if (document)

@@ -194,7 +194,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     const projectId = rows[0]?.project_id;
     // A group that is no longer assigned (to this matter) stores nothing: what waited is deleted, not kept.
     if (!group || !group.project_id || !group.assigned_by || group.project_id !== projectId || rows.length === 0) {
-      await deps.db.from("whatsapp_messages").delete().eq("batch_id", batchId);
+      await deps.db.from("whatsapp_messages").delete().eq("batch_id", batchId).eq("status", "batching");
       return;
     }
     const userId = group.assigned_by;
@@ -229,7 +229,9 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
       await deps.db
         .from("whatsapp_messages")
         .update({ status: "written", claimed_at: new Date(now()).toISOString() })
-        .in("id", dayRows.map((row) => row.id));
+        .in("id", dayRows.map((row) => row.id))
+        .eq("batch_id", batchId)
+        .eq("status", "batching");
     }
     await conclude(batchId);
   }
@@ -250,7 +252,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     if (groupError) throw groupError;
     const group = groupData as { subject: string; project_id: string | null; assigned_by: string | null } | null;
     if (!group || !group.project_id || !group.assigned_by || group.project_id !== rows[0]!.project_id) {
-      await deps.db.from("whatsapp_messages").delete().eq("batch_id", batchId);
+      await deps.db.from("whatsapp_messages").delete().in("id", rows.map((row) => row.id)).eq("status", "written");
       return;
     }
     const lastDay = dayOf(rows[rows.length - 1]!.sent_at);
@@ -265,7 +267,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     const files = rows.filter((row) => row.document_id && row.version_id).map((row) => ({ documentId: row.document_id!, versionId: row.version_id! }));
     const outcome: Record<string, unknown> = await toDonna({ orgId, groupJid, batchId, userId: group.assigned_by, projectId: group.project_id, subject: group.subject.slice(0, MAX_SUBJECT_CHARS), rows, conversation: conversationLines(rows), latest, files });
     // Given (or nothing to give): now the record keeps no content.
-    await deps.db.from("whatsapp_messages").update({ status: "done", sender_name: null, body: null }).eq("batch_id", batchId);
+    await deps.db.from("whatsapp_messages").update({ status: "done", sender_name: null, body: null }).in("id", rows.map((row) => row.id)).eq("batch_id", batchId).eq("status", "written");
     await recordAudit(deps.db, {
       userId: group.assigned_by,
       orgId,
@@ -370,7 +372,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
         return { donna: "request_refused", reason: created.kind };
       }
       // Marked at once: from here the request is Donna's channel work (the firm's model and key only).
-      const { error: markError } = await deps.db.from("whatsapp_messages").update({ request_id: created.data.requestId, starts_request: true }).eq("batch_id", batch.batchId);
+      const { error: markError } = await deps.db.from("whatsapp_messages").update({ request_id: created.data.requestId, starts_request: true }).eq("batch_id", batch.batchId).eq("status", "written");
       if (markError) throw markError;
       const linked = await linkIntakeDocuments(deps.db, { ...target, requestId: created.data.requestId, documents, via: "whatsapp" });
       if (!linked.ok && linked.kind === "error") throw linked.error;
@@ -387,7 +389,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
       if (linked.kind === "error") throw linked.error;
       return { donna: "followup_refused", reason: linked.kind };
     }
-    await deps.db.from("whatsapp_messages").update({ request_id: verdict.requestId }).eq("batch_id", batch.batchId);
+    await deps.db.from("whatsapp_messages").update({ request_id: verdict.requestId }).eq("batch_id", batch.batchId).eq("status", "written");
     // Donna reads the new material again only on a request WhatsApp made: a person's request is re-read by a person.
     const { data: made } = await deps.db.from("whatsapp_messages").select("id").eq("request_id", verdict.requestId).eq("starts_request", true).limit(1);
     if (((made ?? []) as unknown[]).length > 0) documentTriage(deps.db, { ...target, requestId: verdict.requestId, organizationId: access.data.organizationId });
