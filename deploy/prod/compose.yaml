@@ -489,8 +489,10 @@ services:
     # Un cierre limpio (código 0, como con el interruptor apagado) no lo reinicia.
     restart: on-failure
     # RSS medido con un despacho conectado: docs/whatsapp.md §Memoria. El VPS tiene ~1.7 GB libres.
-    mem_limit: 384m
-    memswap_limit: 512m
+    # 768m, no más de 384m: la conversión de una foto HEIC (docs/media.md) corre en un proceso hijo con tope de 512 MB
+    # (EXTRACTION_MAX_MEMORY_MB, abajo); una foto de 12 MP necesita ~512 MB mientras se decodifica, uno a la vez.
+    mem_limit: 768m
+    memswap_limit: 1g
     init: true
     cap_drop:
     - ALL
@@ -510,6 +512,8 @@ services:
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
       # Despachos que un proceso mantiene conectados a la vez. Vacío o inválido: 10.
       WHATSAPP_MAX_SESSIONS: ${WHATSAPP_MAX_SESSIONS:-}
+      # El tope de memoria del proceso que convierte las fotos HEIC de un grupo a JPEG (docs/media.md).
+      EXTRACTION_MAX_MEMORY_MB: '512'
       # Lo que el lote de un grupo necesita en este proceso (docs/whatsapp.md): guardar archivos y el documento
       # del día (almacén y cuota), clasificar la petición (llave de Jev) y el tope diario de Donna.
       # Las mismas líneas que el servicio `backend`.

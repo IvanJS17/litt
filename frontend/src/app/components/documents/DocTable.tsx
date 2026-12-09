@@ -85,6 +85,7 @@ import { useRemountPersistentState } from "@/app/hooks/useRemountPersistentState
 import {
     formatUnsupportedDocumentWarning,
     partitionSupportedDocumentFiles,
+    MATTER_DOCUMENT_ACCEPT,
     SUPPORTED_DOCUMENT_ACCEPT,
 } from "@/app/lib/documentUploadValidation";
 import {
@@ -1697,6 +1698,7 @@ export function DocTable({
             return;
         const { supported, unsupported } = partitionSupportedDocumentFiles(
             entries.map((entry) => entry.file),
+            { media: matterDocuments },
         );
         setDocumentUploadWarning(formatUnsupportedDocumentWarning(unsupported));
         if (supported.length === 0) return;
@@ -3830,6 +3832,9 @@ export function DocTable({
 
     const sidePanelDoc = viewingDoc ? (docs.find((doc) => doc.id === viewingDoc.id) ?? viewingDoc) : null;
     const versionUploadAccept = SUPPORTED_DOCUMENT_ACCEPT;
+    // A matter's documents (the ones that can go to its Papelera) also take pictures and voice notes (docs/media.md).
+    const matterDocuments = !!operations.trashDocument;
+    const uploadAccept = matterDocuments ? MATTER_DOCUMENT_ACCEPT : SUPPORTED_DOCUMENT_ACCEPT;
     const q = serverQueryActive ? "__server_results__" : search.toLowerCase();
     const viewedFolder = viewedFolderId
         ? folders.find((folder) => folder.id === viewedFolderId) ?? null
@@ -4494,7 +4499,7 @@ export function DocTable({
             <input
                 ref={documentUploadInputRef}
                 type="file"
-                accept={SUPPORTED_DOCUMENT_ACCEPT}
+                accept={uploadAccept}
                 multiple
                 className="hidden"
                 onChange={(event) => {
@@ -4506,7 +4511,7 @@ export function DocTable({
             <input
                 ref={directoryUploadInputRef}
                 type="file"
-                accept={SUPPORTED_DOCUMENT_ACCEPT}
+                accept={uploadAccept}
                 multiple
                 className="hidden"
                 {...{ webkitdirectory: "", directory: "" }}

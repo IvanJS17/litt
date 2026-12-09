@@ -4,7 +4,7 @@
 with the Compose profile `whatsapp`). Slice 1 links a number, shows its status and the groups it is
 in, and lets an owner or admin assign each group to one matter. **Slice 3 (W-3, below): the messages
 and files of an ASSIGNED group reach LiTT**: in an iguala they feed Donna, in any other matter they
-become matter material. Images and voice notes are not processed yet. A real phone pairing has not been
+become matter material. Images and voice notes are stored as documents and read or transcribed with the firm's own key ([`media.md`](media.md)). A real phone pairing has not been
 run; it is an owner test.
 
 A firm links **its own WhatsApp number** to LiTT the way WhatsApp Web is linked: it buys a prepaid
@@ -106,7 +106,7 @@ process alone, reading `VmRSS` and `VmHWM` of the process (`/proc/<pid>/status`)
 
 The library is loaded once, when the first firm connects (about +45 MB); each further socket
 added about 1 MB. `docker stats` shows less (135 MB with one firm) because it leaves out file
-cache. The service has `mem_limit: 384m` in both compose files, which is about 175 MB over the
+cache. The service had `mem_limit: 384m` in both compose files before pictures (it is now 768m, see below), which is about 175 MB over the
 one-firm peak, and the worker keeps at most `WHATSAPP_MAX_SESSIONS` firms (default 10). **Not
 measured:** a paired session with its signal keys and a real group list; that needs a real phone
 (owner test), so watch `docker stats litt-whatsapp` after the first real link and adjust the
@@ -226,7 +226,8 @@ write in the matter; if not, the batch waits (and is deleted if the group is una
    to ignore any order inside the blocks (rules 4 and 13; `promptFenceUse.test.ts` requires every caller of Jev to build its state
    that way, with the citation check as the one listed exception). **Only a clear answer
    acts** (0.6 for the kind; 0.7 for which request and that it applies); anything else is conversation only. A batch
-   of only images or voice notes is not classified.
+   of only images or voice notes that nobody read or transcribed is not classified; a picture's reading and a voice note's
+   transcript join the text, bounded to 1,500 characters a line ([`media.md`](media.md)).
    - **New** → `createIntakeRequest` (the email «directo a Donna» intake: a draft request `received`, its history says
      `whatsapp`, its title the first words of the petition), linked (round 1) to the day's conversation document and the
      batch's files, then `startIntakeTriage`: Donna's run takes its place in the month's cap like any. The request is
@@ -274,5 +275,9 @@ the source `whatsapp`. Settings › WhatsApp shows each assigned group's last me
 **Operation.** Closing a batch runs Donna's code inside the `litt-whatsapp` process (a request's triage runs there):
 watch `docker stats litt-whatsapp` after the first real group.
 
-**Left.** Images and voice notes: a line (`[imagen]`, `[nota de voz]`) says one was sent and no bytes are kept; reading
-them (OCR, transcription) is the next slice. The antivirus decision. Known small gap: a batch whose writer lost access waits until retention clears it, with no notice yet in Settings.
+**Images and voice notes.** Stored as documents of the matter in the folder «WhatsApp» (a phone's HEIC picture becomes a JPEG in the
+isolated process), read by the firm's Donna model or transcribed with the firm's OpenAI, Mistral or Groq key; with no such key or
+model the conversation says so («imagen sin leer», «nota de voz sin transcribir»). Details, limits and what leaves: [`media.md`](media.md).
+The worker runs with `mem_limit: 768m` and `EXTRACTION_MAX_MEMORY_MB=512` for the HEIC conversion.
+
+**Left.** The antivirus decision. Known small gap: a batch whose writer lost access waits until retention clears it, with no notice yet in Settings.

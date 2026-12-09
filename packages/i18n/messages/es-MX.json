@@ -1242,6 +1242,7 @@
       "filesFailed": "No se pudo subir {names}. Inténtalo de nuevo.",
       "invalidDocx": "{count, plural, one {{names} no es un archivo DOCX válido.} other {{names} no son archivos DOCX válidos.}}",
       "invalidMarkdown": "{count, plural, one {{names} no es un archivo de texto UTF-8 válido.} other {{names} no son archivos de texto UTF-8 válidos.}}",
+      "invalidMedia": "{count, plural, one {{names} no es la imagen o el audio que dice su nombre.} other {{names} no son las imágenes o los audios que dicen sus nombres.}}",
       "invalidPdf": "{count, plural, one {{names} no es un archivo PDF válido.} other {{names} no son archivos PDF válidos.}}",
       "storageAlmostFullFirm": "El espacio del despacho está casi lleno. Los archivos nuevos se rechazan cuando está lleno; lo que ya está guardado se conserva. Un propietario o administrador puede ver su uso en Ajustes del despacho.",
       "storageAlmostFullPersonal": "Tu espacio está casi lleno. Los archivos nuevos se rechazan cuando está lleno; lo que ya está guardado se conserva.",
@@ -1257,6 +1258,37 @@
       "keepEditing": "Seguir editando",
       "thisDocumentCouldNotBeLoaded": "Este documento no se pudo cargar. Inténtalo de nuevo.",
       "yourChangesCouldNotBeSaved": "Tus cambios no se pudieron guardar. Mantén el documento abierto para reintentar o descargar una copia, o descarta los cambios sin guardar."
+    },
+    "media": {
+      "loadingImage": "Leyendo la imagen…",
+      "loadingAudio": "Transcribiendo la nota de voz…",
+      "loadFailed": "No se pudo abrir el archivo.",
+      "retry": "Reintentar",
+      "readingTitle": "Lectura automática de la imagen",
+      "transcriptTitle": "Transcripción automática",
+      "readingNote": "La leyó el modelo de Donna del despacho, con la llave del despacho. Puede equivocarse: confírmala con la imagen.",
+      "transcriptNote": "La transcribió {provider} con la llave del despacho. Puede equivocarse: confírmala escuchando la nota.",
+      "audioLabel": "Nota de voz: {name}",
+      "reason": {
+        "imageNoFirm": "Imagen sin leer: no pertenece a un despacho.",
+        "imageNoDonnaModel": "Imagen sin leer: el despacho no ha elegido el modelo de Donna.",
+        "imageNoFirmKey": "Imagen sin leer: el despacho no tiene una llave propia para el modelo de Donna.",
+        "imageNoVision": "Imagen sin leer: el modelo de Donna no lee imágenes.",
+        "imageTooLarge": "Imagen sin leer: pesa más de 5 MB.",
+        "imageDailyCap": "Imagen sin leer: se alcanzó el límite diario de lecturas del despacho.",
+        "imageHeld": "Imagen sin leer: espera la aprobación del mentor.",
+        "imageProviderError": "Imagen sin leer: el proveedor no pudo leerla.",
+        "audioNoFirm": "Nota de voz sin transcribir: no pertenece a un despacho.",
+        "audioNoKey": "Nota de voz sin transcribir: el despacho no tiene una llave de OpenAI, Mistral o Groq.",
+        "audioTooLarge": "Nota de voz sin transcribir: pesa demasiado.",
+        "audioDailyCap": "Nota de voz sin transcribir: se alcanzó el límite diario del despacho.",
+        "audioHeld": "Nota de voz sin transcribir: espera la aprobación del mentor.",
+        "audioProviderError": "Nota de voz sin transcribir: el proveedor no pudo transcribirla."
+      },
+      "hints": {
+        "chooseVisionModel": "Un administrador puede elegir, en Ajustes del despacho, un modelo de Donna que lea imágenes.",
+        "addTranscriptionKey": "Un administrador puede agregar una llave de Groq en Ajustes del despacho → Notas de voz (3 pasos)."
+      }
     },
     "split": {
       "action": "Separar expediente…",
@@ -6640,6 +6672,25 @@
       },
       "tieredPricing": "precios por niveles",
       "variesByProvider": "varía según el proveedor"
+    },
+    "voiceNotes": {
+      "title": "Notas de voz",
+      "summary": "Las notas de voz de WhatsApp y los audios que subas a un asunto se transcriben con una llave que el despacho guardó: primero OpenAI, luego Mistral, luego Groq.",
+      "usingProvider": "Hoy se transcriben con la llave de {provider} del despacho.",
+      "noKey": "Todavía no hay una llave que transcriba. Las notas de voz se guardan como «nota de voz sin transcribir».",
+      "providerOpenai": "OpenAI",
+      "providerMistral": "Mistral",
+      "providerGroq": "Groq",
+      "guideTitle": "Cómo activar la transcripción con Groq",
+      "guideStep1": "Crea una cuenta en console.groq.com.",
+      "guideStep2": "En «API Keys», crea una llave nueva y cópiala.",
+      "guideStep3": "Pégala abajo y guarda.",
+      "disclaimer": "El audio de cada nota sale de LiTT hacia el proveedor cuya llave guardó el despacho. LiTT nunca usa una llave propia para el material de un cliente.",
+      "cost": "Cada transcripción gasta la llave del despacho (Groq cobra alrededor de US$0.002 por minuto de audio).",
+      "keyLabel": "Llave de Groq",
+      "saveToTurnOn": "Guárdala para que las notas nuevas se transcriban.",
+      "siteLink": "Abrir Groq",
+      "privacyLink": "Privacidad"
     },
     "scanReading": {
       "couldNotUpdate": "activar o desactivar la lectura de escaneados",

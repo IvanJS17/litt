@@ -40,8 +40,10 @@ import { asReportableError, withResponseStatus } from "../../lib/httpError";
 import {
   decodeMarkdownBytes,
   isMarkdownDocumentType,
+  isMediaDocumentType,
   shouldConvertToPdf,
 } from "../../lib/documentTypes";
+import { mediaFitsItsType } from "../../lib/media/signatures";
 import { uploadJobWallClockMs } from "../../lib/runtimeConfig";
 import {
   copyFile,
@@ -128,6 +130,7 @@ const TERMINAL_UPLOAD_ERROR_CODES = new Set([
   "content_type_mismatch",
   "invalid_pdf_file",
   "invalid_markdown_file",
+  "invalid_media_file",
   "invalid_docx_package",
   "document_too_large",
   // The destination document no longer exists. Retrying cannot make it exist
@@ -305,6 +308,26 @@ async function validateMarkdownFile(filePath: string): Promise<void> {
     decodeMarkdownBytes(bytes, { fatal: true });
   } catch {
     throw new InvalidMarkdownFileError();
+  }
+}
+
+class InvalidMediaFileError extends Error {
+  constructor() {
+    super("invalid_media_file");
+    this.name = "InvalidMediaFileError";
+  }
+}
+
+// A picture or a recording must start with the bytes its type has (docs/media.md); a renamed file is refused
+// before anything is stored for it. Only the first bytes are read: the content is never decoded here.
+async function validateMediaFile(filePath: string, fileType: string): Promise<void> {
+  const handle = await open(filePath, "r");
+  try {
+    const head = Buffer.alloc(16);
+    const { bytesRead } = await handle.read(head, 0, head.length, 0);
+    if (!mediaFitsItsType(fileType, head.subarray(0, bytesRead))) throw new InvalidMediaFileError();
+  } finally {
+    await handle.close();
   }
 }
 
@@ -1064,6 +1087,7 @@ export async function processUploadFile(
     if (isMarkdownDocumentType(file.file_type))
       await validateMarkdownFile(artifact.filePath);
     if (file.file_type === "docx") await validateDocxFile(artifact);
+    if (isMediaDocumentType(file.file_type)) await validateMediaFile(artifact.filePath, file.file_type);
     switch (session.purpose) {
       case "document_create":
         return await processCreatedDocument(db, session, file, artifact, holdsJob, job);
@@ -1353,12 +1377,14 @@ export async function processUploadJob(
           error instanceof DestinationUnavailableError ||
           error instanceof InvalidPdfFileError ||
           error instanceof InvalidMarkdownFileError ||
+          error instanceof InvalidMediaFileError ||
           (error instanceof DocxValidationError && error.code !== "processing_failed");
         if (
           !(error instanceof ChangedDocumentError) &&
           !(error instanceof DestinationUnavailableError) &&
           !(error instanceof InvalidPdfFileError) &&
           !(error instanceof InvalidMarkdownFileError) &&
+          !(error instanceof InvalidMediaFileError) &&
           !(error instanceof DocxValidationError && error.code === "invalid_docx_package")
         ) {
           reportError(error, {
@@ -1391,6 +1417,7 @@ export async function processUploadJob(
               : error instanceof DestinationUnavailableError ? "destination_unavailable"
               : error instanceof InvalidPdfFileError ? "invalid_pdf_file"
               : error instanceof InvalidMarkdownFileError ? "invalid_markdown_file"
+              : error instanceof InvalidMediaFileError ? "invalid_media_file"
               : error instanceof DocxValidationError ? error.code
               : "processing_failed",
             updated_at: new Date().toISOString(),

@@ -7,6 +7,7 @@ import { DocxView } from "./views/DocxView";
 import type { DocxCloseGuard, DocxSaveState } from "./views/DocxRenderer.types";
 import { SpreadsheetView } from "./views/SpreadsheetView";
 import { MarkdownView } from "./views/MarkdownView";
+import { MediaView } from "./views/MediaView";
 import {
     CitationQuotesSection,
     documentQuoteId,
@@ -341,6 +342,15 @@ export function DocumentContent({
                         onWarningDismiss={onWarningDismiss}
                         initialScrollTop={initialScrollTop ?? null}
                         onScrollChange={onScrollChange}
+                    />
+                ) : viewType === "image" || viewType === "audio" ? (
+                    <MediaView
+                        documentId={documentId}
+                        versionId={versionId}
+                        filename={resolvedDocument.title}
+                        kind={viewType}
+                        rounded={false}
+                        refetchKey={refetchKey}
                     />
                 ) : viewType === "markdown" ? (
                     <MarkdownView

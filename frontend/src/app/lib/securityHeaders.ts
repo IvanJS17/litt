@@ -106,6 +106,8 @@ export function buildContentSecurityPolicy({
         ],
         ["style-src", ["'self'", "'unsafe-inline'"]],
         ["img-src", ["'self'", "data:", "blob:", ...(storage ? [storage] : []), ...GOOGLE_PICKER_IMAGE_SOURCES]],
+        // A voice note plays from an object URL of the file the page fetched with its own session.
+        ["media-src", ["'self'", "blob:"]],
         ["font-src", ["'self'", "data:"]],
         [
             "connect-src",

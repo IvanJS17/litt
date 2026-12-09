@@ -1242,6 +1242,7 @@
       "filesFailed": "{names} could not be uploaded. Please try again.",
       "invalidDocx": "{count, plural, one {{names} is not a valid DOCX file.} other {{names} are not valid DOCX files.}}",
       "invalidMarkdown": "{count, plural, one {{names} is not a valid UTF-8 text file.} other {{names} are not valid UTF-8 text files.}}",
+      "invalidMedia": "{count, plural, one {{names} is not the image or audio its name says.} other {{names} are not the images or audios their names say.}}",
       "invalidPdf": "{count, plural, one {{names} is not a valid PDF file.} other {{names} are not valid PDF files.}}",
       "storageAlmostFullFirm": "The firm's space is almost full. New files are refused once it is full; what is already stored stays. An owner or administrator can see its use in Firm settings.",
       "storageAlmostFullPersonal": "Your space is almost full. New files are refused once it is full; what is already stored stays.",
@@ -1257,6 +1258,37 @@
       "keepEditing": "Keep editing",
       "thisDocumentCouldNotBeLoaded": "This document could not be loaded. Please try again.",
       "yourChangesCouldNotBeSaved": "Your changes could not be saved. Keep the document open to retry or download a copy, or discard the unsaved changes."
+    },
+    "media": {
+      "loadingImage": "Reading the image…",
+      "loadingAudio": "Transcribing the voice note…",
+      "loadFailed": "The file could not be opened.",
+      "retry": "Try again",
+      "readingTitle": "Automatic reading of the image",
+      "transcriptTitle": "Automatic transcript",
+      "readingNote": "Donna's model read it, with the firm's key. It can be wrong: check it against the image.",
+      "transcriptNote": "{provider} transcribed it with the firm's key. It can be wrong: check it by listening to the note.",
+      "audioLabel": "Voice note: {name}",
+      "reason": {
+        "imageNoFirm": "Image not read: it does not belong to a firm.",
+        "imageNoDonnaModel": "Image not read: the firm has not chosen Donna's model.",
+        "imageNoFirmKey": "Image not read: the firm has no key of its own for Donna's model.",
+        "imageNoVision": "Image not read: Donna's model does not read images.",
+        "imageTooLarge": "Image not read: it is larger than 5 MB.",
+        "imageDailyCap": "Image not read: the firm reached its daily limit of readings.",
+        "imageHeld": "Image not read: it waits for the mentor's approval.",
+        "imageProviderError": "Image not read: the provider could not read it.",
+        "audioNoFirm": "Voice note not transcribed: it does not belong to a firm.",
+        "audioNoKey": "Voice note not transcribed: the firm has no OpenAI, Mistral or Groq key.",
+        "audioTooLarge": "Voice note not transcribed: it is too large.",
+        "audioDailyCap": "Voice note not transcribed: the firm reached its daily limit.",
+        "audioHeld": "Voice note not transcribed: it waits for the mentor's approval.",
+        "audioProviderError": "Voice note not transcribed: the provider could not transcribe it."
+      },
+      "hints": {
+        "chooseVisionModel": "An administrator can choose, in the firm's settings, a Donna model that reads images.",
+        "addTranscriptionKey": "An administrator can add a Groq key in the firm's settings → Voice notes (3 steps)."
+      }
     },
     "split": {
       "action": "Split file…",
@@ -6640,6 +6672,25 @@
       },
       "tieredPricing": "tiered pricing",
       "variesByProvider": "varies by provider"
+    },
+    "voiceNotes": {
+      "title": "Voice notes",
+      "summary": "WhatsApp voice notes and audio files uploaded to a matter are transcribed with a key the firm saved: OpenAI first, then Mistral, then Groq.",
+      "usingProvider": "Today they are transcribed with the firm's {provider} key.",
+      "noKey": "No saved key transcribes yet. Voice notes are kept as “voice note not transcribed”.",
+      "providerOpenai": "OpenAI",
+      "providerMistral": "Mistral",
+      "providerGroq": "Groq",
+      "guideTitle": "How to turn on transcription with Groq",
+      "guideStep1": "Create an account at console.groq.com.",
+      "guideStep2": "Under “API Keys”, create a new key and copy it.",
+      "guideStep3": "Paste it below and save.",
+      "disclaimer": "Each note's audio leaves LiTT for the provider whose key the firm saved. LiTT never uses a key of its own for a client's material.",
+      "cost": "Each transcription spends the firm's key (Groq charges about US$0.002 per minute of audio).",
+      "keyLabel": "Groq key",
+      "saveToTurnOn": "Save it so new notes are transcribed.",
+      "siteLink": "Open Groq",
+      "privacyLink": "Privacy"
     },
     "scanReading": {
       "couldNotUpdate": "turn scan reading on or off",

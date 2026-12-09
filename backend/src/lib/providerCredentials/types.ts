@@ -16,6 +16,7 @@ export type ApiKeyProvider =
     | "vertex"
     | "xai"
     | "custom"
+    | "groq"
     | WebSearchBackend
     | OcrProvider;
 export type ApiKeySource = "user" | "org" | "env" | null;

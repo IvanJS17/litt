@@ -17,6 +17,7 @@ import type {
     PlatformMe,
     PlatformInvitation,
     PlatformStats,
+    DocumentMedia,
 } from "@mike/contracts";
 export type {
     PlatformMe,
@@ -29,6 +30,7 @@ export type {
     OrgDepartureItem,
     OrgDepartureList,
     OrgDepartureResolution,
+    DocumentMedia,
 } from "@mike/contracts";
 
 /**
@@ -1300,7 +1302,8 @@ export type ApiKeyProvider =
     | "xai"
     | "custom"
     | WebSearchBackend
-    | "landingai";
+    | "landingai"
+    | "groq";
 /**
  * Whose key a provider runs on: the person's own, their organization's, or
  * the deployment's. "org" only ever appears in an organization's status.
@@ -4735,6 +4738,21 @@ export async function getDocumentFile(
     versionId?: string | null,
 ): Promise<{ blob: Blob; filename: string | null }> {
     return apiBlobRequest("documents.directory", documentFilePath(documentId, versionId));
+}
+
+/**
+ * What the firm's key read from a picture or heard in a voice note, or why it did not (docs/media.md). `text` is
+ * the reading or the transcript with its label, or the line that says why there is none; null while it is not ready.
+ */
+export async function getDocumentMedia(
+    documentId: string,
+    versionId?: string | null,
+): Promise<DocumentMedia> {
+    const qs = versionId ? `?version_id=${encodeURIComponent(versionId)}` : "";
+    return apiRequest<DocumentMedia>(
+        "documents.directory",
+        `/single-documents/${encodeURIComponent(documentId)}/media${qs}`,
+    );
 }
 
 export async function downloadDocumentsZip(

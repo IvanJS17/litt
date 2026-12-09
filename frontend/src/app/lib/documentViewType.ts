@@ -1,4 +1,4 @@
-export type DocumentViewType = "pdf" | "docx" | "spreadsheet" | "markdown";
+export type DocumentViewType = "pdf" | "docx" | "spreadsheet" | "markdown" | "image" | "audio";
 
 type LegacyDocViewType = Extract<DocumentViewType, "pdf" | "docx">;
 
@@ -12,7 +12,7 @@ export interface ResolveDocumentViewTypeOptions {
 }
 
 type DocumentTypeToken =
-  "pdf" | "doc" | "docx" | "spreadsheet" | "presentation" | "markdown" | "other";
+  "pdf" | "doc" | "docx" | "spreadsheet" | "presentation" | "markdown" | "image" | "audio" | "other";
 
 function documentTypeToken(
   value: string | null | undefined,
@@ -34,6 +34,8 @@ function documentTypeToken(
   if (normalized.includes("presentation")) return "presentation";
   if (normalized === "application/pdf") return "pdf";
   if (normalized === "text/markdown") return "markdown";
+  if (normalized.startsWith("image/")) return "image";
+  if (normalized.startsWith("audio/")) return "audio";
 
   const withoutQuery = normalized.split(/[?#]/, 1)[0];
   const token = withoutQuery.includes(".")
@@ -48,6 +50,8 @@ function documentTypeToken(
   if (token === "pptx" || token === "ppt") return "presentation";
   if (token === "pdf") return "pdf";
   if (token === "md" || token === "markdown") return "markdown";
+  if (token === "jpg" || token === "jpeg" || token === "png" || token === "webp") return "image";
+  if (token === "ogg" || token === "opus" || token === "m4a" || token === "mp3" || token === "wav") return "audio";
   return "other";
 }
 
@@ -73,6 +77,10 @@ export function resolveDocumentViewType({
   if (fileTypeToken === "markdown" || filenameToken === "markdown") {
     return "markdown";
   }
+
+  // A picture or a voice note has its own viewer (the file and what the firm's key read or heard of it).
+  if (fileTypeToken === "image" || filenameToken === "image") return "image";
+  if (fileTypeToken === "audio" || filenameToken === "audio") return "audio";
 
   const wordToken =
     fileTypeToken === "doc" || fileTypeToken === "docx"

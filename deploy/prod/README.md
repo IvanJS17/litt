@@ -270,7 +270,7 @@ Las tablas MCP necesitan `GRANT ... TO service_role` en su propia migración (PR
 
 **WhatsApp** (`docs/whatsapp.md`). Apagado por defecto. La conexión no corre en el backend: es el
 servicio `litt-whatsapp` (la misma imagen `litt-backend:<SHA>` con el comando
-`node --enable-source-maps dist/whatsapp.js`, `mem_limit: 384m`, solo en `default` y `egress`, sin
+`node --enable-source-maps dist/whatsapp.js`, `mem_limit: 768m` (la conversión de fotos HEIC corre en un proceso hijo de hasta 512 MB; `docs/media.md`), solo en `default` y `egress`, sin
 puertos ni `edge`). Está en el perfil `whatsapp`, así que con el perfil apagado `config --services`
 no lo lista y `litt-deploy.sh` no lo espera (el script exige que todo servicio de larga vida esté
 corriendo). Para encenderlo hacen falta las dos cosas en `/srv/litt/.env`: `WHATSAPP_ENABLED=true` y

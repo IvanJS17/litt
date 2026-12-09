@@ -29,6 +29,7 @@ const keys: ApiKeyState = {
     tavily: { configured: false, source: null },
     deepseek: { configured: false, source: null },
     landingai: { configured: false, source: null },
+    groq: { configured: false, source: null },
 };
 
 const routerSelections = selectionsFromProfile({

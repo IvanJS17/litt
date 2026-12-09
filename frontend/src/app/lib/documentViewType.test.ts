@@ -66,4 +66,12 @@ describe("resolveDocumentViewType", () => {
       }),
     ).toBe("spreadsheet");
   });
+
+  it("gives pictures and voice notes their own viewer, by name or by type", () => {
+    for (const filename of ["foto.jpg", "captura.PNG", "imagen.webp", "x.jpeg"]) expect(resolveDocumentViewType({ filename })).toBe("image");
+    expect(resolveDocumentViewType({ fileType: "image/png" })).toBe("image");
+    for (const filename of ["nota.ogg", "nota.opus", "nota.m4a", "nota.mp3", "nota.wav"]) expect(resolveDocumentViewType({ filename })).toBe("audio");
+    expect(resolveDocumentViewType({ fileType: "audio/ogg; codecs=opus" })).toBe("audio");
+    expect(resolveDocumentViewType({ filename: "contrato.pdf" })).toBe("pdf");
+  });
 });

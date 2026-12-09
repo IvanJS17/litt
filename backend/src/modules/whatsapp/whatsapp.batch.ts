@@ -35,6 +35,7 @@ import {
   startIntakeTriage,
 } from "../requests/requests.service";
 import { classifyBatch, type BatchVerdict } from "./whatsapp.classify";
+import { hasWords, titleText, withMediaLines } from "./whatsapp.media";
 import {
   BATCH_CLAIM_STALE_MS,
   BATCH_WRITTEN_STALE_MS,
@@ -69,6 +70,7 @@ type Row = {
   body: string | null;
   kind: string;
   sent_at: string;
+  created_at?: string;
   document_id: string | null;
   version_id: string | null;
 };
@@ -167,13 +169,21 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
 
     const { data: rowData, error: rowError } = await deps.db
       .from("whatsapp_messages")
-      .select("id, org_id, group_jid, project_id, sender_name, body, kind, sent_at, document_id, version_id")
+      .select("id, org_id, group_jid, project_id, sender_name, body, kind, sent_at, created_at, document_id, version_id")
       .eq("batch_id", batchId)
       .order("sent_at", { ascending: true });
     if (rowError) throw rowError;
     const rows = ((rowData ?? []) as unknown as Row[]).filter((row) => row.body !== null);
     try {
-      await write(orgId, groupJid, batchId, rows);
+      // What the firm's key read from the pictures and said of the voice notes goes into their lines (docs/media.md).
+      // A picture still being read holds a young batch for a little while; an old one goes on with a line that says so.
+      const media = await withMediaLines(deps.db, rows, now());
+      if (media.hold) {
+        await deps.db.from("whatsapp_messages").update({ status: "pending", batch_id: null, claimed_at: null }).eq("batch_id", batchId).eq("status", "batching");
+        return false;
+      }
+      for (const row of media.changed) await deps.db.from("whatsapp_messages").update({ body: row.body }).eq("id", row.id).eq("batch_id", batchId).eq("status", "batching");
+      await write(orgId, groupJid, batchId, media.rows as Row[]);
     } catch (error) {
       // Nothing is lost: the batch waits for the next pass.
       await deps.db.from("whatsapp_messages").update({ status: "pending", batch_id: null, claimed_at: null }).eq("batch_id", batchId).eq("status", "batching");
@@ -350,7 +360,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     const gate = await channelGate(deps.db, { orgId: batch.orgId, userId: batch.userId, projectId: batch.projectId });
     if (!gate.ok) return { donna: "not_run", donna_not_run: gate.code };
 
-    const texts = batch.rows.filter((row) => row.kind === "text" || row.kind === "file");
+    const texts = batch.rows.filter(hasWords);
     if (texts.length === 0) return { donna: "nothing_to_read" };
     const conversation = batch.conversation;
     // A request this batch already made (the process died before the rest was done): finish it, do not classify again.
@@ -363,8 +373,10 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
 
     const documents = [...(batch.latest ? [batch.latest] : []), ...batch.files];
     if (verdict.kind === "new") {
-      const first = texts.find((row) => !(row.body ?? "").startsWith("[")) ?? texts[0];
-      const title = `${(first.body ?? "").replace(/\s+/g, " ").trim().slice(0, TITLE_MAX)}` || "Mensaje de WhatsApp";
+      const first = texts.find((row) => row.kind === "text" && !(row.body ?? "").startsWith("[")) ?? texts.find((row) => row.kind !== "file" && titleText(row.body ?? "")) ?? texts[0];
+      // A picture's or a voice note's title is what it said, not the marker that stands for it.
+      const said = first.kind === "image" || first.kind === "voice" ? titleText(first.body ?? "") : (first.body ?? "");
+      const title = `${said.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX)}` || "Mensaje de WhatsApp";
       // One request per batch: the key rides on the request, so a process that died after making it finds it again.
       const created = await createIntakeRequest(deps.db, { ...target, title, receivedOn: dayOf(batch.rows[0].sent_at), via: "whatsapp", intakeKey: `whatsapp:${batch.batchId}` });
       if (!created.ok) {

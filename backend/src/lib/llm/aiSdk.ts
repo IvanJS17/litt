@@ -900,6 +900,7 @@ export async function completeAiSdkText(
     maxTokens?: number;
     abortSignal?: AbortSignal;
     onUsage?: (usage: CompletionUsage) => void;
+    images?: { data: Uint8Array; mediaType: string }[];
   },
   config: AiSdkAdapterConfig,
 ): Promise<string> {
@@ -914,7 +915,19 @@ export async function completeAiSdkText(
     result = await generateText({
       model: wrapLanguageModel({ model: config.model, middleware: quotaRefusalRetries() }),
       system: params.systemPrompt,
-      prompt: params.user,
+      ...(params.images?.length
+        ? {
+            messages: [
+              {
+                role: "user" as const,
+                content: [
+                  { type: "text" as const, text: params.user },
+                  ...params.images.map((image) => ({ type: "image" as const, image: image.data, mediaType: image.mediaType })),
+                ],
+              },
+            ],
+          }
+        : { prompt: params.user }),
       abortSignal: params.abortSignal,
       // Some models cannot turn thinking off ("none" is normalized to the
       // lowest level they accept), and thinking is output too. Without

@@ -188,13 +188,13 @@ describe("what is stored from a group", () => {
     expect(messages()).toHaveLength(0);
   });
 
-  it("writes a line for an image and a voice note and keeps no bytes", async () => {
+  it("says a picture or a voice note could not be stored when the library cannot give its bytes, and keeps none", async () => {
     await deliver(imageMessage(ASUNTO, "E1"));
     await deliver(voiceMessage(ASUNTO, "E2"));
     quiet();
     await runner().tick();
-    expect(text()).toContain("[imagen]");
-    expect(text()).toContain("[nota de voz]");
+    expect(text()).toContain("[imagen no guardada: imagen-e1.jpg (no se pudo descargar)]");
+    expect(text()).toContain("[nota de voz no guardada: nota-de-voz-e2.ogg (no se pudo descargar)]");
     expect(documents.files).toHaveLength(0);
   });
 });

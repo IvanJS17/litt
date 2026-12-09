@@ -284,3 +284,45 @@ describe("UploadSessionValidationError", () => {
     expect(diagnosticErrorTags(thrown)).toMatchObject({ error_kind: "upload.session_invalid" });
   });
 });
+
+describe("pictures and voice notes in an upload (docs/media.md)", () => {
+  const PROJECT = "33333333-3333-4333-8333-333333333333";
+  const request = (filename: string, size = 2048, destination: Record<string, unknown> = { scope: "project", project_id: PROJECT }) => ({
+    purpose: "document_create",
+    destination,
+    files: [{ client_id: "f", filename, size_bytes: size }],
+  });
+  const parse = (body: unknown) => parseUploadSessionRequest(body, USER_ID, SESSION_ID);
+
+  it.each([
+    ["foto.jpg", "image/jpeg"],
+    ["foto.JPEG", "image/jpeg"],
+    ["captura.png", "image/png"],
+    ["imagen.webp", "image/webp"],
+    ["nota.ogg", "audio/ogg"],
+    ["nota.opus", "audio/ogg"],
+    ["nota.m4a", "audio/mp4"],
+    ["nota.mp3", "audio/mpeg"],
+    ["nota.wav", "audio/wav"],
+  ])("a matter's upload accepts %s", (filename, contentType) => {
+    const parsed = parse(request(filename));
+    expect(parsed.files[0]).toMatchObject({ content_type: contentType, file_type: filename.split(".").pop()!.toLowerCase() });
+  });
+
+  it("keeps them out of a chat attachment, the library and a workflow, where no firm key reads a client's file", () => {
+    for (const destination of [{ scope: "standalone" }, { scope: "library", library_kind: "file" }, { scope: "workflow", workflow_id: PROJECT }])
+      expect(() => parse(request("foto.jpg", 2048, destination))).toThrow(/Unsupported file type: jpg/);
+  });
+
+  it("refuses a type that is not one of them (a GIF, an SVG, a HEIC the browser did not convert)", () => {
+    for (const filename of ["animada.gif", "dibujo.svg", "foto.heic"]) expect(() => parse(request(filename))).toThrow(UploadSessionValidationError);
+  });
+
+  it("limits a picture to 20 MB and a recording to 25 MB, and a document keeps its own limit", () => {
+    expect(() => parse(request("foto.jpg", 20 * 1024 * 1024))).not.toThrow();
+    expect(() => parse(request("foto.jpg", 20 * 1024 * 1024 + 1))).toThrow(expect.objectContaining({ status: 413, code: "upload_file_too_large" }));
+    expect(() => parse(request("nota.ogg", 25 * 1024 * 1024))).not.toThrow();
+    expect(() => parse(request("nota.ogg", 25 * 1024 * 1024 + 1))).toThrow(expect.objectContaining({ status: 413 }));
+    expect(() => parse(request("contrato.pdf", 90 * 1024 * 1024))).not.toThrow();
+  });
+});

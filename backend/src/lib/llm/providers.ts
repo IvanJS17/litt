@@ -83,6 +83,8 @@ type CompleteProviderParams = {
   apiKeys?: UserApiKeys;
   /** Called once with the provider's usage after the call answered (Donna triage T1). */
   onUsage?: (usage: CompletionUsage) => void;
+  /** Pictures the question is about (a client's image the firm's model reads, docs/media.md). */
+  images?: { data: Uint8Array; mediaType: string }[];
   /**
    * Chat the call belongs to (a turn, its title or an auxiliary call of it).
    * OpenCode Go takes it as the stable `x-opencode-session` of the conversation
@@ -1017,4 +1019,27 @@ export async function completeWithProvider(
           params.conversationId,
         ),
   );
+}
+
+export type TranscriptionProvider = "openai" | "mistral" | "groq";
+
+/** The transcription model each provider offers (docs/media.md); the AI SDK builds the request. */
+export const TRANSCRIPTION_MODELS: Record<TranscriptionProvider, string> = {
+  openai: "gpt-4o-transcribe",
+  mistral: "voxtral-mini-transcribe-3-0",
+  groq: "whisper-large-v3",
+};
+const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
+
+/** The AI SDK's transcription model for a provider and the firm's key (a test passes its own `fetch`). */
+export async function createTranscriptionModel(provider: TranscriptionProvider, apiKey: string, options: { fetch?: typeof fetch } = {}) {
+  const send = options.fetch ?? aiSdkFetch;
+  const model = TRANSCRIPTION_MODELS[provider];
+  if (provider === "mistral") {
+    const { createMistral } = await import("@ai-sdk/mistral");
+    return createMistral({ apiKey, fetch: send }).transcription(model);
+  }
+  const { createOpenAI } = await import("@ai-sdk/openai");
+  // Groq speaks OpenAI's transcription API at its own address.
+  return createOpenAI({ apiKey, fetch: send, ...(provider === "groq" ? { baseURL: GROQ_BASE_URL } : {}) }).transcription(model);
 }

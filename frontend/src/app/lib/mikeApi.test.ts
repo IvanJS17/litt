@@ -101,6 +101,7 @@ import {
     getDocument,
     getDocumentStatuses,
     getDocumentFile,
+    getDocumentMedia,
     getDocumentFileUrl,
     getTokenDownload,
     getDocumentUrl,
@@ -2707,6 +2708,18 @@ describe("query and payload defaults", () => {
         );
         expect(selected.filename).toBeNull();
         expect(await selected.blob.text()).toBe("selected");
+    });
+
+    it("getDocumentMedia asks for the reading of a picture or voice note, of the current or a chosen version", async () => {
+        const body = { kind: "audio", status: "ready", reason: null, provider: "groq", text: "Transcripción automática\n\nHola" };
+        fetchMock
+            .mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }))
+            .mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }));
+
+        expect(await getDocumentMedia("d 1")).toEqual(body);
+        expect(lastFetchCall().url).toBe("/api/single-documents/d%201/media");
+        await getDocumentMedia("d 1", "v 1");
+        expect(lastFetchCall().url).toBe("/api/single-documents/d%201/media?version_id=v%201");
     });
 
     it("getTokenDownload reads a server-issued download link and refuses any other origin", async () => {
