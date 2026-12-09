@@ -12,7 +12,6 @@ import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serv
 import { decodeMarkdownBytes } from "../../lib/documentTypes";
 import { deleteFileBestEffort, downloadFile, storageEnabled, uploadFile, versionStorageKey } from "../../lib/storage";
 import { requireStorageRoom, StorageQuotaExceededError, STORAGE_QUOTA_EXCEEDED_CODE, STORAGE_QUOTA_EXCEEDED_DETAIL } from "../../lib/storageQuota";
-import { trashedAmong } from "../../lib/trashedDocuments";
 import { namesInContainer, storeDerivedDocument } from "./documents.convert";
 import { createDocumentVersion } from "./documents.lifecycle";
 import { isVersionConflict } from "./documents.markdown";
@@ -114,9 +113,8 @@ async function appendToExisting(
     const { data: row, error } = await db.from("documents").select("id, project_id, trashed_at").eq("id", args.documentId).maybeSingle();
     if (error) return internalFailure(error);
     if (!row || (row as { project_id: string | null }).project_id !== args.projectId) return null;
-    const trashed = await trashedAmong(db, [args.documentId]);
-    if (!trashed.ok) return trashed;
-    if (trashed.data.has(args.documentId)) return null;
+    // A day's document the person moved to the Papelera is not written to again: the next batch starts a new one.
+    if ((row as { trashed_at: string | null }).trashed_at) return null;
     const active = await loadActiveVersion(args.documentId, db);
     if (!active || (active.file_type ?? "").toLowerCase() !== "md") return null;
     const bytes = await downloadFile(active.storage_path);

@@ -28,7 +28,6 @@ vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
 }));
 vi.mock("../../../lib/access", () => ({ checkProjectAccess: mocks.access }));
 vi.mock("../../../lib/documentVersions", () => ({ loadActiveVersion: mocks.active, contentSha256: () => "sha" }));
-vi.mock("../../../lib/trashedDocuments", () => ({ trashedAmong: async (_db: unknown, ids: string[]) => ({ ok: true, data: new Set(ids.filter((id) => mocks.trashed.has(id))) }) }));
 vi.mock("../documents.lifecycle", () => ({ createDocumentVersion: mocks.create }));
 vi.mock("../documents.convert", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../documents.convert")>()),
@@ -47,7 +46,7 @@ const bytes = (text: string) => new TextEncoder().encode(text).buffer;
 
 beforeEach(() => {
   mocks.taken = new Set();
-  mocks.trashed = new Set();
+  store.tables.documents![0]!.trashed_at = null;
   mocks.enabled = true;
   store.tables.project_subfolders = [];
   mocks.access.mockReset().mockResolvedValue({ ok: true, projectRole: "owner", project: { org_id: "o-1" } });
@@ -100,9 +99,9 @@ describe("the conversation document of a day", () => {
   });
 
   it("starts a new document when the person moved the day's one to the Papelera, or replaced it with a file that is not text", async () => {
-    mocks.trashed = new Set(["doc-1"]);
+    store.tables.documents![0]!.trashed_at = "2026-12-08T00:00:00Z";
     expect(await appendConversation(db, { ...args, documentId: "doc-1" })).toMatchObject({ ok: true, data: { created: true } });
-    mocks.trashed = new Set();
+    store.tables.documents![0]!.trashed_at = null;
     mocks.active.mockResolvedValue({ id: "ver-1", storage_path: "k", file_type: "docx", filename: "x.docx" });
     expect(await appendConversation(db, { ...args, documentId: "doc-1" })).toMatchObject({ ok: true, data: { created: true } });
     expect(mocks.create).not.toHaveBeenCalled();
