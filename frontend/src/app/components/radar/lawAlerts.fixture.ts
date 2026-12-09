@@ -38,6 +38,7 @@ export const lawAlerts = (over: Partial<MatterLawAlerts> = {}): MatterLawAlerts 
   status: lawStatus(),
   titular_name: "Ana Abogada",
   can_write: true,
+  in_training: false,
   can_switch: true,
   profile_ready: true,
   connection: "connected",

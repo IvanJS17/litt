@@ -178,9 +178,18 @@ describe("TodayRadar", () => {
         "Dec 8, 2026 · Law change (probably affects): Decreto que reforma la Ley del IVA · Patito · Iguala 2026",
         "Dec 8, 2026 · Law change (maybe): Otro decreto · Unnamed matter",
       ]);
-      expect(links[1]).toHaveAttribute("href", "/projects/project-1/matters/matter-1/radar#cambios-de-ley");
-      expect(links[1]).toHaveAccessibleName("Open the law changes of Patito · Iguala 2026");
+      expect(links[1]).toHaveAttribute("href", "/projects/project-1/matters/matter-1/radar#aviso-alert-1");
+      // the name is the text itself: it carries the title, so alerts of one iguala do not sound alike
+      expect(links[1]).not.toHaveAttribute("aria-label");
+      expect(links[1]).toHaveAccessibleName(/Decreto que reforma la Ley del IVA/);
       expect(screen.getAllByRole("list")).toHaveLength(1);
+    });
+
+    it("counts the items in the heading and says which date a law change carries", async () => {
+      mocks.getLawAlertsToday.mockResolvedValue({ items: [alert(), alert({ id: "alert-2" })], truncated: false });
+      render(<TodayRadar orgId="org-1" />);
+      expect(await screen.findByRole("heading", { name: /\(3\)$/ })).toBeInTheDocument();
+      expect(screen.getByText(/the date is when the Diario Oficial published them/)).toBeInTheDocument();
     });
 
     it("shows law changes even when there are no deadlines, and not «no confirmed deadlines»", async () => {

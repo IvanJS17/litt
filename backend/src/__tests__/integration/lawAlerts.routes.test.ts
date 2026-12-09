@@ -313,7 +313,7 @@ describe("reading the screen", () => {
             as(user);
             const res = await request(app).get(base);
             expect(res.status).toBe(200);
-            expect(res.body).toMatchObject({ can_write: false, can_switch: false });
+            expect(res.body).toMatchObject({ can_write: false, can_switch: false, in_training: user === TRAINEE });
         }
     });
 
