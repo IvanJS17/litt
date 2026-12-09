@@ -15,7 +15,7 @@ import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 import { loadVersionTextState } from "../../lib/documentTextCache";
 import { locateQuote } from "../chat/chat.service";
-import { authorizeMatterMember, type MatterAccess } from "../matters/matters.service";
+import { authorizeMatterMember, refuseTrainee, type MatterAccess } from "../matters/matters.service";
 import { findLiveVersion, readSources, sha256, sourceStateFor } from "./client-profile.source";
 import {
   EVENT_COLUMNS,
@@ -129,7 +129,7 @@ export async function getClientProfile(db: Db, actor: Actor): Promise<ServiceRes
     const access = await authorizeMatterMember(db, actor);
     if (!access.ok) return access;
     const { isRetainer, canWrite } = access.data;
-    if (!isRetainer) return ok({ retainer: false, can_write: false, facts: [], versions: [], people: [] });
+    if (!isRetainer) return ok({ retainer: false, can_write: false, can_decide: false, facts: [], versions: [], people: [] });
     const facts = await loadFacts(db, access.data);
     if (!facts.ok) return facts;
     const versions = canWrite ? await sourceVersions(db, access.data.projectId) : ok([]);
@@ -137,6 +137,7 @@ export async function getClientProfile(db: Db, actor: Actor): Promise<ServiceRes
     return ok({
       retainer: true,
       can_write: canWrite,
+      can_decide: canWrite && (await refuseTrainee(db, actor.userId, access.data)) === null,
       facts: facts.data,
       versions: versions.data,
       people: await peopleOf(db, facts.data),

@@ -63,6 +63,7 @@ const fact = (over: Partial<ProfileFact> = {}): ProfileFact => ({
 const profile = (over: Partial<ClientProfileData> = {}): ClientProfileData => ({
   retainer: true,
   can_write: true,
+  can_decide: true,
   facts: [fact()],
   versions: [
     { document_id: "doc-1", version_id: "ver-1", version_number: 2, filename: "contrato.docx" },
@@ -199,6 +200,17 @@ describe("ClientProfile", () => {
     expect(screen.queryByRole("button", { name: "Add a fact" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+  });
+
+  it("gives a person in training the capture and a line instead of Confirm and Reject", async () => {
+    mocks.getClientProfile.mockResolvedValue(profile({ can_decide: false }));
+    renderPage();
+    const card = await screen.findByRole("article");
+    expect(screen.getByRole("button", { name: "Add a fact" })).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    expect(within(card).getByText("A lawyer confirms the data in the profile.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("explains an empty profile differently to who can and cannot write", async () => {

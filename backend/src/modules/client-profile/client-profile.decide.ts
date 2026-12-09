@@ -9,7 +9,7 @@
 import type { ProfileFact, ProfileFactBatchResult } from "@mike/contracts";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
-import { authorizeMatterMember, type MatterAccess } from "../matters/matters.service";
+import { authorizeMatterMember, refuseTrainee, type MatterAccess } from "../matters/matters.service";
 import { isFactId, loadFacts, NOT_FOUND, type Actor } from "./client-profile.facts";
 import {
   BATCH_MAX,
@@ -38,6 +38,11 @@ async function decide(
     if (!access.ok) return access;
     if (!access.data.isRetainer)
       return failure("conflict", "The matter is not a retainer.", NOT_A_RETAINER_CODE);
+    // Deciding a fact is the lawyer's; a batch has already asked once for all.
+    if (!granted) {
+      const trainee = await refuseTrainee(db, actor.userId, access.data);
+      if (trainee) return trainee;
+    }
     if (!isFactId(actor.factId)) return failure("not_found", NOT_FOUND);
 
     let reason: string | null = null;
@@ -101,6 +106,8 @@ export async function decideProfileFacts(
     if (!access.ok) return access;
     if (!access.data.isRetainer)
       return failure("conflict", "The matter is not a retainer.", NOT_A_RETAINER_CODE);
+    const trainee = await refuseTrainee(db, actor.userId, access.data);
+    if (trainee) return trainee;
 
     const body = actor.body;
     if (!isRecord(body) || (body.action !== "confirm" && body.action !== "reject"))

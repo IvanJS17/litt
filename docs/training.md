@@ -125,6 +125,9 @@ area, or the stage that covers all of them) cannot:
   read-only. Deciding which legal terms apply to a client is a responsible
   lawyer's judgment (owner decision 2026-11-19; see
   [`obligation-rules.md`](obligation-rules.md)).
+- confirm or reject a fact of a retainer's client profile (alone or in a batch): `403`
+  `retainer_trainee` (`refuseTrainee`). They still capture a cited fact; it is born pending and a
+  lawyer decides it.
 - create, import (from a file, a saved document or with questions), edit, copy into the firm,
   share, or publish (mark ready or as a model) a **firm playbook**: `403`
   `playbooks_firm_trainee`. The firm's playbooks fix what the firm accepts, as its criteria do, so

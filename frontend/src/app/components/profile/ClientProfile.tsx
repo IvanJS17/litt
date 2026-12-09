@@ -212,6 +212,7 @@ export function ClientProfile({ projectId, matterId }: { projectId: string; matt
       fact={fact}
       names={names}
       canWrite={data?.can_write ?? false}
+      canDecide={data?.can_decide ?? false}
       busy={busyFact === fact.id}
       onConfirm={() => void decide(fact.id, "confirm")}
       onReject={(reason) => void decide(fact.id, "reject", reason)}
@@ -303,7 +304,7 @@ export function ClientProfile({ projectId, matterId }: { projectId: string; matt
                 <h2 id="profile-proposals" className="font-serif text-lg text-gray-900">
                   {t("clientProfile.extract.proposals")}
                 </h2>
-                {data.can_write && proposals.length > 1 ? (
+                {data.can_decide && proposals.length > 1 ? (
                   <ProfileBatchBar
                     total={proposals.length}
                     selected={ticked.length}
@@ -315,7 +316,7 @@ export function ClientProfile({ projectId, matterId }: { projectId: string; matt
                 <ul className="space-y-3">
                   {proposals.map((fact) => (
                     <li key={fact.id} className="flex items-start">
-                      {data.can_write && proposals.length > 1 ? (
+                      {data.can_decide && proposals.length > 1 ? (
                         <ProposalCheckbox
                           label={fact.label}
                           checked={picked.has(fact.id)}
