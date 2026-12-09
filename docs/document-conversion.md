@@ -26,7 +26,8 @@ used.
 (the `documentMarkdown` op), where it replaced a regex conversion. Tabular
 review and the assistant do not use it: they read plain text with offsets
 (tabular review the `documentText` op, the assistant the `docxText` op; both
-`extractDocxBodyText`), which citations depend on, and that path is unchanged.
+start from `extractDocxBodyText` and then append the comments and notes, see
+below), which citations depend on; the body bytes in front of that section are unchanged.
 
 **What the assistant reads of a Word file.** The body, exactly as the edit
 matcher sees it (`extractDocxBodyText`, unchanged), followed by one section for
@@ -37,15 +38,21 @@ text it is attached to, the comment and its replies), `--- Notas al pie ---` and
 none gets no section. The `documentText` and `docxText` ops append it, so the
 chat, the document search, tabular review, project chat, triage and the
 supplementary documents of a playbook all read it; the `docxBodyText` op stays
-body-only for what locates and edits text (the playbook review's findings), and
-a quote of a comment verifies as any quote of the text. Comments are read on one
+body-only for what locates and edits text. The playbook review reads the body
+as the contract it locates findings in and gives the model the comments and notes
+apart (the `docxNotes` op, a separate fenced block, 60,000 characters at most);
+a finding must quote the body, and a quote taken from a comment is not located.
+A quote of a comment verifies as any quote of the text in the chat. Comments are read on one
 pass over `word/comments.xml`, `commentsExtended.xml` (threads, resolved),
 `footnotes.xml`, `endnotes.xml` and `document.xml` inside the extraction process;
 an anchor is cut at 300 characters, an entry at 4,000 and the section at 200,000.
 Migration `20261208_11` marks the text already stored for .docx files as pending
 so the sweep extracts it again with the notes. The Word add-in adds the comments
 of the open document (WordApi 1.4) in the same format; a host without that API
-sends the body alone. The converter runs inside
+sends the body alone. The add-in keeps the comments whole: they have their own
+bound (40,000 characters) and, if body and comments together pass what the server
+keeps (200,000), the body is cut, not the comments; a failed or partial comment
+read sends the body alone. The converter runs inside
 the isolated extraction process (`docxMarkdown` op), so its imports stay
 parser-only: turndown needs only its DOM library (`@mixmark-io/domino`), which
 does no I/O. Its output never carries raw HTML, and a `<` typed in a document is

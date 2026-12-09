@@ -123,10 +123,11 @@ dependencies), so the browser needs no QR library and never receives the code as
 ## Who can do what
 
 Link, unlink, assign and unassign are for **owners and admins** of a team firm; a member, a lawyer
-or a pupil gets 403, a stranger and a personal workspace get 404. Every write asks for the second
-factor when the account has one (`requireMfaIfEnrolled`; `membershipStepUp.test.ts` lists these
-routes and checks the live router). The pairing code is shown only to the person who asks for it,
-as an image, with `Cache-Control: no-store` and a limit of 40 requests a minute per person
+or a pupil gets 403, a stranger and a personal workspace get 404. Link, unlink, assign and unassign
+ask for the second factor when the account has one (`requireMfaIfEnrolled`); refreshing the group
+list (`POST /groups/refresh`) does not, because it only reads from the connected number.
+`membershipStepUp.test.ts` lists both sets and checks the live router. The pairing code is shown
+only to the person who asks for it, as an image, with `Cache-Control: no-store` and a limit of 40 requests a minute per person
 (`RATE_LIMIT_WHATSAPP_QR_MAX`); it is never in the status, never logged.
 
 ### Which matters a group can go to
@@ -134,14 +135,14 @@ as an image, with `Cache-Control: no-store` and a limit of 40 requests a minute 
 For a person a matter is a **project**: that is what the app creates and lists. A group is assigned
 to one project of the firm (`whatsapp_groups.project_id`); `matter_id` is optional and is filled
 only when that project has a row in `matters`, which exists just for the few projects bound to a
-private team (a retainer, a succession). Ordinary projects have none, so the choice never starts
+team (a retainer, a succession). Ordinary projects have none, so the choice never starts
 from `matters`.
 
 **Eligible** (`eligibleProjects`, `whatsapp.projects.ts`): a project of the firm
 (`projects.org_id`), not archived, that the person may **edit** by the verdict the rest of LiTT
 uses, `checkProjectAccess` plus `can(role, "content.edit")` (the creator, an owner of the firm on a
-project open to the firm, a member it was shared with, an access override). A project bound to a
-private matter also needs the person's active **owner or editor** seat in that matter, and the
+project open to the firm, a member it was shared with, an access override). A project bound to
+any matter (a row in `matters`, whatever its visibility) also needs the person's active **owner or editor** seat in that matter, and the
 matter to be open. Not offered and not accepted: another firm's project, an archived one, one the
 person cannot edit, one walled off by an override, a private team the person has no writing seat in.
 A retainer is not required. One function answers both questions: the page lists what it returns and

@@ -556,6 +556,7 @@ export async function queuePlaybookReview(args: PlaybookReviewRequest) {
     runId: work.runId,
     userId: work.userId,
     documentText: work.documentText,
+    ...(work.documentNotes ? { documentNotes: work.documentNotes } : {}),
     instructions: work.instructions,
     userEmail: work.userEmail,
     expectedVersion: work.expectedVersion,

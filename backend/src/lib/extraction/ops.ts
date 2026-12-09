@@ -4,7 +4,7 @@
 
 import { validateDocxPackage } from "../docxpackagevalidation";
 import { extractDocxBodyText } from "../docxTrackedChanges";
-import { withDocxNotes } from "../docxNotes";
+import { docxNotesSection, withDocxNotes } from "../docxNotes";
 import { compareDocx } from "../docxCompare";
 import { docxToMarkdown } from "../docxMarkdown";
 import { inspectDocx } from "../docxInventory";
@@ -61,6 +61,14 @@ export const EXTRACTION_OPS = {
     withDocxNotes((await extractDocxBodyText(Buffer.from(bytes))) || (await mammothRawText(bytes)), Buffer.from(bytes)),
   /** Exactly the accepted body text the tracked-change matcher anchors against, with no fallback: empty when the body has no text. */
   docxBodyText: (bytes: ArrayBuffer) => extractDocxBodyText(Buffer.from(bytes)),
+  /** The comments, footnotes and endnotes alone (what a review reads as context, never to locate text): empty when there are none or they cannot be read. */
+  docxNotes: async (bytes: ArrayBuffer) => {
+    try {
+      return await docxNotesSection(Buffer.from(bytes));
+    } catch {
+      return "";
+    }
+  },
   spreadsheet: async (bytes: ArrayBuffer) =>
     spreadsheetToLLMText(Buffer.from(bytes)),
   presentation: (bytes: ArrayBuffer) =>

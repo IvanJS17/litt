@@ -108,6 +108,17 @@ describe("docx comments and notes for readers", () => {
         expect(await EXTRACTION_OPS.docxBodyText(ab)).toBe(BODY);
     });
 
+    it("the docxNotes operation is the notes section alone, and empty for a file without or an unreadable one", async () => {
+        const bytes = await build();
+        const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+        const section = await EXTRACTION_OPS.docxNotes(ab);
+        expect(section.startsWith(DOCX_COMMENTS_HEADING)).toBe(true);
+        expect(section).not.toContain("La parte arrendataria pagará");
+        const plain = await build({ comments: false, notes: false });
+        expect(await EXTRACTION_OPS.docxNotes(plain.buffer.slice(plain.byteOffset, plain.byteOffset + plain.byteLength) as ArrayBuffer)).toBe("");
+        expect(await EXTRACTION_OPS.docxNotes(new TextEncoder().encode("not a zip").buffer as ArrayBuffer)).toBe("");
+    });
+
     it("a citation quoting a comment still verifies against the reader text", async () => {
         const bytes = await build();
         const text = await withDocxNotes(await extractDocxBodyText(bytes), bytes);

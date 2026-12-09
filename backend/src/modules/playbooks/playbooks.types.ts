@@ -177,6 +177,11 @@ export type PlaybookReviewInput = {
   /** Also what account erasure purges queued jobs by (payload.userId). */
   userId: string;
   documentText: string;
+  /**
+   * The file's comments and notes, read apart from the body: context for the
+   * model, never text a finding is located in. Absent when there are none.
+   */
+  documentNotes?: string;
   instructions: string | null;
   userEmail: string | null;
   expectedVersion: { id: string; storagePath: string } | null;

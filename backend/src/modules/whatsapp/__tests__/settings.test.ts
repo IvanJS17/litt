@@ -251,8 +251,11 @@ describe("assigning a group to a matter (a project)", () => {
 
   it("a person who may only read a project does not see it and cannot assign it", async () => {
     link();
+    const before = await names(ADMIN);
+    expect(before).toContain("Asunto abierto del dueño");
     db.tables.project_org_access_overrides!.push({ project_id: P.ownerOpen, org_id: ORG, user_id: ADMIN, role: "viewer" });
-    expect(await names(ADMIN)).not.toContain("Asunto abierto del dueño");
+    // Exactly the same list, minus that one project: nothing else moves with the override.
+    expect(await names(ADMIN)).toEqual(before.filter((name) => name !== "Asunto abierto del dueño"));
     expect(await assign(ADMIN, P.ownerOpen)).toMatchObject(refused);
     db.tables.project_org_access_overrides![db.tables.project_org_access_overrides!.length - 1]!.role = "deny";
     expect(await assign(ADMIN, P.ownerOpen)).toMatchObject(refused);

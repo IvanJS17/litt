@@ -6,7 +6,7 @@ import { createRevisionIndex, type RevisionIndex } from "../lib/revisionIndex";
 import { createSerialBatcher } from "../lib/serialBatcher";
 import { reportWordFailure } from "../lib/errorReporting";
 import { toWordText } from "../lib/wordText";
-import { withComments, type WordCommentInfo } from "../lib/documentComments";
+import { appendComments, type WordCommentInfo } from "../lib/documentComments";
 import {
   renderDocumentMarkdown,
   stripStructuralMarkers,
@@ -3147,7 +3147,9 @@ export function useWordDoc() {
           const body = context.document.body;
           try {
             const markdown = await renderBodyAsMarkdown(context, body);
-            return withComments(markdown, await readBodyComments(context, body));
+            return await appendComments(markdown, () =>
+              readBodyComments(context, body),
+            );
           } catch (error) {
             reportWordFailure(error, {
               stage: "document-read",
@@ -3160,9 +3162,8 @@ export function useWordDoc() {
             );
             body.load("text");
             await context.sync();
-            return withComments(
-              body.text,
-              await readBodyComments(context, body),
+            return appendComments(body.text, () =>
+              readBodyComments(context, body),
             );
           }
         }),
