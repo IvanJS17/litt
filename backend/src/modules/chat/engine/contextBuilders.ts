@@ -21,13 +21,14 @@ import {
   type AskInputItem,
   type AskInputsResponseRequest,
   type AskInputResponseItem,
+  type CitationMode,
   MAX_ASK_INPUT_CHOICE_LENGTH,
   MAX_ASK_INPUT_TEXT_LENGTH,
   devLog,
 } from "./types";
 import {
   buildSystemPrompt,
-  EARLIER_TURNS_PROMPT,
+  earlierTurnsPrompt,
   PRIOR_TOOL_ACTIVITY_HEADER,
   PRIOR_TOOL_ACTIVITY_RECORD_HEADER,
 } from "./prompts";
@@ -526,6 +527,56 @@ export function priorCitationsBlock(
   return `<CITATIONS>\n${json}\n</CITATIONS>`;
 }
 
+/**
+ * What the previous answer's [N] markers cite, rebuilt from what was stored,
+ * as cite_sources lines of the tool-activity record (ported from upstream's
+ * cite_sources, with LiTT's rules). Without them the markers point at
+ * nothing, and a model reads its own earlier answer as unsupported and
+ * withdraws it. They go in the record, not in the answer: a model copies
+ * what it sees in its own answers, and must not learn to write citations
+ * into one. Only document citations whose document is still in this turn's
+ * index are replayed, under the handle that document has now. Every quote is
+ * document text, so it goes through `untrustedRef` (rule 13), and the caller
+ * replays nothing when the reader cannot open the answer's sources (rule 2).
+ */
+export function priorCitationLines(
+  stored: unknown,
+  slugByDocumentId: ReadonlyMap<string, string>,
+  untrustedRef: (value: unknown) => string,
+): string[] {
+  if (!Array.isArray(stored)) return [];
+  const lines: string[] = [];
+  for (const citation of stored as Record<string, unknown>[]) {
+    if (lines.length >= MAX_REPLAYED_CITATIONS) break;
+    if (!citation || typeof citation !== "object") continue;
+    if (typeof citation.ref !== "number") continue;
+    const slug =
+      typeof citation.document_id === "string"
+        ? slugByDocumentId.get(citation.document_id)
+        : undefined;
+    if (!slug || !Array.isArray(citation.quotes)) continue;
+    const quotes = (citation.quotes as Record<string, unknown>[]).flatMap(
+      (quote) => {
+        if (!quote || typeof quote.quote !== "string") return [];
+        const text = untrustedRef(quote.quote.slice(0, MAX_REPLAYED_QUOTE_CHARS));
+        if (typeof quote.sheet === "string" && typeof quote.cell === "string") {
+          return [
+            `sheet ${untrustedRef(quote.sheet)} cell ${untrustedRef(quote.cell)}: ${text}`,
+          ];
+        }
+        // Pages were normalized to a number or "N-M" when cited.
+        const page = String(quote.page ?? "");
+        return /^\d+(?:\s*-\s*\d+)?$/.test(page)
+          ? [`page ${page}: ${text}`]
+          : [text];
+      },
+    );
+    if (quotes.length === 0) continue;
+    lines.push(`- cite_sources → [${citation.ref}] ${slug}, ${quotes.join("; ")}`);
+  }
+  return lines;
+}
+
 export async function enrichWithPriorEvents(
   messages: ChatMessage[],
   chatId: string | null | undefined,
@@ -544,6 +595,12 @@ export async function enrichWithPriorEvents(
    * buildMessages, which explains the record in the system prompt.
    */
   recordForUser = false,
+  /**
+   * How this chat records citations. "tool": the previous answer's citations
+   * come back as cite_sources lines of the record. "block": as the
+   * <CITATIONS> block its answer ended with (Word chat, until stage 2 of T17).
+   */
+  citationMode: CitationMode = "block",
 ): Promise<ChatMessage[]> {
   if (!chatId) return messages;
   // Skip streaming reservations: routeStreaming inserts the assistant row
@@ -818,9 +875,18 @@ export async function enrichWithPriorEvents(
   }
   // The quotes of the previous answer are document text: they come back only
   // when the reader can open that answer's sources now.
-  const citations = recordForUser && readable
-    ? priorCitationsBlock(lastRow?.citations, slugByDocumentId)
-    : null;
+  // Judged once, whichever way they are replayed: a source the reader can no
+  // longer open is not served (rule 2).
+  const replayCitations = recordForUser && readable;
+  if (citationMode === "tool" && replayCitations) {
+    lines.push(
+      ...priorCitationLines(lastRow?.citations, slugByDocumentId, untrustedRef),
+    );
+  }
+  const citations =
+    citationMode === "block" && replayCitations
+      ? priorCitationsBlock(lastRow?.citations, slugByDocumentId)
+      : null;
   if (lines.length === 0 && !citations) return messages;
 
   let lastAssistantIdx = -1;
@@ -984,6 +1050,8 @@ export function buildMessages(
   appWritten?: readonly boolean[],
   /** The value enrichWithPriorEvents was given as `recordForUser`. */
   recordForUser = false,
+  /** The value enrichWithPriorEvents was given as `citationMode`. */
+  citationMode: CitationMode = "block",
 ) {
   const formatted: unknown[] = [];
   let systemContent =
@@ -992,7 +1060,7 @@ export function buildMessages(
       : buildSystemPrompt();
 
   if (recordForUser && systemContent) {
-    systemContent += `\n\n${EARLIER_TURNS_PROMPT}`;
+    systemContent += `\n\n${earlierTurnsPrompt(citationMode)}`;
   }
   if (systemPromptMode === "append" && systemPromptExtra) {
     systemContent += `\n\n${systemPromptExtra.trim()}`;
@@ -1216,6 +1284,7 @@ export function stripTransientAssistantEvents(events: AssistantEvent[]) {
 // deliberately, instead of silently dropping an otherwise useful response.
 const COMPLETES_TEXTLESS_TURN = {
   text_card: true,
+  citations_recorded: false,
   reasoning: false,
   ask_inputs: true,
   ask_inputs_response: false,

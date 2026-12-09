@@ -604,7 +604,8 @@ describe("POST /chat — streaming endpoint", () => {
         expect(res.text).toContain('"type":"chat_title"');
         expect(runLLMStream).toHaveBeenCalledTimes(1);
         // What the previous answer replays is judged for the person whose turn it is.
-        expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)?.at(-2)).toEqual({ userId: "u1", userEmail: "u1@test.local" });
+        expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)?.at(-3)).toEqual({ userId: "u1", userEmail: "u1@test.local" });
+        expect(vi.mocked(chatLib.enrichWithPriorEvents).mock.calls.at(-1)?.at(-1)).toBe("tool");
         expect(runLLMStream).toHaveBeenCalledWith(
             expect.objectContaining({
                 emitDone: false,

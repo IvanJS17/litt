@@ -25,6 +25,7 @@ import { InvalidApiKeyError } from "../../../lib/llm/apiKeyErrors";
 import { markStage, markErrorHandled, isReported } from "../../../lib/observability/report";
 import { ProviderConfigurationError, isSelfServiceProviderRefusal, isUserProviderRefusal, providerFailureKind } from "../../../lib/llm/providerErrors";
 import { reportModelFailure } from "../../../lib/llm/providerFailureReport";
+import { log } from "../../../lib/log";
 import {
   chatSubagentsEnabled,
   chatWebSearchEnabled,
@@ -82,6 +83,7 @@ import {
   devLog,
   createDocLabelResolver,
   TOOL_ERROR_MESSAGE,
+  type CitationMode,
 } from "./types";
 import {
   PLAYBOOK_TOOLS,
@@ -94,6 +96,7 @@ import {
   ORGANIZE_WRITING_TOOL_NAMES,
 } from "./tools/toolSchemas";
 import {
+  parseCitations,
   parseCitationsWithDiagnostics,
   createPartialCitationParser,
   createCitation,
@@ -115,6 +118,15 @@ import {
   type TurnReadState,
 } from "./tools/documentOps";
 import { verifyCitations } from "./verifyCitations";
+import {
+  CITE_DOCUMENTS_TOOL,
+  CITE_SOURCES_TOOL_NAME,
+  createCitationRecorder,
+  documentCitations,
+  onlyAddingRefs,
+  unrecordedMarkerRefs,
+  unrecordedMarkersNotice,
+} from "./citeSources";
 import { buildMemoryTurn } from "../../../lib/memory/prompt";
 
 export type { AssistantEvent } from "@mike/contracts";
@@ -139,16 +151,24 @@ export interface ClientToolsAdapter {
 export class AssistantStreamError extends AppError {
   fullText: string;
   events: AssistantEvent[];
+  /**
+   * The citations a "tool" turn had recorded (and checked) before it ended,
+   * to keep with it; null for a turn that records them in a block, whose
+   * citations the route builds from `fullText`.
+   */
+  citations: unknown[] | null;
 
   constructor(
     message: string,
     fullText: string,
     events: AssistantEvent[],
     options?: ErrorOptions,
+    citations: unknown[] | null = null,
   ) {
     super("chat.stream_failed", message, options);
     this.fullText = fullText;
     this.events = events;
+    this.citations = citations;
   }
 }
 
@@ -263,8 +283,9 @@ export class AssistantStreamAbortError extends AssistantStreamError {
     fullText: string,
     events: AssistantEvent[],
     options?: ErrorOptions,
+    citations: unknown[] | null = null,
   ) {
-    super("Stream aborted.", fullText, events, options);
+    super("Stream aborted.", fullText, events, options, citations);
     this.name = "AbortError";
   }
 }
@@ -279,10 +300,19 @@ export class AssistantStreamAbortError extends AssistantStreamError {
  */
 export function throwIfTurnStopped(
   signal: AbortSignal,
-  result: { fullText: string; events: AssistantEvent[] },
+  result: {
+    fullText: string;
+    events: AssistantEvent[];
+    citations?: unknown[] | null;
+  },
 ): void {
   if (signal.aborted)
-    throw new AssistantStreamAbortError(result.fullText, result.events);
+    throw new AssistantStreamAbortError(
+      result.fullText,
+      result.events,
+      undefined,
+      result.citations ?? null,
+    );
 }
 
 /**
@@ -295,6 +325,7 @@ export function withoutHeldText(error: unknown): void {
   if (error instanceof AssistantStreamError) {
     error.fullText = "";
     error.events = [];
+    error.citations = null;
   }
 }
 
@@ -411,6 +442,13 @@ export async function runLLMStream(params: {
    */
   maxIterations?: number;
   buildCitations?: (fullText: string) => unknown[];
+  /**
+   * How the answer's citations are recorded (default "block"). "tool": the
+   * model calls cite_sources before it writes the answer; a <CITATIONS>
+   * block it writes anyway is still hidden and parsed, but only fills refs no
+   * call recorded. Ignored with `buildCitations` (tabular review).
+   */
+  citationMode?: CitationMode;
   model?: string;
   /**
    * The key the conversation is pinned to (`credential_ref`). Handed to the
@@ -500,6 +538,7 @@ export async function runLLMStream(params: {
     tabularStore,
     clientTools,
     buildCitations,
+    citationMode = "block",
     model,
     credentialRef,
     apiKeys,
@@ -588,7 +627,11 @@ export async function runLLMStream(params: {
   );
   // An invalid model fails the answer below, before any tool runs.
   const chatModel = resolveModel(model, "");
+  // "tool" mode: the model records what it cites with cite_sources before it
+  // writes the answer. A custom builder (tabular review) keeps its own path.
+  const toolCitations = citationMode === "tool" && !buildCitations;
   const baseTools = [
+    ...(toolCitations ? [CITE_DOCUMENTS_TOOL] : []),
     ...conversationTools,
     ...WORKFLOW_TOOLS,
     ...PLAYBOOK_TOOLS,
@@ -717,6 +760,61 @@ export async function runLLMStream(params: {
   // citations. The final frame bumps this too, so no partial outlives it.
   let citationSnapshotSeq = 0;
 
+  // A cited document's extracted text, read through this turn's own reader
+  // from bytes already in storage (emitEvents:false). The document may be
+  // edited later in the turn, so each cite_sources call reads it afresh,
+  // once per document. A source the reader can no longer open reads as
+  // empty, so a quote from it is never verified.
+  const readCitedText = (docId: string): Promise<string> => {
+    const label = createDocLabelResolver(docStore, docIndex)(docId);
+    return label
+      ? readDocumentContent(label, docStore, () => {}, docIndex, db, {
+          emitEvents: false,
+          actor: { userId, userEmail: userEmail ?? null },
+        })
+      : Promise.resolve("");
+  };
+  const citationRecorder = createCitationRecorder(
+    documentCitations({ docIndex, docStore, readSourceText: readCitedText }),
+  );
+  // Refs the finished answer's markers used without a recorded citation.
+  // The conversation's own model is told once (the `followUp` below), and a
+  // call it makes then may only add these: the answer has been sent.
+  let repairRefs = null as ReadonlySet<number> | null;
+  // The markers of the prose that nothing backs: no recorded citation, and no
+  // entry of a block the model wrote anyway (that one is parsed at the end).
+  const unrecordedRefsOf = (answer: string) =>
+    unrecordedMarkerRefs(answerProse(answer, CITATIONS_OPEN_TAG), [
+      ...citationRecorder.citations().map((citation) => citation.ref),
+      ...parseCitations(answer).map((citation) => citation.ref),
+    ]);
+  const emitRecordedCitations = () => {
+    const snapshot = ++citationSnapshotSeq;
+    write(
+      `data: ${JSON.stringify({
+        type: "citations",
+        status: "partial",
+        citations: citationRecorder.citations(),
+      })}\n\n`,
+      { replay: () => snapshot === citationSnapshotSeq, slot: "citations" },
+    );
+  };
+
+  // Every snapshot carries the whole list, so in "tool" mode one made from a
+  // block the model wrote anyway also carries what cite_sources recorded: a
+  // block entry only fills a ref nothing recorded.
+  const withRecorded = (streamed: unknown[]): unknown[] => {
+    if (!toolCitations) return streamed;
+    const recorded = citationRecorder.citations();
+    const have = new Set(recorded.map((citation) => citation.ref));
+    return [
+      ...recorded,
+      ...streamed.filter(
+        (citation) => !have.has((citation as { ref: number }).ref),
+      ),
+    ].sort((a, b) => (a as { ref: number }).ref - (b as { ref: number }).ref);
+  };
+
   const emitCitationStreamSnapshot = (
     status: "started" | "partial",
     citations: unknown[],
@@ -724,7 +822,11 @@ export async function runLLMStream(params: {
     if (buildCitations) return;
     const snapshot = ++citationSnapshotSeq;
     write(
-      `data: ${JSON.stringify({ type: "citations", status, citations })}\n\n`,
+      `data: ${JSON.stringify({
+        type: "citations",
+        status,
+        citations: withRecorded(citations),
+      })}\n\n`,
       { replay: () => snapshot === citationSnapshotSeq, slot: "citations" },
     );
   };
@@ -812,6 +914,26 @@ export async function runLLMStream(params: {
     resetCitationStream();
   };
 
+  // One start frame per call, whichever of the input start and the completed
+  // call reports it first. cite_sources opens its "Recording citations" step
+  // there, so the step covers the model writing every quote as well as the
+  // server checking them; its citations_recorded result completes it. Any
+  // other tool gets a tool_call_start placeholder until its own events arrive.
+  const announcedToolCalls = new Set<string>();
+  const announceToolCall = (call: { id: string; name: string }) => {
+    if (announcedToolCalls.has(call.id)) return;
+    announcedToolCalls.add(call.id);
+    flushText();
+    subagentRun?.onToolStart(call.name);
+    write(
+      `data: ${JSON.stringify(
+        call.name === CITE_SOURCES_TOOL_NAME && toolCitations
+          ? { type: "citations_recorded_start" }
+          : { type: "tool_call_start", name: call.name },
+      )}\n\n`,
+    );
+  };
+
   const flushPartialTurn = (opts: { emit?: boolean } = {}) => {
     flushText(opts);
     if (iterReasoning) {
@@ -833,6 +955,7 @@ export async function runLLMStream(params: {
     chatModel: selectedModel,
     reasoning: params.reasoning ?? "high",
     systemPrompt: baseSystemPrompt,
+    citationMode: toolCitations ? "tool" : "block",
     webTurnState,
     docStore,
     docIndex,
@@ -894,6 +1017,8 @@ export async function runLLMStream(params: {
         allowedCapabilities,
         connectionCheck,
         emitDone: false,
+        // A subagent cites the way its parent's prompt tells it to.
+        citationMode: toolCitations ? "tool" : "block",
       }),
   });
   // A subagent starts as soon as the model has written its delegate call, not
@@ -1070,6 +1195,20 @@ export async function runLLMStream(params: {
       providerWebSearch:
         providerSearches > 0 ? { maxSearches: providerSearches } : null,
       finishWithoutToolsOnLastStep: isSubagent,
+      // The answer is finished and some of its markers cite nothing: the
+      // conversation's own model (this call's model and key, never another)
+      // is told once and may record them.
+      followUp: toolCitations
+        ? (answer) => {
+            const refs = unrecordedRefsOf(answer);
+            if (!refs.length) return null;
+            repairRefs = new Set(refs);
+            return {
+              tool: CITE_SOURCES_TOOL_NAME,
+              instruction: unrecordedMarkersNotice(refs),
+            };
+          }
+        : undefined,
       callbacks: {
         onActivity: params.onActivity,
         onUsage: (usage, finishReason) => {
@@ -1108,19 +1247,17 @@ export async function runLLMStream(params: {
           write(`data: ${JSON.stringify({ type: "reasoning_block_end" })}\n\n`);
           iterReasoning = "";
         },
-        // Fires as soon as the model has written a tool call, while the step's
-        // tools run only once the whole step ends. Flushes any buffered text
-        // so it's emitted in order, then lets the client show "Working…"
-        // until the tool's first event arrives.
+        // Announced when the model starts writing a tool call, not when it
+        // finishes: a long input (cite_sources with every quote) otherwise
+        // streams behind a stale "Thinking…" line. Flushes any buffered text
+        // so it's emitted in order, then lets the client show the tool's
+        // label until its first event arrives.
+        onToolInputStart: (call) => announceToolCall(call),
+        // Fires once the model has written the whole call, while the step's
+        // tools run only once the whole step ends. Announces a call whose
+        // provider reported no input start.
         onToolCallStart: (call) => {
-          flushText();
-          subagentRun?.onToolStart(call.name);
-          write(
-            `data: ${JSON.stringify({
-              type: "tool_call_start",
-              name: call.name,
-            })}\n\n`,
-          );
+          announceToolCall(call);
           // A turn a connected application started starts its delegations in
           // the round, after the connection was asked, never while streaming.
           if (
@@ -1176,8 +1313,12 @@ export async function runLLMStream(params: {
         const firmCalls = firmCriteriaOrgId
           ? permittedCalls.filter((c) => c.name === FIRM_CRITERIA_TOOL_NAME)
           : [];
+        const citeCalls = toolCitations
+          ? permittedCalls.filter((c) => c.name === CITE_SOURCES_TOOL_NAME)
+          : [];
         const handledElsewhere = (c: NormalizedToolCall) =>
           webToolNames.has(c.name) ||
+          (toolCitations && c.name === CITE_SOURCES_TOOL_NAME) ||
           (!!firmCriteriaOrgId && c.name === FIRM_CRITERIA_TOOL_NAME) ||
           c.name === DELEGATE_TOOL_NAME ||
           !!clientTools?.owns(c.name);
@@ -1265,6 +1406,7 @@ export async function runLLMStream(params: {
               documentLocks,
               documentsScoped: subagentRun?.documentsScoped,
               methodology: offerMethodology,
+              citationMode: toolCitations ? "tool" : "block",
               personMessage: lastPersonMessage,
               allowDocumentMutation,
               allowedCapabilities,
@@ -1305,6 +1447,25 @@ export async function runLLMStream(params: {
           clientResultByCallId.set(delegateCalls[index].id, content),
         );
         await recordDelegations();
+        // Edits, document creation and reads earlier in this provider step
+        // can change the version the quotes are checked against, so the
+        // calls are recorded after them, in call order: a later call
+        // replaces the refs an earlier one set.
+        for (const call of citeCalls) {
+          // Normally opened when the model began writing the call; a call
+          // that reached here unannounced opens its step now.
+          announceToolCall(call);
+          const { content, event } = await citationRecorder.record(
+            repairRefs ? onlyAddingRefs(call.input, repairRefs) : call.input,
+          );
+          clientResultByCallId.set(call.id, content);
+          events.push(event);
+          // The backing rows go out before the finished step enables the
+          // source actions.
+          emitRecordedCitations();
+          write(`data: ${JSON.stringify(event)}\n\n`);
+          throwIfAborted(signal);
+        }
         addApprovalItems(
           askInputsEvents,
           delegated.flatMap(({ approvals }) => approvals ?? []),
@@ -1368,6 +1529,7 @@ export async function runLLMStream(params: {
         fullText,
         events.map(sanitizeAssistantEvent),
         isConnectionEnded(err) ? { cause: err } : undefined,
+        toolCitations ? citationRecorder.citations() : null,
       );
     } else {
       delegationStop.abort();
@@ -1406,6 +1568,7 @@ export async function runLLMStream(params: {
         fullText,
         events.map(sanitizeAssistantEvent),
         { cause: failure },
+        toolCitations ? citationRecorder.citations() : null,
       );
     }
   }
@@ -1420,7 +1583,14 @@ export async function runLLMStream(params: {
     // Custom builders (tabular) bypass document-citation verification.
     citations = buildCitations(fullText);
   } else {
+    // "tool" mode: a block the model wrote anyway only fills refs no
+    // cite_sources call recorded; the recorded ones were checked when they
+    // were recorded and are checked again below with the rest.
+    const recordedRefs = new Set(
+      toolCitations ? citationRecorder.citations().map((c) => c.ref) : [],
+    );
     const rawCitations = parsedCitations
+      .filter((c) => !recordedRefs.has(c.ref))
       .map((c) => createCitation(c, docIndex, docStore))
       .filter((citation) => citation !== null);
     // Server-side quote verification. Fetch each document's extracted source
@@ -1442,7 +1612,15 @@ export async function runLLMStream(params: {
       }
       return pending;
     };
-    citations = await verifyCitations(rawCitations, getSourceText);
+    citations = await verifyCitations(
+      toolCitations
+        ? [...citationRecorder.citations(), ...rawCitations].sort(
+            (a, b) =>
+              (a as { ref: number }).ref - (b as { ref: number }).ref,
+          )
+        : rawCitations,
+      getSourceText,
+    );
     // Every provision cited from a legal source is checked again by the
     // source itself; a failure of the source is recorded on the turn.
     const checkedByLegalSource = await checkLegalSourceCitations({
@@ -1485,6 +1663,15 @@ export async function runLLMStream(params: {
         // Silent mode: a failure here must never reach the answer.
       }
     }
+  }
+  if (repairRefs) {
+    log.info("chat/citations", "answer used markers without recorded citations", {
+      unrecorded: repairRefs.size,
+      still_unrecorded: unrecordedMarkerRefs(
+        answerProse(fullText, CITATIONS_OPEN_TAG),
+        citations.map((c) => (c as { ref: number }).ref),
+      ).length,
+    });
   }
   devLog("[chat/stream] final citations", {
     hasCitationsBlock: citationDiagnostics.hasBlock,

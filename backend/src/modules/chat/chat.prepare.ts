@@ -700,6 +700,7 @@ export async function prepareChatStream(
             timeZone,
             { userId, userEmail },
             recordForUser,
+            "tool",
         );
         // Only the pinned credential leaves this function: titles, tools and
         // helpers of this turn cannot reach another key or provider.
@@ -747,6 +748,7 @@ export async function prepareChatStream(
             { timeZone, now: new Date(), userSentAt },
             appWritten.marks,
             recordForUser,
+            "tool",
         );
 
         const workflowStore = await buildWorkflowStore(userId, userEmail, db, contentOrgId);
