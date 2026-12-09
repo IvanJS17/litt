@@ -41,6 +41,11 @@ vi.mock("../../lib/access", async (importOriginal) => ({
             : { ok: false };
     }),
 }));
+// The status read has no access check of its own: the routes must authorize first.
+vi.mock("../../modules/law-alerts/lawAlerts.status", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../../modules/law-alerts/lawAlerts.status")>();
+    return { ...original, lawAlertStatusFor: vi.fn(original.lawAlertStatusFor) };
+});
 // The caller's own ContextLex MX connection: the connectors have their own suites.
 vi.mock("../../lib/mcpConnectors", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../lib/mcpConnectors")>()),
@@ -49,6 +54,7 @@ vi.mock("../../lib/mcpConnectors", async (importOriginal) => ({
     ),
 }));
 
+import { lawAlertStatusFor } from "../../modules/law-alerts/lawAlerts.status";
 import { app } from "../../app";
 import { memoryDb } from "../helpers/memoryDb";
 
@@ -267,6 +273,21 @@ describe("reading the screen", () => {
         expect(plain.body).toMatchObject({ retainer: false, alerts: [], can_switch: false, can_write: false });
         expect((await request(app).get(`/projects/${FOREIGN_PROJECT}/matters/${FOREIGN_MATTER}/law-alerts`)).status).toBe(404);
         expect((await request(app).get("/projects/nope/matters/nope/law-alerts")).status).toBe(404);
+    });
+});
+
+describe("the status is read only after the route authorized the caller", () => {
+    it("never for someone outside the team, in another firm, or for a matter that is not an iguala", async () => {
+        vi.mocked(lawAlertStatusFor).mockClear();
+        for (const user of [STRANGER, OUTSIDER]) {
+            as(user);
+            expect((await request(app).get(base)).status).toBe(404);
+        }
+        as(OWNER);
+        expect((await request(app).get(`/projects/${PLAIN_PROJECT}/matters/${PLAIN_MATTER}/law-alerts`)).status).toBe(200);
+        expect(lawAlertStatusFor).not.toHaveBeenCalled();
+        expect((await request(app).get(base)).status).toBe(200);
+        expect(lawAlertStatusFor).toHaveBeenCalledTimes(1);
     });
 });
 

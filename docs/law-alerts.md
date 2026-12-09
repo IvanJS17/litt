@@ -28,6 +28,7 @@ else on the team has one.
   fetched back. If another person turns it on while it is on, they become the titular and the start day stays.
 - **A titular who left the firm or is now in training** is not asked at all. Their igualas show «pausado: sin
   cuenta que lo revise» until another person turns the radar on.
+- **Taking the iguala mark off a matter** turns its radar off in the same step (audited, `reason: retainer_unmarked`).
 - **A fetch that fails** (no connection, revoked, quota exhausted, service down, an answer that does not read)
   is recorded, stores nothing, and shows «Sin revisar desde {date}» with the «no verificado: falla de
   ContextLex MX» label, only on that titular's igualas. It is never shown as «no changes».
@@ -52,10 +53,11 @@ For each titular of the firm:
 4. For each of the titular's igualas whose start day is on or before the notice's publication day, one alert
    (`law_alerts`, unique notice + iguala). A notice outside the client's materias is **marked**
    (`outside_materias`) and **kept**; nothing is dropped.
-5. **Jev** classifies each new (notice × iguala) pair, see below. A sweep sends at most 300 pairs to Jev; the
+5. **Jev** classifies each new (notice × iguala) pair, see below. A sweep sends at most 300 pairs to Jev **in all, for the whole firm**, not per titular; the
    rest are stored unclassified.
 6. The sweep is recorded (`law_alert_sweeps`, insert-only): since when it asked, pages, notices, igualas
-   served, ok or the failure code. The latest row is what the status reads.
+   served, ok or the failure code. An error nobody expected still leaves a failed row (`internal`), and the job
+   runs again. The latest row is what the status reads.
 
 A repeated sweep creates no second alert and asks Jev nothing new. An iguala with the radar on and no giro or
 materias does not run.
@@ -117,7 +119,8 @@ because nothing here changes who can reach a matter):
 - `paused`: «Pausado: sin cuenta que lo revise», and who can fix it.
 - `unreviewed`: «Sin revisar desde {fecha}» with the «no verificado: falla de ContextLex MX» label, the cause and
   who fixes it. It never says there are no changes.
-- `waiting`: «La primera revisión será mañana a las 8:00»; nothing else is claimed.
+- `waiting`: «La primera revisión será mañana a las 8:00»; nothing else is claimed. It is also the state of an
+  iguala turned on after the latest review finished: that review did not cover it.
 - `ok`: the last review's day. Only here, with nothing pending, does it say there is nothing to review.
 
 The query is shown as sent («Buscó: avisos del DOF desde … · consultado el …»). The list shows pending

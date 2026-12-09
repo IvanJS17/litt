@@ -289,4 +289,49 @@ describe("Jev", () => {
     expect(state.alerts).toHaveLength(320);
     expect(state.alerts.filter((a) => a.classification === "unclassified")).toHaveLength(20);
   });
+  it("the bound on Jev is per sweep of the firm, not per titular", async () => {
+    const { store, state } = memory({
+      settings: [
+        { matterId: M1, projectId: "p1", titularUserId: ANA, sinceDate: "2026-12-01" },
+        { matterId: M3, projectId: "p3", titularUserId: BETO, sinceDate: "2026-12-01" },
+      ],
+    });
+    const own = (tag: string) => Array.from({ length: 200 }, (_, n) => notice(`${tag}${n}`, "2026-12-09"));
+    const page = (list: DofNotice[], from: number) => ({ notices: list.slice(from, from + 100), has_more: from + 100 < list.length });
+    const [a, b] = [own("a"), own("b")];
+    const f = fetcher({ [ANA]: [page(a, 0), page(a, 100)], [BETO]: [page(b, 0), page(b, 100)] });
+    const classify = vi.fn(answer("tal_vez"));
+    await runLawAlertSweep(db, ORG, { store, fetchNotices: f.fetchNotices, classify, lookupMateria: async () => null, now });
+    // 400 pairs in all: 300 go to Jev, the other 100 are stored unclassified and none is dropped.
+    expect(classify).toHaveBeenCalledTimes(300);
+    expect(state.alerts).toHaveLength(400);
+    expect(state.alerts.filter((alert) => alert.classification === "unclassified")).toHaveLength(100);
+  });
+
+  it("an unexpected error leaves a failed sweep row for the titular, so the status says «sin revisar»", async () => {
+    const { store, state } = memory({ settings: [{ matterId: M1, projectId: "p1", titularUserId: ANA, sinceDate: "2026-12-08" }] });
+    const f = fetcher({ [ANA]: [{ notices: [notice("a", "2026-12-09")] }] });
+    store.insertAlert = async () => {
+      throw new Error("database went away");
+    };
+    await expect(
+      runLawAlertSweep(db, ORG, { store, fetchNotices: f.fetchNotices, classify: answer("tal_vez"), lookupMateria: async () => null, now }),
+    ).rejects.toThrow();
+    expect(state.sweeps).toHaveLength(1);
+    expect(state.sweeps[0]).toMatchObject({ orgId: ORG, userId: ANA, sweepDay: "2026-12-10", failureCode: "internal", querySince: "2026-12-08" });
+  });
+
+  it("a failed record of that failure does not hide the first error", async () => {
+    const { store } = memory({ settings: [{ matterId: M1, projectId: "p1", titularUserId: ANA, sinceDate: "2026-12-08" }] });
+    const f = fetcher({ [ANA]: [{ notices: [notice("a", "2026-12-09")] }] });
+    store.insertAlert = async () => {
+      throw new Error("first");
+    };
+    store.recordSweep = async () => {
+      throw new Error("second");
+    };
+    await expect(
+      runLawAlertSweep(db, ORG, { store, fetchNotices: f.fetchNotices, classify: answer("tal_vez"), lookupMateria: async () => null, now }),
+    ).rejects.toThrow(AggregateError);
+  });
 });

@@ -5290,7 +5290,8 @@
       "service_down": "Causa: ContextLex MX no respondió.",
       "invalid_response": "Causa: ContextLex MX respondió algo que LiTT no pudo leer.",
       "too_many_notices": "Causa: hubo más avisos de los que una revisión lee.",
-      "not_recorded": "Causa: LiTT no pudo guardar el registro de la revisión.",
+      "internal": "Causa: LiTT tuvo un error inesperado al revisar.",
+    "not_recorded": "Causa: LiTT no pudo guardar el registro de la revisión.",
       "switch_off": "Causa: las fuentes legales del despacho están apagadas.",
       "not_allowed": "Causa: la cuenta que lo revisa ya no puede hacerlo."
     },

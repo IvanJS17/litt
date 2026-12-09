@@ -3,7 +3,7 @@
 // writes nothing and sends nothing. Access is the matter's (team members only,
 // 404 outside); people in training read it too, and cannot decide.
 
-import type { LawAlertItem, LawAlertMateria, LawAlertSweepQuery, MatterLawAlerts, ProfilePerson } from "@mike/contracts";
+import type { LawAlertItem, LawAlertMateria, LawAlertStatus, LawAlertSweepQuery, MatterLawAlerts, ProfilePerson } from "@mike/contracts";
 import { getOrgRole } from "../../lib/access";
 import { selectInBatches } from "../../lib/batchedQuery";
 import { CONTEXTLEX_SOURCE_ID, configuredLegalSources, isCanonicalSourceUrl, legalSourcesEnabledFor } from "../../lib/legalSources";
@@ -91,25 +91,30 @@ async function lastQuery(db: Db, orgId: string, titular: string | null): Promise
   return row ? { since: row.query_since, consulted_at: row.finished_at } : null;
 }
 
+/** What a matter that is not an iguala shows: nothing is read for it. */
+const offStatus = (matterId: string): LawAlertStatus => ({
+  matter_id: matterId, state: "off", titular_user_id: null, enabled_at: null, since_date: null,
+  last_ok_day: null, unreviewed_since: null, last_failure: null, paused_reason: null,
+});
+
 export async function getMatterLawAlerts(db: Db, actor: LawAlertActor): Promise<ServiceResult<MatterLawAlerts>> {
   try {
     const access = await authorizeMatterMember(db, actor);
     if (!access.ok) return access;
     const { matterId, organizationId, role, isRetainer } = access.data;
-    const status = await lawAlertStatusFor(db, matterId);
     const trainee = await isTrainingMember(db, actor.userId, organizationId);
     const orgRole = await getOrgRole(actor.userId, organizationId, db);
     const base = {
       retainer: isRetainer,
-      status,
       can_write: isRetainer && access.data.canWrite && !trainee,
       profile_ready: isRetainer && (await dbSweepStore(db).profiles([matterId])).get(matterId) != null,
       can_switch: isRetainer && !trainee && (role === "matter_owner" || orgRole === "owner" || orgRole === "admin"),
     };
     if (!isRetainer) {
-      return ok({ ...base, titular_name: null, connection: null, last_query: null, people: [], alerts: [], filtered: [], truncated: false });
+      return ok({ ...base, status: offStatus(matterId), titular_name: null, connection: null, last_query: null, people: [], alerts: [], filtered: [], truncated: false });
     }
 
+    const status = await lawAlertStatusFor(db, matterId);
     const { data, error } = await db
       .from("law_alerts")
       .select("id, notice_id, materia, outside_materias, classification, status, decision_reason, decided_by, decided_at")
@@ -155,6 +160,7 @@ export async function getMatterLawAlerts(db: Db, actor: LawAlertActor): Promise<
     const people = await namePeople(db, [status.titular_user_id, ...items.map(({ item }) => item.decided_by)]);
     return ok({
       ...base,
+      status,
       titular_name: people.find((person) => person.user_id === status.titular_user_id)?.name ?? null,
       connection: base.can_switch ? await connectionOf(db, actor.userId, organizationId) : null,
       last_query: await lastQuery(db, organizationId, status.titular_user_id),

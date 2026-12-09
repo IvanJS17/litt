@@ -69,3 +69,19 @@ describe("law_alert_sweep migration", () => {
     expect(sweepSql.match(/create policy/g)?.length).toBe(sweepSql.match(/drop policy if exists/g)?.length);
   });
 });
+
+const internalFile = readdirSync(migrationsDir).find((name) => /^20261209_12_litt_law_alert_sweep_internal_failure\.sql$/.test(name));
+const internalSql = internalFile ? readFileSync(join(migrationsDir, internalFile), "utf8").toLowerCase() : "";
+
+describe("law_alert_sweep internal-failure migration", () => {
+  it("adds the 'internal' code, re-runnably, and is in schema.sql and its ledger", () => {
+    expect(internalFile).toBe("20261209_12_litt_law_alert_sweep_internal_failure.sql");
+    expect(internalSql).toMatch(/drop constraint if exists law_alert_sweeps_failure_code_check/);
+    expect(internalSql).toContain("'internal'");
+    // it does not make the table writable by anyone else
+    expect(internalSql).not.toMatch(/\bgrant\b/);
+    const schema = readFileSync(resolve(migrationsDir, "../schema.sql"), "utf8");
+    expect(schema).toContain("-- 20261209_12_litt_law_alert_sweep_internal_failure.sql");
+    expect(schema).toContain("('20261209_12_litt_law_alert_sweep_internal_failure.sql')");
+  });
+});

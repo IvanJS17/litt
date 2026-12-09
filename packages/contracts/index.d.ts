@@ -3681,7 +3681,7 @@ export type RadarToday = {
 
 export type LawAlertFailureCode =
   | "no_connection" | "revoked" | "quota" | "service_down" | "invalid_response"
-  | "switch_off" | "not_allowed" | "too_many_notices" | "not_recorded";
+  | "switch_off" | "not_allowed" | "too_many_notices" | "not_recorded" | "internal";
 export type LawAlertState = "off" | "needs_profile" | "paused" | "unreviewed" | "waiting" | "ok";
 export type LawAlertClassification = "probablemente" | "tal_vez" | "no" | "unclassified";
 export type LawAlertDecision = "pending" | "accepted" | "dismissed";

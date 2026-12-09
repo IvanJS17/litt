@@ -5290,7 +5290,8 @@
       "service_down": "Cause: ContextLex MX did not respond.",
       "invalid_response": "Cause: ContextLex MX answered something LiTT could not read.",
       "too_many_notices": "Cause: there were more notices than one check reads.",
-      "not_recorded": "Cause: LiTT could not save the record of the check.",
+      "internal": "Cause: LiTT hit an unexpected error while checking.",
+    "not_recorded": "Cause: LiTT could not save the record of the check.",
       "switch_off": "Cause: the firm's legal sources are off.",
       "not_allowed": "Cause: the account that checks it can no longer do so."
     },
