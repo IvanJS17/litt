@@ -423,7 +423,7 @@ describe("who can read and write (matrix)", () => {
             const path = `/projects/${project}/matters/${matter}/profile`;
             const listed = await request(app).get(path);
             expect(listed.status).toBe(200);
-            expect(listed.body).toEqual({ retainer: false, can_write: false, facts: [], versions: [], people: [] });
+            expect(listed.body).toEqual({ retainer: false, can_write: false, can_decide: false, facts: [], versions: [], people: [] });
             const created = await request(app).post(`${path}/facts`).send(contract());
             expect(created.status).toBe(409);
             expect(created.body.code).toBe("matter_not_retainer");
@@ -523,6 +523,50 @@ describe("the lawyer's decision", () => {
         // A decision that lost the race at the database is a conflict, not a 500.
         h.state!.failNext("matter_profile_fact_events", "insert", { code: "23514", message: "a confirmed event does not follow confirmed" });
         expect((await request(app).post(`${base}/facts/${made.body.id}/confirm`)).status).toBe(409);
+    });
+});
+
+describe("a person in training does not decide the profile (the lawyer does)", () => {
+    const stage = () => {
+        tables().training_stages = [{ org_id: ORG, trainee_user_id: PASANTE, practice: null, stage: "pasante" }];
+    };
+
+    it("captures a cited fact that is born pending, and cannot confirm or reject it", async () => {
+        stage();
+        as(PASANTE);
+        const made = await create();
+        expect(made.status).toBe(201);
+        expect(made.body).toMatchObject({ status: "pending", effective_status: "pending" });
+        for (const action of ["confirm", "reject"]) {
+            const refused = await request(app).post(`${base}/facts/${made.body.id}/${action}`).send({});
+            expect(refused.status, action).toBe(403);
+            expect(refused.body.code).toBe("retainer_trainee");
+        }
+        expect(eventsOf(made.body.id).map((row) => row.action)).toEqual(["created"]);
+        const listed = await request(app).get(base);
+        expect(listed.body.facts[0].status).toBe("pending");
+        expect(listed.body).toMatchObject({ can_write: true, can_decide: false });
+    });
+
+    it("is refused as a whole in a batch, and nothing is decided", async () => {
+        stage();
+        as(PASANTE);
+        const made = await create();
+        const res = await request(app).post(`${base}/facts/batch`).send({ action: "confirm", factIds: [made.body.id] });
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe("retainer_trainee");
+        expect(eventsOf(made.body.id)).toHaveLength(1);
+    });
+
+    it("leaves the lawyer's decision as it was, and tells them they may decide", async () => {
+        stage();
+        as(PASANTE);
+        const made = await create();
+        as(OWNER);
+        expect((await request(app).post(`${base}/facts/${made.body.id}/confirm`).send({})).status).toBe(200);
+        expect((await request(app).get(base)).body).toMatchObject({ can_write: true, can_decide: true });
+        as(VIEWER);
+        expect((await request(app).get(base)).body).toMatchObject({ can_write: false, can_decide: false });
     });
 });
 

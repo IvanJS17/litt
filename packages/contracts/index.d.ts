@@ -3155,6 +3155,8 @@ export type ClientProfile = {
   retainer: boolean;
   /** The caller may add, confirm and reject facts (matter owner or editor). */
   can_write: boolean;
+  /** The caller may confirm and reject facts: `can_write` and not in training. */
+  can_decide: boolean;
   facts: ProfileFact[];
   /** Offered to editors for the add-fact form; empty for the rest. */
   versions: ProfileSourceVersion[];

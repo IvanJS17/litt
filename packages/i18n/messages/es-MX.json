@@ -883,6 +883,7 @@
       "reject": "Rechazar",
       "rejecting": "Rechazando…",
       "reasonLabel": "Motivo (opcional)",
+      "lawyerDecides": "Un abogado confirma los datos de la ficha.",
       "staleHint": "No se puede confirmar mientras la fuente esté obsoleta. Captura el dato otra vez con la versión vigente o recházalo.",
       "couldNotConfirm": "No se pudo confirmar el dato.",
       "couldNotReject": "No se pudo rechazar el dato.",

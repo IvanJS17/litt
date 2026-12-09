@@ -883,6 +883,7 @@
       "reject": "Reject",
       "rejecting": "Rejecting…",
       "reasonLabel": "Reason (optional)",
+      "lawyerDecides": "A lawyer confirms the data in the profile.",
       "staleHint": "It cannot be confirmed while its source is out of date. Capture the fact again from the current version or reject it.",
       "couldNotConfirm": "The fact could not be confirmed.",
       "couldNotReject": "The fact could not be rejected.",
