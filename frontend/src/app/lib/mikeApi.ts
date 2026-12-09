@@ -7368,6 +7368,36 @@ export async function getClientProfile(
     return profile;
 }
 
+/** The giro and materias of an iguala's ficha; a reply without its list is a failed load. */
+function checkedLineOfBusiness(line: import("@mike/contracts").ClientLineOfBusiness | undefined) {
+    if (typeof line?.retainer !== "boolean" || !Array.isArray(line.materias))
+        throw new Error("Malformed line of business response");
+    return line;
+}
+
+export async function getClientLineOfBusiness(
+    projectId: string,
+    matterId: string,
+): Promise<import("@mike/contracts").ClientLineOfBusiness> {
+    return checkedLineOfBusiness(
+        await apiRequest("matter.profile", `${clientProfilePath(projectId, matterId)}/line-of-business`),
+    );
+}
+
+export async function saveClientLineOfBusiness(
+    projectId: string,
+    matterId: string,
+    input: import("@mike/contracts").ClientLineOfBusinessInput,
+): Promise<import("@mike/contracts").ClientLineOfBusiness> {
+    return checkedLineOfBusiness(
+        await apiRequest(
+            "matter.profile",
+            `${clientProfilePath(projectId, matterId)}/line-of-business`,
+            jsonInit("PUT", input),
+        ),
+    );
+}
+
 /** One fact came back: it must say what it is and what it cites. */
 function checkedFact(fact: import("@mike/contracts").ProfileFact | undefined) {
     if (typeof fact?.id !== "string" || !fact.source || !Array.isArray(fact.events))

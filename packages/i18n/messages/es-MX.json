@@ -792,6 +792,38 @@
     }
   },
   "clientProfile": {
+    "line": {
+      "title": "Giro y materias",
+      "description": "A qué se dedica el cliente y qué materias le importan. Lo captura el abogado a mano.",
+      "giroLabel": "Giro del cliente",
+      "giroPlaceholder": "Ej. distribución de herramienta",
+      "giroHelp": "Una frase corta, hasta {max} caracteres.",
+      "materiasLegend": "Materias que le importan",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "cancel": "Cancelar",
+      "captured": "Capturado por {name} el {date}",
+      "notCaptured": "Todavía no se captura.",
+      "empty": "Sin capturar",
+      "ready": "Con esto la iguala queda lista para los avisos de cambios de ley.",
+      "missing": "Para los avisos de cambios de ley hacen falta el giro y al menos una materia.",
+      "readOnly": "Solo lectura: lo captura un abogado de la iguala.",
+      "couldNotLoad": "No se pudo cargar el giro y las materias.",
+      "couldNotSave": "No se pudo guardar el giro y las materias.",
+      "materia": {
+        "penal": "Penal",
+        "civil": "Civil",
+        "mercantil": "Mercantil",
+        "fiscal": "Fiscal",
+        "laboral": "Laboral",
+        "administrativo": "Administrativo",
+        "electoral": "Electoral",
+        "constitucional": "Constitucional",
+        "ambiental": "Ambiental",
+        "salud": "Salud",
+        "educacion": "Educación"
+      }
+    },
     "title": "Ficha del cliente",
     "subtitle": "Los datos de tu cliente que sacaste de sus documentos. Cada uno lleva su cita y lo confirma un abogado.",
     "nav": {
@@ -883,6 +915,7 @@
       "reject": "Rechazar",
       "rejecting": "Rechazando…",
       "reasonLabel": "Motivo (opcional)",
+      "lawyerDecides": "Un abogado confirma los datos de la ficha.",
       "staleHint": "No se puede confirmar mientras la fuente esté obsoleta. Captura el dato otra vez con la versión vigente o recházalo.",
       "couldNotConfirm": "No se pudo confirmar el dato.",
       "couldNotReject": "No se pudo rechazar el dato.",

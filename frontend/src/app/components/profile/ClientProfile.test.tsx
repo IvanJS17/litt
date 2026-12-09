@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   decideProfileFacts: vi.fn(),
   getProfileExtractionRoute: vi.fn(),
   extractProfileFacts: vi.fn(),
+  getClientLineOfBusiness: vi.fn(),
   notifyError: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
@@ -25,6 +26,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   decideProfileFacts: mocks.decideProfileFacts,
   getProfileExtractionRoute: mocks.getProfileExtractionRoute,
   extractProfileFacts: mocks.extractProfileFacts,
+  getClientLineOfBusiness: mocks.getClientLineOfBusiness,
 }));
 vi.mock("@/app/lib/userFacingError", () => ({
   notifyError: mocks.notifyError,
@@ -63,6 +65,7 @@ const fact = (over: Partial<ProfileFact> = {}): ProfileFact => ({
 const profile = (over: Partial<ClientProfileData> = {}): ClientProfileData => ({
   retainer: true,
   can_write: true,
+  can_decide: true,
   facts: [fact()],
   versions: [
     { document_id: "doc-1", version_id: "ver-1", version_number: 2, filename: "contrato.docx" },
@@ -79,6 +82,16 @@ beforeEach(() => {
   mocks.getClientProfile.mockResolvedValue(profile());
   // No route by default: the button of assisted extraction is not offered.
   mocks.getProfileExtractionRoute.mockResolvedValue(null);
+  // Nothing captured in «Giro y materias» (its own suite is ClientLineOfBusiness.test.tsx).
+  mocks.getClientLineOfBusiness.mockResolvedValue({
+    retainer: true,
+    can_write: false,
+    giro: null,
+    materias: [],
+    has_law_alert_profile: false,
+    captured_by: null,
+    captured_at: null,
+  });
 });
 
 describe("ClientProfile", () => {
@@ -199,6 +212,17 @@ describe("ClientProfile", () => {
     expect(screen.queryByRole("button", { name: "Add a fact" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+  });
+
+  it("gives a person in training the capture and a line instead of Confirm and Reject", async () => {
+    mocks.getClientProfile.mockResolvedValue(profile({ can_decide: false }));
+    renderPage();
+    const card = await screen.findByRole("article");
+    expect(screen.getByRole("button", { name: "Add a fact" })).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    expect(within(card).getByText("A lawyer confirms the data in the profile.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("explains an empty profile differently to who can and cannot write", async () => {

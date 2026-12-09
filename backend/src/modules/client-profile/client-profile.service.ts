@@ -6,6 +6,7 @@
 
 export { confirmProfileFact, decideProfileFacts, rejectProfileFact } from "./client-profile.decide";
 export { createProfileFact, getClientProfile, loadFacts, sourceVersions } from "./client-profile.facts";
+export { getLineOfBusiness, saveLineOfBusiness } from "./client-profile.lineOfBusiness";
 export { extractProfileFacts, getExtractionRoute, resolveDonnaChannelRoute, resolveExtractionRoute } from "./client-profile.extract";
 export type { ExtractionRoute } from "./client-profile.extract";
 // What the rule suggestions of the radar (docs/obligation-rules.md) share with the extraction:

@@ -792,6 +792,38 @@
     }
   },
   "clientProfile": {
+    "line": {
+      "title": "Line of business and areas of law",
+      "description": "What the client does and which areas of law matter to it. The lawyer writes it by hand.",
+      "giroLabel": "Client's line of business",
+      "giroPlaceholder": "E.g. tool distribution",
+      "giroHelp": "One short sentence, up to {max} characters.",
+      "materiasLegend": "Areas of law that matter to it",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "captured": "Captured by {name} on {date}",
+      "notCaptured": "Not captured yet.",
+      "empty": "Not captured",
+      "ready": "With this the iguala is ready for law-change alerts.",
+      "missing": "Law-change alerts need the line of business and at least one area of law.",
+      "readOnly": "Read-only: a lawyer of the iguala captures it.",
+      "couldNotLoad": "The line of business and areas of law could not be loaded.",
+      "couldNotSave": "The line of business and areas of law could not be saved.",
+      "materia": {
+        "penal": "Criminal",
+        "civil": "Civil",
+        "mercantil": "Commercial",
+        "fiscal": "Tax",
+        "laboral": "Labor",
+        "administrativo": "Administrative",
+        "electoral": "Electoral",
+        "constitucional": "Constitutional",
+        "ambiental": "Environmental",
+        "salud": "Health",
+        "educacion": "Education"
+      }
+    },
     "title": "Client profile",
     "subtitle": "What you know about your client, taken from their documents. Each fact carries its quote and a lawyer confirms it.",
     "nav": {
@@ -883,6 +915,7 @@
       "reject": "Reject",
       "rejecting": "Rejecting…",
       "reasonLabel": "Reason (optional)",
+      "lawyerDecides": "A lawyer confirms the data in the profile.",
       "staleHint": "It cannot be confirmed while its source is out of date. Capture the fact again from the current version or reject it.",
       "couldNotConfirm": "The fact could not be confirmed.",
       "couldNotReject": "The fact could not be rejected.",

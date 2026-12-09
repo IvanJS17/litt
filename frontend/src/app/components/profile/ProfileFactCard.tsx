@@ -46,6 +46,7 @@ export function ProfileFactCard({
   fact,
   names,
   canWrite,
+  canDecide,
   busy,
   onConfirm,
   onReject,
@@ -54,6 +55,8 @@ export function ProfileFactCard({
   /** User id → name, for the people the profile names. */
   names: ReadonlyMap<string, string | null>;
   canWrite: boolean;
+  /** Confirming and rejecting is the lawyer's: a person in training only captures. */
+  canDecide: boolean;
   busy: boolean;
   onConfirm: () => void;
   onReject: (reason: string) => void;
@@ -133,7 +136,10 @@ export function ProfileFactCard({
           </li>
         ))}
       </ol>
-      {canWrite && open ? (
+      {canWrite && open && !canDecide ? (
+        <p className="text-xs text-gray-500">{t("clientProfile.actions.lawyerDecides")}</p>
+      ) : null}
+      {canWrite && canDecide && open ? (
         <div className="space-y-2">
           {fact.status === "pending" && fact.stale_reason ? (
             <p className="text-xs text-gray-600">{t("clientProfile.actions.staleHint")}</p>

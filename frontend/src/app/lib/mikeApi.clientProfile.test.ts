@@ -5,9 +5,11 @@ import {
     createProfileFact,
     decideProfileFacts,
     extractProfileFacts,
+    getClientLineOfBusiness,
     getClientProfile,
     getProfileExtractionRoute,
     rejectProfileFact,
+    saveClientLineOfBusiness,
 } from "./mikeApi";
 
 // The client profile calls: route, method and body, identifiers encoded, and a
@@ -21,6 +23,7 @@ const reply = (body: unknown) => {
 };
 const goodFact = { id: "f1", source: { quote: "q" }, events: [] };
 const goodBatch = { results: [{ fact_id: "f1", outcome: "ok" }] };
+const goodLine = { retainer: true, can_write: true, giro: null, materias: [], has_law_alert_profile: false, captured_by: null, captured_at: null };
 const goodProfile = { retainer: true, can_write: true, facts: [], versions: [], people: [] };
 beforeEach(() => {
     fetchMock.mockReset();
@@ -36,6 +39,8 @@ describe("client profile API", () => {
         ["confirm with a note", () => confirmProfileFact("p 1", "m 1", "f 1", { reason: "ok" }), `${M}/facts/f%201/confirm`, "POST", { reason: "ok" }, goodFact],
         ["reject", () => rejectProfileFact("p 1", "m 1", "f 1"), `${M}/facts/f%201/reject`, "POST", {}, goodFact],
         ["reject with a reason", () => rejectProfileFact("p 1", "m 1", "f 1", { reason: "no" }), `${M}/facts/f%201/reject`, "POST", { reason: "no" }, goodFact],
+        ["read the giro", () => getClientLineOfBusiness("p 1", "m 1"), `${M}/line-of-business`, "GET", undefined, goodLine],
+        ["save the giro", () => saveClientLineOfBusiness("p 1", "m 1", { giro: "x", materias: ["civil"] }), `${M}/line-of-business`, "PUT", { giro: "x", materias: ["civil"] }, goodLine],
         ["decide a batch", () => decideProfileFacts("p 1", "m 1", { action: "confirm", factIds: ["f1", "f2"] }), `${M}/facts/batch`, "POST", { action: "confirm", factIds: ["f1", "f2"] }, goodBatch],
         ["reject a batch with a reason", () => decideProfileFacts("p 1", "m 1", { action: "reject", factIds: ["f1"], reason: "no" }), `${M}/facts/batch`, "POST", { action: "reject", factIds: ["f1"], reason: "no" }, goodBatch],
     ] as const)("%s", async (_name, call, path, method, body, answer) => {
@@ -56,6 +61,15 @@ describe("client profile API", () => {
         reply(goodBatch);
         expect(await decideProfileFacts("p", "m", { action: "confirm", factIds: ["f1"] })).toEqual(goodBatch);
     });
+
+    it.each([[{}], [null], [[]], [{ ...goodLine, materias: "civil" }], [{ ...goodLine, retainer: undefined }]])(
+        "treats %j as a failed read of the giro",
+        async (body) => {
+            reply(body);
+            await expect(getClientLineOfBusiness("p", "m")).rejects.toThrow("Malformed");
+            await expect(saveClientLineOfBusiness("p", "m", { giro: "x", materias: [] })).rejects.toThrow("Malformed");
+        },
+    );
 
     it.each([[{}], [null], [[]], [{ results: {} }], [{ results: null }]])("treats %j as a failed batch", async (body) => {
         reply(body);
