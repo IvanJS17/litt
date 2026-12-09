@@ -140,6 +140,8 @@ async function appendToExisting(
         source: "whatsapp",
         filename,
         file_type: "md",
+        // The database numbers only uploads and edits when it is not told: a version of source `whatsapp` is told.
+        version_number: (active.version_number ?? 1) + 1,
         size_bytes: next.byteLength,
         content_sha256: contentSha256(next),
         base_version_id: active.id,
