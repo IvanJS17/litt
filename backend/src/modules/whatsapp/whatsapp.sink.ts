@@ -5,11 +5,15 @@
  * because WhatsApp's copy of it does not wait. Nothing is ever sent to the group.
  *
  * A file that is not stored is NOT silently lost: the conversation says «archivo no guardado» and why. Images and
- * voice notes are not processed in this slice: a line says one was sent, no bytes are kept.
+ * voice notes are files too (docs/media.md): downloaded within their limits, checked by their first bytes (a phone's
+ * HEIC picture is converted to JPEG in the isolated process), stored in the same folder, and read or transcribed
+ * with the firm's own key by the document text job; the batch writes what they said into the conversation.
  */
 
 import { recordAudit } from "../../lib/audit";
-import { ALLOWED_DOCUMENT_TYPES, documentSuffix } from "../../lib/documentTypes";
+import { ALLOWED_DOCUMENT_TYPES, documentSuffix, isMediaDocumentType, MAX_IMAGE_BYTES, maxBytesForDocumentType } from "../../lib/documentTypes";
+import { convertHeicToJpeg, type HeicConversion } from "../../lib/media/heic";
+import { isHeicExtension, mediaFitsItsType } from "../../lib/media/signatures";
 import { storageEnabled } from "../../lib/storage";
 import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
@@ -25,6 +29,8 @@ export type SinkDeps = {
   db: Db;
   store?: typeof storeWhatsappFile;
   now?: () => number;
+  /** HEIC → JPEG, in the isolated extraction process (tests replace it). */
+  convertHeic?: HeicConversion;
   /** Whether the server can keep what arrives; without storage a message is not recorded (the page says so). */
   storage?: () => boolean;
 };
@@ -38,6 +44,7 @@ const WHY = {
   download: "no se pudo descargar",
   content: "su contenido no corresponde a su tipo",
   daily: "se alcanzó el límite de archivos del día",
+  convert: "no se pudo convertir la imagen",
   full: "no hay espacio de almacenamiento",
   access: "no hay permiso para guardar en el asunto",
   unavailable: "el almacenamiento no está disponible",
@@ -52,7 +59,9 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
   const now = deps.now ?? Date.now;
   const storageOn = deps.storage ?? (() => storageEnabled);
 
-  /** The line of the conversation for a file: stored, or the reason it was not. */
+  const convertHeic = deps.convertHeic ?? convertHeicToJpeg;
+
+  /** The line of the conversation for a file, a picture or a voice note: stored, or the reason it was not. */
   async function keepFile(
     target: { orgId: string; groupJid: string; projectId: string },
     group: GroupRow,
@@ -60,10 +69,15 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
     incoming: WaIncoming,
   ): Promise<{ line: string; document?: { document_id: string; version_id: string } }> {
     const file = message.file!;
-    const missed = (why: string) => ({ line: `[archivo no guardado: ${file.name} (${why})]` });
-    const extension = extensionOf(file.name);
-    if (!ALLOWED_DOCUMENT_TYPES.has(extension)) return missed(WHY.type);
-    if (file.bytes !== null && file.bytes > MAX_FILE_BYTES) return missed(WHY.size);
+    const noun = message.kind === "image" ? "imagen" : message.kind === "voice" ? "nota de voz" : "archivo";
+    const missed = (why: string) => ({ line: `[${noun} no guardad${message.kind === "file" ? "o" : "a"}: ${file.name} (${why})]` });
+    let extension = extensionOf(file.name);
+    const heic = message.kind !== "voice" && isHeicExtension(extension);
+    const media = isMediaDocumentType(extension) || heic;
+    if (message.kind !== "file" ? !media : !ALLOWED_DOCUMENT_TYPES.has(extension) && !media) return missed(WHY.type);
+    // The same limit the person's own upload has (20 MB a picture, 25 MB a recording), and the file limit for the rest.
+    const limit = heic ? MAX_IMAGE_BYTES : media ? maxBytesForDocumentType(extension) : MAX_FILE_BYTES;
+    if (file.bytes !== null && file.bytes > limit) return missed(WHY.size);
     if (!incoming.download || !group.assigned_by) return missed(WHY.download);
 
     const since = new Date(now() - 24 * 3_600_000).toISOString();
@@ -72,7 +86,7 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
       .select("id")
       .eq("org_id", target.orgId)
       .eq("group_jid", target.groupJid)
-      .eq("kind", "file")
+      .in("kind", ["file", "image", "voice"])
       .not("document_id", "is", null)
       .gte("created_at", since)
       .limit(MAX_FILES_PER_GROUP_DAY);
@@ -80,25 +94,38 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
 
     let bytes: Buffer | null;
     try {
-      bytes = await incoming.download(MAX_FILE_BYTES);
+      bytes = await incoming.download(limit);
     } catch {
       return missed(WHY.download);
     }
     if (!bytes) return missed(WHY.download);
-    if (bytes.byteLength > MAX_FILE_BYTES) return missed(WHY.size);
+    if (bytes.byteLength > limit) return missed(WHY.size);
     let fits = false;
     try {
-      fits = fitsItsType(extension, bytes);
+      fits = media ? mediaFitsItsType(extension, bytes) : fitsItsType(extension, bytes);
     } catch {
       fits = false;
     }
     if (!fits) return missed(WHY.content);
 
+    let filename = file.name;
+    if (heic) {
+      // A phone's picture is decoded outside this process, within limits; if that cannot be done nothing is stored.
+      try {
+        bytes = await convertHeic(bytes);
+      } catch {
+        return missed(WHY.convert);
+      }
+      if (bytes.byteLength > MAX_IMAGE_BYTES || !mediaFitsItsType("jpg", bytes)) return missed(WHY.convert);
+      extension = "jpg";
+      filename = filename.replace(/\.(heic|heif)$/i, ".jpg");
+    }
+
     const stored = await store(deps.db, {
       projectId: target.projectId,
       orgId: target.orgId,
       userId: group.assigned_by,
-      filename: file.name,
+      filename,
       bytes,
       fileType: extension,
     });
@@ -108,7 +135,8 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
       if (stored.kind === "forbidden" || stored.kind === "not_found") return missed(WHY.access);
       return missed(WHY.unavailable);
     }
-    return { line: `[archivo guardado: ${stored.data.filename}]`, document: { document_id: stored.data.document_id, version_id: stored.data.version_id } };
+    const line = message.kind === "image" ? `[imagen: ${stored.data.filename}]` : message.kind === "voice" ? `[nota de voz: ${stored.data.filename}]` : `[archivo guardado: ${stored.data.filename}]`;
+    return { line, document: { document_id: stored.data.document_id, version_id: stored.data.version_id } };
   }
 
   return async (target, incoming) => {
@@ -149,15 +177,14 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
 
     let line = message.text;
     let document: { document_id: string; version_id: string } | undefined;
-    if (message.kind === "image") line = `[imagen]${message.text ? ` ${message.text}` : ""}`;
-    else if (message.kind === "voice") line = "[nota de voz]";
-    else if (message.kind === "file") {
+    if (message.kind === "image" || message.kind === "voice" || message.kind === "file") {
       let kept;
       try {
         kept = await keepFile(target, group, message, incoming);
       } catch (error) {
         reportError(new AppError("whatsapp.file_failed", "[whatsapp] a file could not be stored", { cause: error }), { tags: { operation: "whatsapp.sink.file" } });
-        kept = { line: `[archivo no guardado: ${message.file!.name} (${WHY.unavailable})]` };
+        const noun = message.kind === "image" ? "imagen no guardada" : message.kind === "voice" ? "nota de voz no guardada" : "archivo no guardado";
+        kept = { line: `[${noun}: ${message.file!.name} (${WHY.unavailable})]` };
       }
       document = kept.document;
       line = message.text ? `${kept.line} ${message.text}` : kept.line;

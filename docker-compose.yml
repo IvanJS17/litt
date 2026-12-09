@@ -423,8 +423,10 @@ services:
       - SUPABASE_URL=http://gateway:8000
       - SUPABASE_SECRET_KEY=${SUPABASE_SECRET_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU}
       - WHATSAPP_ENABLED=${WHATSAPP_ENABLED:-false}
-    # The memory limit the production service uses (deploy/prod/compose.yaml).
-    mem_limit: 384m
+      - EXTRACTION_MAX_MEMORY_MB=512
+    # The memory limit the production service uses (deploy/prod/compose.yaml): a HEIC picture is converted in a
+    # child process of up to 512 MB (docs/media.md).
+    mem_limit: 768m
     depends_on:
       db-init:
         condition: service_completed_successfully

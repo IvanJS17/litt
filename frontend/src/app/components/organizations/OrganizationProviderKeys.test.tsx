@@ -581,7 +581,7 @@ describe("a member who cannot manage the organization", () => {
 });
 
 describe("Llaves del despacho, in the order the decision asks", () => {
-  it("leads with the three switches of members' own keys, then AI, web search and scan reading", async () => {
+  it("leads with the three switches of members' own keys, then AI, web search, scan reading and voice notes", async () => {
     mocks.getOrgApiKeys.mockResolvedValue(orgSettings({ openai: {} }));
     const { container } = renderTab();
     await screen.findByRole("switch", { name: "OpenAI provider" });
@@ -592,6 +592,7 @@ describe("Llaves del despacho, in the order the decision asks", () => {
       "Available Providers",
       "Web search keys",
       "Scan reading",
+      "Voice notes",
     ]);
     // Said once at the top, in one sentence; the lead and the short names sit in the card.
     expect(screen.getByText("Applies to the whole firm")).toBeVisible();

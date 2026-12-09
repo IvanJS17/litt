@@ -72,6 +72,7 @@ const PROVIDERS: ApiKeyProvider[] = [
     "vertex",
     "xai",
     "custom",
+    "groq",
     ...WEB_SEARCH_BACKENDS,
     ...OCR_PROVIDERS,
 ];
@@ -174,6 +175,9 @@ export function envApiKey(provider: ApiKeyProvider): string | null {
         // Scan reading (LandingAI) is bring-your-own-key only: the platform
         // never holds a key of its own, so the environment is never consulted.
         case "landingai":
+            return null;
+        // Voice-note transcription (Groq) is bring-your-own-key only too: the platform never holds a key of its own.
+        case "groq":
             return null;
         default:
             return null;
@@ -338,6 +342,7 @@ function envApiKeyStatus(): ApiKeyStatus {
         tavily: false,
         deepseek: false,
         landingai: false,
+        groq: false,
         sources: {
             claude: null,
             gemini: null,
@@ -357,6 +362,7 @@ function envApiKeyStatus(): ApiKeyStatus {
             tavily: null,
             deepseek: null,
             landingai: null,
+            groq: null,
         },
         settings: {},
         enabled: {},
@@ -429,6 +435,7 @@ export function envApiKeys(): UserApiKeys {
         tavily: envApiKey("tavily"),
         deepseek: envApiKey("deepseek"),
         landingai: envApiKey("landingai"),
+        groq: envApiKey("groq"),
     };
     const envBedrock = envBedrockCredentials();
     const envAzure = envAzureCredentials();
@@ -668,6 +675,19 @@ export async function getFirmApiKeys(
     db: Db = createServerSupabase(),
 ): Promise<UserApiKeys> {
     const apiKeys = envApiKeys();
+    overlayKeyRows(apiKeys, await loadKeyRows(orgKeyOwner(orgId), db), "org");
+    return apiKeys;
+}
+
+/**
+ * The keys a firm saved itself, and nothing else: no deployment key, no member's. What client media (a picture, a
+ * voice note) may be sent with (docs/media.md): a platform key never reads or transcribes a client's material.
+ */
+export async function getFirmOwnApiKeys(
+    orgId: string,
+    db: Db = createServerSupabase(),
+): Promise<UserApiKeys> {
+    const apiKeys: UserApiKeys = {};
     overlayKeyRows(apiKeys, await loadKeyRows(orgKeyOwner(orgId), db), "org");
     return apiKeys;
 }

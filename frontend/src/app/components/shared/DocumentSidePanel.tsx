@@ -26,6 +26,7 @@ import { DocxView } from "@/app/components/shared/views/DocxView";
 import { SpreadsheetView } from "@/app/components/shared/views/SpreadsheetView";
 import { VersionCompareModal } from "@/app/components/versions/VersionCompareModal";
 import { MarkdownView } from "@/app/components/shared/views/MarkdownView";
+import { MediaView } from "@/app/components/shared/views/MediaView";
 import { CloseButton, PillButtonUI, TextButtonUI } from "@mike/ui";
 import type { Document } from "@/app/components/shared/types";
 import type { DocumentVersion } from "@/app/lib/mikeApi";
@@ -681,6 +682,15 @@ export function DocumentSidePanel({
                                 documentId={doc.id}
                                 versionId={selectedVersionId}
                                 displayUrl={displayUrl}
+                            />
+                        ) : selectedViewType === "image" || selectedViewType === "audio" ? (
+                            <MediaView
+                                rounded="top-right"
+                                key={`${selectedVersionId ?? "current"}:${selectedUploadedAt ?? ""}:${selectedSizeBytes ?? ""}`}
+                                documentId={doc.id}
+                                versionId={selectedVersionId}
+                                filename={selectedFilename}
+                                kind={selectedViewType}
                             />
                         ) : selectedViewType === "markdown" ? (
                             <MarkdownView

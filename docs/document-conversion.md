@@ -114,3 +114,7 @@ no cambia» and offers «Convertir y crear documento nuevo» or «Cancelar». On
 success the document lists refresh; the project assistant chat also opens the
 new document in a tab. Texts are in the
 `documents.convert.*` and `errors.code.convert_*` catalog keys.
+
+## Pictures
+
+A phone's HEIC picture sent to a WhatsApp group becomes a JPEG in the isolated extraction process before it is stored; see [`media.md`](media.md).

@@ -121,6 +121,11 @@ const UPLOAD_FILE_CONTENT_MESSAGES: Record<
             count: filenames.length,
             names: filenames.join(", "),
         }),
+    invalid_media_file: (filenames) =>
+        clientTranslator()("documents.upload.invalidMedia", {
+            count: filenames.length,
+            names: filenames.join(", "),
+        }),
     invalid_docx_package: (filenames) =>
         clientTranslator()("documents.upload.invalidDocx", {
             count: filenames.length,

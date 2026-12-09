@@ -20,7 +20,29 @@ export type SourceDocumentType =
   | "markdown"
   | "case"
   | "legislation"
-  | "legal_research";
+  | "legal_research"
+  | "image"
+  | "audio";
+
+/** What the firm's key read from a picture or heard in a voice note, or why it did not (docs/media.md). */
+export type DocumentMedia = {
+  kind: "image" | "audio";
+  status: "processing" | "ready" | "unread" | "untranscribed" | "failed";
+  reason:
+    | "no_firm"
+    | "no_donna_model"
+    | "no_firm_key"
+    | "no_vision"
+    | "no_transcription_key"
+    | "too_large"
+    | "daily_cap"
+    | "held"
+    | "provider_error"
+    | null;
+  provider: string | null;
+  /** The reading or the transcript (with its label), or the line that says why there is none; null while processing. */
+  text: string | null;
+};
 
 export type SourceDocumentMetadata = {
   label: string;

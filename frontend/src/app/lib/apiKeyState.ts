@@ -18,6 +18,7 @@ export const API_KEY_PROVIDERS: readonly ApiKeyProvider[] = [
     "tavily",
     "deepseek",
     "landingai",
+    "groq",
 ];
 
 /**

@@ -1607,7 +1607,7 @@ create table if not exists public.upload_session_files (
   constraint upload_session_files_filename_check
     check (length(filename) between 1 and 255),
   constraint upload_session_files_file_type_check
-    check (file_type in ('pdf', 'docx', 'doc', 'xlsx', 'xlsm', 'xls', 'pptx', 'ppt', 'md')),
+    check (file_type in ('pdf', 'docx', 'doc', 'xlsx', 'xlsm', 'xls', 'pptx', 'ppt', 'md', 'jpg', 'jpeg', 'png', 'webp', 'ogg', 'opus', 'm4a', 'mp3', 'wav')),
   constraint upload_session_files_content_type_check
     check (length(content_type) between 1 and 255),
   constraint upload_session_files_size_check
@@ -4105,7 +4105,7 @@ begin
        or file_row.resource_id is null
        or length(file_row.client_id) not between 1 and 128
        or length(file_row.filename) not between 1 and 255
-       or file_row.file_type not in ('pdf', 'docx', 'doc', 'xlsx', 'xlsm', 'xls', 'pptx', 'ppt', 'md')
+       or file_row.file_type not in ('pdf', 'docx', 'doc', 'xlsx', 'xlsm', 'xls', 'pptx', 'ppt', 'md', 'jpg', 'jpeg', 'png', 'webp', 'ogg', 'opus', 'm4a', 'mp3', 'wav')
        or length(file_row.content_type) not between 1 and 255
        or file_row.expected_size_bytes not between 1 and 104857600
        or length(file_row.staging_storage_path) < 1
@@ -26675,6 +26675,41 @@ create trigger projects_trainee_editor
   after insert on public.projects
   for each row execute function public.project_created_by_trainee_gives_editor();
 
+-- 20261209_07_litt_media_reading.sql
+-- Migration date: 2026-12-09
+--
+-- Donna, layer 5: pictures and voice notes (docs/media.md). A picture is read, and a recording is transcribed,
+-- with the firm's own key; this table keeps what happened to each stored version, keyed to its exact byte
+-- revision: read (the text is in document_version_texts, the index the assistant and the search read), left
+-- unread with the reason (no model of the firm reads pictures, no key of the firm transcribes, too large...),
+-- or failed. It holds no text and no secret. Server-only, like document_version_texts.
+--
+-- 'groq' becomes a key provider for personal and organization keys (a transcription service: not an AI chat model,
+-- no platform key, the environment is never read), the 3-step guide of the settings page.
+-- Re-runnable: if not exists, and the constraints are dropped and re-added.
+create table if not exists public.document_version_media (
+  version_id uuid primary key references public.document_versions(id) on delete cascade,
+  source_revision uuid not null,
+  kind text not null check (kind in ('image', 'audio')),
+  status text not null default 'processing' check (status in ('processing', 'ready', 'unread', 'untranscribed', 'failed')),
+  -- A short code of why it was not read (never a provider's words): no_donna_model, no_vision, no_firm_key, no_transcription_key...
+  reason text check (reason is null or char_length(reason) <= 64),
+  provider text check (provider is null or char_length(provider) <= 32),
+  model text check (model is null or char_length(model) <= 120),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.document_version_media enable row level security;
+revoke all on public.document_version_media from public, anon, authenticated;
+grant select,insert,update,delete on public.document_version_media to service_role;
+
+alter table public.user_api_keys drop constraint if exists user_api_keys_provider_check;
+alter table public.user_api_keys add constraint user_api_keys_provider_check
+  check (provider in ('claude', 'gemini', 'openai', 'mistral', 'openrouter', 'vercel', 'opencode-go', 'opencode-zen', 'bedrock', 'azure', 'azure-foundry', 'vertex', 'xai', 'custom', 'brave', 'tavily', 'deepseek', 'landingai', 'groq'));
+alter table public.org_api_keys drop constraint if exists org_api_keys_provider_check;
+alter table public.org_api_keys add constraint org_api_keys_provider_check
+  check (provider in ('claude', 'gemini', 'openai', 'mistral', 'openrouter', 'vercel', 'opencode-go', 'opencode-zen', 'bedrock', 'azure', 'azure-foundry', 'vertex', 'xai', 'custom', 'brave', 'tavily', 'deepseek', 'landingai', 'groq'));
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -27018,5 +27053,6 @@ insert into public.schema_migrations (filename) values
   ('20261209_03_litt_change_project_carrier.sql'),
   ('20261209_04_litt_no_trainee_carrier.sql'),
   ('20261209_05_litt_trainee_carries_asunto.sql'),
-  ('20261209_06_litt_trainee_project_mentor_carries.sql')
+  ('20261209_06_litt_trainee_project_mentor_carries.sql'),
+  ('20261209_07_litt_media_reading.sql')
 on conflict (filename) do nothing;

@@ -31,7 +31,15 @@ async function mammothRawText(bytes: ArrayBuffer): Promise<string> {
   return (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
 }
 
+/** A phone's HEIC picture as JPEG: decoded in this process, whose size, time and memory are limited (docs/media.md). */
+async function heicToJpeg(bytes: ArrayBuffer): Promise<Uint8Array> {
+  const { default: convert } = await import("heic-convert");
+  return new Uint8Array(await convert({ buffer: Buffer.from(bytes), format: "JPEG", quality: 0.8 }));
+}
+
 export const EXTRACTION_OPS = {
+  /** A HEIC picture a phone sends, as JPEG (a WhatsApp group's image): the decoder runs here, never in the API. */
+  heicToJpeg: (bytes: ArrayBuffer) => heicToJpeg(bytes),
   validateDocxPackage: async (bytes: ArrayBuffer) => ({ text: "", valid: await validateDocxPackage(bytes) }),
   /** Search index text (document.extract_text). */
   documentText: (bytes: ArrayBuffer, fileType: string, ocr?: OcrFill) =>

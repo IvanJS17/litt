@@ -17,9 +17,12 @@ import { AppError } from "../../lib/appError";
 import {
   ALLOWED_DOCUMENT_TYPES,
   ALLOWED_DOCUMENT_TYPES_LABEL,
+  ALLOWED_UPLOAD_TYPES_LABEL,
   contentTypeForDocumentType,
   documentSuffix,
+  isMediaDocumentType,
   MAX_DOCUMENT_UPLOAD_BYTES,
+  maxBytesForDocumentType,
 } from "../../lib/documentTypes";
 export const MAX_UPLOAD_SIZE_BYTES = MAX_DOCUMENT_UPLOAD_BYTES;
 export const MAX_UPLOAD_SESSION_FILES = 50;
@@ -228,9 +231,23 @@ export function parseUploadSessionRequest(
     }
 
     const fileType = documentSuffix(file.filename);
-    if (!ALLOWED_DOCUMENT_TYPES.has(fileType)) {
+    // Pictures and voice notes are documents of a matter only (docs/media.md): a chat attachment, a library file or a
+    // workflow's file keeps the office types, so a client's image is never read for a conversation's own model.
+    const mediaAllowed =
+      parsed.data.purpose === "document_create" &&
+      parsed.data.destination.scope === "project";
+    if (
+      !ALLOWED_DOCUMENT_TYPES.has(fileType) &&
+      !(mediaAllowed && isMediaDocumentType(fileType))
+    ) {
       throw new UploadSessionValidationError(
-        `Unsupported file type: ${fileType || "unknown"}. Allowed: ${ALLOWED_DOCUMENT_TYPES_LABEL}`,
+        `Unsupported file type: ${fileType || "unknown"}. Allowed: ${mediaAllowed ? ALLOWED_UPLOAD_TYPES_LABEL : ALLOWED_DOCUMENT_TYPES_LABEL}`,
+      );
+    }
+    if (file.size_bytes > maxBytesForDocumentType(fileType)) {
+      throw new UploadSessionValidationError(
+        `The file is larger than ${Math.round(maxBytesForDocumentType(fileType) / 1024 / 1024)} MB, the most a ${fileType} file may have`,
+        { status: 413, code: "upload_file_too_large" },
       );
     }
 

@@ -1,22 +1,24 @@
 import {
+    MATTER_DOCUMENT_ACCEPT,
     SUPPORTED_DOCUMENT_ACCEPT,
     unsupportedDocumentWarningMessage,
     hasSupportedDocumentExtension,
 } from "@mike/client";
 
 // The list itself lives in @mike/client, shared with the Word add-in.
-export { SUPPORTED_DOCUMENT_ACCEPT, unsupportedDocumentWarningMessage };
+export { MATTER_DOCUMENT_ACCEPT, SUPPORTED_DOCUMENT_ACCEPT, unsupportedDocumentWarningMessage };
 
-export function isSupportedDocumentFile(file: File): boolean {
-    return hasSupportedDocumentExtension(file.name);
+export function isSupportedDocumentFile(file: File, options: { media?: boolean } = {}): boolean {
+    return hasSupportedDocumentExtension(file.name, options);
 }
 
-export function partitionSupportedDocumentFiles(files: File[]) {
+/** `media`: the files go to a matter, which also takes pictures and voice notes. */
+export function partitionSupportedDocumentFiles(files: File[], options: { media?: boolean } = {}) {
     const supported: File[] = [];
     const unsupported: File[] = [];
 
     for (const file of files) {
-        if (isSupportedDocumentFile(file)) supported.push(file);
+        if (isSupportedDocumentFile(file, options)) supported.push(file);
         else unsupported.push(file);
     }
 

@@ -46,6 +46,19 @@ export async function handleDocumentExtractText(db: Db, job: DbJob): Promise<voi
   }
 }
 
+/**
+ * Takes the pending text row of a version for a job that publishes the text itself (a picture or a voice note, read by
+ * the media module): false when it is already published, replaced or deleted, so the job does nothing.
+ */
+export async function claimVersionText(db: Db, versionId: string, revision: string): Promise<boolean> {
+  const { data, error } = await db.from("document_version_texts")
+    .update({ status: "processing", error_code: null, updated_at: new Date().toISOString() })
+    .eq("version_id", versionId).eq("source_revision", revision)
+    .in("status", ["pending", "processing", "failed"]).select("version_id").maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
 type PublishableVersion = {
   versionId: string; revision: string; fileType: string;
   storage_path: string; content_sha256: string | null;

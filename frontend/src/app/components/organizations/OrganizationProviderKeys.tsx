@@ -8,6 +8,7 @@ import { ApiKeyField } from "@/app/components/settings/ApiKeyField";
 import { ByokProviderModal } from "@/app/components/settings/ByokProviderModal";
 import { ConnectorCard } from "@/app/components/settings/ConnectorCard";
 import { ScanReadingCard } from "@/app/components/settings/ScanReadingCard";
+import { VoiceNotesCard, type TranscriptionProviderName } from "@/app/components/settings/VoiceNotesCard";
 import { SettingsHeading } from "@/app/components/settings/SettingsHeading";
 import {
   SettingsDescription,
@@ -116,6 +117,9 @@ export function OrganizationProviderKeys({
     settings?.keys.sources?.[provider] === "org";
   const isEnabled = (provider: ApiKeyProvider) =>
     settings?.keys.enabled?.[provider] !== false;
+  // The firm's key that transcribes voice notes, in the order LiTT tries them: OpenAI, Mistral, Groq (docs/media.md).
+  const transcribingProvider: TranscriptionProviderName | null =
+    (["openai", "mistral", "groq"] as const).find((provider) => hasOrgKey(provider) && isEnabled(provider)) ?? null;
   const selected =
     MODEL_API_KEY_FIELDS.find((field) => field.provider === selectedProvider) ??
     null;
@@ -472,6 +476,18 @@ export function OrganizationProviderKeys({
           onSaveKey={(value) => saveKey("landingai", value)}
           onRemoveKey={() => saveKey("landingai", null)}
         />
+        ) : null}
+
+        {/* Which of the firm's keys transcribes voice notes, or the 3 steps to add Groq (docs/media.md). */}
+        {loading || canManage ? (
+          <VoiceNotesCard
+            loading={loading}
+            canManage={canManage}
+            provider={transcribingProvider}
+            hasGroqKey={hasOrgKey("groq")}
+            onSaveKey={(value) => saveKey("groq", value)}
+            onRemoveKey={() => saveKey("groq", null)}
+          />
         ) : null}
       </div>
 

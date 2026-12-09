@@ -1,11 +1,12 @@
 /**
- * Reads what a WhatsApp library message is, as little as LiTT needs: a text, a file (a document), or a
- * placeholder for an image or a voice note (those are not processed yet, docs/whatsapp.md). Anything else
+ * Reads what a WhatsApp library message is, as little as LiTT needs: a text, a file (a document), an image or a
+ * voice note (both are files too: they are stored, read and transcribed, docs/media.md). Anything else
  * (reactions, stickers, edits, calls, system notices) is not a message of the conversation and is ignored.
  * Pure: reads the object it is given and touches nothing.
  */
 
 import { createHmac } from "node:crypto";
+import { mediaFitsItsType } from "../../lib/media/signatures";
 import { MAX_MESSAGE_CHARS, MAX_SENDER_CHARS } from "./whatsapp.shared";
 
 export type ParsedMessage = {
@@ -82,10 +83,26 @@ export function parseMessage(orgId: string, raw: unknown): ParsedMessage | null 
       file: { name, mime: str(document.mimetype) || null, bytes: numberOf(document.fileLength) },
     };
   }
-  if (isRecord(content.imageMessage)) return { ...base, kind: "image", text: cleanLine(str(content.imageMessage.caption), MAX_MESSAGE_CHARS), file: null };
-  if (isRecord(content.audioMessage) && content.audioMessage.ptt === true) return { ...base, kind: "voice", text: "", file: null };
+  if (isRecord(content.imageMessage)) {
+    const image = content.imageMessage;
+    const mime = str(image.mimetype) || null;
+    return { ...base, kind: "image", text: cleanLine(str(image.caption), MAX_MESSAGE_CHARS), file: { name: `imagen-${shortId(waMessageId)}.${IMAGE_EXTENSIONS[mimeBase(mime)] ?? "jpg"}`, mime, bytes: numberOf(image.fileLength) } };
+  }
+  // A voice note, or an audio file a person sent (both are recordings the firm's key may transcribe).
+  if (isRecord(content.audioMessage)) {
+    const audio = content.audioMessage;
+    const mime = str(audio.mimetype) || null;
+    return { ...base, kind: "voice", text: "", file: { name: `nota-de-voz-${shortId(waMessageId)}.${AUDIO_EXTENSIONS[mimeBase(mime)] ?? "ogg"}`, mime, bytes: numberOf(audio.fileLength) } };
+  }
   return null;
 }
+
+const IMAGE_EXTENSIONS: Record<string, string> = { "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heic", "image/gif": "gif" };
+const AUDIO_EXTENSIONS: Record<string, string> = { "audio/ogg": "ogg", "audio/opus": "opus", "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "m4a", "audio/wav": "wav", "audio/x-wav": "wav" };
+/** `audio/ogg; codecs=opus` → `audio/ogg`. */
+const mimeBase = (mime: string | null): string => (mime ?? "").split(";")[0]!.trim().toLowerCase();
+/** A short, safe piece of the message's id for a file name (letters and digits only). */
+const shortId = (id: string): string => id.replace(/[^A-Za-z0-9]/g, "").slice(0, 8).toLowerCase() || "x";
 
 /**
  * The file's own first bytes must fit the type its name claims: a quick check that a file is what it says,
@@ -93,6 +110,7 @@ export function parseMessage(orgId: string, raw: unknown): ParsedMessage | null 
  * file is never opened or run by LiTT outside the isolated extraction process.
  */
 export function fitsItsType(extension: string, bytes: Buffer): boolean {
+  if (mediaFitsItsType(extension, bytes)) return true;
   const starts = (...signature: number[]) => signature.every((byte, index) => bytes[index] === byte);
   switch (extension) {
     case "pdf":

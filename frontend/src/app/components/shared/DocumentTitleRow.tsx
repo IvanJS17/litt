@@ -60,7 +60,9 @@ export function DocumentTitleRow({
         document.type === "docx" ||
         document.type === "pdf" ||
         document.type === "spreadsheet" ||
-        document.type === "markdown";
+        document.type === "markdown" ||
+        document.type === "image" ||
+        document.type === "audio";
     const versionNumber = document.version_number;
     // LiTT training: a pasante's unapproved draft is viewed here, never
     // downloaded; the download below reads /file, which stays open.

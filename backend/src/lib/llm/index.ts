@@ -19,6 +19,7 @@ export async function completeText(params: {
     apiKeys?: UserApiKeys;
     conversationId?: string | null;
     onUsage?: (usage: CompletionUsage) => void;
+    images?: { data: Uint8Array; mediaType: string }[];
 }): Promise<string> {
     return completeWithProvider(params);
 }

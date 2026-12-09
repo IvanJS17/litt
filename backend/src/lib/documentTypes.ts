@@ -10,6 +10,35 @@ export const ALLOWED_DOCUMENT_TYPES = new Set([
   "md",
 ]);
 
+/**
+ * Pictures and voice recordings (docs/media.md). They are NOT office documents: only a person's upload and a
+ * WhatsApp group's files may store them (`ALLOWED_UPLOAD_TYPES`); an email attachment keeps the office types above.
+ * `heic` is only ever received: it is converted to `jpg` before it is stored, so no stored document has that type.
+ */
+export const IMAGE_DOCUMENT_TYPES = new Set(["jpg", "jpeg", "png", "webp"]);
+export const AUDIO_DOCUMENT_TYPES = new Set(["ogg", "opus", "m4a", "mp3", "wav"]);
+export const ALLOWED_UPLOAD_TYPES = new Set([...ALLOWED_DOCUMENT_TYPES, ...IMAGE_DOCUMENT_TYPES, ...AUDIO_DOCUMENT_TYPES]);
+export const ALLOWED_UPLOAD_TYPES_LABEL = "pdf, docx, doc, xlsx, xlsm, xls, pptx, ppt, md, jpg, png, webp, ogg, opus, m4a, mp3, wav";
+/** A picture is stored up to 20 MB, a recording up to 25 MB (the smallest limit among the transcription providers). */
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
+
+export function isImageDocumentType(fileType: string | null | undefined) {
+  return IMAGE_DOCUMENT_TYPES.has((fileType ?? "").toLowerCase());
+}
+export function isAudioDocumentType(fileType: string | null | undefined) {
+  return AUDIO_DOCUMENT_TYPES.has((fileType ?? "").toLowerCase());
+}
+export function isMediaDocumentType(fileType: string | null | undefined) {
+  return isImageDocumentType(fileType) || isAudioDocumentType(fileType);
+}
+/** The most bytes one stored file of this type may have. */
+export function maxBytesForDocumentType(fileType: string | null | undefined): number {
+  if (isImageDocumentType(fileType)) return MAX_IMAGE_BYTES;
+  if (isAudioDocumentType(fileType)) return MAX_AUDIO_BYTES;
+  return MAX_DOCUMENT_UPLOAD_BYTES;
+}
+
 /** The size cap on any one stored document file (uploads and saved edits). */
 export const MAX_DOCUMENT_UPLOAD_BYTES = 100 * 1024 * 1024;
 
@@ -105,6 +134,22 @@ export function contentTypeForDocumentType(fileType: string | null | undefined) 
       return "application/vnd.ms-powerpoint";
     case "md":
       return "text/markdown; charset=utf-8";
+    case "jpg":
+    case "jpeg":
+      return "image/jpeg";
+    case "png":
+      return "image/png";
+    case "webp":
+      return "image/webp";
+    case "ogg":
+    case "opus":
+      return "audio/ogg";
+    case "m4a":
+      return "audio/mp4";
+    case "mp3":
+      return "audio/mpeg";
+    case "wav":
+      return "audio/wav";
     default:
       return "application/octet-stream";
   }

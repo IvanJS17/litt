@@ -133,6 +133,8 @@ export type UserApiKeys = {
     deepseek?: string | null;
     /** Scan-reading (OCR) key; see lib/ocr. Not an AI model provider. */
     landingai?: string | null;
+    /** Voice-note transcription key (lib/media/transcription). Not an AI chat provider; no platform key. */
+    groq?: string | null;
     /**
      * Non-secret settings that only make sense together with the key above
      * them: the AWS region a Bedrock key belongs to, the Azure resource an

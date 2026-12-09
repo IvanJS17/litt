@@ -174,7 +174,7 @@ export function isPanelDocument(value: unknown): value is PanelDocument {
   return (
     typeof document.document_id === "string" &&
     typeof document.title === "string" &&
-    ["docx", "pdf", "spreadsheet", "markdown", "case", "legislation", "legal_research"].includes(
+    ["docx", "pdf", "spreadsheet", "markdown", "image", "audio", "case", "legislation", "legal_research"].includes(
       String(document.type),
     ) &&
     Array.isArray(document.metadata) &&

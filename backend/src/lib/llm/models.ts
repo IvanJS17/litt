@@ -146,6 +146,24 @@ const ALL_MODELS = new Set<string>([
 ]);
 
 /** Every statically catalogued model id, for callers that offer a model picker. */
+/**
+ * Whether the firm's chosen model is KNOWN to read pictures (docs/media.md): the built-in catalog of the four
+ * direct providers (Claude, Gemini, OpenAI, Mistral). Every other model (a router's, a cloud's, a custom or
+ * local endpoint, an Ollama model) is not assumed to: the picture then stays unread and says so, rather than
+ * being sent to a model that may reject it or ignore it, and never to another model.
+ */
+export function modelReadsImages(model: string): boolean {
+    return (
+        (CLAUDE_MAIN_MODELS as readonly string[]).includes(model) ||
+        (CLAUDE_LOW_MODELS as readonly string[]).includes(model) ||
+        (GEMINI_MAIN_MODELS as readonly string[]).includes(model) ||
+        (GEMINI_LOW_MODELS as readonly string[]).includes(model) ||
+        (OPENAI_MAIN_MODELS as readonly string[]).includes(model) ||
+        (MISTRAL_MAIN_MODELS as readonly string[]).includes(model) ||
+        (MISTRAL_LOW_MODELS as readonly string[]).includes(model)
+    );
+}
+
 export function builtInModelIds(): string[] {
     return [...ALL_MODELS];
 }

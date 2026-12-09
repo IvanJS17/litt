@@ -122,7 +122,10 @@ describe("reading a message", () => {
     expect(parseMessage("o", { ...base, message: { documentMessage: { fileName: "../../etc/Contrato.pdf", fileLength: { low: 2048, high: 0 } } } })!.file).toMatchObject({ name: ".._.._etc_Contrato.pdf", bytes: 2048 });
     expect(parseMessage("o", { ...base, message: { imageMessage: {} } })!.kind).toBe("image");
     expect(parseMessage("o", { ...base, message: { audioMessage: { ptt: true } } })!.kind).toBe("voice");
-    expect(parseMessage("o", { ...base, message: { audioMessage: { ptt: false } } })).toBeNull();
+    // A recording of any kind is a file the firm's key may transcribe; a picture and a recording carry a name and a limit.
+    expect(parseMessage("o", { ...base, message: { audioMessage: { ptt: false, mimetype: "audio/mpeg" } } })).toMatchObject({ kind: "voice", file: { name: expect.stringMatching(/^nota-de-voz-.*\.mp3$/) } });
+    expect(parseMessage("o", { ...base, message: { audioMessage: { ptt: true, mimetype: "audio/ogg; codecs=opus", fileLength: 4096 } } })).toMatchObject({ kind: "voice", file: { name: expect.stringMatching(/\.ogg$/), bytes: 4096 } });
+    expect(parseMessage("o", { ...base, message: { imageMessage: { mimetype: "image/heic", caption: "Mi recibo" } } })).toMatchObject({ kind: "image", text: "Mi recibo", file: { name: expect.stringMatching(/^imagen-.*\.heic$/) } });
     expect(parseMessage("o", { ...base, message: { reactionMessage: {} } })).toBeNull();
     expect(parseMessage("o", { key: {}, message: { conversation: "x" } })).toBeNull();
   });
