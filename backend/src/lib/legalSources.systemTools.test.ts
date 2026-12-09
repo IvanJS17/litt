@@ -16,7 +16,7 @@ const SYSTEM_TOOL = "list_dof_notices";
 
 describe("the registry's system tools", () => {
   it("names list_dof_notices and leaves the other lists as they were", () => {
-    expect(CONTEXTLEX_ENTRY.systemTools).toEqual([SYSTEM_TOOL]);
+    expect(CONTEXTLEX_ENTRY.systemTools).toEqual([SYSTEM_TOOL, "list_coverage"]);
     expect([...CONTEXTLEX_ENTRY.allowedTools]).toEqual([
       "resolve_instrument",
       "search_legislation",
@@ -40,9 +40,18 @@ describe("the registry's system tools", () => {
     expect(legalSourceToolAllowed(CONTEXTLEX_ENTRY, SYSTEM_TOOL, false)).toBe(false);
     expect(legalSourceToolAllowed(CONTEXTLEX_ENTRY, SYSTEM_TOOL, true)).toBe(false);
     expect(legalSourceToolAllowed(CONTEXTLEX_ENTRY, SYSTEM_TOOL, "system")).toBe(true);
-    // The system's reach is that one tool.
+    // The system's reach is its own tools only (the sweep's notices and the coverage list for the materia):
+    // nothing else of the closed list, and no button's tool.
     expect(legalSourceToolAllowed(CONTEXTLEX_ENTRY, "review_foundations", "system")).toBe(false);
-    expect(legalSourceToolAllowed(CONTEXTLEX_ENTRY, "get_provision", "system")).toBe(true);
+    expect(legalSourceToolAllowed(CONTEXTLEX_ENTRY, "get_provision", "system")).toBe(false);
+    expect(legalSourceToolAllowed(CONTEXTLEX_ENTRY, "search_legislation", "system")).toBe(false);
+    expect(legalSourceToolAllowed(CONTEXTLEX_ENTRY, "list_coverage", "system")).toBe(true);
+    // The assistant keeps list_coverage on the closed list, with its own (looser) arguments.
+    expect(legalSourceToolAllowed(CONTEXTLEX_ENTRY, "list_coverage", false)).toBe(true);
+    expect(legalSourceCallProblem(CONTEXTLEX_ENTRY, "list_coverage", { query: "ley", extra: 1 }, false)).toBeNull();
+    expect(legalSourceCallProblem(CONTEXTLEX_ENTRY, "list_coverage", { query: "ley", extra: 1 }, "system")).not.toBeNull();
+    expect(legalSourceCallProblem(CONTEXTLEX_ENTRY, "list_coverage", { query: "x".repeat(121) }, "system")).not.toBeNull();
+    expect(legalSourceCallProblem(CONTEXTLEX_ENTRY, "list_coverage", { query: "ley" }, "system")).toBeNull();
   });
 
   it("limits its arguments", () => {

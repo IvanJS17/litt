@@ -72,7 +72,14 @@ export type DofNoticesPage = {
   notices: DofNotice[];
 };
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** A real calendar date: 2026-02-31 is not one. */
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const parsed = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  });
 const nullableText = (max: number) => z.string().max(max).nullish().transform((v) => v ?? null);
 
 const noticeSchema = z.object({
@@ -84,7 +91,11 @@ const noticeSchema = z.object({
   effective_rule: nullableText(DOF_TITLE_MAX),
   status: z.enum(["detected", "reconciled", "mismatch"]),
   work: nullableText(300),
-  official_title: nullableText(500),
+  // A longer official title is cut, not a reason to refuse the whole page.
+  official_title: z
+    .string()
+    .nullish()
+    .transform((v) => (v == null ? null : [...v].slice(0, 500).join(""))),
 });
 
 /** An https link without credentials; anything else is not an official link. */

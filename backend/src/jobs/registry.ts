@@ -9,6 +9,7 @@ import { handleExtractionExtract, markExtractionJobFailed } from "../modules/tab
 import { handleMemoryConsolidation, markMemoryConsolidationFailed } from "../modules/memory/memory.service";
 import { handlePlaybookDraft, handlePlaybookImport, handlePlaybookReview, markPlaybookDraftJobFailed, markPlaybookImportJobFailed, markPlaybookReviewJobFailed } from "../modules/playbooks/playbooks.service";
 import { handleEmailIntakeDeliver, handleEmailIntakePoll, markEmailIntakeDeliverFailed } from "../modules/email-intake/emailIntake.service";
+import { handleLawAlertSweep } from "../modules/law-alerts/lawAlerts.service";
 import { handleStorageCleanup } from "../lib/dbq/storageCleanup";
 import { type DbJobHandlers } from "../lib/dbq/types";
 import { type DbJobFailureHook } from "../lib/dbq/runner";
@@ -31,6 +32,7 @@ export const DB_JOB_HANDLERS: DbJobHandlers = {
   "playbook.draft": handlePlaybookDraft,
   "email_intake.poll": handleEmailIntakePoll,
   "email_intake.deliver": handleEmailIntakeDeliver,
+  "law_alerts.sweep": handleLawAlertSweep,
 };
 export const DB_JOB_FAILURE_HOOKS: Record<string, DbJobFailureHook> = {
   "conversion.convert": markConversionFailed,

@@ -332,9 +332,11 @@ person presses the button (`userInitiated`), with that person's own connection.
   number of characters, and no content.
 
 **System tools.** The registry also has `systemTools`: tools LiTT's own scheduled
-work runs, never the assistant. The first is `list_dof_notices` (Diario Oficial
-notices, for «Cambios de ley»). A system tool is outside the closed list and is
-not offered to the chat, a subagent, the connected-applications catalog or the
+work runs, never the assistant. They are `list_dof_notices` (Diario Oficial
+notices, for «Cambios de ley») and `list_coverage` (the materia of a notice's law;
+the assistant keeps its own, looser use of `list_coverage` on the closed list). A
+system call reaches ONLY the system tools: nothing else on the closed list and no
+button's tool. A system tool is not offered to the chat, a subagent, the connected-applications catalog or the
 Word add-in; it runs only for the `law-alerts` module, with the connection of
 the one person it names (never a colleague's, even if they have one) and only if
 the firm's switch is on and that person is an active member who is not in
@@ -345,12 +347,16 @@ is refused whole. A notice with no `https` link is not called official. Each run
 leaves an insert-only row in `law_alert_runs` (who, when, the query sent, how
 many notices, and a static failure code) and an audit event, with no notice and
 no token; a failure is shown with the «no verificado: falla de ContextLex MX»
-label. There is no screen, no timer and no stored notice yet.
+label. The audit event is best-effort: if it cannot be written the run is still
+recorded (the audit helper never throws), so `law_alert_runs` is the complete
+record. The daily sweep, the stored notices and the alerts are described in
+[law-alerts.md](law-alerts.md); there is no screen yet.
 
 **Not here.** `list_changes` is outside this list. Legal Data Hunter is not
 enabled; it would be a second entry of the same registry.
 
 Existing deployments must apply
 `backend/migrations/20261203_01_litt_legal_sources_flag.sql` and
-`backend/migrations/20261209_08_litt_law_alert_runs.sql`. Fresh installations
+`backend/migrations/20261209_08_litt_law_alert_runs.sql` and
+`backend/migrations/20261209_11_litt_law_alert_sweep.sql`. Fresh installations
 already include them in `backend/schema.sql`.
