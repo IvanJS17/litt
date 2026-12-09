@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkProjectAccess } from "../../lib/access";
-import { acceptInvitation, createInvitation, createOrg } from "../../lib/orgs";
+import { acceptInvitation, createInvitation, createOrg, removeMember } from "../../lib/orgs";
 import { setOrgAccessOverride } from "../../lib/orgAccessOverrides";
 import type { Db } from "../../lib/supabase";
 import { mattersOf } from "../../modules/email-intake/emailIntake.settings";
@@ -12,6 +12,7 @@ import {
     readRetainerTeamSetup,
     setMatterTeam,
 } from "../../modules/matters/matters.create";
+import { assignMatterOwner, listMattersWithoutOwner } from "../../modules/matters/matters.succession";
 import { setMatterRetainer } from "../../modules/matters/matters.retainer";
 import { setRetainerCap } from "../../modules/retainer-report/retainer-report.service";
 import { createProject, getProjectDetail } from "../../modules/projects/projects.crud";
@@ -99,7 +100,7 @@ maybeDescribe("an iguala is created from the app", () => {
         process.env.SUPABASE_SECRET_KEY ??= serviceKey!;
         admin = createClient(url!, serviceKey!, { auth: { persistSession: false, autoRefreshToken: false } });
         db = admin as unknown as Db;
-        for (const name of ["owner", "boss", "lawyer", "colleague", "guest", "mentor", "pupil", "stranger"])
+        for (const name of ["owner", "boss", "lawyer", "colleague", "guest", "mentor", "pupil", "stranger", "leaver", "leaver2"])
             await identity(name);
         const org = await createOrg(db, { userId: person.owner.id, name: `Despacho ${suffix}`, userEmail: person.owner.email });
         if (!org.ok) throw new Error(JSON.stringify(org));
@@ -108,7 +109,7 @@ maybeDescribe("an iguala is created from the app", () => {
         if (!other.ok) throw new Error(JSON.stringify(other));
         otherOrgId = String(other.org.id);
         await join("boss", "admin");
-        for (const name of ["lawyer", "colleague", "guest", "mentor", "pupil"]) await join(name, "member");
+        for (const name of ["lawyer", "colleague", "guest", "mentor", "pupil", "leaver", "leaver2"]) await join(name, "member");
         // A pupil: the owner names a mentor, the mentor takes the pupil and sets the stage.
         const actor = { actorId: person.owner.id, actorEmail: person.owner.email, orgId };
         expect((await designateMentor(db, { ...actor, userId: person.mentor.id })).ok).toBe(true);
@@ -132,7 +133,7 @@ maybeDescribe("an iguala is created from the app", () => {
         if (!forOpen.ok) throw new Error("setup failed");
         expect(forOpen.data.team.map((row) => [nameOf(row.user_id), row.role])).toEqual([["lawyer", "matter_owner"]]);
         // Everyone of the firm is there to add, but nobody is on the team unasked.
-        expect(forOpen.data.members.length).toBe(8 - 1);
+        expect(forOpen.data.members.length).toBe(9);
 
         const forBoss = await readRetainerTeamSetup(db, { ...as("boss"), projectId: open });
         if (!forBoss.ok) throw new Error("admin setup failed");
@@ -356,6 +357,38 @@ maybeDescribe("an iguala is created from the app", () => {
                 ok: true,
                 body: { can_mark_retainer: false, retainer_in_training: true },
             });
+        });
+
+        it("naming a matter owner never names a person in training; a lawyer is fine", async () => {
+            const orphan = await project("lawyer", "Asunto sin responsable", "private");
+            const made = await createRetainerMatter(db, { ...as("lawyer"), projectId: orphan, team: team(["lawyer", "matter_owner"], ["pupil", "editor"], ["colleague", "editor"]) });
+            if (!made.ok) throw new Error(JSON.stringify(made));
+            // Legacy state the app no longer produces: a matter left without an active owner.
+            expect((await admin.from("matter_memberships").update({ status: "revoked" }).eq("matter_id", made.data.matter_id).eq("user_id", person.lawyer.id)).error).toBeNull();
+            const listed = await listMattersWithoutOwner(db, { actorId: person.owner.id, orgId });
+            expect(listed.ok && listed.data.map((row) => row.matter_id)).toContain(made.data.matter_id);
+            expect(await assignMatterOwner(db, { actorId: person.owner.id, matterId: made.data.matter_id, targetUserId: person.pupil.id })).toMatchObject({ ok: false, kind: "validation", code: "matter_team_trainee_owner" });
+            expect((await roster(made.data.matter_id)).find((row) => row.user_id === person.pupil.id)?.role).toBe("editor");
+            expect((await assignMatterOwner(db, { actorId: person.owner.id, matterId: made.data.matter_id, targetUserId: person.colleague.id })).ok).toBe(true);
+        });
+
+        it("when the Responsable leaves, the next valid person succeeds, never a pupil; with none on the team the firm's successor does", async () => {
+            const withLawyer = await project("leaver", "Asunto que hereda un abogado", "private");
+            const a = await createRetainerMatter(db, { ...as("leaver"), projectId: withLawyer, team: team(["leaver", "matter_owner"], ["pupil", "editor"], ["colleague", "editor"]) });
+            const onlyPupil = await project("leaver2", "Asunto con solo un pasante", "private");
+            const b = await createRetainerMatter(db, { ...as("leaver2"), projectId: onlyPupil, team: team(["leaver2", "matter_owner"], ["pupil", "editor"]) });
+            if (!a.ok || !b.ok) throw new Error("setup");
+            for (const leaver of ["leaver", "leaver2"]) {
+                const removed = await removeMember(db, { actorId: person.owner.id, actorEmail: person.owner.email, orgId, targetUserId: person[leaver].id });
+                expect(removed.ok, JSON.stringify(removed)).toBe(true);
+            }
+            const rosterA = await roster(a.data.matter_id);
+            expect(rosterA.find((row) => row.status === "active" && row.role === "matter_owner")?.user_id).toBe(person.colleague.id);
+            expect(rosterA.find((row) => row.user_id === person.pupil.id)?.role).toBe("editor");
+            const rosterB = await roster(b.data.matter_id);
+            // Only the pupil was left on the team: the firm's default successor (its owner) takes it, never the pupil.
+            expect(rosterB.filter((row) => row.status === "active" && row.role === "matter_owner").map((row) => row.user_id)).toEqual([person.owner.id]);
+            expect(rosterB.find((row) => row.user_id === person.pupil.id)?.role).toBe("editor");
         });
 
         it("has its asunto marked by an admin or a mentor, who proposes the pupil as editor", async () => {

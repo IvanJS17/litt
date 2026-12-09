@@ -30,6 +30,11 @@ const TARGET_INVALID = failure(
   "Choose a current member of the organization.",
   "matter_owner_target_invalid",
 );
+const TRAINEE_TARGET = failure(
+  "validation",
+  "A person in training cannot be the owner of a retainer.",
+  "matter_team_trainee_owner",
+);
 const HAS_OWNER = failure(
   "conflict",
   "This matter already has an owner.",
@@ -55,14 +60,14 @@ export type MatterOwnerAssignment = {
 };
 
 /** The SQLSTATEs both functions raise for the caller, mapped once. */
-function sqlFailure(error: { code?: string | null }): ServiceResult<never> {
+function sqlFailure(error: { code?: string | null; hint?: string | null }): ServiceResult<never> {
   switch (error.code) {
     case "P0002":
       return NOT_FOUND;
     case "42501":
       return ADMIN_REQUIRED;
     case "22023":
-      return TARGET_INVALID;
+      return error.hint === "matter_team_trainee_owner" ? TRAINEE_TARGET : TARGET_INVALID;
     case "55000":
       return HAS_OWNER;
     default:

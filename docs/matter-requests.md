@@ -120,7 +120,13 @@ a `matters` row (nor a `workspaces` row) before; this is the path.
   asunto is told «Una persona en formación no puede crear una iguala; pídeselo a
   tu mentor o a un administrador», and a mentor or admin who reaches it can mark
   it with the pupil on the team as editor. The retainer cap and report were
-  already closed to them (`report_trainee`).
+  already closed to them (`report_trainee`). The same holds for the two older ways of getting an owner seat:
+  naming an owner (`assign_matter_owner`) refuses a pupil
+  (`matter_team_trainee_owner`), and on a departure the succession skips a pupil
+  and promotes the next valid person (or the firm's successor, or leaves the matter
+  listed without owner). One SQL check, `matter_member_in_training`, serves all of
+  them, and `matterOwnerWritesTrainee.test.ts` fails if a function that writes
+  `matter_memberships` does not ask it.
 - **Turning it off.** Only clears `is_retainer`; refused while the matter holds
   requests (the switch is disabled and says why, there is no error after a
   click). The asunto stays private with its team.

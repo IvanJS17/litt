@@ -25896,6 +25896,23 @@ create index if not exists whatsapp_groups_project_idx
 -- ids only: no title.
 -- Re-runnable: create or replace.
 
+-- The one question «is this person in training in this firm?» in SQL. Every
+-- function that writes role 'matter_owner' in matter_memberships asks it (a
+-- guard in backend/src/__tests__ walks schema.sql and fails otherwise). Same
+-- definition as resolveTrainingStage: a stage in the firm.
+create or replace function public.matter_member_in_training(p_org_id uuid, p_user_id uuid)
+returns boolean
+language sql
+stable
+set search_path = public
+as $$
+  select exists (select 1 from public.training_stages t
+                 where t.org_id = p_org_id and t.trainee_user_id = p_user_id);
+$$;
+
+revoke all on function public.matter_member_in_training(uuid, uuid) from public, anon, authenticated;
+
+
 create or replace function public.matter_team_validate(
   p_org_id uuid,
   p_team jsonb
@@ -25931,9 +25948,8 @@ begin
     end if;
     -- A person in training is never Responsable: their most is editing
     -- (the rule of adding a person from a request, assign_trainee).
-    if member_role = 'matter_owner' and exists (
-         select 1 from public.training_stages t
-         where t.org_id = p_org_id and t.trainee_user_id = member) then
+    if member_role = 'matter_owner'
+       and public.matter_member_in_training(p_org_id, member) then
       raise exception 'A person in training cannot be the owner of a retainer'
         using errcode = '22023', hint = 'matter_team_trainee_owner';
     end if;
@@ -25978,8 +25994,7 @@ begin
   where m.org_id = proj.org_id and m.user_id = p_actor_id;
   if actor_role is null then raise exception 'Not found' using errcode = 'P0002'; end if;
 
-  if exists (select 1 from public.training_stages t
-             where t.org_id = proj.org_id and t.trainee_user_id = p_actor_id) then
+  if public.matter_member_in_training(proj.org_id, p_actor_id) then
     raise exception 'People in training cannot mark a retainer'
       using errcode = '42501', hint = 'retainer_trainee';
   end if;
@@ -26088,8 +26103,7 @@ begin
   if matter.visibility <> 'private' then
     raise exception 'Only a private matter has a team' using errcode = '55000', hint = 'matter_not_private';
   end if;
-  if exists (select 1 from public.training_stages t
-             where t.org_id = matter.org_id and t.trainee_user_id = p_actor_id) then
+  if public.matter_member_in_training(matter.org_id, p_actor_id) then
     raise exception 'People in training cannot change the team of a retainer'
       using errcode = '42501', hint = 'retainer_trainee';
   end if;
@@ -26148,6 +26162,160 @@ $$;
 revoke all on function public.set_matter_team(uuid, uuid, jsonb)
   from public, anon, authenticated;
 grant execute on function public.set_matter_team(uuid, uuid, jsonb) to service_role;
+
+-- Succession and naming a matter owner (20261107_70) now skip a person in
+-- training: on a departure the next valid candidate is promoted, and with none
+-- the matter stays without an owner and is listed for an admin; naming a pupil
+-- is refused (matter_team_trainee_owner).
+create or replace function public.matter_succession_on_departure()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  active boolean; successor uuid; actor uuid; matter record; heir uuid; reason text;
+begin
+  if not public.org_is_team(old.org_id) then return old; end if;
+  -- cleanup_removed_org_member_overrides has already locked this row.
+  select deleted_at is null into active from public.organizations where id = old.org_id;
+  if not found then return old; end if;
+  if active then
+    successor := coalesce(nullif(current_setting('mike.departure_successor', true), '')::uuid,
+      public.org_default_departure_successor(old.org_id, array[old.user_id]));
+    actor := coalesce(nullif(current_setting('mike.departure_actor', true), '')::uuid, successor);
+  end if;
+  for matter in
+    select mt.id, mt.visibility
+    from public.matters mt
+    join public.workspaces w on w.id = mt.workspace_id
+    join public.matter_memberships mm on mm.matter_id = mt.id
+    where w.organization_id = old.org_id
+      and mm.user_id = old.user_id
+      and mm.status = 'active'
+    order by mt.id
+    for update of mt
+  loop
+    update public.matter_memberships set status = 'revoked'
+    where matter_id = matter.id and user_id = old.user_id;
+    -- Public matters keep their own rules.
+    if matter.visibility <> 'private' or not active then continue; end if;
+    if exists (
+      select 1 from public.matter_memberships mm
+      join public.org_members m on m.org_id = old.org_id and m.user_id = mm.user_id
+      where mm.matter_id = matter.id and mm.role = 'matter_owner' and mm.status = 'active'
+        and mm.user_id <> old.user_id
+    ) then
+      continue;
+    end if;
+    select mm.user_id into heir
+    from public.matter_memberships mm
+    join public.org_members m on m.org_id = old.org_id and m.user_id = mm.user_id
+    where mm.matter_id = matter.id and mm.status = 'active'
+      and mm.user_id <> old.user_id and mm.role in ('editor', 'viewer')
+      and not public.matter_member_in_training(old.org_id, mm.user_id)
+    order by case mm.role when 'editor' then 0 else 1 end, mm.created_at, mm.user_id
+    limit 1;
+    if heir is not null then
+      reason := 'team_member_promoted';
+      update public.matter_memberships set role = 'matter_owner'
+      where matter_id = matter.id and user_id = heir;
+    elsif successor is not null and successor <> old.user_id
+          and not public.matter_member_in_training(old.org_id, successor)
+          and exists (select 1 from public.org_members m
+                      where m.org_id = old.org_id and m.user_id = successor) then
+      heir := successor;
+      reason := 'departure_successor';
+      insert into public.matter_memberships(matter_id, user_id, role, status)
+      values (matter.id, heir, 'matter_owner', 'active')
+      on conflict (matter_id, user_id) do update set role = 'matter_owner', status = 'active';
+    else
+      -- Listed by list_matters_without_owner until someone is named.
+      continue;
+    end if;
+    insert into public.audit_events(user_id, org_id, action, surface, detail)
+    values (actor, old.org_id, 'matter.owner_succeeded', 'organization',
+      jsonb_build_object('org_id', old.org_id, 'matter_id', matter.id,
+        'target_user_id', heir, 'reason', reason));
+    heir := null;
+  end loop;
+  return old;
+end;
+$$;
+
+create or replace function public.assign_matter_owner(
+  p_actor_id uuid,
+  p_matter_id uuid,
+  p_target_user_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  matter_org uuid; actor_role text; last_owner uuid;
+begin
+  select w.organization_id into matter_org
+  from public.matters mt join public.workspaces w on w.id = mt.workspace_id
+  where mt.id = p_matter_id;
+  if matter_org is null then
+    raise exception 'Not found' using errcode = 'P0002';
+  end if;
+  -- The organization fence that departures and membership changes take.
+  perform 1 from public.organizations
+  where id = matter_org and deleted_at is null and kind = 'team' for update;
+  if not found then raise exception 'Not found' using errcode = 'P0002'; end if;
+  select m.role into actor_role from public.org_members m
+  where m.org_id = matter_org and m.user_id = p_actor_id;
+  if actor_role is null then
+    raise exception 'Not found' using errcode = 'P0002';
+  end if;
+  if actor_role not in ('owner', 'admin') then
+    raise exception 'Only an organization owner or admin can name a matter owner'
+      using errcode = '42501';
+  end if;
+  if p_target_user_id is null
+     or not exists (select 1 from public.org_members m
+                    where m.org_id = matter_org and m.user_id = p_target_user_id)
+     or exists (select 1 from public.user_profiles p
+                where p.user_id = p_target_user_id and p.account_deletion_requested_at is not null) then
+    raise exception 'The new matter owner must be a current member of the organization'
+      using errcode = '22023';
+  end if;
+  -- A person in training is never Responsable (the rule of the team step).
+  if public.matter_member_in_training(matter_org, p_target_user_id) then
+    raise exception 'A person in training cannot be the owner of a retainer'
+      using errcode = '22023', hint = 'matter_team_trainee_owner';
+  end if;
+  perform 1 from public.matters where id = p_matter_id for update;
+
+  -- Only a matter left without an owner can be given one: naming never
+  -- displaces an active owner, so it cannot take a matter from its team.
+  if public.matter_has_active_owner(p_matter_id) then
+    raise exception 'The matter already has an active owner'
+      using errcode = '55000';
+  end if;
+
+  select mm.user_id into last_owner from public.matter_memberships mm
+  where mm.matter_id = p_matter_id and mm.role = 'matter_owner'
+  order by mm.created_at desc, mm.user_id
+  limit 1;
+
+  insert into public.matter_memberships(matter_id, user_id, role, status)
+  values (p_matter_id, p_target_user_id, 'matter_owner', 'active')
+  on conflict (matter_id, user_id) do update set role = 'matter_owner', status = 'active';
+
+  insert into public.audit_events(user_id, org_id, action, surface, detail)
+  values (p_actor_id, matter_org, 'matter.owner_assigned', 'organization',
+    jsonb_build_object('org_id', matter_org, 'matter_id', p_matter_id,
+      'target_user_id', p_target_user_id,
+      'reason', case when p_target_user_id = p_actor_id then 'self_appointed' else 'appointed' end,
+      'last_owner_user_id', last_owner));
+
+  return jsonb_build_object('matter_id', p_matter_id, 'owner_user_id', p_target_user_id);
+end;
+$$;
 
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
