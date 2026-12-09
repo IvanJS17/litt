@@ -15,7 +15,7 @@ import { CONTEXTLEX_ENTRY, CONTEXTLEX_SOURCE_ID, configuredLegalSources, legalSo
 import { executeMcpToolOnServer } from "../../lib/mcpConnectors";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
-import { resolveTrainingStage } from "../../lib/training";
+import { listTrainingMemberIds } from "../../lib/training";
 import { recordLawAlertRun } from "./lawAlerts.runs";
 import {
   DOF_ANSWER_MAX_CHARS,
@@ -112,7 +112,8 @@ async function refusal(db: Db, orgId: string, userId: string): Promise<LawAlertF
   // An active member of the firm, and never a person in training: deciding
   // what a law change means for a client is a lawyer's judgment.
   if ((await getOrgRole(userId, orgId, db)) === null) return "not_allowed";
-  if ((await resolveTrainingStage(db, userId, { orgId })) !== null) return "not_allowed";
+  // In training in any practice area (the firm's one definition), not only the general stage.
+  if ((await listTrainingMemberIds(db, orgId, [userId])).has(userId)) return "not_allowed";
   const source = configuredLegalSources().find((candidate) => candidate.id === CONTEXTLEX_SOURCE_ID);
   if (!source || !(await legalSourcesEnabledFor(db, userId, orgId))) return "switch_off";
   return null;

@@ -42,6 +42,7 @@ type World = {
   switchOn: boolean;
   members: Record<string, string>;
   trainees: string[];
+  practiceTrainees?: string[];
   connections: string[]; // users who have a ContextLex connection with the tool
   runs: Row[];
   audits: Row[];
@@ -105,12 +106,17 @@ function fakeDb(w: World) {
       if (name === "org_members")
         return Object.entries(w.members).map(([user_id, role]) => ({ org_id: ORG, user_id, role, organizations: { id: ORG } }));
       if (name === "training_stages")
-        return w.trainees.map((trainee_user_id) => ({ org_id: ORG, trainee_user_id, practice: null, stage: "pasante" }));
+        return [
+          ...w.trainees.map((trainee_user_id) => ({ org_id: ORG, trainee_user_id, practice: null, stage: "pasante" })),
+          ...(w.practiceTrainees ?? []).map((trainee_user_id) => ({ org_id: ORG, trainee_user_id, practice: "penal", stage: "pasante" })),
+        ];
       if (name === "user_mcp_connector_tools") return w.connections.map(toolFor);
       return [];
     };
+    const ins: Record<string, unknown[]> = {};
     const matching = () =>
       rows().filter((row) =>
+        Object.entries(ins).every(([column, values]) => values.includes(row[column])) &&
         Object.entries(eqs).every(([column, value]) => {
           const [head, leaf] = column.split(".");
           const cell = leaf ? (row[head] as Row | undefined)?.[leaf] : row[column];
@@ -121,6 +127,10 @@ function fakeDb(w: World) {
       select: () => self,
       eq: (column: string, value: unknown) => {
         eqs[column] = value;
+        return self;
+      },
+      in: (column: string, values: unknown[]) => {
+        ins[column] = values;
         return self;
       },
       is: () => self,
@@ -207,6 +217,7 @@ describe("fetchDofNotices", () => {
 
   const refusals: [string, string, string, Partial<World>][] = [
     ["a trainee", PEPE, "not_allowed", { connections: [PEPE] }],
+    ["a trainee whose stage is in one practice area", PEPE, "not_allowed", { connections: [PEPE], trainees: [], practiceTrainees: [PEPE] }],
     ["someone who is not a member", FUERA, "not_allowed", { connections: [FUERA] }],
     ["a workspace with the switch off", ANA, "switch_off", { switchOn: false }],
   ];
