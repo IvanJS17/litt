@@ -168,6 +168,26 @@ describe("the text of the document under review is read by the parser process", 
     } finally { parse.mockRestore(); }
   });
 
+  it("keeps the body as the text to locate in and carries the file's comments and notes apart as context", async () => {
+    const body = vi.spyOn(EXTRACTION_OPS, "docxBodyText").mockResolvedValue("Only the body.");
+    const notes = vi.spyOn(EXTRACTION_OPS, "docxNotes").mockResolvedValue("--- Comentarios del documento ---\n[1] Ana\nComentario: revisar");
+    try {
+      const started = await review(await world(FIRM_A));
+      expect(started.work.documentText).toBe("Only the body.");
+      expect(started.work.documentNotes).toContain("Comentario: revisar");
+    } finally { body.mockRestore(); notes.mockRestore(); }
+  });
+
+  it("reviews the body alone when the comments cannot be read", async () => {
+    const body = vi.spyOn(EXTRACTION_OPS, "docxBodyText").mockResolvedValue("Only the body.");
+    const notes = vi.spyOn(EXTRACTION_OPS, "docxNotes").mockRejectedValue(new Error("not a zip"));
+    try {
+      const started = await review(await world(FIRM_A));
+      expect(started.work.documentText).toBe("Only the body.");
+      expect(started.work.documentNotes ?? "").toBe("");
+    } finally { body.mockRestore(); notes.mockRestore(); }
+  });
+
   it("answers a 400 with the too-large code when the parser's limits stop the file", async () => {
     const parse = vi.spyOn(EXTRACTION_OPS, "docxBodyText").mockRejectedValue(new ExtractionLimitError("parser deadline exceeded"));
     try {

@@ -332,7 +332,7 @@ services:
       # necesita la llave de la plataforma; sin ella no existe.
       LITT_CITATION_CHECK: ${LITT_CITATION_CHECK:-disabled}
       # Número diario de verificaciones por persona (en memoria; el API y el worker
-      # de jobs llevan cuentas separadas). Vacío o inválido: 1000.
+      # de jobs llevan cuentas separadas). Vacío o inválido: 2000.
       LITT_CITATION_CHECK_DAILY_MAX_PER_PERSON: ${LITT_CITATION_CHECK_DAILY_MAX_PER_PERSON:-2000}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
       # Servidor MCP de LiTT (docs/mcp-server.md): apagado salvo que el operador lo
