@@ -15,7 +15,7 @@
 -- Chats and documents are not touched.
 --
 -- Errors: P0002 the asunto is unknown to the actor; 42501 the actor is a member
--- but neither owner nor admin; 22023 the target is not a current member (or is
+-- but neither owner nor admin; LT004 the target is in training; 22023 the target is not a current member (or is
 -- deleting their account) or already carries the asunto.
 create or replace function public.change_project_carrier(
   p_actor_id uuid,
@@ -55,6 +55,10 @@ begin
      or p_target_user_id is not distinct from previous then
     raise exception 'The new carrier must be another current member of the organization'
       using errcode = '22023';
+  end if;
+  if exists (select 1 from public.training_stages ts
+             where ts.org_id = project_org and ts.trainee_user_id = p_target_user_id) then
+    raise exception 'A person in training cannot carry an asunto' using errcode = 'LT004';
   end if;
   perform 1 from public.projects where id = p_project_id for update;
   select mt.id into matter from public.matters mt where mt.project_id = p_project_id for update;

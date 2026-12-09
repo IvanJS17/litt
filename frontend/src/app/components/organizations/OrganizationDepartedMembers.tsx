@@ -337,10 +337,27 @@ export function OrganizationDepartedMembers({
       : target;
   }
 
+  // People in training never carry an asunto: while the work to reassign
+  // includes one, they are not offered (the rest goes to whoever is named).
+  function leftOutFor(target: Target | null): Set<string> {
+    if (!target || !list) return new Set();
+    const ids = new Set(target.ids);
+    const hasProject = list.departures.some((departure) =>
+      departure.items.some((item) => item.kind === "project" && ids.has(item.id)),
+    );
+    return new Set(hasProject ? (list.in_training_user_ids ?? []) : []);
+  }
+  const reassignOptions = members.filter(
+    (member) => !leftOutFor(reassigning).has(member.user_id),
+  );
+
   function openReassign(target: Target) {
     setFailure(null);
+    const leftOut = leftOutFor(target);
     setSuccessor(
-      members.find((member) => member.role === "owner")?.user_id ?? "",
+      members.find(
+        (member) => member.role === "owner" && !leftOut.has(member.user_id),
+      )?.user_id ?? "",
     );
     setReassigning(target);
   }
@@ -844,7 +861,7 @@ export function OrganizationDepartedMembers({
             onChange={setSuccessor}
             wrapLabels
             disabled={working}
-            options={members.map((member) => ({
+            options={reassignOptions.map((member) => ({
               value: member.user_id,
               label: member.display_name || member.email || t("organizations.memberDepartureDialog.unnamedMember"),
               suffix:

@@ -301,6 +301,36 @@ describe("what it lists", () => {
   });
 });
 
+describe("reassigning to a person in training", () => {
+  const withPupil = [
+    ...members,
+    { id: "m3", user_id: "paola", display_name: "Paola Pasante", email: "paola@firm.example", role: "member" },
+  ] as OrgMember[];
+  const openReassign = async (user: ReturnType<typeof userEvent.setup>) => {
+    render(
+      <OrganizationDepartedMembers orgId="org-1" members={withPupil} search="" renderToolbar={(actions) => <div>{actions}</div>} />,
+    );
+    await screen.findByText("Jane Lee");
+    await user.click(screen.getByRole("button", { name: "Actions for Jane Lee" }));
+    await user.click(screen.getByRole("menuitem", { name: "Reassign…" }));
+    await user.click(within(screen.getByRole("dialog")).getByLabelText("Reassign to"));
+  };
+
+  it("does not offer them for work that includes an asunto", async () => {
+    mocks.listOrgDepartures.mockImplementation(async () => ({ ...listing(), in_training_user_ids: ["paola"] }));
+    const user = userEvent.setup();
+    await openReassign(user);
+    expect(await screen.findByRole("menuitem", { name: /Sam Park/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Paola Pasante/ })).toBeNull();
+  });
+
+  it("offers them when the server names nobody to leave out", async () => {
+    const user = userEvent.setup();
+    await openReassign(user);
+    expect(await screen.findByRole("menuitem", { name: /Paola Pasante/ })).toBeInTheDocument();
+  });
+});
+
 describe("reassigning", () => {
   it("hands everything a person left to one member, and says it stays private", async () => {
     const user = userEvent.setup();

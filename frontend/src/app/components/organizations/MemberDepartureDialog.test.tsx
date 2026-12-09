@@ -380,3 +380,25 @@ describe("private work without another owner", () => {
     expect(mocks.removeOrgMember).toHaveBeenCalledWith("org-1", "sam", undefined);
   });
 });
+
+describe("people in training and the asuntos", () => {
+  const PUPIL_ROSTER = [...ROSTER, member("paola", "Paola Pasante")];
+
+  it("leaves a person in training out of «Hand over to» while there are asuntos to hand over", async () => {
+    const user = userEvent.setup();
+    mocks.getOrgMemberHandover.mockResolvedValue({ ...SAMS_WORK, in_training_user_ids: ["paola"] });
+    renderDialog({ members: PUPIL_ROSTER });
+    await user.click(await screen.findByLabelText("Hand over to"));
+    expect(await screen.findByRole("menuitem", { name: /Robin Heir/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Paola Pasante/ })).toBeNull();
+  });
+
+  it("keeps them in the list when only workflows are handed over: only asuntos exclude them", async () => {
+    const user = userEvent.setup();
+    mocks.getOrgMemberHandover.mockResolvedValue({ ...NOTHING, workflows: [{ id: "w1", title: "Checklist" }], in_training_user_ids: ["paola"] });
+    renderDialog({ members: PUPIL_ROSTER });
+    await user.click(await screen.findByLabelText("Hand over to"));
+    expect(await screen.findByRole("menuitem", { name: /Paola Pasante/ })).toBeInTheDocument();
+  });
+});
+

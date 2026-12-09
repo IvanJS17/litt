@@ -1857,7 +1857,8 @@
       "carrier_forbidden": "Solo el propietario o un administrador del despacho puede cambiar quién lleva el asunto.",
       "carrier_target_invalid": "Elige a otro miembro actual del despacho.",
       "carrier_target_trainee": "Las personas en formación no pueden llevar un asunto: elige a un abogado.",
-      "carrier_unchanged": "Esa persona ya lleva este asunto."
+      "carrier_unchanged": "Esa persona ya lleva este asunto.",
+      "successor_trainee": "Las personas en formación no pueden llevar un asunto: elige a un abogado para que lo reciba."
     },
     "couldnt": "No fue posible {action}",
     "couldntTryAgain": "No fue posible {action}. Inténtalo de nuevo.",

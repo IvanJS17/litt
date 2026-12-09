@@ -8371,6 +8371,9 @@ begin
     join public.user_profiles p on p.user_id=m.user_id where m.org_id=p_org_id and m.user_id=p_to_user_id;
   if not found then raise exception 'Choose a current organization member' using errcode='23514'; end if;
   if p_kind='project' then
+    -- A person in training never ends up carrying an asunto (SQLSTATE LT004).
+    if exists(select 1 from public.training_stages ts where ts.org_id=p_org_id and ts.trainee_user_id=p_to_user_id) then
+      raise exception 'A person in training cannot carry an asunto' using errcode='LT004'; end if;
     select p.visibility into visibility from public.projects p where p.id=p_item_id and p.org_id=p_org_id;
     if target_role<>'owner' or visibility<>'organization' then
       insert into public.project_org_access_overrides(project_id,org_id,user_id,role,assigned_by)
@@ -25921,6 +25924,10 @@ begin
     raise exception 'The new carrier must be another current member of the organization'
       using errcode = '22023';
   end if;
+  if exists (select 1 from public.training_stages ts
+             where ts.org_id = project_org and ts.trainee_user_id = p_target_user_id) then
+    raise exception 'A person in training cannot carry an asunto' using errcode = 'LT004';
+  end if;
   perform 1 from public.projects where id = p_project_id for update;
   select mt.id into matter from public.matters mt where mt.project_id = p_project_id for update;
 
@@ -26300,5 +26307,6 @@ insert into public.schema_migrations (filename) values
   ('20261208_10_litt_whatsapp_link.sql'),
   ('20261208_11_litt_docx_text_with_comments.sql'),
   ('20261208_12_litt_whatsapp_project.sql'),
-  ('20261209_03_litt_change_project_carrier.sql')
+  ('20261209_03_litt_change_project_carrier.sql'),
+  ('20261209_04_litt_no_trainee_carrier.sql')
 on conflict (filename) do nothing;

@@ -29,6 +29,7 @@
 // recipient's consent, not just the inviter's intent.
 
 import type { OrgMemberHandover } from "@mike/contracts";
+import { listTrainingMemberIds } from "./training";
 import type { Db } from "./supabase";
 import { BatchedQueryError, selectAllByKey, selectInBatches } from "./batchedQuery";
 import { isMalformedUuidError } from "./malformedUuid";
@@ -756,7 +757,13 @@ export async function getMemberHandover(
     const loaded = await loadMemberHandover(db, params.orgId, userIds);
     if (!loaded.ok)
         return { ok: false, kind: "db_error", detail: loaded.detail };
-    return { ok: true, handover: loaded.handover };
+    // Asuntos are never handed to a person in training: the dialog leaves them
+    // out of the list. Said only to an owner or admin, and only when there are
+    // asuntos to hand over; the server refuses them in any case.
+    const handover = { ...loaded.handover };
+    if (handover.projects.length > 0 && isOrgAdmin((await getOrgRole(params.actorId, params.orgId, db)) ?? "member"))
+        handover.in_training_user_ids = [...(await listTrainingMemberIds(db, params.orgId))];
+    return { ok: true, handover };
 }
 
 /** Deadlock and serialization failures: the transaction was rolled back whole. */
@@ -804,6 +811,10 @@ export async function removeMember(
         typeof assignTo !== "string" || assignTo === params.targetUserId ||
         !(await getOrgRole(assignTo, params.orgId, db))
     )) return { ok: false, kind: "validation", detail: "Choose another member of this organization to take over the shared work." };
+    // Only the asuntos exclude people in training; the other shared work goes to whoever is named.
+    if (typeof assignTo === "string" && assignTo && handover.projects.length > 0 &&
+        (await listTrainingMemberIds(db, params.orgId, [assignTo])).size > 0)
+        return { ok: false, kind: "validation", detail: "People in training cannot carry an asunto: choose someone else to take it over.", code: "successor_trainee" };
 
     // The RPC rechecks roles and ownership under an organization lock, then
     // transfers/archives and removes membership in the same transaction.
@@ -833,6 +844,7 @@ export async function removeMember(
         if (isLastOwnerViolation(error)) return { ok: false, kind: "last_owner" };
         // org_members_training_departure (20261106_50_litt_training.sql).
         if (error.code === "LT001") return { ok: false, kind: "training_mentor_has_pupils" };
+        if (error.code === "LT004") return { ok: false, kind: "validation", detail: "People in training cannot carry an asunto: choose someone else to take it over.", code: "successor_trainee" };
         if (error.code === "42501") return { ok: false, kind: "forbidden" };
         if (error.code === "P0002") return { ok: false, kind: "not_found" };
         if (error.code === "23514") return { ok: false, kind: "validation", detail: "Choose another current organization member." };

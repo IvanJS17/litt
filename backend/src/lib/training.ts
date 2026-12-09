@@ -104,6 +104,19 @@ export async function hasTrainingStageIn(db: Db, userId: string, orgId: string):
     return (data ?? []).length > 0;
 }
 
+/**
+ * The people of an organization who are in training (any stage, any practice
+ * area). They are never offered, and never accepted, as the one who carries an
+ * asunto. `userIds` narrows the question. A read failure throws.
+ */
+export async function listTrainingMemberIds(db: Db, orgId: string, userIds?: string[]): Promise<Set<string>> {
+    let query = db.from("training_stages").select("trainee_user_id").eq("org_id", orgId);
+    if (userIds) query = query.in("trainee_user_id", userIds);
+    const { data, error } = await query;
+    if (error) throw readFailure(error);
+    return new Set(((data ?? []) as { trainee_user_id: string }[]).map((row) => row.trainee_user_id));
+}
+
 export type TrainingScope = { orgId: string | null; projectId?: string | null };
 
 /**

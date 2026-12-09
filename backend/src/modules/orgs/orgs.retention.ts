@@ -6,6 +6,7 @@ import { getOrgRole } from "../../lib/access";
 import { isMalformedUuidError } from "../../lib/malformedUuid";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
+import { listTrainingMemberIds } from "../../lib/training";
 import { captureInlineDocumentCleanup, completeInlineDocumentCleanup } from "../documents/documents.service";
 
 interface ArchiveActor { orgId: string; userId: string }
@@ -75,7 +76,13 @@ export async function listDepartures(db: Db, actor: ArchiveActor): Promise<Servi
                 : {}),
         });
     }
-    return ok({ departures: [...departures.values()], truncated: rows.length > DEPARTURE_ITEM_LIMIT });
+    // People in training are not offered as the one who takes asuntos over.
+    const hasProjects = rows.some((row) => row.kind === "project");
+    const inTraining = hasProjects ? [...(await listTrainingMemberIds(db, actor.orgId))] : undefined;
+    return ok({
+        departures: [...departures.values()], truncated: rows.length > DEPARTURE_ITEM_LIMIT,
+        ...(inTraining ? { in_training_user_ids: inTraining } : {}),
+    });
 }
 
 async function cleanupKeys(db: Db, item: Pick<OrgDepartureArchive, "kind" | "item_id">) {
@@ -132,11 +139,16 @@ async function resolveArchive(db: Db, actor: ResolveActor): Promise<ServiceResul
     if (readError && isMalformedUuidError(readError)) return failure("not_found", "Archived item not found.");
     if (readError) return internalFailure(readError);
     if (!item) return failure("not_found", "Archived item not found.");
+    // Only an asunto excludes people in training; the rest of the archive goes to whoever is named.
+    if (!actor.delete && (item as OrgDepartureArchive).kind === "project" &&
+        (await listTrainingMemberIds(db, actor.orgId, [actor.successorId as string])).size > 0)
+        return failure("validation", "People in training cannot carry an asunto: choose someone else to take it over.", "successor_trainee");
     const keys = actor.delete ? await cleanupKeys(db, item as OrgDepartureArchive) : [];
     const { error } = await db.rpc("resolve_org_departure_archive", {
         p_org_id: actor.orgId, p_archive_id: actor.archiveId, p_actor_id: actor.userId,
         p_successor_id: actor.delete ? null : actor.successorId, p_delete: actor.delete,
     });
+    if (error?.code === "LT004") return failure("validation", "People in training cannot carry an asunto: choose someone else to take it over.", "successor_trainee");
     if (error?.code === "42501") return failure("forbidden", "Only organization owners can manage archived work.");
     if (error?.code === "P0002") return failure("not_found", "Archived item not found.");
     if (error?.code === "23514") return failure("conflict", "The recovery period has ended or the selected member is no longer available. Refresh and try again.");

@@ -12,7 +12,7 @@
 import { checkProjectAccess } from "../../lib/access";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
-import { pickEffectiveStage, resolveTrainingStage } from "../../lib/training";
+import { listTrainingMemberIds, resolveTrainingStage } from "../../lib/training";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { isUuid } from "../../lib/uuid";
 
@@ -33,7 +33,7 @@ export type ProjectCarrierOptions = {
 export type ProjectCarrierChange = { user_id: string; previous_user_id: string | null; matter_id: string | null };
 
 type Actor = { projectId: string; userId: string; userEmail?: string };
-type Scope = { orgId: string; carrierId: string | null; practice: string | null; hasTeam: boolean };
+type Scope = { orgId: string; carrierId: string | null; hasTeam: boolean };
 
 /** Reachable by the actor, in a firm, the actor an owner/admin outside training. */
 async function authorize(db: Db, actor: Actor): Promise<ServiceResult<Scope>> {
@@ -47,33 +47,26 @@ async function authorize(db: Db, actor: Actor): Promise<ServiceResult<Scope>> {
   if (access.orgRole !== "owner" && access.orgRole !== "admin") return forbidden;
   const stage = await resolveTrainingStage(db, actor.userId, { orgId, projectId: actor.projectId });
   if (stage !== null) return forbidden;
-  const { data: row, error } = await db.from("projects").select("practice").eq("id", actor.projectId).maybeSingle();
-  if (error) return internalFailure(error);
   const { data: matter, error: matterError } = await db.from("matters").select("id").eq("project_id", actor.projectId).maybeSingle();
   if (matterError) return internalFailure(matterError);
   return ok({
     orgId,
     carrierId: project.user_id ?? null,
-    practice: (row as { practice?: string | null } | null)?.practice ?? null,
     hasTeam: !!matter,
   });
 }
 
-/** Active firm members who are not in training, for the project's practice area. */
+/** Active firm members who are not in training in any practice area. */
 async function eligibleMembers(db: Db, scope: Scope): Promise<ServiceResult<{ eligible: string[]; trainees: Set<string> }>> {
   const members = await db.from("org_members").select("user_id").eq("org_id", scope.orgId);
   if (members.error) return internalFailure(members.error);
   const ids = ((members.data ?? []) as { user_id: string }[]).map((row) => row.user_id);
   if (ids.length === 0) return ok({ eligible: [], trainees: new Set() });
-  const stages = await db.from("training_stages").select("trainee_user_id, practice, stage").eq("org_id", scope.orgId).in("trainee_user_id", ids);
-  if (stages.error) return internalFailure(stages.error);
-  const rowsOf = new Map<string, { practice: string | null; stage: string }[]>();
-  for (const row of (stages.data ?? []) as { trainee_user_id: string; practice: string | null; stage: string }[])
-    rowsOf.set(row.trainee_user_id, [...(rowsOf.get(row.trainee_user_id) ?? []), row]);
+  const traineeIds = await listTrainingMemberIds(db, scope.orgId, ids);
   const leaving = await db.from("user_profiles").select("user_id").in("user_id", ids).not("account_deletion_requested_at", "is", null);
   if (leaving.error) return internalFailure(leaving.error);
   const gone = new Set(((leaving.data ?? []) as { user_id: string }[]).map((row) => row.user_id));
-  const trainees = new Set(ids.filter((id) => pickEffectiveStage(rowsOf.get(id) ?? [], scope.practice) !== null));
+  const trainees = traineeIds;
   return ok({ eligible: ids.filter((id) => !gone.has(id) && !trainees.has(id)), trainees });
 }
 
@@ -110,6 +103,8 @@ function sqlFailure(error: { code?: string | null }): ServiceResult<never> {
       return NOT_FOUND;
     case "42501":
       return failure("forbidden", "Only a firm owner or admin can change who carries an asunto.", CARRIER_FORBIDDEN_CODE);
+    case "LT004":
+      return failure("validation", "People in training cannot carry an asunto.", CARRIER_TARGET_TRAINEE_CODE);
     case "22023":
       return failure("validation", "Choose another current member of the firm.", CARRIER_TARGET_INVALID_CODE);
     default:

@@ -304,6 +304,8 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     carrier_target_invalid: "validation",
     carrier_target_trainee: "validation",
     carrier_unchanged: "conflict",
+    // A handover of asuntos (departure, recovery) never names a person in training (400).
+    successor_trainee: "validation",
     triage_in_progress: "conflict",
     triage_item_decided: "conflict",
     triage_item_obsolete: "conflict",

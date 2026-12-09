@@ -1857,7 +1857,8 @@
       "carrier_forbidden": "Only a firm owner or admin can change who is responsible for a matter.",
       "carrier_target_invalid": "Choose another current member of the firm.",
       "carrier_target_trainee": "People in training cannot lead a matter: choose a lawyer.",
-      "carrier_unchanged": "That person is already responsible for this matter."
+      "carrier_unchanged": "That person is already responsible for this matter.",
+      "successor_trainee": "People in training cannot lead a matter: choose a lawyer to take it over."
     },
     "couldnt": "Couldn't {action}",
     "couldntTryAgain": "LiTT couldn't {action}. Try again.",

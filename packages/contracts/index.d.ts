@@ -721,6 +721,8 @@ export interface OrgMemberHandover {
     chats: number;
     reviews: number;
     documents: number;
+    /** Said to an owner or admin when there are projects to hand over: people in training, never offered to carry them. */
+    in_training_user_ids?: string[];
 }
 
 export type OrgPrivateContentKind = "project" | "workflow" | "chat" | "tabular_review" | "document";
@@ -775,6 +777,8 @@ export interface OrgDeparture {
 export interface OrgDepartureList {
     departures: OrgDeparture[];
     truncated: boolean;
+    /** Present when projects are among the archived work: people in training, never offered to carry them. */
+    in_training_user_ids?: string[];
 }
 /** `unresolved` items could not be reassigned or deleted and are still archived. */
 export interface OrgDepartureResolution {

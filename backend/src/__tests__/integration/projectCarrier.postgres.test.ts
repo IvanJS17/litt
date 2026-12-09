@@ -37,6 +37,8 @@ const OWNER = 4;
 const LAWYER = 5;
 const FOREIGN = 6;
 const LEAVING = 7;
+const PUPIL = 8;
+const LEAVER = 9;
 const ORG = 10;
 const OTHER_ORG = 11;
 const WORKSPACE = 20;
@@ -46,6 +48,8 @@ const PUBLIC_PROJECT = 42; // visible to the firm
 const GRANTED_PROJECT = 43; // private asunto where Pedrito also holds an explicit owner grant
 const IGUALA = 44; // an iguala: a private matter with a team
 const ARCHIVED = 45;
+const LEAVER_PROJECT = 46; // open to the firm, carried by a member who is about to leave
+const LEAVER_WORKFLOW = 47;
 
 const change = (actor: number, project: number, target: number) =>
     psql(`select public.change_project_carrier(${q(actor)}, ${q(project)}, ${q(target)})`);
@@ -70,20 +74,29 @@ describe.skipIf(!container)("who carries an asunto, in PostgreSQL", () => {
         const migration = readFileSync(resolve(process.cwd(), "migrations", "20261209_03_litt_change_project_carrier.sql"), "utf8");
         psql(migration);
         psql(migration);
-        psql(`insert into auth.users(id, email) select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, 'u' || n || '@example.test' from generate_series(1, 7) n;
+        const noTrainee = readFileSync(resolve(process.cwd(), "migrations", "20261209_04_litt_no_trainee_carrier.sql"), "utf8");
+        psql(noTrainee);
+        psql(noTrainee);
+        psql(`insert into auth.users(id, email) select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, 'u' || n || '@example.test' from generate_series(1, 9) n;
             insert into public.user_profiles(user_id, email) select id, email from auth.users on conflict do nothing;
             update public.user_profiles set account_deletion_requested_at = now() where user_id = ${q(LEAVING)};
             insert into public.organizations(id, name, kind) values (${q(ORG)}, 'Firm', 'team'), (${q(OTHER_ORG)}, 'Other', 'team');
             insert into public.org_members(org_id, user_id, role) values
               (${q(ORG)}, ${q(PEDRITO)}, 'member'), (${q(ORG)}, ${q(JUANITO)}, 'member'), (${q(ORG)}, ${q(ADMIN)}, 'admin'),
-              (${q(ORG)}, ${q(OWNER)}, 'owner'), (${q(ORG)}, ${q(LAWYER)}, 'member'), (${q(ORG)}, ${q(LEAVING)}, 'member'),
+              (${q(ORG)}, ${q(OWNER)}, 'owner'), (${q(ORG)}, ${q(LAWYER)}, 'member'), (${q(ORG)}, ${q(LEAVING)}, 'member'), (${q(ORG)}, ${q(PUPIL)}, 'member'), (${q(ORG)}, ${q(LEAVER)}, 'member'),
               (${q(OTHER_ORG)}, ${q(FOREIGN)}, 'owner');
+            insert into public.training_mentors(org_id, user_id) values (${q(ORG)}, ${q(ADMIN)});
+            insert into public.training_pupils(org_id, trainee_user_id, mentor_user_id) values (${q(ORG)}, ${q(PUPIL)}, ${q(ADMIN)});
+            insert into public.training_stages(org_id, trainee_user_id, practice, stage) values (${q(ORG)}, ${q(PUPIL)}, 'penal', 'pasante');
             insert into public.workspaces(id, organization_id, name) values (${q(WORKSPACE)}, ${q(ORG)}, 'W');
             insert into public.projects(id, name, org_id, user_id, visibility) values
               (${q(PRIVATE_PROJECT)}, 'Privado', ${q(ORG)}, ${q(PEDRITO)}, 'private'),
               (${q(PUBLIC_PROJECT)}, 'Abierto', ${q(ORG)}, ${q(PEDRITO)}, 'organization'),
               (${q(GRANTED_PROJECT)}, 'Con permiso', ${q(ORG)}, ${q(PEDRITO)}, 'private'),
-              (${q(IGUALA)}, 'Iguala', ${q(ORG)}, ${q(PEDRITO)}, 'private');
+              (${q(IGUALA)}, 'Iguala', ${q(ORG)}, ${q(PEDRITO)}, 'private'),
+              (${q(LEAVER_PROJECT)}, 'Del saliente', ${q(ORG)}, ${q(LEAVER)}, 'organization');
+            insert into public.workflows(id, user_id, org_id, title, visibility, type)
+              values (${q(LEAVER_WORKFLOW)}, ${q(LEAVER)}, ${q(ORG)}, 'Flujo', 'organization', 'assistant');
             insert into public.projects(id, name, org_id, user_id, visibility, archived_at)
               values (${q(ARCHIVED)}, 'Archivado', ${q(ORG)}, ${q(PEDRITO)}, 'private', now());
             insert into public.project_org_access_overrides(project_id, org_id, user_id, role)
@@ -167,5 +180,35 @@ describe.skipIf(!container)("who carries an asunto, in PostgreSQL", () => {
         expect(team(LAWYER)).toBe("matter_owner/active");
         expect(team(JUANITO)).toBe("editor/active");
         expect(team(PEDRITO)).toBe("editor/revoked");
+    });
+
+    it("refuses a person in training as the new carrier, in any practice area, and writes nothing", () => {
+        expect(failure(`select public.change_project_carrier(${q(ADMIN)}, ${q(PUBLIC_PROJECT)}, ${q(PUPIL)})`)).toContain("in training");
+        expect(carrier(PUBLIC_PROJECT)).toBe(uid(JUANITO));
+        expect(psql(`select count(*) from public.audit_events where action = 'project.owner_changed' and project_id = ${q(PUBLIC_PROJECT)}`)).toBe("1");
+    });
+
+    it("the handover function refuses an asunto for a person in training and still hands over the rest", () => {
+        expect(failure(`select public.assign_org_departure_item(${q(ORG)}, 'project', ${q(LEAVER_PROJECT)}, ${q(PUPIL)}, ${q(OWNER)})`)).toContain("in training");
+        psql(`select public.assign_org_departure_item(${q(ORG)}, 'workflow', ${q(LEAVER_WORKFLOW)}, ${q(PUPIL)}, ${q(OWNER)})`);
+        expect(psql(`select role from public.workflow_org_access_overrides where workflow_id = ${q(LEAVER_WORKFLOW)} and user_id = ${q(PUPIL)}`)).toBe("owner");
+        expect(psql(`select count(*) from public.project_org_access_overrides where project_id = ${q(LEAVER_PROJECT)} and user_id = ${q(PUPIL)}`)).toBe("0");
+    });
+
+    it("a departure that names a person in training for an asunto is refused whole: the member is still in the firm", () => {
+        expect(failure(`select public.remove_org_member(${q(ORG)}, ${q(LEAVER)}, ${q(OWNER)}, ${q(PUPIL)})`)).toContain("in training");
+        expect(psql(`select count(*) from public.org_members where org_id = ${q(ORG)} and user_id = ${q(LEAVER)}`)).toBe("1");
+        psql(`select public.remove_org_member(${q(ORG)}, ${q(LEAVER)}, ${q(OWNER)}, ${q(JUANITO)})`);
+        expect(psql(`select count(*) from public.org_members where org_id = ${q(ORG)} and user_id = ${q(LEAVER)}`)).toBe("0");
+    });
+
+    it("recovering an archived asunto with assign_to a person in training is refused, a lawyer is accepted", () => {
+        psql(`insert into public.projects(id, name, org_id, visibility, archived_at) values (${q(48)}, 'Archivado del saliente', ${q(ORG)}, 'private', now());
+            insert into public.org_departure_archives(org_id, kind, item_id, title, expires_at) values (${q(ORG)}, 'project', ${q(48)}, 'x', now() + interval '10 days');`);
+        const archive = psql(`select id from public.org_departure_archives where item_id = ${q(48)}`);
+        expect(failure(`select public.resolve_org_departure_archive(${q(ORG)}, '${archive}', ${q(OWNER)}, ${q(PUPIL)}, false)`)).toContain("in training");
+        expect(psql(`select count(*) from public.org_departure_archives where id = '${archive}'`)).toBe("1");
+        psql(`select public.resolve_org_departure_archive(${q(ORG)}, '${archive}', ${q(OWNER)}, ${q(JUANITO)}, false)`);
+        expect(psql(`select count(*) from public.org_departure_archives where id = '${archive}'`)).toBe("0");
     });
 });

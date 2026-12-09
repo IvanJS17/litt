@@ -144,8 +144,8 @@ describe("who is offered the choice of carrier", () => {
         expect(res.status).toBe(200);
         expect(res.body.carrier).toMatchObject({ user_id: PEDRITO, display_name: "Pedrito" });
         expect(res.body.has_team).toBe(false);
-        // Pedrito carries it already; the pupils (also in a practice other than this one's, which does not count here) and members of another firm are not offered.
-        expect(idsOf(res.body.candidates)).toEqual([ADMIN, ADMIN_OUTSIDE_TEAM, JUANITO, LAWYER, OTHER_PRACTICE_PUPIL, OWNER].sort());
+        // Pedrito carries it already; nobody in training (in any practice area) and no member of another firm is offered.
+        expect(idsOf(res.body.candidates)).toEqual([ADMIN, ADMIN_OUTSIDE_TEAM, JUANITO, LAWYER, OWNER].sort());
     });
 
     it("does not offer a person whose account is being deleted", async () => {
@@ -215,8 +215,8 @@ describe("changing who carries the asunto", () => {
         expect(carrierOf()).toBe(PEDRITO);
     });
 
-    it("refuses a pupil as the new carrier, and offers none", async () => {
-        const res = await call("put", PROJECT, { user_id: PUPIL });
+    it.each([["a pupil", PUPIL], ["a pupil of another practice area", OTHER_PRACTICE_PUPIL]])("refuses %s as the new carrier, and offers none", async (_who, userId) => {
+        const res = await call("put", PROJECT, { user_id: userId });
         expect(res.status).toBe(400);
         expect(res.body.code).toBe("carrier_target_trainee");
         expect(h.calls).toEqual([]);
