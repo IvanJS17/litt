@@ -350,7 +350,8 @@ no token; a failure is shown with the «no verificado: falla de ContextLex MX»
 label. The audit event is best-effort: if it cannot be written the run is still
 recorded (the audit helper never throws), so `law_alert_runs` is the complete
 record. The daily sweep, the stored notices and the alerts are described in
-[law-alerts.md](law-alerts.md); there is no screen yet.
+[law-alerts.md](law-alerts.md), which also says in plain words what «Cambios de ley» does and never does, and
+which ContextLex MX account it uses.
 
 **Not here.** `list_changes` is outside this list. Legal Data Hunter is not
 enabled; it would be a second entry of the same registry.

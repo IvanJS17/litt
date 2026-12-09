@@ -265,6 +265,9 @@ describe("the public start page without a session", () => {
         const donna = screen.getByRole("article", { name: "Donna, for retainer clients" });
         expect(donna).toHaveTextContent("Requests by email");
         expect(donna).toHaveTextContent("Retainer panel");
+        expect(donna).toHaveTextContent("Law changes");
+        expect(donna).toHaveTextContent("your firm’s ContextLex MX account");
+        expect(donna).toHaveTextContent("a notice is not proof a law is in force");
         expect(donna).toHaveTextContent("until a lawyer accepts it");
         expect(donna.textContent).not.toMatch(/\bhours?\b/i);
         expect(screen.getByRole("article", { name: /Claude or ChatGPT/ })).toHaveTextContent("tracked changes");

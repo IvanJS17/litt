@@ -48,6 +48,7 @@ export const lawAlerts = (over: Partial<MatterLawAlerts> = {}): MatterLawAlerts 
   ],
   alerts: [],
   filtered: [],
+  stats: { accepted: 0, dismissed: 0, pending: 0, filtered_out: 0, unclassified: 0 },
   truncated: false,
   ...over,
 });

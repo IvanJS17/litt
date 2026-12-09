@@ -3724,6 +3724,20 @@ export type LawAlertItem = {
 /** The query the last review sent, shown beside the result. */
 export type LawAlertSweepQuery = { since: string; consulted_at: string };
 
+/** Counts of every alert of the iguala, each in exactly one bucket (they add up to the total). Nothing here turns anything off. */
+export type LawAlertStats = {
+  /** Reviewed («Revisar»), whatever Jev or the filter said. */
+  accepted: number;
+  /** Dismissed with a reason, whatever Jev or the filter said. */
+  dismissed: number;
+  /** Still to decide, shown (within the client's materias, not classed «no»), classified. */
+  pending: number;
+  /** Still to decide and set aside by the filter (classed «no» or outside the client's materias). */
+  filtered_out: number;
+  /** Still to decide, shown, and Jev gave no valid answer. */
+  unclassified: number;
+};
+
 export type MatterLawAlerts = {
   retainer: boolean;
   status: LawAlertStatus;
@@ -3742,6 +3756,8 @@ export type MatterLawAlerts = {
   alerts: LawAlertItem[];
   /** Classed «no» or outside the client's materias, kept so an omission can be caught. */
   filtered: LawAlertItem[];
+  /** Counts over all the iguala's alerts, not only the ones listed. */
+  stats: LawAlertStats;
   truncated: boolean;
 };
 

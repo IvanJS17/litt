@@ -3481,9 +3481,10 @@
           "i7": "Who could take it, and why",
           "i8": "Requests good for training",
           "i9": "Quarterly client report",
-          "i10": "Retainer panel"
+          "i10": "Retainer panel",
+          "i11": "Law changes"
         },
-        "note": "No date is calculated by the AI: they come from facts a lawyer confirmed. The Radar helps you plan and does not calculate procedural deadlines. Routing suggestions come from fixed rules with no AI; they count requests and rate nobody. A retainer is worth what it resolves: the client report shows what was handled and in how many days, and the internal figures stay in the panel, with no names."
+        "note": "No date is calculated by the AI: they come from facts a lawyer confirmed. The Radar helps you plan and does not calculate procedural deadlines. Routing suggestions come from fixed rules with no AI; they count requests and rate nobody. A retainer is worth what it resolves: the client report shows what was handled and in how many days, and the internal figures stay in the panel, with no names. “Law changes”, with your firm’s ContextLex MX account, tells you about Diario Oficial publications that may touch a client; it writes to no client, makes no legal judgment, and a notice is not proof a law is in force."
       },
       "claude": {
         "title": "LiTT from Claude or ChatGPT",
@@ -5268,6 +5269,10 @@
     "query": "Searched: DOF notices since {since} · checked on {when}",
     "readOnly": "Read-only: your role cannot review or dismiss notices.",
     "truncated": "There are more notices than are shown here.",
+    "stats": {
+      "line": "Of {total, plural, one {# notice} other {# notices}}: {accepted, plural, other {# reviewed}}, {dismissed, plural, other {# dismissed}}, {pending, plural, other {# pending}}",
+      "filtered": "{count, plural, other {#}} set aside by the filter"
+    },
     "status": {
       "off": "Off.",
       "offCan": "It will be checked with your ContextLex MX account every morning; notices arrive from today on.",

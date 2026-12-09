@@ -7574,7 +7574,7 @@ export async function getMatterLawAlerts(
         lawAlertsPath(projectId, matterId),
     );
     // A reply without its lists or its status is a failed load, never «no alerts».
-    if (typeof data?.status?.state !== "string" || !Array.isArray(data.alerts) || !Array.isArray(data.filtered) || !Array.isArray(data.people))
+    if (typeof data?.status?.state !== "string" || !Array.isArray(data.alerts) || !Array.isArray(data.filtered) || !Array.isArray(data.people) || !["accepted", "dismissed", "pending", "filtered_out", "unclassified"].every((key) => Number.isFinite((data.stats as Record<string, unknown> | undefined)?.[key])))
         throw new Error("Malformed law alerts response");
     return data;
 }

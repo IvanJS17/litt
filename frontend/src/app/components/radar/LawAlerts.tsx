@@ -157,6 +157,24 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
     : null;
   const needsConnection = failure?.code === "no_connection" || failure?.code === "revoked";
 
+  // Counts only, so the lawyer can judge how useful the radar is for this client; nothing is turned off by them.
+  const { stats } = data;
+  const statsTotal = stats.accepted + stats.dismissed + stats.pending + stats.filtered_out + stats.unclassified;
+  const statsLine =
+    statsTotal > 0
+      ? [
+          t("lawAlerts.stats.line", {
+            total: statsTotal,
+            accepted: stats.accepted,
+            dismissed: stats.dismissed,
+            pending: stats.pending + stats.unclassified,
+          }),
+          stats.filtered_out > 0 ? t("lawAlerts.stats.filtered", { count: stats.filtered_out }) : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : null;
+
   let statusBlock: React.ReactNode;
   switch (status.state) {
     case "off":
@@ -299,6 +317,7 @@ export function LawAlerts({ projectId, matterId }: { projectId: string; matterId
             {name ? t("lawAlerts.reviewer", { name, since: day(status.since_date) }) : t("lawAlerts.reviewerUnknown", { since: day(status.since_date) })}
           </p>
         ) : null}
+        {statsLine ? <p className="text-xs text-gray-600">{statsLine}</p> : null}
         {on && data.last_query ? (
           <p className="break-words text-xs text-gray-600">
             {t("lawAlerts.query", { since: day(data.last_query.since), when: moment(data.last_query.consulted_at) })}

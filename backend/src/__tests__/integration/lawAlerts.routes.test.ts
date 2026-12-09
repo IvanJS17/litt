@@ -233,6 +233,61 @@ describe("reading the screen", () => {
         expect(res.body).toMatchObject({ can_write: true, can_switch: false, connection: null });
     });
 
+    it("counts every alert of the iguala in one bucket, with the same access as the read", async () => {
+        turnOn();
+        seedAlert(1, MATTER, { classification: "unclassified" });
+        seedAlert(2, MATTER, { classification: "tal_vez" });
+        seedAlert(3, MATTER, { classification: "no" });
+        seedAlert(4, MATTER, { outside_materias: true });
+        seedAlert(5, MATTER, { status: "accepted", decided_by: OWNER, decided_at: "2026-12-09T15:00:00Z" });
+        seedAlert(6, MATTER, { status: "dismissed", classification: "no", decision_reason: "no aplica", decided_by: OWNER, decided_at: "2026-12-09T15:00:00Z" });
+        seedAlert(7, SECOND_MATTER); // another iguala's alert: never counted here
+        const expected = { accepted: 1, dismissed: 1, pending: 1, filtered_out: 2, unclassified: 1 };
+        for (const user of [OWNER, EDITOR, VIEWER, TRAINEE]) {
+            as(user);
+            const res = await request(app).get(base);
+            expect(res.status).toBe(200);
+            expect(res.body.stats).toEqual(expected);
+        }
+        for (const user of [STRANGER, OUTSIDER]) {
+            as(user);
+            const res = await request(app).get(base);
+            expect(res.status).toBe(404);
+            expect(JSON.stringify(res.body)).not.toContain("filtered_out");
+        }
+        as(OWNER);
+        const plain = await request(app).get(`/projects/${PLAIN_PROJECT}/matters/${PLAIN_MATTER}/law-alerts`);
+        expect(plain.body.stats).toEqual({ accepted: 0, dismissed: 0, pending: 0, filtered_out: 0, unclassified: 0 });
+    });
+
+    it("splits the lists by status first, then by filter, so the counts and the folders are the same partition", async () => {
+        turnOn();
+        seedAlert(1, MATTER, { classification: "no", status: "accepted", decided_by: OWNER, decided_at: "2026-12-09T15:00:00Z" }); // set aside, then reviewed
+        seedAlert(2, MATTER, { outside_materias: true, status: "dismissed", decision_reason: "no aplica", decided_by: OWNER, decided_at: "2026-12-09T15:00:00Z" });
+        seedAlert(3, MATTER, { classification: "no" });
+        seedAlert(4, MATTER, { outside_materias: true });
+        seedAlert(5, MATTER);
+        as(EDITOR);
+        const res = await request(app).get(base);
+        const ids = (list: { id: string }[]) => list.map((a) => a.id).sort();
+        expect(ids(res.body.alerts)).toEqual([ALERT(1), ALERT(2), ALERT(5)].sort());
+        expect(ids(res.body.filtered)).toEqual([ALERT(3), ALERT(4)].sort());
+        expect(res.body.filtered.length).toBe(res.body.stats.filtered_out);
+        const decided = res.body.alerts.filter((a: { status: string }) => a.status !== "pending").length;
+        expect(decided).toBe(res.body.stats.accepted + res.body.stats.dismissed);
+        expect(res.body.alerts.find((a: { id: string }) => a.id === ALERT(2))).toMatchObject({ outside_materias: true, status: "dismissed" });
+    });
+
+    it("counts exactly when the alerts outnumber the gateway's max rows", async () => {
+        turnOn();
+        for (let n = 1; n <= 1200; n++) seedAlert(n, MATTER, n <= 100 ? { status: "accepted", decided_by: OWNER, decided_at: "2026-12-09T15:00:00Z" } : n <= 300 ? { classification: "no" } : {});
+        as(OWNER);
+        const res = await request(app).get(base);
+        expect(res.status).toBe(200);
+        expect(res.body.stats).toEqual({ accepted: 100, dismissed: 0, pending: 900, filtered_out: 200, unclassified: 0 });
+        expect(res.body.truncated).toBe(true);
+    });
+
     it("says what the last review asked and never «sin cambios» when it failed", async () => {
         turnOn();
         tables().law_alert_sweeps.push({
