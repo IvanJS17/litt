@@ -35,6 +35,7 @@ export function startWhatsappWorker(): WhatsappManager | null {
   manager.start();
   // Closing the batches of the groups' messages (conversation documents, requests): every half minute, one pass at a time.
   const batches = createBatchRunner({ db });
+  void batches.startup().catch(() => {});
   let running = false;
   batchTimer = setInterval(() => {
     if (running) return;

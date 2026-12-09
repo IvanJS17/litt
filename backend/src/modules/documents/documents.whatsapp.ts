@@ -97,9 +97,13 @@ export async function appendConversation(
     if (!storageEnabled) return failure("unavailable", "File storage is not available right now.");
     const allowed = await mayWrite(db, args);
     if (!allowed.ok) return allowed;
-    for (let attempt = 0; attempt < 2 && args.documentId; attempt += 1) {
+    for (let attempt = 0; attempt < 3 && args.documentId; attempt += 1) {
         const appended = await appendToExisting(db, { ...args, documentId: args.documentId });
-        if (appended === "retry") continue;
+        if (appended === "retry") {
+            // Moved on twice under us: the batch waits for the next pass rather than making a second document of the day.
+            if (attempt === 2) return failure("conflict", "The conversation document keeps changing.");
+            continue;
+        }
         if (appended) return appended;
         break;
     }

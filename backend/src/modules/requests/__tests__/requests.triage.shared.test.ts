@@ -84,9 +84,9 @@ describe("the cap", () => {
 });
 
 describe("what Jev is sent about the candidates (J5)", () => {
-    it("is an opaque key and the function in the matter: no name, no email, no id", () => {
+    it("is an opaque key and the function in the matter: no name, no email, no id", async () => {
         const plan = buildJevQuestions(TYPES, CANDIDATES);
-        const body = JSON.stringify({ model: JEV_MODEL, state: jevState("Contrato", []), questions: plan.questions });
+        const body = JSON.stringify({ model: JEV_MODEL, state: await jevState("Contrato", []), questions: plan.questions });
         const candidates = (plan.questions.abogado as { criteria: Record<string, string> }).criteria;
         expect(Object.keys(candidates)).toEqual(["abogado_1", "abogado_2"]);
         expect(Object.values(candidates)).toEqual(["Responsable del asunto.", "Colabora en el asunto."]);

@@ -5,6 +5,8 @@ vi.mock("../../../lib/audit", () => ({
   recordAudit: vi.fn(async (_db: unknown, event: Record<string, unknown>) => void h.audits.push(event)),
   insertAuditEvent: vi.fn(async (_db: unknown, event: Record<string, unknown>) => void h.audits.push(event)),
 }));
+const reported = vi.hoisted(() => ({ errors: [] as unknown[] }));
+vi.mock("../../../lib/observability/report", () => ({ reportError: (error: unknown) => void reported.errors.push(error) }));
 vi.mock("../../../lib/aiCallUsage", () => ({ recordAiCallUsage: vi.fn(async () => {}), estimateCostUsd: () => null, meteredCompletion: vi.fn() }));
 
 import { createIntakeRequest } from "../../requests/requests.service";
@@ -48,19 +50,22 @@ const documents = {
     const before = known ? documents.versions.filter((version) => version.documentId === documentId).at(-1)!.text : "";
     const versionId = crypto.randomUUID();
     documents.versions.push({ documentId, versionId, text: before + args.addition });
-    db.tables.documents!.push({ id: documentId, project_id: args.projectId, filename: args.title });
+    const document = db.tables.documents!.find((row) => row.id === documentId);
+    if (document) document.current_version_id = versionId;
+    else db.tables.documents!.push({ id: documentId, project_id: args.projectId, filename: args.title, current_version_id: versionId });
     db.tables.document_versions!.push({ id: versionId, document_id: documentId });
     return { ok: true as const, data: { document_id: documentId, version_id: versionId, filename: args.title, created: !known } };
   },
 };
 
+const storage = { on: true };
 const triage = vi.fn();
 const documentTriage = vi.fn();
 const classify = vi.fn();
 const channelGate = vi.fn();
-const sinkOf = () => createWhatsappSink({ db: db.db, store: documents.store as never, now: () => wallClock });
+const sinkOf = () => createWhatsappSink({ db: db.db, store: documents.store as never, now: () => wallClock, storage: () => storage.on });
 const runner = () =>
-  createBatchRunner({ db: db.db, now: () => wallClock, append: documents.append as never, classify, triage, documentTriage, channelGate });
+  createBatchRunner({ db: db.db, now: () => wallClock, append: documents.append as never, classify, triage, documentTriage, channelGate, storage: () => storage.on });
 
 const textMessage = (chat: string, id: string, text: string, extra: Record<string, unknown> = {}) => ({
   chatJid: chat,
@@ -100,7 +105,9 @@ beforeEach(async () => {
   wallClock = Date.parse("2026-12-08T18:00:00Z");
   clock.now = wallClock;
   h.audits = [];
+  reported.errors = [];
   Object.assign(documents, { files: [], days: new Map(), versions: [], full: false });
+  storage.on = true;
   triage.mockReset();
   documentTriage.mockReset();
   classify.mockReset();
@@ -402,7 +409,7 @@ describe("a batch", () => {
   it("waits for the next pass when the matter cannot be written to, and loses nothing", async () => {
     await deliver(textMessage(ASUNTO, "U1", "uno"));
     quiet();
-    const failing = createBatchRunner({ db: db.db, now: () => wallClock, append: (async () => ({ ok: false, kind: "forbidden", detail: "x" })) as never, classify, triage, documentTriage, channelGate });
+    const failing = createBatchRunner({ db: db.db, storage: () => true, now: () => wallClock, append: (async () => ({ ok: false, kind: "forbidden", detail: "x" })) as never, classify, triage, documentTriage, channelGate });
     await failing.tick();
     expect(messages()[0]).toMatchObject({ status: "pending", body: "uno" });
     await runner().tick();
@@ -428,5 +435,95 @@ describe("a batch", () => {
     expect(audit).toMatchObject({ userId: OWNER, orgId: ORG, projectId: P.ownerOpen });
     expect(JSON.stringify(audit)).not.toContain("contenido privado");
     expect(JSON.stringify(audit)).not.toContain("Cliente Prueba");
+  });
+});
+
+describe("a process that dies, and a server that cannot keep what arrives", () => {
+  const sayNew = () => classify.mockResolvedValue({ kind: "new" });
+  const messageText = () => JSON.stringify(messages().map((row) => [row.body, row.sender_name]));
+
+  it("keeps the text until Donna was given the batch, and a pass after the crash makes the request once", async () => {
+    sayNew();
+    await deliver(textMessage(IGUALA, "X1", "Necesitamos revisar el poder notarial urgente"));
+    quiet();
+    // The process dies while the classifier is working: nothing comes back.
+    classify.mockImplementationOnce(() => Promise.reject(new Error("process killed")));
+    await runner().tick();
+    expect(db.tables.matter_requests).toHaveLength(0);
+    expect(messages()[0]).toMatchObject({ status: "written", body: expect.stringContaining("poder notarial") });
+    expect(text()).toContain("poder notarial");
+    // Another process takes over after the stale period and finishes it.
+    wallClock += 6 * 60_000;
+    await runner().tick();
+    expect(db.tables.matter_requests).toHaveLength(1);
+    expect(triage).toHaveBeenCalledTimes(1);
+    expect(messages()[0]).toMatchObject({ status: "done", body: null, sender_name: null });
+    // And a further pass makes nothing more.
+    wallClock += 6 * 60_000;
+    await runner().tick();
+    expect(db.tables.matter_requests).toHaveLength(1);
+    expect(documents.versions).toHaveLength(1);
+  });
+
+  it("does not make the request twice when the process died right after making it", async () => {
+    sayNew();
+    await deliver(textMessage(IGUALA, "X2", "Necesitamos un contrato de servicios"));
+    quiet();
+    classify.mockImplementationOnce(() => Promise.reject(new Error("killed")));
+    await runner().tick();
+    const made = await createIntakeRequest(db.db, { matterId: M.team, projectId: P.team, userId: OWNER, title: "Hecha antes de morir" });
+    db.tables.whatsapp_messages![0]!.request_id = made.ok ? made.data.requestId : null;
+    wallClock += 6 * 60_000;
+    await runner().tick();
+    expect(db.tables.matter_requests).toHaveLength(1);
+    expect(classify).toHaveBeenCalledTimes(1);
+    expect(messages()[0]).toMatchObject({ status: "done", body: null });
+  });
+
+  it("a batch that cannot be written does not keep the client's text past the retention limit, and says so", async () => {
+    await deliver(textMessage(ASUNTO, "Y1", "texto del cliente que no se puede escribir"));
+    quiet();
+    const failing = createBatchRunner({ db: db.db, storage: () => true, now: () => wallClock, append: (async () => ({ ok: false, kind: "forbidden", detail: "x" })) as never, classify, triage, documentTriage, channelGate });
+    await failing.tick();
+    expect(messageText()).toContain("texto del cliente");
+    wallClock += 23 * 3_600_000;
+    await failing.tick();
+    expect(messageText()).toContain("texto del cliente");
+    wallClock += 2 * 3_600_000;
+    const result = await failing.tick();
+    expect(result.expired).toBe(1);
+    expect(messageText()).not.toContain("texto del cliente");
+    expect(messages()[0]).toMatchObject({ status: "expired", body: null, sender_name: null });
+    expect(JSON.stringify(db.tables)).not.toContain("texto del cliente");
+    expect(reported.errors.some((error) => String((error as Error).message).includes("retention limit"))).toBe(true);
+  });
+
+  it("a failing group is reported once in a while, not on every pass", async () => {
+    await deliver(textMessage(ASUNTO, "Y2", "algo"));
+    quiet();
+    const failing = createBatchRunner({ db: db.db, storage: () => true, now: () => wallClock, append: (async () => ({ ok: false, kind: "forbidden", detail: "x" })) as never, classify, triage, documentTriage, channelGate });
+    for (let i = 0; i < 5; i += 1) {
+      await failing.tick();
+      wallClock += 30_000;
+    }
+    expect(reported.errors.filter((error) => String((error as Error).message).includes("could not be closed"))).toHaveLength(1);
+  });
+
+  it("with no file storage the worker says so at start, marks the channel for the firm's page, keeps nothing and does not retry in silence", async () => {
+    storage.on = false;
+    const stopped = runner();
+    await stopped.startup();
+    expect(reported.errors.some((error) => String((error as Error).message).includes("no file storage"))).toBe(true);
+    expect(db.tables.whatsapp_sessions![0]!.intake_problem).toBe("storage");
+    await deliver(textMessage(ASUNTO, "Z1", "no se puede guardar"));
+    expect(messages()).toHaveLength(0);
+    quiet();
+    expect(await stopped.tick()).toMatchObject({ closed: 0 });
+    // Reported once, not at each pass.
+    expect(reported.errors.filter((error) => String((error as Error).message).includes("no file storage"))).toHaveLength(1);
+    // When storage comes back the mark goes.
+    storage.on = true;
+    await stopped.tick();
+    expect(db.tables.whatsapp_sessions![0]!.intake_problem).toBeNull();
   });
 });

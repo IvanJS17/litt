@@ -18,6 +18,7 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "../../lib/appError";
 import { recordAudit } from "../../lib/audit";
+import { storageEnabled } from "../../lib/storage";
 import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
 import { appendConversation, conversationFilename } from "../documents/documents.service";
@@ -35,6 +36,8 @@ import {
 import { classifyBatch, type BatchVerdict } from "./whatsapp.classify";
 import {
   BATCH_CLAIM_STALE_MS,
+  BATCH_WRITTEN_STALE_MS,
+  MESSAGE_RETENTION_MS,
   BATCH_MAX_MESSAGES,
   BATCH_QUIET_MS,
   MAX_OPEN_REQUESTS_SHOWN,
@@ -52,6 +55,8 @@ export type BatchDeps = {
   triage?: typeof startIntakeTriage;
   documentTriage?: typeof startIntakeDocumentTriage;
   channelGate?: typeof checkChannelRoute;
+  /** Whether the server can store files and documents (tests say no to see the channel stop). */
+  storage?: () => boolean;
 };
 
 type Row = {
@@ -77,7 +82,11 @@ export function conversationLines(rows: readonly Pick<Row, "sender_name" | "body
     .join("\n");
 }
 
-export type BatchRunner = { tick(): Promise<{ closed: number }> };
+export type BatchRunner = {
+  tick(): Promise<{ closed: number; concluded: number; expired: number }>;
+  /** At start: says plainly (a `[report]` line and the firm's page) when the server cannot store what arrives. */
+  startup(): Promise<void>;
+};
 
 export function createBatchRunner(deps: BatchDeps): BatchRunner {
   const now = deps.now ?? Date.now;
@@ -86,6 +95,25 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
   const triage = deps.triage ?? startIntakeTriage;
   const documentTriage = deps.documentTriage ?? startIntakeDocumentTriage;
   const channelGate = deps.channelGate ?? checkChannelRoute;
+  const storageOn = deps.storage ?? (() => storageEnabled);
+  // What each group's failure last said, so a batch that cannot be written is reported once in a while, not every pass.
+  const lastReported = new Map<string, number>();
+  const REPORT_EVERY_MS = 10 * 60_000;
+  let marked: boolean | null = null;
+
+  /** The firm's page says the server cannot keep what arrives while storage is off, and stops saying it when it is back. */
+  async function checkChannel(): Promise<boolean> {
+    const on = storageOn();
+    if (marked !== on) {
+      if (!on)
+        reportError(new AppError("whatsapp.storage_unavailable", "[whatsapp] the server has no file storage: messages of assigned groups are NOT kept until it is configured"), {
+          tags: { operation: "whatsapp.batch.storage" },
+        });
+      await deps.db.from("whatsapp_sessions").update({ intake_problem: on ? null : "storage" }).eq("wanted", true);
+      marked = on;
+    }
+    return on;
+  }
 
   async function releaseStale(): Promise<void> {
     const before = new Date(now() - BATCH_CLAIM_STALE_MS).toISOString();
@@ -174,7 +202,6 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     // 1. The conversation document of each day the batch touches.
     const byDay = new Map<string, Row[]>();
     for (const row of rows) byDay.set(dayOf(row.sent_at), [...(byDay.get(dayOf(row.sent_at)) ?? []), row]);
-    let latest: { documentId: string; versionId: string } | null = null;
     for (const [day, dayRows] of byDay) {
       const { data: known } = await deps.db.from("whatsapp_days").select("document_id").eq("org_id", orgId).eq("group_jid", groupJid).eq("day", day).maybeSingle();
       const title = conversationFilename(subject, day);
@@ -192,40 +219,104 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
         // The person cannot write here now, or storage is full: the batch waits (and the page says why later).
         throw new AppError("whatsapp.batch_not_written", `[whatsapp] a batch could not be written: ${written.kind}`);
       }
-      if (written.data.created)
-        await deps.db.from("whatsapp_days").upsert({ org_id: orgId, group_jid: groupJid, day, project_id: group.project_id, document_id: written.data.document_id }, { onConflict: "org_id,group_jid,day" });
-      latest = { documentId: written.data.document_id, versionId: written.data.version_id };
-      // The text of this day is in the matter now: the record keeps no content (and a retry does not write it twice).
+      if (written.data.created) {
+        const { error: dayError } = await deps.db.from("whatsapp_days").upsert({ org_id: orgId, group_jid: groupJid, day, project_id: group.project_id, document_id: written.data.document_id }, { onConflict: "org_id,group_jid,day" });
+        if (dayError) throw dayError;
+      }
+      // The text of this day is in the matter now. It stays on the record, marked written, until Donna has been given
+      // the batch: a process that dies in between is picked up again by `reconcile`, so no petition is lost.
       await deps.db
         .from("whatsapp_messages")
-        .update({ status: "done", sender_name: null, body: null })
+        .update({ status: "written", claimed_at: new Date(now()).toISOString() })
         .in("id", dayRows.map((row) => row.id));
     }
+    await conclude(batchId);
+  }
+
+  /** The second half of a batch: give it to Donna (an iguala), then, and only then, clear the text from the record. */
+  async function conclude(batchId: string): Promise<void> {
+    const { data: rowData, error: rowError } = await deps.db
+      .from("whatsapp_messages")
+      .select("id, org_id, group_jid, project_id, sender_name, body, kind, sent_at, document_id, version_id, request_id")
+      .eq("batch_id", batchId)
+      .eq("status", "written")
+      .order("sent_at", { ascending: true });
+    if (rowError) throw rowError;
+    const rows = (rowData ?? []) as unknown as (Row & { request_id: string | null })[];
+    if (rows.length === 0) return;
+    const { org_id: orgId, group_jid: groupJid } = rows[0]!;
+    const { data: groupData, error: groupError } = await deps.db.from("whatsapp_groups").select("subject, project_id, assigned_by").eq("org_id", orgId).eq("group_jid", groupJid).maybeSingle();
+    if (groupError) throw groupError;
+    const group = groupData as { subject: string; project_id: string | null; assigned_by: string | null } | null;
+    if (!group || !group.project_id || !group.assigned_by || group.project_id !== rows[0]!.project_id) {
+      await deps.db.from("whatsapp_messages").delete().eq("batch_id", batchId);
+      return;
+    }
+    const lastDay = dayOf(rows[rows.length - 1]!.sent_at);
+    const { data: dayData } = await deps.db.from("whatsapp_days").select("document_id").eq("org_id", orgId).eq("group_jid", groupJid).eq("day", lastDay).maybeSingle();
+    const documentId = (dayData as { document_id: string | null } | null)?.document_id ?? null;
+    const { data: current } = documentId ? await deps.db.from("documents").select("current_version_id, trashed_at").eq("id", documentId).maybeSingle() : { data: null };
+    const versionId = (current as { current_version_id: string | null } | null)?.current_version_id ?? null;
+    if (!documentId || !versionId) throw new AppError("whatsapp.day_document_missing", "[whatsapp] the conversation document of a batch is gone");
+    // A day's document the person moved to the Papelera is not material of a request: only the files are.
+    const latest = (current as { trashed_at: string | null } | null)?.trashed_at ? null : { documentId, versionId };
 
     const files = rows.filter((row) => row.document_id && row.version_id).map((row) => ({ documentId: row.document_id!, versionId: row.version_id! }));
-    let outcome: Record<string, unknown> = { donna: "not_an_iguala" };
-    try {
-      outcome = await toDonna({ orgId, groupJid, batchId, userId, projectId: group.project_id, subject, rows, conversation: conversationLines(rows), latest: latest!, files });
-    } catch (error) {
-      reportError(new AppError("whatsapp.donna_failed", "[whatsapp] the batch could not be given to Donna", { cause: error }), { tags: { operation: "whatsapp.batch.donna" } });
-      outcome = { donna: "failed" };
-    }
+    // A request this batch already made (the process died after making it): it is not made twice.
+    const madeBefore = rows.find((row) => row.request_id)?.request_id ?? null;
+    const outcome: Record<string, unknown> = madeBefore
+      ? { donna: "already_given", request_id: madeBefore }
+      : await toDonna({ orgId, groupJid, batchId, userId: group.assigned_by, projectId: group.project_id, subject: group.subject.slice(0, MAX_SUBJECT_CHARS), rows, conversation: conversationLines(rows), latest, files });
+    // Given (or nothing to give): now the record keeps no content.
+    await deps.db.from("whatsapp_messages").update({ status: "done", sender_name: null, body: null }).eq("batch_id", batchId);
     await recordAudit(deps.db, {
-      userId,
+      userId: group.assigned_by,
       orgId,
       action: "whatsapp.batch_written",
       surface: "organization",
       projectId: group.project_id,
-      detail: {
-        org_id: orgId,
-        project_id: group.project_id,
-        batch_id: batchId,
-        messages: rows.length,
-        files: files.length,
-        document_id: latest!.documentId,
-        ...outcome,
-      },
+      detail: { org_id: orgId, project_id: group.project_id, batch_id: batchId, messages: rows.length, files: files.length, document_id: documentId, ...outcome },
     });
+  }
+
+  /** Batches written to the matter whose process died (or failed) before Donna was given them: finish them. */
+  async function reconcile(): Promise<number> {
+    const before = new Date(now() - BATCH_WRITTEN_STALE_MS).toISOString();
+    const { data } = await deps.db.from("whatsapp_messages").select("batch_id").eq("status", "written").lt("claimed_at", before).limit(200);
+    let concluded = 0;
+    for (const batchId of new Set(((data ?? []) as { batch_id: string | null }[]).map((row) => row.batch_id).filter((id): id is string => !!id))) {
+      // Taken by bumping the clock, only if still stale: a second process finds nothing to take.
+      const { data: taken } = await deps.db.from("whatsapp_messages").update({ claimed_at: new Date(now()).toISOString() }).eq("batch_id", batchId).eq("status", "written").lt("claimed_at", before).select("id");
+      if (((taken ?? []) as unknown[]).length === 0) continue;
+      try {
+        await conclude(batchId);
+        concluded += 1;
+      } catch (error) {
+        reportOnce(`batch:${batchId}`, new AppError("whatsapp.donna_failed", "[whatsapp] a written batch could not be given to Donna", { cause: error }), "whatsapp.batch.donna");
+      }
+    }
+    return concluded;
+  }
+
+  /** What waited longer than MESSAGE_RETENTION_MS is cleared whatever happened to it: the text never piles up. */
+  async function expire(): Promise<number> {
+    const before = new Date(now() - MESSAGE_RETENTION_MS).toISOString();
+    const { data } = await deps.db
+      .from("whatsapp_messages")
+      .update({ status: "expired", sender_name: null, body: null })
+      .in("status", ["pending", "batching", "written"])
+      .lt("created_at", before)
+      .select("id");
+    const count = ((data ?? []) as unknown[]).length;
+    if (count > 0)
+      reportError(new AppError("whatsapp.messages_expired", `[whatsapp] ${count} message(s) were not written to their matter within the retention limit and were cleared`), { tags: { operation: "whatsapp.batch.expire" } });
+    return count;
+  }
+
+  function reportOnce(key: string, error: AppError, operation: string): void {
+    if (now() - (lastReported.get(key) ?? 0) < REPORT_EVERY_MS) return;
+    lastReported.set(key, now());
+    reportError(error, { tags: { operation } });
   }
 
   /** The iguala path. Returns what happened, as ids and codes only. */
@@ -238,7 +329,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     subject: string;
     rows: Row[];
     conversation: string;
-    latest: { documentId: string; versionId: string };
+    latest: { documentId: string; versionId: string } | null;
     files: { documentId: string; versionId: string }[];
   }): Promise<Record<string, unknown>> {
     const { data: matterData, error: matterError } = await deps.db.from("matters").select("id, is_retainer, status").eq("project_id", batch.projectId).limit(1);
@@ -269,7 +360,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     if (verdict.kind === "unavailable") return { donna: "classification_unavailable", reason: verdict.code };
     if (verdict.kind === "conversation") return { donna: "conversation" };
 
-    const documents = [batch.latest, ...batch.files];
+    const documents = [...(batch.latest ? [batch.latest] : []), ...batch.files];
     if (verdict.kind === "new") {
       const first = texts.find((row) => !(row.body ?? "").startsWith("[")) ?? texts[0];
       const title = `${(first.body ?? "").replace(/\s+/g, " ").trim().slice(0, TITLE_MAX)}` || "Mensaje de WhatsApp";
@@ -301,17 +392,24 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
   }
 
   return {
+    async startup() {
+      await checkChannel();
+    },
     async tick() {
+      const on = await checkChannel();
+      const expired = await expire();
+      if (!on) return { closed: 0, concluded: 0, expired };
       await releaseStale();
+      const concluded = await reconcile();
       let closed = 0;
       for (const group of await dueGroups()) {
         try {
           if (await closeGroup(group.orgId, group.groupJid)) closed += 1;
         } catch (error) {
-          reportError(new AppError("whatsapp.batch_failed", "[whatsapp] a batch could not be closed", { cause: error }), { tags: { operation: "whatsapp.batch" } });
+          reportOnce(`group:${group.orgId}|${group.groupJid}`, new AppError("whatsapp.batch_failed", "[whatsapp] a batch could not be closed", { cause: error }), "whatsapp.batch");
         }
       }
-      return { closed };
+      return { closed, concluded, expired };
     },
   };
 }

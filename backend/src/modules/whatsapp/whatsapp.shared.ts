@@ -52,6 +52,15 @@ export const BATCH_QUIET_MS = 10 * 60_000;
 export const BATCH_MAX_MESSAGES = 30;
 /** How often the worker looks for batches that can close. */
 export const BATCH_TICK_MS = 30_000;
+/** A batch written to the matter whose hand-over to Donna did not finish is finished by another pass after this long. */
+export const BATCH_WRITTEN_STALE_MS = 5 * 60_000;
+/**
+ * The longest a message's text and the sender's name stay on the record whatever happens (a batch that cannot be written
+ * because the person lost access, the storage is full, the database fails): after this they are cleared and the message
+ * is marked expired. 24 hours: the 10 quiet minutes of a batch plus a working day for someone to fix the cause; the
+ * conversation is not recoverable from the record afterwards, which is why it is reported.
+ */
+export const MESSAGE_RETENTION_MS = 24 * 3_600_000;
 /** A batch taken by a process that died is taken again after this long. */
 export const BATCH_CLAIM_STALE_MS = 15 * 60_000;
 /** The most text kept of one message, the most sender-name characters, the most open requests a classifier is shown. */
@@ -151,6 +160,8 @@ export type SessionRow = {
   updated_at?: string | null;
   /** Set by the page when a person wants the group list read again; the worker serves it. */
   groups_requested_at?: string | null;
+  /** Set by the worker when the server cannot keep what a group sends. */
+  intake_problem?: "storage" | null;
 };
 
 /** What a group JID looks like for each kind of chat. */

@@ -221,8 +221,10 @@ write in the matter; if not, the batch waits (and is deleted if the group is una
    in the matter, the batch is classified by **Jev** (the platform's classifier, `lib/jev.ts`, as Donna's triage does:
    the egress is recorded before the text leaves, tokens go to `ai_call_usage`): *new petition*, *follow-up of one of
    the matter's open requests (the 15 newest)*, or *conversation only*. The client's text goes in the call's `state` as
-   **data**, bounded to its last 6,000 characters, each open request's title as one bounded line, and the questions say
-   to ignore any order inside the text (rules 4 and 13: no prompt of ours embeds the text). **Only a clear answer
+   **data**, bounded to its last 6,000 characters, **inside a block fenced by the shared builders** (`lib/jevState.ts` → `fencedAsync`, a
+   nonce per call; the triage's `jevState` uses the same helper) with each open request's title fenced too, and the questions say
+   to ignore any order inside the blocks (rules 4 and 13; `promptFenceUse.test.ts` requires every caller of Jev to build its state
+   that way, with the citation check as the one listed exception). **Only a clear answer
    acts** (0.6 for the kind; 0.7 for which request and that it applies); anything else is conversation only. A batch
    of only images or voice notes is not classified.
    - **New** → `createIntakeRequest` (the email «directo a Donna» intake: a draft request `received`, its history says
@@ -242,6 +244,25 @@ write in the matter; if not, the batch waits (and is deleted if the group is una
    is ever used. If Jev is not configured or fails, the same: material only, nothing created, the reason in the batch's
    audit event.
 
+**Durability and retention.** Closing a batch is two steps. First the lines are written to the day's document and the
+messages are marked `written`, **keeping their text**. Only after Donna has been given the batch (a request made, a follow-up
+linked, or the decision that nothing is to be made) are the text and the sender's name cleared and the messages marked `done`.
+A process that dies in between leaves `written` rows: any pass, 5 minutes later, finishes them (a request already made for the
+batch is not made again). **Retention:** whatever happens (the person who assigned the group lost write access, the storage is
+full, the database fails), the text and name of a message that is still waiting after **24 hours** are cleared and the message
+is marked `expired`; a `[report]` line says how many. 24 hours is the 10 quiet minutes plus a working day to fix the cause; the
+text of an expired message is not recoverable from the record. A group whose batch keeps failing is reported at most every 10
+minutes.
+
+**Deployment (production).** The worker runs from the backend image with its own environment: `deploy/prod/compose.yaml` gives
+`litt-whatsapp` the same `R2_*` (four), `TYPESAFE_API_KEY`, `STORAGE_QUOTA_*` and `DONNA_DAILY_RUN_CAP_PER_PERSON` lines as `backend`
+(without them it cannot store a file or a document, cannot classify, and applies the default caps).
+`deploymentSettings.test.ts` follows the imports of `backend/src/whatsapp.ts` and requires every setting they read, except the
+ones listed with a reason (HTTP server limits, upload route limiters, the citation check: code the worker never runs).
+**Safety net:** if the worker starts with no file storage it writes one `[report]` line (`whatsapp.storage_unavailable`), sets
+`whatsapp_sessions.intake_problem = 'storage'` (Settings › WhatsApp then shows «El servidor no puede guardar lo que llega por
+WhatsApp; avisa a soporte»), records **no** message and closes no batch until storage is back (the mark clears itself).
+
 **Visibility.** Content lands only in the assigned matter and is as visible as the matter is (an iguala's private
 team). Training rules are unchanged: a pupil sees what the matter's access allows. The record tables are not readable
 by the browser.
@@ -254,5 +275,4 @@ the source `whatsapp`. Settings › WhatsApp shows each assigned group's last me
 watch `docker stats litt-whatsapp` after the first real group.
 
 **Left.** Images and voice notes: a line (`[imagen]`, `[nota de voz]`) says one was sent and no bytes are kept; reading
-them (OCR, transcription) is the next slice. The antivirus decision. A batch is classified at most once: if the process
-dies right after the text is written, the petition is in the day's document but no request was made for it.
+them (OCR, transcription) is the next slice. The antivirus decision. Known small gaps: if the process dies between making a request and marking the messages, the batch can be given to Donna twice (a duplicate card); a batch whose writer lost access waits until retention clears it, with no notice yet in Settings.

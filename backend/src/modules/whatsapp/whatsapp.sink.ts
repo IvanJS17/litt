@@ -10,6 +10,7 @@
 
 import { recordAudit } from "../../lib/audit";
 import { ALLOWED_DOCUMENT_TYPES, documentSuffix } from "../../lib/documentTypes";
+import { storageEnabled } from "../../lib/storage";
 import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
 import { AppError } from "../../lib/appError";
@@ -24,6 +25,8 @@ export type SinkDeps = {
   db: Db;
   store?: typeof storeWhatsappFile;
   now?: () => number;
+  /** Whether the server can keep what arrives; without storage a message is not recorded (the page says so). */
+  storage?: () => boolean;
 };
 
 type GroupRow = { assigned_by: string | null; project_id: string | null };
@@ -47,6 +50,7 @@ function extensionOf(name: string): string {
 export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
   const store = deps.store ?? storeWhatsappFile;
   const now = deps.now ?? Date.now;
+  const storageOn = deps.storage ?? (() => storageEnabled);
 
   /** The line of the conversation for a file: stored, or the reason it was not. */
   async function keepFile(
@@ -108,6 +112,8 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
   }
 
   return async (target, incoming) => {
+    // The server cannot keep it: nothing is held that no batch could write (the firm's page says why, whatsapp.batch.ts).
+    if (!storageOn()) return;
     const message = parseMessage(target.orgId, incoming.raw);
     if (!message) return;
     const { data: groupData, error: groupError } = await deps.db

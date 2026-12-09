@@ -67,6 +67,7 @@ const session = (extra: Record<string, unknown> = {}) => ({
   last_seen_at: "2026-12-08T16:00:00Z",
   closed_at: null,
   worker_stale: false,
+  intake_problem: null,
   ...extra,
 });
 const status = (extra: Partial<WhatsappStatus> = {}): WhatsappStatus => ({
@@ -200,6 +201,12 @@ describe("WhatsappSettings", () => {
     expect(within(rows[0]!).getByRole("status")).toHaveTextContent("the firm has not chosen her model");
     expect(within(rows[1]!).getByRole("status")).toHaveTextContent("no saved key");
     expect(within(rows[2]!).queryByRole("status")).toBeNull();
+  });
+
+  it("says, in a plain alert, when the server cannot save what arrives through WhatsApp", async () => {
+    load(status({ session: session({ intake_problem: "storage" }) as WhatsappStatus["session"], groups: [group(1, { project_id: "p-1", matter_name: "Iguala Acme" })] }));
+    render(<WhatsappSettings orgId="org-1" />);
+    expect(await screen.findByTestId("whatsapp-intake-problem")).toHaveTextContent("The server cannot save what arrives through WhatsApp; tell support.");
   });
 
   it("assigns a group in one decision: the only matter is already chosen", async () => {

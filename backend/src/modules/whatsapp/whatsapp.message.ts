@@ -5,12 +5,12 @@
  * Pure: reads the object it is given and touches nothing.
  */
 
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { MAX_MESSAGE_CHARS, MAX_SENDER_CHARS } from "./whatsapp.shared";
 
 export type ParsedMessage = {
   waMessageId: string;
-  /** Hash of the sender's WhatsApp id with the firm's id: tells two senders apart, never the number. */
+  /** Keyed hash of the sender's WhatsApp id and the firm's id: tells two senders apart, never the number. */
   senderHash: string;
   /** The name as WhatsApp shows it, shortened; never a number. */
   senderName: string;
@@ -62,7 +62,8 @@ export function parseMessage(orgId: string, raw: unknown): ParsedMessage | null 
   const sentAt = new Date(seconds ? seconds * 1000 : Date.now());
   const fromMe = raw.key.fromMe === true;
   const participant = str(raw.key.participant) || str(raw.participant);
-  const senderHash = createHash("sha256").update(`${orgId}:${fromMe ? "me" : participant}`).digest("hex").slice(0, 32);
+  // Keyed with the server's secret: a stolen copy of the table cannot be reversed by trying phone numbers.
+  const senderHash = createHmac("sha256", process.env.USER_API_KEYS_ENCRYPTION_SECRET ?? "").update(`${orgId}:${fromMe ? "me" : participant}`).digest("hex").slice(0, 32);
   const senderName = fromMe ? "Despacho" : cleanLine(str(raw.pushName), MAX_SENDER_CHARS) || "Participante";
   const base = { waMessageId, senderHash, senderName, fromMe, sentAt };
 

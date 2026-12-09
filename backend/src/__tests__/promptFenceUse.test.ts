@@ -338,3 +338,43 @@ describe("line fences carry a code that is new for each call", () => {
     expect(writesLineFence("// `<<<DOCUMENT ${nonce}` is a comment\nconst a = 1;")).toBe(false);
   });
 });
+
+// The state sent to Jev carries text from outside (a client's message, a title, a document) as DATA, so it is fenced like
+// any other text for a model: a production file that uses `askJev` builds its state with `jevFence` (or `jevState` of the triage, which is built on it) (lib/jevState.ts, which
+// calls `fencedAsync` with a nonce per call). A text scan: it sees the call and the helper's name in the same file.
+const ASKS_JEV = /\baskJev\b/;
+const FENCES_JEV_STATE = /(?<![.\w])(?:jevFence|jevState)\s*\(/;
+const JEV_STATE_EXEMPT = new Map([
+  ["lib/jev.ts", "defines the client; it sends the state its caller built"],
+  [
+    "lib/citationSupport/typesafe.ts",
+    "a closed yes/no question about the model's own quote, whose thresholds were measured on the raw quote; fencing it needs a recalibration (debt)",
+  ],
+]);
+const asksJevUnfenced = (text: string) => ASKS_JEV.test(code(text)) && !FENCES_JEV_STATE.test(code(text));
+
+describe("the state sent to Jev is fenced when it holds outside text", () => {
+  it("every production file that asks Jev builds its state through jevFence (or jevState, which does), except the listed ones", () => {
+    const asking = PRODUCTION_FILES.filter((file) => ASKS_JEV.test(code(readFileSync(join(SRC, file), "utf8"))));
+    expect(asking).toEqual(expect.arrayContaining(["modules/requests/requests.triage.run.ts"]));
+    const unfenced = asking.filter((file) => !JEV_STATE_EXEMPT.has(file) && asksJevUnfenced(readFileSync(join(SRC, file), "utf8")));
+    expect(unfenced, "build the state with jevFence (lib/jevState.ts): the client's text goes inside a fenced block").toEqual([]);
+    for (const [file, reason] of JEV_STATE_EXEMPT) {
+      expect(PRODUCTION_FILES).toContain(file);
+      expect(reason.length).toBeGreaterThan(20);
+    }
+  });
+
+  it("the modules that put outside text in the state call jevFence, and the helper calls the shared builder", () => {
+    for (const file of ["modules/whatsapp/whatsapp.classify.ts", "modules/requests/requests.triage.shared.ts"])
+      expect(/(?<![.\w])jevFence\s*\(/.test(code(readFileSync(join(SRC, file), "utf8"))), file).toBe(true);
+    expect(reachesSharedNeutralization(readFileSync(join(SRC, "lib/jevState.ts"), "utf8"))).toBe(true);
+  });
+
+  it("sees a state sent raw and lets a fenced one pass", () => {
+    expect(asksJevUnfenced("await askJev(key, { state: { texto: conversation }, questions });")).toBe(true);
+    expect(asksJevUnfenced("const response = await (deps.askJev ?? askJev)(key, { state, questions });")).toBe(true);
+    expect(asksJevUnfenced("const fence = jevFence([\"a\"]);\nawait askJev(key, { state, questions });")).toBe(false);
+    expect(asksJevUnfenced("// await askJev(key, x)\nconst a = 1;")).toBe(false);
+  });
+});

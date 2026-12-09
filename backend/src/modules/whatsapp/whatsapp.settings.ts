@@ -32,7 +32,7 @@ import {
 
 const NOT_FOUND = "Not found";
 const SESSION_COLUMNS =
-  "org_id, status, closed_reason, last_error, wanted, qr_encrypted, qr_iv, qr_tag, qr_expires_at, account_tail, linked_by, linked_at, last_seen_at, closed_at, lease_holder, lease_expires_at, updated_at, groups_requested_at";
+  "org_id, status, closed_reason, last_error, wanted, qr_encrypted, qr_iv, qr_tag, qr_expires_at, account_tail, linked_by, linked_at, last_seen_at, closed_at, lease_holder, lease_expires_at, updated_at, groups_requested_at, intake_problem";
 const CLEARED = {
   creds_encrypted: null,
   creds_iv: null,
@@ -68,6 +68,7 @@ function toSession(row: SessionRow, now: number): WhatsappSession {
     last_seen_at: row.last_seen_at,
     closed_at: row.closed_at,
     worker_stale: needsWorker && !leaseAlive && lapsed,
+    intake_problem: row.intake_problem ?? null,
   };
 }
 

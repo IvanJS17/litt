@@ -4045,6 +4045,8 @@ export type WhatsappSession = {
   closed_at: string | null;
   /** The service that holds the connection has not reported for a while. */
   worker_stale: boolean;
+  /** The server cannot keep what the groups send (no file storage): the page says to tell support. Null when all is well. */
+  intake_problem: "storage" | null;
 };
 
 /** A matter (a project of the firm) a group may be assigned to. `matter_id` is set only for a project bound to a private team. */

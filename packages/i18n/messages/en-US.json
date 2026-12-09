@@ -1504,6 +1504,7 @@
       "seen": "Last signal: {when}",
       "disconnected": "No connection for now. LiTT keeps trying on its own; you do not need to do anything.",
       "qrExpired": "The code expired without being scanned.",
+      "intakeStorage": "The server cannot save what arrives through WhatsApp; tell support.",
       "stale": "The WhatsApp service is not responding. Tell whoever runs LiTT on this server."
     },
     "closed": {

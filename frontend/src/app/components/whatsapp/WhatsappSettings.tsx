@@ -243,6 +243,14 @@ export function WhatsappSettings({ orgId }: { orgId: string }) {
               </SettingsRow>
             ) : null}
 
+            {session?.intake_problem === "storage" ? (
+              <SettingsRow layout="stacked">
+                <p role="alert" data-testid="whatsapp-intake-problem" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  {t("whatsapp.status.intakeStorage")}
+                </p>
+              </SettingsRow>
+            ) : null}
+
             {session?.worker_stale ? (
               <SettingsRow layout="stacked">
                 <p role="alert" data-testid="whatsapp-stale" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">

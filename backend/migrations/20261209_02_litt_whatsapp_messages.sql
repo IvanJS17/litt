@@ -22,6 +22,11 @@
 alter table public.whatsapp_groups
   add column if not exists last_message_at timestamptz;
 
+-- Set by the worker when the server cannot keep what a group sends ('storage': no file storage configured); the firm's
+-- page says so. Null when all is well.
+alter table public.whatsapp_sessions
+  add column if not exists intake_problem text check (intake_problem is null or intake_problem in ('storage'));
+
 create table if not exists public.whatsapp_messages (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references public.organizations(id) on delete cascade,
@@ -37,8 +42,10 @@ create table if not exists public.whatsapp_messages (
   sent_at timestamptz not null,
   document_id uuid references public.documents(id) on delete set null,
   version_id uuid references public.document_versions(id) on delete set null,
-  -- pending: waits for its batch to close. batching: a worker took it. done: written to the matter.
-  status text not null default 'pending' check (status in ('pending', 'batching', 'done')),
+  -- pending: waits for its batch to close. batching: a worker took it. written: in the matter's documents, not yet given
+  -- to Donna (the text stays until it is, so a crash loses no petition). done: given, text cleared. expired: still waiting
+  -- after 24 hours, text cleared (docs/whatsapp.md).
+  status text not null default 'pending' check (status in ('pending', 'batching', 'written', 'done', 'expired')),
   batch_id uuid,
   claimed_at timestamptz,
   -- The request this message's batch fed; starts_request is true when the batch MADE that request

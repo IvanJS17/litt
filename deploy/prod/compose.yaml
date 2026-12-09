@@ -510,6 +510,18 @@ services:
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
       # Despachos que un proceso mantiene conectados a la vez. Vacío o inválido: 10.
       WHATSAPP_MAX_SESSIONS: ${WHATSAPP_MAX_SESSIONS:-}
+      # Lo que el lote de un grupo necesita en este proceso (docs/whatsapp.md): guardar archivos y el documento
+      # del día (almacén y cuota), clasificar la petición (llave de Jev) y el tope diario de Donna.
+      # Las mismas líneas que el servicio `backend`.
+      R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:?required}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?required}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?required}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:?required}
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+      STORAGE_QUOTA_BYTES_PER_MEMBER: ${STORAGE_QUOTA_BYTES_PER_MEMBER:-}
+      STORAGE_QUOTA_PERSONAL_BYTES: ${STORAGE_QUOTA_PERSONAL_BYTES:-}
+      STORAGE_QUOTA_VERSION_MARGIN_PERCENT: ${STORAGE_QUOTA_VERSION_MARGIN_PERCENT:-}
+      DONNA_DAILY_RUN_CAP_PER_PERSON: ${DONNA_DAILY_RUN_CAP_PER_PERSON:-}
     depends_on:
       db-init:
         condition: service_completed_successfully
