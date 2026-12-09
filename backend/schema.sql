@@ -27154,6 +27154,26 @@ drop policy if exists law_alerts_select_member on public.law_alerts;
 create policy law_alerts_select_member on public.law_alerts
   for select to authenticated using (public.matter_role(matter_id) is not null);
 
+-- 20261209_12_litt_law_alert_sweep_internal_failure.sql
+-- Migration date: 2026-12-09
+--
+-- «Cambios de ley»: a sweep that stopped on an error LiTT did not expect leaves
+-- a failed row too (failure_code 'internal'), so an iguala reads «sin revisar»
+-- and never keeps showing the last good review. The list of codes grows by one;
+-- the table stays insert-only.
+--
+-- Re-runnable: the constraint is dropped before it is created.
+
+alter table public.law_alert_sweeps drop constraint if exists law_alert_sweeps_failure_code_check;
+alter table public.law_alert_sweeps
+  add constraint law_alert_sweeps_failure_code_check check (
+    failure_code is null
+    or failure_code in (
+      'no_connection', 'revoked', 'quota', 'service_down', 'invalid_response', 'switch_off', 'not_allowed',
+      'too_many_notices', 'not_recorded', 'internal'
+    )
+  );
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -27502,5 +27522,6 @@ insert into public.schema_migrations (filename) values
   ('20261209_08_litt_law_alert_runs.sql'),
   ('20261209_09_litt_in_training_includes_pupils.sql'),
   ('20261209_10_litt_client_line_of_business.sql'),
-  ('20261209_11_litt_law_alert_sweep.sql')
+  ('20261209_11_litt_law_alert_sweep.sql'),
+  ('20261209_12_litt_law_alert_sweep_internal_failure.sql')
 on conflict (filename) do nothing;

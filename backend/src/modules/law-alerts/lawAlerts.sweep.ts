@@ -111,6 +111,8 @@ export async function runLawAlertSweep(db: Db, orgId: string, deps: SweepDeps = 
   const groups = groupByTitular(igualas);
   const standing = await store.standing(orgId, [...groups.keys()]);
   const errors: unknown[] = [];
+  // The bound on Jev is the firm's for the whole sweep, not each titular's.
+  const jev = { left: SWEEP_MAX_JEV_CALLS };
 
   for (const [userId, mine] of groups) {
     const state = standing.get(userId) ?? "not_member";
@@ -119,9 +121,18 @@ export async function runLawAlertSweep(db: Db, orgId: string, deps: SweepDeps = 
       continue;
     }
     try {
-      summary.titulars.push(await sweepTitular({ db, store, orgId, userId, mine, day, now, fetchNotices, lookupMateria, classify }));
+      summary.titulars.push(await sweepTitular({ db, store, orgId, userId, mine, day, now, fetchNotices, lookupMateria, classify, jev }));
     } catch (error) {
       errors.push(error);
+      // An error nobody expected still leaves a failed row, so the status says «sin revisar» and never keeps the last good review.
+      try {
+        await store.recordSweep({
+          orgId, userId, sweepDay: day, startedAt: now(), querySince: sweepSince(mine.map((iguala) => iguala.sinceDate), null), pages: 0,
+          noticesCount: 0, mattersCount: mine.length, failureCode: "internal",
+        });
+      } catch (recordError) {
+        errors.push(recordError);
+      }
     }
   }
   // The job runs again (the work is idempotent) rather than reading a failed read as «nothing new».
@@ -140,6 +151,8 @@ async function sweepTitular(input: {
   fetchNotices: typeof fetchDofNotices;
   lookupMateria: MateriaLookup;
   classify: Classify;
+  /** What is left of the firm's bound on Jev for this sweep. */
+  jev: { left: number };
 }): Promise<TitularOutcome> {
   const { db, store, orgId, userId, mine, day } = input;
   const startedAt = input.now();
@@ -160,7 +173,6 @@ async function sweepTitular(input: {
   const noticeIds = await store.storeNotices(orgId, fetched.notices);
   const existing = await store.existingPairs(orgId, [...noticeIds.values()], mine.map((iguala) => iguala.matterId));
   const materiaCache = new Map<string, LawAlertMateria | null>();
-  let jevLeft = SWEEP_MAX_JEV_CALLS;
   let created = 0;
 
   for (const notice of fetched.notices) {
@@ -178,8 +190,8 @@ async function sweepTitular(input: {
       // Outside the client's materias is a mark, never a reason to drop the notice.
       const outsideMaterias = materia !== null && !iguala.profile.materias.includes(materia);
       let classification: Awaited<ReturnType<Classify>> = "unclassified";
-      if (jevLeft > 0) {
-        jevLeft -= 1;
+      if (input.jev.left > 0) {
+        input.jev.left -= 1;
         classification = await input.classify(
           db,
           { userId, orgId, projectId: iguala.projectId, matterId: iguala.matterId },

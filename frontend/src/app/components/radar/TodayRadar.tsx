@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import type { RadarToday } from "@mike/contracts";
-import { getRadarToday } from "@/app/lib/mikeApi";
+import type { LawAlertToday, RadarToday } from "@mike/contracts";
+import { getLawAlertsToday, getRadarToday } from "@/app/lib/mikeApi";
+import { lawAlertsHref, useLawAlertWords } from "./lawAlertText";
 import { radarHref } from "./radarOptions";
 import { useObligationWords } from "./obligationText";
 import { useRadarWords } from "./radarText";
@@ -19,6 +20,7 @@ export function TodayRadar({ orgId }: { orgId: string }) {
   const t = useTranslations();
   const { day, distance } = useRadarWords();
   const { ruleName } = useObligationWords();
+  const { day: alertDay, mark } = useLawAlertWords();
   const [reload, setReload] = useState(0);
   // The answer is kept with the request it belongs to, so a new workspace or a
   // retry shows the loading state again without resetting state in an effect.
@@ -43,6 +45,27 @@ export function TodayRadar({ orgId }: { orgId: string }) {
     };
   }, [orgId, key]);
 
+  // The law alerts share the list but not the fate of the deadlines: if they fail to load the list says so,
+  // it never reads as «none», and the deadlines stay.
+  const [alertsLoaded, setAlertsLoaded] = useState<{ key: string; data: LawAlertToday | null } | null>(null);
+  const alertsSettled = alertsLoaded?.key === key ? alertsLoaded : null;
+  const alerts = alertsSettled?.data ?? null;
+  const alertsFailed = alertsSettled !== null && alertsSettled.data === null;
+  useEffect(() => {
+    let current = true;
+    getLawAlertsToday(orgId).then(
+      (next) => {
+        if (current) setAlertsLoaded({ key, data: next });
+      },
+      () => {
+        if (current) setAlertsLoaded({ key, data: null });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [orgId, key]);
+
   return (
     <section aria-labelledby="radar-today-title" className="shrink-0 space-y-2 px-4 py-3 md:px-6">
       <h2 id="radar-today-title" className="font-serif text-lg text-gray-900">
@@ -59,13 +82,13 @@ export function TodayRadar({ orgId }: { orgId: string }) {
             {t("radar.today.retry")}
           </button>
         </p>
-      ) : !data ? (
+      ) : !data || !alertsSettled ? (
         <div aria-busy="true" aria-label={t("radar.today.loading")} className="space-y-2">
           {[0, 1].map((row) => (
             <div key={row} aria-hidden="true" className="h-4 w-2/3 animate-pulse rounded bg-app-surface" />
           ))}
         </div>
-      ) : data.items.length === 0 ? (
+      ) : data.items.length === 0 && (alertsFailed || alerts?.items.length === 0) ? (
         <p className="text-sm text-gray-500">{t("radar.today.empty")}</p>
       ) : (
         <ul className="space-y-1.5">
@@ -90,8 +113,37 @@ export function TodayRadar({ orgId }: { orgId: string }) {
               </li>
             );
           })}
+          {(alerts?.items ?? []).map((alert) => {
+            const matter = alert.matter_name ?? t("radar.today.unnamedMatter");
+            return (
+              <li key={`law-alert:${alert.id}`} className="min-w-0 break-words text-sm">
+                <Link
+                  href={lawAlertsHref(alert.project_id, alert.matter_id)}
+                  aria-label={t("lawAlerts.today.open", { matter })}
+                  className="rounded text-gray-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                  <span className="font-medium">{alertDay(alert.published_at)}</span>
+                  <span> · {t("lawAlerts.today.item", { mark: mark(alert.classification).toLowerCase(), title: alert.title })}</span>
+                  <span className="text-gray-500"> · {matter}</span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
+      {data && alertsFailed ? (
+        <p className="text-sm text-gray-700">
+          {t("lawAlerts.today.couldNotLoad")}{" "}
+          <button
+            type="button"
+            className="rounded underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            onClick={() => setReload((value) => value + 1)}
+          >
+            {t("lawAlerts.today.retry")}
+          </button>
+        </p>
+      ) : null}
+      {alerts?.truncated ? <p className="text-xs text-gray-500">{t("lawAlerts.today.truncated")}</p> : null}
       {data?.truncated ? <p className="text-xs text-gray-500">{t("radar.today.truncated")}</p> : null}
       <p className="text-xs text-gray-500">{t("radar.disclaimer")}</p>
     </section>

@@ -5,11 +5,13 @@ import type { MatterRadar as MatterRadarData, RadarItem } from "@mike/contracts"
 import esMX from "../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { MatterRadar } from "./MatterRadar";
+import { lawAlerts } from "./lawAlerts.fixture";
 
 const mocks = vi.hoisted(() => ({
   getMatterRadar: vi.fn(),
   actOnRadarItem: vi.fn(),
   getMatterObligationRules: vi.fn(),
+  getMatterLawAlerts: vi.fn(),
   notifyError: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
@@ -17,6 +19,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   getMatterRadar: mocks.getMatterRadar,
   actOnRadarItem: mocks.actOnRadarItem,
   getMatterObligationRules: mocks.getMatterObligationRules,
+  getMatterLawAlerts: mocks.getMatterLawAlerts,
 }));
 // The first-time hint is remembered per user.
 vi.mock("@/app/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "user-ana" } }) }));
@@ -73,6 +76,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getMatterRadar.mockResolvedValue(radar());
   mocks.actOnRadarItem.mockResolvedValue(item());
+  mocks.getMatterLawAlerts.mockResolvedValue(lawAlerts());
   mocks.getMatterObligationRules.mockResolvedValue({ retainer: true, can_write: true, rules: [], anchor_choices: [], people: [] });
 });
 
@@ -126,7 +130,7 @@ describe("MatterRadar", () => {
     renderPage();
     await screen.findByRole("article", { name: "Pronto" });
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
-    expect(headings).toEqual(["Overdue", "Next 30 days", "Later", "To review", "Handled", "Rules"]);
+    expect(headings).toEqual(["Overdue", "Next 30 days", "Later", "To review", "Handled", "Law changes", "Rules"]);
     expect(screen.getByRole("article", { name: "Vencido" })).toHaveTextContent("Nov 10, 2026 · Expired 6 days ago");
     expect(screen.getByRole("article", { name: "Pronto" })).toHaveTextContent("Dec 1, 2026 · In 15 days");
     expect(screen.getByRole("article", { name: "Pronto" })).toHaveTextContent("Calculated: Dec 31, 2026 minus 30 calendar days");

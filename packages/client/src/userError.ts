@@ -364,6 +364,14 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     radar_reason_required: "validation",
     invalid_radar_action: "validation",
     radar_item_closed: "conflict",
+    // Law alerts («Cambios de ley»): who may switch the radar, what it needs
+    // first, and an alert is decided once, dismissing with a reason.
+    law_alert_forbidden: "forbidden",
+    law_alert_not_a_retainer: "conflict",
+    law_alert_switch_off: "conflict",
+    law_alert_profile_missing: "conflict",
+    law_alert_not_pending: "conflict",
+    law_alert_reason_required: "validation",
     // Obligation rules: only a rule a lawyer verified can be turned on.
     obligation_rule_unverified: "conflict",
     obligation_anchor_required: "validation",

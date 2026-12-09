@@ -5,12 +5,12 @@ import type { LegalSourceFailure } from "@mike/contracts";
 import { LAW_ALERT_FAILURE_CODES, LAW_ALERT_FAILURE_LABEL, type LawAlertFailureCode } from "./lawAlerts.shared";
 
 /** Why a titular's sweep failed: the run's codes, plus two of the sweep's own. */
-export const SWEEP_FAILURE_CODES = [...LAW_ALERT_FAILURE_CODES, "too_many_notices", "not_recorded"] as const;
+export const SWEEP_FAILURE_CODES = [...LAW_ALERT_FAILURE_CODES, "too_many_notices", "not_recorded", "internal"] as const;
 export type SweepFailureCode = (typeof SWEEP_FAILURE_CODES)[number];
 
 /** The kind of «no verificado: falla de ContextLex MX» line a failure is shown as. */
 export function sweepFailureLabel(code: SweepFailureCode): LegalSourceFailure {
-  return code === "too_many_notices" || code === "not_recorded"
+  return code === "too_many_notices" || code === "not_recorded" || code === "internal"
     ? "failed"
     : LAW_ALERT_FAILURE_LABEL[code as LawAlertFailureCode];
 }

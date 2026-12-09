@@ -50,6 +50,9 @@ export async function setMatterRetainer(
           RETAINER_HAS_REQUESTS_CODE,
         );
     }
+    // The «Cambios de ley» radar belongs to an iguala: it goes off in this same step, before the mark
+    // (its table refuses a row for a matter that is not a private retainer), and is audited.
+    if (!input.isRetainer) await turnLawAlertsOff(db, access.data, input);
     const { error } = await db
       .from("matters")
       .update({ is_retainer: input.isRetainer })
@@ -69,4 +72,34 @@ export async function setMatterRetainer(
   } catch (error) {
     return internalFailure(error);
   }
+}
+
+/** Turns the matter's law-alert radar off when it is on. A failed read or write throws. */
+async function turnLawAlertsOff(
+  db: Db,
+  matter: { matterId: string; projectId: string; organizationId: string },
+  input: { userId: string; userEmail?: string | null },
+): Promise<void> {
+  const { data, error } = await db
+    .from("matter_law_alert_settings")
+    .select("enabled, titular_user_id")
+    .eq("matter_id", matter.matterId)
+    .maybeSingle();
+  if (error) throw new Error("retainer unmark: read law-alert settings failed", { cause: error });
+  const row = data as unknown as { enabled: boolean; titular_user_id: string | null } | null;
+  if (!row?.enabled) return;
+  const { error: updateError } = await db
+    .from("matter_law_alert_settings")
+    .update({ enabled: false, updated_at: new Date().toISOString() })
+    .eq("matter_id", matter.matterId);
+  if (updateError) throw new Error("retainer unmark: turn law alerts off failed", { cause: updateError });
+  await recordAudit(db, {
+    userId: input.userId,
+    userEmail: input.userEmail ?? null,
+    orgId: matter.organizationId,
+    action: "law_alerts.disabled",
+    surface: "law_alerts",
+    projectId: matter.projectId,
+    detail: { matter_id: matter.matterId, titular_user_id: row.titular_user_id, reason: "retainer_unmarked" },
+  });
 }

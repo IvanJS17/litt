@@ -7560,6 +7560,62 @@ export async function getRadarToday(orgId: string): Promise<import("@mike/contra
 }
 
 // ---------------------------------------------------------------------------
+// «Cambios de ley» (docs/law-alerts.md)
+// ---------------------------------------------------------------------------
+
+const lawAlertsPath = (projectId: string, matterId: string) => `${matterRequestsPath(projectId, matterId)}/law-alerts`;
+
+export async function getMatterLawAlerts(
+    projectId: string,
+    matterId: string,
+): Promise<import("@mike/contracts").MatterLawAlerts> {
+    const data = await apiRequest<import("@mike/contracts").MatterLawAlerts>(
+        "matter.lawAlerts",
+        lawAlertsPath(projectId, matterId),
+    );
+    // A reply without its lists or its status is a failed load, never «no alerts».
+    if (typeof data?.status?.state !== "string" || !Array.isArray(data.alerts) || !Array.isArray(data.filtered) || !Array.isArray(data.people))
+        throw new Error("Malformed law alerts response");
+    return data;
+}
+
+export async function setMatterLawAlerts(
+    projectId: string,
+    matterId: string,
+    on: boolean,
+): Promise<import("@mike/contracts").LawAlertSettings> {
+    return apiRequest<import("@mike/contracts").LawAlertSettings>(
+        "matter.lawAlerts",
+        `${lawAlertsPath(projectId, matterId)}/${on ? "enable" : "disable"}`,
+        { method: "POST" },
+    );
+}
+
+export async function decideLawAlert(
+    projectId: string,
+    matterId: string,
+    alertId: string,
+    action: "accept" | "dismiss",
+    reason?: string,
+): Promise<import("@mike/contracts").LawAlertDecided> {
+    return apiRequest<import("@mike/contracts").LawAlertDecided>(
+        "matter.lawAlerts",
+        `${lawAlertsPath(projectId, matterId)}/alerts/${encodeURIComponent(alertId)}/${action}`,
+        jsonInit("POST", reason === undefined ? {} : { reason }),
+    );
+}
+
+/** Pending alerts of the igualas where the caller is a member, in one organization. */
+export async function getLawAlertsToday(orgId: string): Promise<import("@mike/contracts").LawAlertToday> {
+    const today = await apiRequest<import("@mike/contracts").LawAlertToday>(
+        "matter.lawAlerts",
+        `/orgs/${encodeURIComponent(orgId)}/law-alerts/today`,
+    );
+    if (!Array.isArray(today?.items)) throw new Error("Malformed law alerts response");
+    return today;
+}
+
+// ---------------------------------------------------------------------------
 // Obligation rules of a retainer matter (docs/obligation-rules.md)
 // ---------------------------------------------------------------------------
 

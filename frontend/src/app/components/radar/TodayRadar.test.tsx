@@ -6,10 +6,11 @@ import esMX from "../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { TodayRadar } from "./TodayRadar";
 
-const mocks = vi.hoisted(() => ({ getRadarToday: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getRadarToday: vi.fn(), getLawAlertsToday: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
   getRadarToday: mocks.getRadarToday,
+  getLawAlertsToday: mocks.getLawAlertsToday,
 }));
 
 const item = (over: Partial<RadarTodayItem> = {}): RadarTodayItem => ({
@@ -46,6 +47,7 @@ const today = (over: Partial<RadarToday> = {}): RadarToday => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getRadarToday.mockResolvedValue(today());
+  mocks.getLawAlertsToday.mockResolvedValue({ items: [], truncated: false });
 });
 
 describe("TodayRadar", () => {
@@ -151,5 +153,64 @@ describe("TodayRadar", () => {
     );
     expect(await screen.findByText("Sin vencimientos confirmados")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Hoy" })).toBeInTheDocument();
+  });
+  describe("law changes", () => {
+    const alert = (over: Record<string, unknown> = {}) => ({
+      id: "alert-1",
+      project_id: "project-1",
+      matter_id: "matter-1",
+      matter_name: "Patito · Iguala 2026",
+      title: "Decreto que reforma la Ley del IVA",
+      published_at: "2026-12-08",
+      classification: "probablemente" as const,
+      ...over,
+    });
+
+    it("lists the pending alerts in the same list as the deadlines, each linking to its iguala's law changes", async () => {
+      mocks.getLawAlertsToday.mockResolvedValue({
+        items: [alert(), alert({ id: "alert-2", title: "Otro decreto", classification: "tal_vez", matter_id: "matter-2", project_id: "project-2", matter_name: null })],
+        truncated: false,
+      });
+      render(<TodayRadar orgId="org-1" />);
+      const links = await screen.findAllByRole("link");
+      expect(links.map((link) => link.textContent)).toEqual([
+        "Dec 1, 2026 · In 15 days · Last day to give notice: Vigencia del arrendamiento · Patito · Iguala 2026",
+        "Dec 8, 2026 · Law change (probably affects): Decreto que reforma la Ley del IVA · Patito · Iguala 2026",
+        "Dec 8, 2026 · Law change (maybe): Otro decreto · Unnamed matter",
+      ]);
+      expect(links[1]).toHaveAttribute("href", "/projects/project-1/matters/matter-1/radar#cambios-de-ley");
+      expect(links[1]).toHaveAccessibleName("Open the law changes of Patito · Iguala 2026");
+      expect(screen.getAllByRole("list")).toHaveLength(1);
+    });
+
+    it("shows law changes even when there are no deadlines, and not «no confirmed deadlines»", async () => {
+      mocks.getRadarToday.mockResolvedValue(today({ items: [] }));
+      mocks.getLawAlertsToday.mockResolvedValue({ items: [alert()], truncated: true });
+      render(<TodayRadar orgId="org-1" />);
+      expect(await screen.findByText(/Decreto que reforma la Ley del IVA/)).toBeInTheDocument();
+      expect(screen.queryByText("No confirmed deadlines")).not.toBeInTheDocument();
+      expect(screen.getByText(/There are more law changes than are shown here/)).toBeInTheDocument();
+    });
+
+    it("keeps the deadlines when the law changes fail, says so and retries; it never reads as none", async () => {
+      const user = userEvent.setup();
+      mocks.getLawAlertsToday.mockRejectedValueOnce(new Error("down"));
+      render(<TodayRadar orgId="org-1" />);
+      expect(await screen.findByText(/Last day to give notice: Vigencia del arrendamiento/)).toBeInTheDocument();
+      expect(screen.getByText(/Law changes could not be loaded\./)).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      mocks.getLawAlertsToday.mockResolvedValue({ items: [alert()], truncated: false });
+      const retry = screen.getAllByRole("button", { name: "Try again" });
+      await user.click(retry[retry.length - 1]);
+      expect(await screen.findByText(/Decreto que reforma la Ley del IVA/)).toBeInTheDocument();
+      expect(screen.queryByText(/Law changes could not be loaded\./)).not.toBeInTheDocument();
+    });
+
+    it("with failed law changes and no deadlines it does not claim there is nothing to look at", async () => {
+      mocks.getRadarToday.mockResolvedValue(today({ items: [] }));
+      mocks.getLawAlertsToday.mockRejectedValue(new Error("down"));
+      render(<TodayRadar orgId="org-1" />);
+      expect(await screen.findByText(/Law changes could not be loaded\./)).toBeInTheDocument();
+    });
   });
 });

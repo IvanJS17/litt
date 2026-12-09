@@ -7,7 +7,7 @@
 //   needs_profile it is on but the client has no giro or no materias: it does not run
 //   paused        the titular is no longer a member or is in training: «pausado: sin cuenta que lo revise»
 //   unreviewed    the titular's latest sweep failed: «Sin revisar desde {fecha}», with why
-//   waiting       on, nothing has run yet: no claim either way
+//   waiting       on, and no review has covered it yet (none ran, or the latest finished before it was turned on): no claim either way
 //   ok            the latest sweep of the titular came back
 
 import type { LegalSourceFailure } from "@mike/contracts";
@@ -31,7 +31,7 @@ export type LawAlertStatus = {
   paused_reason: "no_account_to_review" | null;
 };
 
-type Latest = { sweep_day: string; outcome: "ok" | "failed"; failure_code: SweepFailureCode | null };
+type Latest = { sweep_day: string; finished_at: string; outcome: "ok" | "failed"; failure_code: SweepFailureCode | null };
 
 export async function lawAlertStatusFor(db: Db, matterId: string): Promise<LawAlertStatus> {
   const base: LawAlertStatus = {
@@ -57,7 +57,7 @@ export async function lawAlertStatusFor(db: Db, matterId: string): Promise<LawAl
 
   const sweeps = await db
     .from("law_alert_sweeps")
-    .select("sweep_day, outcome, failure_code")
+    .select("sweep_day, finished_at, outcome, failure_code")
     .eq("org_id", row.org_id)
     .eq("user_id", row.titular_user_id)
     .order("started_at", { ascending: false })
@@ -65,7 +65,8 @@ export async function lawAlertStatusFor(db: Db, matterId: string): Promise<LawAl
   if (sweeps.error) throw new Error("law-alerts status: read sweeps failed", { cause: sweeps.error });
   const latest = ((sweeps.data ?? []) as unknown as Latest[])[0] ?? null;
   const lastOk = await store.lastOkDay(row.org_id, row.titular_user_id);
-  if (!latest) return { ...on, state: "waiting" };
+  // A review that finished before this iguala was turned on did not cover it: no claim either way.
+  if (!latest || (row.enabled_at !== null && new Date(latest.finished_at) < new Date(row.enabled_at))) return { ...on, state: "waiting" };
   if (latest.outcome === "ok") return { ...on, state: "ok", last_ok_day: lastOk };
   const code = latest.failure_code ?? "service_down";
   return {

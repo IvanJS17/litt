@@ -3674,6 +3674,105 @@ export type RadarToday = {
   truncated: boolean;
 };
 
+// ---------------------------------------------------------------------------
+// «Cambios de ley»: the Diario Oficial notices that may touch a retainer client
+// (docs/law-alerts.md). An alert informs the lawyer; it sends nothing.
+// ---------------------------------------------------------------------------
+
+export type LawAlertFailureCode =
+  | "no_connection" | "revoked" | "quota" | "service_down" | "invalid_response"
+  | "switch_off" | "not_allowed" | "too_many_notices" | "not_recorded" | "internal";
+export type LawAlertState = "off" | "needs_profile" | "paused" | "unreviewed" | "waiting" | "ok";
+export type LawAlertClassification = "probablemente" | "tal_vez" | "no" | "unclassified";
+export type LawAlertDecision = "pending" | "accepted" | "dismissed";
+export type LawAlertMateria =
+  | "penal" | "civil" | "mercantil" | "fiscal" | "laboral" | "administrativo"
+  | "electoral" | "constitucional" | "ambiental" | "salud" | "educacion";
+
+export type LawAlertStatus = {
+  matter_id: string;
+  state: LawAlertState;
+  titular_user_id: string | null;
+  enabled_at: string | null;
+  since_date: string | null;
+  last_ok_day: string | null;
+  unreviewed_since: string | null;
+  last_failure: { code: LawAlertFailureCode; label: LegalSourceFailure; day: string } | null;
+  paused_reason: "no_account_to_review" | null;
+};
+
+export type LawAlertItem = {
+  id: string;
+  title: string;
+  published_at: string;
+  effective_from: string | null;
+  effective_rule: string | null;
+  /** The law the notice names, when it resolved. */
+  work: string | null;
+  /** The https link to the Diario Oficial; null for a notice that is not official. */
+  notice_url: string | null;
+  official: boolean;
+  materia: LawAlertMateria | null;
+  outside_materias: boolean;
+  classification: LawAlertClassification;
+  status: LawAlertDecision;
+  decision_reason: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+};
+
+/** The query the last review sent, shown beside the result. */
+export type LawAlertSweepQuery = { since: string; consulted_at: string };
+
+export type MatterLawAlerts = {
+  retainer: boolean;
+  status: LawAlertStatus;
+  titular_name: string | null;
+  /** May accept or dismiss: owner or editor of the iguala, never a person in training. */
+  can_write: boolean;
+  /** May turn the radar on or off: the Responsable or a firm owner/admin on the team, never a person in training. */
+  can_switch: boolean;
+  /** The client's giro and materias are both filled in: without them the radar does not run. */
+  profile_ready: boolean;
+  /** The caller's own way to start a review; null for a person who cannot turn it on. */
+  connection: "connected" | "not_connected" | "switch_off" | null;
+  last_query: LawAlertSweepQuery | null;
+  people: ProfilePerson[];
+  /** Within the client's materias and not classed «no»: pending first (probablemente, tal vez, sin clasificar), then decided. */
+  alerts: LawAlertItem[];
+  /** Classed «no» or outside the client's materias, kept so an omission can be caught. */
+  filtered: LawAlertItem[];
+  truncated: boolean;
+};
+
+export type LawAlertTodayItem = {
+  id: string;
+  project_id: string;
+  matter_id: string;
+  matter_name: string | null;
+  title: string;
+  published_at: string;
+  classification: "probablemente" | "tal_vez";
+};
+
+export type LawAlertToday = { items: LawAlertTodayItem[]; truncated: boolean };
+
+export type LawAlertDecided = {
+  id: string;
+  status: LawAlertDecision;
+  decided_by: string;
+  decided_at: string;
+  decision_reason: string | null;
+};
+
+export type LawAlertSettings = {
+  matter_id: string;
+  enabled: boolean;
+  titular_user_id: string | null;
+  enabled_at: string | null;
+  since_date: string | null;
+};
+
 export type RadarAction = "ack" | "dismiss" | "done";
 
 export type RadarActionInput = {

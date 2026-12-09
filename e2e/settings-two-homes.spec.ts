@@ -176,6 +176,7 @@ async function signedIn(page: Page, s: Scenario) {
                 by_status: [],
             });
         }
+        if (p === `/orgs/${FIRM}/law-alerts/today`) return ok({ items: [], truncated: false });
         if (p === `/orgs/${FIRM}/radar/today`) {
             // The "Hoy" block of the firm workspace's home; the catch-all `[]` is not a radar.
             return ok({

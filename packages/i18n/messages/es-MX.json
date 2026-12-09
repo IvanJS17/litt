@@ -1796,6 +1796,12 @@
       "invalid_radar_action": "Revisa el motivo: debe ser texto de hasta 500 caracteres.",
       "invitation_already_member": "Esa persona ya es miembro de este despacho.",
       "invitation_email_invalid": "Escribe una dirección de correo válida.",
+      "law_alert_forbidden": "Solo el Responsable de la iguala, o un propietario o administrador del despacho que esté en su equipo, puede cambiar Cambios de ley.",
+      "law_alert_not_a_retainer": "Cambios de ley es solo para igualas.",
+      "law_alert_not_pending": "Otra persona ya decidió este aviso.",
+      "law_alert_profile_missing": "Primero captura el giro y las materias del cliente.",
+      "law_alert_reason_required": "Escribe un motivo de 1 a 500 caracteres para descartar un aviso.",
+      "law_alert_switch_off": "Las fuentes legales del despacho están apagadas.",
       "matter_has_owner": "Este asunto ya tiene propietario.",
       "retainer_forbidden": "Solo quien lleva el asunto, o un propietario o administrador del despacho, puede hacerlo iguala.",
       "retainer_trainee": "Una persona en formación no puede crear una iguala; pídeselo a tu mentor o a un administrador.",
@@ -5248,6 +5254,113 @@
     "removePendingFile": "Quitar {filename} de la lista por subir",
     "existingDocumentsHeading": "Agregar documentos que ya tienes en LiTT",
     "pendingFileUploaded": "Subido"
+  },
+  "lawAlerts": {
+    "title": "Cambios de ley",
+    "nav": "Cambios de ley",
+    "subtitle": "Avisos del Diario Oficial que podrían tocar a este cliente. Informan al abogado; LiTT no envía nada a nadie.",
+    "fixedNotice": "Un aviso no es el texto reformado ni prueba vigencia.",
+    "loading": "Cargando los cambios de ley",
+    "couldNotLoad": "No se pudieron cargar los cambios de ley.",
+    "retry": "Reintentar",
+    "reviewer": "Lo revisa {name} con su cuenta de ContextLex MX, desde {since}.",
+    "reviewerUnknown": "Lo revisa quien lo encendió, con su cuenta de ContextLex MX, desde {since}.",
+    "query": "Buscó: avisos del DOF desde {since} · consultado el {when}",
+    "readOnly": "Solo lectura: con tu rol no puedes revisar ni descartar avisos.",
+    "truncated": "Hay más avisos de los que se muestran aquí.",
+    "status": {
+      "off": "Apagado.",
+      "offCan": "Se revisará con tu cuenta de ContextLex MX cada mañana; los avisos llegan desde hoy.",
+      "offCannot": "Lo enciende el Responsable de la iguala o un propietario o administrador del despacho que esté en su equipo.",
+      "needsProfile": "Encendido, pero no corre: faltan el giro y las materias del cliente.",
+      "needsProfileLink": "Capturarlos en Giro y materias de la ficha",
+      "paused": "Pausado: sin cuenta que lo revise.",
+      "pausedCan": "Enciéndelo de nuevo para que se revise con tu cuenta.",
+      "pausedCannot": "Lo arregla el Responsable de la iguala o un propietario o administrador del despacho que esté en su equipo.",
+      "unreviewed": "Sin revisar desde {date}.",
+      "unverified": "No verificado: falla de ContextLex MX.",
+      "waiting": "La primera revisión será mañana a las 8:00 (hora de la Ciudad de México).",
+      "ok": "Última revisión: {date}.",
+      "okEmpty": "No hay avisos por revisar."
+    },
+    "cause": {
+      "no_connection": "Causa: {name} no tiene ContextLex MX conectado.",
+      "revoked": "Causa: la conexión de ContextLex MX de {name} se revocó o caducó.",
+      "quota": "Causa: se agotó la cuota de consultas de la cuenta de {name}.",
+      "service_down": "Causa: ContextLex MX no respondió.",
+      "invalid_response": "Causa: ContextLex MX respondió algo que LiTT no pudo leer.",
+      "too_many_notices": "Causa: hubo más avisos de los que una revisión lee.",
+      "internal": "Causa: LiTT tuvo un error inesperado al revisar.",
+    "not_recorded": "Causa: LiTT no pudo guardar el registro de la revisión.",
+      "switch_off": "Causa: las fuentes legales del despacho están apagadas.",
+      "not_allowed": "Causa: la cuenta que lo revisa ya no puede hacerlo."
+    },
+    "fix": {
+      "retryTomorrow": "Se vuelve a intentar mañana a las 8:00.",
+      "reconnectSelf": "Conecta ContextLex MX en Ajustes › Conectores.",
+      "reconnectOther": "Lo arregla {name} en Ajustes › Conectores. Otra persona con permiso puede encenderlo de nuevo con su cuenta.",
+      "reconnectOtherUnknown": "Lo arregla quien lo encendió en Ajustes › Conectores. Otra persona con permiso puede encenderlo de nuevo con su cuenta.",
+      "firm": "Un propietario o administrador puede encender las fuentes legales en la configuración del despacho."
+    },
+    "switch": {
+      "on": "Encender",
+      "turningOn": "Encendiendo…",
+      "off": "Apagar",
+      "turningOff": "Apagando…",
+      "connect": "Para encenderlo, conecta tu cuenta de ContextLex MX en Ajustes › Conectores.",
+      "connectLink": "Abrir Ajustes › Conectores",
+      "firmOff": "Para encenderlo, un propietario o administrador del despacho debe encender las fuentes legales.",
+      "needProfile": "Antes de encenderlo, captura el giro y las materias del cliente en la ficha.",
+      "needProfileLink": "Abrir Giro y materias de la ficha",
+      "couldNotChange": "No se pudo cambiar el estado de Cambios de ley."
+    },
+    "list": {
+      "pending": "Por revisar",
+      "decided": "Ya decididos ({count})",
+      "filtered": "Descartados por el filtro ({count})",
+      "filteredHint": "Jev no los marcó como probables o quedan fuera de las materias del cliente. Se guardan para que puedas detectar una omisión."
+    },
+    "card": {
+      "mark": {
+        "probablemente": "Probablemente afecta",
+        "tal_vez": "Tal vez",
+        "unclassified": "Sin clasificar",
+        "no": "No afecta (según Jev)"
+      },
+      "outside": "Fuera de sus materias",
+      "published": "Publicado el {date}",
+      "effectiveFrom": "Entra en vigor el {date}",
+      "rule": "Regla de entrada en vigor: {rule}",
+      "work": "Ley: {work}",
+      "materia": "Materia: {materia}",
+      "officialLink": "Abrir en el Diario Oficial",
+      "unofficial": "enlace no oficial"
+    },
+    "actions": {
+      "accept": "Revisar",
+      "accepting": "Revisando…",
+      "dismiss": "Descartar",
+      "dismissConfirm": "Descartar aviso",
+      "dismissing": "Descartando…",
+      "cancel": "Cancelar",
+      "reasonLabel": "Motivo (hasta 500 caracteres)",
+      "reasonRequired": "Escribe el motivo para descartar.",
+      "alreadyDecided": "Otra persona ya decidió este aviso; la lista se actualizó.",
+      "couldNotAct": "No se pudo guardar tu decisión."
+    },
+    "history": {
+      "accepted": "Revisado por {name} · {date}",
+      "dismissed": "Descartado por {name} · {date}",
+      "reason": "Motivo: {reason}",
+      "unknownPerson": "una persona del equipo"
+    },
+    "today": {
+      "item": "Cambio de ley ({mark}): {title}",
+      "open": "Abrir los cambios de ley de {matter}",
+      "couldNotLoad": "No se pudieron cargar los cambios de ley.",
+      "retry": "Reintentar",
+      "truncated": "Hay más cambios de ley de los que se muestran aquí. Abre cada iguala para verlos."
+    }
   },
   "radar": {
     "title": "Radar de vencimientos",
