@@ -7574,7 +7574,7 @@ export async function getMatterLawAlerts(
         lawAlertsPath(projectId, matterId),
     );
     // A reply without its lists or its status is a failed load, never «no alerts».
-    if (typeof data?.status?.state !== "string" || !Array.isArray(data.alerts) || !Array.isArray(data.filtered) || !Array.isArray(data.people))
+    if (typeof data?.status?.state !== "string" || !Array.isArray(data.alerts) || !Array.isArray(data.filtered) || !Array.isArray(data.people) || typeof data.stats?.accepted !== "number")
         throw new Error("Malformed law alerts response");
     return data;
 }

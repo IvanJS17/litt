@@ -3,7 +3,7 @@
 // writes nothing and sends nothing. Access is the matter's (team members only,
 // 404 outside); people in training read it too, and cannot decide.
 
-import type { LawAlertItem, LawAlertMateria, LawAlertStatus, LawAlertSweepQuery, MatterLawAlerts, ProfilePerson } from "@mike/contracts";
+import type { LawAlertItem, LawAlertMateria, LawAlertStats, LawAlertStatus, LawAlertSweepQuery, MatterLawAlerts, ProfilePerson } from "@mike/contracts";
 import { getOrgRole } from "../../lib/access";
 import { selectInBatches } from "../../lib/batchedQuery";
 import { CONTEXTLEX_SOURCE_ID, configuredLegalSources, isCanonicalSourceUrl, legalSourcesEnabledFor } from "../../lib/legalSources";
@@ -20,6 +20,8 @@ import type { AlertClassification } from "./lawAlerts.sweepShared";
 
 /** The most alerts one screen holds; more is said, never cut silently. */
 export const LAW_ALERTS_SCREEN_MAX = 500;
+/** The most rows the counts read (the columns are three small ones); well above any iguala's real volume. */
+const STATS_MAX = 20000;
 
 type AlertRow = {
   id: string;
@@ -91,6 +93,31 @@ async function lastQuery(db: Db, orgId: string, titular: string | null): Promise
   return row ? { since: row.query_since, consulted_at: row.finished_at } : null;
 }
 
+const NO_STATS: LawAlertStats = { accepted: 0, dismissed: 0, pending: 0, filtered_out: 0, unclassified: 0 };
+
+/** Counts of all the iguala's alerts (not only the listed ones), each in one bucket. Counts only: it decides nothing. */
+export function tallyAlerts(rows: readonly Pick<AlertRow, "status" | "classification" | "outside_materias">[]): LawAlertStats {
+  const stats = { ...NO_STATS };
+  for (const row of rows) {
+    if (row.status === "accepted") stats.accepted += 1;
+    else if (row.status === "dismissed") stats.dismissed += 1;
+    else if (isFiltered(row)) stats.filtered_out += 1;
+    else if (row.classification === "unclassified") stats.unclassified += 1;
+    else stats.pending += 1;
+  }
+  return stats;
+}
+
+async function alertStats(db: Db, matterId: string): Promise<LawAlertStats> {
+  const { data, error } = await db
+    .from("law_alerts")
+    .select("status, classification, outside_materias")
+    .eq("matter_id", matterId)
+    .limit(STATS_MAX);
+  if (error) throw new Error("law-alerts read: stats failed", { cause: error });
+  return tallyAlerts((data ?? []) as unknown as Pick<AlertRow, "status" | "classification" | "outside_materias">[]);
+}
+
 /** What a matter that is not an iguala shows: nothing is read for it. */
 const offStatus = (matterId: string): LawAlertStatus => ({
   matter_id: matterId, state: "off", titular_user_id: null, enabled_at: null, since_date: null,
@@ -111,7 +138,7 @@ export async function getMatterLawAlerts(db: Db, actor: LawAlertActor): Promise<
       can_switch: isRetainer && !trainee && (role === "matter_owner" || orgRole === "owner" || orgRole === "admin"),
     };
     if (!isRetainer) {
-      return ok({ ...base, status: offStatus(matterId), titular_name: null, connection: null, last_query: null, people: [], alerts: [], filtered: [], truncated: false });
+      return ok({ ...base, status: offStatus(matterId), titular_name: null, connection: null, last_query: null, people: [], alerts: [], filtered: [], stats: NO_STATS, truncated: false });
     }
 
     const status = await lawAlertStatusFor(db, matterId);
@@ -167,6 +194,7 @@ export async function getMatterLawAlerts(db: Db, actor: LawAlertActor): Promise<
       people,
       alerts: items.filter((entry) => !entry.filtered).map((entry) => entry.item).sort(order),
       filtered: items.filter((entry) => entry.filtered).map((entry) => entry.item).sort(order),
+      stats: await alertStats(db, matterId),
       truncated: all.length > LAW_ALERTS_SCREEN_MAX,
     });
   } catch (error) {

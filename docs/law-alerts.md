@@ -1,8 +1,8 @@
 # Law alerts («Cambios de ley»)
 
-**Status:** In progress. The connection (N1), the client's giro and materias (N2), the daily sweep with its
-storage and classification (N3) and the screen with its routes (N4) are built. The feature is off by default
-and no real call to ContextLex MX or Jev has been made.
+**Status:** Integrated. The connection (N1), the client's giro and materias (N2), the daily sweep with its
+storage and classification (N3), the screen with its routes (N4) and the per-iguala counts (N5) are built. The
+feature is off by default and no real call to ContextLex MX or Jev has been made.
 
 A retainer client's lawyer wants to know when the Diario Oficial publishes a change that may touch the client.
 «Cambios de ley» reads the notices ContextLex MX has already detected, keeps them for the firm, and, for each
@@ -131,6 +131,42 @@ client's materias, are in a folded list «Descartados por el filtro (N)»; they 
 omission can be caught. A person who cannot decide (a viewer, a person in training) reads the same screen with a
 gray read-only line. A decision that lost a race (`law_alert_not_pending`) refreshes the list with a neutral
 line, not an error.
+
+**Counts (N5).** The `GET` payload has a `stats` object, with the same access as the rest of that route:
+`{ accepted, dismissed, pending, filtered_out, unclassified }`, over **all** the iguala's alerts (not only the
+500 listed). Each alert is in exactly one bucket: `accepted` and `dismissed` whatever Jev or the filter said;
+otherwise `filtered_out` (classed `no` or outside the client's materias), `unclassified` (Jev gave no valid
+answer) or `pending`. Under the status the screen shows one plain line, «De {n} avisos: {a} revisados, {d}
+descartados, {p} pendientes» (pending there includes the unclassified), plus «{f} dejados fuera por el filtro»
+when there are any. It is information for the lawyer to judge whether the radar is worth keeping for this client.
+**Nothing is turned off by it**, however low the rate: only a person switches the radar.
+
+## In short, for the lawyer
+
+**What it does.** Every morning it looks for Diario Oficial notices published since the day you turned it on and
+tells you, per iguala, which may touch that client, with Jev's closed answer (`probablemente`, `tal_vez`, `no`)
+and the official link. What Jev set aside stays in a folded list. You accept («Revisar») or dismiss, with a
+reason; the counts line shows how it has done for that client.
+
+**What it never does.**
+
+- It sends **nothing to the client** or to anyone: no email, no WhatsApp, nothing in the client's portal, and
+  accepting an alert creates no request.
+- It makes **no legal judgment**: Jev answers only «does this notice probably touch a client in this giro and
+  these materias?», and a wrong answer is possible in both directions.
+- A notice is **not proof of validity** or that a law is in force, and it is not the reformed text.
+- It does not turn itself off, or on, by its results.
+- It never says «no changes» when a review failed or has not run.
+
+**Who can turn it on.** The Responsable of the iguala, or a firm owner or admin on its team; never a person in
+training. The firm's legal-sources switch must be on and the client's giro and materias filled in.
+
+**Whose ContextLex MX account.** The person who turned it on (the *titular*): their own account, which the firm
+or the person contracts separately ([connectors](connectors.md)). LiTT never uses a colleague's.
+
+**What Jev receives.** Per notice and iguala: the notice's title and date, the law's name and materia, and from
+the client only the giro and the ticked materias. Never the client's name, documents, facts or matter. See
+«What goes to Jev» above.
 
 ## Limits
 

@@ -286,10 +286,11 @@ matter now:
   2026-12-03/04 as a per-person OAuth connector (each person signs in with their own account,
   each firm pays its own, LiTT holds no key), with a switch per workspace, a closed read-only
   tool list, citations that reopen with the viewer's connection, and «Revisar fundamentos»
-  (`review_foundations`); see `docs/connectors.md`. In progress: «Cambios de ley»
+  (`review_foundations`); see `docs/connectors.md`. Integrated: «Cambios de ley»
   (`docs/law-alerts.md`): the system tool `list_dof_notices`, the per-iguala switch with its titular,
-  the daily 08:00 America/Mexico_City sweep (one fetch per titular), stored notices and alerts, and
-  Jev's closed «¿le afecta?» are built; the screen (N4) is not, and nothing has run against the real service. Legal Data Hunter comes later on the same registry.
+  the daily 08:00 America/Mexico_City sweep (one fetch per titular), stored notices and alerts, Jev's
+  closed «¿le afecta?», the screen with its routes (N4) and the per-iguala counts (N5) are built; off by
+  default, and nothing has run against the real service. Legal Data Hunter comes later on the same registry.
 - Small follow-up: the latent `waitFor` pattern at `WorkspaceContext.test.tsx:433`.
 - PostgREST memory grows slowly; contained by a 256 MiB limit with no swap. The
   re-measure due 2026-11-22 was not done (TD-048).

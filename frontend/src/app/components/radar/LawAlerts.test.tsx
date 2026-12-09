@@ -40,6 +40,35 @@ beforeEach(() => {
   show();
 });
 
+describe("LawAlerts: the counts line", () => {
+  it("says in plain text how many were reviewed, dismissed and pending, with the filtered count", async () => {
+    show(lawAlerts({ stats: { accepted: 3, dismissed: 2, pending: 1, filtered_out: 4, unclassified: 1 } }));
+    view();
+    expect(await screen.findByText("De 11 avisos: 3 revisados, 2 descartados, 2 pendientes · 4 dejados fuera por el filtro")).toBeInTheDocument();
+  });
+
+  it("omits the filtered part when none, and the whole line when there are no alerts", async () => {
+    show(lawAlerts({ stats: { accepted: 1, dismissed: 0, pending: 0, filtered_out: 0, unclassified: 0 } }));
+    const first = view();
+    expect(await screen.findByText("De 1 aviso: 1 revisados, 0 descartados, 0 pendientes")).toBeInTheDocument();
+    first.unmount();
+    show();
+    view();
+    await screen.findByText("Cambios de ley");
+    expect(screen.queryByText(/^De \d+ avis/)).not.toBeInTheDocument();
+  });
+
+  it("reads in English", async () => {
+    show(lawAlerts({ stats: { accepted: 1, dismissed: 1, pending: 1, filtered_out: 0, unclassified: 0 } }));
+    render(
+      <IntlClientProvider locale="en-US" messages={enUS as never}>
+        <LawAlerts projectId="project-1" matterId="matter-1" />
+      </IntlClientProvider>,
+    );
+    expect(await screen.findByText("Of 3 notices: 1 reviewed, 1 dismissed, 1 pending")).toBeInTheDocument();
+  });
+});
+
 describe("LawAlerts: the status", () => {
   it("shows a loading state of the block's shape, then the title and what the alerts are not", async () => {
     let resolve!: (value: ReturnType<typeof lawAlerts>) => void;

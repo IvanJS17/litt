@@ -3481,9 +3481,10 @@
           "i7": "Quién podría llevarla, y por qué",
           "i8": "Solicitudes buenas para formación",
           "i9": "Reporte trimestral para el cliente",
-          "i10": "Panel de la iguala"
+          "i10": "Panel de la iguala",
+          "i11": "Cambios de ley"
         },
-        "note": "Ninguna fecha la calcula la IA: salen de datos que confirmó un abogado. El Radar ayuda a planear y no calcula términos procesales. Las sugerencias de reparto salen de reglas fijas, sin IA; cuentan solicitudes y no califican a nadie. La iguala vale por lo que resuelve: el reporte al cliente muestra qué se atendió y en cuántos días, y las cifras internas se quedan en el panel, sin nombres."
+        "note": "Ninguna fecha la calcula la IA: salen de datos que confirmó un abogado. El Radar ayuda a planear y no calcula términos procesales. Las sugerencias de reparto salen de reglas fijas, sin IA; cuentan solicitudes y no califican a nadie. La iguala vale por lo que resuelve: el reporte al cliente muestra qué se atendió y en cuántos días, y las cifras internas se quedan en el panel, sin nombres. «Cambios de ley» te avisa de lo que publica el Diario Oficial que pudiera tocar a un cliente; no escribe al cliente, no juzga el fondo y un aviso no prueba vigencia."
       },
       "claude": {
         "title": "LiTT desde Claude o ChatGPT",
@@ -5268,6 +5269,10 @@
     "query": "Buscó: avisos del DOF desde {since} · consultado el {when}",
     "readOnly": "Solo lectura: con tu rol no puedes revisar ni descartar avisos.",
     "truncated": "Hay más avisos de los que se muestran aquí.",
+    "stats": {
+      "line": "De {total, plural, one {# aviso} other {# avisos}}: {accepted} revisados, {dismissed} descartados, {pending} pendientes",
+      "filtered": "{count} dejados fuera por el filtro"
+    },
     "status": {
       "off": "Apagado.",
       "offCan": "Se revisará con tu cuenta de ContextLex MX cada mañana; los avisos llegan desde hoy.",
