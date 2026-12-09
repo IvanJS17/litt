@@ -86,7 +86,7 @@ describe.skipIf(!container)("nobody who carries an asunto is put in training, in
             insert into public.matters(id, workspace_id, name, is_retainer, visibility, project_id)
               values (${q(MATTER)}, ${q(WORKSPACE)}, 'Iguala', true, 'private', ${q(IGUALA_PROJECT)});
             insert into public.matter_memberships(matter_id, user_id, role, status) values
-              (${q(MATTER)}, ${q(JUANITO)}, 'matter_owner', 'active'), (${q(MATTER)}, ${q(ANA)}, 'matter_owner', 'active');`);
+              (${q(MATTER)}, ${q(JUANITO)}, 'matter_owner', 'active'), (${q(MATTER)}, ${q(ANA)}, 'matter_owner', 'active'), (${q(MATTER)}, ${q(ADMIN)}, 'editor', 'active');`);
     }, 180_000);
 
     afterAll(() => {
@@ -167,4 +167,18 @@ describe.skipIf(!container)("nobody who carries an asunto is put in training, in
         expect(creating.code).toBe(0);
         expect(psql(`select user_id from public.projects where id = ${q(63)}`)).toBe(uid(ADMIN));
     }, 60_000);
+
+    it("nobody in training is made a mentor, so a pupil's project never lands on a pupil", () => {
+        // BETO has a stage by now; DORA too.
+        expect(failure(`insert into public.training_mentors(org_id, user_id) values (${q(ORG)}, ${q(BETO)})`)).toContain("cannot be a mentor");
+        expect(psql(`select count(*) from public.training_mentors where user_id = ${q(BETO)}`)).toBe("0");
+        // A pupil without a stage is not in training yet: they may be named mentor, and then cannot be given a stage.
+        const stageless = 9;
+        psql(`insert into auth.users(id, email) values (${q(stageless)}, 'u9@example.test'); insert into public.user_profiles(user_id, email) values (${q(stageless)}, 'u9@example.test') on conflict do nothing;
+            insert into public.org_members(org_id, user_id, role) values (${q(ORG)}, ${q(stageless)}, 'member');
+            insert into public.training_mentors(org_id, user_id) values (${q(ORG)}, ${q(stageless)});`);
+        expect(failure(stage(stageless))).toContain("mentor");
+        expect(failure(pupil(stageless))).toContain("mentor");
+        expect(stages(stageless)).toBe("0");
+    });
 });

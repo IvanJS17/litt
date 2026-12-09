@@ -96,7 +96,7 @@ beforeEach(() => {
         { user_id: "pupil-1", display_name: "Luis Pasante", email: "luis@despacho.example.mx", role: "member" },
         { user_id: "free-1", display_name: "Eva Libre", email: "eva@despacho.example.mx", role: "member" },
     ] as unknown as api.OrgMember[]);
-    vi.mocked(api.getOrgTraining).mockResolvedValue({
+    vi.mocked(api.getOrgTraining).mockResolvedValue({ in_training: [],
         mentors: ["mentor-1"],
         pupils: [{ trainee_user_id: "pupil-1", mentor_user_id: "mentor-1" }],
     });
@@ -206,8 +206,25 @@ describe("Ajustes del despacho → Formación, for an owner or admin", () => {
         expect(screen.getByRole("switch", { name: "Mentor: Dora Dueña" })).not.toBeChecked();
     });
 
+    it("offers no Mentor switch to a person in training, and says why in one gray line", async () => {
+        vi.mocked(api.getOrgTraining).mockResolvedValue({ in_training: ["pupil-1"], mentors: ["mentor-1"], pupils: [{ trainee_user_id: "pupil-1", mentor_user_id: "mentor-1" }] });
+        renderEs(<OrganizationTraining />);
+        const line = await screen.findByText("Una persona en formación no puede ser mentora.");
+        expect(line.className).not.toMatch(/red/);
+        expect(screen.queryByRole("switch", { name: "Mentor: Luis Pasante" })).toBeNull();
+        expect(screen.getByRole("switch", { name: "Mentor: Ana Mentora" })).toBeInTheDocument();
+    });
+
+    it("says in one plain line to assign a mentor's pupils elsewhere first, with no error popup", async () => {
+        vi.mocked(api.assignTrainingPupil).mockRejectedValueOnce(Object.assign(new Error("conflict"), { code: "trainee_is_mentor" }));
+        renderEs(<OrganizationTraining />);
+        fireEvent.change(await screen.findByRole("combobox", { name: "Elegir mentor para Eva Libre" }), { target: { value: "mentor-1" } });
+        expect(await screen.findByText("Primero asigna a sus pasantes otro mentor.")).toBeInTheDocument();
+        expect(notifyError).not.toHaveBeenCalled();
+    });
+
     it("asks to name a mentor first when there is none, and offers the firm's criteria below", async () => {
-        vi.mocked(api.getOrgTraining).mockResolvedValue({ mentors: [], pupils: [] });
+        vi.mocked(api.getOrgTraining).mockResolvedValue({ in_training: [], mentors: [], pupils: [] });
         renderEs(<OrganizationTraining />);
         expect(await screen.findByText(/Todavía no hay mentores/)).toBeInTheDocument();
         expect(await screen.findByRole("combobox", { name: "Elegir mentor para Eva Libre" })).toBeDisabled();

@@ -1220,6 +1220,8 @@ export interface TrainingUrgencyPassInForce {
 export interface TrainingOrgOverview {
     mentors: string[];
     pupils: { trainee_user_id: string; mentor_user_id: string }[];
+    /** Members with a training stage: they cannot be mentors. */
+    in_training: string[];
 }
 /** GET /orgs/:orgId/training/pupils: a mentor's pupils and who they could take on. */
 export interface TrainingMyPupils {

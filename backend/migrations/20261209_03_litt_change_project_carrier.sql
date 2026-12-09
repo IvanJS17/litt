@@ -47,6 +47,16 @@ begin
     raise exception 'Only an organization owner or admin can change who carries an asunto'
       using errcode = '42501';
   end if;
+  -- The actor must be able to open the asunto (a private one, or an iguala's, is not
+  -- opened by a role alone) and must not be in training: the service asks the same.
+  if public.project_access_role(p_project_id, previous, project_org, p_actor_id::text,
+       (select p.email from public.user_profiles p where p.user_id = p_actor_id)) is null then
+    raise exception 'Not found' using errcode = 'P0002';
+  end if;
+  if public.matter_member_in_training(project_org, p_actor_id) then
+    raise exception 'Only an organization owner or admin can change who carries an asunto'
+      using errcode = '42501';
+  end if;
   if p_target_user_id is null
      or not exists (select 1 from public.org_members m
                     where m.org_id = project_org and m.user_id = p_target_user_id)

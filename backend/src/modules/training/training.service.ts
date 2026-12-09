@@ -40,6 +40,7 @@ import {
 } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import {
+    hasTrainingStageIn,
     isStorablePractice,
     isTrainingStage,
     normalizePractice,
@@ -364,16 +365,18 @@ export async function getOrgTraining(
     if (!role.ok) return role;
     if (!isOrgAdmin(role.data))
         return failure("forbidden", "Only an organization owner or admin can do that.");
-    const [mentors, pupils] = await Promise.all([
+    const [mentors, stages, pupils] = await Promise.all([
         db.from("training_mentors").select("user_id").eq("org_id", actor.orgId),
+        db.from("training_stages").select("trainee_user_id").eq("org_id", actor.orgId),
         db
             .from("training_pupils")
             .select("trainee_user_id, mentor_user_id")
             .eq("org_id", actor.orgId),
     ]);
-    const error = mentors.error ?? pupils.error;
+    const error = mentors.error ?? pupils.error ?? stages.error;
     if (error) return internalFailure(error);
     return ok({
+        in_training: [...new Set(((stages.data ?? []) as { trainee_user_id: string }[]).map((row) => row.trainee_user_id))],
         mentors: ((mentors.data ?? []) as { user_id: string }[]).map((row) => row.user_id),
         pupils: (pupils.data ?? []) as PupilRow[],
     });
@@ -445,12 +448,14 @@ export async function designateMentor(
     const existing = await isMentor(db, actor.orgId, userId);
     if (!existing.ok) return existing;
     if (existing.data) return ok({ user_id: userId });
+    if (await hasTrainingStageIn(db, userId, actor.orgId)) return MENTOR_IS_TRAINEE;
     const { error } = await db.from("training_mentors").insert({
         org_id: actor.orgId,
         user_id: userId,
         designated_by: actor.actorId,
     });
     if (error) {
+        if (error.code === "LT007") return MENTOR_IS_TRAINEE;
         if (error.code === "23505") return ok({ user_id: userId });
         return internalFailure(error);
     }
@@ -513,6 +518,18 @@ const TRAINEE_CARRIES_ASUNTO = failure(
     "conflict",
     "This person carries an asunto. Hand their asuntos to someone else first (Editar detalles > Quién lleva el asunto).",
     "trainee_carries_asunto",
+);
+
+const MENTOR_IS_TRAINEE = failure(
+    "conflict",
+    "A person in training cannot be a mentor.",
+    "mentor_is_trainee",
+);
+
+const MENTOR_IN_TRAINING = failure(
+    "conflict",
+    "This person is a mentor. Assign their pupils to another mentor first.",
+    "trainee_is_mentor",
 );
 
 export async function assignPupil(
@@ -578,6 +595,7 @@ export async function assignPupil(
         if (error) {
             // The database refuses someone who carries an asunto, in this very statement (LT005).
             if (error.code === "LT005") return TRAINEE_CARRIES_ASUNTO;
+            if (error.code === "LT006") return MENTOR_IN_TRAINING;
             if (error.code === "23505")
                 return failure(
                     "conflict",
@@ -698,6 +716,7 @@ export async function setStage(
           });
     if (error) {
         if (error.code === "LT005") return TRAINEE_CARRIES_ASUNTO;
+        if (error.code === "LT006") return MENTOR_IN_TRAINING;
         if (error.code === "23505")
             return failure("conflict", "The stage changed meanwhile. Try again.");
         if (error.code === "23514") return failure("validation", "Choose a practice area.");

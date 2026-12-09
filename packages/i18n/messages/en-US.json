@@ -1871,7 +1871,9 @@
       "carrier_target_trainee": "People in training cannot lead a matter: choose a lawyer.",
       "carrier_unchanged": "That person is already responsible for this matter.",
       "successor_trainee": "People in training cannot lead a matter: choose a lawyer to take it over.",
-      "trainee_carries_asunto": "Hand this person's matters to someone else first (Edit details › Who leads the matter)."
+      "trainee_carries_asunto": "Hand this person's matters to someone else first (Edit details › Who leads the matter).",
+      "trainee_is_mentor": "This person is a mentor: assign their pupils to another mentor first.",
+      "mentor_is_trainee": "A person in training cannot be a mentor."
     },
     "couldnt": "Couldn't {action}",
     "couldntTryAgain": "LiTT couldn't {action}. Try again.",
@@ -9426,6 +9428,8 @@
       "loadFailed": "Could not load training.",
       "memberIntro": "Here you read your firm's criteria. Your own training (your mentor and your stages) is in Settings → My training.",
       "carriesAsunto": "Hand this person's matters to someone else first (Edit details › Who leads the matter).",
+      "mentorIsTrainee": "A person in training cannot be a mentor.",
+      "isMentor": "Assign this person's pupils to another mentor first.",
       "pupilHasMentor": "This person already has a mentor. Only the owner or an administrator can change it.",
       "mentorHasPupils": "This person still has pupils. Release them or give them another mentor first.",
       "mentorLabel": "Their mentor:",

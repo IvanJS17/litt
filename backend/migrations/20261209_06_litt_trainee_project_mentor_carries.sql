@@ -18,7 +18,12 @@ begin
   if not public.matter_member_in_training(new.org_id, new.user_id) then return new; end if;
   select tp.mentor_user_id into mentor from public.training_pupils tp
   where tp.org_id = new.org_id and tp.trainee_user_id = new.user_id;
+  -- Guard only: a stage needs a pupil row, which has a mentor, and a mentor is never in
+  -- training (20261209_05), so neither case is reachable today.
   if mentor is null then return new; end if;
+  if public.matter_member_in_training(new.org_id, mentor) then
+    raise exception 'The mentor of a person in training cannot carry an asunto' using errcode = 'LT006';
+  end if;
   perform set_config('mike.trainee_project_creator', new.user_id::text, true);
   new.user_id := mentor;
   return new;

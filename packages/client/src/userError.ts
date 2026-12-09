@@ -308,6 +308,9 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     successor_trainee: "validation",
     // Putting someone in training while they carry an asunto or lead an iguala (409): hand it over first.
     trainee_carries_asunto: "conflict",
+    // A mentor is not put in training, and nobody in training is made a mentor (409).
+    trainee_is_mentor: "conflict",
+    mentor_is_trainee: "conflict",
     triage_in_progress: "conflict",
     triage_item_decided: "conflict",
     triage_item_obsolete: "conflict",

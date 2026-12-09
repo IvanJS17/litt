@@ -26477,6 +26477,16 @@ begin
     raise exception 'Only an organization owner or admin can change who carries an asunto'
       using errcode = '42501';
   end if;
+  -- The actor must be able to open the asunto (a private one, or an iguala's, is not
+  -- opened by a role alone) and must not be in training: the service asks the same.
+  if public.project_access_role(p_project_id, previous, project_org, p_actor_id::text,
+       (select p.email from public.user_profiles p where p.user_id = p_actor_id)) is null then
+    raise exception 'Not found' using errcode = 'P0002';
+  end if;
+  if public.matter_member_in_training(project_org, p_actor_id) then
+    raise exception 'Only an organization owner or admin can change who carries an asunto'
+      using errcode = '42501';
+  end if;
   if p_target_user_id is null
      or not exists (select 1 from public.org_members m
                     where m.org_id = project_org and m.user_id = p_target_user_id)
@@ -26558,9 +26568,38 @@ begin
     raise exception 'Someone who carries an asunto cannot be put in training: hand it to another person first'
       using errcode = 'LT005';
   end if;
+  -- A mentor is not put in training either: assign their pupils to another mentor first.
+  if exists (select 1 from public.training_mentors tm
+             where tm.org_id = new.org_id and tm.user_id = new.trainee_user_id) then
+    raise exception 'A mentor cannot be put in training: assign their pupils another mentor first'
+      using errcode = 'LT006';
+  end if;
   return new;
 end;
 $$;
+
+-- And nobody in training is made a mentor (the pupils' new projects are carried by their mentor).
+create or replace function public.refuse_trainee_as_mentor()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  perform 1 from public.organizations where id = new.org_id for update;
+  if public.matter_member_in_training(new.org_id, new.user_id) then
+    raise exception 'A person in training cannot be a mentor' using errcode = 'LT007';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.refuse_trainee_as_mentor() from public, anon, authenticated;
+
+drop trigger if exists training_mentors_not_trainee on public.training_mentors;
+create trigger training_mentors_not_trainee
+  before insert on public.training_mentors
+  for each row execute function public.refuse_trainee_as_mentor();
 
 revoke all on function public.refuse_trainee_who_carries_asunto() from public, anon, authenticated;
 
@@ -26594,7 +26633,12 @@ begin
   if not public.matter_member_in_training(new.org_id, new.user_id) then return new; end if;
   select tp.mentor_user_id into mentor from public.training_pupils tp
   where tp.org_id = new.org_id and tp.trainee_user_id = new.user_id;
+  -- Guard only: a stage needs a pupil row, which has a mentor, and a mentor is never in
+  -- training (20261209_05), so neither case is reachable today.
   if mentor is null then return new; end if;
+  if public.matter_member_in_training(new.org_id, mentor) then
+    raise exception 'The mentor of a person in training cannot carry an asunto' using errcode = 'LT006';
+  end if;
   perform set_config('mike.trainee_project_creator', new.user_id::text, true);
   new.user_id := mentor;
   return new;

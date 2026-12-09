@@ -26,9 +26,38 @@ begin
     raise exception 'Someone who carries an asunto cannot be put in training: hand it to another person first'
       using errcode = 'LT005';
   end if;
+  -- A mentor is not put in training either: assign their pupils to another mentor first.
+  if exists (select 1 from public.training_mentors tm
+             where tm.org_id = new.org_id and tm.user_id = new.trainee_user_id) then
+    raise exception 'A mentor cannot be put in training: assign their pupils another mentor first'
+      using errcode = 'LT006';
+  end if;
   return new;
 end;
 $$;
+
+-- And nobody in training is made a mentor (the pupils' new projects are carried by their mentor).
+create or replace function public.refuse_trainee_as_mentor()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  perform 1 from public.organizations where id = new.org_id for update;
+  if public.matter_member_in_training(new.org_id, new.user_id) then
+    raise exception 'A person in training cannot be a mentor' using errcode = 'LT007';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.refuse_trainee_as_mentor() from public, anon, authenticated;
+
+drop trigger if exists training_mentors_not_trainee on public.training_mentors;
+create trigger training_mentors_not_trainee
+  before insert on public.training_mentors
+  for each row execute function public.refuse_trainee_as_mentor();
 
 revoke all on function public.refuse_trainee_who_carries_asunto() from public, anon, authenticated;
 

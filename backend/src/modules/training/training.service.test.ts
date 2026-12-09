@@ -481,6 +481,7 @@ describe("reads", () => {
         expect(overview).toEqual({
             ok: true,
             data: {
+                in_training: [PUPIL],
                 mentors: [MENTOR, MENTOR2],
                 pupils: [{ trainee_user_id: PUPIL, mentor_user_id: MENTOR }],
             },
@@ -923,5 +924,26 @@ describe("somebody who carries an asunto is not put in training", () => {
         });
         expect(rows("training_stages")).toEqual([]);
         expect(await setStage(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, stage: "pasante" })).toMatchObject({ ok: true });
+    });
+});
+
+describe("mentors and people in training are disjoint", () => {
+    it("designating a person in training as mentor is refused with a code, nothing written", async () => {
+        rows("training_stages").push({ org_id: ORG, trainee_user_id: PUPIL, practice: null, stage: "pasante" });
+        expect(await designateMentor(state.db, { ...as(ADMIN), userId: PUPIL })).toMatchObject({ ok: false, kind: "conflict", code: "mentor_is_trainee" });
+        expect(rows("training_mentors").some((r) => r.user_id === PUPIL)).toBe(false);
+    });
+
+    it("the database refuses it too, in the write (LT007)", async () => {
+        state.failNext("training_mentors", "insert", { code: "LT007", message: "A person in training cannot be a mentor" });
+        expect(await designateMentor(state.db, { ...as(ADMIN), userId: MEMBER })).toMatchObject({ ok: false, code: "mentor_is_trainee" });
+    });
+
+    it("putting a mentor in training is refused with a code (LT006), assigning or setting a stage", async () => {
+        state.failNext("training_stages", "insert", { code: "LT006", message: "A mentor cannot be put in training" });
+        withPupil();
+        expect(await setStage(state.db, { ...as(MENTOR), userId: PUPIL, practice: null, stage: "pasante" })).toMatchObject({ ok: false, kind: "conflict", code: "trainee_is_mentor" });
+        state.failNext("training_pupils", "insert", { code: "LT006", message: "A mentor cannot be put in training" });
+        expect(await assignPupil(state.db, { ...as(MENTOR), userId: MEMBER })).toMatchObject({ ok: false, code: "trainee_is_mentor" });
     });
 });

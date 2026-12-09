@@ -100,10 +100,11 @@ describe.skipIf(!container)("who carries an asunto, in PostgreSQL", () => {
             insert into public.projects(id, name, org_id, user_id, visibility, archived_at)
               values (${q(ARCHIVED)}, 'Archivado', ${q(ORG)}, ${q(PEDRITO)}, 'private', now());
             insert into public.project_org_access_overrides(project_id, org_id, user_id, role)
-              values (${q(GRANTED_PROJECT)}, ${q(ORG)}, ${q(LAWYER)}, 'viewer');
+              values (${q(GRANTED_PROJECT)}, ${q(ORG)}, ${q(LAWYER)}, 'viewer'), (${q(GRANTED_PROJECT)}, ${q(ORG)}, ${q(ADMIN)}, 'editor'), (${q(PRIVATE_PROJECT)}, ${q(ORG)}, ${q(ADMIN)}, 'editor');
+            insert into public.projects(id, name, org_id, user_id, visibility) values (${q(49)}, 'Cerrado al admin', ${q(ORG)}, ${q(PEDRITO)}, 'private');
             insert into public.matters(id, workspace_id, name, is_retainer, visibility, project_id)
               values (${q(MATTER)}, ${q(WORKSPACE)}, 'Iguala', true, 'private', ${q(IGUALA)});
-            insert into public.matter_memberships(matter_id, user_id, role, status) values (${q(MATTER)}, ${q(PEDRITO)}, 'matter_owner', 'active');`);
+            insert into public.matter_memberships(matter_id, user_id, role, status) values (${q(MATTER)}, ${q(PEDRITO)}, 'matter_owner', 'active'), (${q(MATTER)}, ${q(ADMIN)}, 'editor', 'active');`);
     }, 180_000);
 
     afterAll(() => {
@@ -123,7 +124,13 @@ describe.skipIf(!container)("who carries an asunto, in PostgreSQL", () => {
         expect(psql(`select count(*) from public.audit_events where action = 'project.owner_changed'`)).toBe("0");
     });
 
-    it("an admin hands a private asunto from Pedrito to Juanito; Pedrito stays in the firm with editor access, and one audit row records who and whom", () => {
+    it("refuses an actor who cannot open the asunto (a private one is not opened by a role alone)", () => {
+        expect(failure(`select public.change_project_carrier(${q(ADMIN)}, ${q(49)}, ${q(JUANITO)})`)).toContain("Not found");
+        expect(failure(`select public.change_project_carrier(${q(OWNER)}, ${q(IGUALA)}, ${q(JUANITO)})`)).toContain("Not found");
+        expect(carrier(49)).toBe(uid(PEDRITO));
+    });
+
+    it("an admin who can open a private asunto hands it from Pedrito to Juanito; Pedrito stays in the firm with editor access, and one audit row records who and whom", () => {
         change(ADMIN, PRIVATE_PROJECT, JUANITO);
         expect(carrier(PRIVATE_PROJECT)).toBe(uid(JUANITO));
         expect(stillMember(PEDRITO)).toBe("1");
@@ -168,7 +175,7 @@ describe.skipIf(!container)("who carries an asunto, in PostgreSQL", () => {
         expect(grant(IGUALA, PEDRITO)).toBe("editor");
         expect(epoch()).toBeGreaterThan(before);
         // Nobody else was put on the team.
-        expect(psql(`select count(*) from public.matter_memberships where matter_id = ${q(MATTER)}`)).toBe("2");
+        expect(psql(`select count(*) from public.matter_memberships where matter_id = ${q(MATTER)}`)).toBe("3");
         const audit = JSON.parse(psql(`select detail from public.audit_events where action = 'project.owner_changed' and project_id = ${q(IGUALA)}`));
         expect(audit).toMatchObject({ matter_id: uid(MATTER), previous_user_id: uid(PEDRITO), target_user_id: uid(JUANITO) });
     });
@@ -176,7 +183,7 @@ describe.skipIf(!container)("who carries an asunto, in PostgreSQL", () => {
     it("an iguala handed to someone already on its team (a viewer) makes that person owner and leaves a revoked member revoked", () => {
         psql(`update public.matter_memberships set status = 'revoked' where matter_id = ${q(MATTER)} and user_id = ${q(PEDRITO)}`);
         psql(`insert into public.matter_memberships(matter_id, user_id, role, status) values (${q(MATTER)}, ${q(LAWYER)}, 'viewer', 'active')`);
-        change(OWNER, IGUALA, LAWYER);
+        change(ADMIN, IGUALA, LAWYER);
         expect(team(LAWYER)).toBe("matter_owner/active");
         expect(team(JUANITO)).toBe("editor/active");
         expect(team(PEDRITO)).toBe("editor/revoked");
