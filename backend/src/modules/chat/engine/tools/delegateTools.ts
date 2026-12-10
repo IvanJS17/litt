@@ -21,9 +21,8 @@ import {
 } from "../../../../lib/llm/models";
 import { REASONING_LEVELS, type ReasoningLevel } from "../../../../lib/llm/types";
 import { SUBAGENT_ROUTES_UNREADABLE_FOR_MODEL } from "../../../../lib/subagentRoutes";
-import { CITATIONS_OPEN_TAG } from "../citations";
 import { spotlightAsync, withDocumentList } from "../contextBuilders";
-import { createDocLabelResolver, type CitationMode, type DocIndex, type DocStore } from "../types";
+import { createDocLabelResolver, type DocIndex, type DocStore } from "../types";
 import {
     actionLabel,
     keepNewest,
@@ -297,8 +296,6 @@ export type DelegateContext = {
     chatModel: string;
     reasoning: ReasoningLevel;
     systemPrompt: string;
-    /** How this answer (and so its subagents) records citations. */
-    citationMode?: CitationMode;
     webTurnState: WebTurnState;
     docStore: DocStore;
     docIndex: DocIndex;
@@ -357,8 +354,7 @@ function minLevel<T>(order: readonly T[], a: T, b: T): T {
 }
 
 function proseOf(fullText: string): string {
-    const end = fullText.indexOf(CITATIONS_OPEN_TAG);
-    return (end >= 0 ? fullText.slice(0, end) : fullText).trim();
+    return fullText.trim();
 }
 
 function briefOf(prose: string): string {
@@ -434,11 +430,8 @@ async function childMessages(
     ];
 }
 
-const CITE_INSTRUCTION: Record<CitationMode, string> = {
-    block:
-        "To rely on a finding, cite its source in your own <CITATIONS> block, copying doc_id or cluster_id, page and quote exactly from the Sources lines; the brief's [N] markers are their ref. Keep web pages as markdown links.",
-    tool: "To rely on a finding, record its source with cite_sources before you write your answer, copying doc_id, page and quote exactly from the Sources lines; the brief's [N] markers are their ref. Keep web pages as markdown links.",
-};
+const CITE_INSTRUCTION =
+    "To rely on a finding, record its source with cite_sources before you write your answer, copying doc_id, page and quote exactly from the Sources lines; the brief's [N] markers are their ref. Keep web pages as markdown links.";
 
 const CANNOT_CONTINUE = "That delegation cannot be continued. Start a new delegation.";
 
@@ -573,7 +566,6 @@ async function delegationResultText(
     citations: unknown[],
     approvals: ConnectorApprovalItem[],
     nonce: string | undefined,
-    citationMode: CitationMode,
 ): Promise<string> {
     const { delegation_id: id, title, status, brief, question } = event;
     if (status === "failed" && event.route_unavailable) {
@@ -605,7 +597,7 @@ async function delegationResultText(
         status === "incomplete"
             ? "stopped at its time or token budget, so its brief is partial"
             : "completed";
-    return `Delegated task "${title}" ${outcome} (${provenance}).\n${await untrusted(body, nonce)}${changesMade}\n${CITE_INSTRUCTION[citationMode]}`;
+    return `Delegated task "${title}" ${outcome} (${provenance}).\n${await untrusted(body, nonce)}${changesMade}\n${CITE_INSTRUCTION}`;
 }
 
 function subagentApprovals(events: AssistantEvent[], title: string): ConnectorApprovalItem[] {
@@ -808,7 +800,7 @@ async function runDelegateCallInner(
             reasoning,
             routeUnavailable: governed.detail,
         });
-        return { content: await delegationResultText(event, [], [], ctx.nonce, ctx.citationMode ?? "block"), event };
+        return { content: await delegationResultText(event, [], [], ctx.nonce), event };
     }
 
     const stopper = subagentStopper(ctx.signal, preset.timeoutMs);
@@ -911,7 +903,7 @@ async function runDelegateCallInner(
     }
 
     return {
-        content: await delegationResultText(event, outcome.citations, approvals, ctx.nonce, ctx.citationMode ?? "block"),
+        content: await delegationResultText(event, outcome.citations, approvals, ctx.nonce),
         event,
         approvals,
         ...(connectionEnded ? { connectionEnded } : {}),

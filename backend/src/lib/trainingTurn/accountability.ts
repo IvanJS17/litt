@@ -89,11 +89,9 @@ export function isAccountable(stage: TrainingStage | null, orgId: string | null)
     return stage === "junior" && !!orgId;
 }
 
-/** The answer without its machine-readable citation block. */
+/** The answer as the backing check reads it. */
 export function answerForBacking(answer: string): string {
-    const open = answer.indexOf("<CITATIONS>");
-    const text = open < 0 ? answer : answer.slice(0, open);
-    return text.trim().slice(0, ANSWER_MAX_CHARS);
+    return answer.trim().slice(0, ANSWER_MAX_CHARS);
 }
 
 function record(value: unknown): Record<string, unknown> | null {

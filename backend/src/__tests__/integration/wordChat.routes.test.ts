@@ -967,7 +967,7 @@ describe("server-owned Word turns", () => {
   const assistantUpdate = () =>
     recordedQueries.find(
       ({ table, op }) => table === "word_chat_messages" && op === "update",
-    )?.payload as { content?: unknown } | undefined;
+    )?.payload as { content?: unknown; citations?: unknown } | undefined;
 
   const detail = () =>
     request(app)
@@ -1115,6 +1115,43 @@ describe("server-owned Word turns", () => {
       expect(again.body).toEqual({ stopped: false, finished: true });
     },
   );
+
+  it("keeps the citations a stopped turn had recorded with cite_sources", async () => {
+    const { AssistantStreamAbortError } =
+      await import("../../modules/chat/engine/index.js");
+    const recorded = [
+      { type: "citation_data", kind: "document", ref: 1, doc_id: "active-word-document", quote: "sixty (60) days written notice", verified: true },
+    ];
+    const started = new Promise<StreamParams>((resolve) => {
+      runLLMStream.mockImplementation(async (raw: unknown) => {
+        const params = raw as StreamParams;
+        resolve(params);
+        emitFrom(params)({ type: "content_delta", text: "Sixty days [1]" });
+        await new Promise<void>((done) =>
+          params.signal?.addEventListener("abort", () => done(), { once: true }),
+        );
+        throw new AssistantStreamAbortError(
+          "Sixty days [1]",
+          [{ type: "content", text: "Sixty days [1]" }],
+          undefined,
+          recorded,
+        );
+      });
+    });
+    const firstDone = send().then((res) => res);
+    const params = await started;
+    const turnId = (await detail()).body.active_turn.id as string;
+    await request(app)
+      .post(`/word-chat/${CHAT_ID}/turn/${turnId}/stop?document_id=${DOCUMENT_ID}`)
+      .set(...AUTH);
+    expect(params.signal?.aborted).toBe(true);
+    await firstDone;
+
+    expect(assistantUpdate()).toMatchObject({
+      content: [{ type: "content", text: "Sixty days [1]" }, { type: "stopped" }],
+      citations: recorded,
+    });
+  });
 
   it("stores a stream that returns after Stop as stopped, not as a completed answer", async () => {
     const started = new Promise<StreamParams>((resolve) => {

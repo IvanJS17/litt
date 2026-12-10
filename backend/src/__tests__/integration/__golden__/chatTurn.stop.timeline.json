@@ -104,7 +104,7 @@
     },
     {
       "k": "sse",
-      "v": "id: 3\ndata: {\"type\":\"content_delta\",\"text\":\"Part\"}\n\n"
+      "v": "id: 3\ndata: {\"type\":\"content_delta\",\"text\":\"Partial answer\"}\n\n"
     },
     {
       "k": "db.insert",

@@ -121,6 +121,41 @@ test("the backend's native [n] markers become chips resolved through the citatio
     ]);
 });
 
+test("citations recorded before the answer (cite_sources) become chips that open in Word", async ({
+  addin,
+  page,
+}) => {
+  // The backend streams the recording step and a partial citations frame
+  // before any answer text, then the final frame; the pane ignores the step
+  // frames and joins the rows to the [n] markers.
+  const rows = [
+    { ref: 1, quote: "sixty (60) days written notice", verified: true },
+  ];
+  await addin.mockChatStream(["The notice period is 60 days [1]."], {
+    recordedFirst: rows,
+    citations: rows,
+  });
+  await addin.gotoTaskpane({ documentText: DOCUMENT_TEXT });
+  await addin.expectAuthedShell();
+
+  await page.getByPlaceholder("How can I help?").fill("Notice period?");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  const chip = page.getByRole("button", { name: "Citation 1", exact: true });
+  await expect(chip).toBeVisible();
+  await expect(page.getByText("citations_recorded")).toHaveCount(0);
+  await chip.click();
+  await expect
+    .poll(async () => (await addin.wordCalls()).revealedChanges)
+    .toEqual([
+      {
+        text: "sixty (60) days written notice",
+        location: "Select",
+        original: "sixty (60) days written notice",
+      },
+    ]);
+});
+
 test("citation matching falls back to a case-insensitive search", async ({
   addin,
   page,

@@ -7,7 +7,6 @@
 // nothing here throws. Silent mode: the result is stored as numbers and
 // references only, never shown.
 import {
-    answerProse,
     buildCitationSupportInputs,
     createCitationSupportRunner,
     claimForRef,
@@ -194,7 +193,7 @@ export async function chatCitationInputs(args: {
         citations.push({ ref: annotation.ref, doc_id: key, quotes: [{ quote: annotation.quote, verification: verify(annotation.quote) }] });
     }
     return buildCitationSupportInputs({
-        prose: answerProse(args.fullText, "<CITATIONS>"),
+        prose: args.fullText,
         citations,
         getSourceText: async (key) => {
             const [col, row] = key.split(":").map(Number);

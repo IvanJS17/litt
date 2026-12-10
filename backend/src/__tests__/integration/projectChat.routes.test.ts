@@ -783,8 +783,7 @@ describe("POST /projects/:projectId/chat", () => {
         expect(runLLMStream).toHaveBeenCalledTimes(1);
         // What the previous answer replays is judged for the person whose turn it is.
         const engine = await import("../../modules/chat/engine/index.js");
-        expect(vi.mocked(engine.enrichWithPriorEvents).mock.calls.at(-1)?.at(-3)).toEqual({ userId: "u1", userEmail: "u1@test.local" });
-        expect(vi.mocked(engine.enrichWithPriorEvents).mock.calls.at(-1)?.at(-1)).toBe("tool");
+        expect(vi.mocked(engine.enrichWithPriorEvents).mock.calls.at(-1)?.at(-2)).toEqual({ userId: "u1", userEmail: "u1@test.local" });
         expect(buildProjectDocContext).toHaveBeenCalledWith(
             "p1", "u1", expect.anything(), VALID_BODY.messages, "u1@test.local",
         );

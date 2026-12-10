@@ -129,7 +129,7 @@ describe("cite_sources", () => {
   });
 
   it("accepts the PDF read reminder example under enforced tool validation", async () => {
-    const reminder = citationReminder("doc-0", "Lease.pdf", "Lease.pdf", "tool");
+    const reminder = citationReminder("doc-0", "Lease.pdf", "Lease.pdf");
     const example = reminder.match(/Use this citation object shape: (\{[^\n]+\})\./)?.[1];
     expect(example).toBeDefined();
     const checker = await loadToolInputChecker("enforce");
@@ -171,9 +171,50 @@ describe("cite_sources", () => {
       document: { document_id: "other", version_id: "third" },
     });
 
-    const replacement = await recorder.record({ citations: [rows[0], { ...rows[3], ref: 1 }] });
+    const replacement = await recorder.record({ citations: [{ ...rows[3], ref: 1 }] });
     expect(replacement.event.sources).toHaveLength(1);
     expect(recorder.citations()[0].document_id).toBe("other");
+  });
+
+  it("one marker, one entry, one quote: an entry listing several is refused, and a ref sent twice in a call keeps neither", async () => {
+    const { rec, events } = setup();
+    const result = JSON.parse(
+      await rec.record({
+        citations: [
+          {
+            ref: 1,
+            doc_id: "doc-0",
+            quotes: [
+              { page: "1", quote: "The Tenant shall pay rent monthly in advance" },
+              { page: "2", quote: "Either party may terminate on 30 days' written notice" },
+            ],
+          },
+          { ref: 2, doc_id: "doc-0", page: "2", quote: "Either party may terminate on 30 days' written notice" },
+          { ref: 2, doc_id: "doc-0", page: "1", quote: "The Tenant shall pay rent monthly in advance" },
+        ],
+      }),
+    );
+    expect(result.rejected).toEqual([
+      { ref: 1, error: expect.stringContaining("one quote") },
+      { ref: 2, error: expect.stringContaining("Ref 2 is already used") },
+    ]);
+    // The first of the two entries for ref 2 is the one recorded.
+    expect(rec.citations().map((c) => [c.ref, c.quote])).toEqual([
+      [2, "Either party may terminate on 30 days' written notice"],
+    ]);
+    expect(events).toMatchObject([{ rejected: 2 }]);
+  });
+
+  it("accepts the flat entry the tool schema describes", async () => {
+    const { rec } = setup();
+    await rec.record({
+      citations: [{ ref: 1, doc_id: "doc-0", page: "2", quote: "Either party may terminate on 30 days' written notice" }],
+    });
+    expect(rec.citations()).toMatchObject([
+      { ref: 1, page: 2, quote: "Either party may terminate on 30 days' written notice", verified: true },
+    ]);
+    const { properties } = CITE_DOCUMENTS_TOOL.function.parameters.properties.citations.items;
+    expect(Object.keys(properties)).toEqual(["ref", "doc_id", "quote", "page", "sheet", "cell"]);
   });
 
   it("removes an abandoned ref, reuses its number and ignores malformed removal calls", async () => {

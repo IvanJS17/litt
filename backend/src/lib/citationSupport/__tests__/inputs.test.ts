@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-    answerProse,
     buildCitationSupportInputs,
     claimForRef,
     contextAround,
@@ -40,13 +39,6 @@ describe("claimForRef", () => {
 
     it("keeps a long claim within bounds", () => {
         expect(claimForRef(`${"a".repeat(2_000)} [1]`, 1)!.length).toBe(700);
-    });
-});
-
-describe("answerProse", () => {
-    it("drops the CITATIONS block", () => {
-        expect(answerProse("Texto [1]\n<CITATIONS>[{}]</CITATIONS>", "<CITATIONS>")).toBe("Texto [1]\n");
-        expect(answerProse("Sin bloque", "<CITATIONS>")).toBe("Sin bloque");
     });
 });
 

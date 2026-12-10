@@ -64,7 +64,7 @@ const sink = () => ({
 beforeEach(() => {
     resetStreamRunsForTests();
     mocks.runLLMStream.mockReset();
-    mocks.runLLMStream.mockResolvedValue({ fullText: "ok", events: [{ type: "content", text: "ok" }] });
+    mocks.runLLMStream.mockResolvedValue({ fullText: "ok", events: [{ type: "content", text: "ok" }], citations: [] });
     mocks.prepareTabularChat.mockReset();
     mocks.prepareTabularChat.mockResolvedValue({
         ok: true,
@@ -153,6 +153,44 @@ describe("runTabularChatTurn", () => {
 
 // «Mientras LiTT trabaja»: not a word of a held answer, streamed or saved,
 // before the stance is stored (see chat.turn.test.ts for the chat's own).
+describe("a tabular review chat records its cell citations with cite_sources", () => {
+    const annotation = { type: "tabular_citation", ref: 1, col_index: 0, row_index: 0, col_name: "Rent", doc_name: "Lease A.pdf", quote: "Rent is $5,000", verified: true };
+
+    it("gives the engine the cell variant of the tool, asked as the person who reads the table, and saves what it recorded", async () => {
+        mocks.runLLMStream.mockResolvedValue({ fullText: "Rent is $5,000 [1].", events: [{ type: "content", text: "Rent is $5,000 [1]." }], citations: [annotation] });
+        const prepared = (await mocks.prepareTabularChat()) as { ok: true; data: Record<string, unknown> };
+        mocks.prepareTabularChat.mockResolvedValue({ ...prepared, data: { ...prepared.data, chatId: "chat-1" } });
+        vi.mocked(saveTabularChatTurn).mockClear();
+        await runTabularChatTurn(db, await start(), sink());
+
+        const params = mocks.runLLMStream.mock.calls[0][0];
+        expect(params.citationKind.tool.function.name).toBe("cite_sources");
+        expect(Object.keys(params.citationKind.tool.function.parameters.properties.citations.items.properties)).toContain("col_index");
+        expect(params.userEmail).toBe("u1@test.local");
+        expect(params).not.toHaveProperty("buildCitations");
+        expect(saveTabularChatTurn).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ annotations: [annotation] }));
+    });
+
+    it("keeps the cell citations a stopped turn had recorded", async () => {
+        const { AssistantStreamAbortError } = await import("../../chat/engine/streaming.js");
+        mocks.runLLMStream.mockRejectedValue(
+            new AssistantStreamAbortError("Rent [1]", [{ type: "content", text: "Rent [1]" }], undefined, [annotation]),
+        );
+        const prepared = (await mocks.prepareTabularChat()) as { ok: true; data: Record<string, unknown> };
+        mocks.prepareTabularChat.mockResolvedValue({ ...prepared, data: { ...prepared.data, chatId: "chat-1" } });
+        vi.mocked(saveTabularChatTurn).mockClear();
+        await runTabularChatTurn(db, await start(), sink());
+
+        expect(saveTabularChatTurn).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({
+                content: [{ type: "content", text: "Rent [1]" }, { type: "stopped" }],
+                annotations: [annotation],
+            }),
+        );
+    });
+});
+
 describe("a held training turn in a tabular review chat", () => {
     const ANSWER = "LA RESPUESTA SECRETA";
     const STANCE = "Creo que procede la rescisión porque la renta no se pagó y la cláusula quinta lo permite.";
@@ -167,7 +205,7 @@ describe("a held training turn in a tabular review chat", () => {
         });
         mocks.runLLMStream.mockImplementation(async (params: { write: (frame: string) => void }) => {
             params.write(`data: ${JSON.stringify({ type: "content_delta", text: ANSWER })}\n\n`);
-            return { fullText: ANSWER, events: [{ type: "content", text: ANSWER }] };
+            return { fullText: ANSWER, events: [{ type: "content", text: ANSWER }], citations: [] };
         });
         const frames: string[] = [];
         const controller = new AbortController();

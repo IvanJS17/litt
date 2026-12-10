@@ -21,7 +21,6 @@ import {
   type AskInputItem,
   type AskInputsResponseRequest,
   type AskInputResponseItem,
-  type CitationMode,
   MAX_ASK_INPUT_CHOICE_LENGTH,
   MAX_ASK_INPUT_TEXT_LENGTH,
   devLog,
@@ -38,7 +37,6 @@ import {
   userMessageTimeStamp,
 } from "../../../lib/userTime";
 import { ACTIVE_WORD_DOCUMENT_LIVE_FILENAME } from "./wordPrompt";
-import { parseCitations, createCitation } from "./citations";
 import type { AssistantEvent } from "@mike/contracts";
 import { queryFailureCause } from "../../../lib/batchedQuery";
 import { activeAssistantPrompts, catalogWorkflowId, ensureDefaultWorkflows } from "../../../lib/workflowCatalog";
@@ -481,53 +479,6 @@ const MAX_REPLAYED_CITATIONS = 40;
 const MAX_REPLAYED_QUOTE_CHARS = 600;
 
 /**
- * The <CITATIONS> block the previous answer ended with, rebuilt from what was
- * stored. The block is stripped from the stored prose, which leaves the
- * answer's [N] markers pointing at nothing: the model then reads its own
- * earlier answer as unsupported and withdraws it. Only document citations
- * whose document is still in this turn's index are replayed, under the
- * handle that document has now.
- */
-export function priorCitationsBlock(
-  stored: unknown,
-  slugByDocumentId: ReadonlyMap<string, string>,
-): string | null {
-  if (!Array.isArray(stored)) return null;
-  const entries: { ref: number; doc_id: string; quotes: unknown[] }[] = [];
-  for (const citation of stored as Record<string, unknown>[]) {
-    if (entries.length >= MAX_REPLAYED_CITATIONS) break;
-    if (!citation || typeof citation !== "object") continue;
-    if (typeof citation.ref !== "number") continue;
-    const slug =
-      typeof citation.document_id === "string"
-        ? slugByDocumentId.get(citation.document_id)
-        : undefined;
-    if (!slug || !Array.isArray(citation.quotes)) continue;
-    const quotes = (citation.quotes as Record<string, unknown>[]).flatMap(
-      (quote) => {
-        if (!quote || typeof quote.quote !== "string") return [];
-        const text = quote.quote.slice(0, MAX_REPLAYED_QUOTE_CHARS);
-        const page =
-          typeof quote.page === "number" || typeof quote.page === "string"
-            ? { page: quote.page }
-            : {};
-        const cell =
-          typeof quote.sheet === "string" && typeof quote.cell === "string"
-            ? { sheet: quote.sheet, cell: quote.cell }
-            : {};
-        return [{ ...page, ...cell, quote: text }];
-      },
-    );
-    if (quotes.length === 0) continue;
-    entries.push({ ref: citation.ref, doc_id: slug, quotes });
-  }
-  if (entries.length === 0) return null;
-  // A quote is document text: it must not be able to close the block.
-  const json = JSON.stringify(entries, null, 2).replace(/</g, "\\u003c");
-  return `<CITATIONS>\n${json}\n</CITATIONS>`;
-}
-
-/**
  * What the previous answer's [N] markers cite, rebuilt from what was stored,
  * as cite_sources lines of the tool-activity record (ported from upstream's
  * cite_sources, with LiTT's rules). Without them the markers point at
@@ -595,12 +546,6 @@ export async function enrichWithPriorEvents(
    * buildMessages, which explains the record in the system prompt.
    */
   recordForUser = false,
-  /**
-   * How this chat records citations. "tool": the previous answer's citations
-   * come back as cite_sources lines of the record. "block": as the
-   * <CITATIONS> block its answer ended with (Word chat, until stage 2 of T17).
-   */
-  citationMode: CitationMode = "block",
 ): Promise<ChatMessage[]> {
   if (!chatId) return messages;
   // Skip streaming reservations: routeStreaming inserts the assistant row
@@ -875,19 +820,13 @@ export async function enrichWithPriorEvents(
   }
   // The quotes of the previous answer are document text: they come back only
   // when the reader can open that answer's sources now.
-  // Judged once, whichever way they are replayed: a source the reader can no
-  // longer open is not served (rule 2).
-  const replayCitations = recordForUser && readable;
-  if (citationMode === "tool" && replayCitations) {
+  // A source the reader can no longer open is not served (rule 2).
+  if (recordForUser && readable) {
     lines.push(
       ...priorCitationLines(lastRow?.citations, slugByDocumentId, untrustedRef),
     );
   }
-  const citations =
-    citationMode === "block" && replayCitations
-      ? priorCitationsBlock(lastRow?.citations, slugByDocumentId)
-      : null;
-  if (lines.length === 0 && !citations) return messages;
+  if (lines.length === 0) return messages;
 
   let lastAssistantIdx = -1;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -922,7 +861,6 @@ export async function enrichWithPriorEvents(
     ...target,
     content:
       (target.content ?? "") +
-      (citations ? `\n\n${citations}` : "") +
       // Nothing follows the answer (a continuation): keep the record with it.
       (record && nextUserIdx < 0 ? `\n\n${record}` : ""),
   };
@@ -1050,8 +988,6 @@ export function buildMessages(
   appWritten?: readonly boolean[],
   /** The value enrichWithPriorEvents was given as `recordForUser`. */
   recordForUser = false,
-  /** The value enrichWithPriorEvents was given as `citationMode`. */
-  citationMode: CitationMode = "block",
 ) {
   const formatted: unknown[] = [];
   let systemContent =
@@ -1060,7 +996,7 @@ export function buildMessages(
       : buildSystemPrompt();
 
   if (recordForUser && systemContent) {
-    systemContent += `\n\n${earlierTurnsPrompt(citationMode)}`;
+    systemContent += `\n\n${earlierTurnsPrompt()}`;
   }
   if (systemPromptMode === "append" && systemPromptExtra) {
     systemContent += `\n\n${systemPromptExtra.trim()}`;
@@ -1263,16 +1199,6 @@ export async function loadAppWrittenUserMessages(
     return { ok: false, error };
   }
   return { ok: true, marks: users.map((m) => typeof m.content === "string" && m.content !== "" && appTexts.has(m.content)) };
-}
-
-export function extractCitations(
-  fullText: string,
-  docIndex: DocIndex,
-  docStore?: DocStore,
-): unknown[] {
-  return parseCitations(fullText)
-    .map((c) => createCitation(c, docIndex, docStore))
-    .filter((citation) => citation !== null);
 }
 
 export function stripTransientAssistantEvents(events: AssistantEvent[]) {
@@ -1732,17 +1658,14 @@ export function appendCancelledAssistantEvent(events: AssistantEvent[]) {
 }
 
 export function buildCancelledAssistantMessage(args: {
-  fullText: string;
   events: AssistantEvent[];
-  buildCitations: (fullText: string, events: AssistantEvent[]) => unknown[];
+  /** What the turn had recorded and checked before it ended. */
+  citations?: unknown[] | null;
 }) {
   const events = appendCancelledAssistantEvent(
     stripTransientAssistantEvents(args.events),
   );
-  return {
-    events,
-    citations: args.buildCitations(args.fullText, events),
-  };
+  return { events, citations: args.citations ?? [] };
 }
 
 /** Preserve partial output while distinguishing a deadline from an explicit Stop. */
@@ -1759,7 +1682,7 @@ export function buildStoppedAssistantMessage(
     ...stripTransientAssistantEvents(args.events),
     buildStoppedAssistantEvent(args.stopReason),
   ];
-  return { events, citations: args.buildCitations(args.fullText, events) };
+  return { events, citations: args.citations ?? [] };
 }
 
 // ---------------------------------------------------------------------------

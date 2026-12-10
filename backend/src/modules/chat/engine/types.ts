@@ -192,11 +192,3 @@ export type { AskInputsResponseRequest } from "@mike/contracts";
 
 export type { EditAnnotation } from "@mike/contracts";
 
-/**
- * How a chat records what its answer cites. "tool": the model calls
- * cite_sources before it writes the answer and each quote is checked when
- * it is recorded (web chat, matter chat and their subagents). "block": the
- * model ends the answer with a <CITATIONS> block that is parsed and checked
- * after the answer (Word chat and tabular review, until stage 2 of T17).
- */
-export type CitationMode = "tool" | "block";

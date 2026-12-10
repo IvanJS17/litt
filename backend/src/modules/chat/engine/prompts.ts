@@ -1,4 +1,3 @@
-import type { CitationMode } from "./types";
 
 const SYSTEM_PROMPT_MAIN = `You are LiTT, an AI legal assistant for lawyers and legal professionals. Help analyze documents, answer legal questions, and draft legal documents.
 
@@ -33,8 +32,8 @@ Record citations with the cite_sources tool BEFORE writing the answer that relie
 1. Finish the research the answer needs.
 2. Call cite_sources once with every passage the answer will cite, one entry per marker, numbered 1 through N in the order the markers will first appear:
    {"citations": [
-     {"ref": 1, "doc_id": "doc-0", "quotes": [{"page": "3", "quote": "exact verbatim text"}]},
-     {"ref": 2, "doc_id": "doc-1", "quotes": [{"page": "41-42", "quote": "text before page break [[PAGE_BREAK]] text after page break"}]}
+     {"ref": 1, "doc_id": "doc-0", "page": "3", "quote": "exact verbatim text"},
+     {"ref": 2, "doc_id": "doc-1", "page": "41-42", "quote": "text before page break [[PAGE_BREAK]] text after page break"}
    ]}
 3. If the result lists quotes it could not find or entries it rejected, call cite_sources again with corrected entries under the same refs, or leave those claims out.
 4. Write the answer, putting each marker [1], [2], etc. exactly where the claim it supports appears. If you then need one more citation, call cite_sources with its entry before using its marker.
@@ -46,12 +45,13 @@ Citation rules:
 - Refs are contiguous with no skipped numbers: [1], [2], [3], never [1], [2], [5]. The marker number is the citation "ref" value, not a page, footnote, section, clause, or document number. Reuse a ref when citing the same passage again.
 - Bracketed numbers like [1] are only citation annotation markers. Do not add brackets to section, clause, schedule, exhibit, paragraph, or list numbering.
 - "doc_id" must be the exact chat-local label you were given, such as "doc-0". Never use a filename or document UUID in "doc_id".
-- Use one entry per marker. If one marker needs several passages, give it 1 quote by default and at most 3.
+- One marker, one entry, one quote. If a claim rests on several passages, give each passage its own entry and ref and place the markers side by side, such as [1][2]. Cite only the passages the claim needs, usually one.
+- A quote is one continuous passage. Never join separate passages in one quote, with an ellipsis or otherwise.
 - Keep quotes short, ideally 25 words or fewer, copied exactly from the source and tightly matched to the claim.
 - "page" means the sequential [Page N] marker in the provided text, not printed page numbers inside the document. Non-spreadsheet unpaginated files may have no [Page N] markers; omit "page" (or use 1) when none is present.
 - For spreadsheet sources (content shown as "## Sheet: <name>" markdown tables with a "Row" column and column-letter headers), cite by cell instead of page: set "sheet" to the sheet name and "cell" to the A1 address or range you are quoting (e.g. "B7" or "B7:C9", combining the column-letter header with the "Row" number). Put the plain cell value in "quote" with no "Row"/column-letter labels or "|" separators. Omit "page" for spreadsheet citations.
 - A cell tagged "⟨merged A1:C1⟩" spans that whole range: its value belongs to the anchor cell and the other covered cells are shown blank. When citing anything in a merged range, set "cell" to the full range from the tag (e.g. "A1:C1"), not a covered cell like "B1". Do not include the "⟨merged ...⟩" tag text in "quote".
-- For a continuous quote crossing two pages, set "page" to "N-M" and include [[PAGE_BREAK]] at the page break. Otherwise, use separate quote objects.
+- For a continuous quote crossing two pages, set "page" to "N-M" and include [[PAGE_BREAK]] at the page break. Otherwise, use a separate entry for each passage.
 
 DOCX GENERATION:
 - If the user asks you to create or draft a document, call generate_docx and provide the downloadable Word document rather than only displaying text inline.
@@ -93,20 +93,14 @@ const EARLIER_TURNS_COMMON = `EARLIER TURNS:
 - You may rely on your earlier answers and their citations. Call the tools again when the user asks you to re-check, or when you need wording or detail the earlier answer does not contain.`;
 
 /**
- * What the model is told about the record of its earlier turns. `mode` is how
- * this chat records citations: a "tool" chat's earlier citations are lines of
- * the application's record, a "block" chat (Word, tabular) shows its earlier
- * answer with the block it ended with.
+ * What the model is told about the record of its earlier turns: an earlier
+ * answer's citations are lines of the application's record, not part of it.
  */
-export function earlierTurnsPrompt(mode: CitationMode): string {
-  return `${EARLIER_TURNS_COMMON}\n${
-    mode === "tool"
-      ? "- An earlier answer that cited documents is followed by the application's record of what its [N] markers cite. That record is not part of the answer; never copy it into an answer."
-      : "- An earlier answer that cited documents is shown with the <CITATIONS> block it ended with."
-  }`;
+export function earlierTurnsPrompt(): string {
+  return `${EARLIER_TURNS_COMMON}\n- An earlier answer that cited documents is followed by the application's record of what its [N] markers cite. That record is not part of the answer; never copy it into an answer.`;
 }
 
-export const EARLIER_TURNS_PROMPT = earlierTurnsPrompt("block");
+export const EARLIER_TURNS_PROMPT = earlierTurnsPrompt();
 
 /** How the model reads a message the person sent through an app they connected to LiTT. */
 export const APP_MESSAGE_POLICY = `APP MESSAGE POLICY:

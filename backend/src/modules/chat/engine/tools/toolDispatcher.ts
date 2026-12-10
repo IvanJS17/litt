@@ -58,7 +58,6 @@ import {
   type AskInputItem,
   type AskInputOption,
   type AskInputsEvent,
-  type CitationMode,
   devLog,
   resolveDocLabel,
   createDocLabelResolver,
@@ -366,8 +365,6 @@ export async function runToolCalls(
     documentsScoped?: boolean;
     /** The turn was offered compute_methodology (a junior's training plan). */
     methodology?: boolean;
-    /** How this answer records its citations; the hints in results follow it. */
-    citationMode?: CitationMode;
     /** What the person wrote in this turn: a figure they "gave" is checked against it. */
     personMessage?: string;
     /**
@@ -492,7 +489,7 @@ export async function runToolCalls(
             `Before writing your final response, call read_document with doc_id "${newDocLabel}".`,
             `Base your description on the generated document's actual returned text, not on memory of what you intended to generate.`,
             `Do not include download links, URLs, or markdown links to the document in your prose response; the document card is shown automatically by the UI.`,
-            `Give a concise description of the generated document and, if you make factual claims about its contents, cite it with [N] markers, ${citationHint(options.citationMode)} using doc_id "${newDocLabel}", not any source/template document.`,
+            `Give a concise description of the generated document and, if you make factual claims about its contents, cite it with [N] markers, ${citationHint()} using doc_id "${newDocLabel}", not any source/template document.`,
           ].join(" "),
         }
       : safeToolResult;
@@ -803,7 +800,7 @@ export async function runToolCalls(
         role: "tool",
         tool_call_id: tc.id,
         content: filename
-          ? `${citationReminder(docId, filename, promptFilename, options.citationMode)}${sourceNotice ? `\n${sourceNotice}` : ""}\n\n${fencedContent}`
+          ? `${citationReminder(docId, filename, promptFilename)}${sourceNotice ? `\n${sourceNotice}` : ""}\n\n${fencedContent}`
           : fencedContent,
       });
     } else if (
@@ -1030,7 +1027,7 @@ export async function runToolCalls(
           docStore.get(docId)?.source_kind,
         );
         parts.push(
-          `--- ${docId} ---\n${citationReminder(docId, filename, promptFilename, options.citationMode)}${sourceNotice ? `\n${sourceNotice}` : ""}\n\n${fencedContent}`,
+          `--- ${docId} ---\n${citationReminder(docId, filename, promptFilename)}${sourceNotice ? `\n${sourceNotice}` : ""}\n\n${fencedContent}`,
         );
         if (served && docStore.get(docId)) {
           const documentId = docIndex?.[docId]?.document_id ?? docStore.get(docId)?.asset_document_id;
@@ -1525,7 +1522,7 @@ export async function runToolCalls(
                 `The edited document remains available as doc_id "${docId}".`,
                 `Before making factual claims about the edited document's final contents, call read_document with doc_id "${docId}" and base the response on that returned text.`,
                 `Do not include download links or URLs in your prose response; the edited document card is shown automatically by the UI.`,
-                `If you describe specific content from the edited document, cite it with [N] markers, ${citationHint(options.citationMode)} using doc_id "${docId}".`,
+                `If you describe specific content from the edited document, cite it with [N] markers, ${citationHint()} using doc_id "${docId}".`,
               ].join(" "),
             }),
           });

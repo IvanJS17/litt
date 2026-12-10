@@ -23,9 +23,12 @@ vi.mock("../../../../lib/documentVersions", async (importOriginal) => ({
 }));
 
 import { runLLMStream } from "../streaming";
+import { runToolCalls } from "../tools/toolDispatcher";
+import { emptyToolCallBatchResult } from "../tools/toolBatchResult";
 
 type StreamChatCall = {
   callbacks?: StreamCallbacks & { onStopNotice?: (notice: string) => void };
+  runTools?: (calls: unknown[]) => Promise<unknown>;
 };
 
 const NOTICE = "\n\n_Stopped early: this response reached the model's output limit. Asking for one part at a time will get the rest._";
@@ -63,12 +66,9 @@ function replay(modelText: string, notice = NOTICE) {
 
 beforeEach(() => vi.clearAllMocks());
 
-describe("server stop notices outside model citations", () => {
-  it.each([
-    ["missing closing tag", `Answer [1] [2].\n<CITATIONS>[${JSON.stringify(CITATION)},{"ref":2,"doc_id":"doc-0","quote":"cut`],
-    ["malformed JSON", "Answer [1].\n<CITATIONS>[{not json]</CITATIONS>"],
-    ["missing citation fields", 'Answer [1].\n<CITATIONS>[{"ref":1}]</CITATIONS>'],
-  ])("keeps the output-limit notice visible and saved after %s, without trusting partial citations", async (_, text) => {
+describe("server stop notices and recorded citations", () => {
+  it("keeps the output-limit notice visible and saved, after a text the model cut short", async () => {
+    const text = "Answer [1] [2], and then it was cut";
     replay(text);
     const params = baseParams();
 
@@ -76,23 +76,32 @@ describe("server stop notices outside model citations", () => {
     const visible = result.events.flatMap((event) => event.type === "content" ? [event.text] : []).join("");
     const streamed = params.write.mock.calls.map(([chunk]) => chunk).filter((chunk) => chunk.startsWith("data: {")).map((chunk) => JSON.parse(chunk.slice(6)) as { type: string; text?: string });
 
-    expect(visible).toContain(NOTICE);
-    expect(visible).not.toContain("<CITATIONS>");
-    expect(visible).not.toContain('"doc_id"');
+    expect(visible).toBe(text + NOTICE);
     expect(streamed.filter((frame) => frame.type === "content_delta").map((frame) => frame.text ?? "").join("")).toBe(visible);
     expect(result.citations).toEqual([]);
     expect(result.fullText).toBe(text + NOTICE);
   });
 
-  it("keeps normal answers unchanged", async () => {
-    replay(`Answer [1].\n<CITATIONS>${JSON.stringify([CITATION])}</CITATIONS>`, "");
+  it("keeps normal answers unchanged, with the citations the model recorded", async () => {
+    streamChatWithTools.mockImplementationOnce(async ({ callbacks, runTools }: StreamChatCall) => {
+      await runTools!([{ id: "cite", name: "cite_sources", input: { citations: [CITATION] } }]);
+      callbacks?.onContentDelta?.("Answer [1].");
+      return { fullText: "Answer [1]." };
+    });
+    vi.mocked(runToolCalls).mockResolvedValue(emptyToolCallBatchResult());
     const result = await runLLMStream(baseParams());
-    expect(result.events.filter((event) => event.type === "content")).toEqual([{ type: "content", text: "Answer [1].\n" }]);
+    expect(result.events.filter((event) => event.type === "content")).toEqual([{ type: "content", text: "Answer [1]." }]);
     expect(result.citations).toMatchObject([{ ref: 1, verified: true, version_id: "version-1" }]);
   });
 
   it("does not promote an unverified citation when surfacing a notice", async () => {
-    replay(`Answer [1].\n<CITATIONS>${JSON.stringify([{ ...CITATION, quote: "Not in the source." }])}</CITATIONS>`);
+    streamChatWithTools.mockImplementationOnce(async ({ callbacks, runTools }: StreamChatCall) => {
+      await runTools!([{ id: "cite", name: "cite_sources", input: { citations: [{ ...CITATION, quote: "Not in the source." }] } }]);
+      callbacks?.onContentDelta?.("Answer [1].");
+      callbacks?.onStopNotice?.(NOTICE);
+      return { fullText: `Answer [1].${NOTICE}` };
+    });
+    vi.mocked(runToolCalls).mockResolvedValue(emptyToolCallBatchResult());
     const result = await runLLMStream(baseParams());
     expect(result.citations).toMatchObject([{ ref: 1, verified: false }]);
     expect(result.events).toContainEqual({ type: "content", text: NOTICE });

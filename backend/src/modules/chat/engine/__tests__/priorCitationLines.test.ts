@@ -3,7 +3,7 @@
  * answer's citations come back as cite_sources lines of the application's
  * record, never as a block appended to the answer. They are document text,
  * so they are fenced (rule 13) and served only when the reader can still open
- * the answer's sources (rule 2). A Word chat keeps the block.
+ * the answer's sources (rule 2). Every chat does this, the Word chat included.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -96,7 +96,7 @@ describe("enrichWithPriorEvents in a cite_sources chat", () => {
         { role: "user", content: "And?" },
     ] as ChatMessage[];
     const read = { type: "doc_read", document_id: "document-2", filename: "A.docx" };
-    const enrich = (row: Record<string, unknown>, mode: "tool" | "block") =>
+    const enrich = (row: Record<string, unknown>) =>
         enrichWithPriorEvents(
             history,
             "chat-1",
@@ -107,11 +107,10 @@ describe("enrichWithPriorEvents in a cite_sources chat", () => {
             undefined,
             reader,
             true,
-            mode,
         );
 
     it("puts the citations in the record, not in the answer", async () => {
-        const enriched = await enrich({ content: [read], citations: stored }, "tool");
+        const enriched = await enrich({ content: [read], citations: stored });
         expect(enriched[1].content).toBe("Clause 3.2 allows termination [1].");
         expect(enriched[2].content).toBe(
             `${PRIOR_TOOL_ACTIVITY_RECORD_HEADER}\n- read_document → doc-1 ("A.docx")\n- cite_sources → [1] doc-1, page 3: "Either party may terminate on 30 days' written notice"\n- cite_sources → [2] doc-1, sheet "Rents" cell "B7": "5000"\n\nAnd?`,
@@ -121,7 +120,7 @@ describe("enrichWithPriorEvents in a cite_sources chat", () => {
     it("serves no quote of an answer whose sources the reader can no longer open", async () => {
         prior.readable = false;
         try {
-            const enriched = await enrich({ content: [read], citations: stored }, "tool");
+            const enriched = await enrich({ content: [read], citations: stored });
             expect(JSON.stringify(enriched)).not.toContain("Either party may terminate");
             expect(JSON.stringify(enriched)).not.toContain("cite_sources");
         } finally {
@@ -129,23 +128,14 @@ describe("enrichWithPriorEvents in a cite_sources chat", () => {
         }
     });
 
-    it("a block chat (Word, tabular) keeps the block on the answer until stage 2", async () => {
-        const enriched = await enrich({ content: [read], citations: stored }, "block");
-        expect(enriched[1].content).toContain("<CITATIONS>");
-        expect(enriched[2].content).not.toContain("cite_sources");
-    });
-
-    it("tells each kind of chat how its earlier citations are shown", () => {
-        expect(earlierTurnsPrompt("tool")).toContain("record of what its [N] markers cite");
-        expect(earlierTurnsPrompt("tool")).not.toContain("<CITATIONS>");
-        expect(earlierTurnsPrompt("block")).toContain("<CITATIONS> block");
-        const system = (mode: "tool" | "block") =>
-            (
-                buildMessages([], [], undefined, undefined, undefined, "append", undefined, undefined, true, mode)[0] as {
-                    content: string;
-                }
-            ).content;
-        expect(system("tool")).toContain(earlierTurnsPrompt("tool"));
-        expect(system("block")).toContain(earlierTurnsPrompt("block"));
+    it("tells the model how its earlier citations are shown", () => {
+        expect(earlierTurnsPrompt()).toContain("record of what its [N] markers cite");
+        expect(earlierTurnsPrompt()).not.toContain("<CITATIONS>");
+        const system = (
+            buildMessages([], [], undefined, undefined, undefined, "append", undefined, undefined, true)[0] as {
+                content: string;
+            }
+        ).content;
+        expect(system).toContain(earlierTurnsPrompt());
     });
 });

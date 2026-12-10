@@ -40,6 +40,8 @@ import {
     type ToolCapability,
     parseOptionalModel,
     parseOptionalReasoning,
+    readableTableRowIds,
+    tabularCitations,
     type ChatOrigin,
 } from "../chat/chat.service";
 import {
@@ -47,7 +49,6 @@ import {
     scheduleMemoryConsolidation,
 } from "../../lib/memory/schedule";
 import {
-    extractTabularAnnotations,
     markSavedTabularChatTurnStopped,
     prepareTabularChat,
     saveTabularChatTurn,
@@ -85,6 +86,8 @@ export type TabularChatTurnSink = Pick<AssistantTurnRun, "signal" | "write" | "f
 /** A turn that is authorised, prepared and (when it has a thread) registered. */
 export type StartedTabularChatTurn = {
     userId: string;
+    /** Who asks, for the access checks that read the review again (an address grant). */
+    userEmail?: string | null;
     reviewId: string;
     /** Null only when chat creation was skipped: there is no thread to key a run on. */
     run: AssistantTurnRun | null;
@@ -249,6 +252,7 @@ export async function startTabularChatTurn(
         ok: true,
         started: {
             userId,
+            userEmail: userEmail ?? null,
             reviewId,
             run,
             prepared,
@@ -348,7 +352,7 @@ export async function runTabularChatTurn(
     // turn a second time.
     let assistantSaved = false;
     try {
-        const { fullText, events } = await runLLMStream({
+        const { fullText, events, citations } = await runLLMStream({
             onActivity: sink.touch,
             apiMessages,
             docStore: new Map(),
@@ -361,8 +365,12 @@ export async function runTabularChatTurn(
             connectionCheck: started.connectionCheck,
             trainingPlan: trainingEnginePlan(trainingPlan),
             tabularStore,
-            buildCitations: (text) =>
-                extractTabularAnnotations(text, tabularStore),
+            userEmail: started.userEmail ?? null,
+            // The cells the answer cites are recorded with cite_sources, each
+            // checked against what read_table_cells returned for the cell.
+            citationKind: tabularCitations(tabularStore, () =>
+                readableTableRowIds(tabularStore, db, userId, started.userEmail ?? null),
+            ),
             model: selectedChatModel,
             credentialRef,
             reasoning: selectedReasoningLevel,
@@ -377,7 +385,7 @@ export async function runTabularChatTurn(
         });
         // A stream that returns after the turn was stopped must not be saved
         // as a completed answer: the abort handler below stores the stop.
-        throwIfTurnStopped(sink.signal, { fullText, events });
+        throwIfTurnStopped(sink.signal, { fullText, events, citations });
 
         // The answer is made. It is shown, saved and contrasted only once the
         // pupil's stance is stored; a stop before that ends the turn as
@@ -388,7 +396,8 @@ export async function runTabularChatTurn(
         }
 
         const persistedEvents = stripTransientAssistantEvents(events);
-        const annotations = extractTabularAnnotations(fullText, tabularStore);
+        // What the engine recorded and checked: tabular_citation rows.
+        const annotations = [...citations] as Parameters<typeof checkTabularChatCitations>[0]["annotations"][number][];
 
         if (chatId) {
             const saved = await saveTabularChatTurn(db, {
@@ -440,7 +449,7 @@ export async function runTabularChatTurn(
         // was being saved. A stop seen here still ends it as stopped: no
         // title, no memory consolidation, and the stored answer gets the stop
         // label.
-        throwIfTurnStopped(sink.signal, { fullText, events });
+        throwIfTurnStopped(sink.signal, { fullText, events, citations });
 
         // Generate title on first exchange
         if (chatId && isFirstExchange && !chatTitle && lastUserContent) {
@@ -459,7 +468,7 @@ export async function runTabularChatTurn(
             }
             // Titling is a model call of its own; a stop during it ends the
             // turn as stopped too, before it is curated.
-            throwIfTurnStopped(sink.signal, { fullText, events });
+            throwIfTurnStopped(sink.signal, { fullText, events, citations });
         }
 
         // Only a durably saved, successful turn is worth consolidating: an
@@ -495,10 +504,8 @@ export async function runTabularChatTurn(
             if (chatId && err instanceof AssistantStreamError && sink.stopReason !== "held_released") {
                 const partial = buildStoppedAssistantMessage({
                     stopReason: sink.stopReason,
-                    fullText: err.fullText,
                     events: err.events,
-                    buildCitations: (fullText) =>
-                        extractTabularAnnotations(fullText, tabularStore),
+                    citations: err.citations ?? [],
                 });
                 // Once the finished answer is stored, only mark that row as
                 // stopped; inserting it again would fail on its id.
@@ -540,8 +547,6 @@ export async function runTabularChatTurn(
             err instanceof AssistantStreamError
                 ? stripTransientAssistantEvents(err.events)
                 : [{ type: "error" as const, message }];
-        const errorFullText =
-            err instanceof AssistantStreamError ? err.fullText : "";
         if (chatId) {
             try {
                 const { error: saveError } = await saveTabularChatTurn(db, {
@@ -550,10 +555,7 @@ export async function runTabularChatTurn(
                     authorUserId: userId,
                     memoryInputMessageId: inputMessageId,
                     content: errorEvents,
-                    annotations: extractTabularAnnotations(
-                        errorFullText,
-                        tabularStore,
-                    ),
+                    annotations: err instanceof AssistantStreamError ? (err.citations ?? []) : [],
                     sourceDocumentIds,
                     touch: "never",
                 });
