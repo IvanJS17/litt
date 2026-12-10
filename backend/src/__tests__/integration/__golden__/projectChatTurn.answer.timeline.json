@@ -88,19 +88,15 @@
     },
     {
       "k": "sse",
-      "v": "id: 3\ndata: {\"type\":\"content_delta\",\"text\":\"Hello, how c\"}\n\n"
+      "v": "id: 3\ndata: {\"type\":\"content_delta\",\"text\":\"Hello, how can I help?\"}\n\n"
     },
     {
       "k": "sse",
-      "v": "id: 4\ndata: {\"type\":\"content_delta\",\"text\":\"an I help?\"}\n\n"
+      "v": "id: 4\ndata: {\"type\":\"citations\",\"status\":\"final\",\"citations\":[]}\n\n"
     },
     {
       "k": "sse",
-      "v": "id: 5\ndata: {\"type\":\"citations\",\"status\":\"final\",\"citations\":[]}\n\n"
-    },
-    {
-      "k": "sse",
-      "v": "id: 6\ndata: {\"type\":\"response_details\",\"model\":\"gpt-6.1-sol\",\"reasoning\":\"high\",\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}\n\n"
+      "v": "id: 5\ndata: {\"type\":\"response_details\",\"model\":\"gpt-6.1-sol\",\"reasoning\":\"high\",\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}\n\n"
     },
     {
       "k": "db.insert",
@@ -173,7 +169,7 @@
     },
     {
       "k": "sse",
-      "v": "id: 7\ndata: [DONE]\n\n"
+      "v": "id: 6\ndata: [DONE]\n\n"
     }
   ]
 }

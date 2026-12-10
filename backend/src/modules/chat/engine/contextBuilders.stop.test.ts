@@ -9,9 +9,8 @@ describe("stored stop outcomes", () => {
     (stopReason) => {
       const result = buildStoppedAssistantMessage({
         stopReason,
-        fullText: "Partial answer",
         events: [{ type: "content", text: "Partial answer" }],
-        buildCitations: () => [],
+        citations: [],
       });
       expect(result.events).toEqual([
         { type: "content", text: "Partial answer" },
@@ -25,12 +24,21 @@ describe("stored stop outcomes", () => {
     },
   );
 
+  it("keeps the citations the turn had recorded", () => {
+    const recorded = [{ type: "citation_data", ref: 1, verified: true }];
+    const result = buildStoppedAssistantMessage({
+      stopReason: "user",
+      events: [{ type: "content", text: "Partial [1]" }],
+      citations: recorded,
+    });
+    expect(result.citations).toBe(recorded);
+  });
+
   it("keeps explicit user cancellation distinct", () => {
     const result = buildStoppedAssistantMessage({
       stopReason: "user",
-      fullText: "",
       events: [],
-      buildCitations: () => [],
+      citations: [],
     });
     expect(result.events).toEqual([
       { type: "stopped" },
@@ -40,9 +48,8 @@ describe("stored stop outcomes", () => {
   it("leaves the reserved row empty when a held answer is released: nothing shown, nothing failed", () => {
     const result = buildStoppedAssistantMessage({
       stopReason: "held_released",
-      fullText: "",
       events: [{ type: "content", text: "RESPUESTA RETENIDA" }],
-      buildCitations: () => [],
+      citations: [],
     });
     expect(result).toEqual({ events: [], citations: [] });
   });

@@ -312,11 +312,19 @@ function post(body: object = BODY) {
         .then((res) => res);
 }
 
-const CITED_ANSWER =
-    "Rent is due monthly [1].\n" +
-    '<CITATIONS>[{"ref":1,"doc_id":"doc-0","page":1,' +
-    '"quote":"The tenant shall pay rent on the first day of each month."}]' +
-    "</CITATIONS>";
+const CITED_ANSWER = "Rent is due monthly [1].";
+// The citation is recorded with cite_sources before the answer is written.
+const citeStep = (docId = "doc-0") =>
+    callStep("cite-1", "cite_sources", {
+        citations: [
+            {
+                ref: 1,
+                doc_id: docId,
+                page: "1",
+                quote: "The tenant shall pay rent on the first day of each month.",
+            },
+        ],
+    });
 
 describe("POST /chat — golden SSE recording", () => {
     beforeEach(() => {
@@ -349,7 +357,7 @@ describe("POST /chat — golden SSE recording", () => {
 
     it("answer with a verified citation", async () => {
         dbControl.docs = true;
-        useModel(await makeModel([textStep(CITED_ANSWER)]));
+        useModel(await makeModel([citeStep(), textStep(CITED_ANSWER)]));
         const res = await post();
         expect(res.status).toBe(200);
         expect(res.text).toContain('"type":"citations"');
@@ -361,6 +369,7 @@ describe("POST /chat — golden SSE recording", () => {
         useModel(
             await makeModel([
                 callStep("call-1", "read_document", { doc_id: "doc-0" }),
+                citeStep(),
                 textStep(CITED_ANSWER),
             ]),
         );
@@ -372,12 +381,11 @@ describe("POST /chat — golden SSE recording", () => {
 
     it("a citation by filename is stored under the document it cites", async () => {
         dbControl.docs = true;
-        const byFilename = CITED_ANSWER.replace('"doc_id":"doc-0"', '"doc_id":"contract.txt"');
-        expect(byFilename).not.toBe(CITED_ANSWER);
         useModel(
             await makeModel([
                 callStep("call-1", "read_document", { doc_id: "contract.txt" }),
-                textStep(byFilename),
+                citeStep("contract.txt"),
+                textStep(CITED_ANSWER),
             ]),
         );
         const res = await post();

@@ -84,6 +84,12 @@ interface ChatStreamOpts {
   }[];
   /** Emit a final `citations` frame (the quotes behind `[n]` markers). */
   citations?: unknown[];
+  /**
+   * The backend records citations with cite_sources before it writes the
+   * answer: emit that step's frames (the start, a partial `citations` frame
+   * and the recorded step) ahead of the answer text.
+   */
+  recordedFirst?: unknown[];
   /** Emit `firm_criteria` frames (the firm's criteria the assistant consulted). */
   firmCriteria?: Record<string, unknown>[];
 }
@@ -739,6 +745,21 @@ export const test = base.extend<{ addin: Addin }>({
             body += `data: ${JSON.stringify({
               type: "firm_criteria",
               ...consultation,
+            })}\n\n`;
+          }
+          if (opts?.recordedFirst) {
+            body += `data: ${JSON.stringify({ type: "citations_recorded_start" })}\n\n`;
+            body += `data: ${JSON.stringify({
+              type: "citations",
+              status: "partial",
+              citations: opts.recordedFirst,
+            })}\n\n`;
+            body += `data: ${JSON.stringify({
+              type: "citations_recorded",
+              refs: opts.recordedFirst.map((_, index) => index + 1),
+              sources: [{ name: "Contract.docx", type: "docx", ref: 1 }],
+              quotes_not_found: 0,
+              rejected: 0,
             })}\n\n`;
           }
           for (const chunk of chunks) {

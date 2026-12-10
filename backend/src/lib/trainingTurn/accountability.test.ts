@@ -96,10 +96,9 @@ describe("what is worth checking", () => {
         expect(hasConclusionsToCheck("x".repeat(BACKING_MIN_ANSWER_CHARS), [])).toBe(true);
         expect(hasConclusionsToCheck("corta", readBackingCitations([VERIFIED]))).toBe(true);
     });
-    it("does not count the citation block as answer text", () => {
-        const text = `${"a".repeat(100)}<CITATIONS>${"b".repeat(1000)}</CITATIONS>`;
-        expect(answerForBacking(text)).toBe("a".repeat(100));
-        expect(hasConclusionsToCheck(text, [])).toBe(false);
+    it("reads the answer text, trimmed and bounded", () => {
+        expect(answerForBacking(`  ${"a".repeat(100)}  `)).toBe("a".repeat(100));
+        expect(hasConclusionsToCheck("a".repeat(BACKING_MIN_ANSWER_CHARS - 1), [])).toBe(false);
     });
     it("holds only juniors in an organization to account", () => {
         expect(isAccountable("junior", ORG)).toBe(true);

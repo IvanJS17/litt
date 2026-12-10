@@ -116,23 +116,27 @@
     },
     {
       "k": "sse",
-      "v": "id: 6\ndata: {\"type\":\"content_delta\",\"text\":\"Rent is due monthly [1].\\n\"}\n\n"
+      "v": "id: 6\ndata: {\"type\":\"citations_recorded_start\"}\n\n"
     },
     {
       "k": "sse",
-      "v": "id: 7\ndata: {\"type\":\"citations\",\"status\":\"started\",\"citations\":[]}\n\n"
+      "v": "id: 7\ndata: {\"type\":\"citations\",\"status\":\"partial\",\"citations\":[{\"type\":\"citation_data\",\"kind\":\"document\",\"ref\":1,\"document\":{\"document_id\":\"doc-id-1\",\"title\":\"contract.txt\",\"type\":\"pdf\",\"metadata\":[],\"quotes\":[{\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"target\":{\"page\":1},\"verification\":{\"verified\":true,\"start_char\":0,\"end_char\":57,\"source_excerpt\":\"The tenant shall pay rent on the first day of each month.\"}}],\"version_id\":null,\"version_number\":null},\"doc_id\":\"doc-0\",\"document_id\":\"doc-id-1\",\"version_id\":null,\"version_number\":null,\"filename\":\"contract.txt\",\"page\":1,\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"quotes\":[{\"page\":1,\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"verification\":{\"verified\":true,\"start_char\":0,\"end_char\":57,\"source_excerpt\":\"The tenant shall pay rent on the first day of each month.\"}}],\"verified\":true}]}\n\n"
     },
     {
       "k": "sse",
-      "v": "id: 8\ndata: {\"type\":\"citations\",\"status\":\"partial\",\"citations\":[{\"type\":\"citation_data\",\"kind\":\"document\",\"ref\":1,\"document\":{\"document_id\":\"doc-id-1\",\"title\":\"contract.txt\",\"type\":\"pdf\",\"metadata\":[],\"quotes\":[{\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"target\":{\"page\":1}}],\"version_id\":null,\"version_number\":null},\"doc_id\":\"doc-0\",\"document_id\":\"doc-id-1\",\"version_id\":null,\"version_number\":null,\"filename\":\"contract.txt\",\"page\":1,\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"quotes\":[{\"page\":1,\"quote\":\"The tenant shall pay rent on the first day of each month.\"}]}]}\n\n"
+      "v": "id: 8\ndata: {\"type\":\"citations_recorded\",\"refs\":[1],\"sources\":[{\"name\":\"contract.txt\",\"type\":\"pdf\",\"ref\":1}],\"quotes_not_found\":0,\"rejected\":0}\n\n"
     },
     {
       "k": "sse",
-      "v": "id: 9\ndata: {\"type\":\"citations\",\"status\":\"final\",\"citations\":[{\"type\":\"citation_data\",\"kind\":\"document\",\"ref\":1,\"document\":{\"document_id\":\"doc-id-1\",\"title\":\"contract.txt\",\"type\":\"pdf\",\"metadata\":[],\"quotes\":[{\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"target\":{\"page\":1},\"verification\":{\"verified\":true,\"start_char\":0,\"end_char\":57,\"source_excerpt\":\"The tenant shall pay rent on the first day of each month.\"}}],\"version_id\":null,\"version_number\":null},\"doc_id\":\"doc-0\",\"document_id\":\"doc-id-1\",\"version_id\":null,\"version_number\":null,\"filename\":\"contract.txt\",\"page\":1,\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"quotes\":[{\"page\":1,\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"verification\":{\"verified\":true,\"start_char\":0,\"end_char\":57,\"source_excerpt\":\"The tenant shall pay rent on the first day of each month.\"}}],\"verified\":true}]}\n\n"
+      "v": "id: 9\ndata: {\"type\":\"content_delta\",\"text\":\"Rent is due monthly [1].\"}\n\n"
     },
     {
       "k": "sse",
-      "v": "id: 10\ndata: {\"type\":\"response_details\",\"model\":\"gpt-6.1-sol\",\"reasoning\":\"high\",\"usage\":{\"input_tokens\":20,\"output_tokens\":10}}\n\n"
+      "v": "id: 10\ndata: {\"type\":\"citations\",\"status\":\"final\",\"citations\":[{\"type\":\"citation_data\",\"kind\":\"document\",\"ref\":1,\"document\":{\"document_id\":\"doc-id-1\",\"title\":\"contract.txt\",\"type\":\"pdf\",\"metadata\":[],\"quotes\":[{\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"target\":{\"page\":1},\"verification\":{\"verified\":true,\"start_char\":0,\"end_char\":57,\"source_excerpt\":\"The tenant shall pay rent on the first day of each month.\"}}],\"version_id\":null,\"version_number\":null},\"doc_id\":\"doc-0\",\"document_id\":\"doc-id-1\",\"version_id\":null,\"version_number\":null,\"filename\":\"contract.txt\",\"page\":1,\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"quotes\":[{\"page\":1,\"quote\":\"The tenant shall pay rent on the first day of each month.\",\"verification\":{\"verified\":true,\"start_char\":0,\"end_char\":57,\"source_excerpt\":\"The tenant shall pay rent on the first day of each month.\"}}],\"verified\":true}]}\n\n"
+    },
+    {
+      "k": "sse",
+      "v": "id: 11\ndata: {\"type\":\"response_details\",\"model\":\"gpt-6.1-sol\",\"reasoning\":\"high\",\"usage\":{\"input_tokens\":30,\"output_tokens\":15}}\n\n"
     },
     {
       "k": "db.update",
@@ -148,16 +152,31 @@
               "version_number": null
             },
             {
+              "type": "citations_recorded",
+              "refs": [
+                1
+              ],
+              "sources": [
+                {
+                  "name": "contract.txt",
+                  "type": "pdf",
+                  "ref": 1
+                }
+              ],
+              "quotes_not_found": 0,
+              "rejected": 0
+            },
+            {
               "type": "content",
-              "text": "Rent is due monthly [1].\n"
+              "text": "Rent is due monthly [1]."
             },
             {
               "type": "response_details",
               "model": "gpt-6.1-sol",
               "reasoning": "high",
               "usage": {
-                "input_tokens": 20,
-                "output_tokens": 10
+                "input_tokens": 30,
+                "output_tokens": 15
               }
             }
           ],
@@ -246,16 +265,31 @@
                 "version_number": null
               },
               {
+                "type": "citations_recorded",
+                "refs": [
+                  1
+                ],
+                "sources": [
+                  {
+                    "name": "contract.txt",
+                    "type": "pdf",
+                    "ref": 1
+                  }
+                ],
+                "quotes_not_found": 0,
+                "rejected": 0
+              },
+              {
                 "type": "content",
-                "text": "Rent is due monthly [1].\n"
+                "text": "Rent is due monthly [1]."
               },
               {
                 "type": "response_details",
                 "model": "gpt-6.1-sol",
                 "reasoning": "high",
                 "usage": {
-                  "input_tokens": 20,
-                  "output_tokens": 10
+                  "input_tokens": 30,
+                  "output_tokens": 15
                 }
               }
             ]
@@ -266,7 +300,7 @@
     },
     {
       "k": "sse",
-      "v": "id: 11\ndata: [DONE]\n\n"
+      "v": "id: 12\ndata: [DONE]\n\n"
     }
   ]
 }

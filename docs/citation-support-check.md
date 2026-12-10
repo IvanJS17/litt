@@ -246,7 +246,7 @@ inputs from what it already holds.
 | --- | --- | --- | --- |
 | Web chat, project chats, cloud Word chat | `engine/streaming.ts` hook `onCitationSupportInputs` (only where `verifyCitations` ran, never for subagents) | each verified document citation | `message_id` / `word_message_id` |
 | Tabular review **cells** | `modules/tabular/tabular.citationSupport.ts`, called from `extractRowColumns` (the generate stream and the extraction worker) and from the single-cell regenerate | each inline `[[document:ID\|\|page:N\|\|quote:…]]` of the cell's summary and reasoning whose quote is found in the source document the row holds | `tabular_cell_id` |
-| Tabular review **chat** | `checkTabularChatCitations`, after `saveTabularChatTurn` | each `<CITATIONS>` entry whose quote is found in the cited cell | `tabular_chat_message_id` |
+| Tabular review **chat** | `checkTabularChatCitations`, after `saveTabularChatTurn` | each `cite_sources` cell entry whose quote is found in the cited cell | `tabular_chat_message_id` |
 | **Playbook drafts** | `modules/playbooks/playbooks.citationSupport.ts`, after the draft is saved in `compilePlaybookDraft` | each rule with `origin.kind = "clause"` and each `legalRefs` entry that `verifyDraftProvenance` kept as verified, and whose quote is located in the attachment | `playbook_id` (the draft) |
 
 Per path:

@@ -38,7 +38,7 @@ import { app } from "../../app";
 import { memoryDb } from "../helpers/memoryDb";
 import { resetAssistantTurnRunsForTests, startAssistantTurnRun } from "../../lib/assistantTurnRuns";
 import { getStreamRun } from "../../lib/streamRuns";
-import { createCitation, parseCitations, CITATIONS_OPEN_TAG, CITATIONS_CLOSE_TAG } from "../../modules/chat/engine/citations";
+import { createCitation, normalizeCitation } from "../../modules/chat/engine/citations";
 import { findInDocumentContent } from "../../modules/chat/engine/tools/documentOps";
 import { runToolCalls } from "../../modules/chat/engine/tools/toolDispatcher";
 import { ACTIVE_WORD_DOCUMENT_ID } from "../../modules/chat/engine/wordPrompt";
@@ -73,10 +73,9 @@ const openStore = (): DocStore =>
         ],
     ]);
 
-/** The citation the engine stores for a model's citation of `docId` (parse, then createCitation, as the stream does). */
+/** The citation the engine stores for a model's citation of `docId` (normalize, then createCitation, as cite_sources does). */
 function citationOf(docId: string, docIndex: DocIndex = {}, docStore: DocStore = openStore()): Row {
-    const json = JSON.stringify([{ ref: 1, doc_id: docId, quotes: [{ quote: "The fee is 100." }] }]);
-    const [parsed] = parseCitations(`Answer.\n${CITATIONS_OPEN_TAG}\n${json}\n${CITATIONS_CLOSE_TAG}`);
+    const parsed = normalizeCitation({ ref: 1, doc_id: docId, quote: "The fee is 100." })!;
     return JSON.parse(JSON.stringify(createCitation(parsed, docIndex, docStore)));
 }
 

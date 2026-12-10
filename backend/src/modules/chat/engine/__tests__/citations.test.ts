@@ -1,85 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
-import {
-    parseCitations,
-    parseCitationsWithDiagnostics,
-    parsePartialCitationObjects,
-    createCitation,
-    CITATIONS_OPEN_TAG,
-    CITATIONS_CLOSE_TAG,
-} from "../citations";
+import { createCitation, normalizeCitation } from "../citations";
 import type { DocIndex, DocStore } from "../types";
 
-function citationsBlock(json: string) {
-    return `Answer text.\n${CITATIONS_OPEN_TAG}\n${json}\n${CITATIONS_CLOSE_TAG}`;
-}
+/** The entries of a cite_sources call, as JSON. */
+const citationsBlock = (json: string) => json;
+/** What the recorder reads of them. */
+const parseCitations = (json: string) =>
+    (JSON.parse(json) as unknown[])
+        .map(normalizeCitation)
+        .filter((citation) => citation !== null);
 
 // ---------------------------------------------------------------------------
-// parseCitationsWithDiagnostics
+// normalizeCitation — document citations
 // ---------------------------------------------------------------------------
 
-describe("parseCitationsWithDiagnostics", () => {
-    it("reports no block when the tags are absent", () => {
-        const { citations, diagnostics } =
-            parseCitationsWithDiagnostics("plain answer");
-        expect(citations).toEqual([]);
-        expect(diagnostics).toEqual({ hasBlock: false, rawLength: 0, error: null });
-    });
-
-    it("reports a JSON parse error for malformed block content", () => {
-        const { citations, diagnostics } = parseCitationsWithDiagnostics(
-            citationsBlock("[{not json"),
-        );
-        expect(citations).toEqual([]);
-        expect(diagnostics.hasBlock).toBe(true);
-        expect(diagnostics.rawLength).toBeGreaterThan(0);
-        expect(diagnostics.error).toBeTruthy();
-    });
-
-    it("reports an error when the block JSON is not an array", () => {
-        const { citations, diagnostics } = parseCitationsWithDiagnostics(
-            citationsBlock('{"ref": 1}'),
-        );
-        expect(citations).toEqual([]);
-        expect(diagnostics.error).toBe("CITATIONS block JSON was not an array.");
-    });
-
-    // The block is parsed again on every streamed chunk, so a missing close
-    // tag over a long answer must cost linear time. The regex form
-    // (<CITATIONS>\s*([\s\S]*?)\s*</CITATIONS>) backtracks the whitespace run
-    // one character at a time and never returns here; this proves the scan
-    // terminates by running it in a child process with a hard timeout.
-    it("does not spend unbounded time on a missing close tag", () => {
-        const steps = [
-            "const { parseCitationsWithDiagnostics } = require(process.argv[1]);",
-            "process.stdout.write(JSON.stringify(parseCitationsWithDiagnostics('<CITATIONS>' + '\\t'.repeat(20000))));",
-        ].join("\n");
-        const output = execFileSync(
-            process.execPath,
-            [
-                "--import",
-                "tsx",
-                "-e",
-                steps,
-                // Test files are typechecked as CommonJS here, where import.meta
-                // is unavailable; vitest runs from the backend package root.
-                join(process.cwd(), "src/modules/chat/engine/citations.ts"),
-            ],
-            { timeout: 5000, encoding: "utf8", stdio: "pipe" },
-        );
-        expect(JSON.parse(output)).toEqual({
-            citations: [],
-            diagnostics: { hasBlock: false, rawLength: 0, error: null },
-        });
-    });
-});
-
-// ---------------------------------------------------------------------------
-// parseCitations — document citations
-// ---------------------------------------------------------------------------
-
-describe("parseCitations (document citations)", () => {
+describe("normalizeCitation (document entries)", () => {
     it("parses a minimal document citation", () => {
         const [citation] = parseCitations(
             citationsBlock(
@@ -207,10 +142,10 @@ describe("parseCitations (document citations)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// parseCitations — case-law citations are not part of the vocabulary
+// normalizeCitation — case-law citations are not part of the vocabulary
 // ---------------------------------------------------------------------------
 
-describe("parseCitations (case-law citations removed)", () => {
+describe("normalizeCitation (case-law entries removed)", () => {
     it("drops a cluster_id entry instead of emitting a case citation", () => {
         expect(
             parseCitations(
@@ -222,62 +157,6 @@ describe("parseCitations (case-law citations removed)", () => {
     });
 });
 
-// ---------------------------------------------------------------------------
-// parsePartialCitationObjects
-// ---------------------------------------------------------------------------
-
-describe("parsePartialCitationObjects", () => {
-    it("returns [] when no array has started", () => {
-        expect(parsePartialCitationObjects("streaming <CITATIONS>")).toEqual([]);
-    });
-
-    it("extracts complete objects and ignores a trailing incomplete one", () => {
-        const partial =
-            '<CITATIONS>[{"ref": 1, "doc_id": "doc-1", "page": 2, "quote": "done"},' +
-            ' {"ref": 2, "doc_id": "doc-2", "page": 3, "quote": "still stream';
-        const citations = parsePartialCitationObjects(partial);
-        expect(citations).toHaveLength(1);
-        expect(citations[0]).toMatchObject({ ref: 1, doc_id: "doc-1" });
-    });
-
-    it("handles braces and escaped quotes inside string values", () => {
-        const partial =
-            '<CITATIONS>[{"ref": 1, "doc_id": "doc-1", "page": 1,' +
-            ' "quote": "clause {a} says \\"stop\\""}';
-        const citations = parsePartialCitationObjects(partial);
-        expect(citations).toHaveLength(1);
-        expect((citations[0] as { quote: string }).quote).toBe(
-            'clause {a} says "stop"',
-        );
-    });
-
-    it("ignores content after the closing tag", () => {
-        const text =
-            '<CITATIONS>[{"ref": 1, "doc_id": "a", "page": 1, "quote": "q"}]</CITATIONS>' +
-            '[{"ref": 9, "doc_id": "b", "page": 1, "quote": "after"}]';
-        const citations = parsePartialCitationObjects(text);
-        expect(citations).toHaveLength(1);
-        expect(citations[0]).toMatchObject({ ref: 1 });
-    });
-
-    it("stops at the array close bracket", () => {
-        const text =
-            '[{"ref": 1, "doc_id": "a", "page": 1, "quote": "q"}] {"ref": 2, "doc_id": "b", "page": 1, "quote": "outside"}';
-        const citations = parsePartialCitationObjects(text);
-        expect(citations).toHaveLength(1);
-    });
-
-    it("skips malformed objects but keeps later valid ones", () => {
-        const text =
-            '[{"ref": bad}, {"ref": 2, "doc_id": "doc-2", "page": 1, "quote": "ok"}';
-        const citations = parsePartialCitationObjects(text);
-        expect(citations).toHaveLength(1);
-        expect(citations[0]).toMatchObject({ ref: 2 });
-    });
-});
-
-// ---------------------------------------------------------------------------
-// createCitation
 // ---------------------------------------------------------------------------
 
 describe("createCitation", () => {

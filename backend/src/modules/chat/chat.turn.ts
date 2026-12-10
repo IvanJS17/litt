@@ -38,7 +38,6 @@ import {
     assistantStreamErrorPayload,
     buildStoppedAssistantEvent,
     buildStoppedAssistantMessage,
-    extractCitations,
     isAbortError,
     isMeaningfulTextlessAssistantOutput,
     runLLMStream,
@@ -578,7 +577,6 @@ export async function runChatTurn(
                 legalVersion: LEGAL_VERSION,
             });
             const { fullText, events, citations } = await runLLMStream({
-                citationMode: "tool",
                 onCitationSupportInputs: citationSupport?.collect,
                 onActivity: sink.touch,
                 apiMessages,
@@ -845,11 +843,8 @@ export async function runChatTurn(
                           }
                         : buildStoppedAssistantMessage({
                               stopReason: sink.stopReason,
-                              fullText: err.fullText,
                               events: err.events,
-                              buildCitations: (fullText) =>
-                                  err.citations ??
-                                  extractCitations(fullText, docIndex),
+                              citations: err.citations,
                           });
                     let saveError: unknown | null = null;
                     if (savedAnswerMessageId) {
@@ -906,13 +901,11 @@ export async function runChatTurn(
                 err instanceof AssistantStreamError
                     ? stripTransientAssistantEvents(err.events)
                     : [{ type: "error" as const, message }];
-            const errorFullText =
-                err instanceof AssistantStreamError ? err.fullText : "";
             try {
                 const citations =
                     err instanceof AssistantStreamError && err.citations
                         ? err.citations
-                        : extractCitations(errorFullText, docIndex);
+                        : [];
                 const saveError = askInputsResponse
                     ? null
                     : await updateReservedAssistantMessage(

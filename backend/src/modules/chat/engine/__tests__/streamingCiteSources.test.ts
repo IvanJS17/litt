@@ -52,7 +52,6 @@ describe("runLLMStream citation streaming", () => {
     });
     const frames: string[] = [];
     const result = await runLLMStream({
-      citationMode: "tool",
       model: "gemini-3.8-flash",
       apiMessages: [{ role: "user", content: "When can the lease end?" }],
       docStore: new Map([
@@ -124,7 +123,6 @@ describe("runLLMStream citation streaming", () => {
       return { fullText: "" };
     });
     const result = await runLLMStream({
-      citationMode: "tool",
       model: "gemini-3.8-flash",
       apiMessages: [{ role: "user", content: "When can the lease end?" }],
       docStore: new Map(),
@@ -160,7 +158,6 @@ describe("runLLMStream citation streaming", () => {
       return { fullText: "" };
     });
     await runLLMStream({
-      citationMode: "tool",
       model: "gemini-3.8-flash",
       apiMessages: [{ role: "user", content: "Read the lease." }],
       docStore: new Map(),
@@ -198,7 +195,6 @@ describe("runLLMStream citation streaming", () => {
       return { fullText: "" };
     });
     const result = await runLLMStream({
-      citationMode: "tool",
       model: "gemini-3.8-flash", apiMessages: [{ role: "user", content: "Update the lease." }],
       docStore: new Map([["doc-0", doc]]), docIndex: {}, userId: "u1", db: {} as never, write: () => {},
     });
@@ -208,13 +204,13 @@ describe("runLLMStream citation streaming", () => {
     ]);
   });
 
-  it("offers cite_sources to a \"tool\" chat only, so a block chat keeps its block", async () => {
+  it("offers cite_sources to every chat, with the variant of its own source", async () => {
     const offered: string[][] = [];
     streamChatWithTools.mockImplementation(async (params: StreamChatParams) => {
       offered.push(params.tools!.map((t) => (t as { function: { name: string } }).function.name));
       return { fullText: "" };
     });
-    const base = {
+    await runLLMStream({
       model: "gemini-3.8-flash",
       apiMessages: [{ role: "user", content: "Hi" }],
       docStore: new Map(),
@@ -222,17 +218,9 @@ describe("runLLMStream citation streaming", () => {
       userId: "u1",
       db: {} as never,
       write: () => {},
-    };
-    await runLLMStream({ ...base, citationMode: "tool" } as Parameters<typeof runLLMStream>[0]);
-    await runLLMStream(base as Parameters<typeof runLLMStream>[0]);
-    await runLLMStream({
-      ...base,
-      citationMode: "tool",
-      buildCitations: () => [],
     } as Parameters<typeof runLLMStream>[0]);
-    expect(offered[0]).toContain("cite_sources");
-    expect(offered[1]).not.toContain("cite_sources");
-    expect(offered[2]).not.toContain("cite_sources");
+    expect(offered[0][0]).toBe("cite_sources");
+    expect(offered[0].filter((name) => name === "cite_sources")).toHaveLength(1);
   });
 
   it("replays only the newest partial citations to a client that attaches later", async () => {
@@ -254,7 +242,6 @@ describe("runLLMStream citation streaming", () => {
     });
     const frames: { line: string; replay?: () => boolean }[] = [];
     const result = await runLLMStream({
-      citationMode: "tool",
       model: "gemini-3.8-flash",
       apiMessages: [{ role: "user", content: "Rent?" }],
       docStore: new Map([
@@ -288,7 +275,6 @@ describe("runLLMStream unrecorded citation markers", () => {
   };
   const run = (frames: string[] = []) =>
     runLLMStream({
-      citationMode: "tool",
       model: "gemini-3.8-flash",
       apiMessages: [{ role: "user", content: "When can the lease end?" }],
       docStore: new Map([
@@ -408,12 +394,11 @@ describe("runLLMStream unrecorded citation markers", () => {
   });
 });
 
-describe("LiTT: cite_sources beside the <CITATIONS> block, and the repair step", () => {
+describe("LiTT: cite_sources and the repair step", () => {
   const source = "Either party may terminate on 30 days' written notice. Rent is due monthly.";
   const doc = { storage_path: "", file_type: "txt", filename: "Lease.txt", inline_text: source };
   const run = (frames: string[] = []) =>
     runLLMStream({
-      citationMode: "tool",
       model: "gemini-3.8-flash",
       apiMessages: [{ role: "user", content: "When can the lease end?" }],
       docStore: new Map([["doc-0", doc]]),
@@ -423,43 +408,38 @@ describe("LiTT: cite_sources beside the <CITATIONS> block, and the repair step",
       write: (line: string) => void frames.push(line),
     } as Parameters<typeof runLLMStream>[0]);
 
-  it("a block the model writes anyway is hidden, and only fills refs nothing recorded; it is checked like any block", async () => {
+  it("a <CITATIONS> block the model writes anyway is ordinary text: shown, never parsed into a citation", async () => {
     vi.mocked(runToolCalls).mockResolvedValue(emptyToolCallBatchResult());
     streamChatWithTools.mockImplementationOnce(async (params: StreamChatParams) => {
       await params.runTools!([
         { id: "cite", name: "cite_sources", input: { citations: [
-          { ref: 1, doc_id: "doc-0", quotes: [{ quote: "Either party may terminate" }] },
+          { ref: 1, doc_id: "doc-0", quote: "Either party may terminate" },
         ] } },
       ]);
       const text =
         "Notice [1] and rent [2].\n<CITATIONS>[" +
-        '{"ref":1,"doc_id":"doc-0","page":1,"quote":"Rent is due monthly"},' +
-        '{"ref":2,"doc_id":"doc-0","page":1,"quote":"Rent is due weekly"}]</CITATIONS>';
+        '{"ref":2,"doc_id":"doc-0","page":1,"quote":"Rent is due monthly"}]</CITATIONS>';
       params.callbacks?.onContentDelta?.(text);
       return { fullText: text };
     });
     const frames: string[] = [];
     const result = await run(frames);
 
-    // Ref 1 stays the recorded one; ref 2 comes from the block, whose quote is not in the source.
-    expect(result.citations).toMatchObject([
-      { ref: 1, quote: "Either party may terminate", verified: true },
-      { ref: 2, quote: "Rent is due weekly", verified: false },
-    ]);
+    expect(result.citations).toMatchObject([{ ref: 1, quote: "Either party may terminate", verified: true }]);
     const shown = frames
       .filter((f) => f.includes('"type":"content_delta"'))
       .map((f) => JSON.parse(f.slice(6)).text)
       .join("");
-    expect(shown).not.toContain("CITATIONS");
+    expect(shown).toContain("<CITATIONS>");
   });
 
-  it("a block written after recording does not make the model ask again, and its partial snapshots keep the recorded citations", async () => {
+  it("a block does not stand in for a recording: the model is asked about the marker nothing recorded", async () => {
     vi.mocked(runToolCalls).mockResolvedValue(emptyToolCallBatchResult());
     let followUp: unknown = "unchecked";
     streamChatWithTools.mockImplementationOnce(async (params: StreamChatParams) => {
       await params.runTools!([
         { id: "cite", name: "cite_sources", input: { citations: [
-          { ref: 1, doc_id: "doc-0", quotes: [{ quote: "Either party may terminate" }] },
+          { ref: 1, doc_id: "doc-0", quote: "Either party may terminate" },
         ] } },
       ]);
       const text =
@@ -468,16 +448,9 @@ describe("LiTT: cite_sources beside the <CITATIONS> block, and the repair step",
       followUp = params.followUp!(text);
       return { fullText: text };
     });
-    const frames: string[] = [];
-    const result = await run(frames);
-    expect(followUp).toBeNull();
-    const snapshots = frames
-      .filter((f) => f.includes('"type":"citations"'))
-      .map((f) => JSON.parse(f.slice(6)));
-    // Every snapshot still lists the recorded ref 1; ref 2 joins when its block entry completes.
-    for (const snapshot of snapshots) expect(snapshot.citations[0]).toMatchObject({ ref: 1 });
-    expect(snapshots.some((s) => s.citations.length === 2)).toBe(true);
-    expect(result.citations).toMatchObject([{ ref: 1, verified: true }, { ref: 2, verified: true }]);
+    const result = await run();
+    expect(followUp).toMatchObject({ tool: "cite_sources", instruction: expect.stringContaining("[2]") });
+    expect(result.citations).toMatchObject([{ ref: 1, verified: true }]);
   });
 
   it("the repair step rides the same provider call: one call, the conversation's own model", async () => {
@@ -500,7 +473,7 @@ describe("LiTT: cite_sources beside the <CITATIONS> block, and the repair step",
     streamChatWithTools.mockImplementationOnce(async (params: StreamChatParams) => {
       await params.runTools!([
         { id: "cite", name: "cite_sources", input: { citations: [
-          { ref: 1, doc_id: "doc-0", quotes: [{ quote: "Rent is due monthly" }] },
+          { ref: 1, doc_id: "doc-0", quote: "Rent is due monthly" },
         ] } },
       ]);
       controller.abort();

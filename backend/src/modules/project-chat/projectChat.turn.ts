@@ -42,7 +42,6 @@ import {
     buildStoppedAssistantEvent,
     buildStoppedAssistantMessage,
     createSubagentRunStore,
-    extractCitations,
     isAbortError,
     logAssistantMessageFailure,
     runLLMStream,
@@ -480,7 +479,6 @@ export async function runProjectChatTurn(
                 legalVersion: LEGAL_VERSION,
             });
             const { fullText, events, citations } = await runLLMStream({
-                citationMode: "tool",
                 onCitationSupportInputs: citationSupport?.collect,
                 onActivity: sink.touch,
                 apiMessages,
@@ -711,11 +709,8 @@ export async function runProjectChatTurn(
                           }
                         : buildStoppedAssistantMessage({
                               stopReason: sink.stopReason,
-                              fullText: err.fullText,
                               events: err.events,
-                              buildCitations: (fullText) =>
-                                  err.citations ??
-                                  extractCitations(fullText, docIndex),
+                              citations: err.citations,
                           });
                     let saveError: unknown | null = null;
                     if (savedAnswerMessageId) {
@@ -774,13 +769,11 @@ export async function runProjectChatTurn(
                 err instanceof AssistantStreamError
                     ? stripTransientAssistantEvents(err.events)
                     : [{ type: "error" as const, message }];
-            const errorFullText =
-                err instanceof AssistantStreamError ? err.fullText : "";
             try {
                 const citations =
                     err instanceof AssistantStreamError && err.citations
                         ? err.citations
-                        : extractCitations(errorFullText, docIndex);
+                        : [];
                 const saved = askInputsResponse
                     ? null
                     : await insertAssistantMessage(db, {

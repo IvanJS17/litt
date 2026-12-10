@@ -173,10 +173,10 @@ describe("document tool spotlighting", () => {
             [
                 "[Citation requirement for doc-0]:",
                 `Document filename: ${expectedFence("untrusted-content", FILENAME)}`,
-                "If your final answer makes any factual claim from this document, include inline [N] markers and append a final <CITATIONS> JSON block.",
+                "If your final answer makes any factual claim from this document, include inline [N] markers, each with a citation entry recorded with cite_sources before you write the answer.",
                 'Every citation entry for this document MUST use "doc_id": "doc-0".',
-                'Use this citation object shape: {"ref": 1, "doc_id": "doc-0", "quotes": [{"page": 1, "quote": "exact verbatim text from the document"}]}. Include top-level "page" and "quote" too only if they match the first quote.',
-                'Do not use "marker" or "text" keys in the citation block; use "ref" and "quotes".',
+                'Use this citation object shape: {"ref": 1, "doc_id": "doc-0", "page": "1", "quote": "exact verbatim text from the document"}.',
+                'Do not use "marker" or "text" keys in citation entries; use "ref" and "quote", with one quote per entry.',
                 "",
                 expectedFence("untrusted-content", DOCUMENT_CONTENT),
             ].join("\n"),

@@ -9,7 +9,6 @@ export {
     type CitationSupportTurn,
 } from "./check";
 export {
-    answerProse,
     buildCitationSupportInputs,
     claimForRef,
     contextAround,

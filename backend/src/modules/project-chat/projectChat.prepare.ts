@@ -730,7 +730,6 @@ export async function prepareProjectChatStream(
             timeZone,
             { userId, userEmail },
             recordForUser,
-            "tool",
         );
         const messagesForLLM: ChatMessage[] = shownDocument
             ? enrichedMessages.map((m, i) => {
@@ -811,7 +810,6 @@ export async function prepareProjectChatStream(
             { timeZone, now: new Date(), userSentAt },
             appWritten.marks,
             recordForUser,
-            "tool",
         );
 
         const workflowStore = await buildWorkflowStore(userId, userEmail, db, projectAccess.project.org_id ?? null);

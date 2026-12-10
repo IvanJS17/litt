@@ -35,12 +35,6 @@ const stripMarkers = (text: string) =>
         .replace(/\s+/g, " ")
         .trim();
 
-/** The answer's prose: everything before the CITATIONS block. */
-export function answerProse(fullText: string, openTag: string): string {
-    const open = fullText.indexOf(openTag);
-    return open >= 0 ? fullText.slice(0, open) : fullText;
-}
-
 /**
  * The sentence (or table row) of the answer that carries marker [ref]. A
  * marker that stands alone after a full stop ("... 30 días. [1]") belongs to

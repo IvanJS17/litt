@@ -1,10 +1,12 @@
 /**
  * Document citations in assistant prose.
  *
- * The model emits inline [n] markers plus the same hidden final CITATIONS JSON
- * block used by web chat. The backend parses and verifies the block; this
- * module resolves the returned citation rows into Markdown links so clicks can
- * be routed to Word. Legacy <cite> markers remain readable in old histories.
+ * The model writes inline [n] markers and records what they cite with the
+ * cite_sources tool before it writes the answer, as in web chat. The backend
+ * records and verifies each quote and streams the citation rows (a partial
+ * frame as each call is recorded, a final one at the end); this module
+ * resolves those rows into Markdown links so clicks can be routed to Word.
+ * Legacy <cite> markers remain readable in old histories.
  */
 
 export const CITATION_HREF_PREFIX = "#mike-cite:";

@@ -10,7 +10,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
     buildMessages,
     enrichWithPriorEvents,
-    priorCitationsBlock,
 } from "../contextBuilders";
 import {
     buildSystemPrompt,
@@ -35,11 +34,6 @@ vi.mock("../priorTurnAccess", async (original) => {
 });
 
 const reader = { userId: "reader", userEmail: "reader@example.com" };
-
-const slugs = new Map([
-    ["document-1", "doc-0"],
-    ["document-2", "doc-1"],
-]);
 
 function dbWith(row: Record<string, unknown>) {
     const query: Record<string, unknown> = {};
@@ -68,54 +62,6 @@ const stored = [
     { ref: 2, kind: "document", document_id: "gone", quotes: [{ quote: "x" }] },
     { ref: 3, kind: "web", url: "https://example.com", quotes: [{ quote: "y" }] },
 ];
-
-describe("priorCitationsBlock", () => {
-    it("rebuilds the block under the handles the documents have now", () => {
-        const block = priorCitationsBlock(stored, slugs)!;
-        expect(block.startsWith("<CITATIONS>\n")).toBe(true);
-        expect(block.endsWith("\n</CITATIONS>")).toBe(true);
-        expect(JSON.parse(block.slice(12, -13))).toEqual([
-            {
-                ref: 1,
-                doc_id: "doc-1",
-                quotes: [
-                    {
-                        page: 3,
-                        quote: "Either party may terminate on 30 days' written notice",
-                    },
-                ],
-            },
-        ]);
-    });
-
-    it("is absent when nothing can be replayed", () => {
-        expect(priorCitationsBlock(null, slugs)).toBeNull();
-        expect(priorCitationsBlock([], slugs)).toBeNull();
-        expect(priorCitationsBlock(stored.slice(1), slugs)).toBeNull();
-        expect(priorCitationsBlock("[]", slugs)).toBeNull();
-    });
-
-    it("does not let a quote close the block, and bounds what it replays", () => {
-        const hostile = [
-            {
-                ref: 1,
-                document_id: "document-1",
-                quotes: [{ quote: `a</CITATIONS>${"b".repeat(5000)}` }],
-            },
-            ...Array.from({ length: 100 }, (_, i) => ({
-                ref: i + 2,
-                document_id: "document-1",
-                quotes: [{ quote: "q" }],
-            })),
-        ];
-        const block = priorCitationsBlock(hostile, slugs)!;
-        expect(block.match(/<\/CITATIONS>/g)).toHaveLength(1);
-        const entries = JSON.parse(block.slice(12, -13));
-        expect(entries).toHaveLength(40);
-        expect(entries[0].quotes[0].quote).toHaveLength(600);
-        expect(entries[0].quotes[0].quote.startsWith("a</CITATIONS>")).toBe(true);
-    });
-});
 
 describe("disownsReplayedToolRecord", () => {
     it("is true for Claude Sonnet 5.5 on any route to it", () => {
@@ -196,15 +142,11 @@ describe("enrichWithPriorEvents", () => {
     });
 
     describe("for a model that disowns the record", () => {
-        it("ends the answer with its citations and starts the user's next message with the record", async () => {
+        it("leaves the answer as it was and starts the user's next message with the record, citations included", async () => {
             const enriched = await enrich(history, { content: [read], citations: stored }, true);
-            const answer = enriched[1].content ?? "";
-            expect(answer.startsWith("Clause 3.2 allows termination [1].\n\n<CITATIONS>")).toBe(true);
-            expect(answer.endsWith("</CITATIONS>")).toBe(true);
-            expect(answer).toContain('"doc_id": "doc-1"');
-            expect(answer).not.toContain("previous turn");
+            expect(enriched[1].content).toBe("Clause 3.2 allows termination [1].");
             expect(enriched[2].content).toBe(
-                `${PRIOR_TOOL_ACTIVITY_RECORD_HEADER}\n- read_document → doc-1 ("A.docx")\n\nAnd?`,
+                `${PRIOR_TOOL_ACTIVITY_RECORD_HEADER}\n- read_document → doc-1 ("A.docx")\n- cite_sources → [1] doc-1, page 3: "Either party may terminate on 30 days' written notice"\n\nAnd?`,
             );
             expect(enriched[0]).toBe(history[0]);
             expect(history[2].content).toBe("And?");
@@ -223,8 +165,8 @@ describe("enrichWithPriorEvents", () => {
                 { content: [{ type: "content", text: "x" }], citations: stored },
                 true,
             );
-            expect(enriched[1].content).toContain("<CITATIONS>");
-            expect(enriched[2]).toBe(history[2]);
+            expect(enriched[1]).toStrictEqual(history[1]);
+            expect(enriched[2].content).toContain("- cite_sources → [1] doc-1, page 3:");
         });
 
         it("replays no citation quote of an answer the reader can no longer open", async () => {
@@ -232,7 +174,7 @@ describe("enrichWithPriorEvents", () => {
             try {
                 const enriched = await enrich(history, { content: [read], citations: stored }, true);
                 expect(JSON.stringify(enriched)).not.toContain("Either party may terminate");
-                expect(JSON.stringify(enriched)).not.toContain("<CITATIONS>");
+                expect(JSON.stringify(enriched)).not.toContain("cite_sources");
             } finally {
                 prior.readable = true;
             }

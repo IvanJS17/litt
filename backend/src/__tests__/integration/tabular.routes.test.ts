@@ -3137,6 +3137,7 @@ describe("tabular.routes", () => {
                     return {
                         fullText: "Late answer",
                         events: [{ type: "content", text: "Late answer" }],
+                        citations: [],
                     };
                 });
             });
@@ -3186,6 +3187,7 @@ describe("tabular.routes", () => {
                 runLLMStream.mockResolvedValue({
                     fullText: "Done",
                     events: [{ type: "content", text: "Done" }],
+                    citations: [],
                 });
                 const response = send().then((res) => res);
                 await vi.waitFor(() => {

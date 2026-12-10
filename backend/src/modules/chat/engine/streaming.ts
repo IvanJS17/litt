@@ -1,7 +1,6 @@
 import { BACKEND_REPORTING_OWNER } from "../../../lib/reportedUpstreamCodes";
 import { AppError } from "../../../lib/appError";
 import {
-  answerProse,
   buildCitationSupportInputs,
   type CitationSupportInput,
 } from "../../../lib/citationSupport";
@@ -83,7 +82,6 @@ import {
   devLog,
   createDocLabelResolver,
   TOOL_ERROR_MESSAGE,
-  type CitationMode,
 } from "./types";
 import {
   PLAYBOOK_TOOLS,
@@ -95,13 +93,6 @@ import {
   withoutOrganizeWriters,
   ORGANIZE_WRITING_TOOL_NAMES,
 } from "./tools/toolSchemas";
-import {
-  parseCitations,
-  parseCitationsWithDiagnostics,
-  createPartialCitationParser,
-  createCitation,
-  CITATIONS_OPEN_TAG,
-} from "./citations";
 import { requireLiveConnection, runToolCalls } from "./tools/toolDispatcher";
 import { isConnectionEnded } from "./tools/connectionEnded";
 import {
@@ -119,10 +110,11 @@ import {
 } from "./tools/documentOps";
 import { verifyCitations } from "./verifyCitations";
 import {
-  CITE_DOCUMENTS_TOOL,
   CITE_SOURCES_TOOL_NAME,
   createCitationRecorder,
   documentCitations,
+  onceEach,
+  type CitationKind,
   onlyAddingRefs,
   unrecordedMarkerRefs,
   unrecordedMarkersNotice,
@@ -441,14 +433,14 @@ export async function runLLMStream(params: {
    * retry) need headroom, or the loop ends before the model's summary.
    */
   maxIterations?: number;
-  buildCitations?: (fullText: string) => unknown[];
   /**
-   * How the answer's citations are recorded (default "block"). "tool": the
-   * model calls cite_sources before it writes the answer; a <CITATIONS>
-   * block it writes anyway is still hidden and parsed, but only fills refs no
-   * call recorded. Ignored with `buildCitations` (tabular review).
+   * What the answer cites. Every answer records its citations with
+   * cite_sources before it writes the answer; this is the variant of the
+   * tool and the way its entries are built and checked. Default: the
+   * conversation's documents (`documentCitations`); the tabular review passes
+   * `tabularCitations` for its cells.
    */
-  citationMode?: CitationMode;
+  citationKind?: CitationKind;
   model?: string;
   /**
    * The key the conversation is pinned to (`credential_ref`). Handed to the
@@ -537,8 +529,6 @@ export async function runLLMStream(params: {
     workflowStore,
     tabularStore,
     clientTools,
-    buildCitations,
-    citationMode = "block",
     model,
     credentialRef,
     apiKeys,
@@ -627,11 +617,28 @@ export async function runLLMStream(params: {
   );
   // An invalid model fails the answer below, before any tool runs.
   const chatModel = resolveModel(model, "");
-  // "tool" mode: the model records what it cites with cite_sources before it
-  // writes the answer. A custom builder (tabular review) keeps its own path.
-  const toolCitations = citationMode === "tool" && !buildCitations;
+  // A cited document's extracted text, read through this turn's own reader
+  // from bytes already in storage (emitEvents:false). The document may be
+  // edited later in the turn, so each cite_sources call reads it afresh,
+  // once per document. A source the reader can no longer open reads as
+  // empty, so a quote from it is never verified.
+  const readCitedText = (docId: string): Promise<string> => {
+    const label = createDocLabelResolver(docStore, docIndex)(docId);
+    return label
+      ? readDocumentContent(label, docStore, () => {}, docIndex, db, {
+          emitEvents: false,
+          actor: { userId, userEmail: userEmail ?? null },
+        })
+      : Promise.resolve("");
+  };
+  // The model records what it cites with cite_sources before it writes the
+  // answer: the variant for the documents of the conversation, or for the
+  // cells of a tabular review.
+  const citationKind =
+    params.citationKind ??
+    documentCitations({ docIndex, docStore, readSourceText: readCitedText });
   const baseTools = [
-    ...(toolCitations ? [CITE_DOCUMENTS_TOOL] : []),
+    citationKind.tool,
     ...conversationTools,
     ...WORKFLOW_TOOLS,
     ...PLAYBOOK_TOOLS,
@@ -748,46 +755,23 @@ export async function runLLMStream(params: {
   let iterText = "";
   let iterVisibleText = "";
   let iterReasoning = "";
-  let visibleTailBuffer = "";
-  let citationsOpenSeen = false;
-  // The CITATIONS block streams through an incremental parser, so each delta
-  // is scanned once and each citation is parsed and built once.
-  let citationParser = createPartialCitationParser();
-  let streamedCitations: unknown[] = [];
   // Every snapshot frame carries the whole list so far, and the client
   // replaces its list with it. Only the newest snapshot is worth replaying to
   // a client that attaches later; replaying them all would hand it O(C²)
   // citations. The final frame bumps this too, so no partial outlives it.
   let citationSnapshotSeq = 0;
 
-  // A cited document's extracted text, read through this turn's own reader
-  // from bytes already in storage (emitEvents:false). The document may be
-  // edited later in the turn, so each cite_sources call reads it afresh,
-  // once per document. A source the reader can no longer open reads as
-  // empty, so a quote from it is never verified.
-  const readCitedText = (docId: string): Promise<string> => {
-    const label = createDocLabelResolver(docStore, docIndex)(docId);
-    return label
-      ? readDocumentContent(label, docStore, () => {}, docIndex, db, {
-          emitEvents: false,
-          actor: { userId, userEmail: userEmail ?? null },
-        })
-      : Promise.resolve("");
-  };
-  const citationRecorder = createCitationRecorder(
-    documentCitations({ docIndex, docStore, readSourceText: readCitedText }),
-  );
+  const citationRecorder = createCitationRecorder(citationKind);
   // Refs the finished answer's markers used without a recorded citation.
   // The conversation's own model is told once (the `followUp` below), and a
   // call it makes then may only add these: the answer has been sent.
   let repairRefs = null as ReadonlySet<number> | null;
-  // The markers of the prose that nothing backs: no recorded citation, and no
-  // entry of a block the model wrote anyway (that one is parsed at the end).
+  // The markers of the prose that no recorded citation backs.
   const unrecordedRefsOf = (answer: string) =>
-    unrecordedMarkerRefs(answerProse(answer, CITATIONS_OPEN_TAG), [
-      ...citationRecorder.citations().map((citation) => citation.ref),
-      ...parseCitations(answer).map((citation) => citation.ref),
-    ]);
+    unrecordedMarkerRefs(
+      answer,
+      citationRecorder.citations().map((citation) => citation.ref),
+    );
   const emitRecordedCitations = () => {
     const snapshot = ++citationSnapshotSeq;
     write(
@@ -800,118 +784,20 @@ export async function runLLMStream(params: {
     );
   };
 
-  // Every snapshot carries the whole list, so in "tool" mode one made from a
-  // block the model wrote anyway also carries what cite_sources recorded: a
-  // block entry only fills a ref nothing recorded.
-  const withRecorded = (streamed: unknown[]): unknown[] => {
-    if (!toolCitations) return streamed;
-    const recorded = citationRecorder.citations();
-    const have = new Set(recorded.map((citation) => citation.ref));
-    return [
-      ...recorded,
-      ...streamed.filter(
-        (citation) => !have.has((citation as { ref: number }).ref),
-      ),
-    ].sort((a, b) => (a as { ref: number }).ref - (b as { ref: number }).ref);
-  };
-
-  const emitCitationStreamSnapshot = (
-    status: "started" | "partial",
-    citations: unknown[],
-  ) => {
-    if (buildCitations) return;
-    const snapshot = ++citationSnapshotSeq;
-    write(
-      `data: ${JSON.stringify({
-        type: "citations",
-        status,
-        citations: withRecorded(citations),
-      })}\n\n`,
-      { replay: () => snapshot === citationSnapshotSeq, slot: "citations" },
-    );
-  };
-
-  const resetCitationStream = () => {
-    citationParser = createPartialCitationParser();
-    streamedCitations = [];
-  };
-
-  const streamHiddenCitationContent = (delta: string) => {
-    if (buildCitations || !delta) return;
-    const completed = citationParser.push(delta);
-    if (completed.length === 0) return;
-    for (const c of completed) {
-      const citation = createCitation(c, docIndex, docStore);
-      if (citation) streamedCitations.push(citation);
-    }
-    emitCitationStreamSnapshot("partial", streamedCitations);
-  };
-
   const streamVisibleContent = (delta: string) => {
     if (!delta) return;
-    if (citationsOpenSeen) {
-      streamHiddenCitationContent(delta);
-      return;
-    }
-
-    const combined = visibleTailBuffer + delta;
-    const markerIdx = combined.indexOf(CITATIONS_OPEN_TAG);
-    if (markerIdx >= 0) {
-      const visible = combined.slice(0, markerIdx);
-      if (visible) {
-        iterVisibleText += visible;
-        write(
-          `data: ${JSON.stringify({ type: "content_delta", text: visible })}\n\n`,
-        );
-      }
-      visibleTailBuffer = "";
-      citationsOpenSeen = true;
-      resetCitationStream();
-      emitCitationStreamSnapshot("started", []);
-      streamHiddenCitationContent(
-        combined.slice(markerIdx + CITATIONS_OPEN_TAG.length),
-      );
-      return;
-    }
-
-    const keep = Math.min(CITATIONS_OPEN_TAG.length - 1, combined.length);
-    const visible = combined.slice(0, combined.length - keep);
-    visibleTailBuffer = combined.slice(combined.length - keep);
-    if (visible) {
-      iterVisibleText += visible;
-      write(
-        `data: ${JSON.stringify({ type: "content_delta", text: visible })}\n\n`,
-      );
-    }
+    iterVisibleText += delta;
+    write(`data: ${JSON.stringify({ type: "content_delta", text: delta })}\n\n`);
   };
 
-  const flushVisibleTail = (opts: { emit?: boolean } = {}) => {
-    const emit = opts.emit ?? true;
-    if (citationsOpenSeen || !visibleTailBuffer) {
-      visibleTailBuffer = "";
-      return;
-    }
-    iterVisibleText += visibleTailBuffer;
-    if (emit) {
-      write(
-        `data: ${JSON.stringify({ type: "content_delta", text: visibleTailBuffer })}\n\n`,
-      );
-    }
-    visibleTailBuffer = "";
-  };
-
-  const flushText = (opts: { emit?: boolean } = {}) => {
+  const flushText = () => {
     if (!iterText) return;
     fullText += iterText;
-    flushVisibleTail(opts);
     if (iterVisibleText) {
       events.push({ type: "content", text: iterVisibleText });
     }
     iterText = "";
     iterVisibleText = "";
-    visibleTailBuffer = "";
-    citationsOpenSeen = false;
-    resetCitationStream();
   };
 
   // One start frame per call, whichever of the input start and the completed
@@ -927,15 +813,15 @@ export async function runLLMStream(params: {
     subagentRun?.onToolStart(call.name);
     write(
       `data: ${JSON.stringify(
-        call.name === CITE_SOURCES_TOOL_NAME && toolCitations
+        call.name === CITE_SOURCES_TOOL_NAME
           ? { type: "citations_recorded_start" }
           : { type: "tool_call_start", name: call.name },
       )}\n\n`,
     );
   };
 
-  const flushPartialTurn = (opts: { emit?: boolean } = {}) => {
-    flushText(opts);
+  const flushPartialTurn = () => {
+    flushText();
     if (iterReasoning) {
       events.push({ type: "reasoning", text: iterReasoning });
       iterReasoning = "";
@@ -955,7 +841,6 @@ export async function runLLMStream(params: {
     chatModel: selectedModel,
     reasoning: params.reasoning ?? "high",
     systemPrompt: baseSystemPrompt,
-    citationMode: toolCitations ? "tool" : "block",
     webTurnState,
     docStore,
     docIndex,
@@ -1017,8 +902,6 @@ export async function runLLMStream(params: {
         allowedCapabilities,
         connectionCheck,
         emitDone: false,
-        // A subagent cites the way its parent's prompt tells it to.
-        citationMode: toolCitations ? "tool" : "block",
       }),
   });
   // A subagent starts as soon as the model has written its delegate call, not
@@ -1198,17 +1081,15 @@ export async function runLLMStream(params: {
       // The answer is finished and some of its markers cite nothing: the
       // conversation's own model (this call's model and key, never another)
       // is told once and may record them.
-      followUp: toolCitations
-        ? (answer) => {
-            const refs = unrecordedRefsOf(answer);
-            if (!refs.length) return null;
-            repairRefs = new Set(refs);
-            return {
-              tool: CITE_SOURCES_TOOL_NAME,
-              instruction: unrecordedMarkersNotice(refs),
-            };
-          }
-        : undefined,
+      followUp: (answer) => {
+        const refs = unrecordedRefsOf(answer);
+        if (!refs.length) return null;
+        repairRefs = new Set(refs);
+        return {
+          tool: CITE_SOURCES_TOOL_NAME,
+          instruction: unrecordedMarkersNotice(refs),
+        };
+      },
       callbacks: {
         onActivity: params.onActivity,
         onUsage: (usage, finishReason) => {
@@ -1228,9 +1109,8 @@ export async function runLLMStream(params: {
           streamVisibleContent(delta);
         },
         onStopNotice: (notice) => {
-          // A truncated model citation block must not swallow the server's
-          // incomplete-answer warning. Keep it in the visible/persisted prose;
-          // the original citation text still goes through normal verification.
+          // The server's incomplete-answer warning is part of the visible,
+          // persisted prose.
           flushText();
           iterText += notice;
           streamVisibleContent(notice);
@@ -1313,12 +1193,12 @@ export async function runLLMStream(params: {
         const firmCalls = firmCriteriaOrgId
           ? permittedCalls.filter((c) => c.name === FIRM_CRITERIA_TOOL_NAME)
           : [];
-        const citeCalls = toolCitations
-          ? permittedCalls.filter((c) => c.name === CITE_SOURCES_TOOL_NAME)
-          : [];
+        const citeCalls = permittedCalls.filter(
+          (c) => c.name === CITE_SOURCES_TOOL_NAME,
+        );
         const handledElsewhere = (c: NormalizedToolCall) =>
           webToolNames.has(c.name) ||
-          (toolCitations && c.name === CITE_SOURCES_TOOL_NAME) ||
+          c.name === CITE_SOURCES_TOOL_NAME ||
           (!!firmCriteriaOrgId && c.name === FIRM_CRITERIA_TOOL_NAME) ||
           c.name === DELEGATE_TOOL_NAME ||
           !!clientTools?.owns(c.name);
@@ -1406,7 +1286,6 @@ export async function runLLMStream(params: {
               documentLocks,
               documentsScoped: subagentRun?.documentsScoped,
               methodology: offerMethodology,
-              citationMode: toolCitations ? "tool" : "block",
               personMessage: lastPersonMessage,
               allowDocumentMutation,
               allowedCapabilities,
@@ -1524,12 +1403,12 @@ export async function runLLMStream(params: {
       // Running subagents are stopped, then waited for, before they are recorded.
       delegationStop.abort();
       await recordDelegations().catch(() => {});
-      flushPartialTurn({ emit: false });
+      flushPartialTurn();
       throw new AssistantStreamAbortError(
         fullText,
         events.map(sanitizeAssistantEvent),
         isConnectionEnded(err) ? { cause: err } : undefined,
-        toolCitations ? citationRecorder.citations() : null,
+        citationRecorder.citations(),
       );
     } else {
       delegationStop.abort();
@@ -1568,59 +1447,27 @@ export async function runLLMStream(params: {
         fullText,
         events.map(sanitizeAssistantEvent),
         { cause: failure },
-        toolCitations ? citationRecorder.citations() : null,
+        citationRecorder.citations(),
       );
     }
   }
 
   flushText();
 
-  // Parse and emit citations from <CITATIONS> block
-  const { citations: parsedCitations, diagnostics: citationDiagnostics } =
-    parseCitationsWithDiagnostics(fullText);
+  // The recorded citations were checked when they were recorded and are
+  // checked again now, with the rest of the list.
+  const recorded = citationRecorder.citations();
   let citations: unknown[];
-  if (buildCitations) {
-    // Custom builders (tabular) bypass document-citation verification.
-    citations = buildCitations(fullText);
+  if (citationKind.finalize) {
+    // A kind with its own close (the tabular review's cells): the rows the
+    // reader can no longer open are dropped, the quotes are checked again.
+    citations = await citationKind.finalize(recorded);
   } else {
-    // "tool" mode: a block the model wrote anyway only fills refs no
-    // cite_sources call recorded; the recorded ones were checked when they
-    // were recorded and are checked again below with the rest.
-    const recordedRefs = new Set(
-      toolCitations ? citationRecorder.citations().map((c) => c.ref) : [],
-    );
-    const rawCitations = parsedCitations
-      .filter((c) => !recordedRefs.has(c.ref))
-      .map((c) => createCitation(c, docIndex, docStore))
-      .filter((citation) => citation !== null);
-    // Server-side quote verification. Fetch each document's extracted source
-    // text at most once per turn (memoized by doc_id), reading only bytes
-    // already in storage with emitEvents:false.
-    const sourceTextByDocId = new Map<string, Promise<string>>();
-    const labelFor = createDocLabelResolver(docStore, docIndex);
-    const getSourceText = (docId: string): Promise<string> => {
-      let pending = sourceTextByDocId.get(docId);
-      if (!pending) {
-        const label = labelFor(docId);
-        pending = label
-          ? readDocumentContent(label, docStore, () => {}, docIndex, db, {
-              emitEvents: false,
-              actor: { userId, userEmail: userEmail ?? null },
-            })
-          : Promise.resolve("");
-        sourceTextByDocId.set(docId, pending);
-      }
-      return pending;
-    };
-    citations = await verifyCitations(
-      toolCitations
-        ? [...citationRecorder.citations(), ...rawCitations].sort(
-            (a, b) =>
-              (a as { ref: number }).ref - (b as { ref: number }).ref,
-          )
-        : rawCitations,
-      getSourceText,
-    );
+    // Server-side quote verification. Each document's extracted source text
+    // is fetched at most once per turn, reading only bytes already in
+    // storage with emitEvents:false.
+    const getSourceText = onceEach(readCitedText);
+    citations = await verifyCitations(recorded, getSourceText);
     // Every provision cited from a legal source is checked again by the
     // source itself; a failure of the source is recorded on the turn.
     const checkedByLegalSource = await checkLegalSourceCitations({
@@ -1654,7 +1501,7 @@ export async function runLLMStream(params: {
       try {
         params.onCitationSupportInputs(
           await buildCitationSupportInputs({
-            prose: answerProse(fullText, CITATIONS_OPEN_TAG),
+            prose: fullText,
             citations,
             getSourceText,
           }),
@@ -1668,26 +1515,20 @@ export async function runLLMStream(params: {
     log.info("chat/citations", "answer used markers without recorded citations", {
       unrecorded: repairRefs.size,
       still_unrecorded: unrecordedMarkerRefs(
-        answerProse(fullText, CITATIONS_OPEN_TAG),
+        fullText,
         citations.map((c) => (c as { ref: number }).ref),
       ).length,
     });
   }
   devLog("[chat/stream] final citations", {
-    hasCitationsBlock: citationDiagnostics.hasBlock,
-    citationsBlockLength: citationDiagnostics.rawLength,
-    parseError: citationDiagnostics.error,
-    parsedCitationCount: parsedCitations.length,
     emittedCitationCount: citations.length,
-    usedCustomCitationBuilder: !!buildCitations,
   });
   // LiTT training (hints and counterpart turns): a law, article or thesis the
   // answer names that no verified citation of this turn backs is marked by
   // the server, not left for the model to flag.
   if (trainingPlan?.unverifiedFooter && !isSubagent) {
-    const open = fullText.indexOf(CITATIONS_OPEN_TAG);
     const footer = unverifiedLegalFooter(
-      open >= 0 ? fullText.slice(0, open) : fullText,
+      fullText,
       citations,
       trainingPlan.unverifiedFooter,
     );

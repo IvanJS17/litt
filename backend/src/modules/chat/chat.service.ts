@@ -58,7 +58,6 @@ export {
   buildCancelledAssistantMessage,
   buildStoppedAssistantEvent,
   buildStoppedAssistantMessage,
-  extractCitations,
   isAbortError,
   runLLMStream,
   stripTransientAssistantEvents,
@@ -128,3 +127,5 @@ export {
 // Locating a quote in a document's text, for services that check a model's
 // quote against the source (the periodic full reading of the training layer).
 export { createQuoteVerifier, locateQuote, verifyQuoteAgainstSource } from "./engine/verifyCitations";
+export { tabularCitations } from "./engine/citeSources";
+export { readableTableRowIds } from "./engine/tools/tableCells";
