@@ -13,8 +13,11 @@ const GREETING_GAP = 10; // px between the monogram and the greeting
 
 export function InitialView({
   onSelect,
+  notice = null,
 }: {
   onSelect: (action: QuickAction) => void;
+  /** Why a chat cannot start in this workspace, under the greeting. */
+  notice?: string | null;
 }): React.ReactElement {
   const t = useTranslations();
   const [name, setName] = useState<string | null>(null);
@@ -72,6 +75,15 @@ export function InitialView({
           </div>
         )}
       </div>
+      {notice && (
+        <p
+          role="status"
+          data-testid="workspace-storage-notice"
+          className="-mt-4 mb-6 max-w-xs text-xs leading-relaxed text-gray-500"
+        >
+          {notice}
+        </p>
+      )}
       <div className="flex h-5 items-center justify-center">
         <span className="flex items-center gap-1.5 text-xs font-medium text-gray-800">
           <ListChecks aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />

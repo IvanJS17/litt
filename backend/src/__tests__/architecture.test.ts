@@ -459,7 +459,7 @@ describe("backend architecture", () => {
       "modules/training-backing/trainingBacking.service.ts": "reads the citations of a backing check, after judgeWorks",
       "modules/training-supervision/trainingSupervision.signals.ts": "citation counts of a work, after judgeWorks",
       "modules/chat/engine/routeStreaming.ts": "writes the reserved answer",
-      "lib/wordWorkspace.ts": "reads attachments to place the chat in a workspace, not content",
+      "lib/documentWorkspace.ts": "reads attachments to place the chat in a workspace, not content",
       "modules/memory/memory.curator.ts": "the owner's own memory, not served to a reader",
     };
     const carriers = namesOfConstantsHoldingWordChatTable(PRODUCTION_FILES.map((file) => read(file)));

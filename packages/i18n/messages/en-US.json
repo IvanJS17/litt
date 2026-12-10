@@ -10292,7 +10292,21 @@
     "sendMessage": "Send message",
     "setUpApiKeys": "Set up API keys",
     "settings": {
-      "title": "Settings"
+      "title": "Settings",
+      "workspace": {
+        "help": "Chats, documents, workflows and quick actions in this pane belong to the workspace chosen here. A new chat starts in it; chats you already have keep theirs.",
+        "personal": "Personal",
+        "title": "Workspace"
+      }
+    },
+    "workspace": {
+      "goneMessage": "You're no longer a member of {name}. Showing your Personal workspace.",
+      "goneNameFallback": "that firm",
+      "goneTitle": "Firm unavailable",
+      "historyEmptyFirm": "No chats in {name} for this document",
+      "noLongerMember": "You're no longer a member of this workspace.",
+      "storageNotice": "Chats in {name} are saved to your account. Turn on cloud chat history in Settings to chat here.",
+      "thisFirm": "this firm"
     },
     "showInTheDocument": "Show in the document",
     "showRawMarkdown": "Show raw Markdown",

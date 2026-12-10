@@ -7,6 +7,10 @@ import {
   trainingEnginePlan,
 } from "../../lib/trainingTurn";
 import {
+  resolveWorkspaceFilter,
+  sendWorkspaceFailure,
+} from "../../lib/workspace";
+import {
   attachAssistantTurnSse,
   documentIdsOf,
   getActiveAssistantTurn,
@@ -270,7 +274,8 @@ function turnNotFound(res: Response): void {
   });
 }
 
-// GET /word-chat?document_id=<embedded document UUID>&limit=10
+// GET /word-chat?document_id=<embedded document UUID>&workspace=personal|<org id>&limit=10
+// Without `workspace` the list spans every workspace the caller can reach.
 wordChatRouter.get("/", requireAuth, asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const parsedDocumentId = parseDocumentId(req.query.document_id);
@@ -286,9 +291,12 @@ wordChatRouter.get("/", requireAuth, asyncRoute(async (req, res) => {
     ? Math.max(requestedOffset, 0)
     : 0;
   const db = createServerSupabase();
+  const workspace = await resolveWorkspaceFilter(db, userId, req.query.workspace);
+  if (!workspace.ok) return void sendWorkspaceFailure(res, workspace);
   const result = await listWordChats(db, {
     userId,
     clientDocumentId: parsedDocumentId.value,
+    workspace: workspace.workspace,
     limit,
     offset,
   });
@@ -731,6 +739,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
     confidence: readTrainingBody(body).confidence,
     trainingMode: readTrainingBody(body).mode,
     messageKind: readTrainingBody(body).messageKind,
+    requestedOrgId: body.org_id,
   });
   if (!prep.ok) {
     if (prep.status === 500 && "error" in prep)
@@ -752,6 +761,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
     workflowStore,
     apiKeys,
     credentialRef,
+    orgId,
     selectedModel,
     selectedReasoningLevel,
     nonce,
@@ -884,7 +894,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
     );
     // Silent citation support check (lib/citationSupport); null unless on for this person.
     const citationSupport = persistChat
-      ? await createCitationSupportTurn({ db, userId, orgId: null, surface: "word", legalVersion: LEGAL_VERSION })
+      ? await createCitationSupportTurn({ db, userId, orgId, surface: "word", legalVersion: LEGAL_VERSION })
       : null;
     const { fullText, events, citations } = await runLLMStream({
       onCitationSupportInputs: citationSupport?.collect,
@@ -918,6 +928,10 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
       credentialRef,
       reasoning: selectedReasoningLevel,
       apiKeys,
+      // The chat's organization: its keys and models, its memory, where
+      // generated documents are filed, and the user's connections for that
+      // workspace rather than their Personal ones.
+      orgId,
       signal: stream.signal,
       conversationId: persistChat ? chatId : null,
         includeMemory: true,
@@ -1026,6 +1040,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
       db,
       {
         userId,
+        orgId,
         userEmail,
         chatId: null,
         projectId: null,
@@ -1050,6 +1065,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
         db,
         {
           userId,
+          orgId,
           userEmail,
           chatId: null,
           projectId: null,

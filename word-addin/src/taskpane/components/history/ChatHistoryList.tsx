@@ -11,6 +11,11 @@ import { cn } from "../../../shared/lib/utils";
 import type { WordChatOpenHandler } from "../../lib/wordChatTypes";
 import { useOpenWordChat } from "../../hooks/useOpenWordChat";
 import { useTranslations } from "use-intl";
+import { useAddinWorkspace } from "../../lib/addinWorkspace";
+import {
+  historyEmptyLabel,
+  workspaceStorageNotice,
+} from "../../lib/workspaceState";
 
 interface ChatHistoryListProps {
   pageSize: number;
@@ -71,12 +76,14 @@ export function ChatHistoryList({
   ownerId,
   storageMode,
 }: ChatHistoryListProps): React.ReactElement {
+  const { workspaceId } = useAddinWorkspace();
   const pagination = usePaginatedChats(
     pageSize,
     active,
     documentId,
     ownerId,
     storageMode,
+    workspaceId,
   );
 
   return (
@@ -109,6 +116,12 @@ export function ChatHistoryListView({
   const t = useTranslations();
   const { chats, loading, loadingMore, error, hasMore, loadMore, retry } =
     pagination;
+  const { workspaceId, organizations } = useAddinWorkspace();
+  const storageNotice = workspaceStorageNotice(
+    storageMode,
+    workspaceId,
+    organizations,
+  );
   const { openChat, loadingChatId, openError } = useOpenWordChat(
     documentId,
     ownerId,
@@ -160,9 +173,16 @@ export function ChatHistoryListView({
         <div className="flex min-h-32 items-center justify-center">
           <Spinner label={t("word.loadingChats")} />
         </div>
+      ) : storageNotice ? (
+        <p
+          role="status"
+          className="px-4 py-8 text-center text-xs leading-relaxed text-gray-500"
+        >
+          {storageNotice}
+        </p>
       ) : filteredChats.length === 0 ? (
         <p className="py-8 text-center text-sm text-gray-400">
-          {search ? t("word.noMatchesFound") : t("word.noChatsSavedForThisDocument")}
+          {search ? t("word.noMatchesFound") : historyEmptyLabel(search, workspaceId, organizations)}
         </p>
       ) : (
         <div className="space-y-px">

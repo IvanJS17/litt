@@ -20,7 +20,14 @@ vi.mock("../../lib/access", async (importOriginal) => ({
     ensureReviewAccess: vi.fn(async (review: { user_id: string }, userId: string) =>
         review.user_id === userId ? { ok: true, projectRole: "owner", isCreator: true } : { ok: false },
     ),
-    resolveStandaloneOrgId: vi.fn(async () => ({ ok: true, orgId: "org-1" })),
+    // As the real one: nothing is Personal, "org-1" is a firm the pupil belongs to, any other id is not.
+    resolveStandaloneOrgId: vi.fn(async (_db: unknown, args: { orgId?: unknown }) =>
+        args.orgId === undefined || args.orgId === null
+            ? { ok: true, orgId: null }
+            : args.orgId === "org-1"
+              ? { ok: true, orgId: "org-1" }
+              : { ok: false, detail: "You are not a member of that organization." },
+    ),
 }));
 vi.mock("../chat/chat.service", () => ({
     createChat: vi.fn(async (db: { from: (t: string) => { insert: (r: unknown) => { select: (c: string) => { single: () => Promise<{ data: { id: string } }> } } } }, args: { userId: string }) => {
@@ -81,8 +88,37 @@ describe("startHintChat", () => {
         expect(state.tables.word_chats).toHaveLength(1);
         expect(state.tables.word_chats[0]).toMatchObject({ user_id: PUPIL, model: "m1", credential_ref: "user:k" });
         expect(state.tables.word_documents).toHaveLength(1);
-        // A Word chat belongs to no organization: the route is judged outside any.
+        // Started in the Personal workspace: no organization, the route is judged outside any.
+        expect(state.tables.word_chats[0]).toMatchObject({ org_id: null });
         expect(pin).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ orgId: null }));
+    });
+
+    it("Word in a firm's workspace: the chat is the firm's and pinned on the firm's route (rule 7)", async () => {
+        const state = world();
+        const res = await start(state.db, "word", { document_id: DOC, model: "m1", org_id: "org-1" });
+        expect(res).toMatchObject({ ok: true, data: { surface: "word" } });
+        expect(state.tables.word_chats[0]).toMatchObject({ user_id: PUPIL, org_id: "org-1" });
+        expect(select).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ orgId: "org-1" }));
+        expect(pin).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ orgId: "org-1" }));
+    });
+
+    it("Word: a firm the pupil does not belong to starts nothing", async () => {
+        const state = world();
+        const res = await start(state.db, "word", { document_id: DOC, model: "m1", org_id: "org-2" });
+        expect(res).toMatchObject({ ok: false, kind: "validation" });
+        expect(state.tables.word_chats).toEqual([]);
+        expect(pin).not.toHaveBeenCalled();
+    });
+
+    it("Word in a firm: the firm's key refusal leaves no chat and never falls back to another key", async () => {
+        pin.mockResolvedValue({ ok: false, status: 422, code: "chat_route_credential_required", detail: "Falta una llave." });
+        const state = world();
+        expect(await start(state.db, "word", { document_id: DOC, model: "m1", org_id: "org-1" })).toMatchObject({
+            ok: false,
+            code: "chat_route_credential_required",
+        });
+        expect(state.tables.word_chats).toEqual([]);
+        expect(pin).toHaveBeenCalledTimes(1);
     });
 
     it("a review's chat: only for a review the pupil can edit, pinned", async () => {

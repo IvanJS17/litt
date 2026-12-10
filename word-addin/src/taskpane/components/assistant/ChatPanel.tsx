@@ -28,6 +28,8 @@ import { getTrainingTurnNotes } from "../../api/client";
 import { useWordTrainingBacking } from "../../hooks/useWordTrainingBacking";
 import { ChatView } from "./ChatView";
 import { useWordReviewRefs } from "../../hooks/useWordReviewRefs";
+import { useAddinWorkspace } from "../../lib/addinWorkspace";
+import { workspaceStorageNotice } from "../../lib/workspaceState";
 import type {
   ReasoningLevel,
   WorkflowAttachment,
@@ -87,6 +89,7 @@ export function ChatPanel({
   editApplyMode,
   onEditApplyModeChange,
 }: ChatPanelProps): React.ReactElement {
+  const { workspaceId, organizations } = useAddinWorkspace();
   const persistWordEdit = useCallback(
     async (
       messageId: string,
@@ -163,6 +166,7 @@ export function ChatPanel({
     wordDocumentId,
     wordChatStorage,
     wordChatOwnerId,
+    workspace: workspaceId,
     editApplyMode,
     // Only the identity-stable streaming callbacks; passing the whole
     // controller would tie handleChat's identity to every edit-state change.
@@ -291,6 +295,11 @@ export function ChatPanel({
       trainingChatId={wordChatStorage === "cloud" ? chatId : null}
       wordDocumentId={wordDocumentId}
       trainingModesAllowed={wordChatStorage === "cloud"}
+      workspaceNotice={workspaceStorageNotice(
+        wordChatStorage,
+        workspaceId,
+        organizations,
+      )}
     />
   );
 }

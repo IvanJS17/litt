@@ -65,6 +65,7 @@ export function ModalSelect({
   disabled = false,
   placeholder = "Select…",
   className,
+  "aria-label": ariaLabel,
 }: {
   id: string;
   value: string;
@@ -73,6 +74,7 @@ export function ModalSelect({
   disabled?: boolean;
   placeholder?: string;
   className?: string;
+  "aria-label"?: string;
 }): React.ReactElement {
   const normalizedOptions = options.map((option) =>
     typeof option === "string" ? { value: option, label: option } : option,
@@ -87,6 +89,7 @@ export function ModalSelect({
         <button
           id={id}
           type="button"
+          aria-label={ariaLabel}
           disabled={disabled}
           className={cn(
             "flex h-10 w-full items-center justify-between rounded-xl bg-surface-field px-3 text-sm text-gray-700 ring-1 ring-inset ring-gray-900/10 transition-colors hover:bg-interactive-soft focus:outline-none disabled:cursor-not-allowed disabled:opacity-60",

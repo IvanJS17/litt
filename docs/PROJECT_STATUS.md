@@ -198,6 +198,10 @@
   - `20261201d` (`e741d46f9`): #427, documents; #428, the assistant's document copy and the import of a workflow
     add-on ask the store for the source's size before they read it, the backend no longer depends on
     `libreoffice-convert`, and five test files stop depending on how busy the machine is. No migration.
+- **In review:** T20, Word add-in chats in a chosen workspace (Personal or a firm), adapted from
+  upstream #652 without its organization purge (ledger §38; migration
+  `20261210_01_litt_word_chat_workspaces.sql`; owner decision O13, 2026-12-09). The firm purge
+  stays a stub that returns 0 and a firm still cannot be deleted (`0A000`).
 - **Merged, not deployed:** nothing up to #428 is undeployed. The current deployment is `20261201d`.
 - **Health:** production verified after `20261201d`: the health endpoint reports that commit; the LiTT containers
   that have a health check are healthy; the public pages answer; the connected-applications endpoint answers

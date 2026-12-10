@@ -9,7 +9,10 @@ import {
   GlassCardUI,
   SourceCodeLinkUI,
 } from "@mike/ui";
+import { PERSONAL_WORKSPACE, workspaceMenuOptions } from "@mike/client";
 import { PageTitle } from "../primitives/PageTitle";
+import { ModalSelect } from "../primitives/ModalForm";
+import { useAddinWorkspace } from "../../lib/addinWorkspace";
 import type { WordChatStorageMode } from "../../lib/wordChatSettings";
 import { Modal } from "../primitives/Modal";
 import { reportFault } from "../../lib/notify";
@@ -36,6 +39,17 @@ export function SettingsPage({
   const [error, setError] = React.useState<string | null>(null);
   const [clearConfirmOpen, setClearConfirmOpen] = React.useState(false);
   const [clearing, setClearing] = React.useState(false);
+  const { workspaceId, organizations, personalAllowed, setWorkspace } =
+    useAddinWorkspace();
+  // Personal and each team organization; nothing to choose between for
+  // somebody without one, so the card is left out.
+  // A firm-managed account has no Personal workspace to choose.
+  const allOptions = workspaceMenuOptions(organizations);
+  const workspaceOptions =
+    allOptions &&
+    (personalAllowed
+      ? allOptions
+      : allOptions.filter((option) => option.id !== PERSONAL_WORKSPACE));
 
   const updateMode = async (cloud: boolean): Promise<void> => {
     setSaving(true);
@@ -77,6 +91,31 @@ export function SettingsPage({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto p-4">
       <PageTitle className="mb-5 px-1">{t("word.settings.title")}</PageTitle>
+      {workspaceOptions && workspaceOptions.length > 1 && (
+        <section className="mb-3">
+          <GlassCardUI>
+            <div className="p-4">
+              <h2 className="text-sm font-medium text-gray-900">
+                {t("word.settings.workspace.title")}
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-gray-500">
+                {t("word.settings.workspace.help")}
+              </p>
+              <ModalSelect
+                id="settings-workspace"
+                aria-label={t("word.settings.workspace.title")}
+                value={workspaceId}
+                options={workspaceOptions.map((option) => ({
+                  value: option.id,
+                  label: option.id === PERSONAL_WORKSPACE ? t("word.settings.workspace.personal") : option.name,
+                }))}
+                onChange={setWorkspace}
+                className="mt-3"
+              />
+            </div>
+          </GlassCardUI>
+        </section>
+      )}
       <section>
         <GlassCardUI>
           <div className="p-4">
