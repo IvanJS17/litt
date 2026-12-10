@@ -4848,6 +4848,26 @@ export async function compareDocuments(
 }
 
 /**
+ * «Copia limpia»: a NEW Word document made from the current version with every
+ * tracked change accepted (version 1, `source` 'converted'). `comments` says
+ * whether the Word comments stay. The original does not change.
+ */
+export async function cleanCopyDocument(
+    documentId: string,
+    comments: "keep" | "remove",
+): Promise<import("@mike/contracts").DocumentConversionResult> {
+    return apiRequest(
+        "documents.clean_copy",
+        `/single-documents/${encodeURIComponent(documentId)}/clean-copy`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ comments }),
+        },
+    );
+}
+
+/**
  * Scan reading (docs/document-ocr.md) for the current version of a PDF.
  * `status` is the machine state; `error_code` is an `ocr_*` code the
  * interface turns into a sentence. Never compare translated labels.

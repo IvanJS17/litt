@@ -49,7 +49,7 @@ import { assertPersonalWorkspaceAllowed } from "../../lib/managedAccounts";
 import { PERSONAL_WORKSPACE, resolveWorkspaceFilter, workspaceMatches, type WorkspaceFilter } from "../../lib/workspace";
 import { selectAllByKey, selectInBatches } from "../../lib/batchedQuery";
 import type { EditAnnotation } from "@mike/contracts";
-import { type EditInput } from "../../lib/docxTrackedChanges";
+import { type EditInput } from "../../lib/docxEditClient";
 import {
   ExtractionBusyError,
   ExtractionLimitError,

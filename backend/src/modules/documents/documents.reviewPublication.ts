@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import { can, ensureDocAccess } from "../../lib/access";
 import { AppError } from "../../lib/appError";
-import { applyTrackedEdits, type EditInput } from "../../lib/docxTrackedChanges";
+import { applyTrackedEdits, type EditInput } from "../../lib/docxEditClient";
 import { contentSha256 } from "../../lib/documentVersions";
 import { requireStorageRoom } from "../../lib/storageQuota";
 import { deleteFileBestEffort, downloadFile, uploadFile } from "../../lib/storage";

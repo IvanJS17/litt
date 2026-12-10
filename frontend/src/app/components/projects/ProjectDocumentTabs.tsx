@@ -30,6 +30,8 @@ interface Props {
     onConvertDoc?: (document: Document, target: DocumentConversionType) => void;
     /** Starts "Compare with…"; the tab offers it for Word files only. */
     onCompareDoc?: (document: Document) => void;
+    /** «Copia limpia»: starts a new Word document with every tracked change accepted; the tab offers it for Word files only. */
+    onCleanCopyDoc?: (document: Document, comments: "keep" | "remove") => void;
     documentPermissions?: (documentId: string) => DocumentPermissions;
     addToChatDisabled?: boolean;
     downloading?: boolean;
@@ -52,6 +54,7 @@ export function ProjectDocumentTabs({
     onDeleteDoc,
     onConvertDoc,
     onCompareDoc,
+    onCleanCopyDoc,
     documentPermissions,
     addToChatDisabled,
     downloading,
@@ -126,6 +129,14 @@ export function ProjectDocumentTabs({
                             !isTrainingHeld(document) &&
                             canCompareFileType(document.file_type)
                                 ? { onCompare: () => onCompareDoc(document) }
+                                : undefined,
+                        cleanCopy:
+                            document &&
+                            onCleanCopyDoc &&
+                            !legalSource &&
+                            !isTrainingHeld(document) &&
+                            canCompareFileType(document.file_type)
+                                ? { onCleanCopy: (comments) => onCleanCopyDoc(document, comments) }
                                 : undefined,
                         onRename:
                             !legalSource && documentPermissions?.(tab.documentId).canEdit && onRenameDoc

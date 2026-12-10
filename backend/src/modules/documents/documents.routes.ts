@@ -51,6 +51,7 @@ import {
     previewDocumentConversion,
     convertDocument,
     compareDocuments,
+    makeCleanCopy,
     getScanReadingState,
     requestScanReading,
     getSplitState,
@@ -593,6 +594,26 @@ documentsRouter.post(
         const result = await compareDocuments(createServerSupabase(), {
             documentId: req.params.documentId,
             againstDocumentId: req.body?.against_document_id,
+            userId: res.locals.userId as string,
+            userEmail: res.locals.userEmail as string | undefined,
+        });
+        if (!result.ok) return void sendDocumentFailure(res, result);
+        res.status(201).json(result.data);
+    }),
+);
+
+// POST /single-documents/:documentId/clean-copy
+// Body { comments?: "keep" | "remove" }. A NEW Word document made from the current
+// version with every tracked change accepted (version 1, source 'converted'). The
+// original does not change. Same access as a conversion: edit rights where it lives.
+documentsRouter.post(
+    "/:documentId/clean-copy",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+        setOperation("documents.clean_copy");
+        const result = await makeCleanCopy(createServerSupabase(), {
+            documentId: req.params.documentId,
+            comments: req.body?.comments,
             userId: res.locals.userId as string,
             userEmail: res.locals.userEmail as string | undefined,
         });

@@ -6,7 +6,7 @@
 import crypto from "node:crypto";
 import type { EditAnnotation } from "@mike/contracts";
 import { can, ensureDocAccess } from "../../lib/access";
-import { applyTrackedEdits, type EditInput } from "../../lib/docxTrackedChanges";
+import { applyTrackedEdits, type EditInput, type FormatEditInput } from "../../lib/docxEditClient";
 import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
 import { isVersionHeld } from "../../lib/trainingRelease";
@@ -20,6 +20,7 @@ import { deleteFileBestEffort, downloadFile, uploadFile } from "../../lib/storag
 import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
 import { profileAttributionName } from "../../lib/userLookup";
+import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
 import { isVersionConflict } from "./documents.markdown";
 import {
   activateDocumentVersion,
@@ -54,6 +55,8 @@ export async function applyTrackedEditsToDocument(params: {
    */
   userEmail?: string | null;
   edits: EditInput[];
+  /** Tracked format changes (font, size, bold, italic, «format like»), validated by the caller. */
+  formats?: FormatEditInput[];
   db: Db;
   /** A long-running review must not apply suggestions to a newer document. */
   expectedVersion?: { id: string; storagePath: string };
@@ -91,6 +94,9 @@ export async function applyTrackedEditsToDocument(params: {
       training_held: boolean;
       annotations: EditAnnotation[];
       errors: { index: number; reason: string }[];
+      /** Format changes written, tracked in the file (the person accepts or rejects them in the editor). */
+      formats: { index: number; paragraph: string; changes: string[] }[];
+      format_errors: { index: number; reason: string }[];
     }
   | { ok: false; error: string; code?: string }
 > {
@@ -161,17 +167,25 @@ export async function applyTrackedEditsToDocument(params: {
     .maybeSingle();
   const author = profileAttributionName(authorProfile, "LiTT");
 
-  const {
-    bytes: editedBytes,
-    changes,
-    errors,
-  } = await applyTrackedEdits(current.bytes, edits, { author });
+  let applied: Awaited<ReturnType<typeof applyTrackedEdits>>;
+  try {
+    // The file is opened in the isolated parser process, never here.
+    applied = await applyTrackedEdits(current.bytes, edits, { author, formats: params.formats });
+  } catch (error) {
+    if (error instanceof ExtractionLimitError) return { ok: false, error: "The document is too large to edit here." };
+    if (error instanceof ExtractionBusyError)
+      return { ok: false, code: "edit_unavailable", error: "Editing is busy. Try again in a moment." };
+    reportError(error, { tags: { component: "documents", operation: "documents.edit" } });
+    return { ok: false, error: "The document could not be edited." };
+  }
+  const { bytes: editedBytes, changes, errors, formats, formatErrors } = applied;
 
-  if (changes.length === 0) {
+  if (changes.length === 0 && formats.length === 0) {
     return {
       ok: false,
       error:
         errors[0]?.reason ??
+        formatErrors[0]?.reason ??
         "No edits could be applied. Refine context_before/context_after and retry.",
     };
   }
@@ -312,7 +326,7 @@ export async function applyTrackedEditsToDocument(params: {
     nextVersionNumber = versionRow.version_number;
   }
 
-  // Insert one row per change
+  // Insert one row per change (a format change has none: it is a tracked change in the file)
   const editRows = changes.map((c) => ({
     document_id: documentId,
     version_id: versionRowId,
@@ -325,12 +339,14 @@ export async function applyTrackedEditsToDocument(params: {
     context_after: c.contextAfter ?? "",
     status: "pending" as const,
   }));
-  const { data: insertedEdits, error: editsErr } = await db
-    .from("document_edits")
-    .insert(editRows)
-    .select(
-      "id, change_id, del_w_id, ins_w_id, deleted_text, inserted_text, context_before, context_after",
-    );
+  const { data: insertedEdits, error: editsErr } = editRows.length === 0
+    ? { data: [] as never[], error: null }
+    : await db
+        .from("document_edits")
+        .insert(editRows)
+        .select(
+          "id, change_id, del_w_id, ins_w_id, deleted_text, inserted_text, context_before, context_after",
+        );
 
   if (editsErr || !insertedEdits) {
     // Never made current: remove the version this save made (never a reused one).
@@ -394,5 +410,7 @@ export async function applyTrackedEditsToDocument(params: {
     training_held: await isVersionHeld(db, versionRowId),
     annotations,
     errors,
+    formats,
+    format_errors: formatErrors,
   };
 }
