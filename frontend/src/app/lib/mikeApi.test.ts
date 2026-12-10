@@ -40,6 +40,7 @@ import {
     previewDocumentConversion,
     convertDocument,
     compareDocuments,
+    cleanCopyDocument,
     getScanReading,
     startScanReading,
     getDocumentSplitState,
@@ -3673,6 +3674,13 @@ describe("thin endpoint wrappers", () => {
             url: "/single-documents/d%201/compare",
             method: "POST",
             body: { against_document_id: "d&2" },
+        },
+        {
+            name: "cleanCopyDocument",
+            call: () => cleanCopyDocument("d 1", "remove"),
+            url: "/single-documents/d%201/clean-copy",
+            method: "POST",
+            body: { comments: "remove" },
         },
         {
             name: "copyDocumentVersionFromDocument",
