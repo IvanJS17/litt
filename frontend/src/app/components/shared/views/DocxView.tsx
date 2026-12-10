@@ -86,9 +86,70 @@ function focusHighlights(surface: DocxSurface, props: Props): boolean {
 }
 
 /** DOCX view/edit surface shared by the assistant panel and project IDE. */
+const identityOf = (props: Pick<Props, "documentId" | "versionId" | "displayUrl">) =>
+    JSON.stringify([props.documentId, props.versionId, props.displayUrl]);
+
 export function DocxView(props: Props) {
-    // A different document/version must never briefly display the previous file.
-    return <DocxViewContent key={JSON.stringify([props.documentId, props.versionId, props.displayUrl])} {...props} />;
+    const wanted = identityOf(props);
+    const guard = useRef<DocxCloseGuard | null>(null);
+    // What is on screen. A different document/version must never briefly display the
+    // previous file, EXCEPT while the person has edits that are not saved: loading the
+    // new version would drop them, so they are saved first, or the person is asked.
+    const [shown, setShown] = useState({ identity: wanted, documentId: props.documentId, versionId: props.versionId, displayUrl: props.displayUrl });
+    const [waiting, setWaiting] = useState<string | null>(null);
+    const [kept, setKept] = useState<string | null>(null);
+    const target = { identity: wanted, documentId: props.documentId, versionId: props.versionId, displayUrl: props.displayUrl };
+    useEffect(() => {
+        if (wanted === shown.identity) {
+            setWaiting(null);
+            return;
+        }
+        const current = guard.current;
+        // A different document is always opened: its tab owns the close guard of the old one.
+        if (!current || !current.hasUnsavedChanges() || props.documentId !== shown.documentId) {
+            setShown(target);
+            return;
+        }
+        let live = true;
+        void current.prepareClose().then((saved) => {
+            if (!live) return;
+            if (saved) setShown(target);
+            else setWaiting(wanted);
+        });
+        return () => {
+            live = false;
+        };
+        // `target` is derived from the same props as `wanted`.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [wanted, shown.identity]);
+    const t = useTranslations();
+    const onCloseGuardReady = useCallback(
+        (next: DocxCloseGuard | null) => {
+            guard.current = next;
+            props.onCloseGuardReady?.(next);
+        },
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [props.onCloseGuardReady],
+    );
+    const asking = waiting === wanted && kept !== wanted;
+    return (
+        <>
+            <WarningPopup
+                open={asking}
+                title={t("shared.docxView.newVersionTitle")}
+                message={t("shared.docxView.newVersionMessage")}
+                primaryAction={{
+                    label: t("shared.docxView.newVersionLoad"),
+                    onClick: () => {
+                        guard.current?.discard();
+                        setShown(target);
+                    },
+                }}
+                onClose={() => setKept(wanted)}
+            />
+            <DocxViewContent key={shown.identity} {...props} documentId={shown.documentId} versionId={shown.versionId} displayUrl={shown.displayUrl} onCloseGuardReady={onCloseGuardReady} />
+        </>
+    );
 }
 
 /** Manage the mounted document editor and its unsaved-change close guard. */

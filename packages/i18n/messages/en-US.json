@@ -1074,6 +1074,12 @@
     }
   },
   "documents": {
+    "cleanCopy": {
+      "action": "Clean copy (keep comments)",
+      "actionNoComments": "Clean copy (no comments)",
+      "create": "create the clean copy",
+      "created": "Created “{filename}” with every change accepted"
+    },
     "compare": {
       "action": "Compare with…",
       "actionCompare": "compare these documents",
@@ -1785,6 +1791,10 @@
       "chat_route_credential_unavailable": "The key this conversation was started with is no longer available. Start a new conversation with a key you can use.",
       "chat_route_pinned": "This conversation is fixed to the model it was started with. Start a new conversation to use a different model.",
       "citation_required": "Every profile fact needs its citation: choose the document and paste the exact sentence it comes from.",
+      "clean_copy_not_supported": "A clean copy can’t be made of this document. It must be a Word (.docx) file.",
+      "clean_copy_too_large": "This document is too large for a clean copy.",
+      "clean_copy_unavailable": "Clean copy isn’t available right now. Try again in a moment.",
+      "clean_copy_unreadable": "This document couldn’t be read, so a clean copy can’t be made.",
       "compare_not_supported": "These documents can’t be compared. Both must be Word (.docx) files in the same project.",
       "compare_source_too_large": "One of the documents is too large to compare.",
       "compare_unavailable": "Comparing isn’t available right now. Try again in a moment.",
@@ -7875,6 +7885,9 @@
       "download": "Download",
       "downloadFailed": "Download failed",
       "loadingDocument": "Loading document",
+      "newVersionLoad": "Load the new version",
+      "newVersionMessage": "The assistant saved a new version of this document, and your unsaved changes could not be saved on top of it. If you load the new version, your unsaved changes are discarded.",
+      "newVersionTitle": "There is a new version of this document",
       "thisDocumentCouldNotBeDisplayed": "This document could not be displayed. Please download it to view it.",
       "thisDocumentCouldNotBeDownloaded": "This document could not be downloaded. Your edits are still open; please try again."
     },

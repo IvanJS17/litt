@@ -706,7 +706,7 @@ export const TOOLS = [
     function: {
       name: "edit_document",
       description:
-        "Propose edits to a user-attached .docx as tracked changes. Each edit is a precise, minimal substitution of specific words/characters, NOT a whole-line or paragraph replacement. Use read_document first unless this same document/version has already been read in the current response. Anchor each edit with short before/after context so it can be located unambiguously. Returns per-edit annotations the UI will render as Accept/Reject cards and a download link to the edited document.",
+        "Propose edits to a user-attached .docx as tracked changes. Each edit is a precise, minimal substitution of specific words/characters, NOT a whole-line or paragraph replacement. Use read_document first unless this same document/version has already been read in the current response. Anchor each edit with short before/after context so it can be located unambiguously. Returns per-edit annotations the UI will render as Accept/Reject cards and a download link to the edited document. To change the look of text (font, size, bold, italic) or make a paragraph look like another, use format_edits: they are tracked format changes the person accepts or rejects in the editor. Only the fields listed there are supported; anything else is refused.",
       parameters: {
         type: "object",
         properties: {
@@ -716,7 +716,7 @@ export const TOOLS = [
           },
           edits: {
             type: "array",
-            description: "List of precise substitutions.",
+            description: "List of precise substitutions. May be empty when format_edits is given.",
             items: {
               type: "object",
               properties: {
@@ -748,8 +748,37 @@ export const TOOLS = [
               required: ["find", "replace", "context_before", "context_after"],
             },
           },
+          format_edits: {
+            type: "array",
+            description:
+              "Tracked format changes. Each one names a paragraph and what to change, or a paragraph to copy the format from.",
+            items: {
+              type: "object",
+              properties: {
+                paragraph: {
+                  type: "string",
+                  description: "Text that finds exactly ONE paragraph (a distinctive piece of it, up to 400 characters).",
+                },
+                find: {
+                  type: "string",
+                  description: "Optional: only this piece of the paragraph changes. Omit to change the whole paragraph.",
+                },
+                font_family: { type: "string", description: "Font name, e.g. 'Arial'." },
+                font_size_pts: { type: "number", description: "Size in points, 1 to 200." },
+                bold: { type: "boolean" },
+                italic: { type: "boolean" },
+                like: {
+                  type: "string",
+                  description:
+                    "Text that finds ONE other paragraph; `paragraph` takes its font, size, bold, italic and layout. Do not combine with find.",
+                },
+                reason: { type: "string", description: "Short explanation." },
+              },
+              required: ["paragraph"],
+            },
+          },
         },
-        required: ["doc_id", "edits"],
+        required: ["doc_id"],
       },
     },
   },

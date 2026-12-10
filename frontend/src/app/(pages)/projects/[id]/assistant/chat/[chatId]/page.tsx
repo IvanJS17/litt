@@ -4,6 +4,7 @@ import { isExternalSourceType } from "@/app/components/shared/documentCapabiliti
 import { useTranslations } from "next-intl";
 import { useDocumentViewers } from "@/app/hooks/useDocumentViewers";
 import { useConvertDocument } from "@/app/hooks/useConvertDocument";
+import { useCleanCopyDocument } from "@/app/hooks/useCleanCopyDocument";
 import { useCompareDocument } from "@/app/hooks/useCompareDocument";
 import { useDocumentPermissions } from "@/app/hooks/useDocumentPermissions";
 
@@ -552,6 +553,20 @@ export default function ProjectAssistantChatPage({ params }: Props) {
     const comparison = useCompareDocument({
         documents: project?.documents ?? [],
         onCompared: async (result) => {
+            await refreshProject();
+            openTab(
+                result.document_id,
+                result.filename,
+                undefined,
+                null,
+                result.file_type,
+            );
+        },
+    });
+
+    // A clean copy is a new Word document beside the original: list it and open it.
+    const cleanCopy = useCleanCopyDocument({
+        onCreated: async (result) => {
             await refreshProject();
             openTab(
                 result.document_id,
@@ -1783,6 +1798,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                     onDeleteDoc={requestDeleteDoc}
                     onConvertDoc={canEditContent ? conversion.start : undefined}
                     onCompareDoc={canEditContent ? comparison.start : undefined}
+                    onCleanCopyDoc={canEditContent ? (document, comments) => cleanCopy.start(document, comments) : undefined}
                     documentPermissions={documentPermissions}
                     tabs={tabs}
                     documents={project?.documents ?? []}

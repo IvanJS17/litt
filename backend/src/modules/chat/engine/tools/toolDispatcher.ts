@@ -74,7 +74,8 @@ import {
 } from "../../../../lib/documentTypes";
 import { buildDownloadUrl } from "../../../../lib/downloadTokens";
 import { contentSha256, loadActiveVersion } from "../../../../lib/documentVersions";
-import { type EditInput } from "../../../../lib/docxTrackedChanges";
+import { type EditInput, type FormatEditInput } from "../../../../lib/docxEditClient";
+import { MAX_FORMAT_EDITS, MAX_TEXT_EDITS, validateFormatEdit } from "../../../../lib/docxEditInput";
 import {
   citationHint,
   citationReminder,
@@ -1357,7 +1358,8 @@ export async function runToolCalls(
       }
     } else if (tc.function.name === "edit_document" && docIndex) {
       const rawDocId = args.doc_id as string;
-      const editsRaw = args.edits as unknown[] | undefined;
+      const editsRaw = (args.edits ?? []) as unknown[] | undefined;
+      const formatsRaw = Array.isArray(args.format_edits) ? (args.format_edits as unknown[]) : [];
       const docId = resolveDocLabel(rawDocId, docStore, docIndex) ?? rawDocId;
       const docInfo = docStore.get(docId);
       const indexed = docIndex?.[docId];
@@ -1409,8 +1411,15 @@ export async function runToolCalls(
           tool_call_id: tc.id,
           content: JSON.stringify({ error: err }),
         });
-      } else if (!Array.isArray(editsRaw) || editsRaw.length === 0) {
-        const err = "edits array is required and must not be empty.";
+      } else if (
+        !Array.isArray(editsRaw) ||
+        (editsRaw.length === 0 && formatsRaw.length === 0) ||
+        editsRaw.length > MAX_TEXT_EDITS ||
+        formatsRaw.length > MAX_FORMAT_EDITS
+      ) {
+        const err =
+          "edits (or format_edits) is required, must not be empty, and has at most " +
+          `${MAX_TEXT_EDITS} edits and ${MAX_FORMAT_EDITS} format edits.`;
         emitEditError(docInfo.filename, indexed.document_id, err);
         toolResults.push({
           role: "tool",
@@ -1426,6 +1435,18 @@ export async function runToolCalls(
           content: JSON.stringify({ error: err }),
         });
       } else {
+        // A format edit with a field the engine would ignore (fontSize for font_size_pts)
+        // is refused here with the reason, never applied silently.
+        const formats: FormatEditInput[] = [];
+        const formatRefusals: { index: number; reason: string }[] = [];
+        const formatIndex: number[] = [];
+        formatsRaw.forEach((raw, index) => {
+          const checked = validateFormatEdit(raw);
+          if (checked.ok) {
+            formats.push(checked.edit);
+            formatIndex.push(index);
+          } else formatRefusals.push({ index, reason: checked.reason });
+        });
         const edits: EditInput[] = (editsRaw as Record<string, unknown>[]).map(
           (e) => ({
             find: String(e.find ?? ""),
@@ -1456,6 +1477,7 @@ export async function runToolCalls(
               userId,
               userEmail: options.userEmail ?? null,
               edits,
+              formats,
               db,
               reuseVersion: turnEditState?.get(indexed.document_id),
               signal: options.signal,
@@ -1521,6 +1543,16 @@ export async function runToolCalls(
               version_number: result.version_number,
               applied: result.annotations.length,
               errors: result.errors,
+              ...(formatsRaw.length
+                ? {
+                    // Tracked format changes: the person accepts or rejects them in the editor.
+                    formats_applied: result.formats.length,
+                    format_errors: [
+                      ...formatRefusals,
+                      ...result.format_errors.map((e) => ({ ...e, index: formatIndex[e.index] ?? e.index })),
+                    ],
+                  }
+                : {}),
               next_required_action: [
                 `The edited document remains available as doc_id "${docId}".`,
                 `Before making factual claims about the edited document's final contents, call read_document with doc_id "${docId}" and base the response on that returned text.`,

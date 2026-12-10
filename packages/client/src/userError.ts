@@ -246,6 +246,10 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     compare_source_too_large: "payload_too_large",
     compare_unreadable: "validation",
     compare_unavailable: "unavailable",
+    clean_copy_not_supported: "validation",
+    clean_copy_too_large: "payload_too_large",
+    clean_copy_unreadable: "validation",
+    clean_copy_unavailable: "unavailable",
     // Scan reading with the owner\'s own LandingAI key: a refused key, an empty
     // account, a file it will not read or a missing key are fixed by the
     // person, not by retrying; LandingAI being down is not.

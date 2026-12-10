@@ -9,7 +9,7 @@
 // from where (resolved_by, resolved_via) and the version the decision made.
 
 import { ensureDocAccess } from "../../lib/access";
-import { resolveTrackedChange } from "../../lib/docxTrackedChanges";
+import { resolveTrackedChange } from "../../lib/docxEditClient";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { downloadFile } from "../../lib/storage";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";

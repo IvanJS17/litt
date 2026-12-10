@@ -785,10 +785,10 @@ export async function extractTrackedChangeIds(
  * reads, parses and rebuilds the whole part synchronously, so its cost grows
  * with the inflated size, which a small compressed file does not limit.
  */
-const MAX_EDITABLE_DOCUMENT_XML_BYTES = 8 * 1024 * 1024;
+export const MAX_EDITABLE_DOCUMENT_XML_BYTES = 8 * 1024 * 1024;
 
 /** What a person is told when a body past that size is not edited, accepted, rejected or listed here. */
-const DOCUMENT_TOO_LARGE_TO_EDIT = "The document is too large to edit here.";
+export const DOCUMENT_TOO_LARGE_TO_EDIT = "The document is too large to edit here.";
 
 /** The part as text, or null when it inflates past `maxBytes`; stops reading at the limit. */
 export async function readZipTextBounded(entry: JSZip.JSZipObject, maxBytes: number): Promise<string | null> {
