@@ -59,14 +59,44 @@ parser's limits; `acceptAllRevisions` fails closed, so a clean copy is never hal
 
 ## Consistency harness
 
-`lib/__tests__/docxEdit.test.ts` applies each kind of change through the real
-op in the real parser process and checks that the result reopens with the
-readers the app uses (`extractDocxBodyText`, the package XML, `docxodus`
-again), that the expected `w:ins`, `w:del`, `w:rPrChange`, `w:pPrChange` exist
-(or, for a clean copy, none), and that the accepted text is what the editor
-shows. Method limit: it does not run `@docx-editor.dev/core` headless (a
-frontend dependency, not installed in the backend), so how the web editor
-draws a format change is not asserted here.
+Two layers, both required (owner decision O14: what is saved must match what the
+web editor shows; what does not match is not offered).
+
+1. **Backend** (`lib/__tests__/docxEdit.test.ts`): each kind of change goes through the
+   real op in the real parser process; the result reopens with the readers the app uses
+   (`extractDocxBodyText`, the package XML, `docxodus` again) and carries the expected
+   `w:ins`, `w:del`, `w:rPrChange`, `w:pPrChange` (or none, for a clean copy).
+2. **Editor** (`frontend/.../views/DocxView.savedMatchesEditor.test.tsx`): one small
+   synthetic file per kind, made by the op itself, is opened with the editor `DocxView`
+   uses (`@docx-editor.dev/react` `DocxEditor` over `@docx-editor.dev/core`, same bytes,
+   same review module) and what a person sees is read back from it: the accepted text,
+   the replace/insertion/deletion marks, the format-change marks (`rPrChange`,
+   `pPrChange`, with their properties), and the effective font, size, bold, italic,
+   alignment and line spacing of the changed text. A clean copy must show no mark.
+
+Fixtures: `frontend/src/app/components/shared/views/__fixtures__/docxEdit/*.docx`
+(`substitution`, `font`, `emphasis`, `like`, `clean`). Regenerate them, from `backend/`:
+
+    GENERATE_EDITOR_FIXTURES=1 npx vitest run src/lib/__tests__/generateEditorFixtures.test.ts
+
+Without the variable that file only checks that the committed fixtures carry the markup of
+their kind. Regenerate after changing the op, and commit the new files.
+
+Result (`@docx-editor.dev/core` 2.40.0): every kind offered matches.
+
+| Kind | In the editor |
+|---|---|
+| Tracked substitution | one replace mark by LiTT (the rewriter marks only the digits that differ: `$8,000.00` → `$9,500.00` is `8,0` → `9,5`); accepted text has the new amount |
+| Font family and size | effective Calibri 14 on the paragraph, one `rPrChange` mark listing both; neighbours unchanged |
+| Bold and italic of a range | only that word is bold and italic; one `rPrChange` mark listing both |
+| «Format like» | effective font, size, bold, alignment and line spacing equal the model's; one `rPrChange` and one `pPrChange` mark |
+| Clean copy | no mark of any kind; accepted text; the proposed formatting kept |
+
+Retired because the editor does not show it as saved: nothing so far. One limit, not a
+mismatch: the `pPrChange` card summarises the alignment but not the line spacing (the
+spacing is shown on the text itself). If a later editor version stops showing a kind as
+saved, the test fails, and that kind is removed from `edit_document` (refused with a
+reason to the model) and listed here.
 
 ## Unsaved edits
 
