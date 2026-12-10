@@ -39,10 +39,17 @@ export function SettingsPage({
   const [error, setError] = React.useState<string | null>(null);
   const [clearConfirmOpen, setClearConfirmOpen] = React.useState(false);
   const [clearing, setClearing] = React.useState(false);
-  const { workspaceId, organizations, setWorkspace } = useAddinWorkspace();
+  const { workspaceId, organizations, personalAllowed, setWorkspace } =
+    useAddinWorkspace();
   // Personal and each team organization; nothing to choose between for
   // somebody without one, so the card is left out.
-  const workspaceOptions = workspaceMenuOptions(organizations);
+  // A firm-managed account has no Personal workspace to choose.
+  const allOptions = workspaceMenuOptions(organizations);
+  const workspaceOptions =
+    allOptions &&
+    (personalAllowed
+      ? allOptions
+      : allOptions.filter((option) => option.id !== PERSONAL_WORKSPACE));
 
   const updateMode = async (cloud: boolean): Promise<void> => {
     setSaving(true);
@@ -84,7 +91,7 @@ export function SettingsPage({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto p-4">
       <PageTitle className="mb-5 px-1">{t("word.settings.title")}</PageTitle>
-      {workspaceOptions && (
+      {workspaceOptions && workspaceOptions.length > 1 && (
         <section className="mb-3">
           <GlassCardUI>
             <div className="p-4">

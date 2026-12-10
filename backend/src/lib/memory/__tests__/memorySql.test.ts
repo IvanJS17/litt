@@ -401,10 +401,10 @@ const workspaceMigration = readFileSync(
   "utf8",
 );
 
-// Word chats in a workspace (20261124_01_word_chat_workspaces) rewrote two
+// Word chats in a workspace (20261210_01_litt_word_chat_workspaces) rewrote two
 // of them since; a fresh install keeps that migration's definitions.
 const wordWorkspaceMigration = readFileSync(
-  resolve(backendRoot, "migrations/20261124_01_word_chat_workspaces.sql"),
+  resolve(backendRoot, "migrations/20261210_01_litt_word_chat_workspaces.sql"),
   "utf8",
 );
 
@@ -485,15 +485,21 @@ describe("per-workspace memory SQL", () => {
     );
   });
 
-  it("purges an organization's Word chats before the organization itself", () => {
-    for (const sql of [schemaSql, wordWorkspaceMigration]) {
-      const body = functionBody(sql, "purge_expired_organizations", true);
-      const words = body.indexOf("delete from public.word_chats where org_id=org.id;");
-      expect(words).toBeGreaterThan(0);
-      expect(words).toBeLessThan(
-        body.indexOf("delete from public.organizations where id=org.id;"),
-      );
-    }
+  it("keeps the organization purge neutralised: it deletes nothing, Word chats included", () => {
+    // LiTT never deletes a firm (20261023_12_litt_no_org_purge). Upstream's
+    // Word-workspace migration redefined the purge to delete word_chats and
+    // the organization; that redefinition must never come back.
+    const body = functionBody(schemaSql, "purge_expired_organizations", true);
+    expect(body.replace(/\s+/g, " ").trim()).toMatch(/\) returns integer language plpgsql set search_path = public, pg_temp as \$\$ begin return 0; end;$/);
+    expect(body).not.toMatch(/delete\s+from/i);
+    expect(schemaSql.match(/delete from public\.word_chats where org_id\s*=\s*org\.id/g)).toBeNull();
+    // The Word-workspace migration does not touch the purge or the guards
+    // (its explanatory comments name them; its statements do not).
+    const statements = wordWorkspaceMigration.replace(/^\s*--.*$/gm, "");
+    expect(statements).not.toMatch(/purge_expired_organizations/);
+    expect(statements).not.toMatch(/soft_delete_organization/);
+    expect(statements).not.toMatch(/organizations_no_team_delete/);
+    expect(statements).not.toMatch(/delete\s+from\s+public\.organizations/i);
   });
 
   it("lets an organization's chat learn only when it is standalone and its author is still a member", () => {

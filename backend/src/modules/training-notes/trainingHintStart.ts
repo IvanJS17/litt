@@ -7,7 +7,7 @@
 // there is no second path, no draft apart from it.
 
 import { can } from "../../lib/permissions";
-import { ensureReviewAccess } from "../../lib/access";
+import { ensureReviewAccess, resolveStandaloneOrgId } from "../../lib/access";
 import { createChat } from "../chat/chat.service";
 import { ensureWordDocumentRow } from "../word-chat/wordChat.service";
 import { chatRouteColumns, parseCredentialRef, pinChatRoute, resolveUserChatSelection } from "../user/user.service";
@@ -41,13 +41,18 @@ export async function startHintChat(
     try {
         if (args.surface === "word") {
             if (typeof body.document_id !== "string" || !isUuid(body.document_id)) return notFound();
-            const route = await routeFor(db, { userId, orgId: null, requestedModel, credentialRef: credential.value });
+            // The workspace the pane works in, as for a standalone web chat: a firm only
+            // for an active member, and its chat runs on the firm's key (rule 7).
+            const standalone = await resolveStandaloneOrgId(db, { userId, orgId: body.org_id });
+            if (!standalone.ok) return failure("validation", standalone.detail);
+            const orgId = standalone.orgId;
+            const route = await routeFor(db, { userId, orgId, requestedModel, credentialRef: credential.value });
             if (!route.ok) return route;
             const documentRow = await ensureWordDocumentRow(body.document_id, userId, db);
             if (!documentRow.ok) return internalFailure(documentRow.error);
             const { data, error } = await db
                 .from("word_chats")
-                .insert({ user_id: userId, word_document_id: documentRow.id, ...chatRouteColumns(route.data) })
+                .insert({ user_id: userId, word_document_id: documentRow.id, org_id: orgId, ...chatRouteColumns(route.data) })
                 .select("id")
                 .single();
             if (error || !data) return internalFailure(error ?? new Error("word chat not created"));

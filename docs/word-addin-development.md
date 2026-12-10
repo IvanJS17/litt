@@ -190,6 +190,25 @@ Cloud chat storage uses the backend `word_*` tables. Existing deployments need
 the `20260809_01_word_addin_chats.sql` migration; fresh databases already
 contain those tables.
 
+### Workspaces
+
+A Word chat is born in the workspace the person chooses in Settings (Personal or
+a firm they are an active member of) and keeps it (`word_chats.org_id`, null is
+Personal, migration `20261210_01_litt_word_chat_workspaces.sql`). The rules are
+the web chat's: the route is judged with the chat's firm (a key the firm allows,
+fixed for the conversation, no fallback), attachments must be from the same
+workspace (`lib/documentWorkspace.ts`, for the stored history too), answers are
+judged when read, and the chat learns into the author's memory for that
+workspace only while they are a member. `GET /word-chat?workspace=` narrows the
+history; a non-member gets `404 workspace_not_found`. The pane's selection rules
+are `@mike/client`'s `workspaceSelection` and `@mike/ui`'s
+`useWorkspaceSelection` (the pane keeps the choice in `OfficeRuntime.storage`
+under the web app's key). A firm's chat needs cloud storage
+(`400 word_org_chat_requires_cloud` otherwise). "Delete all chats" and the
+account export work per workspace; the document rows stay, since one document
+can hold chats in several workspaces. LiTT does not delete firms (no purge), so
+`word_chats.org_id` is `on delete restrict` and never fires.
+
 **This device only** storage uses IndexedDB and bypasses server persistence.
 Those chats are not encrypted by the add-in and remain in the operating-system
 profile after sign-out until deleted from Settings. Switching storage locations

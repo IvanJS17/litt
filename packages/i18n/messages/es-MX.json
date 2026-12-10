@@ -10292,7 +10292,21 @@
     "sendMessage": "Enviar mensaje",
     "setUpApiKeys": "Configura tus llaves de API",
     "settings": {
-      "title": "Ajustes"
+      "title": "Ajustes",
+      "workspace": {
+        "help": "Los chats, documentos, flujos y acciones rápidas de este panel pertenecen al espacio que elijas aquí. Un chat nuevo empieza en él; los que ya tienes conservan el suyo.",
+        "personal": "Personal",
+        "title": "Espacio de trabajo"
+      }
+    },
+    "workspace": {
+      "goneMessage": "Ya no eres miembro de {name}. Se muestra tu espacio Personal.",
+      "goneNameFallback": "ese despacho",
+      "goneTitle": "Despacho no disponible",
+      "historyEmptyFirm": "No hay chats en {name} para este documento",
+      "noLongerMember": "Ya no eres miembro de este espacio de trabajo.",
+      "storageNotice": "Los chats de {name} se guardan en tu cuenta. Activa el historial de chats en la nube en Ajustes para chatear aquí.",
+      "thisFirm": "este despacho"
     },
     "showInTheDocument": "Mostrar en el documento",
     "showRawMarkdown": "Mostrar Markdown sin formato",

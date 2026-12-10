@@ -22,8 +22,9 @@ vi.mock("../../../lib/modelSelection", () => ({
   hasApiKeyForModel: () => true,
   resolveEffectiveChatModel: mocks.resolveEffectiveChatModel,
 }));
-vi.mock("../../../lib/wordWorkspace", () => ({
-  wordChatHasWorkspaceAttachments: async () => false,
+vi.mock("../../../lib/documentWorkspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/documentWorkspace")>()),
+  findNewAttachmentsOutsideWorkspace: async () => [],
 }));
 vi.mock("../../../lib/memory/files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/memory/files")>()),

@@ -129,7 +129,7 @@ export function usePaginatedChats(
             : // The pane moves back to Personal once its organizations are
               // read again (lib/addinWorkspace); until then, say why.
               isWorkspaceGoneError(reason)
-              ? clientTranslator()("word.workspaceNoLongerMember")
+              ? clientTranslator()("word.workspace.noLongerMember")
               : reportFault(reason, {
                 fallback: clientTranslator()("word.loadChatHistoryFailed"),
                 operation: "word_chat.turn",

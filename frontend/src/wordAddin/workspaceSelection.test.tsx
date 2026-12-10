@@ -7,13 +7,15 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { listOrgs, listCloudWordChats, notifyInfo } = vi.hoisted(() => ({
+const { listOrgs, getUserProfile, listCloudWordChats, notifyInfo } = vi.hoisted(() => ({
     listOrgs: vi.fn(),
+    getUserProfile: vi.fn(),
     listCloudWordChats: vi.fn(),
     notifyInfo: vi.fn(),
 }));
 vi.mock("../../../word-addin/src/taskpane/api/mikeApi", () => ({
     listOrgs,
+    getUserProfile,
     listCloudWordChats,
 }));
 vi.mock("../../../word-addin/src/taskpane/lib/notify", () => ({
@@ -49,6 +51,8 @@ function wrapper({ children }: { children: ReactNode }) {
 beforeEach(() => {
     localStorage.clear();
     listOrgs.mockReset();
+    getUserProfile.mockReset();
+    getUserProfile.mockResolvedValue({ personalWorkspaceDisabled: false });
     listCloudWordChats.mockReset();
     notifyInfo.mockReset();
 });
@@ -61,7 +65,7 @@ describe("workspace wording", () => {
         expect(workspaceStorageNotice("local", ORG, [FIRM])).toBe(
             "Chats in Firm LLP are saved to your account. Turn on cloud chat history in Settings to chat here.",
         );
-        expect(workspaceStorageNotice("local", ORG, null)).toContain("this organization");
+        expect(workspaceStorageNotice("local", ORG, null)).toContain("this firm");
         expect(workspaceStorageNotice("cloud", ORG, [FIRM])).toBeNull();
         expect(workspaceStorageNotice("local", "personal", [FIRM])).toBeNull();
     });
@@ -101,6 +105,40 @@ describe("AddinWorkspaceProvider", () => {
         expect(result.current.workspaceId).toBe(ORG);
     });
 
+    it("starts in Personal when nothing is remembered, even for somebody who belongs to a firm", async () => {
+        listOrgs.mockResolvedValue([FIRM]);
+        const { result } = renderHook(() => useAddinWorkspace(), { wrapper });
+        await waitFor(() => expect(result.current.ready).toBe(true));
+        await waitFor(() => expect(result.current.organizations).toEqual([FIRM]));
+        expect(result.current.workspaceId).toBe("personal");
+        expect(result.current.personalAllowed).toBe(true);
+    });
+
+    it("does not let a person pick a firm they are not a member of", async () => {
+        listOrgs.mockResolvedValue([FIRM]);
+        const { result } = renderHook(() => useAddinWorkspace(), { wrapper });
+        await waitFor(() => expect(result.current.organizations).toEqual([FIRM]));
+
+        // The firm list is the person's own memberships; a stranger's id is
+        // re-checked against it once and goes nowhere.
+        listOrgs.mockResolvedValue([FIRM]);
+        act(() => result.current.setWorkspace("99999999-9999-4999-8999-999999999999"));
+        await waitFor(() => expect(listOrgs).toHaveBeenCalledTimes(2));
+        expect(result.current.workspaceId).toBe("personal");
+    });
+
+    it("lands a firm-managed account in a firm and offers no Personal", async () => {
+        getUserProfile.mockResolvedValue({ personalWorkspaceDisabled: true });
+        listOrgs.mockResolvedValue([FIRM]);
+        const { result } = renderHook(() => useAddinWorkspace(), { wrapper });
+
+        expect(result.current.ready).toBe(false);
+        await waitFor(() => expect(result.current.ready).toBe(true));
+        expect(result.current.personalAllowed).toBe(false);
+        expect(result.current.workspaceId).toBe(ORG);
+        expect(result.current.activeOrganization).toEqual(FIRM);
+    });
+
     it("switches to an organization and remembers it", async () => {
         listOrgs.mockResolvedValue([FIRM]);
         const { result } = renderHook(() => useAddinWorkspace(), { wrapper });
@@ -125,7 +163,7 @@ describe("AddinWorkspaceProvider", () => {
         act(() => announceWorkspaceGone());
 
         await waitFor(() => expect(result.current.workspaceId).toBe("personal"));
-        expect(notifyInfo).toHaveBeenCalledExactlyOnceWith("Organization unavailable", workspaceGoneMessage("Firm LLP"));
+        expect(notifyInfo).toHaveBeenCalledExactlyOnceWith("Firm unavailable", workspaceGoneMessage("Firm LLP"));
     });
 
     it("stays put, without a notice, when the organization is still listed", async () => {

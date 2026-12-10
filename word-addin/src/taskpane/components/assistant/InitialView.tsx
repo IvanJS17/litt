@@ -45,26 +45,6 @@ export function InitialView({
 
   // The greeting mounts transparent and fades in on the next frame; the
   // monogram beside it is drawn in place and never moves.
-  useLayoutEffect(() => {
-    const text = textRef.current;
-    if (!name || !text) return;
-    setLoaded(false);
-    // A greeting mounted while the Assistant view is hidden (a workspace
-    // switch made from Settings remounts the pane) has no width yet, so the
-    // offsets wait until it is laid out.
-    const measure = (): void => {
-      const textWidth = text.offsetWidth;
-      if (!textWidth) return;
-      setIconOffset((textWidth + GREETING_GAP) / 2);
-      setTextOffset((ICON_SIZE + GREETING_GAP) / 2);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(text);
-    return () => observer.disconnect();
-  }, [name]);
-
   useEffect(() => {
     if (!name) return;
     const frame = window.requestAnimationFrame(() => setShown(true));

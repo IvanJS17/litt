@@ -5,11 +5,12 @@ import React, {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
-import { PERSONAL_WORKSPACE } from "@mike/client";
+import { PERSONAL_WORKSPACE, clientTranslator } from "@mike/client";
 import { useWorkspaceSelection } from "@mike/ui";
-import { listOrgs, type Org } from "../api/mikeApi";
+import { getUserProfile, listOrgs, type Org } from "../api/mikeApi";
 import { notifyInfo } from "./notify";
 import {
   onWorkspaceGone,
@@ -26,6 +27,11 @@ export interface AddinWorkspace {
   organizations: Org[] | null;
   /** The active organization, or `null` in Personal. */
   activeOrganization: Org | null;
+  /**
+   * False for an account its firm manages: it has no Personal workspace, so
+   * none is offered and its chats are born in a firm.
+   */
+  personalAllowed: boolean;
   setWorkspace: (workspaceId: string) => void;
   refreshOrganizations: () => Promise<void>;
 }
@@ -35,6 +41,7 @@ const PERSONAL: AddinWorkspace = {
   ready: true,
   organizations: null,
   activeOrganization: null,
+  personalAllowed: true,
   setWorkspace: () => {},
   refreshOrganizations: async () => {},
 };
@@ -92,7 +99,7 @@ export function AddinWorkspaceProvider({
       return;
     }
     notifyInfo(
-      "Organization unavailable",
+      clientTranslator()("word.workspace.goneTitle"),
       workspaceGoneMessage(goneNoticeRef.current.name),
     );
     goneNoticeRef.current = null;
@@ -108,20 +115,63 @@ export function AddinWorkspaceProvider({
     [selectWorkspace],
   );
 
+  // A firm-managed account has no Personal workspace (as in the web app): it
+  // lands in a firm whatever was remembered. Until the profile has said, the
+  // pane is not ready; a failed read does not hold it back, the server still
+  // decides.
+  const [personalDisabled, setPersonalDisabled] = useState<boolean | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    void getUserProfile()
+      .then((profile) => {
+        if (!cancelled) setPersonalDisabled(profile.personalWorkspaceDisabled === true);
+      })
+      .catch(() => {
+        if (!cancelled) setPersonalDisabled(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const { organizations, organizationsFailed } = selection;
+  const forcedOrganization =
+    personalDisabled === true &&
+    selection.workspaceId === PERSONAL_WORKSPACE &&
+    organizations &&
+    organizations.length > 0
+      ? organizations[0]
+      : null;
+  const workspaceId = forcedOrganization?.id ?? selection.workspaceId;
+  const activeOrganization =
+    forcedOrganization ?? selection.activeOrganization;
+  const ready =
+    selection.ready &&
+    personalDisabled !== null &&
+    (personalDisabled !== true ||
+      workspaceId !== PERSONAL_WORKSPACE ||
+      organizations !== null ||
+      organizationsFailed);
+
   const value = useMemo<AddinWorkspace>(
     () => ({
-      workspaceId: selection.workspaceId,
-      ready: selection.ready,
-      organizations: selection.organizations,
-      activeOrganization: selection.activeOrganization,
+      workspaceId,
+      ready,
+      organizations,
+      activeOrganization,
+      personalAllowed: personalDisabled !== true,
       setWorkspace,
       refreshOrganizations: selection.refreshOrganizations,
     }),
     [
-      selection.workspaceId,
-      selection.ready,
-      selection.organizations,
-      selection.activeOrganization,
+      workspaceId,
+      ready,
+      organizations,
+      activeOrganization,
+      personalDisabled,
       setWorkspace,
       selection.refreshOrganizations,
     ],

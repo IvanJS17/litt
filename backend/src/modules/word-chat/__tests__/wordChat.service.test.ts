@@ -21,8 +21,9 @@ vi.mock("../../../lib/training", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/training")>()),
   resolveWordTrainingStage: vi.fn(async () => ({ stage: null, orgId: null })),
 }));
-vi.mock("../../../lib/wordWorkspace", () => ({
-  wordChatHasWorkspaceAttachments: async () => false,
+vi.mock("../../../lib/documentWorkspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/documentWorkspace")>()),
+  findNewAttachmentsOutsideWorkspace: async () => [],
 }));
 import {
   getWordChatWithMessages,

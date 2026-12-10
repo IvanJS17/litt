@@ -396,6 +396,8 @@ export async function listProjects(pagination?: {
 
 /** GET /user/profile; each router's Model Selections may be absent on an older API. */
 interface UserProfile extends Partial<RouterProfileLists> {
+  /** The firm that created this account manages it: no Personal workspace. */
+  personalWorkspaceDisabled?: boolean;
   displayName: string | null;
   organisation: string | null;
   messageCreditsUsed: number;

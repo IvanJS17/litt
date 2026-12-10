@@ -5,12 +5,6 @@ import {
   type TrainingTurnPlan,
 } from "../../lib/trainingTurn";
 import type { CreatedTurnNote } from "../../lib/trainingNotes";
-import {
-  beginTrainingTurn,
-  recordTrainingNote,
-  type TrainingTurnPlan,
-} from "../../lib/trainingTurn";
-import type { CreatedTurnNote } from "../../lib/trainingNotes";
 // Business logic + data-access for the word-chat module.
 //
 // Service layer behind wordChat.routes.ts. Every function takes an explicit
@@ -896,13 +890,13 @@ export async function prepareWordChatStream(
     };
   }
 
-  // LiTT training ("Tu turno primero"): a Word chat in a firm's workspace
-  // follows that firm's stage, like a standalone web chat there; a Personal
-  // Word chat belongs to no organization or project, so the most junior stage
-  // that covers every practice area, across the user's active organizations,
-  // applies. A note about the turn belongs to that organization. An urgency
-  // pass is for one matter's project, so it never applies here. Checked before
-  // anything is written.
+  // LiTT training ("Tu turno primero"): a Word chat has no project, and the
+  // stage that applies is the most junior one that covers every practice area,
+  // across the user's active organizations, whichever workspace the chat is in
+  // (resolveWordTrainingStage ignores the scope): a firm's Word chat never
+  // relaxes what a pasante owes. A note about the turn belongs to the
+  // organization whose stage applied. An urgency pass is for one matter's
+  // project, so it never applies here. Checked before anything is written.
   let trainingPlan: TrainingTurnPlan | null = null;
   let trainingNote: CreatedTurnNote | null = null;
   if (lastUser) {
@@ -911,7 +905,7 @@ export async function prepareWordChatStream(
       begun = await beginTrainingTurn(db, {
         surface: "word",
         userId,
-        scope: { orgId },
+        scope: { orgId: null },
         body: { attempt: args.attempt, confidence: args.confidence, training_mode: args.trainingMode, message_kind: args.messageKind },
         // The open document counts as one of the message's documents.
         message: {

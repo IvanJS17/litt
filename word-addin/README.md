@@ -7,17 +7,24 @@ It uses the same backend-managed HttpOnly cookie session, Mike API, model
 providers, and workflow library as the web app. Word conversations are stored
 separately from the web assistant's chat history.
 
-The pane works in one workspace at a time, chosen under **Workspace** in its
-Settings, the same Personal-or-organization choice as the web app's sidebar
-(the setting appears once the user belongs to a team organization, and the
-choice is remembered per account). A chat belongs to the workspace it was started in:
-an organization's chat runs on that organization's keys and models, draws on
-its documents, workflows, quick actions and playbooks, uses the user's
-connections for it, and learns into the user's memory for it. History lists
-the active workspace's chats only. Organization chats are saved to the account:
-with **Save chats in the cloud** off, an organization shows why it has no chats
-instead of listing device-only (Personal) ones. A user removed from an
-organization is moved back to Personal the next time a list is refused.
+The pane works in one workspace at a time: **Personal** or a firm the person is
+an active member of. It is chosen under **Workspace** in the pane's Settings,
+the same choice as the web app's workspace switcher. The card appears once the
+person belongs to a firm; the pane opens in the last workspace used on that
+account, or in Personal the first time. An account its firm manages has no
+Personal workspace: it opens in a firm and offers none.
+
+A chat belongs to the workspace it was started in, fixed at creation. Switching
+workspace only changes where new chats start and which chats the history lists;
+a chat already started keeps its own. A firm's chat runs on a key the firm
+allows (the model and key are fixed for the conversation, with no fallback to
+the person's own key), draws only on that firm's documents, workflows, quick
+actions and playbooks, and learns into the person's memory for that firm. It is
+saved to the account: with **Save chats in the cloud** off, a firm shows why it
+has no chats instead of listing device-only (Personal) ones. A person who leaves
+a firm no longer sees its chats, and the pane moves back to Personal (or to
+another firm, for a managed account) the next time a list is refused. Nothing is
+ever deleted for the firm's sake: a firm's rows stay.
 
 ## Prerequisites
 

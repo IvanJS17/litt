@@ -10,6 +10,7 @@
  */
 import {
   PERSONAL_WORKSPACE,
+  clientTranslator,
   workspaceName,
   type WorkspaceOrg,
   type WorkspaceStorage,
@@ -55,7 +56,10 @@ function organizationLabel(
   workspaceId: string,
   organizations: readonly WorkspaceOrg[] | null,
 ): string {
-  return workspaceName(workspaceId, organizations) || "this organization";
+  return (
+    workspaceName(workspaceId, organizations) ||
+    clientTranslator()("word.workspace.thisFirm")
+  );
 }
 
 /**
@@ -72,10 +76,9 @@ export function workspaceStorageNotice(
   if (storageMode !== "local" || workspaceId === PERSONAL_WORKSPACE) {
     return null;
   }
-  return (
-    `Chats in ${organizationLabel(workspaceId, organizations)} are saved to ` +
-    "your account. Turn on cloud chat history in Settings to chat here."
-  );
+  return clientTranslator()("word.workspace.storageNotice", {
+    name: organizationLabel(workspaceId, organizations),
+  });
 }
 
 /** The history's empty line for this workspace. */
@@ -84,16 +87,22 @@ export function historyEmptyLabel(
   workspaceId: string,
   organizations: readonly WorkspaceOrg[] | null,
 ): string {
-  if (search) return "No matches found";
+  const t = clientTranslator();
+  if (search) return t("word.noMatchesFound");
   if (workspaceId === PERSONAL_WORKSPACE) {
-    return "No chats saved for this document";
+    return t("word.noChatsSavedForThisDocument");
   }
-  return `No chats in ${organizationLabel(workspaceId, organizations)} for this document`;
+  return t("word.workspace.historyEmptyFirm", {
+    name: organizationLabel(workspaceId, organizations),
+  });
 }
 
 /** The notice shown after the pane fell back from an organization left. */
 export function workspaceGoneMessage(name: string | null | undefined): string {
-  return `You're no longer a member of ${name || "that organization"}. Showing your Personal workspace.`;
+  const t = clientTranslator();
+  return t("word.workspace.goneMessage", {
+    name: name || t("word.workspace.goneNameFallback"),
+  });
 }
 
 const WORKSPACE_GONE_EVENT = "mike:workspace-not-found";

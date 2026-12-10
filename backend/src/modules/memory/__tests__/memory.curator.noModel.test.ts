@@ -31,8 +31,9 @@ vi.mock("../../../lib/memory/files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/memory/files")>()),
   ensureMemoryFile,
 }));
-vi.mock("../../../lib/wordWorkspace", () => ({
-  wordChatHasWorkspaceAttachments: vi.fn(async () => false),
+vi.mock("../../../lib/documentWorkspace", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/documentWorkspace")>()),
+  findNewAttachmentsOutsideWorkspace: async () => [],
 }));
 // LiTT governs the curator's egress (memory.curatorEgress.test.ts covers the
 // block). This test is about the no-model path, which sits behind that gate,
