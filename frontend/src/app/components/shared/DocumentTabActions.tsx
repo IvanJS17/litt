@@ -14,6 +14,7 @@ import {
     Download,
     FileOutput,
     FileText,
+    FileCheck,
     GitCompare,
     MessageSquarePlus,
     Pencil,
@@ -48,6 +49,8 @@ export interface DocumentActions {
     };
     /** Compare with another Word file of the project (Word files only). */
     compare?: { onCompare: () => void };
+    /** «Copia limpia»: a new Word document with every tracked change accepted (Word files only). */
+    cleanCopy?: { onCleanCopy: (comments: "keep" | "remove") => void };
     /**
      * LiTT training: a pasante's draft may not leave LiTT yet. Download (and
      * Convert/Compare where the file has them) are listed disabled, with the
@@ -116,6 +119,22 @@ export function documentContextMenuItems(
                       label: t("documents.compare.action"),
                       icon: GitCompare,
                       onSelect: () => actions.compare?.onCompare(),
+                  },
+              ]
+            : []),
+        ...(actions.cleanCopy
+            ? [
+                  {
+                      id: "clean-copy",
+                      label: t("documents.cleanCopy.action"),
+                      icon: FileCheck,
+                      onSelect: () => actions.cleanCopy?.onCleanCopy("keep"),
+                  },
+                  {
+                      id: "clean-copy-no-comments",
+                      label: t("documents.cleanCopy.actionNoComments"),
+                      icon: FileCheck,
+                      onSelect: () => actions.cleanCopy?.onCleanCopy("remove"),
                   },
               ]
             : []),

@@ -35,7 +35,7 @@ vi.mock("../../../../../lib/storage", () => ({
   uploadFile: mocks.uploadFile,
   deleteFileBestEffort: mocks.deleteFileBestEffort,
 }));
-vi.mock("../../../../../lib/docxTrackedChanges", () => ({
+vi.mock("../../../../../lib/docxEditClient", () => ({
   applyTrackedEdits: mocks.apply,
 }));
 vi.mock("../../../../../lib/downloadTokens", () => ({
@@ -47,6 +47,7 @@ import {
   STORAGE_QUOTA_EXCEEDED_DETAIL,
   StorageQuotaExceededError,
 } from "../../../../../lib/storageQuota";
+import { ExtractionLimitError } from "../../../../../lib/extraction/limits";
 import { runEditDocument } from "../documentOps";
 import { applyTrackedEditsToDocument } from "../../../../documents/documents.service";
 const change = {
@@ -86,6 +87,8 @@ beforeEach(() => {
     bytes: Buffer.from("edited"),
     changes: [change],
     errors: [],
+    formats: [],
+    formatErrors: [],
   });
 });
 const initial = () => [
@@ -107,6 +110,8 @@ const SEALED_RELEASE = [
 function newVersionDb(
   options: {
     editsFail?: boolean;
+    /** Only format changes: no change row is written. */
+    noEdits?: boolean;
     createFail?: boolean | "conflict";
     activation?: boolean | "conflict";
     /** The database function that removes the unactivated version fails. */
@@ -130,7 +135,7 @@ function newVersionDb(
       ? [{ table: "training_version_approvals", data: options.baseApproved ? [{ document_version_id: "active", content_sha256: "h" }] : [] }]
       : []),
     ...(options.seal ?? [{ table: "documents", data: null }]),
-    ...(!options.createFail
+    ...(!options.createFail && !options.noEdits
       ? [
           {
             table: "document_edits",
@@ -157,7 +162,7 @@ function newVersionDb(
       return options.discardFails ? { data: null, error: { message: "delete failed" } } : { data: true, error: null };
     }
     expect(name).toBe("activate_document_version");
-    expect(fake.calls.at(-1)?.table).toBe("document_edits");
+    if (!options.noEdits) expect(fake.calls.at(-1)?.table).toBe("document_edits");
     // The save names the version it read, the document's current one.
     expect(params).toMatchObject({ p_version_id: "version", p_base_version_id: "active" });
     return options.activation === "conflict"
@@ -649,6 +654,49 @@ describe("assistant document-edit lifecycle", () => {
       expect(version).not.toHaveProperty("training_stage");
     }
     fake.done();
+  });
+  it("writes a version for tracked format changes alone, with no change rows, and sends the formats to the op", async () => {
+    mocks.apply.mockResolvedValue({
+      bytes: Buffer.from("edited"),
+      changes: [],
+      errors: [],
+      formats: [{ index: 0, paragraph: "Segunda", changes: ["font_family=Arial"] }],
+      formatErrors: [{ index: 1, reason: "paragraph not found" }],
+    });
+    const fake = newVersionDb({ noEdits: true });
+    const formats = [{ paragraph: "Segunda", font_family: "Arial" }, { paragraph: "Nada", bold: true }];
+    const result = await runEditDocument({ db: fake.db, documentId: "doc", userId: "actor", userEmail: "actor@example.com", edits: [], formats });
+    expect(result).toMatchObject({
+      ok: true,
+      annotations: [],
+      formats: [{ index: 0 }],
+      format_errors: [{ index: 1, reason: "paragraph not found" }],
+    });
+    expect(mocks.apply.mock.calls[0][1]).toEqual([]);
+    expect(mocks.apply.mock.calls[0][2]).toMatchObject({ formats });
+    // Asked before the bytes are stored, like every other write.
+    expect(mocks.room).toHaveBeenCalled();
+    expect(fake.calls.some((call) => call.table === "document_edits")).toBe(false);
+    fake.done();
+  });
+
+  it("writes nothing when the op applies no change and no format, and says why", async () => {
+    mocks.apply.mockResolvedValue({ bytes: Buffer.from("same"), changes: [], errors: [], formats: [], formatErrors: [{ index: 0, reason: "paragraph not found" }] });
+    const fake = scriptedDb(initial());
+    const result = await runEditDocument({ db: fake.db, documentId: "doc", userId: "actor", edits: [], formats: [{ paragraph: "x", bold: true }] });
+    expect(result).toEqual({ ok: false, error: "paragraph not found" });
+    expect(mocks.uploadFile).not.toHaveBeenCalled();
+    expect(mocks.room).not.toHaveBeenCalled();
+  });
+
+  it("answers a parser limit or failure with a refusal, never with the bytes of the document or a thrown error", async () => {
+    mocks.apply.mockRejectedValue(new ExtractionLimitError("too big"));
+    const fake = scriptedDb(initial());
+    expect(await run(fake.db)).toEqual({ ok: false, error: "The document is too large to edit here." });
+    mocks.apply.mockRejectedValue(new Error("boom"));
+    const fake2 = scriptedDb(initial());
+    expect(await run(fake2.db)).toEqual({ ok: false, error: "The document could not be edited." });
+    expect(mocks.uploadFile).not.toHaveBeenCalled();
   });
   const heldSeal = [{ table: "documents", data: { org_id: "org" } }];
   it.each([

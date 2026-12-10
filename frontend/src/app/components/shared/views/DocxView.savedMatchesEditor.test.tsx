@@ -1,0 +1,123 @@
+// What the assistant's edit op saved must be what the web editor shows (owner
+// decision O14). Each fixture is the output of the real `docxEdit` op, in the
+// isolated parser process, for ONE kind of change (backend/src/lib/__tests__/
+// generateEditorFixtures.test.ts regenerates them; see docs/document-editing.md).
+// Here each one is opened with the editor DocxView uses (@docx-editor.dev/react's
+// DocxEditor, over @docx-editor.dev/core, same document bytes, same review module)
+// and what a person would see is read back from the editor: the text, the
+// insertion/deletion marks, the format-change marks, and the effective font,
+// size, bold, italic, alignment and line spacing of the changed text.
+// A kind whose result the editor does not show the way it was saved is NOT
+// offered by edit_document (docs/document-editing.md).
+
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { cleanup, render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { DocxEditor } from "@docx-editor.dev/react";
+import type { Editor } from "@docx-editor.dev/core/contracts/editor";
+import { docxModules } from "@/app/lib/docxReviewModule";
+
+afterEach(cleanup);
+
+const A = "Primera. El arrendatario pagará la renta mensual de $8,000.00.";
+const B = "Segunda. El arrendador entregará el inmueble en buen estado.";
+const C = "Tercera. Las partes se someten a los tribunales de Monterrey.";
+
+async function open(name: string): Promise<Editor> {
+    const bytes = new Uint8Array(readFileSync(path.join(__dirname, "__fixtures__/docxEdit", name)));
+    let editor: Editor | null = null;
+    render(<DocxEditor document={bytes} modules={docxModules} mode="view" menu={false} openFailure={false} onReady={(e) => { editor = e; }} />);
+    await waitFor(() => expect(editor).not.toBeNull(), { timeout: 15000 });
+    const opened = editor as unknown as Editor;
+    expect(opened.snapshot().parseError).toBeNull();
+    return opened;
+}
+
+/**
+ * The effective formatting the editor reports for a paragraph, or for `within` it: the
+ * range is selected the way a person would, and the editor is asked what is there.
+ */
+function formatOf(editor: Editor, paragraph: string, within?: string) {
+    const found = editor.query({ type: "paragraphs" }).find((p) => p.text === paragraph);
+    const paraId = found?.paraId;
+    if (!paraId) throw new Error(`"${paragraph}" is not an addressable paragraph of the editor`);
+    const range = within
+        ? { from: { paraId, search: within }, to: { paraId, search: within } }
+        : { from: { paraId, search: paragraph.slice(0, 8) }, to: { paraId, search: paragraph.slice(-8) } };
+    expect(editor.exec({ type: "setSelection", range }).ok).toBe(true);
+    const formatting = editor.query({ type: "selectionFormatting" });
+    expect(formatting).toBeTruthy();
+    return formatting!;
+}
+
+/** The text of each paragraph with every tracked change accepted: what the person reads once they accept. */
+const paragraphs = (editor: Editor) => editor.getParagraphs().map((p) => p.acceptedText);
+const marks = (editor: Editor) =>
+    editor.getReviewItems({ placement: false }).flatMap((item) => (item.kind === "revision" ? [item.item] : []));
+
+describe("what the op saved is what the editor shows", { timeout: 60_000 }, () => {
+    it("substitution: one replace mark by LiTT, the old and the new amount, and the accepted text carries the new amount", async () => {
+        const editor = await open("substitution.docx");
+        // One decision by LiTT. The rewriter marks only the digits that differ ("$8,000.00" to
+        // "$9,500.00" is "8,0" to "9,5"), and the editor shows exactly that.
+        const changes = marks(editor);
+        expect(changes).toHaveLength(1);
+        expect(changes[0]).toMatchObject({ revisionKind: "replace", replacedText: "8,0", text: "9,5", author: "LiTT" });
+        expect(paragraphs(editor).some((t) => t.includes("$9,500.00"))).toBe(true);
+        // The other clauses are untouched.
+        expect(paragraphs(editor)).toEqual(expect.arrayContaining([B, C]));
+    });
+
+    it("font and size: the paragraph shows Calibri 14, as a format mark, and its neighbours do not change", async () => {
+        const editor = await open("font.docx");
+        expect(paragraphs(editor)).toEqual([A, B, C]);
+        const shown = formatOf(editor, B);
+        expect(shown).toMatchObject({ fontFamily: "Calibri", fontSizePt: 14 });
+        const changes = marks(editor).filter((m) => m.revisionKind === "format");
+        expect(changes).toHaveLength(1);
+        expect(changes[0]).toMatchObject({ formattingKind: "rPrChange", author: "LiTT" });
+        expect(changes[0].formattingChanges).toEqual(
+            expect.arrayContaining([{ property: "fontFamily", value: "Calibri" }, { property: "fontSize", value: "14" }]),
+        );
+        expect(formatOf(editor, C).fontFamily).not.toBe("Calibri");
+    });
+
+    it("bold and italic of a range: only that word shows them, as one format mark", async () => {
+        const editor = await open("emphasis.docx");
+        expect(paragraphs(editor)).toEqual([A, B, C]);
+        expect(formatOf(editor, C, "tribunales")).toMatchObject({ bold: true, italic: true });
+        const rest = formatOf(editor, C, "Las partes se someten");
+        expect(rest.bold).toBeFalsy();
+        expect(rest.italic).toBeFalsy();
+        const changes = marks(editor).filter((m) => m.revisionKind === "format");
+        expect(changes).toHaveLength(1);
+        expect(changes[0].formattingChanges).toEqual(
+            expect.arrayContaining([{ property: "bold", value: "true" }, { property: "italic", value: "true" }]),
+        );
+    });
+
+    it("«format like»: the paragraph shows the model's font, size, bold, alignment and line spacing", async () => {
+        const editor = await open("like.docx");
+        const model = formatOf(editor, A);
+        const shown = formatOf(editor, B);
+        expect(shown).toMatchObject({ fontFamily: "Arial", fontSizePt: 12, bold: true, alignment: "center" });
+        expect(shown.lineSpacing).toEqual(model.lineSpacing);
+        expect(shown.lineSpacing).toEqual({ rule: "multiple", value: 1.5 });
+        const kinds = marks(editor).filter((m) => m.revisionKind === "format").map((m) => m.formattingKind).sort();
+        expect(kinds).toEqual(["pPrChange", "rPrChange"]);
+        // The change card lists the alignment; the line spacing is shown on the text itself (above),
+        // not in the card's summary of the change.
+        const layout = marks(editor).find((m) => m.formattingKind === "pPrChange");
+        expect(layout?.formattingChanges).toEqual(expect.arrayContaining([{ property: "alignment", value: "center" }]));
+        // The plain paragraph is still plain.
+        expect(formatOf(editor, C).alignment).not.toBe("center");
+    });
+
+    it("clean copy: no mark of any kind, the accepted text, and the formatting that was proposed", async () => {
+        const editor = await open("clean.docx");
+        expect(marks(editor)).toEqual([]);
+        expect(paragraphs(editor)).toEqual([A.replace("$8,000.00", "$9,500.00"), B, C]);
+        expect(formatOf(editor, B)).toMatchObject({ fontFamily: "Arial", fontSizePt: 12, bold: true, alignment: "center" });
+    });
+});

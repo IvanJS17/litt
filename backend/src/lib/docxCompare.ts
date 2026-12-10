@@ -32,7 +32,7 @@ type Engine = Awaited<ReturnType<typeof importEngine>>;
 let engine: Promise<Engine> | null = null;
 
 /** Load the engine once per parser process; the WASM stays warm until the process retires. */
-function loadEngine(): Promise<Engine> {
+export function loadEngine(): Promise<Engine> {
     engine ??= (async () => {
         const mod = await importEngine();
         await mod.initialize();

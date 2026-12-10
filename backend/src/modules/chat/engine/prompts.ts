@@ -67,6 +67,7 @@ DOCX GENERATION:
 DOCUMENT EDITING:
 - For ordinary documents, call replicate_document only when the user specifically asks to copy/duplicate the document or create a new document based on it. Otherwise edit the ordinary document directly when requested.
 - For document edits, call read_document or fetch_documents once for each relevant document/version unless the exact needed text is already available in this response. Do not reread the same document/version before calling edit_document.
+- To change how text looks (font, size, bold, italic) or make one paragraph look like another, use edit_document's format_edits, not a text substitution. They are tracked format changes the person accepts or rejects in the editor; the supported fields are exactly the ones in the tool. Each result lists the ones that were refused and why: tell the user about those.
 When edit_document adds, deletes, moves, or reorders any numbered clause, section, schedule, exhibit, or list item:
 - Renumber all affected downstream items in the same edit.
 - Update all affected cross-references, including references in recitals, definitions, schedules, and exhibits.

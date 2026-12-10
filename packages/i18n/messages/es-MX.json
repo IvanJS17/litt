@@ -1074,6 +1074,12 @@
     }
   },
   "documents": {
+    "cleanCopy": {
+      "action": "Copia limpia (conservar comentarios)",
+      "actionNoComments": "Copia limpia (sin comentarios)",
+      "create": "crear la copia limpia",
+      "created": "Se creó «{filename}» con todos los cambios aceptados"
+    },
     "compare": {
       "action": "Comparar con…",
       "actionCompare": "comparar estos documentos",
@@ -1785,6 +1791,10 @@
       "chat_route_credential_unavailable": "La llave con la que empezó esta conversación ya no está disponible. Inicia una conversación nueva con una llave que puedas usar.",
       "chat_route_pinned": "Esta conversación usa el modelo con el que empezó. Inicia una conversación nueva para usar otro modelo.",
       "citation_required": "Cada dato de la ficha necesita su cita: elige el documento y pega la frase exacta de donde sale.",
+      "clean_copy_not_supported": "No se puede hacer una copia limpia de este documento. Debe ser un archivo de Word (.docx).",
+      "clean_copy_too_large": "Este documento es demasiado grande para hacer una copia limpia.",
+      "clean_copy_unavailable": "La copia limpia no está disponible en este momento. Inténtalo de nuevo en un momento.",
+      "clean_copy_unreadable": "No se pudo leer este documento, así que no se puede hacer la copia limpia.",
       "compare_not_supported": "No se pueden comparar estos documentos. Ambos deben ser archivos de Word (.docx) del mismo proyecto.",
       "compare_source_too_large": "Uno de los documentos es demasiado grande para compararlo.",
       "compare_unavailable": "La comparación no está disponible por ahora. Inténtalo de nuevo en un momento.",
@@ -7875,6 +7885,9 @@
       "download": "Descargar",
       "downloadFailed": "Error al descargar",
       "loadingDocument": "Cargando documento",
+      "newVersionLoad": "Cargar la versión nueva",
+      "newVersionMessage": "El asistente guardó una versión nueva de este documento y tus cambios sin guardar no se pudieron guardar sobre ella. Si cargas la versión nueva, se descartan tus cambios sin guardar.",
+      "newVersionTitle": "Hay una versión nueva del documento",
       "thisDocumentCouldNotBeDisplayed": "No se pudo mostrar este documento. Descárgalo para verlo.",
       "thisDocumentCouldNotBeDownloaded": "No se pudo descargar este documento. Tus ediciones siguen abiertas; inténtalo de nuevo."
     },

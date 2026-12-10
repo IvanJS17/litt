@@ -6,6 +6,8 @@ import { validateDocxPackage } from "../docxpackagevalidation";
 import { extractDocxBodyText } from "../docxTrackedChanges";
 import { docxNotesSection, withDocxNotes } from "../docxNotes";
 import { compareDocx } from "../docxCompare";
+import { runDocxEdit } from "../docxEdit";
+import type { DocxEditArgs } from "../docxEditInput";
 import { docxToMarkdown } from "../docxMarkdown";
 import { inspectDocx } from "../docxInventory";
 import { extractPresentationText } from "../officeText";
@@ -51,6 +53,8 @@ export const EXTRACTION_OPS = {
   docxMarkdown: (bytes: ArrayBuffer) => docxToMarkdown(bytes),
   /** A person's comparison of two Word files: one packed buffer in (see packComparePair), the redlined .docx out. Loads the WASM engine, so it runs here, bounded by the parser's limits. */
   docxCompare: (bytes: ArrayBuffer) => compareDocx(bytes),
+  /** Edits to a stored Word file (tracked substitutions and format changes, accepting or rejecting a change, a clean copy): bytes in, packed bytes and summary out (lib/docxEdit.ts). The only place a Word package is opened to be changed. */
+  docxEdit: (bytes: ArrayBuffer, _fileType: string, _ocr?: OcrFill, args?: unknown) => runDocxEdit(bytes, args as DocxEditArgs),
   /** What a conversion would lose from a Word file. Unzips the package, so it runs here, bounded by the parser's size, time and memory limits. */
   docxInventory: (bytes: ArrayBuffer) => inspectDocx(bytes),
   /** The pages of a PDF with no text layer: the only ones a scan reading sends. */

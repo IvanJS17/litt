@@ -9,7 +9,7 @@ import {
     STORAGE_QUOTA_EXCEEDED_DETAIL,
     StorageQuotaExceededError,
 } from "../../lib/storageQuota";
-import { resolveTrackedChange } from "../../lib/docxTrackedChanges";
+import { resolveTrackedChange } from "../../lib/docxEditClient";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
 import { isVersionHeld } from "../../lib/trainingRelease";
 import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
