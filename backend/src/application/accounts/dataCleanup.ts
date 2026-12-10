@@ -785,17 +785,27 @@ export async function deleteAllUserChats(
         const reviewChats = await splitUserTabularReviewChats(db, userId, orgId, userEmail);
         await deleteByIds(db, "chats", split.deletable.map((chat) => chat.id));
         await deleteByIds(db, "tabular_review_chats", reviewChats.deletable);
+        // A Word chat in the firm's workspace is private to its author, who
+        // can always delete it one at a time, so all of theirs go. Only this
+        // workspace's: a Personal one, or another firm's, is not touched.
+        const wordResult = await db
+            .from("word_chats")
+            .delete()
+            .eq("user_id", userId)
+            .eq("org_id", orgId);
+        await throwIfError(wordResult.error, "Failed to delete Word chats");
         return { kept: split.kept.length + reviewChats.kept };
     }
     // Conversation BEFORE DELETE triggers fence in-flight curator promotion
     // in the same transaction, including Word chats removed by document
     // cascades. An assistant chat carries its workspace (a project chat its
     // project's), so it is deleted by filter, with no pre-enumeration for a
-    // new one to slip past. Word chats exist only in Personal: the add-in
-    // works nowhere else.
+    // new one to slip past. A Word chat carries its workspace too, so it is
+    // deleted the same way; the document rows stay, since one document can
+    // hold chats in several workspaces.
     const [assistantResult, wordResult] = await Promise.all([
         db.from("chats").delete().eq("user_id", userId).is("org_id", null),
-        db.from("word_documents").delete().eq("user_id", userId),
+        db.from("word_chats").delete().eq("user_id", userId).is("org_id", null),
     ]);
 
     await throwIfError(assistantResult.error, "Failed to delete assistant chats");

@@ -293,13 +293,23 @@ async function loadUserChatsJudged(
     };
 }
 
-/** The holder's Word chats as exported, with the verdict on each message that training records follow. */
-async function loadUserWordChatsJudged(db: Db, userId: string, userEmail: string | null | undefined, tally: HeldBack) {
-    const documents = await selectAll(db, "word_documents", {
-        filter: (query) => query.eq("user_id", userId),
+/** The holder's Word chats in one workspace as exported, with the verdict on each message that training records follow. */
+async function loadUserWordChatsJudged(
+    db: Db,
+    userId: string,
+    userEmail: string | null | undefined,
+    orgId: ExportWorkspace,
+    tally: HeldBack,
+) {
+    // A Word chat is private to its author and carries its workspace, like a
+    // chat started on its own. The document rows are the author's, and one
+    // document can hold chats in several workspaces, so an organization's
+    // export lists only those its chats are in.
+    const chats = await selectAll(db, "word_chats", {
+        filter: (query) => inWorkspace(query.eq("user_id", userId), orgId),
         order: ["created_at"],
     });
-    const chats = await selectAll(db, "word_chats", {
+    const allDocuments = await selectAll(db, "word_documents", {
         filter: (query) => query.eq("user_id", userId),
         order: ["created_at"],
     });
@@ -309,6 +319,10 @@ async function loadUserWordChatsJudged(db: Db, userId: string, userEmail: string
     // withheld.
     const { messages, withheld } = await readableChatMessages(db, { userId, userEmail }, all, "word_chat_messages");
     holdBack(tally, "word_chats", withheld.size);
+    const chatDocumentIds = new Set(idsFrom(chats, "word_document_id"));
+    const documents = orgId
+        ? allDocuments.filter((document) => chatDocumentIds.has(String(document.id)))
+        : allDocuments;
     return {
         result: {
             documents,
@@ -524,10 +538,7 @@ export async function buildUserChatsExport(
     const tally: HeldBack = new Map();
     const [assistant, wordAddin, tabular] = await Promise.all([
         loadUserChats(db, userId, userEmail, orgId, tally),
-        // The Word add-in works in Personal only.
-        orgId
-            ? Promise.resolve({ documents: [], chats: [], messages: [] })
-            : loadUserWordChatsJudged(db, userId, userEmail, tally).then(({ result }) => result),
+        loadUserWordChatsJudged(db, userId, userEmail, orgId, tally).then(({ result }) => result),
         loadUserTabularChats(db, userId, userEmail, orgId, tally),
     ]);
 

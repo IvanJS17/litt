@@ -38,7 +38,6 @@ export * from "./ModelGuideUI";
 export * from "./useModelGuide";
 export * from "./WorkflowSlashCommandUI";
 export * from "./ChatHistoryDropdownUI";
-export * from "./WorkspaceMenuUI";
 export * from "./useWorkspaceSelection";
 
 // Surfaces and cards

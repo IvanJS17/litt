@@ -13,8 +13,11 @@ const GREETING_GAP = 10; // px between the monogram and the greeting
 
 export function InitialView({
   onSelect,
+  notice = null,
 }: {
   onSelect: (action: QuickAction) => void;
+  /** Why a chat cannot start in this workspace, under the greeting. */
+  notice?: string | null;
 }): React.ReactElement {
   const t = useTranslations();
   const [name, setName] = useState<string | null>(null);
@@ -42,6 +45,26 @@ export function InitialView({
 
   // The greeting mounts transparent and fades in on the next frame; the
   // monogram beside it is drawn in place and never moves.
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!name || !text) return;
+    setLoaded(false);
+    // A greeting mounted while the Assistant view is hidden (a workspace
+    // switch made from Settings remounts the pane) has no width yet, so the
+    // offsets wait until it is laid out.
+    const measure = (): void => {
+      const textWidth = text.offsetWidth;
+      if (!textWidth) return;
+      setIconOffset((textWidth + GREETING_GAP) / 2);
+      setTextOffset((ICON_SIZE + GREETING_GAP) / 2);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [name]);
+
   useEffect(() => {
     if (!name) return;
     const frame = window.requestAnimationFrame(() => setShown(true));
@@ -72,6 +95,15 @@ export function InitialView({
           </div>
         )}
       </div>
+      {notice && (
+        <p
+          role="status"
+          data-testid="workspace-storage-notice"
+          className="-mt-4 mb-6 max-w-xs text-xs leading-relaxed text-gray-500"
+        >
+          {notice}
+        </p>
+      )}
       <div className="flex h-5 items-center justify-center">
         <span className="flex items-center gap-1.5 text-xs font-medium text-gray-800">
           <ListChecks aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />

@@ -21,6 +21,9 @@ Client behavior shared by the Mike web app (`frontend/`) and the Word add-in
   embeds and the URL of its source tree, for LiTT's AGPL-3.0 §13 "Código
   fuente" link. Plain ESM because `frontend/next.config.ts` and
   `word-addin/webpack.config.js` load it at build time too.
+- `workspaceSelection.ts`: which workspace (Personal or an organization) the
+  lists show, how it is remembered over a sync or async storage, and how a
+  switch to a newly joined organization is checked. Used by the Word add-in.
 
 ## Public surface
 

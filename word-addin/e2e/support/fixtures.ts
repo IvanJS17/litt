@@ -420,6 +420,17 @@ export const test = base.extend<{ addin: Addin }>({
       return route.fallback();
     });
 
+    // The pane reads the caller's organizations on every authenticated
+    // mount. None by default, so the pane is Personal and Settings shows no
+    // Workspace choice; workspace specs register their own.
+    await page.route("**/orgs", (route, request) => {
+      if (request.method() !== "GET") return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: "[]",
+      });
+    });
     // LiTT training: nobody has a stage unless a spec says so.
     await page.route("**/training/stage**", (route, request) => {
       if (request.method() !== "GET") return route.fallback();

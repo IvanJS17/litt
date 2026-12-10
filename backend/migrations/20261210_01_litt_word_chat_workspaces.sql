@@ -1,25 +1,25 @@
--- Migration date: 2026-11-24
+-- Migration date: 2026-12-10
 --
--- Word chats belong to a workspace, like a chat started on its own in the
--- web assistant (20261012_07_standalone_org_content.sql).
+-- LiTT: a Word chat is born in the workspace the person chooses (Personal or
+-- a firm they are an active member of), like a chat started on its own in the
+-- web assistant. Adapted from upstream MikeOSS 25c76a81b (#652), WITHOUT its
+-- redefinition of purge_expired_organizations(): LiTT keeps the neutralised
+-- stub of 20261023_12_litt_no_org_purge.sql (returns 0, nothing is deleted),
+-- and organizations_no_team_delete / soft_delete_organization still refuse a
+-- firm's deletion with 0A000. This file does not touch any of them.
 --
--- A Word chat was always Personal. One started while its author works in a
--- team organization's workspace now belongs to that organization: it runs on
--- the organization's keys and models, draws only on the organization's
--- documents and workflows, and learns into its author's memory FOR THAT
--- WORKSPACE. The organization is fixed when the chat is created.
---
---   word_chats.org_id                 null is Personal
+--   word_chats.org_id                 null is Personal; fixed at creation;
+--                                     on delete restrict (a firm is never
+--                                     deleted, so the restriction never fires)
 --   memory_source_org_id()            gains the Word branch
---   memory_source_allows_app_memory() Word chats pass the same ownership and
---                                     membership test as standalone chats
---   purge_expired_organizations()     deletes the organization's Word chats
+--   memory_source_allows_app_memory() a Word chat passes the same ownership
+--                                     and active-membership test as a
+--                                     standalone chat
 --
--- A Word chat is private to its author and is never shared, so nothing moves
--- when a member leaves: the chat stays with the organization and its author
--- loses access with their membership (checked on every request).
---
--- Existing rows keep a null org_id and stay Personal.
+-- A Word chat is private to its author and is never shared: nothing moves
+-- when a member leaves, and its author loses access with their membership
+-- (the API checks it on every request). Existing rows keep a null org_id and
+-- stay Personal.
 --
 -- Safe to re-run: add column / create index if not exists, create or replace.
 
@@ -31,7 +31,7 @@ alter table public.word_chats
 create index if not exists idx_word_chats_document_org_updated
   on public.word_chats(word_document_id, org_id, updated_at desc);
 
--- Purging an organization deletes its Word chats by organization.
+-- The restrict foreign key looks a chat up by organization.
 create index if not exists idx_word_chats_org on public.word_chats(org_id);
 
 -- The workspace a conversation's own-memory belongs to: the team
@@ -154,27 +154,4 @@ as $$
       and public.memory_project_is_private(p_project_id)
     else false
   end;
-$$;
-
--- One transaction per bounded sweep, with the same lock as restore. Document
--- version deletion triggers enqueue durable storage cleanup in this transaction.
-create or replace function public.purge_expired_organizations(p_limit integer default 10)
-returns integer language plpgsql set search_path = public, pg_temp as $$
-declare org record; purged integer := 0;
-begin
-  for org in select id,name from public.organizations where purge_after<=now()
-    order by purge_after,id limit greatest(1,least(p_limit,100)) for update skip locked loop
-    delete from public.projects where org_id=org.id;
-    delete from public.workflows where org_id=org.id;
-    delete from public.documents where org_id=org.id;
-    delete from public.tabular_reviews where org_id=org.id;
-    delete from public.chats where org_id=org.id;
-    delete from public.word_chats where org_id=org.id;
-    delete from public.memory_files where org_id=org.id;
-    insert into public.audit_events(org_id,action,title,surface) values(org.id,'org.purged',org.name,'organization');
-    delete from public.organizations where id=org.id;
-    purged := purged+1;
-  end loop;
-  return purged;
-end;
 $$;

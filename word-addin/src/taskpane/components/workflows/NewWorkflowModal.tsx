@@ -23,6 +23,8 @@ import {
 } from "../../lib/workflowMetadata";
 import { reportFault } from "../../lib/notify";
 import { useTranslations } from "use-intl";
+import { useAddinWorkspace } from "../../lib/addinWorkspace";
+import { workspaceOrgId } from "@mike/client";
 
 const US_STATE_OPTIONS = [
   "Alabama",
@@ -106,6 +108,7 @@ export function NewWorkflowModal({
   onCreated,
 }: NewWorkflowModalProps): React.ReactElement | null {
   const t = useTranslations();
+  const { workspaceId } = useAddinWorkspace();
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState(DEFAULT_WORKFLOW_LANGUAGE);
   const [customLanguage, setCustomLanguage] = useState("");
@@ -162,7 +165,9 @@ export function NewWorkflowModal({
         jurisdiction === WORKFLOW_OTHER_OPTION
           ? customJurisdiction.trim()
           : jurisdictionRegion || jurisdiction;
+      const orgId = workspaceOrgId(workspaceId);
       const workflow = await createWorkflow({
+        ...(orgId ? { org_id: orgId } : {}),
         metadata: {
           title: title.trim(),
           type: "assistant",

@@ -80,6 +80,8 @@ interface ChatViewProps
     wordDocumentId?: string;
     /** LiTT training: false for a chat kept on this device only, where the server offers no hint. */
     trainingModesAllowed?: boolean;
+    /** Why a chat cannot start in this workspace, shown on the empty chat. */
+    workspaceNotice?: string | null;
 }
 
 /**
@@ -198,6 +200,7 @@ export function ChatView({
     trainingChatId,
     wordDocumentId,
     trainingModesAllowed,
+    workspaceNotice = null,
 }: ChatViewProps): React.ReactElement {
     const t = useTranslations();
     const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -822,6 +825,7 @@ export function ChatView({
                     style={{ paddingBottom: composerHeight + 16 }}
                 >
                     <InitialView
+                        notice={workspaceNotice}
                         onSelect={(action) => {
                             onSelectedWorkflowChange(action.workflow);
                             chatInputRef.current?.setDraft(action.prompt);
