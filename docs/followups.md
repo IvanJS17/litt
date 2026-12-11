@@ -801,3 +801,8 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
   `PATCH /auth/password` has no `requireMfaIfEnrolled` of its own; it relies on the auth
   server refusing a first-level session for an account with a verified authenticator. Both
   are small and can go in one change if the owner wants them.
+
+## Held-back dependencies (2026-12-10)
+
+- docxodus 15.1.0 → 17.1.0 (Dependabot #525, /backend) is deferred: it is the comparison engine and, since #558 (T18 option B), the isolated edit op (`lib/docxEdit.ts`). A major bump needs a person to compare redlines (docs/document-compare.md «Moving the engine»), regenerate the `__fixtures__/docxEdit` fixtures and re-run the saved-vs-editor parity test (O14). It goes in its own PR after T18 stage 2.
+- tailwind-merge is pinned at 3.7.2 in `frontend`: 3.7.3 stopped `truncate` from being overridden by later `overflow-*`/`text-clip`/`whitespace-*` classes, which breaks the `TableCell` overrides in `BetaStatsSection`. Lift the pin after those cells stop relying on the override.
