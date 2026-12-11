@@ -5282,6 +5282,17 @@
     "uploadDocumentsToThisProject": "upload documents to this project",
     "uploadingFilename": "Uploading {filename}",
     "workspace": {
+      "layout": {
+        "announceChatCentered": "Chat in the center",
+        "announceDocumentCentered": "Viewer in the center",
+        "announceDocumentHidden": "Viewer hidden",
+        "announceDocumentShown": "Viewer shown",
+        "chatToCenter": "Put the chat in the center",
+        "documentToCenter": "Put the viewer in the center",
+        "hideDocument": "Hide viewer",
+        "showDocument": "Show document viewer",
+        "showDocumentWithCount": "Show document viewer · {count, plural, one {# open document} other {# open documents}}"
+      },
       "view": {
         "chat": "Chat",
         "document": "Document",

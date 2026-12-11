@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { ArrowLeftRight, EyeOff } from "lucide-react";
 import { isTrainingHeld, TRAINING_HELD_LABEL_KEY } from "@mike/ui";
 import { SvgAssetIcon } from "@/app/components/ui/svg-asset-icon";
 import caseLaw from "../../../../public/icons/legal-sources/case-law.svg";
@@ -12,6 +13,23 @@ import type { DocumentPermissions } from "@/app/hooks/useDocumentPermissions";
 import { conversionTargetsFor } from "@/app/lib/documentConversion";
 import { canCompareFileType } from "@/app/lib/documentCompare";
 import type { DocumentConversionType } from "@mike/contracts";
+import type { DocumentPosition } from "@/app/lib/workspacePanelWidths";
+import { cn } from "@/app/lib/utils";
+import { LIQUID_GLASS_HOVER_CLASS } from "@/app/components/ui/liquid-surface";
+
+const LAYOUT_BUTTON_CLASS = cn(
+    "flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+    LIQUID_GLASS_HOVER_CLASS,
+);
+
+/** What the viewer's bar offers to rearrange the workspace. */
+export type DocumentLayoutControls = {
+    documentPosition: DocumentPosition;
+    /** One panel at a time: there is nothing to rearrange, so the buttons hide. */
+    singleView: boolean;
+    onSwap: () => void;
+    onHide: () => void;
+};
 
 interface Props {
     tabs: ReadonlyArray<{
@@ -41,6 +59,7 @@ interface Props {
         targetId: string,
         position: TabDropPosition,
     ) => void;
+    layoutControls?: DocumentLayoutControls;
 }
 
 export function ProjectDocumentTabs({
@@ -60,8 +79,17 @@ export function ProjectDocumentTabs({
     downloading,
     onClose,
     onReorder,
+    layoutControls,
 }: Props) {
     const t = useTranslations();
+    const swapLabel = layoutControls
+        ? t(
+              layoutControls.documentPosition === "center"
+                  ? "projects.workspace.layout.chatToCenter"
+                  : "projects.workspace.layout.documentToCenter",
+          )
+        : "";
+    const hideLabel = t("projects.workspace.layout.hideDocument");
     return (
         <DocumentTabBar
             label={t("projects.projectDocuments")}
@@ -156,6 +184,46 @@ export function ProjectDocumentTabs({
             onActivate={onActivate}
             onClose={onClose}
             onReorder={onReorder}
+            trailing={
+                layoutControls && (
+                    <>
+                        <button
+                            type="button"
+                            data-workspace-layout-control="swap"
+                            onClick={layoutControls.onSwap}
+                            aria-label={swapLabel}
+                            title={swapLabel}
+                            className={cn(
+                                LAYOUT_BUTTON_CLASS,
+                                "max-md:hidden",
+                                layoutControls.singleView && "hidden",
+                            )}
+                        >
+                            <ArrowLeftRight
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5"
+                            />
+                        </button>
+                        <button
+                            type="button"
+                            data-workspace-layout-control="hide"
+                            onClick={layoutControls.onHide}
+                            aria-label={hideLabel}
+                            title={hideLabel}
+                            className={cn(
+                                LAYOUT_BUTTON_CLASS,
+                                "max-md:hidden",
+                                layoutControls.singleView && "hidden",
+                            )}
+                        >
+                            <EyeOff
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5"
+                            />
+                        </button>
+                    </>
+                )
+            }
         />
     );
 }

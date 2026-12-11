@@ -5282,6 +5282,17 @@
     "uploadDocumentsToThisProject": "subir documentos a este proyecto",
     "uploadingFilename": "Subiendo {filename}",
     "workspace": {
+      "layout": {
+        "announceChatCentered": "Chat al centro",
+        "announceDocumentCentered": "Visor al centro",
+        "announceDocumentHidden": "Visor oculto",
+        "announceDocumentShown": "Visor visible",
+        "chatToCenter": "Poner el chat al centro",
+        "documentToCenter": "Poner el visor al centro",
+        "hideDocument": "Ocultar visor",
+        "showDocument": "Mostrar visor de documentos",
+        "showDocumentWithCount": "Mostrar visor de documentos · {count, plural, one {# documento abierto} other {# documentos abiertos}}"
+      },
       "view": {
         "chat": "Chat",
         "document": "Documento",

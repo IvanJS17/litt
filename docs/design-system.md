@@ -599,6 +599,19 @@ neighbours, never by clipping content:
 - **IDE.** The document view takes what the explorer and chat panels leave and
   never less than 320px. `app/lib/workspacePanelWidths.ts` owns that maths;
   route every new resizable panel through it rather than clamping inline.
+- **IDE layout control.** Two icon buttons at the end of the viewer's tab bar
+  (`DocumentTabBar`'s `trailing` slot) put the chat in the center with the
+  viewer on the right (`ArrowLeftRight`) and fold the viewer into a 42px rail
+  in its own place (`EyeOff`; `data-workspace-panel="document-rail"`, like the
+  explorer's). The panel in the center is always the flexible one, so
+  `widths.document` (480, min 320) exists only for the viewer on the right, and
+  `workspaceRoom` is the same either way. The swap is CSS `order` and the fold
+  is `hidden`: nothing remounts, so focus, scroll and an open Word document
+  survive. Opening a document shows a folded viewer (`openTab`). One panel at a
+  time ignores both and hides the buttons. Corner rounding comes from
+  `panelEdge` (screen position), never from the JSX order. The choice lives in
+  `localStorage` (`litt:workspace-layout`, `app/lib/workspaceLayoutPreference.ts`);
+  widths are not kept.
 - In the Assistant the second chat needs a wide page: below `md` only the
   primary chat renders, at full width, and the action that opens the side
   chat is not offered. The IDE is a desktop workspace and has no such gate.

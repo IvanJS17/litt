@@ -15,7 +15,7 @@ import type {
     Message,
 } from "@/app/components/shared/types";
 import ProjectAssistantChatPage from "./page";
-import { getProject } from "@/app/lib/mikeApi";
+import { getProject, listDocumentVersions } from "@/app/lib/mikeApi";
 import { ToastViewportUI, clearToasts } from "@mike/ui";
 import { PageChromeContext } from "@/app/contexts/PageChromeContext";
 import type { DocxCloseGuard } from "@/app/components/shared/views/DocxRenderer.types";
@@ -1828,5 +1828,432 @@ describe("workspace where three panels do not fit", () => {
 
         expect(screen.queryByRole("group", { name: "Workspace view" })).toBeNull();
         expect(shown()).toEqual(["explorer", "document", "chat", "sideChat"]);
+    });
+});
+
+describe("workspace layout: chat in the center, viewer on the right or hidden", () => {
+    const KEY = "litt:workspace-layout";
+    let width: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+        width = workspaceWidth.mockReturnValue(1400);
+        state.getDocument.mockResolvedValue({ id: "doc1", filename: "Draft.docx" });
+        localStorage.clear();
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        localStorage.clear();
+    });
+
+    const region = () => screen.getByRole("region", { name: "Document viewer" });
+    const chatPane = () =>
+        document.querySelector<HTMLElement>('[data-chat-pane="primary"]')!;
+    const sidePane = () =>
+        document.querySelector<HTMLElement>('[data-chat-pane="side"]');
+    const explorerPane = () =>
+        document.querySelector<HTMLElement>('[data-workspace-panel="explorer"]')!;
+    const explorerRail = () =>
+        document.querySelector<HTMLElement>('[data-workspace-panel="explorer-rail"]');
+    const rail = () =>
+        document.querySelector<HTMLElement>('[data-workspace-panel="document-rail"]');
+    const swap = (name: string) => within(region()).getByRole("button", { name });
+    const hide = () => within(region()).getByRole("button", { name: "Hide viewer" });
+    const orderOf = (element: Element | null) =>
+        Number(/(?:^|\s)md:order-(\d+)(?:\s|$)/.exec(element?.className ?? "")?.[1] ?? 0);
+    /** Left to right as the browser lays them out: CSS order, then DOM order. */
+    const screenOrder = () => {
+        const panels: Array<[string, Element | null]> = [
+            ["explorer", explorerPane()],
+            ["document", rail() ?? region()],
+            ["chat", chatPane()],
+            ["sideChat", sidePane()],
+        ];
+        return panels
+            .filter(([, element]) => element)
+            .map(([name, element], index) => ({ name, key: orderOf(element) * 10 + index }))
+            .sort((a, b) => a.key - b.key)
+            .map(({ name }) => name);
+    };
+    const openDraft = async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Open draft" }));
+        await screen.findByTestId("draft-viewer");
+    };
+    const withSideChat = async () => {
+        window.history.replaceState(null, "", "/projects/p1/assistant/chat?side=new");
+        width.mockReturnValue(1700);
+        await act(async () => {
+            render(
+                <Suspense fallback="Loading">
+                    <ProjectAssistantChatPage params={Promise.resolve({ id: "p1" })} />
+                </Suspense>,
+            );
+        });
+        await waitFor(() =>
+            expect(screen.getAllByRole("button", { name: "Send question" })).toHaveLength(2),
+        );
+    };
+
+    it("swaps with CSS order only: the same viewer node, and focus stays on the button", async () => {
+        await renderWorkspace();
+        await openDraft();
+        const viewer = screen.getByTestId("draft-viewer");
+        const regionBefore = region();
+        const button = swap("Put the chat in the center");
+        button.focus();
+        expect(screenOrder()).toEqual(["explorer", "document", "chat"]);
+
+        fireEvent.click(button);
+
+        expect(screenOrder()).toEqual(["explorer", "chat", "document"]);
+        expect(screen.getByTestId("draft-viewer")).toBe(viewer);
+        expect(region()).toBe(regionBefore);
+        const after = swap("Put the viewer in the center");
+        expect(after).toBe(button);
+        expect(after).toHaveFocus();
+        expect(after).toHaveAttribute("title", "Put the viewer in the center");
+        expect(await screen.findByText("Chat in the center")).toBeInTheDocument();
+        expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({
+            documentPosition: "side",
+            documentHidden: false,
+        });
+
+        fireEvent.click(after);
+        expect(screenOrder()).toEqual(["explorer", "document", "chat"]);
+        expect(swap("Put the chat in the center")).toHaveFocus();
+        expect(await screen.findByText("Viewer in the center")).toBeInTheDocument();
+    });
+
+    it("keeps the chat's width in the center flexible and the viewer's fixed on the right", async () => {
+        await renderWorkspace();
+        expect(chatPane()).toHaveClass("md:w-(--panel-width)");
+        expect(region()).toHaveClass("flex-1");
+        fireEvent.click(swap("Put the chat in the center"));
+        expect(chatPane()).toHaveClass("flex-1", "md:min-w-(--chat-min)");
+        expect(chatPane()).not.toHaveClass("md:w-(--panel-width)");
+        expect(region().getAttribute("style")).toContain("--panel-width: 480px");
+        expect(region()).not.toHaveClass("flex-1");
+    });
+
+    it("hides the viewer into a rail in its place, moving focus there and back", async () => {
+        await renderWorkspace();
+        await openDraft();
+        const viewer = screen.getByTestId("draft-viewer");
+        hide().focus();
+
+        fireEvent.click(hide());
+
+        const showButton = within(rail()!).getByRole("button", {
+            name: "Show document viewer · 1 open document",
+        });
+        expect(showButton).toHaveFocus();
+        expect(region()).toHaveClass("hidden");
+        expect(screen.getByTestId("draft-viewer")).toBe(viewer);
+        expect(screenOrder()).toEqual(["explorer", "document", "chat"]);
+        expect(chatPane()).toHaveClass("flex-1");
+        expect(await screen.findByText("Viewer hidden")).toBeInTheDocument();
+        expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({
+            documentPosition: "center",
+            documentHidden: true,
+        });
+
+        fireEvent.click(showButton);
+
+        expect(rail()).toBeNull();
+        expect(region()).not.toHaveClass("hidden");
+        expect(hide()).toHaveFocus();
+        expect(await screen.findByText("Viewer shown")).toBeInTheDocument();
+    });
+
+    it("names the rail without a count when no document is open", async () => {
+        await renderWorkspace();
+        fireEvent.click(hide());
+        expect(
+            within(rail()!).getByRole("button", { name: "Show document viewer" }),
+        ).toHaveAttribute("title", "Show document viewer");
+    });
+
+    it("keeps the rail on the right with the viewer on the right", async () => {
+        await renderWorkspace();
+        fireEvent.click(swap("Put the chat in the center"));
+        fireEvent.click(hide());
+        expect(screenOrder()).toEqual(["explorer", "chat", "document"]);
+        expect(rail()).not.toBeNull();
+        expect(chatPane()).toHaveClass("flex-1");
+    });
+
+    it("shows a hidden viewer when a document opens, without moving focus", async () => {
+        await renderWorkspace();
+        fireEvent.click(hide());
+        expect(rail()).not.toBeNull();
+        const open = screen.getByRole("button", { name: "Open draft" });
+        open.focus();
+
+        fireEvent.click(open);
+        await screen.findByTestId("draft-viewer");
+
+        expect(rail()).toBeNull();
+        expect(region()).not.toHaveClass("hidden");
+        expect(open).toHaveFocus();
+        expect(JSON.parse(localStorage.getItem(KEY)!).documentHidden).toBe(false);
+    });
+
+    describe("from a citation", () => {
+        const citation: Citation = {
+            type: "citation_data",
+            ref: 1,
+            doc_id: "doc1",
+            document_id: "doc1",
+            filename: "Draft.docx",
+            page: 1,
+            quote: "Relevant language",
+        };
+        async function renderWithCitation() {
+            state.getChat.mockResolvedValueOnce({
+                chat: { id: "c1", project_id: "p1", title: "Chat", user_id: "u1", created_at: "2026-09-15T00:00:00Z" },
+                messages: [
+                    {
+                        role: "assistant",
+                        content: "Answer",
+                        events: [{ type: "content", text: "Answer" }],
+                        citations: [citation],
+                    },
+                ],
+            });
+            window.history.replaceState(null, "", "/projects/p1/assistant/chat/c1");
+            await act(async () => {
+                render(
+                    <Suspense fallback="Loading">
+                        <ProjectAssistantChatPage params={Promise.resolve({ id: "p1", chatId: "c1" })} />
+                    </Suspense>,
+                );
+            });
+            return screen.findByRole("button", { name: "Citation pill 1" });
+        }
+
+        it("shows the hidden viewer for a citation that opens, and focus stays on it", async () => {
+            const pill = await renderWithCitation();
+            fireEvent.click(hide());
+            pill.focus();
+            fireEvent.click(pill);
+            await screen.findByTestId("draft-viewer");
+            expect(rail()).toBeNull();
+            expect(region()).not.toHaveClass("hidden");
+            expect(pill).toHaveFocus();
+        });
+
+        it("keeps the viewer hidden and warns when the citation fails", async () => {
+            const pill = await renderWithCitation();
+            fireEvent.click(hide());
+            vi.mocked(listDocumentVersions).mockRejectedValueOnce(new Error("boom"));
+            fireEvent.click(pill);
+            expect(
+                await screen.findByText("This document could not be opened. Please try again."),
+            ).toBeInTheDocument();
+            expect(rail()).not.toBeNull();
+            expect(region()).toHaveClass("hidden");
+        });
+    });
+
+    describe("what a person saved", () => {
+        it("restores the viewer on the right and hidden", async () => {
+            localStorage.setItem(KEY, JSON.stringify({ documentPosition: "side", documentHidden: true }));
+            await renderWorkspace();
+            expect(screenOrder()).toEqual(["explorer", "chat", "document"]);
+            expect(rail()).not.toBeNull();
+            expect(region()).toHaveClass("hidden");
+        });
+
+        it.each([
+            ["invalid JSON", "{nope"],
+            ["an unknown position", '{"documentPosition":"left","documentHidden":true}'],
+        ])("falls back to the viewer in the center, shown, for %s", async (_name, saved) => {
+            localStorage.setItem(KEY, saved);
+            await renderWorkspace();
+            expect(screenOrder()).toEqual(["explorer", "document", "chat"]);
+            expect(rail()).toBeNull();
+        });
+
+        it("falls back, and keeps working for the session, when storage throws", async () => {
+            const getItem = Storage.prototype.getItem;
+            vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key: string) {
+                if (key === KEY) throw new DOMException("blocked", "SecurityError");
+                return getItem.call(this, key);
+            });
+            const setItem = Storage.prototype.setItem;
+            vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+                if (key === KEY) throw new DOMException("blocked", "SecurityError");
+                return setItem.call(this, key, value);
+            });
+            await renderWorkspace();
+            expect(screenOrder()).toEqual(["explorer", "document", "chat"]);
+            fireEvent.click(swap("Put the chat in the center"));
+            expect(screenOrder()).toEqual(["explorer", "chat", "document"]);
+        });
+    });
+
+    describe("one panel at a time", () => {
+        beforeEach(() => {
+            width.mockReturnValue(690);
+        });
+
+        it("ignores the order and the hiding, and hides the buttons, keeping the preference", async () => {
+            localStorage.setItem(KEY, JSON.stringify({ documentPosition: "side", documentHidden: true }));
+            await renderWorkspace();
+            const switcher = screen.getByRole("group", { name: "Workspace view" });
+
+            for (const element of [explorerPane(), region(), chatPane()]) {
+                expect(element.className).not.toMatch(/order-/);
+            }
+            expect(region()).not.toHaveClass("md:hidden");
+            for (const name of ["Put the viewer in the center", "Hide viewer"]) {
+                expect(within(region()).getByRole("button", { name })).toHaveClass(
+                    "hidden",
+                    "max-md:hidden",
+                );
+            }
+            fireEvent.click(within(switcher).getByRole("button", { name: "Document" }));
+            expect(region()).not.toHaveClass("hidden");
+            expect(region()).toHaveClass("md:w-full");
+            expect(rail()).toHaveClass("hidden");
+            // The preference is untouched.
+            expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({
+                documentPosition: "side",
+                documentHidden: true,
+            });
+        });
+
+        it("moves focus to the switcher when the window narrows over a layout button", async () => {
+            width.mockReturnValue(1400);
+            await renderWorkspace();
+            hide().focus();
+            expect(hide()).toHaveFocus();
+            width.mockReturnValue(690);
+            await act(async () => {
+                window.dispatchEvent(new Event("resize"));
+            });
+            expect(
+                within(screen.getByRole("group", { name: "Workspace view" })).getByRole("button", { name: "Chat" }),
+            ).toHaveFocus();
+        });
+    });
+
+    describe("dividers", () => {
+        const drag = (divider: Element, dx: number) => {
+            fireEvent.mouseDown(divider.firstElementChild!, { clientX: 100 });
+            fireEvent.mouseMove(window, { clientX: 100 + dx });
+            fireEvent.mouseUp(window);
+        };
+        const dividers = () =>
+            Array.from(workspaceDividers());
+        function workspaceDividers() {
+            return explorerPane().parentElement!.querySelectorAll(":scope > div.z-10");
+        }
+        const px = (element: Element | null) =>
+            Number(/--panel-width: (\d+)px/.exec(element?.getAttribute("style") ?? "")?.[1]);
+
+        it("drags the chat's width with the viewer in the center", async () => {
+            await renderWorkspace();
+            const divider = dividers()[1];
+            drag(divider, -40);
+            expect(px(chatPane())).toBe(460);
+        });
+
+        it("drags the viewer's width with the chat in the center", async () => {
+            await renderWorkspace();
+            fireEvent.click(swap("Put the chat in the center"));
+            const divider = dividers()[1];
+            drag(divider, -40);
+            expect(px(region())).toBe(520);
+            expect(px(chatPane())).toBe(420);
+        });
+
+        it("drags only the side chat in the split when the chat is in the center", async () => {
+            await withSideChat();
+            fireEvent.click(swap("Put the chat in the center"));
+            expect(screenOrder()).toEqual(["explorer", "chat", "sideChat", "document"]);
+            const split = dividers()[2];
+            const before = px(chatPane());
+            drag(split, 30);
+            expect(px(sidePane())).toBe(390);
+            expect(px(chatPane())).toBe(before);
+        });
+
+        it("still trades width between the chats with the viewer in the center", async () => {
+            await withSideChat();
+            const split = dividers()[2];
+            drag(split, 30);
+            expect(px(chatPane())).toBe(450);
+            expect(px(sidePane())).toBe(390);
+        });
+    });
+
+    describe("corners follow the position on screen", () => {
+        const FIRST = ["md:rounded-l-2xl", "md:rounded-r-lg"];
+        const MIDDLE = ["md:rounded-lg"];
+        const LAST = ["md:rounded-l-lg", "md:rounded-r-2xl"];
+
+        it("A: explorer, viewer, chat", async () => {
+            await renderWorkspace();
+            expect(explorerPane()).toHaveClass(...FIRST);
+            expect(region()).toHaveClass(...MIDDLE);
+            expect(chatPane()).toHaveClass(...LAST);
+        });
+
+        it("B: explorer, chat, viewer", async () => {
+            await renderWorkspace();
+            fireEvent.click(swap("Put the chat in the center"));
+            expect(explorerPane()).toHaveClass(...FIRST);
+            expect(chatPane()).toHaveClass(...MIDDLE);
+            expect(region()).toHaveClass(...LAST);
+        });
+
+        it("A hidden: the chat is last and the rail is in the middle", async () => {
+            await renderWorkspace();
+            fireEvent.click(hide());
+            expect(rail()).toHaveClass(...MIDDLE);
+            expect(chatPane()).toHaveClass(...LAST);
+        });
+
+        it("B hidden: the rail is last", async () => {
+            await renderWorkspace();
+            fireEvent.click(swap("Put the chat in the center"));
+            fireEvent.click(hide());
+            expect(chatPane()).toHaveClass(...MIDDLE);
+            expect(rail()).toHaveClass(...LAST);
+        });
+
+        it("a folded explorer's rail is first, whatever the viewer does", async () => {
+            await renderWorkspace();
+            fireEvent.click(screen.getByTitle("Collapse explorer"));
+            expect(explorerRail()).toHaveClass(...FIRST);
+        });
+
+        it("A with a side chat: the side chat is last", async () => {
+            await withSideChat();
+            expect(chatPane()).toHaveClass(...MIDDLE);
+            expect(sidePane()).toHaveClass(...LAST);
+        });
+
+        it("B with a side chat: both chats in the middle, the viewer last", async () => {
+            await withSideChat();
+            fireEvent.click(swap("Put the chat in the center"));
+            expect(chatPane()).toHaveClass(...MIDDLE);
+            expect(sidePane()).toHaveClass(...MIDDLE);
+            expect(region()).toHaveClass(...LAST);
+        });
+
+        it("A hidden with a side chat: the side chat is last", async () => {
+            await withSideChat();
+            fireEvent.click(hide());
+            expect(chatPane()).toHaveClass(...MIDDLE);
+            expect(sidePane()).toHaveClass(...LAST);
+        });
+
+        it("B hidden with a side chat: the rail is last", async () => {
+            await withSideChat();
+            fireEvent.click(swap("Put the chat in the center"));
+            fireEvent.click(hide());
+            expect(sidePane()).toHaveClass(...MIDDLE);
+            expect(rail()).toHaveClass(...LAST);
+        });
     });
 });

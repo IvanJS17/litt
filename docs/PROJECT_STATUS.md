@@ -289,6 +289,10 @@ matter now:
   the viewer's read mode (`content.edit` only), the chat card ↔ document decision sync through the existing
   accept/reject route (no new route), and one XML validator for every kind of edit. With it T18 is complete
   under option B.
+- Matter workspace layout (branch `feat/workspace-layout-swap`, in review, not deployed): two buttons at
+  the end of the viewer's tab bar put the chat in the center with the viewer on the right, and fold the
+  viewer into a rail in its own place; the choice is kept per browser (`litt:workspace-layout`). Frontend
+  only; see «IDE» in [`design-system.md`](design-system.md).
 - Owner confirmation of the legal wording that covers citation checks on tabular
   cells and playbook drafts (TD-047). Those checks are already live.
 - Real end-to-end test of the MCP server with Claude and ChatGPT, run by the owner
