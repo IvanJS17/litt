@@ -170,6 +170,10 @@ reply (`previous_version_id`, carried by the `doc_edited` event and saved with t
 - Asking twice is not an error (`already: true`); a race at activation is the same 409.
 - Not an access change (nobody gains or loses access to anything), so no second factor:
   `membershipStepUp.test.ts` stays as it is; it needs the same permission as renaming a version.
+- After going back, the open viewer of that document (side panel of the chat, and the matter's
+  document view) moves to the restored version through the same path as choosing a version in
+  the tab (`viewers.requestClose`): unsaved edits are saved first, or the person is asked before
+  anything is discarded. If the restored version cannot be read the card says to reopen the document.
 - The card asks once (Volver / Conservar los cambios), is disabled while working, never shows a
   red error, and has es-MX and en-US sentences.
 - Limits: one undo goes back to the version before the reply's first edit, as long as the

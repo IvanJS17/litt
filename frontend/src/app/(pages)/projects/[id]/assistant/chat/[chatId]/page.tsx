@@ -1437,6 +1437,35 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             setChatActionError(error),
         [],
     );
+    // Choosing another version of an open document, and going back to one («Volver a la versión
+    // anterior»): both save or warn about unsaved edits first (requestClose).
+    const changeDocumentVersion = (documentId: string, version: import("@/app/lib/mikeApi").DocumentVersion) => documentViewers.requestClose([documentId], () => {
+                        openRequest.current += 1;
+                        setTabs((current) =>
+                            current.map((tab) => {
+                                if (tab.documentId !== documentId) return tab;
+                                const document = panelDocumentAtVersion(
+                                    tab.sourceDocument ?? {
+                                        document_id: documentId,
+                                        title: tab.filename,
+                                        type: panelDocumentType(tab.filename),
+                                        metadata: [],
+                                        quotes: [],
+                                    },
+                                    version,
+                                );
+                                return {
+                                    ...tab,
+                                    filename: document.title,
+                                    fileType: document.type,
+                                    versionId: version.id,
+                                    sourceDocument: document,
+                                    annotation: undefined,
+                                    warning: null,
+                                };
+                            }),
+                        );
+                    });
     const chatPanelProps = {
         projectId,
         project,
@@ -1454,6 +1483,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         onDocClick: handleDocClick,
         onCitationClick: handleCitationClick,
         onOpenDocument: handleOpenDocument,
+        onDocumentVersionRestored: changeDocumentVersion,
         onEditViewClick: handleEditViewClick,
         onEditResolveStart: handleEditResolveStart,
         onEditResolved: handleEditResolved,
@@ -1825,33 +1855,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                     tabs={tabs}
                     documents={project?.documents ?? []}
                     activeTabId={activeTabId}
-                    onVersionChange={(documentId, version) => documentViewers.requestClose([documentId], () => {
-                        openRequest.current += 1;
-                        setTabs((current) =>
-                            current.map((tab) => {
-                                if (tab.documentId !== documentId) return tab;
-                                const document = panelDocumentAtVersion(
-                                    tab.sourceDocument ?? {
-                                        document_id: documentId,
-                                        title: tab.filename,
-                                        type: panelDocumentType(tab.filename),
-                                        metadata: [],
-                                        quotes: [],
-                                    },
-                                    version,
-                                );
-                                return {
-                                    ...tab,
-                                    filename: document.title,
-                                    fileType: document.type,
-                                    versionId: version.id,
-                                    sourceDocument: document,
-                                    annotation: undefined,
-                                    warning: null,
-                                };
-                            }),
-                        );
-                    })}
+                    onVersionChange={changeDocumentVersion}
                     onCloseAnnotation={handleCloseAnnotation}
                     isDocumentReloading={(documentId) =>
                         Object.values(resolvingEdits).includes(documentId)

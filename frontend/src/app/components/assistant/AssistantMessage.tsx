@@ -142,6 +142,8 @@ interface Props {
         message: string;
     }) => void;
     isDocReloading?: (documentId: string) => boolean;
+    /** After «Volver a la versión anterior»: the open viewer of that document moves to the restored version. */
+    onDocumentVersionRestored?: (documentId: string, version: import("@/app/lib/mikeApi").DocumentVersion) => void;
     /**
      * True while an accept/reject request for this specific edit is in
      * flight. Used to disable just that edit's Accept/Reject controls
@@ -178,6 +180,7 @@ function AssistantMessageImpl({
     onEditResolved,
     onEditError,
     isDocReloading,
+    onDocumentVersionRestored,
     isEditReloading,
     resolvedEditStatuses,
 }: Props) {
@@ -1075,6 +1078,11 @@ function AssistantMessageImpl({
                                         documentId={e.document_id}
                                         versionId={e.version_id}
                                         previousVersionId={e.previous_version_id}
+                                        onRestored={
+                                            onDocumentVersionRestored
+                                                ? (version) => onDocumentVersionRestored(e.document_id, version)
+                                                : undefined
+                                        }
                                     />
                                 )}
                             </div>

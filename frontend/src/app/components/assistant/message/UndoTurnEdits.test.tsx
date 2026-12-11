@@ -1,16 +1,17 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ restore: vi.fn() }));
+const mocks = vi.hoisted(() => ({ restore: vi.fn(), list: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     restorePreviousDocumentVersion: mocks.restore,
+    listDocumentVersions: mocks.list,
 }));
 
 import { MikeApiError } from "@/app/lib/mikeApi";
 import { UndoTurnEdits } from "./UndoTurnEdits";
 
-const card = (onRestored?: () => void) => render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" onRestored={onRestored} />);
+const card = (onRestored?: (v: unknown) => void) => render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" onRestored={onRestored} />);
 const refusal = (status: number, code: string | null) => new MikeApiError({ message: "x", status, code });
 
 beforeEach(() => vi.clearAllMocks());
@@ -27,13 +28,15 @@ describe("«Volver a la versión anterior»", () => {
 
     it("goes back to the version before the reply, reports it and stops offering it", async () => {
         mocks.restore.mockResolvedValue({ restored_version_id: "v1", restored_version_number: 3, already: false, edits_withdrawn: 2 });
+        mocks.list.mockResolvedValue({ current_version_id: "v1", versions: [{ id: "v2" }, { id: "v1", version_number: 3 }] });
         const onRestored = vi.fn();
         card(onRestored);
         fireEvent.click(screen.getByRole("button", { name: "Back to the previous version" }));
         fireEvent.click(screen.getByRole("button", { name: "Go back" }));
         expect(mocks.restore).toHaveBeenCalledWith("d1", "v2", "v1");
         await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Back to version 3."));
-        expect(onRestored).toHaveBeenCalledWith("v1", 3);
+        // the open viewer is handed the restored version (found in the version list)
+        expect(onRestored).toHaveBeenCalledWith({ id: "v1", version_number: 3 });
         expect(screen.queryByRole("button")).toBeNull();
     });
 
@@ -62,6 +65,18 @@ describe("«Volver a la versión anterior»", () => {
             expect(screen.queryByRole("alert")).toBeNull();
             unmount();
         }
+    });
+
+    it("when the restored version cannot be read it says so calmly instead of leaving the viewer silently stale", async () => {
+        mocks.restore.mockResolvedValue({ restored_version_id: "v1", restored_version_number: 3, already: false, edits_withdrawn: 0 });
+        mocks.list.mockRejectedValue(new Error("offline"));
+        const onRestored = vi.fn();
+        card(onRestored);
+        fireEvent.click(screen.getByRole("button", { name: "Back to the previous version" }));
+        fireEvent.click(screen.getByRole("button", { name: "Go back" }));
+        expect(await screen.findByRole("status")).toHaveTextContent("Reopen the document");
+        expect(onRestored).not.toHaveBeenCalled();
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("cannot be sent twice while it works", async () => {

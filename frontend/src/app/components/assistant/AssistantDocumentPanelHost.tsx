@@ -9,6 +9,7 @@ import {
     getDocument,
     renameLibraryDocument,
     renameProjectDocument,
+    type DocumentVersion,
 } from "@/app/lib/mikeApi";
 import { panelDocumentAtVersion } from "@/app/lib/panelDocumentAtVersion";
 import { userFacingApiError } from "@/app/lib/userFacingError";
@@ -24,8 +25,11 @@ import { useTranslations } from "next-intl";
  */
 export function AssistantDocumentPanelHost({
     panel,
+    versionRequest,
 }: {
     panel: AssistantDocumentPanel;
+    /** A document went back to a version: its open viewer follows (see AssistantSidePanel). */
+    versionRequest?: { seq: number; documentId: string; version: DocumentVersion } | null;
 }) {
     const t = useTranslations();
     const [deleteTarget, setDeleteTarget] = useState<PanelDocument | null>(
@@ -156,6 +160,7 @@ export function AssistantDocumentPanelHost({
                         onActivateTab={setActiveTabId}
                         onCloseTab={panel.closeTab}
                         onCloseAll={panel.closeAllTabs}
+                        versionRequest={versionRequest}
                         onVersionChange={(tabId, version) => setTabs((current) => current.map((tab) =>
                             tab.id === tabId ? { id: tab.id, kind: "document", document: panelDocumentAtVersion(tab.document, version) } : tab))}
                         onReorderTabs={panel.reorderTabs}

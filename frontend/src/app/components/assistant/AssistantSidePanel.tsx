@@ -134,6 +134,8 @@ interface Props {
     onCloseTab: (id: string) => void;
     onCloseAll: () => void;
     onVersionChange?: (tabId: string, version: DocumentVersion) => void;
+    /** A document went back to a version: its open tabs move to it, saving or warning about unsaved edits first. */
+    versionRequest?: { seq: number; documentId: string; version: DocumentVersion } | null;
     documentActions?: (document: PanelDocument) => DocumentActions;
     onReorderTabs?: (
         draggedTabId: string,
@@ -231,6 +233,7 @@ export function AssistantSidePanel({
     onCloseTab,
     onCloseAll,
     onVersionChange,
+    versionRequest,
     documentActions,
     onReorderTabs,
     isEditorReloading,
@@ -248,6 +251,16 @@ export function AssistantSidePanel({
     const panelRef = useRef<HTMLDivElement>(null);
     const permissions = useDocumentPermissions(tabs.filter((tab) => !documentCapabilities(tab.document).external).map((tab) => tab.document.document_id), canEdit);
     const viewers = useDocumentViewers();
+    // The same path as choosing another version in the tab: requestClose saves or warns first.
+    const handledRequest = useRef(0);
+    useEffect(() => {
+        if (!versionRequest || !onVersionChange || versionRequest.seq === handledRequest.current) return;
+        handledRequest.current = versionRequest.seq;
+        for (const tab of tabs)
+            if (tab.document.document_id === versionRequest.documentId)
+                viewers.requestClose([tab.id], () => onVersionChange(tab.id, versionRequest.version));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [versionRequest]);
     // LiTT training: each open viewer reports whether its version may leave
     // LiTT; a tab offers its download only once it is known to be released.
     const [releases, setReleases] = useState<Record<string, TrainingRelease>>({});

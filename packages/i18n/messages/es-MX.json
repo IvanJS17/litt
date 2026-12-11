@@ -375,6 +375,7 @@
       "undoTurnEditedSince": "Este documento se editó o guardó después de esta respuesta; volver descartaría ese trabajo. Abre el historial de versiones para elegir una versión.",
       "undoTurnForbidden": "No puedes editar este documento, así que no puedes volver a una versión anterior.",
       "undoTurnGone": "La versión anterior ya no existe. Abre el historial de versiones para elegir una versión.",
+      "undoTurnReopen": "Se volvió a la versión anterior. Vuelve a abrir el documento para verla.",
       "undoTurnTryAgain": "No se pudo volver en este momento. No cambió nada; puedes intentarlo de nuevo.",
       "undoTurnWorking": "Volviendo…"
     },

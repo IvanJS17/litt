@@ -10,7 +10,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { MikeApiError, restorePreviousDocumentVersion } from "@/app/lib/mikeApi";
+import { listDocumentVersions, MikeApiError, restorePreviousDocumentVersion, type DocumentVersion } from "@/app/lib/mikeApi";
 import { errorCode } from "@/app/lib/userFacingError";
 
 type Phase =
@@ -18,7 +18,7 @@ type Phase =
     | { kind: "confirm" }
     | { kind: "working" }
     | { kind: "done"; versionNumber: number | null }
-    | { kind: "note"; key: "undoTurnEditedSince" | "undoTurnForbidden" | "undoTurnGone" | "undoTurnTryAgain" };
+    | { kind: "note"; key: "undoTurnEditedSince" | "undoTurnForbidden" | "undoTurnGone" | "undoTurnTryAgain" | "undoTurnReopen" };
 
 export function UndoTurnEdits({
     documentId,
@@ -31,7 +31,11 @@ export function UndoTurnEdits({
     versionId: string;
     /** The version that was current before this reply's first edit. */
     previousVersionId: string;
-    onRestored?: (versionId: string, versionNumber: number | null) => void;
+    /**
+     * The version now current, once it is restored: the open viewer of this document moves to it
+     * through the same path as a change of version (which saves or warns about unsaved edits).
+     */
+    onRestored?: (version: DocumentVersion) => void;
 }) {
     const t = useTranslations("assistant.eventBlocks");
     const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -40,8 +44,20 @@ export function UndoTurnEdits({
         setPhase({ kind: "working" });
         try {
             const out = await restorePreviousDocumentVersion(documentId, versionId, previousVersionId);
-            setPhase({ kind: "done", versionNumber: out.restored_version_number });
-            onRestored?.(out.restored_version_id, out.restored_version_number);
+            let reopen = false;
+            if (onRestored) {
+                // The restore is already made: if the list cannot be read the viewer is not moved,
+                // and the sentence says so instead of leaving it silently on the old version.
+                try {
+                    const list = await listDocumentVersions(documentId);
+                    const restored = list.versions.find((v) => v.id === out.restored_version_id);
+                    if (restored) onRestored(restored);
+                    else reopen = true;
+                } catch {
+                    reopen = true;
+                }
+            }
+            setPhase(reopen ? { kind: "note", key: "undoTurnReopen" } : { kind: "done", versionNumber: out.restored_version_number });
         } catch (error) {
             const code = errorCode(error);
             const status = error instanceof MikeApiError ? error.status : null;
