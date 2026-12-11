@@ -403,6 +403,7 @@ export async function applyTrackedEditsToDocument(params: {
         change_id: r.change_id,
         del_w_id: src?.delId,
         ins_w_id: src?.insId,
+        ...(src?.wIds && src.wIds.length > 1 ? { w_ids: src.wIds } : {}),
         deleted_text: r.deleted_text ?? "",
         inserted_text: r.inserted_text ?? "",
         context_before: r.context_before ?? "",

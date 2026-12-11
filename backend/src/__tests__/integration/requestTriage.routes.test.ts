@@ -753,12 +753,28 @@ describe("who should take it", () => {
     });
 
     it("tells equal candidates apart by the request, not by who comes first in the alphabet", async () => {
+        // Fixed request ids, not random ones: the tie-break is a hash of the request id, so with
+        // random ids eight requests could (rarely) all put the same person first and fail the run.
+        // The same one request is read under eight fixed ids; the property is unchanged: the
+        // person on top is not the same for every request.
+        const requestId = await createRequest(false);
+        let current = requestId;
+        const first = async (n: number) => {
+            const next = id(7000 + n);
+            // The id is carried by every row that refers to the request: rename it everywhere.
+            for (const rows of Object.values(tables()))
+                for (const row of rows)
+                    for (const [key, value] of Object.entries(row)) if (value === current) row[key] = next;
+            current = next;
+            return (await owners(next))!.options[0].user_id;
+        };
         const firsts = new Set<string>();
-        for (let n = 0; n < 8; n += 1) {
-            const requestId = await createRequest(false);
-            firsts.add((await owners(requestId))!.options[0].user_id);
-        }
+        const top: string[] = [];
+        for (let n = 0; n < 8; n += 1) top.push(await first(n));
+        for (const user of top) firsts.add(user);
         expect(firsts.size).toBeGreaterThan(1);
+        // And it is a function of the request: reading the same id again gives the same person.
+        expect(await first(0)).toBe(top[0]);
     });
 
     it("never changes the request or assigns anybody", async () => {

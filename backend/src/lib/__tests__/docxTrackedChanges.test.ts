@@ -332,7 +332,7 @@ describe("accepting, rejecting and listing tracked changes on a very large docum
         const counter = countBodyBytesRead();
         try {
             const resolved = await resolveTrackedChange(bytes, ["1", "2"], mode);
-            expect(resolved).toEqual({ bytes, found: false, tooLarge: true });
+            expect(resolved).toEqual({ bytes, found: false, foundIds: [], tooLarge: true });
             expect(counter.state.bytes).toBe(0);
         } finally {
             counter.restore();
@@ -344,7 +344,7 @@ describe("accepting, rejecting and listing tracked changes on a very large docum
         const counter = countBodyBytesRead();
         try {
             const resolved = await resolveTrackedChange(bytes, ["1", "2"], mode);
-            expect(resolved).toEqual({ bytes, found: false, tooLarge: true });
+            expect(resolved).toEqual({ bytes, found: false, foundIds: [], tooLarge: true });
             expect(counter.state.streams).toBe(1);
             expect(counter.state.bytes).toBeGreaterThan(BUDGET);
             expect(counter.state.bytes).toBeLessThan(BUDGET + 4 * 1024 * 1024);
@@ -372,6 +372,37 @@ describe("accepting, rejecting and listing tracked changes on a very large docum
         expect(resolved.found).toBe(true);
         expect(resolved.tooLarge).toBeUndefined();
         await expect(extractTrackedChangeIds(resolved.bytes)).resolves.toEqual([]);
+    });
+});
+
+describe("resolveTrackedChange with the ids of several changes at once", () => {
+    const run = (id: string, text: string) => `<w:ins w:id="${id}" w:author="LiTT" w:date="2026-12-01T00:00:00Z"><w:r><w:t>${text}</w:t></w:r></w:ins>`;
+    const mark = (id: string) => `<w:pPr><w:rPr><w:ins w:id="${id}" w:author="LiTT" w:date="2026-12-01T00:00:00Z"/></w:rPr></w:pPr>`;
+    it("decides every change in one pass, reports the ids it found, and leaves the others alone", async () => {
+        const bytes = await makeDocx(
+            para("Uno.") +
+                `<w:p>${mark("11")}${run("10", "Nueva cláusula.")}</w:p>` +
+                `<w:p>${run("20", "Texto ")}<w:r><w:t>propuesto.</w:t></w:r></w:p>` +
+                `<w:p>${run("30", "No se decide.")}</w:p>`,
+        );
+        const accepted = await resolveTrackedChange(bytes, ["11", "20", "99"], "accept");
+        expect(accepted.found).toBe(true);
+        expect([...accepted.foundIds].sort()).toEqual(["11", "20"]);
+        const xml = await readDocumentXml(accepted.bytes);
+        expect(xml).toContain("Nueva cláusula.");
+        expect(xml).not.toContain('w:id="11"');
+        expect(xml).not.toContain('w:id="10"');
+        expect(xml).not.toContain('w:id="20"');
+        expect(xml).toContain('w:id="30"');
+        const rejected = await resolveTrackedChange(bytes, ["11", "20"], "reject");
+        const back = await readDocumentXml(rejected.bytes);
+        expect(back).not.toContain("Nueva cláusula.");
+        expect(back).not.toContain("Texto ");
+        expect(back).toContain("No se decide.");
+    });
+    it("finds nothing when none of the ids is in the file", async () => {
+        const out = await resolveTrackedChange(await makeDocx(para("Uno.")), ["1", "2"], "accept");
+        expect(out).toMatchObject({ found: false, foundIds: [] });
     });
 });
 

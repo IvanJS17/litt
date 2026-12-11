@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DocxEditor } from "@docx-editor.dev/react";
 import type { Editor } from "@docx-editor.dev/core/contracts/editor";
 import { docxModules } from "@/app/lib/docxReviewModule";
+import { expandRevisionIds } from "./docxRevisionIds";
 
 afterEach(cleanup);
 
@@ -236,5 +237,18 @@ describe("what the op saved is what the editor shows", { timeout: 60_000 }, () =
         expect(marks(editor)).toEqual([]);
         expect(paragraphs(editor)).toEqual([A.replace("$8,000.00", "$9,500.00"), B, C]);
         expect(formatOf(editor, B)).toMatchObject({ fontFamily: "Arial", fontSizePt: 12, bold: true, alignment: "center" });
+    });
+
+    it("an added or removed paragraph is ONE change of two ids in the editor, so a card knowing only the mark's id finds all of it", async () => {
+        for (const [name, mark] of [["insert-numbered.docx", "1002"], ["delete-numbered.docx", "1002"], ["insert-plain.docx", "1002"]] as const) {
+            const editor = await open(name);
+            const items = editor.getReviewItems({ placement: false });
+            expect(items.filter((item) => item.kind === "revision")).toHaveLength(1);
+            expect(expandRevisionIds(items, [mark]).sort()).toEqual(["1001", "1002"]);
+            expect(expandRevisionIds(items, ["1001"]).sort()).toEqual(["1001", "1002"]);
+        }
+        // A substitution is a replacement: its two ids stay as the card has them.
+        const substitution = await open("substitution.docx");
+        expect(expandRevisionIds(substitution.getReviewItems({ placement: false }), ["2"])).toEqual(["2"]);
     });
 });

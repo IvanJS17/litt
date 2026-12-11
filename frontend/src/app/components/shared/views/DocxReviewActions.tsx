@@ -23,11 +23,19 @@ import {
 } from "./docxReviewTarget";
 import { useTranslations } from "next-intl";
 
+/**
+ * Runs an action with a locked viewer's read-only mode lifted. Resolves null,
+ * with nothing run, when the document may not be changed.
+ */
+export type DocxReviewUnlock = <T>(action: () => T) => Promise<T | null>;
+
 export function DocxReviewActions({
     editor,
     surface,
     panel = null,
     author,
+    unlock,
+    onResolved,
     onReply,
     onEdit,
     onView,
@@ -37,6 +45,14 @@ export function DocxReviewActions({
     /** Comment column outside the page surface; its bubbles get the same menu. */
     panel?: HTMLElement | null;
     author?: string;
+    /**
+     * Present where a viewer is read-only only as the reader's guard against
+     * typing by accident: accepting or rejecting a change is deliberate, and
+     * stays possible there. Absent, a read-only viewer offers nothing new.
+     */
+    unlock?: DocxReviewUnlock;
+    /** A tracked change was accepted or rejected; `ids` are all its revision ids. */
+    onResolved?: (ids: string[], verb: "accept" | "reject") => void;
     onReply: (key: string) => void;
     onEdit?: (key: string) => void;
     /** Reveal a highlighted comment's bubble in the comments column. */
@@ -57,6 +73,10 @@ export function DocxReviewActions({
         target: HTMLElement;
     } | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const unlockRef = useRef(unlock);
+    useEffect(() => {
+        unlockRef.current = unlock;
+    });
     useEffect(() => {
         let frame = 0;
         const open = (event: MouseEvent | KeyboardEvent) => {
@@ -90,6 +110,12 @@ export function DocxReviewActions({
                 (keyboard
                     ? docxHighlightedComment(surface, items, null)
                     : undefined);
+            // A read-only viewer that cannot be unlocked (the person may not
+            // edit) has nothing to offer on a tracked change: the engine's
+            // normal menu stays.
+            const snapshot = editor.snapshot();
+            const editing = snapshot.editable && snapshot.editingMode !== "viewing";
+            if (item?.kind === "revision" && !editing && !unlockRef.current) return;
             if (item) {
                 // Capture before the engine's normal context menu sees this event.
                 event.preventDefault();
@@ -134,24 +160,41 @@ export function DocxReviewActions({
         ? editor.getReviewItems().find((entry) => entry.key === menu.key)
         : undefined;
     const snapshot = editor.snapshot();
-    const disabled =
-        !snapshot.editable ||
-        snapshot.editingMode === "viewing" ||
-        !item ||
-        item.readOnly;
-    const run = (action: "delete" | "accept" | "reject") => {
+    const editing = snapshot.editable && snapshot.editingMode !== "viewing";
+    const disabled = !editing || !item || item.readOnly;
+    // What a locked viewer says of its items describes the lock; whether this
+    // change can be decided is asked again once the lock is lifted.
+    const decisionDisabled = editing ? disabled : !item || !unlock;
+    const failed = () =>
+        setError(t("shared.docxReviewActions.thisActionCouldNotBeApplied"));
+    const remove = () => {
         if (!item || disabled) return;
         try {
-            const result =
-                action === "delete"
-                    ? editor.deleteReviewItem(item.key)
-                    : action === "accept"
-                      ? editor.acceptReviewItem(item.key)
-                      : editor.rejectReviewItem(item.key);
-            if (!result.ok)
-                setError(t("shared.docxReviewActions.thisActionCouldNotBeApplied"));
+            if (!editor.deleteReviewItem(item.key).ok) failed();
         } catch {
-            setError(t("shared.docxReviewActions.thisActionCouldNotBeApplied"));
+            failed();
+        }
+    };
+    const decide = async (verb: "accept" | "reject") => {
+        if (!item || item.kind !== "revision" || decisionDisabled) return;
+        const { key } = item;
+        const ids = item.item.addresses.map((address) => address.id);
+        const apply = () => {
+            const current = editor
+                .getReviewItems()
+                .find((entry) => entry.key === key);
+            if (!current || current.readOnly) return false;
+            return (
+                verb === "accept"
+                    ? editor.acceptReviewItem(key)
+                    : editor.rejectReviewItem(key)
+            ).ok;
+        };
+        try {
+            if (editing ? apply() : await unlock?.(apply)) onResolved?.(ids, verb);
+            else failed();
+        } catch {
+            failed();
         }
     };
     return (
@@ -210,7 +253,7 @@ export function DocxReviewActions({
                             <DropdownItem
                                 disabled={disabled}
                                 variant="destructive"
-                                onSelect={() => run("delete")}
+                                onSelect={remove}
                             >
                                 <Trash2 className="h-3.5 w-3.5" />
                                 {t("shared.docxReviewActions.deleteComment")}
@@ -256,7 +299,7 @@ export function DocxReviewActions({
                             <DropdownItem
                                 disabled={disabled}
                                 variant="destructive"
-                                onSelect={() => run("delete")}
+                                onSelect={remove}
                             >
                                 <Trash2 className="h-3.5 w-3.5" />
                                 {t("shared.docxReviewActions.deleteComment")}
@@ -265,15 +308,15 @@ export function DocxReviewActions({
                     ) : (
                         <>
                             <DropdownItem
-                                disabled={disabled}
-                                onSelect={() => run("accept")}
+                                disabled={decisionDisabled}
+                                onSelect={() => void decide("accept")}
                             >
                                 <Check className="h-3.5 w-3.5" />
                                 {t("shared.docxReviewActions.acceptTrackedChange")}
                             </DropdownItem>
                             <DropdownItem
-                                disabled={disabled}
-                                onSelect={() => run("reject")}
+                                disabled={decisionDisabled}
+                                onSelect={() => void decide("reject")}
                             >
                                 <X className="h-3.5 w-3.5" />
                                 {t("shared.docxReviewActions.rejectTrackedChange")}

@@ -177,16 +177,17 @@ export async function resolveChanges(
 
     const raw = await downloadFile(active.storage_path);
     if (!raw) return failure("unavailable", "The document could not be loaded");
-    let bytes: Buffer = Buffer.from(raw);
-    for (const row of found) {
-        const wIds = [row.del_w_id, row.ins_w_id].filter((v): v is string => typeof v === "string" && v.length > 0);
-        const step = await resolveTrackedChange(bytes, wIds, mode);
-        if (step.tooLarge) return failure("unprocessable", "The document is too large to edit here.", "document_too_large");
-        // A change that is not in the file cannot be decided the way it was shown.
-        if (!step.found)
-            return failure("conflict", "Some of these changes are no longer in the document.", CHANGES_CHANGED_CODE);
-        bytes = Buffer.from(step.bytes);
-    }
+    // ONE pass over the file with every id of every change (a paragraph insert carries its mark and its
+    // words, a substitution its deletion and insertion). The op says which ids it found: each change must
+    // have at least one of its own, or it is not decided the way it was shown.
+    const wIdsOf = (row: (typeof found)[number]) =>
+        [row.del_w_id, row.ins_w_id].filter((v): v is string => typeof v === "string" && v.length > 0);
+    const step = await resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode);
+    if (step.tooLarge) return failure("unprocessable", "The document is too large to edit here.", "document_too_large");
+    const seen = new Set(step.foundIds);
+    if (!step.found || found.some((row) => !wIdsOf(row).some((id) => seen.has(id))))
+        return failure("conflict", "Some of these changes are no longer in the document.", CHANGES_CHANGED_CODE);
+    const bytes: Buffer = Buffer.from(step.bytes);
     const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 
     const written = await writeResolvedVersion(db, { documentId, userId, active, bytes: ab });

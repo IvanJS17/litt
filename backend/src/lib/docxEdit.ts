@@ -28,8 +28,9 @@ import {
     readZipTextBounded,
     resolveTrackedChange,
 } from "./docxTrackedChanges";
-import { packEditResult, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
-import { finishInsertedParagraphs, type InsertedParagraphJob } from "./docxParagraphEdits";
+import { assertXmlSafeArgs, packEditResult, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
+import { finishInsertedParagraphs, paragraphRevisionIds, type InsertedParagraphJob } from "./docxParagraphEdits";
+import { stripInvalidXmlChars } from "./xmlText";
 import { addCommentTokens, finishCommentTexts, type CommentJob } from "./docxCommentEdits";
 
 // ---- inside the parser process ----
@@ -199,12 +200,16 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
 }
 
 /** The op: runs only in the parser process. Returns the packed result (see packEditResult). */
-export async function runDocxEdit(input: ArrayBuffer, args: DocxEditArgs): Promise<Uint8Array> {
+export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Promise<Uint8Array> {
+    // The one XML rule for every kind of text (xmlText.ts), before the file is opened.
+    assertXmlSafeArgs(rawArgs);
+    const args: DocxEditArgs = rawArgs.kind === "edit" ? { ...rawArgs, author: stripInvalidXmlChars(rawArgs.author) || "LiTT" } : rawArgs;
     let bytes: Uint8Array = new Uint8Array(input);
     if (args.kind === "resolve") {
         const summary = emptySummary("resolve");
         const out = await resolveTrackedChange(Buffer.from(bytes), args.changeIds, args.mode);
         summary.found = out.found;
+        summary.foundIds = out.foundIds;
         if (out.tooLarge) summary.tooLarge = true;
         return packEditResult(summary, out.bytes);
     }
@@ -250,6 +255,13 @@ export async function runDocxEdit(input: ArrayBuffer, args: DocxEditArgs): Promi
                 const worded = await finishCommentTexts(bytes, commentJobs);
                 if (worded.failed.length) throw new Error("comment_incomplete: a comment could not be completed");
                 bytes = worded.bytes;
+                // Every id each added or removed paragraph carries, for whoever looks for it in the editor.
+                const marks = summary.paragraphs!.map((p) => p.insId ?? p.delId).filter((id): id is string => !!id);
+                const all = await paragraphRevisionIds(bytes, marks);
+                for (const paragraph of summary.paragraphs!) {
+                    const ids = all[paragraph.insId ?? paragraph.delId ?? ""];
+                    if (ids?.length) paragraph.wIds = ids;
+                }
             }
         }
         return packEditResult(summary, summary.changes.length || summary.formats.length || summary.paragraphs!.length || summary.comments!.length ? bytes : new Uint8Array(input));

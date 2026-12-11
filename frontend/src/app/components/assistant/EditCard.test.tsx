@@ -35,6 +35,19 @@ describe("EditCard", () => {
         expect(container.querySelectorAll(".docx-edit-hidden, .docx-edit-kept")).toHaveLength(0);
         expect(container.querySelector('[data-revision-id="8"]')).not.toHaveStyle({ display: "none" });
     });
+    it("a card decided from the chat reaches the whole added paragraph: its mark and its words", () => {
+        const { container } = render(
+            <div data-document-id="document-1"><div className="docx-view-container">
+                <p data-revision-kind="insert" data-revision-id="1002" data-revision-ids="1002 1001"><span data-revision-kind="insert" data-revision-id="1001">Nueva cláusula.</span></p>
+                <p data-revision-kind="insert" data-revision-id="30">Otra.</p>
+            </div></div>,
+        );
+        const revert = applyOptimisticResolution({ ...annotation, deleted_text: "", ins_w_id: "1002", w_ids: ["1002", "1001"] }, "reject");
+        expect(container.querySelectorAll(".docx-edit-hidden")).toHaveLength(2);
+        expect(container.querySelector('[data-revision-id="30"]')).not.toHaveClass("docx-edit-hidden");
+        revert();
+        expect(container.querySelectorAll(".docx-edit-hidden")).toHaveLength(0);
+    });
     beforeEach(() => {
         resolveDocumentEdit.mockReset();
     });

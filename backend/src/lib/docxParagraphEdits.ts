@@ -123,3 +123,38 @@ export async function finishInsertedParagraphs(bytes: Uint8Array, jobs: Inserted
     setZipEntry(zip, "word/document.xml", ensureXmlDeclaration(createBuilder().build(tree)));
     return { bytes: await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }), failed };
 }
+
+/**
+ * Every revision id one added or removed paragraph carries in the saved package, by the id of its paragraph
+ * mark: the mark's own and those of its words. The mark has no size on screen; the words are what a person
+ * sees, so a card or a bubble that knows only the mark cannot find the change in the editor.
+ */
+export async function paragraphRevisionIds(bytes: Uint8Array, markIds: string[]): Promise<Record<string, string[]>> {
+    const out: Record<string, string[]> = {};
+    if (markIds.length === 0) return out;
+    const zip = await JSZip.loadAsync(bytes);
+    const entry = getZipEntry(zip, "word/document.xml");
+    if (!entry) return out;
+    const raw = await readZipTextBounded(entry, MAX_EDITABLE_DOCUMENT_XML_BYTES);
+    if (raw === null) return out;
+    const body = findBody(createParser().parse(raw) as XNode[]);
+    if (!body) return out;
+    const wanted = new Set(markIds);
+    const collect = (node: XNode, ids: Set<string>) => {
+        const name = elName(node);
+        if (name === "w:ins" || name === "w:del") {
+            const id = String(elAttrs(node)["@_w:id"] ?? "");
+            if (id) ids.add(id);
+        }
+        for (const child of elChildren(node)) collect(child, ids);
+    };
+    for (const node of body) {
+        if (elName(node) !== "w:p") continue;
+        const mark = paragraphMark(node);
+        if (!mark || !wanted.has(mark.id)) continue;
+        const ids = new Set<string>([mark.id]);
+        collect(node, ids);
+        out[mark.id] = [...ids];
+    }
+    return out;
+}
