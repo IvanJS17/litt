@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import {
+    INDEXNOW_KEY_PATH,
     NOINDEX_DIRECTIVE,
     PUBLIC_INDEXABLE_PATHS,
     PUBLIC_RESOURCE_PATHS,
+    PUBLIC_STANDALONE_PATHS,
     isPublicIndexablePath,
 } from "@/app/lib/searchIndexing";
 import { SITE_URL } from "@/app/lib/siteUrl";
@@ -43,11 +45,18 @@ describe("search indexing: the public pages are listed, nothing else is", () => 
         expect(isPublicIndexablePath("/privacidad/anything")).toBe(false);
     });
 
-    it("robots.txt allows exactly the public paths and resources, and disallows the rest", () => {
+    it("robots.txt allows exactly the public paths, standalone files and resources, and disallows the rest", () => {
         expect(robots()).toEqual({
             rules: {
                 userAgent: "*",
-                allow: ["/$", "/privacidad$", "/terminos$", ...PUBLIC_RESOURCE_PATHS],
+                allow: [
+                    "/$",
+                    "/privacidad$",
+                    "/terminos$",
+                    "/llms.txt$",
+                    `${INDEXNOW_KEY_PATH}$`,
+                    ...PUBLIC_RESOURCE_PATHS,
+                ],
                 disallow: "/",
             },
             sitemap: `${SITE_URL}/sitemap.xml`,
@@ -66,10 +75,11 @@ describe("search indexing: the public pages are listed, nothing else is", () => 
             "/link-image.jpg",
             "/robots.txt",
             "/sitemap.xml",
+            ...PUBLIC_STANDALONE_PATHS,
         ]) {
             expect(isAllowedByRobots(resource, rules), resource).toBe(true);
         }
-        for (const blocked of ["/login", "/app", "/api/x", "/settings", "/assistant", "/privacidad/x"]) {
+        for (const blocked of ["/login", "/app", "/api/x", "/settings", "/assistant", "/privacidad/x", "/llms.txt/x"]) {
             expect(isAllowedByRobots(blocked, rules), blocked).toBe(false);
         }
     });
@@ -96,7 +106,7 @@ describe("search indexing: the public pages are listed, nothing else is", () => 
         for (const path of [...PUBLIC_INDEXABLE_PATHS, "/privacidad/", "/terminos/"]) {
             expect(compiled.test(path)).toBe(false);
         }
-        for (const path of ["/login", "/signup", "/assistant", "/api/health", "/privacidad/x", "/terminos/sub"]) {
+        for (const path of ["/login", "/signup", "/assistant", "/api/health", "/privacidad/x", "/terminos/sub", "/llms.txt", INDEXNOW_KEY_PATH]) {
             expect(compiled.test(path)).toBe(true);
         }
     });

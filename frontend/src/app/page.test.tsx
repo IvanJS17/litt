@@ -5,6 +5,7 @@ import RootPage, { generateMetadata } from "./page";
 const jar: { names: string[] } = { names: [] };
 vi.mock("next/headers", () => ({
     cookies: async () => ({ getAll: () => jar.names.map((name) => ({ name, value: "x" })) }),
+    headers: async () => new Headers({ "x-nonce": "test-nonce" }),
 }));
 vi.mock("next-intl/server", () => ({
     getLocale: async () => "es-MX",
@@ -37,6 +38,17 @@ describe("/ is the public page, not a redirect", () => {
         jar.names = ["LITT_LOCALE", "sb-other"];
         render(await RootPage());
         expect(screen.getAllByRole("link", { name: "Sign in" }).length).toBe(3);
+    });
+
+    it("renders the SoftwareApplication/WebSite JSON-LD in the server HTML, with the request's nonce", async () => {
+        const { container } = render(await RootPage());
+        const script = container.querySelector('script[type="application/ld+json"]');
+        expect(script).not.toBeNull();
+        expect(script).toHaveAttribute("nonce", "test-nonce");
+        const data = JSON.parse(script?.innerHTML ?? "{}");
+        expect(data["@context"]).toBe("https://schema.org");
+        const types = (data["@graph"] as { "@type": string }[]).map((entry) => entry["@type"]);
+        expect(types).toEqual(["SoftwareApplication", "WebSite"]);
     });
 });
 
