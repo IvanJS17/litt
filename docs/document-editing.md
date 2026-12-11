@@ -21,6 +21,7 @@ has the parser's limits (150 MB in, 64 MB out, time and memory per
 | Tracked substitutions and accept/reject of one change (the XML rewriter) | `lib/docxTrackedChanges.ts`, called by the op | parser only |
 | Format changes, paragraph inserts/deletes and clean copy (`docxodus`, WebAssembly) | `lib/docxEdit.ts` via `lib/docxCompare.ts` `loadEngine` | parser only |
 | Completing an inserted paragraph (literal text, neighbour's numbering and format) | `lib/docxParagraphEdits.ts`, called by the op | parser only |
+| Comments by the assistant (anchor, plain text, author) | `lib/docxCommentEdits.ts`, called by the op | parser only |
 
 The XML rewriter stayed as the engine of substitutions, so today's behaviour
 is byte for byte the same; it simply no longer runs in the API.
@@ -50,6 +51,9 @@ was made from.
   accept/reject from the card decides the whole paragraph: accepting an insertion or rejecting
   a deletion keeps it as plain content; rejecting an insertion or accepting a deletion removes
   the paragraph entirely (no empty paragraph left). See «Numbering» below.
+- **Comment** (`edit_document.comment_edits`, up to 30 per call): `{anchor, text}`. A native Word
+  comment (`w:comment`, not a tracked change: nothing to accept or reject; the person replies or
+  deletes it in the editor or in Word). See «Comments» below.
 - **Clean copy** (`POST /single-documents/:id/clean-copy`, body
   `{comments: "keep" | "remove"}`): a NEW document (version 1, source
   `converted`, `… (copia limpia).docx`) from the current version with every
@@ -72,6 +76,47 @@ under the `w:del` marks, so the redline still shows its number until the deletio
 Text inserted in one call cannot be used as an anchor in the same call (it is not in the file
 when the next op looks for it). Numbers typed into the text itself (and cross-references) are
 not Word's: the prompt tells the model to update those.
+
+## Comments
+
+The assistant writes native Word comments (`edit_document.comment_edits`, web chat and matter
+chat; the Word add-in has its own tool, below). Same rules as every other kind: they run ONLY in
+the isolated op (rule 5), they are part of the turn's one version and of its «Volver a la versión
+anterior», and what is saved is what the web editor shows (test below).
+
+- **Anchor.** `anchor` is text that finds ONE passage (up to 400 characters, a piece of a
+  paragraph's own text, not its list number). Refused with a reason when it is not found, when
+  several paragraphs contain it, or when it occurs twice inside its paragraph. The comment is
+  attached to exactly those words (`commentRangeStart`/`End` around them), so it highlights
+  exactly them in Word and in the editor. Text inserted in the same call cannot be an anchor.
+  Comments are written first in the pass, against the text the model read.
+- **Author.** `«<person> (LiTT)»`, initials `LiTT`, dated when written. The person is the one the
+  assistant acts for, the same name the tracked changes carry (stage 1), so the comment is
+  attributable to them; the `(LiTT)` mark is what Word shows next to the name, so nobody mistakes
+  the assistant's note for the person's own words. (Tracked changes keep the plain name: they are
+  proposals the person accepts or rejects, and the card says whose they are; a comment has no
+  such step.) With no person known the author is just «LiTT». The editor's bubble shortens the
+  initials to «LiT»; the author, the text and the anchor are what the parity test pins.
+- **Text is model output, stored as plain text.** At most 2000 characters, no control or
+  bidirectional-override characters, line breaks become spaces. The engine reads a comment as
+  markdown (`[x](url)` would become a hyperlink, `*x*` italics), so the op adds the comment with a
+  unique token and then writes the model's words into `word/comments.xml` byte for byte,
+  XML-escaped: no field, no hyperlink, no formatting can get in. A test feeds markdown, a link,
+  a field-looking `{=HYPERLINK …}`, `<b>`, `&` and `$&` and asserts one plain run.
+- **Not offered where the engine does not show it as saved:** nothing so far.
+- **Word add-in** (`add_word_comments`, a client tool like `apply_word_edits`, up to 20 per
+  call, anchor up to 200 characters on one paragraph): the backend validates with the same plain-text
+  rules, the pane writes each comment with `Range.insertComment` on the ONE place the anchor finds
+  (not found / ambiguous are reported per comment, never guessed) and reports one outcome per
+  comment. A comment is not a change: no card, no transcript event; the model says it was added,
+  never that the document changed. A Word without `WordApi 1.4` answers `unsupported` for every
+  comment and the document is not touched; the tool result tells the model to say so in one
+  plain sentence and offer the note in the chat or as a tracked change (no retry, no error toast).
+  Author in Word is the signed-in Word user, as for any comment written through Office.js.
+  Tests: `backend/.../wordClientComments.test.ts` (validation, outcomes, adapter),
+  `frontend/src/wordAddin/wordComments.test.ts` (the pane against an in-memory Word host:
+  supported / unsupported / not found / ambiguous / refused), and
+  `word-addin/e2e/client-tool-comments.spec.ts` (CI only).
 
 ## What is refused, and why it is said
 
@@ -110,7 +155,7 @@ web editor shows; what does not match is not offered).
 Fixtures: `frontend/src/app/components/shared/views/__fixtures__/docxEdit/*.docx`
 (`substitution`, `font`, `emphasis`, `like`, `clean`, and for paragraphs `insert-numbered`,
 `insert-sub`, `insert-plain`, `delete-numbered`, `delete-plain`: a numbered contract with a
-sub-item). The editor test reads the numbers the editor itself lays out (`marker` of each
+sub-item; for comments `comment`, `comment-numbered`). The editor test reads the numbers the editor itself lays out (`marker` of each
 paragraph in the layout) in the three views: `proposed` (everything accepted), `original`
 (everything rejected) and `all-markup`. Regenerate them, from `backend/`:
 
@@ -119,7 +164,7 @@ paragraph in the layout) in the three views: `proposed` (everything accepted), `
 Without the variable that file only checks that the committed fixtures carry the markup of
 their kind. Regenerate after changing the op, and commit the new files.
 
-Result (`@docx-editor.dev/core` 2.40.0): every kind offered matches (nine of nine).
+Result (`@docx-editor.dev/core` 2.40.0): every kind offered matches (eleven of eleven).
 
 | Kind | In the editor |
 |---|---|
@@ -133,9 +178,11 @@ Result (`@docx-editor.dev/core` 2.40.0): every kind offered matches (nine of nin
 | Insert after a plain paragraph | no number appears; numbered clauses do not move |
 | Delete a numbered clause | one delete mark by LiTT; accepted view closes up (`2.` is the old 3); redline and rejected view still show it as `2.` |
 | Delete a plain paragraph | gone once accepted, back once rejected; numbering untouched |
+| Comment on a passage | one comment by «Ana Pérez (LiTT)», attached to exactly the anchor's words, its text literal (`*x*` and `[x](http://…)` shown as typed), unresolved, no replies; no tracked change; the paragraph text unchanged |
+| Comment on a numbered clause | attached to the anchor inside that clause; the numbering (`1.`, `(a)`, `2.`, `3.`) untouched |
 
 Retired because the editor does not show it as saved: nothing so far (paragraph insert and
-delete, numbered and plain, match; none was retired). One limit, not a
+delete, numbered and plain, and comments match; none was retired). One limit, not a
 mismatch: the `pPrChange` card summarises the alignment but not the line spacing (the
 spacing is shown on the text itself). If a later editor version stops showing a kind as
 saved, the test fails, and that kind is removed from `edit_document` (refused with a
@@ -187,7 +234,23 @@ reply (`previous_version_id`, carried by the `doc_edited` event and saved with t
   (training) base, makes a second version in that reply; going back then returns to the one just
   before the last. Live Ctrl+Z of the assistant is out of scope.
 
-## Not yet
+## Comments and screen improvements
 
-Assistant-written Word comments (part 2), and upstream's editor-only improvements (bubble finds
-its change, accept/reject by right click in read mode, a chat card that records the decision).
+Part 2 shipped the comments (above) and one leftover of the part-1 review: the standalone assistant
+page (`/assistant/chat/:id`, the one people use) now settles the document side panel before
+«Volver a la versión anterior» and its open viewer follows the restored version, through the same
+`useDocumentPanelBridge` hook `ChatView` uses (before, the wiring lived only in `ChatView`, which
+the page does not render). The 409 explanation (`document_edited_since`) is unchanged.
+
+## Not yet (next PR)
+
+Upstream's editor-only improvements, adapted to LiTT's `DocxView`, were NOT done in part 2:
+
+1. the change bubble found by EVERY revision id of a change (a paragraph insert carries the id of
+   its paragraph mark, which has no size, so its bubble docks at the bottom today);
+2. right-click Accept / Reject on a tracked change in the read mode of the viewer, for people with
+   `content.edit` only (the menu exists in edit mode; in read mode it is disabled);
+3. the chat card recording the decision (accepted or rejected, by whom) when the change is
+   resolved from the document, and the document reflecting a decision taken on the card. Today the
+   card's route rewrites the bytes; a decision made in the editor needs a «record only» path, which
+   is a new way to reach `document_edits` and goes through rule 1 (second factor) review on its own.

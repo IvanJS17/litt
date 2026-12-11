@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { DocumentVersion } from "@/app/lib/mikeApi";
 
 /**
@@ -20,7 +20,9 @@ export function useDocumentPanelBridge(parent?: {
     const settleRef = useRef<((documentId: string) => Promise<boolean>) | null>(null);
     const [versionRequest, setVersionRequest] = useState<DocumentVersionRequest | null>(null);
     const parentRef = useRef(parent);
-    parentRef.current = parent;
+    useEffect(() => {
+        parentRef.current = parent;
+    });
     const onBeforeDocumentRestore = useCallback(
         async (documentId: string) =>
             (await (parentRef.current?.onBeforeDocumentRestore?.(documentId) ?? true)) && (await (settleRef.current?.(documentId) ?? true)),
