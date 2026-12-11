@@ -48,6 +48,27 @@ export const PUBLIC_RESOURCE_PATHS = [
     "/sitemap.xml",
 ] as const;
 
+/**
+ * The IndexNow key file Bing/Yandex's IndexNow protocol expects at the site
+ * root, proving LiTT controls this origin (`https://www.indexnow.org/documentation`).
+ * Served as plain text by `app/<key>.txt/route.ts` (the literal key as the
+ * route folder name); the file name and its one line of content must both
+ * be this key.
+ */
+export const INDEXNOW_KEY = "ea44183936564b7884d05fbd16cf10e0";
+export const INDEXNOW_KEY_PATH = `/${INDEXNOW_KEY}.txt`;
+
+/**
+ * Standalone text files a crawler or an indexing service fetches directly by
+ * URL, not pages to list and not assets a page's HTML references. Each is an
+ * exact path (unlike `PUBLIC_RESOURCE_PATHS`'s prefixes): `robots.ts` allows
+ * them with a `$` anchor the same way it anchors `PUBLIC_INDEXABLE_PATHS`.
+ * They still get `X-Robots-Tag: noindex` like every other non-page path
+ * (`noindexHeaderSource()`); that only keeps them out of Google's listed
+ * results, not out of a direct fetch.
+ */
+export const PUBLIC_STANDALONE_PATHS = ["/llms.txt", INDEXNOW_KEY_PATH] as const;
+
 export function isPublicIndexablePath(pathname: string): boolean {
     return (PUBLIC_INDEXABLE_PATHS as readonly string[]).includes(pathname);
 }

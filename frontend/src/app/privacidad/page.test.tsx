@@ -12,13 +12,20 @@ vi.mock("next/navigation", () => ({
 describe("legal pages", () => {
     it("shows the Privacy Notice without a session", () => {
         render(<PrivacyPage />);
-        expect(within(screen.getByTestId("legal-text")).getByRole("heading", { level: 1 })).toHaveTextContent(/Aviso de Privacidad/i);
+        expect(
+            within(screen.getByTestId("legal-text")).getByRole("heading", { level: 2, name: /Aviso de Privacidad/i }),
+        ).toBeInTheDocument();
         expect(screen.getByText("Available in Spanish only.")).toBeInTheDocument();
+        // One h1 per page: the LiTT wordmark AuthPageShell draws above the article.
+        expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     });
 
     it("shows the Terms and Conditions without a session", () => {
         render(<TermsPage />);
-        expect(within(screen.getByTestId("legal-text")).getByRole("heading", { level: 1 })).toHaveTextContent(/Términos y Condiciones/i);
+        expect(
+            within(screen.getByTestId("legal-text")).getByRole("heading", { level: 2, name: /Términos y Condiciones/i }),
+        ).toBeInTheDocument();
+        expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     });
 
     it("shows the sign-up line with both links and the simplified notice", async () => {
