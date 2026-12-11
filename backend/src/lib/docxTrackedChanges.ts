@@ -65,6 +65,8 @@ export interface AppliedChange {
     id: string;
     delId?: string;
     insId?: string;
+    /** Every revision id the change carries in the file (a paragraph's mark and its words). */
+    wIds?: string[];
     deletedText: string;
     insertedText: string;
     contextBefore: string;
@@ -1096,9 +1098,11 @@ function resolveInTree(
     doc: XNode[],
     changeIds: string[],
     mode: "accept" | "reject",
-): { found: boolean } {
+): { found: boolean; foundIds: string[] } {
     const ids = new Set(changeIds.map((s) => String(s)));
     let touched = false;
+    // Which of the asked ids the file carried: a caller deciding several changes in one pass checks each.
+    const matched = new Set<string>();
 
     const rewrite = (parentKids: XNode[]): XNode[] => {
         const out: XNode[] = [];
@@ -1112,9 +1116,11 @@ function resolveInTree(
             // A paragraph whose MARK is a tracked insertion or deletion (an inserted or deleted
             // whole paragraph) is decided as a whole by the id of its mark.
             if (name === "w:p") {
+                const markId = paragraphMark(n)?.id ?? "";
                 const decided = resolveParagraphMark(n, ids, mode);
                 if (decided !== "none") {
                     touched = true;
+                    matched.add(markId);
                     if (decided === "drop") continue;
                     out.push(n);
                     continue;
@@ -1133,6 +1139,7 @@ function resolveInTree(
                 const wId = String(a["@_w:id"] ?? "");
                 if (ids.has(wId)) {
                     touched = true;
+                    matched.add(wId);
                     if (
                         (name === "w:ins" && mode === "accept") ||
                         (name === "w:del" && mode === "reject")
@@ -1165,7 +1172,7 @@ function resolveInTree(
         setChildren(top, rewrite(docKids));
     }
 
-    return { found: touched };
+    return { found: touched, foundIds: [...matched] };
 }
 
 /** The tracked insertion/deletion marker inside w:pPr/w:rPr of a paragraph (its paragraph mark), if any. */
@@ -1221,17 +1228,17 @@ export async function resolveTrackedChange(
     bytes: Buffer,
     changeIds: string[],
     mode: "accept" | "reject",
-): Promise<{ bytes: Buffer; found: boolean; tooLarge?: true }> {
+): Promise<{ bytes: Buffer; found: boolean; foundIds: string[]; tooLarge?: true }> {
     const zip = await JSZip.loadAsync(bytes);
     const docXmlFile = getZipEntry(zip, "word/document.xml");
     if (!docXmlFile) throw new Error("document.xml missing from docx");
     const docXmlRaw = await readZipTextBounded(docXmlFile, MAX_EDITABLE_DOCUMENT_XML_BYTES);
-    if (docXmlRaw === null) return { bytes, found: false, tooLarge: true };
+    if (docXmlRaw === null) return { bytes, found: false, foundIds: [], tooLarge: true };
 
     const parser = createParser();
     const tree = parser.parse(docXmlRaw) as XNode[];
 
-    const { found } = resolveInTree(tree, changeIds, mode);
+    const { found, foundIds } = resolveInTree(tree, changeIds, mode);
 
     const builder = createBuilder();
     const rebuilt = ensureXmlDeclaration(builder.build(tree));
@@ -1240,7 +1247,7 @@ export async function resolveTrackedChange(
         type: "nodebuffer",
         compression: "DEFLATE",
     });
-    return { bytes: out, found };
+    return { bytes: out, found, foundIds };
 }
 
 // ---------------------------------------------------------------------------

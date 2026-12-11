@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authenticatedFetch } from "@/app/lib/authEvents";
 import type { DocxRendererProps, DocxSaveState } from "./DocxRenderer.types";
 import { DocxView } from "./DocxView";
+import { onDocRevisionsResolved } from "@/app/lib/docxDecisionBus";
 
 // LiTT ledger §16.3 "DOCX viewer and editor": editing is on for whoever may
 // write (the caller's `canEdit`); every save is a new version.
@@ -23,17 +24,18 @@ vi.mock("./EigenpalDocxRenderer", () => ({
     default: (props: DocxRendererProps) => <MockRenderer {...props} />,
 }));
 
-function MockRenderer({ mode, toolbarVisible = true, onChange, onReady, onRefused }: DocxRendererProps) {
+function MockRenderer({ mode, toolbarVisible = true, readOnly, onChange, onRevisionsResolved, onReady, onRefused }: DocxRendererProps) {
     const scroll = useRef<HTMLDivElement>(null);
     const content = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (scroll.current && content.current) onReady({ scroll: scroll.current, content: content.current, exportDocx: async () => new Uint8Array([2]).buffer });
     }, [onReady]);
     return (
-        <div ref={scroll} data-testid="renderer" data-mode={mode} data-toolbar={String(toolbarVisible)}>
+        <div ref={scroll} data-testid="renderer" data-mode={mode} data-toolbar={String(toolbarVisible)} data-readonly={String(!!readOnly)}>
             <div ref={content}>Agreement</div>
             <button type="button" onClick={onChange}>type</button>
             <button type="button" onClick={onRefused}>refuse</button>
+            <button type="button" onClick={() => onRevisionsResolved?.(["1002", "1001"], "accept")}>decide</button>
         </div>
     );
 }
@@ -115,4 +117,52 @@ it("offers no Download for a refusal that follows an edit, whose bytes would lac
     fireEvent.click(await screen.findByRole("button", { name: "refuse" }));
     expect(screen.queryByText("Couldn't open this document")).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent("could not be displayed");
+});
+
+it("a change decided in the document is stored first and only then told to the chat cards", async () => {
+    const heard: unknown[] = [];
+    const stop = onDocRevisionsResolved((event) => {
+        heard.push({ ...event, saved: saveVersion.mock.calls.length });
+    });
+    try {
+        render(<DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" />);
+        fireEvent.click(await screen.findByRole("button", { name: "decide" }));
+        await waitFor(() => expect(heard).toHaveLength(1));
+        expect(saveVersion).toHaveBeenCalledOnce();
+        // The card hears of it after the file without the change is stored.
+        expect(heard[0]).toEqual({ documentId: "doc-1", ids: ["1002", "1001"], verb: "accept", saved: 1 });
+        expect((await screen.findByTestId("renderer")).dataset.readonly).toBe("false");
+    } finally {
+        stop();
+    }
+});
+
+it("tells the chat nothing when the decision could not be stored; the failed save says so by itself", async () => {
+    const heard: unknown[] = [];
+    const stop = onDocRevisionsResolved((event) => heard.push(event));
+    try {
+        saveVersion.mockRejectedValue(new Error("offline"));
+        render(<DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" />);
+        fireEvent.click(await screen.findByRole("button", { name: "decide" }));
+        await waitFor(() => expect(saveVersion).toHaveBeenCalledOnce());
+        await act(async () => { await Promise.resolve(); });
+        expect(heard).toEqual([]);
+    } finally {
+        stop();
+    }
+});
+
+it("a reader who may not edit decides nothing: no save, no announcement, and the renderer is told it is read-only", async () => {
+    const heard: unknown[] = [];
+    const stop = onDocRevisionsResolved((event) => heard.push(event));
+    try {
+        render(<DocxView documentId="doc-2" versionId="v1" canEdit={false} defaultMode="edit" />);
+        expect((await screen.findByTestId("renderer")).dataset.readonly).toBe("true");
+        fireEvent.click(screen.getByRole("button", { name: "decide" }));
+        await act(async () => { await Promise.resolve(); });
+        expect(saveVersion).not.toHaveBeenCalled();
+        expect(heard).toEqual([]);
+    } finally {
+        stop();
+    }
 });

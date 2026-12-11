@@ -51,11 +51,9 @@ afterEach(() => vi.clearAllMocks());
 function arrange() {
   storage.downloadFile.mockResolvedValue(new Uint8Array([1, 2, 3]).buffer);
   storage.uploadFile.mockResolvedValue(undefined);
-  // Each change is decided on the bytes the previous one left.
+  // Every id of every change is decided in ONE pass over the file; the op says which ids it found.
   docx.resolveTrackedChange.mockReset();
-  docx.resolveTrackedChange
-    .mockResolvedValueOnce({ bytes: new Uint8Array([4, 4]), found: true })
-    .mockResolvedValue({ bytes: new Uint8Array([5, 5, 5, 5]), found: true });
+  docx.resolveTrackedChange.mockResolvedValue({ bytes: new Uint8Array([5, 5, 5, 5]), found: true, foundIds: ["d1", "i1", "i2"] });
   access.ensureDocAccess.mockResolvedValue({ ok: true, projectRole: "editor" });
   perm.can.mockReturnValue(true);
 }
@@ -119,12 +117,10 @@ describe("deciding several changes at once", () => {
       ok: true,
       data: { from_version_id: "v1", version_id: "v2", version_number: 5, resolved_edit_ids: ["e1", "e2"], remaining_pending: 0, training_held: false },
     });
-    // Both changes were decided, the second on the bytes the first produced.
-    expect(docx.resolveTrackedChange).toHaveBeenCalledTimes(2);
+    // Both changes were decided in ONE op call, with every id of both.
+    expect(docx.resolveTrackedChange).toHaveBeenCalledTimes(1);
     expect([...docx.resolveTrackedChange.mock.calls[0][0]]).toEqual([1, 2, 3]);
-    expect(docx.resolveTrackedChange.mock.calls[0].slice(1)).toEqual([["d1", "i1"], "accept"]);
-    expect([...docx.resolveTrackedChange.mock.calls[1][0]]).toEqual([4, 4]);
-    expect(docx.resolveTrackedChange.mock.calls[1].slice(1)).toEqual([["i2"], "accept"]);
+    expect(docx.resolveTrackedChange.mock.calls[0].slice(1)).toEqual([["d1", "i1", "i2"], "accept"]);
     // One object, one version on top of v1; no version row rewritten.
     expect(storage.uploadFile).toHaveBeenCalledOnce();
     expect([...new Uint8Array(storage.uploadFile.mock.calls[0][1])]).toEqual([5, 5, 5, 5]);
@@ -143,7 +139,7 @@ describe("deciding several changes at once", () => {
     arrange();
     const fake = scriptedDb([...readTarget, ...newVersion(), ...recorded]);
     expect((await resolveChanges(fake.db, { ...base, mode: "reject", via: "web", editIds: ["e1", "e2"] })).ok).toBe(true);
-    expect(docx.resolveTrackedChange.mock.calls.map((c) => c[2])).toEqual(["reject", "reject"]);
+    expect(docx.resolveTrackedChange.mock.calls.map((c) => c[2])).toEqual(["reject"]);
     expect(fake.calls.find((c) => c.table === "document_edits" && c.op === "update")!.payload).toMatchObject({ status: "rejected", resolved_via: "web" });
     fake.done();
   });
@@ -172,14 +168,21 @@ describe("deciding several changes at once", () => {
 
   it("writes nothing when one of the changes is no longer in the file (it is not decided the way it was shown)", async () => {
     arrange();
+    // The op found e1's ids and none of e2's: nothing is written (the shown change is not decided on a guess).
     docx.resolveTrackedChange.mockReset();
-    docx.resolveTrackedChange
-      .mockResolvedValueOnce({ bytes: new Uint8Array([4]), found: true })
-      .mockResolvedValueOnce({ bytes: new Uint8Array([4]), found: false });
+    docx.resolveTrackedChange.mockResolvedValue({ bytes: new Uint8Array([4]), found: true, foundIds: ["d1", "i1"] });
     const fake = scriptedDb([...readTarget]);
     expect(await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] })).toMatchObject({ ok: false, code: "changes_changed" });
     expect(storage.uploadFile).not.toHaveBeenCalled();
     expect(fake.calls.some((c) => c.op === "update" || c.op === "rpc")).toBe(false);
+    fake.done();
+  });
+
+  it("a change whose ids are found in part (a paragraph's mark decides all of it) is decided; one with none found is not", async () => {
+    arrange();
+    docx.resolveTrackedChange.mockResolvedValue({ bytes: new Uint8Array([5]), found: true, foundIds: ["i1", "i2"] });
+    const fake = scriptedDb([...readTarget, ...newVersion(), ...recorded]);
+    expect((await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] })).ok).toBe(true);
     fake.done();
   });
 

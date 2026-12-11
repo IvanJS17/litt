@@ -133,7 +133,7 @@ anchor/`like`/`paragraph` that is not found or matches several paragraphs («use
 of text»), or one inside a table or content control. If the engine cannot record the change as
 a tracked one, the op undoes it and refuses. A body that
 inflates past 8 MB, or a package that lies about its size, is refused by the
-parser's limits; `acceptAllRevisions` fails closed, so a clean copy is never half clean.
+parser's limits (and text with a character XML cannot carry is refused, see below); `acceptAllRevisions` fails closed, so a clean copy is never half clean.
 
 ## Consistency harness
 
@@ -234,7 +234,7 @@ reply (`previous_version_id`, carried by the `doc_edited` event and saved with t
   (training) base, makes a second version in that reply; going back then returns to the one just
   before the last. Live Ctrl+Z of the assistant is out of scope.
 
-## Comments and screen improvements
+## Comments (stage 2 part 2)
 
 Part 2 shipped the comments (above) and one leftover of the part-1 review: the standalone assistant
 page (`/assistant/chat/:id`, the one people use) now settles the document side panel before
@@ -242,15 +242,53 @@ page (`/assistant/chat/:id`, the one people use) now settles the document side p
 `useDocumentPanelBridge` hook `ChatView` uses (before, the wiring lived only in `ChatView`, which
 the page does not render). The 409 explanation (`document_edited_since`) is unchanged.
 
-## Not yet (next PR)
+## The change on screen (stage 2 part 3)
 
-Upstream's editor-only improvements, adapted to LiTT's `DocxView`, were NOT done in part 2:
+Upstream's screen improvements, adapted to LiTT's `DocxView` (no upstream engine: the same isolated op
+and the same routes as before). Nothing here adds a route, a table or a permission.
 
-1. the change bubble found by EVERY revision id of a change (a paragraph insert carries the id of
-   its paragraph mark, which has no size, so its bubble docks at the bottom today);
-2. right-click Accept / Reject on a tracked change in the read mode of the viewer, for people with
-   `content.edit` only (the menu exists in edit mode; in read mode it is disabled);
-3. the chat card recording the decision (accepted or rejected, by whom) when the change is
-   resolved from the document, and the document reflecting a decision taken on the card. Today the
-   card's route rewrites the bytes; a decision made in the editor needs a «record only» path, which
-   is a new way to reach `document_edits` and goes through rule 1 (second factor) review on its own.
+1. **One change, every revision id.** An added or removed paragraph is two revisions in the file: its
+   words and its paragraph mark (the mark has no size on screen, so a bubble anchored by it alone docked at
+   the bottom). The editor lists them as ONE review item, and the viewer now finds, highlights, scrolls to
+   and decides the change by all of them: `expandRevisionIds` (`views/docxRevisionIds.ts`) widens the ids a
+   card knows to every address of the editor's item (not through a native replacement, which the editor
+   pairs with a neighbour whatever their edits). New annotations also carry `w_ids` (the ids the op saw in
+   the saved paragraph), and the card's optimistic repaint (`docxEditElements`) reaches the mark and the words.
+   On the server, deciding several changes at once (`resolveChanges`, used by the MCP tools and the batch
+   decision) is ONE op call with every id of every change; the op says which ids it found
+   (`foundIds`), and a change none of whose ids is in the file is refused as before (`changes_changed`),
+   nothing written.
+2. **Right-click Accept / Reject in read mode.** A person with `content.edit` (`canEdit`) who right-clicks a
+   tracked change in the viewer while the toolbar is off gets «Aceptar cambio marcado» / «Rechazar cambio marcado»; the
+   viewer lifts its read-only lock only for the length of that decision (`unlock` in
+   `EigenpalDocxRenderer`), which is deliberate, never on typing. The result is saved at once as a new version
+   (the same save the Save button makes). Anyone else (a reader, a viewer opened as a plain reader) gets the
+   engine's normal menu and nothing new: the viewer does not intercept the click.
+3. **The card and the document agree.**
+   - Decided in the document: once the file without the change is stored, the viewer announces the ids
+     (`lib/docxDecisionBus.ts`) and the card of that change records the decision through the **existing**
+     `POST /single-documents/:id/edits/:editId/accept|reject` route. The route already treats a change that
+     has left the file as «record only» (status, `resolved_by`, `resolved_via`, no new version), under the same
+     `content.edit` check, so there is one row and one reader of it. The card shows no spinner and no red
+     error: a failed record is tried once more and otherwise the card stays pending for its own buttons.
+     Nothing is announced if the save failed (the save says so).
+   - Decided on the card: unchanged, the card's route writes the new version and the viewer follows it
+     (unsaved edits are saved first, «Cargar la versión nueva» if they cannot be).
+   - The cards listen from the message (`EditorDecisionSync`), so a collapsed group still records.
+
+## Text that goes into the file's XML
+
+XML 1.0 cannot carry U+0000–U+0008, U+000B, U+000C, U+000E–U+001F, U+FFFE, U+FFFF or a lone surrogate, and
+escaping does not help: Word calls such a file corrupt. One validator, `lib/xmlText.ts`, serves every kind
+of edit: substitution replacement text (`validateTextEdit`), paragraph insert text, comment text, and the
+font family are checked where the request is validated and refused with a reason naming the field and the
+position («text has a character a Word file cannot hold (U+0001 at position 12): remove it and send the text
+again»), and `runDocxEdit` checks them again before it opens the file (`assertXmlSafeArgs`), so a new caller
+cannot skip it. The author's name (not model output) is cleaned instead of refused. A new kind of edit that
+writes text uses `xmlTextProblem`; it never writes its own pattern. Tests: `lib/__tests__/docxEditXmlText.test.ts`.
+
+## Not yet
+
+Nothing from upstream's list is pending. Not taken from upstream: its own engine (rejected, option B),
+replaying an assistant edit in the open editor as one Ctrl+Z step (live undo stays out of scope; «Volver a
+la versión anterior» is the undo), and the list number of an added paragraph drawn as an insertion.

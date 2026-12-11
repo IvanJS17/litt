@@ -4,7 +4,7 @@ import type {
     Editor,
     ReviewItemPlacement,
 } from "@docx-editor.dev/core/contracts/editor";
-import { DocxReviewActions } from "./DocxReviewActions";
+import { DocxReviewActions, type DocxReviewUnlock } from "./DocxReviewActions";
 import { docxReviewTarget } from "./docxReviewTarget";
 
 vi.mock("@docx-editor.dev/react", () => ({ useEditorSnapshot: vi.fn() }));
@@ -264,4 +264,71 @@ it("does not resolve a comment left active elsewhere when the click misses its b
     });
     expect(screen.queryByRole("menu")).toBeNull();
     frames.mockRestore();
+});
+
+function readOnlyFixture(addresses = [{ id: "1002", author: "Author", date: "date" }, { id: "1001", author: "Author", date: "date" }]) {
+    surface.innerHTML = '<span data-paragraph-id="/word/document.xml#p2" data-revision-id="1002" data-review-author="Author" data-revision-date="date">Inserted text</span>';
+    const item = { kind: "revision", key: "change-2", readOnly: true, item: { revisionKind: "insert", addresses, ranges: [{ partName: "/word/document.xml" }] } };
+    let mode: "viewing" | "editing" = "viewing";
+    const editor = {
+        snapshot: () => ({ editable: mode === "editing", editingMode: mode }),
+        getReviewItems: () => [{ ...item, readOnly: mode === "viewing" }] as unknown as ReviewItemPlacement[],
+        deleteReviewItem: vi.fn().mockReturnValue({ ok: true }),
+        acceptReviewItem: vi.fn().mockReturnValue({ ok: true }),
+        rejectReviewItem: vi.fn().mockReturnValue({ ok: true }),
+    };
+    // The viewer lifts its read-only lock for as long as the action runs.
+    const unlock = vi.fn(async <T,>(action: () => T) => {
+        mode = "editing";
+        try { return action(); } finally { mode = "viewing"; }
+    });
+    return { editor, unlock };
+}
+
+it.each(["accept", "reject"] as const)("a person who may edit can %s a change in read mode, and the decision names every id of the change", async (verb) => {
+    const { editor, unlock } = readOnlyFixture();
+    const onResolved = vi.fn();
+    render(<DocxReviewActions editor={editor as unknown as Editor} surface={surface} unlock={unlock as unknown as DocxReviewUnlock} onResolved={onResolved} onReply={vi.fn()} />);
+    fireEvent.contextMenu(surface.firstElementChild!);
+    const label = verb === "accept" ? "Accept tracked change" : "Reject tracked change";
+    const entry = screen.getByRole("menuitem", { name: label });
+    expect(entry).not.toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(entry);
+    await waitFor(() => expect(onResolved).toHaveBeenCalledWith(["1002", "1001"], verb));
+    expect(unlock).toHaveBeenCalledOnce();
+    expect(editor[`${verb}ReviewItem`]).toHaveBeenCalledWith("change-2");
+    expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("a reader who may not edit gets the normal menu: nothing is intercepted, nothing is offered", () => {
+    const { editor } = readOnlyFixture();
+    const normalMenu = vi.fn();
+    surface.addEventListener("contextmenu", normalMenu);
+    render(<DocxReviewActions editor={editor as unknown as Editor} surface={surface} onReply={vi.fn()} />);
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    surface.firstElementChild!.dispatchEvent(event);
+    expect(normalMenu).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("menu")).toBeNull();
+});
+
+it("tells the person once, calmly, when the editor refuses the decision, and announces nothing", async () => {
+    const { editor, unlock } = readOnlyFixture();
+    editor.acceptReviewItem.mockReturnValue({ ok: false });
+    const onResolved = vi.fn();
+    render(<DocxReviewActions editor={editor as unknown as Editor} surface={surface} unlock={unlock as unknown as DocxReviewUnlock} onResolved={onResolved} onReply={vi.fn()} />);
+    fireEvent.contextMenu(surface.firstElementChild!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Accept tracked change" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("This action could not be applied."));
+    expect(onResolved).not.toHaveBeenCalled();
+});
+
+it("in edit mode too the decision names every id of the change", () => {
+    const { editor } = readOnlyFixture();
+    const editing = { ...editor, snapshot: () => ({ editable: true, editingMode: "editing" }), getReviewItems: () => [{ kind: "revision", key: "change-2", readOnly: false, item: { revisionKind: "insert", addresses: [{ id: "1002", author: "Author", date: "date" }, { id: "1001", author: "Author", date: "date" }], ranges: [{ partName: "/word/document.xml" }] } }] as unknown as ReviewItemPlacement[] };
+    const onResolved = vi.fn();
+    render(<DocxReviewActions editor={editing as unknown as Editor} surface={surface} onResolved={onResolved} onReply={vi.fn()} />);
+    fireEvent.contextMenu(surface.firstElementChild!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reject tracked change" }));
+    expect(onResolved).toHaveBeenCalledWith(["1002", "1001"], "reject");
 });

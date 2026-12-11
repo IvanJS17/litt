@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { EditCardUI } from "@mike/ui";
-import { resolveDocumentEdit } from "@/app/lib/mikeApi";
+import { resolveEdit } from "./editResolution";
 import type { EditAnnotation } from "../shared/types";
 import { RESPONSE_GLASS_SURFACE } from "./message/messageStyles";
-import { docxRevisionElements } from "../shared/views/docxRevisionElements";
+import { docxEditElements } from "../shared/views/docxRevisionElements";
 import { useTranslations } from "next-intl";
 
 /**
@@ -78,8 +78,13 @@ export function applyOptimisticResolution(
         const container = scroll.querySelector(".docx-view-container");
         if (!container) return;
 
-        const insertions = docxRevisionElements(container, "ins", annotation.ins_w_id, annotation.inserted_text);
-        const deletions = docxRevisionElements(container, "del", annotation.del_w_id, annotation.deleted_text);
+        // Every id the edit carries: an added paragraph's first id is on its
+        // mark, not on its words.
+        const marks = docxEditElements(container, annotation);
+        const ofKind = (...kinds: string[]) =>
+            marks.filter((mark) => kinds.includes(mark.dataset.revisionKind ?? ""));
+        const insertions = ofKind("insert", "moveTo");
+        const deletions = ofKind("delete", "moveFrom");
 
         if (verb === "accept") {
             insertions.forEach(keep);
@@ -195,22 +200,8 @@ export function EditCard({
             console.error("[EditCard] optimistic update threw", e);
         }
         try {
-            const data = await resolveDocumentEdit(
-                annotation.document_id,
-                annotation.edit_id,
-                verb,
-            );
-            const nextStatus =
-                data.status ?? (verb === "accept" ? "accepted" : "rejected");
+            const nextStatus = await resolveEdit(annotation, verb, { onResolved });
             setLocalStatus(nextStatus);
-            onResolved?.({
-                editId: annotation.edit_id,
-                documentId: annotation.document_id,
-                status: nextStatus,
-                versionId: data.version_id,
-                downloadUrl: data.download_url,
-                trainingHeld: data.training_held === true,
-            });
         } catch (e) {
             console.error("EditCard resolve failed", e);
             try {

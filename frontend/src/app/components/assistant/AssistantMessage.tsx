@@ -22,6 +22,7 @@ import {
 } from "@/app/lib/assistantMarkdownExport";
 import { useOptionalUserProfile } from "@/app/contexts/UserProfileContext";
 import { EditCard } from "./EditCard";
+import { EditorDecisionSync } from "./useEditorDecisions";
 import { PreResponseWrapper } from "./PreResponseWrapper";
 import { ResponseStatus, type StatusState } from "./message/ResponseStatus";
 import { DocSearchBlock } from "./message/DocSearchBlock";
@@ -982,10 +983,25 @@ function AssistantMessageImpl({
                                 // minimisable wrapper / bulk-actions UI and
                                 // render the bare EditCard — no value in
                                 // bulk controls for a single item.
+                                // The cards stay in step with a change the reader
+                                // decides in the document (even while collapsed).
+                                const sync = (
+                                    <EditorDecisionSync
+                                        pending={pending}
+                                        handlers={{ onResolved: handleEditResolved }}
+                                    />
+                                );
                                 if (cards.length <= 1) {
-                                    return cards;
+                                    return (
+                                        <>
+                                            {sync}
+                                            {cards}
+                                        </>
+                                    );
                                 }
                                 return (
+                                    <>
+                                    {sync}
                                     <EditCardsSection
                                         pending={pending}
                                         filenameByDocId={filenameByDocId}
@@ -995,6 +1011,7 @@ function AssistantMessageImpl({
                                         onResolved={handleEditResolved}
                                         onError={onEditError}
                                     />
+                                    </>
                                 );
                             })()}
                     </div>

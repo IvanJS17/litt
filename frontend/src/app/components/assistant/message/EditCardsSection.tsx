@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { EditCardsSectionUI, PillButtonUI } from "@mike/ui";
 import { RESPONSE_GLASS_SURFACE } from "./messageStyles";
-import { resolveDocumentEdit } from "@/app/lib/mikeApi";
+import { resolveEdit } from "../editResolution";
 import type { EditAnnotation } from "../../shared/types";
 import { applyOptimisticResolution } from "../EditCard";
 import { useTranslations } from "next-intl";
@@ -83,22 +83,7 @@ function BulkEditActions({
                     );
                 }
                 try {
-                    const data = await resolveDocumentEdit(
-                        annotation.document_id,
-                        annotation.edit_id,
-                        verb,
-                    );
-                    const nextStatus =
-                        data.status ??
-                        (verb === "accept" ? "accepted" : "rejected");
-                    onResolved?.({
-                        editId: annotation.edit_id,
-                        documentId: annotation.document_id,
-                        status: nextStatus,
-                        versionId: data.version_id,
-                        downloadUrl: data.download_url,
-                        trainingHeld: data.training_held === true,
-                    });
+                    await resolveEdit(annotation, verb, { onResolved });
                 } catch (e) {
                     console.error("[BulkEditActions] resolve failed", e);
                     try {

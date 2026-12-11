@@ -74,7 +74,7 @@ import {
 import { buildDownloadUrl } from "../../../../lib/downloadTokens";
 import { contentSha256, loadActiveVersion } from "../../../../lib/documentVersions";
 import { type CommentEditInput, type EditInput, type FormatEditInput, type ParagraphEditInput } from "../../../../lib/docxEditClient";
-import { MAX_COMMENT_EDITS, MAX_FORMAT_EDITS, MAX_PARAGRAPH_EDITS, MAX_TEXT_EDITS, validateCommentEdit, validateFormatEdit, validateParagraphEdit } from "../../../../lib/docxEditInput";
+import { MAX_COMMENT_EDITS, MAX_FORMAT_EDITS, MAX_PARAGRAPH_EDITS, MAX_TEXT_EDITS, validateCommentEdit, validateFormatEdit, validateParagraphEdit, validateTextEdit } from "../../../../lib/docxEditInput";
 import {
   citationHint,
   citationReminder,
@@ -1470,15 +1470,18 @@ export async function runToolCalls(
             commentIndex.push(index);
           } else commentRefusals.push({ index, reason: checked.reason });
         });
-        const edits: EditInput[] = (editsRaw as Record<string, unknown>[]).map(
-          (e) => ({
-            find: String(e.find ?? ""),
-            replace: String(e.replace ?? ""),
-            context_before: String(e.context_before ?? ""),
-            context_after: String(e.context_after ?? ""),
-            reason: e.reason ? String(e.reason) : undefined,
-          }),
-        );
+        // A substitution whose replacement the file cannot hold (the one XML rule, lib/xmlText.ts)
+        // is refused with the reason like every other kind.
+        const edits: EditInput[] = [];
+        const textRefusals: { index: number; reason: string }[] = [];
+        const textIndex: number[] = [];
+        (editsRaw as unknown[]).forEach((raw, index) => {
+          const checked = validateTextEdit(raw);
+          if (checked.ok) {
+            edits.push(checked.edit);
+            textIndex.push(index);
+          } else textRefusals.push({ index, reason: checked.reason });
+        });
         // A stop while this waits behind another edit of the document ends
         // the wait (runUnlessAborted resolves to null): the edit is skipped.
         const result = await documentLocks.runUnlessAborted(
@@ -1569,7 +1572,7 @@ export async function runToolCalls(
               version_id: result.version_id,
               version_number: result.version_number,
               applied: result.annotations.length,
-              errors: result.errors,
+              errors: [...textRefusals, ...result.errors.map((e) => ({ ...e, index: textIndex[e.index] ?? e.index }))],
               ...(formatsRaw.length
                 ? {
                     // Tracked format changes: the person accepts or rejects them in the editor.
@@ -1627,6 +1630,7 @@ export async function runToolCalls(
               ok: false,
               error: result.error,
               // What was refused before it reached the file, so the model can fix it.
+              ...(textRefusals.length ? { errors: textRefusals } : {}),
               ...(formatRefusals.length ? { format_errors: formatRefusals } : {}),
               ...(paragraphRefusals.length ? { paragraph_errors: paragraphRefusals } : {}),
               ...(commentRefusals.length ? { comment_errors: commentRefusals } : {}),

@@ -47,7 +47,7 @@ describe("comment edits: validation", () => {
         expect(refused({ anchor: "x".repeat(401), text: "b" })).toMatch(/anchor must be/);
         expect(refused({ anchor: "a", text: "   " })).toMatch(/text must be/);
         expect(refused({ anchor: "a", text: "x".repeat(MAX_COMMENT_CHARS + 1) })).toMatch(/too long/);
-        expect(refused({ anchor: "a", text: "uno\u0000dos" })).toMatch(/control characters/);
+        expect(refused({ anchor: "a", text: "uno\u0000dos" })).toMatch(/U\+0000 at position 3/);
         expect(refused("x")).toMatch(/must be an object/);
     });
     it("turns line breaks into spaces: a comment is one paragraph of plain text", () => {

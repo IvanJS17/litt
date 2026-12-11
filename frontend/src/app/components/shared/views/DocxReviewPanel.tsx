@@ -23,7 +23,7 @@ import { X } from "lucide-react";
 import { TextButtonUI } from "@mike/ui";
 import { DocxCommentComposer } from "./DocxCommentComposer";
 import { groupCommentThreads } from "./commentThreads";
-import { DocxReviewActions } from "./DocxReviewActions";
+import { DocxReviewActions, type DocxReviewUnlock } from "./DocxReviewActions";
 import { DocxCommentCard } from "./DocxCommentCard";
 import { openReviewPane, useRequestedReviewPane } from "./docxReviewPane";
 import { useTranslations } from "next-intl";
@@ -35,8 +35,14 @@ export function DocxReviewPanel({
     toolbar = null,
     surface = null,
     rail = null,
+    unlock,
+    onRevisionsResolved,
 }: {
     editor: Editor | null;
+    /** Present where a viewer is read-only only as the reader's guard against typing by accident. */
+    unlock?: DocxReviewUnlock;
+    /** A tracked change was accepted or rejected in the document; `ids` are all its revision ids. */
+    onRevisionsResolved?: (ids: string[], verb: "accept" | "reject") => void;
     author?: string;
     toolbar?: HTMLElement | null;
     surface?: HTMLElement | null;
@@ -94,6 +100,8 @@ export function DocxReviewPanel({
                     surface={surface}
                     panel={column}
                     author={author}
+                    unlock={unlock}
+                    onResolved={onRevisionsResolved}
                     onReply={(key) => inBubble(() => startReply(key))}
                     onEdit={(key) => inBubble(() => startEdit(key))}
                     onView={(key) => inBubble(() => setViewRequest({ key }))}

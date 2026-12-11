@@ -7,6 +7,7 @@ import { useDocxSave } from "@/app/hooks/useDocxSave";
 import { DocxRenderBoundary } from "./DocxRenderBoundary";
 import { DocxSaveErrorPopup } from "./DocxSaveErrorPopup";
 import { downloadBlob } from "@/app/lib/downloadDocument";
+import { announceDocRevisionsResolved } from "@/app/lib/docxDecisionBus";
 import type { DocxCloseGuard, DocxMode, DocxSaveState, DocxSurface } from "./DocxRenderer.types";
 import type { CitationQuote } from "../types";
 import { WarningPopup } from "@/app/components/popups/WarningPopup";
@@ -54,6 +55,8 @@ interface Props {
         deleted_text?: string;
         ins_w_id?: string | null;
         del_w_id?: string | null;
+        /** Every revision id the change carries, where it has more than those two. */
+        w_ids?: readonly string[] | null;
     } | null;
     refetchKey?: number | string;
     cacheBytes?: boolean;
@@ -68,8 +71,8 @@ interface Props {
 
 function focusHighlights(surface: DocxSurface, props: Props): boolean {
     const edit = props.highlightEdit;
-    if (edit && (edit.ins_w_id != null || edit.del_w_id != null)
-        && surface.activateRevision?.({ ins: edit.ins_w_id, del: edit.del_w_id })) return true;
+    if (edit && (edit.ins_w_id != null || edit.del_w_id != null || edit.w_ids?.length)
+        && surface.activateRevision?.({ ins: edit.ins_w_id, del: edit.del_w_id, all: edit.w_ids })) return true;
     surface.clearRevisionHighlight?.();
     const text = edit?.inserted_text || edit?.deleted_text;
     if (text && surface.selectText?.(text)) return true;
@@ -250,6 +253,16 @@ function DocxViewContent(props: Props) {
         setChangedKey(renderKey);
         markChanged();
     }, [bytes, renderKey, markChanged, canEdit]);
+    // A change decided in the document is told to the chat once the file
+    // without it is stored: until then the server would still find it there.
+    // If it cannot be stored nothing is announced, and the save says so.
+    const onRevisionsResolved = useCallback((ids: string[], verb: "accept" | "reject") => {
+        if (!canEdit || displayUrl) return;
+        onChange();
+        void save().then(() => {
+            if (!hasUnsavedChanges()) announceDocRevisionsResolved({ documentId, ids, verb });
+        });
+    }, [canEdit, displayUrl, onChange, save, hasUnsavedChanges, documentId]);
     const download = useCallback(async (providedBytes?: ArrayBuffer) => {
         const surface = surfaceRef.current;
         if (!surface?.exportDocx || downloading) return;
@@ -329,7 +342,7 @@ function DocxViewContent(props: Props) {
                     {bytes && (
                         <DocxRenderBoundary key={renderKey} onError={onError}>
                             <Suspense fallback={null}>
-                                <DocxRenderer bytes={bytes} mode={initialMode} toolbarVisible={canEdit ? props.toolbarVisible : false} filename={props.filename} author={props.author} onChange={onChange} onSave={displayUrl ? download : docxSave.save} onReady={onReady} onError={onError} onRefused={onRefused} />
+                                <DocxRenderer bytes={bytes} mode={initialMode} toolbarVisible={canEdit ? props.toolbarVisible : false} readOnly={!canEdit || !!displayUrl} filename={props.filename} author={props.author} onChange={onChange} onRevisionsResolved={onRevisionsResolved} onSave={displayUrl ? download : docxSave.save} onReady={onReady} onError={onError} onRefused={onRefused} />
                             </Suspense>
                         </DocxRenderBoundary>
                     )}

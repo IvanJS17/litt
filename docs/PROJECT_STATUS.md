@@ -284,10 +284,11 @@ matter now:
 - Word editing, T18 option B ([`document-editing.md`](document-editing.md)): stage 1 (font,
   «format like», clean copy) and stage 2 part 1 (insert/delete of whole paragraphs keeping list
   numbering; «Volver a la versión anterior», one version per assistant reply) are in `main`.
-  Stage 2 part 2 (branch `feat/t18b-comments-screen`, in review, not deployed): assistant-written
-  Word comments (`comment_edits`; Word add-in `add_word_comments`) and the standalone assistant
-  page settling the document panel before an undo. Next PR: upstream's screen improvements
-  (bubble by every revision id, right-click Accept/Reject in read mode, card ↔ document decision sync).
+  Stage 2 part 2 (comments, #564) is in `main`. Stage 2 part 3 (branch `feat/t18b-change-screen`, in
+  review, not deployed): the change bubble and its decision by every revision id, right-click Accept/Reject in
+  the viewer's read mode (`content.edit` only), the chat card ↔ document decision sync through the existing
+  accept/reject route (no new route), and one XML validator for every kind of edit. With it T18 is complete
+  under option B.
 - Owner confirmation of the legal wording that covers citation checks on tabular
   cells and playbook drafts (TD-047). Those checks are already live.
 - Real end-to-end test of the MCP server with Claude and ChatGPT, run by the owner

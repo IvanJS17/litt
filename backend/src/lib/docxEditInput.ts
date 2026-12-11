@@ -4,6 +4,7 @@
 // so the API may import it. The work is in docxEdit.ts (parser process only).
 
 import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
+import { xmlTextProblem } from "./xmlText";
 
 export const MAX_TEXT_EDITS = 200;
 export const MAX_FORMAT_EDITS = 100;
@@ -90,6 +91,8 @@ export interface DocxEditSummary {
     formatErrors: { index: number; reason: string }[];
     /** resolve: whether every id was found; too_large: the body is past the editable size. */
     found?: boolean;
+    /** resolve: which of the asked ids were in the file (one pass can decide several changes). */
+    foundIds?: string[];
     tooLarge?: boolean;
     /** cleanCopy: how many tracked changes and comments the copy lost. */
     accepted?: number;
@@ -117,7 +120,11 @@ export function validateFormatEdit(raw: unknown): { ok: true; edit: FormatEditIn
     const like = text("like", MAX_LOCATOR_CHARS);
     const family = text("font_family", MAX_FONT_NAME_CHARS);
     if (find === null || like === null || family === null) return { ok: false, reason: "find, like and font_family must be non-empty text of a sensible length." };
-    if (family && /[\u0000-\u001f<>"&]/.test(family)) return { ok: false, reason: "font_family has characters a font name cannot have." };
+    if (family) {
+        const problem = xmlTextProblem(family, "font_family");
+        if (problem) return { ok: false, reason: problem };
+        if (/[\u0000-\u001f<>"&]/.test(family)) return { ok: false, reason: "font_family has characters a font name cannot have." };
+    }
     const size = input.font_size_pts;
     if (size !== undefined && (typeof size !== "number" || !Number.isFinite(size) || size < 1 || size > 200))
         return { ok: false, reason: "font_size_pts must be a number of points between 1 and 200." };
@@ -178,8 +185,10 @@ export function validateParagraphEdit(raw: unknown): { ok: true; edit: Paragraph
     const text = input.text;
     if (typeof text !== "string" || !text.trim()) return { ok: false, reason: "text must be the words of the new paragraph." };
     if (text.length > MAX_PARAGRAPH_CHARS) return { ok: false, reason: `text is too long: at most ${MAX_PARAGRAPH_CHARS} characters per paragraph.` };
-    if (/[\r\n\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text))
-        return { ok: false, reason: "text is ONE paragraph: no line breaks or control characters. Use one insert per paragraph." };
+    const problem = xmlTextProblem(text, "text");
+    if (problem) return { ok: false, reason: problem };
+    if (/[\r\n]/.test(text))
+        return { ok: false, reason: "text is ONE paragraph: no line breaks. Use one insert per paragraph." };
     // The number is Word's: a typed «7.» would be a second number next to the automatic one.
     return { ok: true, edit: { op, anchor, text, ...(like !== undefined ? { like } : {}), ...reason } };
 }
@@ -210,10 +219,53 @@ export function validateCommentEdit(raw: unknown): { ok: true; edit: CommentEdit
     const text = input.text;
     if (typeof text !== "string" || !text.trim()) return { ok: false, reason: "text must be the words of the comment." };
     if (text.length > MAX_COMMENT_CHARS) return { ok: false, reason: `text is too long: at most ${MAX_COMMENT_CHARS} characters per comment.` };
-    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(text))
-        return { ok: false, reason: "text has control characters: a comment is plain text." };
+    const problem = xmlTextProblem(text, "text");
+    if (problem) return { ok: false, reason: problem };
+    if (/[\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(text))
+        return { ok: false, reason: "text has control or direction-override characters: a comment is plain text." };
     // One paragraph of plain text: line breaks become spaces.
     return { ok: true, edit: { anchor, text: text.split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean).join(" ") } };
+}
+
+/**
+ * A tracked substitution as the rewriter may receive it, or why it is refused. What is written into
+ * the file is `replace`: it goes through the same XML rule as every other kind of text.
+ */
+export function validateTextEdit(raw: unknown): { ok: true; edit: EditInput } | { ok: false; reason: string } {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, reason: "An edit must be an object." };
+    const input = raw as Record<string, unknown>;
+    const text = (key: string): string => String(input[key] ?? "");
+    const replace = text("replace");
+    const problem = xmlTextProblem(replace, "replace");
+    if (problem) return { ok: false, reason: problem };
+    return {
+        ok: true,
+        edit: {
+            find: text("find"),
+            replace,
+            context_before: text("context_before"),
+            context_after: text("context_after"),
+            ...(input.reason ? { reason: String(input.reason) } : {}),
+        },
+    };
+}
+
+/**
+ * The op's own check, whatever the caller validated: the text of every kind of edit that is written
+ * into the file. Throws with the reason; the author's name is not model output and is cleaned by the
+ * op instead (`stripInvalidXmlChars`).
+ */
+export function assertXmlSafeArgs(args: DocxEditArgs): void {
+    if (args.kind !== "edit") return;
+    const check = (text: string | undefined, what: string) => {
+        if (text === undefined) return;
+        const problem = xmlTextProblem(text, what);
+        if (problem) throw new Error(`invalid_xml_text: ${problem}`);
+    };
+    for (const edit of args.edits) check(edit.replace, "replace");
+    for (const edit of args.formats) check(edit.font_family, "font_family");
+    for (const edit of args.paragraphs ?? []) if (edit.op !== "delete") check(edit.text, "text");
+    for (const edit of args.comments ?? []) check(edit.text, "text");
 }
 
 // ---- the packed answer: 4-byte big-endian length of the JSON summary, the summary, then the file ----

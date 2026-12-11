@@ -9,10 +9,11 @@ const state = vi.hoisted(() => ({
     user: { id: "user-1", email: "reviewer@example.test" } as { id: string; email: string } | null,
     name: "Signed-in reviewer" as string | null,
     failure: null as { reason: string } | null,
+    panel: {} as Record<string, unknown>,
 }));
 vi.mock("@docx-editor.dev/react", () => ({ useOpenFailure: () => ({ failure: state.failure }), DocxEditor: (props: Record<string, unknown> & { children?: React.ReactNode }) => { state.props = props; return <div>{props.children}<div className="docx-toolbar" role="toolbar" /><div className="docx-paginated-surface" /><div className="docx-editor__scroll-container" /></div>; } }));
 vi.mock("@docx-editor.dev/fonts", () => ({ packagedFonts: () => ({}) }));
-vi.mock("./DocxReviewPanel", () => ({ DocxReviewPanel: () => null }));
+vi.mock("./DocxReviewPanel", () => ({ DocxReviewPanel: (props: Record<string, unknown>) => { state.panel = props; return null; } }));
 vi.mock("@/app/contexts/AuthContext", () => ({ useOptionalAuth: () => ({ user: state.user }) }));
 vi.mock("@/app/contexts/UserProfileContext", () => ({ useOptionalUserProfile: () => ({ profile: { displayName: state.name } }) }));
 
@@ -288,4 +289,55 @@ it("turns off the packaged open-failure dialog and reports a refusal, whenever i
     rerender(<DocxRenderer {...props} />);
     expect(onRefused).toHaveBeenCalledTimes(1);
     state.failure = null;
+});
+
+it("finds an added paragraph by the id of its mark alone: the editor lists the mark and its words as ONE change", () => {
+    const onReady = vi.fn();
+    render(<DocxRenderer bytes={new ArrayBuffer(1)} mode="edit" onReady={onReady} onError={vi.fn()} onRefused={vi.fn()} />);
+    const paragraph = { kind: "revision", key: "paragraph", isActive: false, item: { revisionKind: "insert", addresses: [{ id: "1002" }, { id: "1001" }], ranges: [{ partName: "/word/document.xml", start: { paragraphId: "p" } }] } };
+    const editor = {
+        snapshot: () => ({ reviewPaneOpen: false }),
+        on: vi.fn().mockReturnValue(vi.fn()),
+        getReviewItems: () => [paragraph],
+        setActiveReviewItem: vi.fn().mockReturnValue({ ok: true }),
+        clearHighlights: vi.fn(),
+        exec: vi.fn(),
+        query: vi.fn(),
+    };
+    act(() => (state.props.onReady as (editor: unknown) => void)(editor));
+    const surface = onReady.mock.calls[0][0];
+    // Only the mark's id, as a card that does not know the words' id has it (and the words' id alone, too).
+    expect(surface.activateRevision({ ins: "1002" })).toBe(true);
+    expect(editor.setActiveReviewItem).toHaveBeenLastCalledWith("paragraph", { reveal: "center" });
+    expect(surface.activateRevision({ ins: "1001" })).toBe(true);
+    expect(editor.setActiveReviewItem).toHaveBeenLastCalledWith("paragraph", { reveal: "center" });
+    // Or by every id the card carries.
+    expect(surface.activateRevision({ all: ["1002", "1001"] })).toBe(true);
+    expect(editor.setActiveReviewItem).toHaveBeenCalledTimes(3);
+    // No text selection was made to stand in for the bubble.
+    expect(editor.exec).not.toHaveBeenCalled();
+});
+
+it("lifts the read-only lock only for a person who may edit, and only while a decision runs", async () => {
+    const props = { bytes: new ArrayBuffer(1), mode: "edit" as const, onReady: vi.fn(), onError: vi.fn(), onRefused: vi.fn() };
+    const { rerender } = render(<DocxRenderer {...props} toolbarVisible={false} />);
+    const editor = { snapshot: () => ({ reviewPaneOpen: false, editingMode: state.props.mode === "view" ? "viewing" : "editing" }), on: vi.fn().mockReturnValue(vi.fn()) };
+    act(() => (state.props.onReady as (editor: unknown) => void)(editor));
+    const unlock = state.panel.unlock as (<T>(action: () => T) => Promise<T | null>) | undefined;
+    expect(unlock).toBeTypeOf("function");
+    expect(state.props.mode).toBe("view");
+    let seen: unknown = null;
+    let result: unknown;
+    let running: Promise<unknown> = Promise.resolve();
+    act(() => { running = unlock!(() => { seen = state.props.mode; return "decided"; }); });
+    await act(async () => { result = await running; });
+    expect(result).toBe("decided");
+    expect(seen).toBe("edit");
+    expect(state.props.mode).toBe("view");
+    // A person who may not edit gets no way to lift it: nothing new for them.
+    rerender(<DocxRenderer {...props} toolbarVisible={false} readOnly />);
+    expect(state.panel.unlock).toBeUndefined();
+    // Nor does a viewer the caller opened as a plain reader.
+    rerender(<DocxRenderer {...props} mode="view" toolbarVisible={false} />);
+    expect(state.panel.unlock).toBeUndefined();
 });

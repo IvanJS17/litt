@@ -45,6 +45,30 @@ describe("paragraph edits: validation", () => {
     it("has a cap per call", () => expect(MAX_PARAGRAPH_EDITS).toBe(50));
 });
 
+describe("paragraph edits: every revision id of the change is reported", () => {
+    it("an inserted paragraph reports its mark and its words, an erased one the same, and each id is in the file", async () => {
+        const done = await applyTrackedEdits(await numberedContract(), [], {
+            author: "LiTT",
+            paragraphs: [
+                { op: "insert_after", anchor: "Dos beta", text: "Cuatro delta." },
+                { op: "delete", paragraph: "Uno alfa" },
+            ],
+        });
+        expect(done.paragraphErrors).toEqual([]);
+        const xml = await body(done.bytes);
+        const [inserted, erased] = done.paragraphs;
+        for (const change of [inserted, erased]) {
+            const mark = change.insId ?? change.delId!;
+            expect(change.wIds).toBeDefined();
+            expect(change.wIds!.length).toBeGreaterThanOrEqual(2);
+            expect(change.wIds).toContain(mark);
+            for (const id of change.wIds!) expect(xml).toContain(`w:id="${id}"`);
+        }
+        // The words' id is not the mark's: a card that knew only the mark could not find them.
+        expect(new Set(inserted.wIds).size).toBe(inserted.wIds!.length);
+    });
+});
+
 describe("paragraph edits: insert", () => {
     it("inserts after a numbered clause as a tracked change that keeps numbering, style and run format; the text is literal", async () => {
         const literal = "Cuatro delta. Pagará *10%* y _más_ [x](y) <b>& `z`";

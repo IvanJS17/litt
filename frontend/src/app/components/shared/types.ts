@@ -235,6 +235,8 @@ export interface EditAnnotation {
   change_id: string;
   del_w_id?: string;
   ins_w_id?: string;
+  /** Every revision id the change carries in the file, when it has more than those two. */
+  w_ids?: string[];
   deleted_text: string;
   inserted_text: string;
   context_before?: string;
