@@ -73,8 +73,8 @@ import {
 } from "../../../../lib/documentTypes";
 import { buildDownloadUrl } from "../../../../lib/downloadTokens";
 import { contentSha256, loadActiveVersion } from "../../../../lib/documentVersions";
-import { type EditInput, type FormatEditInput, type ParagraphEditInput } from "../../../../lib/docxEditClient";
-import { MAX_FORMAT_EDITS, MAX_PARAGRAPH_EDITS, MAX_TEXT_EDITS, validateFormatEdit, validateParagraphEdit } from "../../../../lib/docxEditInput";
+import { type CommentEditInput, type EditInput, type FormatEditInput, type ParagraphEditInput } from "../../../../lib/docxEditClient";
+import { MAX_COMMENT_EDITS, MAX_FORMAT_EDITS, MAX_PARAGRAPH_EDITS, MAX_TEXT_EDITS, validateCommentEdit, validateFormatEdit, validateParagraphEdit } from "../../../../lib/docxEditInput";
 import {
   citationHint,
   citationReminder,
@@ -1358,6 +1358,7 @@ export async function runToolCalls(
       const editsRaw = (args.edits ?? []) as unknown[] | undefined;
       const formatsRaw = Array.isArray(args.format_edits) ? (args.format_edits as unknown[]) : [];
       const paragraphsRaw = Array.isArray(args.paragraph_edits) ? (args.paragraph_edits as unknown[]) : [];
+      const commentsRaw = Array.isArray(args.comment_edits) ? (args.comment_edits as unknown[]) : [];
       const docId = resolveDocLabel(rawDocId, docStore, docIndex) ?? rawDocId;
       const docInfo = docStore.get(docId);
       const indexed = docIndex?.[docId];
@@ -1411,14 +1412,15 @@ export async function runToolCalls(
         });
       } else if (
         !Array.isArray(editsRaw) ||
-        (editsRaw.length === 0 && formatsRaw.length === 0 && paragraphsRaw.length === 0) ||
+        (editsRaw.length === 0 && formatsRaw.length === 0 && paragraphsRaw.length === 0 && commentsRaw.length === 0) ||
         editsRaw.length > MAX_TEXT_EDITS ||
         formatsRaw.length > MAX_FORMAT_EDITS ||
-        paragraphsRaw.length > MAX_PARAGRAPH_EDITS
+        paragraphsRaw.length > MAX_PARAGRAPH_EDITS ||
+        commentsRaw.length > MAX_COMMENT_EDITS
       ) {
         const err =
-          "edits (or format_edits, or paragraph_edits) is required, must not be empty, and has at most " +
-          `${MAX_TEXT_EDITS} edits, ${MAX_FORMAT_EDITS} format edits and ${MAX_PARAGRAPH_EDITS} paragraph edits.`;
+          "edits (or format_edits, paragraph_edits or comment_edits) is required, must not be empty, and has at most " +
+          `${MAX_TEXT_EDITS} edits, ${MAX_FORMAT_EDITS} format edits, ${MAX_PARAGRAPH_EDITS} paragraph edits and ${MAX_COMMENT_EDITS} comment edits.`;
         emitEditError(docInfo.filename, indexed.document_id, err);
         toolResults.push({
           role: "tool",
@@ -1457,6 +1459,17 @@ export async function runToolCalls(
             paragraphIndex.push(index);
           } else paragraphRefusals.push({ index, reason: checked.reason });
         });
+        // And a comment: unknown fields, a bad anchor or text beyond the bound are refused with the reason.
+        const comments: CommentEditInput[] = [];
+        const commentRefusals: { index: number; reason: string }[] = [];
+        const commentIndex: number[] = [];
+        commentsRaw.forEach((raw, index) => {
+          const checked = validateCommentEdit(raw);
+          if (checked.ok) {
+            comments.push(checked.edit);
+            commentIndex.push(index);
+          } else commentRefusals.push({ index, reason: checked.reason });
+        });
         const edits: EditInput[] = (editsRaw as Record<string, unknown>[]).map(
           (e) => ({
             find: String(e.find ?? ""),
@@ -1489,6 +1502,7 @@ export async function runToolCalls(
               edits,
               formats,
               paragraphs,
+              comments,
               db,
               reuseVersion: turnEditState?.get(indexed.document_id),
               signal: options.signal,
@@ -1576,6 +1590,16 @@ export async function runToolCalls(
                     ],
                   }
                 : {}),
+              ...(commentsRaw.length
+                ? {
+                    // Word comments: not tracked changes, so not counted in `applied`.
+                    comments_added: result.comments.length,
+                    comment_errors: [
+                      ...commentRefusals,
+                      ...result.comment_errors.map((e) => ({ ...e, index: commentIndex[e.index] ?? e.index })),
+                    ],
+                  }
+                : {}),
               next_required_action: [
                 `The edited document remains available as doc_id "${docId}".`,
                 `Before making factual claims about the edited document's final contents, call read_document with doc_id "${docId}" and base the response on that returned text.`,
@@ -1605,6 +1629,7 @@ export async function runToolCalls(
               // What was refused before it reached the file, so the model can fix it.
               ...(formatRefusals.length ? { format_errors: formatRefusals } : {}),
               ...(paragraphRefusals.length ? { paragraph_errors: paragraphRefusals } : {}),
+              ...(commentRefusals.length ? { comment_errors: commentRefusals } : {}),
             }),
           });
         }

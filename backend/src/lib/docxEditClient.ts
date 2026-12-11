@@ -5,11 +5,11 @@
 // Same signatures the XML rewriter had, so the writers of versions keep their shape.
 
 import { runIsolatedExtraction } from "./extraction/isolated";
-import { unpackEditResult, type AppliedParagraph, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
+import { unpackEditResult, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
 import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 
 export type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
-export type { AppliedParagraph, FormatEditInput, ParagraphEditInput } from "./docxEditInput";
+export type { AppliedComment, AppliedParagraph, CommentEditInput, FormatEditInput, ParagraphEditInput } from "./docxEditInput";
 
 const asArrayBuffer = (bytes: Buffer): ArrayBuffer =>
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -29,13 +29,16 @@ export interface ApplyTrackedEditsResult {
     /** Paragraphs inserted or deleted (tracked as w:ins / w:del, paragraph mark included). */
     paragraphs: AppliedParagraph[];
     paragraphErrors: { index: number; reason: string }[];
+    /** Native Word comments written (not tracked changes). */
+    comments: AppliedComment[];
+    commentErrors: { index: number; reason: string }[];
 }
 
-/** Tracked substitutions, then tracked paragraph inserts/deletes and format changes, in one pass of the parser process. */
+/** Tracked substitutions, then native comments, tracked paragraph inserts/deletes and format changes, in one pass of the parser process. */
 export async function applyTrackedEdits(
     bytes: Buffer,
     edits: EditInput[],
-    opts?: { author?: string; formats?: FormatEditInput[]; paragraphs?: ParagraphEditInput[] },
+    opts?: { author?: string; formats?: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[] },
 ): Promise<ApplyTrackedEditsResult> {
     const { summary, bytes: out } = await runEdit(bytes, {
         kind: "edit",
@@ -43,8 +46,9 @@ export async function applyTrackedEdits(
         edits,
         formats: opts?.formats ?? [],
         paragraphs: opts?.paragraphs ?? [],
+        comments: opts?.comments ?? [],
     });
-    return { bytes: out, changes: summary.changes, errors: summary.errors, formats: summary.formats, formatErrors: summary.formatErrors, paragraphs: summary.paragraphs ?? [], paragraphErrors: summary.paragraphErrors ?? [] };
+    return { bytes: out, changes: summary.changes, errors: summary.errors, formats: summary.formats, formatErrors: summary.formatErrors, paragraphs: summary.paragraphs ?? [], paragraphErrors: summary.paragraphErrors ?? [], comments: summary.comments ?? [], commentErrors: summary.commentErrors ?? [] };
 }
 
 export async function resolveTrackedChange(

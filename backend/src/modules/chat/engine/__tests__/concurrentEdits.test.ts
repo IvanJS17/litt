@@ -124,3 +124,36 @@ it("keeps ONE version for all the edits of a turn and tells every card which ver
   const events = written.map((w) => JSON.parse(w.replace(/^data: /, ""))).filter((e) => e.type === "doc_edited");
   expect(events.map((e) => [e.version_id, e.previous_version_id])).toEqual([["v2", "v1"], ["v2", "v1"], ["v2", "v1"]]);
 });
+
+it("sends comment_edits to the op after refusing the ones with unknown fields, and says which; the cap is refused whole", async () => {
+  runEditDocument.mockReset();
+  runEditDocument.mockResolvedValue({
+    ok: true, version_id: "v2", version_number: 2, storage_path: "edit-1", download_url: "", annotations: [], errors: [],
+    formats: [], format_errors: [], paragraph_errors: [],
+    comments: [{ index: 0, anchor: "Dos", text: "Ojo.", author: "Ana (LiTT)" }], comment_errors: [{ index: 0, reason: "anchor not found" }],
+    previous_version_id: "v1",
+  });
+  const docStore = new Map([["doc-0", { filename: "Lease.docx", file_type: "docx" }]]) as never;
+  const docIndex = { "doc-0": { document_id: "d1", version_id: "v1", version_number: 1 } } as never;
+  const written: string[] = [];
+  const call = (args: Record<string, unknown>) =>
+    runToolCalls(
+      [{ id: "c", function: { name: "edit_document", arguments: JSON.stringify({ doc_id: "doc-0", ...args }) } }],
+      docStore, "u1", {} as Db, (chunk: string) => void written.push(chunk), undefined, undefined, docIndex, new Map(),
+      undefined, undefined, undefined, { documentLocks: createKeyedLock() },
+    );
+  const results = await call({ comment_edits: [{ anchor: "Dos", text: "Ojo." }, { anchor: "Tres", text: "x", author: "Otra persona" }, { anchor: "Cuatro" }] });
+  const sent = runEditDocument.mock.calls[0][0];
+  expect(sent.comments).toEqual([{ anchor: "Dos", text: "Ojo." }]);
+  expect(sent.edits).toEqual([]);
+  const tool = JSON.parse((results as { toolResults: { content: string }[] }).toolResults?.[0]?.content ?? "{}");
+  expect(tool.comments_added).toBe(1);
+  // refused here (index 1, 2 of the model's list) and refused by the op (its index 0 is the model's 0)
+  expect(tool.comment_errors.map((e: { index: number }) => e.index).sort()).toEqual([0, 1, 2]);
+  expect(tool.comment_errors.find((e: { index: number; reason: string }) => e.index === 1).reason).toMatch(/Unsupported field.*author/);
+
+  runEditDocument.mockClear();
+  const tooMany = await call({ comment_edits: Array.from({ length: 31 }, () => ({ anchor: "a", text: "b" })) });
+  expect(runEditDocument).not.toHaveBeenCalled();
+  expect(JSON.stringify(tooMany)).toMatch(/30 comment edits/);
+});

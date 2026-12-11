@@ -8,6 +8,12 @@ import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 export const MAX_TEXT_EDITS = 200;
 export const MAX_FORMAT_EDITS = 100;
 export const MAX_PARAGRAPH_EDITS = 50;
+export const MAX_COMMENT_EDITS = 30;
+/** A comment is a note on a passage, not a document: bounded, plain text. */
+export const MAX_COMMENT_CHARS = 2000;
+/** Initials Word shows for a comment the assistant wrote. */
+export const ASSISTANT_COMMENT_INITIALS = "LiTT";
+const MAX_COMMENT_AUTHOR_CHARS = 120;
 export const MAX_RESOLVE_IDS = 400;
 export const MAX_PARAGRAPH_CHARS = 5000;
 const MAX_LOCATOR_CHARS = 400;
@@ -38,8 +44,15 @@ export type ParagraphEditInput =
     | { op: "insert_after" | "insert_before"; anchor: string; text: string; like?: string; reason?: string }
     | { op: "delete"; paragraph: string; reason?: string };
 
+/** A native Word comment on ONE passage of the body (`anchor` finds it; it must occur once). */
+export interface CommentEditInput {
+    anchor: string;
+    /** Plain text: never read as markdown, never a link or a field. */
+    text: string;
+}
+
 export type DocxEditArgs =
-    | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[]; paragraphs?: ParagraphEditInput[] }
+    | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[] }
     | { kind: "resolve"; changeIds: string[]; mode: "accept" | "reject" }
     | { kind: "cleanCopy"; comments: "keep" | "remove" };
 
@@ -55,8 +68,19 @@ export interface AppliedParagraph extends AppliedChange {
     op: ParagraphEditInput["op"];
 }
 
+export interface AppliedComment {
+    index: number;
+    anchor: string;
+    text: string;
+    /** The author Word shows: the person's name and «(LiTT)». */
+    author: string;
+}
+
 export interface DocxEditSummary {
     kind: DocxEditArgs["kind"];
+    /** Comments written (native Word comments: not tracked changes, nothing to accept or reject). */
+    comments?: AppliedComment[];
+    commentErrors?: { index: number; reason: string }[];
     changes: AppliedChange[];
     /** Paragraph insertions and deletions made (tracked). The id of the paragraph mark is in insId / delId. */
     paragraphs?: AppliedParagraph[];
@@ -158,6 +182,38 @@ export function validateParagraphEdit(raw: unknown): { ok: true; edit: Paragraph
         return { ok: false, reason: "text is ONE paragraph: no line breaks or control characters. Use one insert per paragraph." };
     // The number is Word's: a typed «7.» would be a second number next to the automatic one.
     return { ok: true, edit: { op, anchor, text, ...(like !== undefined ? { like } : {}), ...reason } };
+}
+
+/**
+ * The author of a comment the assistant wrote: the person it acts for (the same name the tracked
+ * changes carry) and «(LiTT)», so a reader of the file in Word can tell whose words they are.
+ */
+export function assistantCommentAuthor(person: string): string {
+    const mark = ` (${ASSISTANT_COMMENT_INITIALS})`;
+    const name = person.trim();
+    if (!name || name === ASSISTANT_COMMENT_INITIALS) return ASSISTANT_COMMENT_INITIALS;
+    return name.slice(0, MAX_COMMENT_AUTHOR_CHARS - mark.length) + mark;
+}
+
+const COMMENT_KEYS = ["anchor", "text"] as const;
+
+/** A comment edit as the op may receive it, or why it is refused (the text goes to the model). */
+export function validateCommentEdit(raw: unknown): { ok: true; edit: CommentEditInput } | { ok: false; reason: string } {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, reason: "A comment edit must be an object." };
+    const input = raw as Record<string, unknown>;
+    const unknown = Object.keys(input).filter((key) => !(COMMENT_KEYS as readonly string[]).includes(key));
+    if (unknown.length)
+        return { ok: false, reason: `Unsupported field${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")}. Supported: ${COMMENT_KEYS.join(", ")}.` };
+    const anchor = input.anchor;
+    if (typeof anchor !== "string" || !anchor.trim() || anchor.length > MAX_LOCATOR_CHARS)
+        return { ok: false, reason: "anchor must be text that finds ONE passage of the document (up to 400 characters): the comment is attached to it." };
+    const text = input.text;
+    if (typeof text !== "string" || !text.trim()) return { ok: false, reason: "text must be the words of the comment." };
+    if (text.length > MAX_COMMENT_CHARS) return { ok: false, reason: `text is too long: at most ${MAX_COMMENT_CHARS} characters per comment.` };
+    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(text))
+        return { ok: false, reason: "text has control characters: a comment is plain text." };
+    // One paragraph of plain text: line breaks become spaces.
+    return { ok: true, edit: { anchor, text: text.split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean).join(" ") } };
 }
 
 // ---- the packed answer: 4-byte big-endian length of the JSON summary, the summary, then the file ----

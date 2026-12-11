@@ -6,7 +6,7 @@
 import crypto from "node:crypto";
 import type { EditAnnotation } from "@mike/contracts";
 import { can, ensureDocAccess } from "../../lib/access";
-import { applyTrackedEdits, type EditInput, type FormatEditInput, type ParagraphEditInput } from "../../lib/docxEditClient";
+import { applyTrackedEdits, type CommentEditInput, type EditInput, type FormatEditInput, type ParagraphEditInput } from "../../lib/docxEditClient";
 import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
 import { isVersionHeld } from "../../lib/trainingRelease";
@@ -59,6 +59,8 @@ export async function applyTrackedEditsToDocument(params: {
   formats?: FormatEditInput[];
   /** Tracked whole-paragraph inserts and deletes (numbering kept), validated by the caller. */
   paragraphs?: ParagraphEditInput[];
+  /** Native Word comments written by the assistant (anchor + plain text), validated by the caller. */
+  comments?: CommentEditInput[];
   db: Db;
   /** A long-running review must not apply suggestions to a newer document. */
   expectedVersion?: { id: string; storagePath: string };
@@ -103,6 +105,9 @@ export async function applyTrackedEditsToDocument(params: {
       format_errors: { index: number; reason: string }[];
       /** Paragraphs inserted or deleted, tracked in the file; each one is also an annotation. */
       paragraph_errors: { index: number; reason: string }[];
+      /** Comments written (native Word comments: no accept/reject), and the ones refused with their reason. */
+      comments: { index: number; anchor: string; text: string; author: string }[];
+      comment_errors: { index: number; reason: string }[];
       /** The version that was current before this turn's first edit (undo target). */
       previous_version_id: string;
     }
@@ -178,7 +183,7 @@ export async function applyTrackedEditsToDocument(params: {
   let applied: Awaited<ReturnType<typeof applyTrackedEdits>>;
   try {
     // The file is opened in the isolated parser process, never here.
-    applied = await applyTrackedEdits(current.bytes, edits, { author, formats: params.formats, paragraphs: params.paragraphs });
+    applied = await applyTrackedEdits(current.bytes, edits, { author, formats: params.formats, paragraphs: params.paragraphs, comments: params.comments });
   } catch (error) {
     if (error instanceof ExtractionLimitError) return { ok: false, error: "The document is too large to edit here." };
     if (error instanceof ExtractionBusyError)
@@ -186,17 +191,18 @@ export async function applyTrackedEditsToDocument(params: {
     reportError(error, { tags: { component: "documents", operation: "documents.edit" } });
     return { ok: false, error: "The document could not be edited." };
   }
-  const { bytes: editedBytes, changes: textChanges, errors, formats, formatErrors, paragraphs = [], paragraphErrors = [] } = applied;
+  const { bytes: editedBytes, changes: textChanges, errors, formats, formatErrors, paragraphs = [], paragraphErrors = [], comments = [], commentErrors = [] } = applied;
   // A paragraph insert or delete is one pending change like a substitution: its id is the one of the paragraph mark.
   const changes = [...textChanges, ...paragraphs];
 
-  if (changes.length === 0 && formats.length === 0) {
+  if (changes.length === 0 && formats.length === 0 && comments.length === 0) {
     return {
       ok: false,
       error:
         errors[0]?.reason ??
         formatErrors[0]?.reason ??
         paragraphErrors[0]?.reason ??
+        commentErrors[0]?.reason ??
         "No edits could be applied. Refine context_before/context_after and retry.",
     };
   }
@@ -424,6 +430,8 @@ export async function applyTrackedEditsToDocument(params: {
     formats,
     format_errors: formatErrors,
     paragraph_errors: paragraphErrors,
+    comments,
+    comment_errors: commentErrors,
     previous_version_id: reuseVersion?.previousVersionId ?? activeVersion.id,
   };
 }
