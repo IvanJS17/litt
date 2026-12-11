@@ -10,6 +10,7 @@ import { loadAssistantChat } from "@/app/lib/assistantTurns";
 import { can, roleFrom } from "@/app/lib/permissions";
 import type { Chat } from "@/app/components/shared/types";
 import type { MessageExcerpt } from "@mike/client";
+import type { DocumentVersion } from "@/app/lib/mikeApi";
 
 interface Props {
     /** The chat to show, or `""` for a new one. */
@@ -39,6 +40,9 @@ interface Props {
     /** A passage quoted from the chat beside this one, for the composer. */
     incomingExcerpt?: { id: number; excerpt: MessageExcerpt } | null;
     onIncomingExcerptAdded?: () => void;
+    /** «Volver a la versión anterior»: settle the document's open viewers first, and follow the restored version (see useDocumentPanelBridge). */
+    onBeforeDocumentRestore?: (documentId: string) => Promise<boolean>;
+    onDocumentVersionRestored?: (documentId: string, version: DocumentVersion) => void;
 }
 
 /** One of the assistant page's chats: its thread, loading and standing. */
@@ -56,6 +60,8 @@ export function AssistantChatPane({
     onAskInSideChat,
     incomingExcerpt,
     onIncomingExcerptAdded,
+    onBeforeDocumentRestore,
+    onDocumentVersionRestored,
 }: Props) {
     const router = useRouter();
     const isSideChat = !!sideChat;
@@ -261,6 +267,8 @@ export function AssistantChatPane({
             onAskInSideChat={onAskInSideChat}
             incomingExcerpt={incomingExcerpt}
             onIncomingExcerptAdded={onIncomingExcerptAdded}
+            onBeforeDocumentRestore={onBeforeDocumentRestore}
+            onDocumentVersionRestored={onDocumentVersionRestored}
             // Leaving a thread is not Stop: detach so its answer still
             // finishes and is stored.
             onLoadChat={(chatId) => {
