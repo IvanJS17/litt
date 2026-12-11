@@ -128,8 +128,12 @@ function newParagraphMarkId(session: Session, before: Set<string>, anchorId: str
         if (before.has(revision.id)) continue;
         if (revision.anchorId !== anchorId && !revision.affectedAnchors.some((a) => a.id === anchorId)) continue;
         for (const key of revision.constituentKeys) {
-            const m = /kind=ParaMark:[^:]*:[^:]*:(?:ins|del):(\d+)$/.exec(key);
-            if (m) return m[1];
+            // «kind=ParaMark:<namespace>:<ins|del>:<id>», read by splitting (no backtracking pattern).
+            if (!key.startsWith("kind=ParaMark:")) continue;
+            const parts = key.split(":");
+            const id = parts[parts.length - 1];
+            const element = parts[parts.length - 2];
+            if ((element === "ins" || element === "del") && /^\d+$/.test(id)) return id;
         }
     }
     return null;
