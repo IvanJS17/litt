@@ -692,10 +692,11 @@ export function useWordAssistantChat({
                 ? call.input.comments
                 : [];
               const comments = rawComments.map(parseToolComment);
-              // Same rule as the edits: the backend forwards only valid rows,
-              // so a bad one is a protocol mismatch; refuse the whole call.
+              // The backend forwards only valid rows, so a bad one is a protocol
+              // mismatch: report nothing for the call, and the backend turns each
+              // comment the pane did not answer into an error the model reads.
               if (comments.length === 0 || comments.some((row) => row === null)) {
-                await respond({ error: "No valid comments in tool input." });
+                await respond({ comments: [] });
                 return;
               }
               // A comment is not a change: no card, no transcript row. The

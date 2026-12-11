@@ -58,14 +58,14 @@ export async function addWordComments(requests: WordCommentRequest[]): Promise<W
             await context.sync();
             outcomes.push({ index, status: "added", matches: 1 });
           } catch (error) {
-            outcomes.push({ index, status: "error", error: error instanceof Error ? error.message : "Word could not add the comment." });
+            outcomes.push({ index, status: "error", error: error instanceof Error ? error.message : String(error) });
           }
         }
       }
       return outcomes;
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Word could not add the comments.";
+    const message = error instanceof Error ? error.message : String(error);
     return requests.map((_, index) => ({ index, status: "error" as const, error: message }));
   }
 }
