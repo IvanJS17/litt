@@ -26,6 +26,7 @@ import {
     ChevronLeft,
     ChevronRight,
     FolderOpen,
+    FileText,
     FolderPlus,
 } from "lucide-react";
 import {
@@ -54,10 +55,19 @@ import { useAssistantHistoryStatuses } from "@/app/hooks/useAssistantHistoryStat
 import { useChatRoute } from "@/app/hooks/useChatRoute";
 import { useWorkspaceRoom } from "@/app/hooks/useWorkspaceRoom";
 import {
+    DEFAULT_WORKSPACE_LAYOUT,
+    readWorkspaceLayout,
+    saveWorkspaceLayout,
+    type WorkspaceLayoutPreference,
+} from "@/app/lib/workspaceLayoutPreference";
+import {
     CHAT_DEFAULT,
     DOCUMENT_MIN,
+    DOCUMENT_SIDE_DEFAULT,
     EXPLORER_DEFAULT,
+    PANEL_EDGE_CLASS,
     fitPanelWidths,
+    panelEdge,
     resizeChatSplit,
     resizePanel,
     type WorkspacePanelWidths,
@@ -151,6 +161,16 @@ interface Props {
     params: Promise<{ id: string; chatId?: string }>;
 }
 
+/** CSS `order` for the panels' places on screen; literal so Tailwind sees them. */
+const ORDER_CLASS = [
+    "",
+    "md:order-1",
+    "md:order-2",
+    "md:order-3",
+    "md:order-4",
+    "md:order-5",
+] as const;
+
 /** Drag-handle divider for resizing panels */
 function Divider({
     onDrag,
@@ -222,6 +242,26 @@ export default function ProjectAssistantChatPage({ params }: Props) {
     const workspaceRef = useRef<HTMLDivElement>(null);
     const [explorerCollapsed, setExplorerCollapsed] = useState(false);
     const room = useWorkspaceRoom(workspaceRef, explorerCollapsed);
+    // Where the viewer sits and whether it is folded away, kept in this
+    // browser. The server and the first render use the default; the saved
+    // choice is read in a layout effect beside the one that measures `room`
+    // (until it is measured the page paints one panel), so the default
+    // arrangement is never seen before a saved one.
+    const [layout, setLayout] = useState<WorkspaceLayoutPreference>(
+        DEFAULT_WORKSPACE_LAYOUT,
+    );
+    const layoutRef = useRef(layout);
+    useLayoutEffect(() => {
+        const saved = readWorkspaceLayout();
+        layoutRef.current = saved;
+        setLayout(saved);
+    }, []);
+    const { documentPosition, documentHidden } = layout;
+    // Said aloud when a button changes the layout, for people who cannot see it.
+    const [layoutAnnouncement, setLayoutAnnouncement] = useState("");
+    // Where focus goes once the layout has changed: the control that replaces
+    // the one just pressed.
+    const focusAfterLayout = useRef<"show" | "hide" | null>(null);
 
     const [project, setProject] = useState<Project | null>(null);
     const [projectLoaded, setProjectLoaded] = useState(false);
@@ -258,6 +298,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         explorer: EXPLORER_DEFAULT,
         chat: CHAT_DEFAULT,
         sideChat: CHAT_DEFAULT,
+        document: DOCUMENT_SIDE_DEFAULT,
     });
     const explorerWidth = panelWidths.explorer;
     const sideChatOpen = sideChatId !== null;
@@ -273,6 +314,25 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         mobileView === view
             ? cn(singleView && "min-h-0 flex-1 md:w-full md:rounded-2xl")
             : cn("max-md:hidden", singleView && "hidden");
+    // The viewer is in its rail only where the panels sit side by side; one
+    // at a time, the order and the hiding are ignored (and kept).
+    const viewerHidden = documentHidden && !singleView;
+    // The panel in the center is the flexible one; the chat is when the
+    // viewer is on the right or folded away.
+    const chatFlexible =
+        !singleView && (documentPosition === "side" || documentHidden);
+    const panelEdgeClass = (
+        panel: "explorer" | "document" | "chat" | "sideChat",
+    ) => PANEL_EDGE_CLASS[panelEdge(panel, panelLayout)];
+    // Swapping is CSS `order` alone, so nothing remounts or moves in the DOM
+    // (a moved node loses focus and scroll; the open Word document would
+    // lose its editor). The explorer and its rail stay at 0.
+    const screenOrder =
+        documentPosition === "side"
+            ? { chat: 1, split: 2, sideChat: 3, divider: 4, document: 5 }
+            : { document: 1, divider: 2, chat: 3, split: 4, sideChat: 5 };
+    const orderClass = (position: number) =>
+        singleView ? undefined : ORDER_CLASS[position];
     // "Add to chat" from the explorer or a document tab goes to the chat the
     // reader last used.
     const primaryChatPanelRef = useRef<ProjectChatPanelHandle>(null);
@@ -509,8 +569,9 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         });
         setActiveTabId(docId);
         setSelectedDocId(docId);
-        // On a phone, opening a document shows it.
+        // On a phone, opening a document shows it; so does a hidden viewer.
         setMobileView("document");
+        setDocumentHidden(false);
     }
 
     function closeTab(docId: string) {
@@ -1269,8 +1330,13 @@ export default function ProjectAssistantChatPage({ params }: Props) {
 
     // ── Resize handlers ───────────────────────────────────────────────────────
     const panelLayout = useMemo(
-        () => ({ explorerCollapsed, sideChatOpen }),
-        [explorerCollapsed, sideChatOpen],
+        () => ({
+            explorerCollapsed,
+            sideChatOpen,
+            documentPosition,
+            documentHidden,
+        }),
+        [explorerCollapsed, sideChatOpen, documentPosition, documentHidden],
     );
 
     const onExplorerDividerDrag = useCallback(
@@ -1288,24 +1354,96 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         [panelLayout],
     );
 
+    // The line between the viewer and the chat moves the width of the one on
+    // the right, which is the chat or, when it is the viewer, the viewer.
     const onChatDividerDrag = useCallback(
         (dx: number) => {
+            const panel = documentPosition === "side" ? "document" : "chat";
             setPanelWidths((current) =>
                 resizePanel(
                     current,
-                    "chat",
-                    current.chat - dx,
+                    panel,
+                    current[panel] - dx,
                     workspaceRef.current?.clientWidth,
                     panelLayout,
                 ),
             );
         },
-        [panelLayout],
+        [panelLayout, documentPosition],
     );
 
-    const onChatSplitDividerDrag = useCallback((dx: number) => {
-        setPanelWidths((current) => resizeChatSplit(current, dx));
-    }, []);
+    // With the chat flexible the line between the chats moves the side chat
+    // alone; otherwise one chat gives the other its width.
+    const onChatSplitDividerDrag = useCallback(
+        (dx: number) => {
+            setPanelWidths((current) =>
+                chatFlexible
+                    ? resizePanel(
+                          current,
+                          "sideChat",
+                          current.sideChat - dx,
+                          workspaceRef.current?.clientWidth,
+                          panelLayout,
+                      )
+                    : resizeChatSplit(current, dx),
+            );
+        },
+        [chatFlexible, panelLayout],
+    );
+
+    function updateLayout(patch: Partial<WorkspaceLayoutPreference>) {
+        const next = { ...layoutRef.current, ...patch };
+        layoutRef.current = next;
+        setLayout(next);
+        saveWorkspaceLayout(next);
+    }
+
+    // Read from a ref: a citation resolves after the click, and must see
+    // the layout as it is by then.
+    function setDocumentHidden(hidden: boolean) {
+        if (layoutRef.current.documentHidden !== hidden)
+            updateLayout({ documentHidden: hidden });
+    }
+
+    function swapDocumentPosition() {
+        const position =
+            layoutRef.current.documentPosition === "center" ? "side" : "center";
+        updateLayout({ documentPosition: position });
+        setLayoutAnnouncement(
+            t(
+                position === "side"
+                    ? "projects.workspace.layout.announceChatCentered"
+                    : "projects.workspace.layout.announceDocumentCentered",
+            ),
+        );
+    }
+
+    function hideDocument() {
+        focusAfterLayout.current = "show";
+        setDocumentHidden(true);
+        setLayoutAnnouncement(
+            t("projects.workspace.layout.announceDocumentHidden"),
+        );
+    }
+
+    function showDocument() {
+        focusAfterLayout.current = "hide";
+        setDocumentHidden(false);
+        setLayoutAnnouncement(
+            t("projects.workspace.layout.announceDocumentShown"),
+        );
+    }
+
+    useEffect(() => {
+        const control = focusAfterLayout.current;
+        if (!control) return;
+        focusAfterLayout.current = null;
+        workspaceRef.current
+            ?.querySelector<HTMLElement>(
+                `[data-workspace-layout-control="${control}"]`,
+            )
+            ?.focus();
+    }, [documentHidden]);
 
     // The document view gives up width as panels open or the window narrows,
     // but never its minimum: the explorer and chats shrink to make room.
@@ -1375,6 +1513,9 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 )
                 ?.focus();
         const inHiddenPanel = (element: Element | null) => {
+            // The layout buttons are hidden here whichever panel is shown.
+            if (element?.closest("[data-workspace-layout-control]"))
+                return true;
             const panel = element?.closest<HTMLElement>(
                 "[data-workspace-panel], [data-chat-pane]",
             );
@@ -1496,6 +1637,13 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         onActionError: reportChatActionError,
     };
 
+    const documentRailLabel =
+        tabs.length > 0
+            ? t("projects.workspace.layout.showDocumentWithCount", {
+                  count: tabs.length,
+              })
+            : t("projects.workspace.layout.showDocument");
+
     return (
         <div
             ref={workspaceRef}
@@ -1514,6 +1662,9 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 }
             }}
         >
+            <p role="status" aria-live="polite" className="sr-only">
+                {layoutAnnouncement}
+            </p>
             {mobileActionsContainer
                 ? createPortal(
                       <ProjectWorkspaceViewSwitcher
@@ -1551,7 +1702,8 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                             } as CSSProperties
                         }
                         className={cn(
-                            "flex w-full shrink-0 flex-col overflow-hidden rounded-2xl md:w-(--panel-width) md:rounded-l-2xl md:rounded-r-lg",
+                            "flex w-full shrink-0 flex-col overflow-hidden rounded-2xl md:w-(--panel-width)",
+                            panelEdgeClass("explorer"),
                             LIQUID_GLASS_FLAT_CLASS,
                             explorerCollapsed && !singleView && "md:hidden",
                             viewClass("explorer"),
@@ -1752,7 +1904,8 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 <div
                     data-workspace-panel="explorer-rail"
                     className={cn(
-                        "flex shrink-0 flex-col overflow-hidden rounded-l-2xl rounded-r-lg max-md:hidden",
+                        "flex shrink-0 flex-col overflow-hidden max-md:hidden",
+                        panelEdgeClass("explorer"),
                         LIQUID_GLASS_FLAT_CLASS,
                         singleView && "hidden",
                     )}
@@ -1784,11 +1937,24 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 aria-label={t("projects.documentViewer")}
                 data-workspace-panel="document"
                 style={
-                    { "--document-min": `${DOCUMENT_MIN}px` } as CSSProperties
+                    {
+                        "--document-min": `${DOCUMENT_MIN}px`,
+                        "--panel-width": `${panelWidths.document}px`,
+                    } as CSSProperties
                 }
                 className={cn(
-                    "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl md:min-w-(--document-min) md:rounded-lg",
+                    "relative flex min-w-0 flex-col overflow-hidden rounded-2xl",
+                    // The center takes what the others leave; on the right the
+                    // viewer has a width of its own.
+                    documentPosition === "side" && !singleView
+                        ? "shrink-0 md:w-(--panel-width) md:min-w-(--document-min)"
+                        : "flex-1 md:min-w-(--document-min)",
+                    panelEdgeClass("document"),
                     LIQUID_GLASS_FLAT_CLASS,
+                    orderClass(screenOrder.document),
+                    // Hidden, not unmounted: its tabs and open Word documents
+                    // stay as they are.
+                    viewerHidden && "hidden",
                     viewClass("document"),
                 )}
                 onDragOverCapture={(event) => {
@@ -1836,6 +2002,12 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                     activeTabId={activeTabId}
                     onActivate={switchTab}
                     onClose={(id) => documentViewers.requestClose([id], () => closeTab(id))}
+                    layoutControls={{
+                        documentPosition,
+                        singleView,
+                        onSwap: swapDocumentPosition,
+                        onHide: hideDocument,
+                    }}
                     onReorder={(draggedId, targetId, position) =>
                         setTabs((current) =>
                             reorderTabs(
@@ -1869,6 +2041,36 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 />
             </div>
 
+            {/* The folded viewer, in its own place like the explorer's rail. */}
+            {documentHidden && (
+                <div
+                    data-workspace-panel="document-rail"
+                    className={cn(
+                        "flex shrink-0 flex-col overflow-hidden max-md:hidden",
+                        panelEdgeClass("document"),
+                        LIQUID_GLASS_FLAT_CLASS,
+                        orderClass(screenOrder.document),
+                        singleView && "hidden",
+                    )}
+                >
+                    <div className="flex h-10 shrink-0 items-center justify-center px-1">
+                        <button
+                            type="button"
+                            data-workspace-layout-control="show"
+                            onClick={showDocument}
+                            aria-label={documentRailLabel}
+                            title={documentRailLabel}
+                            className="rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                        >
+                            <FileText
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5"
+                            />
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {documentViewers.confirmation}
             <ConfirmPopup
                 open={!!deleteTarget}
@@ -1881,10 +2083,24 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 onCancel={() => { if (!deletingDocument) setDeleteTarget(null); }}
                 onConfirm={() => { if (deleteTarget) void handleDeleteDoc(deleteTarget.id); }}
             />
-            <Divider
-                onDrag={onChatDividerDrag}
-                className={cn("max-md:hidden", singleView && "hidden")}
-            />
+            {viewerHidden ? (
+                <div
+                    className={cn(
+                        "w-1.5 shrink-0 max-md:hidden",
+                        orderClass(screenOrder.divider),
+                    )}
+                    aria-hidden="true"
+                />
+            ) : (
+                <Divider
+                    onDrag={onChatDividerDrag}
+                    className={cn(
+                        "max-md:hidden",
+                        singleView && "hidden",
+                        orderClass(screenOrder.divider),
+                    )}
+                />
+            )}
 
             {/* RIGHT: Assistant panel, and a second chat beside it */}
             <ProjectChatPanel
@@ -1895,13 +2111,9 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 adoptChat={adoptChat}
                 hiddenChatId={sideChatId}
                 width={panelWidths.chat}
-                roundedClassName={cn(
-                    "rounded-2xl",
-                    sideChatOpen
-                        ? "md:rounded-lg"
-                        : "md:rounded-l-lg md:rounded-r-2xl",
-                )}
-                className={viewClass("chat")}
+                flexible={chatFlexible}
+                roundedClassName={cn("rounded-2xl", panelEdgeClass("chat"))}
+                className={cn(viewClass("chat"), orderClass(screenOrder.chat))}
                 onActivate={activatePrimaryChat}
                 // One panel at a time has no room for a second chat: it would
                 // open, or sit open, where it cannot be seen.
@@ -1924,7 +2136,11 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                         text is kept in `sideChatDrafts` for when it reopens. */}
                     <Divider
                         onDrag={onChatSplitDividerDrag}
-                        className={cn("max-md:hidden", singleView && "hidden")}
+                        className={cn(
+                            "max-md:hidden",
+                            singleView && "hidden",
+                            orderClass(screenOrder.split),
+                        )}
                     />
                     <ProjectChatPanel
                         {...chatPanelProps}
@@ -1938,8 +2154,12 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                         adoptChat={adoptSideChat}
                         hiddenChatId={activeChatId || null}
                         width={panelWidths.sideChat}
-                        roundedClassName="rounded-l-lg rounded-r-2xl"
-                        className={cn("max-md:hidden", singleView && "hidden")}
+                        roundedClassName={panelEdgeClass("sideChat")}
+                        className={cn(
+                            "max-md:hidden",
+                            singleView && "hidden",
+                            orderClass(screenOrder.sideChat),
+                        )}
                         onActivate={activateSideChat}
                         onClose={handleCloseSideChat}
                     />

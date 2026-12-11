@@ -40,6 +40,8 @@ interface Props {
     onActivate: (id: string) => void;
     onClose: (id: string) => void;
     onClosePanel?: () => void;
+    /** Controls at the end of the bar, beside the tabs and outside their scroll. */
+    trailing?: ReactNode;
     /** Renders a + after the last tab; `addLabel` names it for assistive tech. */
     onAdd?: () => void;
     addLabel?: string;
@@ -61,6 +63,7 @@ export function DocumentTabBar({
     onActivate,
     onClose,
     onClosePanel,
+    trailing,
     onAdd,
     addLabel,
     onReorder,
@@ -384,6 +387,11 @@ export function DocumentTabBar({
                     />
                 )}
             </div>
+            {trailing && (
+                <div className="mr-2 flex shrink-0 items-center gap-1">
+                    {trailing}
+                </div>
+            )}
             {onClosePanel && (
                 <CloseButton
                     onClick={onClosePanel}

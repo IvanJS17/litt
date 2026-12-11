@@ -1,26 +1,41 @@
 /**
- * Widths of the IDE's resizable panels. The document view takes whatever the
- * explorer and the chat panels leave, and never less than `DOCUMENT_MIN`.
+ * Widths of the IDE's resizable panels. The panel in the center is the
+ * flexible one: it takes whatever the others leave, and never less than
+ * `DOCUMENT_MIN`. That is the document viewer, or the chat when the viewer is
+ * on the right (`documentPosition: "side"`) or folded into its rail.
  */
 export type WorkspacePanelWidths = {
     explorer: number;
     chat: number;
     /** The second chat panel, when one is open beside the first. */
     sideChat: number;
+    /** The viewer's own width while it sits on the right. */
+    document: number;
 };
+
+/** Where the document viewer sits: in the center, or on the right. */
+export type DocumentPosition = "center" | "side";
 
 export type WorkspacePanelLayout = {
     explorerCollapsed: boolean;
     sideChatOpen: boolean;
+    /** Defaults to the center. */
+    documentPosition?: DocumentPosition;
+    /** Folded into its rail, in its own place. Defaults to shown. */
+    documentHidden?: boolean;
 };
 
 const EXPLORER_MIN = 160;
 export const EXPLORER_DEFAULT = 280;
 export const DOCUMENT_MIN = 320;
-const CHAT_MIN = 320;
+export const CHAT_MIN = 320;
 export const CHAT_DEFAULT = 420;
+/** The viewer's width on the right; the center needs no width of its own. */
+export const DOCUMENT_SIDE_DEFAULT = 480;
 const DIVIDER_WIDTH = 6;
 const COLLAPSED_EXPLORER_FOOTPRINT = 42;
+/** The viewer's rail beside the divider that already sat there. */
+const DOCUMENT_RAIL_WIDTH = 30;
 
 type PanelKey = keyof WorkspacePanelWidths;
 
@@ -28,13 +43,24 @@ const PANEL_MIN: Record<PanelKey, number> = {
     explorer: EXPLORER_MIN,
     chat: CHAT_MIN,
     sideChat: CHAT_MIN,
+    document: DOCUMENT_MIN,
 };
 
+/**
+ * The panels with a width of their own. The one in the center is flexible
+ * and left out: the viewer, or the chat when the viewer is on the right or
+ * folded away.
+ */
 function shownPanels(layout: WorkspacePanelLayout): PanelKey[] {
+    const chatFixed =
+        layout.documentPosition !== "side" && !layout.documentHidden;
+    const documentFixed =
+        layout.documentPosition === "side" && !layout.documentHidden;
     return [
         ...(layout.explorerCollapsed ? [] : (["explorer"] as const)),
-        "chat" as const,
+        ...(chatFixed ? (["chat"] as const) : []),
         ...(layout.sideChatOpen ? (["sideChat"] as const) : []),
+        ...(documentFixed ? (["document"] as const) : []),
     ];
 }
 
@@ -47,7 +73,8 @@ function availablePanelWidth(
         (layout.explorerCollapsed
             ? COLLAPSED_EXPLORER_FOOTPRINT
             : DIVIDER_WIDTH * 2) +
-        (layout.sideChatOpen ? DIVIDER_WIDTH : 0);
+        (layout.sideChatOpen ? DIVIDER_WIDTH : 0) +
+        (layout.documentHidden ? DOCUMENT_RAIL_WIDTH : 0);
     return workspaceWidth - DOCUMENT_MIN - chrome;
 }
 
@@ -158,6 +185,37 @@ export function workspaceRoom(
         return "split";
     return "single";
 }
+
+export type PanelEdge = "first" | "middle" | "last";
+
+/**
+ * Which panels sit on the workspace's edges, by where they are on screen:
+ * the explorer is first; the last is the chat (or the side chat) with the
+ * viewer in the center, and the viewer with it on the right. A hidden viewer
+ * keeps its place (its rail stands there), so it does not change the order.
+ */
+export function panelEdge(
+    panel: "explorer" | "document" | "chat" | "sideChat",
+    layout: WorkspacePanelLayout,
+): PanelEdge {
+    const chats = layout.sideChatOpen
+        ? (["chat", "sideChat"] as const)
+        : (["chat"] as const);
+    const order =
+        layout.documentPosition === "side"
+            ? ["explorer", ...chats, "document"]
+            : ["explorer", "document", ...chats];
+    const index = order.indexOf(panel);
+    if (index === 0) return "first";
+    return index === order.length - 1 ? "last" : "middle";
+}
+
+/** The corner rounding for each edge, from md up (a phone shows one panel). */
+export const PANEL_EDGE_CLASS: Record<PanelEdge, string> = {
+    first: "md:rounded-l-2xl md:rounded-r-lg",
+    middle: "md:rounded-lg",
+    last: "md:rounded-l-lg md:rounded-r-2xl",
+};
 
 export type WorkspaceView = {
     /** One panel at a time, chosen with the view switcher. */

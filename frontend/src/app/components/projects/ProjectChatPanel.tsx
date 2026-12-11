@@ -1,5 +1,6 @@
 "use client";
 
+import { CHAT_MIN } from "@/app/lib/workspacePanelWidths";
 import { isChatMenuItemVisible, type ChatMenuItem } from "./chatMenuItems";
 import {
     Fragment,
@@ -137,6 +138,11 @@ interface Props {
     draftStore?: ComposerDraftStore;
     /** Width beside the other panels; a phone shows the panel full width. */
     width: number;
+    /**
+     * Takes the room the other panels leave (at least `--chat-min`) instead of
+     * `width`: the chat is the one in the center.
+     */
+    flexible?: boolean;
     /** Corner rounding, which depends on where the panel sits in the row. */
     roundedClassName: string;
     /** Layout classes from the workspace, such as hiding it on a phone. */
@@ -204,6 +210,7 @@ export function ProjectChatPanel({
     isSideChat = false,
     draftStore,
     width,
+    flexible = false,
     roundedClassName,
     className,
     chats,
@@ -723,9 +730,17 @@ export function ProjectChatPanel({
             <div
                 ref={panelRef}
                 data-chat-pane={isSideChat ? "side" : "primary"}
-                style={{ "--panel-width": `${width}px` } as CSSProperties}
+                style={
+                    {
+                        "--panel-width": `${width}px`,
+                        "--chat-min": `${CHAT_MIN}px`,
+                    } as CSSProperties
+                }
                 className={cn(
-                    "relative flex w-full shrink-0 flex-col overflow-hidden md:w-(--panel-width)",
+                    "relative flex w-full flex-col overflow-hidden",
+                    flexible
+                        ? "min-w-0 flex-1 md:min-w-(--chat-min)"
+                        : "shrink-0 md:w-(--panel-width)",
                     roundedClassName,
                     LIQUID_GLASS_FLAT_CLASS,
                     className,

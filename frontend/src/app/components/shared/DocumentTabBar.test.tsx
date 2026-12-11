@@ -73,3 +73,28 @@ describe("DocumentTabBar active tab", () => {
         expect(scrollIntoView).not.toHaveBeenCalled();
     });
 });
+
+describe("DocumentTabBar trailing controls", () => {
+    it("sits after the tab list, outside its scroll, and only when given", () => {
+        const props = {
+            tabs,
+            activeTabId: "a",
+            label: "Documents",
+            idPrefix: "doc",
+            onActivate: vi.fn(),
+            onClose: vi.fn(),
+        };
+        const { rerender } = render(<DocumentTabBar {...props} />);
+        expect(screen.queryByRole("button", { name: "Extra" })).toBeNull();
+
+        rerender(
+            <DocumentTabBar {...props} trailing={<button type="button">Extra</button>} />,
+        );
+        const extra = screen.getByRole("button", { name: "Extra" });
+        expect(screen.getByRole("tablist")).not.toContainElement(extra);
+        expect(
+            screen.getByRole("tablist").compareDocumentPosition(extra) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+    });
+});
