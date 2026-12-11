@@ -62,6 +62,7 @@ export const TOOL_CAPABILITIES: Readonly<Record<string, readonly ToolCapability[
   apply_organization: ["write"],
   undo_last_organization: ["write"],
   apply_word_edits: ["write"],
+  add_word_comments: ["write"],
   // A playbook review spends the review engine and saves its suggestions.
   run_playbook: ["run", "write"],
 };

@@ -48,6 +48,7 @@ export const DOCUMENT_MUTATING_TOOL_NAMES: ReadonlySet<string> = new Set([
   // the user's open document. Named here, not imported, so this list stays a
   // leaf; wordClientTools.test.ts pins every writer client tool to it.
   "apply_word_edits",
+  "add_word_comments",
 ]);
 
 /** Drop the organize tools that write, keeping the tree. */

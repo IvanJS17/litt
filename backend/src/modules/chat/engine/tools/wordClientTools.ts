@@ -19,12 +19,20 @@ import { randomUUID } from "node:crypto";
 import type { NormalizedToolCall, OpenAIToolSchema } from "../../../../lib/llm";
 import { MAX_DOCUMENT_CONTEXT_CHARS, spotlightAsync } from "../contextBuilders";
 import { WORD_EDIT_FORMATS } from "../wordDocumentEdits";
+import {
+  ADD_WORD_COMMENTS_TOOL,
+  ADD_WORD_COMMENTS_TOOL_NAME,
+  buildCommentResultPayload,
+  normalizeCommentOutcomes,
+  parseWordCommentsInput,
+} from "./wordClientComments";
 import { ACTIVE_WORD_DOCUMENT_LIVE_FILENAME } from "../wordPrompt";
 import { isAbortError } from "../streaming";
 import type { AssistantEvent, ClientToolsAdapter } from "../streaming";
 
 export const APPLY_WORD_EDITS_TOOL_NAME = "apply_word_edits";
 export const READ_ACTIVE_DOCUMENT_TOOL_NAME = "read_active_document";
+export { ADD_WORD_COMMENTS_TOOL_NAME, MAX_WORD_COMMENTS_PER_CALL } from "./wordClientComments";
 
 /**
  * Mirrors the add-in's per-edit outcome, minus Word-internal fields.
@@ -174,6 +182,7 @@ export const WORD_CLIENT_TOOLS: OpenAIToolSchema[] = [
       },
     },
   },
+  ADD_WORD_COMMENTS_TOOL,
   {
     type: "function",
     function: {
@@ -792,6 +801,29 @@ export function createWordClientToolsAdapter(params: {
     };
   };
 
+  const executeAddComments = async (
+    call: NormalizedToolCall,
+  ): Promise<{ content: string; events: AssistantEvent[] }> => {
+    const parsed = parseWordCommentsInput(call.input);
+    if (!parsed.ok) return { content: JSON.stringify({ error: parsed.error }), events: [] };
+    let clientResult: unknown;
+    try {
+      clientResult = await forwardCall(
+        call,
+        { comments: parsed.comments },
+        applyTimeoutMsFor(parsed.comments.length),
+      );
+    } catch (error) {
+      if (!isAbortError(error)) throw error;
+      return { content: JSON.stringify({ error: "The chat stream was cancelled." }), events: [] };
+    }
+    // A comment is not a change: no placement marker, no card.
+    return {
+      content: JSON.stringify(buildCommentResultPayload(normalizeCommentOutcomes(parsed.comments, clientResult))),
+      events: [],
+    };
+  };
+
   const executeReadActiveDocument = async (
     call: NormalizedToolCall,
   ): Promise<{ content: string; events: AssistantEvent[] }> => {
@@ -904,6 +936,9 @@ export function createWordClientToolsAdapter(params: {
       }
       if (call.name === APPLY_WORD_EDITS_TOOL_NAME) {
         return executeApplyEdits(call);
+      }
+      if (call.name === ADD_WORD_COMMENTS_TOOL_NAME) {
+        return executeAddComments(call);
       }
       if (call.name === READ_ACTIVE_DOCUMENT_TOOL_NAME) {
         return executeReadActiveDocument(call);
