@@ -49,3 +49,31 @@ it("suppresses saves only for viewers whose deletion succeeded", () => {
     expect(discard).toHaveBeenCalledOnce();
     expect(otherDiscard).not.toHaveBeenCalled();
 });
+
+it("settle: saves a dirty viewer first and resolves true; a clean one resolves true without asking", async () => {
+    const viewers = setup(); const order: string[] = [];
+    viewers().registerCloseGuard("doc", { hasUnsavedChanges: () => true, prepareClose: async () => { order.push("saved"); return true; }, discard: vi.fn() });
+    let out: boolean | undefined;
+    await act(async () => { out = await viewers().settle(["doc"]); });
+    expect(out).toBe(true); expect(order).toEqual(["saved"]);
+    viewers().registerCloseGuard("doc", { hasUnsavedChanges: () => false, prepareClose: vi.fn(), discard: vi.fn() });
+    await act(async () => { out = await viewers().settle(["doc"]); });
+    expect(out).toBe(true); expect(screen.queryByRole("button", { name: "Keep editing" })).toBeNull();
+});
+it("settle: when the save fails and the person keeps editing it resolves false and discards nothing", async () => {
+    const viewers = setup(); const discard = vi.fn();
+    viewers().registerCloseGuard("doc", { hasUnsavedChanges: () => true, prepareClose: async () => false, discard });
+    let out: boolean | undefined; let pending!: Promise<boolean>;
+    await act(async () => { pending = viewers().settle(["doc"]); });
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await act(async () => { out = await pending; });
+    expect(out).toBe(false); expect(discard).not.toHaveBeenCalled();
+});
+it("settle: discarding is the person's own choice and resolves true", async () => {
+    const viewers = setup(); const discard = vi.fn();
+    viewers().registerCloseGuard("doc", { hasUnsavedChanges: () => true, prepareClose: async () => false, discard });
+    let pending!: Promise<boolean>;
+    await act(async () => { pending = viewers().settle(["doc"]); });
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(await pending).toBe(true); expect(discard).toHaveBeenCalledOnce();
+});

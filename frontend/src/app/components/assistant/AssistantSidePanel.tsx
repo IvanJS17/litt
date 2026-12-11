@@ -136,6 +136,8 @@ interface Props {
     onVersionChange?: (tabId: string, version: DocumentVersion) => void;
     /** A document went back to a version: its open tabs move to it, saving or warning about unsaved edits first. */
     versionRequest?: { seq: number; documentId: string; version: DocumentVersion } | null;
+    /** Filled with «save or ask for this document's viewers first» (see useDocumentViewers.settle). */
+    settleRef?: { current: ((documentId: string) => Promise<boolean>) | null };
     documentActions?: (document: PanelDocument) => DocumentActions;
     onReorderTabs?: (
         draggedTabId: string,
@@ -234,6 +236,7 @@ export function AssistantSidePanel({
     onCloseAll,
     onVersionChange,
     versionRequest,
+    settleRef,
     documentActions,
     onReorderTabs,
     isEditorReloading,
@@ -261,6 +264,13 @@ export function AssistantSidePanel({
                 viewers.requestClose([tab.id], () => onVersionChange(tab.id, versionRequest.version));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [versionRequest]);
+    // Going back to a version first needs these viewers saved (or the person to keep editing).
+    useEffect(() => {
+        if (!settleRef) return;
+        settleRef.current = (documentId) =>
+            viewers.settle(tabs.filter((tab) => tab.document.document_id === documentId).map((tab) => tab.id));
+        return () => { settleRef.current = null; };
+    });
     // LiTT training: each open viewer reports whether its version may leave
     // LiTT; a tab offers its download only once it is known to be released.
     const [releases, setReleases] = useState<Record<string, TrainingRelease>>({});

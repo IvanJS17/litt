@@ -170,10 +170,16 @@ reply (`previous_version_id`, carried by the `doc_edited` event and saved with t
 - Asking twice is not an error (`already: true`); a race at activation is the same 409.
 - Not an access change (nobody gains or loses access to anything), so no second factor:
   `membershipStepUp.test.ts` stays as it is; it needs the same permission as renaming a version.
+- ORDER: if the document is open with unsaved edits, they are saved (or the person is asked,
+  exactly as when closing a tab) BEFORE the undo is sent (`viewers.settle`, `onBeforeRestore` of
+  the card). Choosing «Conservar los cambios» sends nothing and says nothing; so a viewer is never
+  left on a version that is no longer current. Only then does the server's 409 apply.
 - After going back, the open viewer of that document (side panel of the chat, and the matter's
   document view) moves to the restored version through the same path as choosing a version in
-  the tab (`viewers.requestClose`): unsaved edits are saved first, or the person is asked before
-  anything is discarded. If the restored version cannot be read the card says to reopen the document.
+  the tab (`viewers.requestClose`). If the restored version cannot be read the card says to reopen the document.
+- A version replaced IN PLACE after the reply (same row, new bytes: upload processing rewrites a
+  version and re-stamps its `created_at`, which the assistant's own edits never do) is the same
+  409: the row is newer than the newest `document_edits` row of the reply. No new column.
 - The card asks once (Volver / Conservar los cambios), is disabled while working, never shows a
   red error, and has es-MX and en-US sentences.
 - Limits: one undo goes back to the version before the reply's first edit, as long as the

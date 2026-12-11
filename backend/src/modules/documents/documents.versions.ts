@@ -619,11 +619,11 @@ export async function restorePreviousVersion(
 
     const { data: rows, error } = await db
         .from("document_versions")
-        .select("id, version_number, source, deleted_at")
+        .select("id, version_number, source, deleted_at, created_at")
         .eq("document_id", documentId)
         .in("id", [fromVersionId, restoreVersionId]);
     if (error) return { ok: false, status: 500, detail: "Could not read the versions", error };
-    const byId = new Map(((rows ?? []) as { id: string; version_number: number | null; source: string | null; deleted_at: string | null }[]).map((r) => [r.id, r]));
+    const byId = new Map(((rows ?? []) as { id: string; version_number: number | null; source: string | null; deleted_at: string | null; created_at?: string | null }[]).map((r) => [r.id, r]));
     const from = byId.get(fromVersionId);
     const to = byId.get(restoreVersionId);
     if (!from || from.deleted_at) return { ok: false, status: 404, detail: "Version not found" };
@@ -642,6 +642,29 @@ export async function restorePreviousVersion(
             detail: "The document was edited or saved after this turn; going back would discard that work. Open the version history to choose a version.",
             code: DOCUMENT_EDITED_SINCE_CODE,
         };
+
+    // The pointer did not move, but the turn's version can be replaced IN PLACE (same row, new
+    // bytes): the upload-processing path rewrites a version and stamps its `created_at` anew, which
+    // the assistant's own edits never do. A row stamped after the newest edit of the turn is no
+    // longer what the turn wrote: going back would drop that work, the same refusal as above.
+    if (from.created_at) {
+        const { data: newest, error: newestError } = await db
+            .from("document_edits")
+            .select("created_at")
+            .eq("document_id", documentId)
+            .eq("version_id", fromVersionId)
+            .order("created_at", { ascending: false })
+            .limit(1);
+        if (newestError) return { ok: false, status: 500, detail: "Could not read the turn's edits", error: newestError };
+        const last = (Array.isArray(newest) ? newest[0] : null) as { created_at?: string | null } | null;
+        if (last?.created_at && Date.parse(from.created_at) > Date.parse(last.created_at))
+            return {
+                ok: false,
+                status: 409,
+                detail: "The document was edited or saved after this turn; going back would discard that work. Open the version history to choose a version.",
+                code: DOCUMENT_EDITED_SINCE_CODE,
+            };
+    }
 
     const activation = await activateDocumentVersion(db, documentId, restoreVersionId, fromVersionId);
     if (activation.error && isVersionConflict(activation.error))

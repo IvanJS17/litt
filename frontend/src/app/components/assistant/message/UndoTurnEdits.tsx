@@ -24,6 +24,7 @@ export function UndoTurnEdits({
     documentId,
     versionId,
     previousVersionId,
+    onBeforeRestore,
     onRestored,
 }: {
     documentId: string;
@@ -31,6 +32,12 @@ export function UndoTurnEdits({
     versionId: string;
     /** The version that was current before this reply's first edit. */
     previousVersionId: string;
+    /**
+     * Runs BEFORE anything is sent: the open viewer of this document saves its unsaved edits (or
+     * the person is asked). Resolves false when the person chose to keep editing: then nothing
+     * happens at all, not even a sentence.
+     */
+    onBeforeRestore?: () => Promise<boolean>;
     /**
      * The version now current, once it is restored: the open viewer of this document moves to it
      * through the same path as a change of version (which saves or warns about unsaved edits).
@@ -43,6 +50,10 @@ export function UndoTurnEdits({
     const restore = async () => {
         setPhase({ kind: "working" });
         try {
+            if (onBeforeRestore && !(await onBeforeRestore())) {
+                setPhase({ kind: "idle" });
+                return;
+            }
             const out = await restorePreviousDocumentVersion(documentId, versionId, previousVersionId);
             let reopen = false;
             if (onRestored) {

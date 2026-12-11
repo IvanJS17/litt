@@ -92,4 +92,29 @@ describe("«Volver a la versión anterior»", () => {
         finish({ restored_version_id: "v1", restored_version_number: null, already: false, edits_withdrawn: 0 });
         await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Back to the previous version."));
     });
+
+    it("the viewer is settled BEFORE the undo is sent (save first, then undo)", async () => {
+        const order: string[] = [];
+        mocks.restore.mockImplementation(async () => { order.push("undo"); return { restored_version_id: "v1", restored_version_number: 3, already: false, edits_withdrawn: 0 }; });
+        mocks.list.mockResolvedValue({ current_version_id: "v1", versions: [{ id: "v1", version_number: 3 }] });
+        const before = vi.fn(async () => { order.push("saved"); return true; });
+        render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" onBeforeRestore={before} />);
+        fireEvent.click(screen.getByRole("button", { name: "Back to the previous version" }));
+        fireEvent.click(screen.getByRole("button", { name: "Go back" }));
+        await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Back to version 3."));
+        expect(order).toEqual(["saved", "undo"]);
+    });
+
+    it("when the person keeps editing nothing is sent and nothing is said (cancelling is silence)", async () => {
+        const before = vi.fn(async () => false);
+        const onRestored = vi.fn();
+        render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" onBeforeRestore={before} onRestored={onRestored} />);
+        fireEvent.click(screen.getByRole("button", { name: "Back to the previous version" }));
+        fireEvent.click(screen.getByRole("button", { name: "Go back" }));
+        await waitFor(() => expect(screen.getByRole("button", { name: "Back to the previous version" })).toBeInTheDocument());
+        expect(mocks.restore).not.toHaveBeenCalled();
+        expect(onRestored).not.toHaveBeenCalled();
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
 });

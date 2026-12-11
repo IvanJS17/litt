@@ -1483,6 +1483,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         onDocClick: handleDocClick,
         onCitationClick: handleCitationClick,
         onOpenDocument: handleOpenDocument,
+        onBeforeDocumentRestore: (documentId: string) => documentViewers.settle([documentId]),
         onDocumentVersionRestored: changeDocumentVersion,
         onEditViewClick: handleEditViewClick,
         onEditResolveStart: handleEditResolveStart,
