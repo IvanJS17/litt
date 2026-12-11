@@ -86,6 +86,18 @@ function numbered(editor: Editor, mode: Mode): string[] {
         }
     return out;
 }
+/** The comments the editor shows (author, words, and the text of the passage each is attached to). */
+function commentsShown(editor: Editor) {
+    const paragraphsOfEditor = editor.getParagraphs();
+    return editor.getReviewItems({ placement: false }).flatMap((entry) => {
+        if (entry.kind !== "comment") return [];
+        const range = entry.item.range;
+        const index = Number(String(range?.start.paragraphId ?? "").split(".").pop());
+        const whole = paragraphsOfEditor[index]?.acceptedText ?? "";
+        const attachedTo = range && range.start.paragraphId === range.end.paragraphId ? whole.slice(range.start.offset, range.end.offset) : null;
+        return [{ author: entry.author, text: entry.text, attachedTo, inParagraph: whole, resolved: entry.resolved, replies: entry.replyIds.length, orphaned: entry.item.orphaned }];
+    });
+}
 const marks = (editor: Editor) =>
     editor.getReviewItems({ placement: false }).flatMap((item) => (item.kind === "revision" ? [item.item] : []));
 
@@ -192,6 +204,31 @@ describe("what the op saved is what the editor shows", { timeout: 60_000 }, () =
         expect(marks(editor)[0]).toMatchObject({ revisionKind: "delete", author: "LiTT" });
         expect(numbered(editor, "proposed")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N2}`, `3. ${N3}`]);
         expect(numbered(editor, "original")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N2}`, `3. ${N3}`, CLOSING]);
+    });
+
+    // ---- comments (stage 2 part 2): a native comment by «<person> (LiTT)», plain text, on the anchor ----
+
+    it("comment: the editor shows ONE comment by «Ana Pérez (LiTT)» attached to exactly the anchor, its words literal (no markdown, no link); no tracked change, text unchanged", async () => {
+        const editor = await open("comment.docx");
+        expect(paragraphs(editor)).toEqual([A, B, C]);
+        expect(marks(editor)).toEqual([]);
+        const shown = commentsShown(editor);
+        expect(shown).toEqual([{
+            author: "Ana Pérez (LiTT)",
+            text: "Confirmar la jurisdicción: ¿Monterrey o Guadalajara? Ver *cláusula 9* [x](http://ejemplo.invalid).",
+            attachedTo: "tribunales de Monterrey",
+            inParagraph: C,
+            resolved: false,
+            replies: 0,
+            orphaned: false,
+        }]);
+    });
+
+    it("comment on a numbered clause: attached to the anchor inside that clause, numbering and text untouched", async () => {
+        const editor = await open("comment-numbered.docx");
+        expect(marks(editor)).toEqual([]);
+        expect(commentsShown(editor)).toEqual([expect.objectContaining({ author: "Ana Pérez (LiTT)", text: "¿Fecha de entrega?", attachedTo: "El arrendador entregará", inParagraph: N2, orphaned: false })]);
+        expect(numbered(editor, "proposed")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N2}`, `3. ${N3}`, CLOSING]);
     });
 
     it("clean copy: no mark of any kind, the accepted text, and the formatting that was proposed", async () => {
