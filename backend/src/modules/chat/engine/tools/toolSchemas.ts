@@ -48,6 +48,7 @@ export const DOCUMENT_MUTATING_TOOL_NAMES: ReadonlySet<string> = new Set([
   // the user's open document. Named here, not imported, so this list stays a
   // leaf; wordClientTools.test.ts pins every writer client tool to it.
   "apply_word_edits",
+  "add_word_comments",
 ]);
 
 /** Drop the organize tools that write, keeping the tree. */
@@ -706,7 +707,7 @@ export const TOOLS = [
     function: {
       name: "edit_document",
       description:
-        "Propose edits to a user-attached .docx as tracked changes. Each edit is a precise, minimal substitution of specific words/characters, NOT a whole-line or paragraph replacement. Use read_document first unless this same document/version has already been read in the current response. Anchor each edit with short before/after context so it can be located unambiguously. Returns per-edit annotations the UI will render as Accept/Reject cards and a download link to the edited document. To change the look of text (font, size, bold, italic) or make a paragraph look like another, use format_edits: they are tracked format changes the person accepts or rejects in the editor. To add or remove a whole clause/paragraph (keeping list numbering: Word renumbers by itself), use paragraph_edits. Only the fields listed there are supported; anything else is refused.",
+        "Propose edits to a user-attached .docx as tracked changes. Each edit is a precise, minimal substitution of specific words/characters, NOT a whole-line or paragraph replacement. Use read_document first unless this same document/version has already been read in the current response. Anchor each edit with short before/after context so it can be located unambiguously. Returns per-edit annotations the UI will render as Accept/Reject cards and a download link to the edited document. To change the look of text (font, size, bold, italic) or make a paragraph look like another, use format_edits: they are tracked format changes the person accepts or rejects in the editor. To add or remove a whole clause/paragraph (keeping list numbering: Word renumbers by itself), use paragraph_edits. To flag something without changing the text (a risk, a question, why you changed it), use comment_edits: Word comments. Only the fields listed there are supported; anything else is refused.",
       parameters: {
         type: "object",
         properties: {
@@ -716,7 +717,7 @@ export const TOOLS = [
           },
           edits: {
             type: "array",
-            description: "List of precise substitutions. May be empty when format_edits or paragraph_edits is given.",
+            description: "List of precise substitutions. May be empty when format_edits, paragraph_edits or comment_edits is given.",
             items: {
               type: "object",
               properties: {
@@ -798,6 +799,19 @@ export const TOOLS = [
                 reason: { type: "string", description: "Short explanation." },
               },
               required: ["op"],
+            },
+          },
+          comment_edits: {
+            type: "array",
+            description:
+              "Word comments (margin notes) on a passage, written under the person's name marked (LiTT) so it is clear they are the assistant's. Use them to flag a risk, ask a question or explain a change WITHOUT changing the text. A comment is not a change: there is nothing to accept or reject, the person deletes it or replies in Word. Plain text only: no markdown, links or formatting.",
+            items: {
+              type: "object",
+              properties: {
+                anchor: { type: "string", description: "Text that finds exactly ONE place in the document: the comment is attached to those words. Up to 400 characters; text of a paragraph, not its list number." },
+                text: { type: "string", description: "The comment, plain text, at most 2000 characters." },
+              },
+              required: ["anchor", "text"],
             },
           },
         },

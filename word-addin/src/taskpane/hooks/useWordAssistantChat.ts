@@ -20,6 +20,7 @@ import type {
 } from "../types";
 import type { RedlineEdit, WordEditFormat } from "../lib/redline";
 import { TOOL_EDIT_INDEX_BASE } from "../lib/wordTrackedEditKeys";
+import { addWordComments, parseToolComment, type WordCommentRequest } from "../lib/wordComments";
 import {
   saveLocalWordMessage,
   setLocalWordChatActiveTurn,
@@ -683,6 +684,25 @@ export function useWordAssistantChat({
                         error: "Word did not return an edit result.",
                       };
                 }),
+              });
+              return;
+            }
+            if (call.name === "add_word_comments") {
+              const rawComments = Array.isArray(call.input.comments)
+                ? call.input.comments
+                : [];
+              const comments = rawComments.map(parseToolComment);
+              // The backend forwards only valid rows, so a bad one is a protocol
+              // mismatch: report nothing for the call, and the backend turns each
+              // comment the pane did not answer into an error the model reads.
+              if (comments.length === 0 || comments.some((row) => row === null)) {
+                await respond({ comments: [] });
+                return;
+              }
+              // A comment is not a change: no card, no transcript row. The
+              // result tells the model what Word did (or could not do).
+              await respond({
+                comments: await addWordComments(comments as WordCommentRequest[]),
               });
               return;
             }

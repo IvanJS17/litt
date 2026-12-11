@@ -79,11 +79,14 @@ Use `npm start` when you explicitly want automatic sideloading. The
 - Attach Mike library documents and assistant workflows
 - Choose from the same supported model providers as the web app
 - Apply suggested revisions as tracked changes, then accept or reject them
+- Add the assistant's comments to the document (`add_word_comments`, `Range.insertComment`):
+  they are Word comments, not changes, and need `WordApi 1.4`; a Word without it says so
+  plainly and the document is not touched
 - Run configurable quick actions such as Proofread and Compare documents
 - Create and edit assistant workflows
 - Store chat history in Mike Cloud or on the current device only
 
-The add-in requires `WordApi 1.6` for tracked-change review.
+The add-in requires `WordApi 1.6` for tracked-change review (comments alone: `WordApi 1.4`).
 
 ## Commands
 

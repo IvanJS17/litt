@@ -73,6 +73,7 @@ import { matchTrainingNotes, offersCounterpart, useTrainingTurnNotes } from "@mi
 import { BackingSlot } from "@/app/components/training/criterion/BackingPanel";
 import { useWebTrainingBacking } from "@/app/hooks/useWebTrainingBacking";
 import { resolvePanelDocumentVersionResult } from "./panelDocumentVersion";
+import { useDocumentPanelBridge } from "./useDocumentPanelBridge";
 import { LIQUID_GLASS_TRANSLUCENT_ACTION_CLASS } from "@/app/components/ui/liquid-surface";
 import {
     HeaderActionsMenu,
@@ -215,9 +216,8 @@ function settledMessage(
 
 export function ChatView(props: Props) {
     const documentPanel = useAssistantDocumentPanel();
-    // A request for the panel's viewers (AssistantSidePanel carries it out, saving or warning first).
-    const settleRef = useRef<((documentId: string) => Promise<boolean>) | null>(null);
-    const [versionRequest, setVersionRequest] = useState<{ seq: number; documentId: string; version: DocumentVersion } | null>(null);
+    // The panel's viewers settle before an undo and follow it (one path, shared with the assistant page).
+    const bridge = useDocumentPanelBridge(props);
     return (
         // Clipped so the panel sliding in from past the right edge cannot be
         // scrolled to (see the assistant page).
@@ -225,15 +225,10 @@ export function ChatView(props: Props) {
             <AssistantChatColumn
                 {...props}
                 documentPanel={documentPanel}
-                onBeforeDocumentRestore={async (documentId) =>
-                    (await (props.onBeforeDocumentRestore?.(documentId) ?? true)) && (await (settleRef.current?.(documentId) ?? true))
-                }
-                onDocumentVersionRestored={(documentId, version) => {
-                    setVersionRequest((current) => ({ seq: (current?.seq ?? 0) + 1, documentId, version }));
-                    props.onDocumentVersionRestored?.(documentId, version);
-                }}
+                onBeforeDocumentRestore={bridge.onBeforeDocumentRestore}
+                onDocumentVersionRestored={bridge.onDocumentVersionRestored}
             />
-            <AssistantDocumentPanelHost panel={documentPanel} versionRequest={versionRequest} settleRef={settleRef} />
+            <AssistantDocumentPanelHost panel={documentPanel} versionRequest={bridge.versionRequest} settleRef={bridge.settleRef} />
         </div>
     );
 }

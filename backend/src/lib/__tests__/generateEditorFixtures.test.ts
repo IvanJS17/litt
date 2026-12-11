@@ -66,7 +66,8 @@ const numberedBase = () =>
     }),
   );
 
-const xml = async (bytes: Buffer) => (await (await JSZip.loadAsync(bytes)).file("word/document.xml")!.async("string"));
+const xmlPart = async (bytes: Buffer, name: string) => (await (await JSZip.loadAsync(bytes)).file(name)!.async("string"));
+const xml = (bytes: Buffer) => xmlPart(bytes, "word/document.xml");
 
 const KINDS: Record<string, () => Promise<Buffer>> = {
   "substitution.docx": async () =>
@@ -88,6 +89,11 @@ const KINDS: Record<string, () => Promise<Buffer>> = {
     (await applyTrackedEdits(await numberedBase(), [], { author: "LiTT", paragraphs: [{ op: "delete", paragraph: "Dos. El arrendador" }] })).bytes,
   "delete-plain.docx": async () =>
     (await applyTrackedEdits(await numberedBase(), [], { author: "LiTT", paragraphs: [{ op: "delete", paragraph: "Leído el contrato" }] })).bytes,
+  // Comments by the assistant: a native Word comment, plain text, «<person> (LiTT)».
+  "comment.docx": async () =>
+    (await applyTrackedEdits(await base(), [], { author: "Ana Pérez", comments: [{ anchor: "tribunales de Monterrey", text: "Confirmar la jurisdicción: ¿Monterrey o Guadalajara? Ver *cláusula 9* [x](http://ejemplo.invalid)." }] })).bytes,
+  "comment-numbered.docx": async () =>
+    (await applyTrackedEdits(await numberedBase(), [], { author: "Ana Pérez", comments: [{ anchor: "El arrendador entregará", text: "¿Fecha de entrega?" }] })).bytes,
   "clean.docx": async () => {
     const edited = await applyTrackedEdits(
       await base(),
@@ -126,6 +132,12 @@ describe("editor fixtures", () => {
     const d1 = await read("delete-numbered.docx");
     expect([n(d1, /<w:del[\s>]/g), n(d1, /<w:numPr>/g)]).toEqual([2, 4]);
     expect(n(await read("delete-plain.docx"), /<w:del[\s>]/g)).toBe(2);
+    // a comment is a native comment, not a tracked change
+    for (const name of ["comment.docx", "comment-numbered.docx"]) {
+      const c = await read(name);
+      expect([n(c, /<w:commentRangeStart[\s>]/g), n(c, /<w:commentReference[\s>]/g), n(c, /<w:ins[\s>]|<w:del[\s>]/g)]).toEqual([1, 1, 0]);
+      expect(await xmlPart(readFileSync(path.join(DIR, name)), "word/comments.xml")).toContain('w:author="Ana Pérez (LiTT)"');
+    }
     expect(n(await read("clean.docx"), /<w:ins[\s>]|<w:del[\s>]|<w:rPrChange[\s>]|<w:pPrChange[\s>]/g)).toBe(0);
   });
 });

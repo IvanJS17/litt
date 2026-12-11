@@ -717,6 +717,39 @@ describe("assistant document-edit lifecycle", () => {
     ]);
   });
 
+  it("writes a version for comments alone: no change rows, the comments reach the op, and refused ones come back with their reason", async () => {
+    mocks.apply.mockResolvedValue({
+      bytes: Buffer.from("edited"),
+      changes: [],
+      errors: [],
+      formats: [],
+      formatErrors: [],
+      comments: [{ index: 0, anchor: "Dos beta", text: "Confirmar.", author: "Author (LiTT)" }],
+      commentErrors: [{ index: 1, reason: "anchor not found: \"nada\"." }],
+    });
+    const fake = newVersionDb({ noEdits: true });
+    const comments = [{ anchor: "Dos beta", text: "Confirmar." }, { anchor: "nada", text: "x" }];
+    const result = await runEditDocument({ db: fake.db, documentId: "doc", userId: "actor", userEmail: "actor@example.com", edits: [], comments });
+    expect(result).toMatchObject({
+      ok: true,
+      annotations: [],
+      comments: [{ index: 0, author: "Author (LiTT)" }],
+      comment_errors: [{ index: 1, reason: expect.stringMatching(/not found/) }],
+    });
+    expect(mocks.apply.mock.calls[0][2]).toMatchObject({ author: "Author", comments });
+    expect(mocks.room).toHaveBeenCalled();
+    expect(fake.calls.some((call) => call.table === "document_edits")).toBe(false);
+    fake.done();
+  });
+
+  it("writes nothing when every comment is refused, and says why", async () => {
+    mocks.apply.mockResolvedValue({ bytes: Buffer.from("same"), changes: [], errors: [], formats: [], formatErrors: [], comments: [], commentErrors: [{ index: 0, reason: "anchor is ambiguous (2 paragraphs contain \"a\")." }] });
+    const fake = scriptedDb(initial());
+    const result = await runEditDocument({ db: fake.db, documentId: "doc", userId: "actor", edits: [], comments: [{ anchor: "a", text: "x" }] });
+    expect(result).toEqual({ ok: false, error: expect.stringMatching(/ambiguous/) });
+    expect(mocks.uploadFile).not.toHaveBeenCalled();
+  });
+
   it("keeps naming the version from before the turn when later edits of the turn reuse the turn's version", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
     const fake = scriptedDb([...initial(), { table: "documents", data: null }, { table: "document_versions", op: "update", data: { id: "reused" } }, { table: "document_edits", op: "insert", data: [editRow] }, ...UNSEALED_RELEASE]);

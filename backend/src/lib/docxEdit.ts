@@ -10,6 +10,7 @@
 //             w:rPrChange / w:pPrChange, author fixed by the caller) and tracked
 //             whole-paragraph inserts and deletes (docxodus + docxParagraphEdits:
 //             the new paragraph takes its neighbour's numbering and format).
+//   comment   native Word comments by the assistant (docxCommentEdits: plain text, «Name (LiTT)»).
 //   resolve   accept or reject single tracked changes by their w:id.
 //   cleanCopy every tracked change accepted; comments kept or removed.
 //
@@ -29,10 +30,11 @@ import {
 } from "./docxTrackedChanges";
 import { packEditResult, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
 import { finishInsertedParagraphs, type InsertedParagraphJob } from "./docxParagraphEdits";
+import { addCommentTokens, finishCommentTexts, type CommentJob } from "./docxCommentEdits";
 
 // ---- inside the parser process ----
 
-const emptySummary = (kind: DocxEditArgs["kind"]): DocxEditSummary => ({ kind, changes: [], errors: [], formats: [], formatErrors: [], paragraphs: [], paragraphErrors: [] });
+const emptySummary = (kind: DocxEditArgs["kind"]): DocxEditSummary => ({ kind, changes: [], errors: [], formats: [], formatErrors: [], paragraphs: [], paragraphErrors: [], comments: [], commentErrors: [] });
 
 /** Whether word/document.xml inflates within the editable size (read in a bounded way; never a whole inflate). */
 async function bodyIsEditable(bytes: Uint8Array): Promise<boolean> {
@@ -216,22 +218,27 @@ export async function runDocxEdit(input: ArrayBuffer, args: DocxEditArgs): Promi
             bytes = done.bytes;
         }
         const paragraphs = args.paragraphs ?? [];
-        if (args.formats.length || paragraphs.length) {
+        const comments = args.comments ?? [];
+        if (args.formats.length || paragraphs.length || comments.length) {
             if (!(await bodyIsEditable(bytes))) {
                 summary.tooLarge = true;
                 summary.formatErrors = args.formats.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
                 summary.paragraphErrors = paragraphs.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
+                summary.commentErrors = comments.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
             } else {
                 const { openDocxSession } = await loadEngine();
                 const session = openDocxSession(bytes);
                 let jobs: InsertedParagraphJob[] = [];
+                let commentJobs: CommentJob[] = [];
                 try {
                     // Only a mode of 1 records changes: 0 and 2 write directly, silently.
                     session.setRevisionAuthor(args.author);
                     session.setTrackedChanges(1);
+                    // Comments first: they refer to the text the model read, before this call moves anything.
+                    commentJobs = addCommentTokens(session, comments, args.author, summary.comments!, summary.commentErrors!);
                     applyFormats(session, args.formats, summary);
                     jobs = applyParagraphs(session, paragraphs, summary).jobs;
-                    if (summary.formats.length || summary.paragraphs!.length) bytes = session.save();
+                    if (summary.formats.length || summary.paragraphs!.length || summary.comments!.length) bytes = session.save();
                 } finally {
                     session.close();
                 }
@@ -240,9 +247,12 @@ export async function runDocxEdit(input: ArrayBuffer, args: DocxEditArgs): Promi
                 const finished = await finishInsertedParagraphs(bytes, jobs);
                 if (finished.failed.length) throw new Error("paragraph_insert_incomplete: an inserted paragraph could not be completed");
                 bytes = finished.bytes;
+                const worded = await finishCommentTexts(bytes, commentJobs);
+                if (worded.failed.length) throw new Error("comment_incomplete: a comment could not be completed");
+                bytes = worded.bytes;
             }
         }
-        return packEditResult(summary, summary.changes.length || summary.formats.length || summary.paragraphs!.length ? bytes : new Uint8Array(input));
+        return packEditResult(summary, summary.changes.length || summary.formats.length || summary.paragraphs!.length || summary.comments!.length ? bytes : new Uint8Array(input));
     }
     // cleanCopy
     const summary = emptySummary("cleanCopy");

@@ -12,6 +12,7 @@ import {
 } from "@/app/components/assistant/AssistantChatDivider";
 import { AssistantDocumentPanelHost } from "@/app/components/assistant/AssistantDocumentPanelHost";
 import { useAssistantDocumentPanel } from "@/app/components/assistant/useAssistantDocumentPanel";
+import { useDocumentPanelBridge } from "@/app/components/assistant/useDocumentPanelBridge";
 
 // Serves `/assistant` (a new chat) as well as `/assistant/chat/:id`: the
 // first answer adopts its chat id in place, so it streams without a remount.
@@ -30,6 +31,8 @@ function AssistantChatPageForWorkspace() {
         closeSideChat,
     } = useChatRoute("/assistant/chat", "/assistant");
     const documentPanel = useAssistantDocumentPanel();
+    // «Volver a la versión anterior» settles the panel's viewers first and the open viewer follows it.
+    const restore = useDocumentPanelBridge();
     // The sidebar treats a chat on screen as read, in either place.
     const { setSideChatId, sideChatRequest, requestSideChat } =
         useChatHistoryContext();
@@ -95,6 +98,8 @@ function AssistantChatPageForWorkspace() {
                 adoptChat={adoptChat}
                 claimCreated={claimCreated}
                 documentPanel={documentPanel}
+                onBeforeDocumentRestore={restore.onBeforeDocumentRestore}
+                onDocumentVersionRestored={restore.onDocumentVersionRestored}
                 otherChatId={sideChatId}
                 onAskInSideChat={askInSideChat}
                 onOpenSideChat={
@@ -111,13 +116,19 @@ function AssistantChatPageForWorkspace() {
                     adoptChat={adoptSideChat}
                     claimCreated={claimCreated}
                     documentPanel={documentPanel}
+                    onBeforeDocumentRestore={restore.onBeforeDocumentRestore}
+                    onDocumentVersionRestored={restore.onDocumentVersionRestored}
                     otherChatId={chatId}
                     sideChat={{ onClose: closeSideChat }}
                     incomingExcerpt={sideChatExcerpt}
                     onIncomingExcerptAdded={clearSideChatExcerpt}
                 />
             )}
-            <AssistantDocumentPanelHost panel={documentPanel} />
+            <AssistantDocumentPanelHost
+                panel={documentPanel}
+                versionRequest={restore.versionRequest}
+                settleRef={restore.settleRef}
+            />
         </div>
     );
 }
