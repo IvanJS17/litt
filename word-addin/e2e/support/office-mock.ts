@@ -51,6 +51,8 @@ export interface OfficeSeed {
    * Insert revision of the same edit, and unrelated to every other.
    */
   macDesktopRevisions?: boolean;
+  /** A Word without WordApi 1.4 (no comments API): `insertComment` is absent and the set is unsupported. */
+  noCommentsApi?: boolean;
   /**
    * Make Word reject this many batches that untrack a range: the failure
    * surfaces at that batch's sync, as a stale proxy does on a real host.
@@ -99,6 +101,8 @@ export interface WordCalls {
   changeTrackingMode: string;
   searches: number;
   bodyRevisionReads: number;
+  /** Comments written with Range.insertComment (WordApi 1.4): the searched text and the comment's text. */
+  comments: { anchor: string; text: string }[];
   /** Word.run batches started; each is at least one host round trip. */
   runs: number;
   /** context.sync() round trips, across every batch. */
@@ -274,6 +278,7 @@ export function installOfficeMock(seed: OfficeSeed): void {
     changeTrackingMode: "Off",
     searches: 0,
     bodyRevisionReads: 0,
+    comments: [],
     runs: 0,
     syncs: 0,
     trackAllContexts: 0,
@@ -473,8 +478,8 @@ export function installOfficeMock(seed: OfficeSeed): void {
       // WordApiDesktop sets stay unsupported so the app keeps exercising the
       // getTrackedChanges code paths, like Word on the web.
       requirements: {
-        isSetSupported: (set: string, _version?: string) =>
-          set === "WordApi" ||
+        isSetSupported: (set: string, version?: string) =>
+          (set === "WordApi" && !(seed.noCommentsApi && version === "1.4")) ||
           (!!seed.macDesktopRevisions && set === "WordApiDesktop"),
       },
     },
@@ -1066,6 +1071,11 @@ export function installOfficeMock(seed: OfficeSeed): void {
           };
 
           const range = makeSearchRange("Select");
+          if (!seed.noCommentsApi)
+            range.insertComment = (commentText: string) => {
+              wordCalls.comments.push({ anchor: query, text: commentText });
+              return {};
+            };
           range.insertText = (newText: string, location: string) => {
             wordCalls.replacementPositions.push(positionKey);
             const entry = recordWrite(newText, location, query);
