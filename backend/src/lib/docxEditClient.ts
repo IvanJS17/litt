@@ -5,11 +5,11 @@
 // Same signatures the XML rewriter had, so the writers of versions keep their shape.
 
 import { runIsolatedExtraction } from "./extraction/isolated";
-import { unpackEditResult, type DocxEditArgs, type DocxEditSummary, type FormatEditInput } from "./docxEditInput";
+import { unpackEditResult, type AppliedParagraph, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
 import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 
 export type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
-export type { FormatEditInput } from "./docxEditInput";
+export type { AppliedParagraph, FormatEditInput, ParagraphEditInput } from "./docxEditInput";
 
 const asArrayBuffer = (bytes: Buffer): ArrayBuffer =>
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -26,21 +26,25 @@ export interface ApplyTrackedEditsResult {
     /** Format changes made (tracked as w:rPrChange / w:pPrChange). */
     formats: DocxEditSummary["formats"];
     formatErrors: DocxEditSummary["formatErrors"];
+    /** Paragraphs inserted or deleted (tracked as w:ins / w:del, paragraph mark included). */
+    paragraphs: AppliedParagraph[];
+    paragraphErrors: { index: number; reason: string }[];
 }
 
-/** Tracked substitutions, then tracked format changes, in one pass of the parser process. */
+/** Tracked substitutions, then tracked paragraph inserts/deletes and format changes, in one pass of the parser process. */
 export async function applyTrackedEdits(
     bytes: Buffer,
     edits: EditInput[],
-    opts?: { author?: string; formats?: FormatEditInput[] },
+    opts?: { author?: string; formats?: FormatEditInput[]; paragraphs?: ParagraphEditInput[] },
 ): Promise<ApplyTrackedEditsResult> {
     const { summary, bytes: out } = await runEdit(bytes, {
         kind: "edit",
         author: opts?.author ?? "LiTT",
         edits,
         formats: opts?.formats ?? [],
+        paragraphs: opts?.paragraphs ?? [],
     });
-    return { bytes: out, changes: summary.changes, errors: summary.errors, formats: summary.formats, formatErrors: summary.formatErrors };
+    return { bytes: out, changes: summary.changes, errors: summary.errors, formats: summary.formats, formatErrors: summary.formatErrors, paragraphs: summary.paragraphs ?? [], paragraphErrors: summary.paragraphErrors ?? [] };
 }
 
 export async function resolveTrackedChange(

@@ -64,6 +64,7 @@ export {
     createVersionFromDocument,
     renameVersion,
     deleteVersion,
+    restorePreviousVersion,
 } from "./documents.versions";
 
 export {

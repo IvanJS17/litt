@@ -92,7 +92,7 @@ import { can, roleFrom } from "@/app/lib/permissions";
 import { AssistantChatHistoryMenu } from "./AssistantChatHistoryMenu";
 import { cn } from "@/app/lib/utils";
 import { notifyError, userFacingApiError } from "@/app/lib/userFacingError";
-import { getPlaybook, getTrainingTurnNotes } from "@/app/lib/mikeApi";
+import { getPlaybook, getTrainingTurnNotes, type DocumentVersion } from "@/app/lib/mikeApi";
 import { LINKED_PLAYBOOK_PARAM } from "@/app/lib/assistantPlaybookLink";
 import {
     composerFadeBackground,
@@ -161,6 +161,8 @@ interface Props {
     onNewChat: () => void;
     /** After this chat is deleted. Defaults to the assistant's new-chat page. */
     onChatDeleted?: () => void;
+    /** After «Volver a la versión anterior»: the page's open viewer of that document moves to the restored version. */
+    onDocumentVersionRestored?: (documentId: string, version: DocumentVersion) => void;
 }
 
 interface ColumnProps extends Props {
@@ -211,12 +213,21 @@ function settledMessage(
 
 export function ChatView(props: Props) {
     const documentPanel = useAssistantDocumentPanel();
+    // A request for the panel's viewers (AssistantSidePanel carries it out, saving or warning first).
+    const [versionRequest, setVersionRequest] = useState<{ seq: number; documentId: string; version: DocumentVersion } | null>(null);
     return (
         // Clipped so the panel sliding in from past the right edge cannot be
         // scrolled to (see the assistant page).
         <div className="relative flex h-full w-full overflow-x-clip">
-            <AssistantChatColumn {...props} documentPanel={documentPanel} />
-            <AssistantDocumentPanelHost panel={documentPanel} />
+            <AssistantChatColumn
+                {...props}
+                documentPanel={documentPanel}
+                onDocumentVersionRestored={(documentId, version) => {
+                    setVersionRequest((current) => ({ seq: (current?.seq ?? 0) + 1, documentId, version }));
+                    props.onDocumentVersionRestored?.(documentId, version);
+                }}
+            />
+            <AssistantDocumentPanelHost panel={documentPanel} versionRequest={versionRequest} />
         </div>
     );
 }
@@ -249,6 +260,7 @@ export function AssistantChatColumn({
     onAskInSideChat,
     incomingExcerpt,
     onIncomingExcerptAdded,
+    onDocumentVersionRestored,
 }: ColumnProps) {
     const t = useTranslations();
     const router = useRouter();
@@ -1301,6 +1313,7 @@ export function AssistantChatColumn({
                                                         }}
                                                         onEditViewClick={openEditor}
                                                         onOpenDocument={openDocument}
+                                                        onDocumentVersionRestored={onDocumentVersionRestored}
                                                         onEditResolveStart={
                                                             handleEditResolveStart
                                                         }

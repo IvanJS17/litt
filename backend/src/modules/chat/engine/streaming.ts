@@ -1012,6 +1012,7 @@ export async function runLLMStream(params: {
         download_url: e.download_url,
         training_held: e.training_held,
         annotations: e.annotations,
+        previous_version_id: e.previous_version_id,
       });
     }
     for (const event of completed.mcpEvents) {

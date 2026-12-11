@@ -23,6 +23,14 @@ afterEach(cleanup);
 const A = "Primera. El arrendatario pagará la renta mensual de $8,000.00.";
 const B = "Segunda. El arrendador entregará el inmueble en buen estado.";
 const C = "Tercera. Las partes se someten a los tribunales de Monterrey.";
+// The numbered contract of the paragraph fixtures (generateEditorFixtures.test.ts).
+const T = "CONTRATO DE ARRENDAMIENTO";
+const N1 = "Uno. El arrendatario pagará la renta mensual.";
+const N1A = "Sub uno. El pago se hará por transferencia.";
+const N2 = "Dos. El arrendador entregará el inmueble.";
+const N3 = "Tres. Las partes se someten a Monterrey.";
+const CLOSING = "Leído el contrato, lo firman las partes.";
+const NEW = "Nueva. El arrendatario conservará el inmueble limpio.";
 
 async function open(name: string): Promise<Editor> {
     const bytes = new Uint8Array(readFileSync(path.join(__dirname, "__fixtures__/docxEdit", name)));
@@ -53,6 +61,31 @@ function formatOf(editor: Editor, paragraph: string, within?: string) {
 
 /** The text of each paragraph with every tracked change accepted: what the person reads once they accept. */
 const paragraphs = (editor: Editor) => editor.getParagraphs().map((p) => p.acceptedText);
+
+type Mode = "all-markup" | "proposed" | "original";
+type Surface = { setRevisionDisplayMode(mode: Mode): void; layout(): { pages: { fragments: Record<string, unknown>[] }[] } };
+/**
+ * What a person reads, line by line, with the number the editor lays out beside it («1.», «(a)»):
+ * `proposed` is the document once every change is accepted, `original` once every one is rejected,
+ * `all-markup` the redline. The numbers are the editor's own layout, computed from the saved numbering
+ * (never typed), which is what Word computes for the same file.
+ */
+function numbered(editor: Editor, mode: Mode): string[] {
+    const surface = (editor as unknown as { surface: Surface }).surface;
+    surface.setRevisionDisplayMode(mode);
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const page of surface.layout().pages)
+        for (const fragment of page.fragments) {
+            if (fragment.kind !== "paragraph" || seen.has(String(fragment.paragraphId))) continue;
+            seen.add(String(fragment.paragraphId));
+            const lines = fragment.lines as { spans: { text: string }[] }[];
+            const text = lines.flatMap((l) => l.spans.map((sp) => sp.text)).join("").trim();
+            const marker = (fragment.marker as { text: string } | undefined)?.text;
+            out.push(marker ? `${marker} ${text}` : text);
+        }
+    return out;
+}
 const marks = (editor: Editor) =>
     editor.getReviewItems({ placement: false }).flatMap((item) => (item.kind === "revision" ? [item.item] : []));
 
@@ -112,6 +145,53 @@ describe("what the op saved is what the editor shows", { timeout: 60_000 }, () =
         expect(layout?.formattingChanges).toEqual(expect.arrayContaining([{ property: "alignment", value: "center" }]));
         // The plain paragraph is still plain.
         expect(formatOf(editor, C).alignment).not.toBe("center");
+    });
+
+    // ---- whole paragraphs (stage 2): inserted and deleted clauses keep list numbering ----
+
+    it("insert after a numbered clause: one insert mark by LiTT; accepted view numbers 1, (a), 2, [3 new], 4; rejected view is the original", async () => {
+        const editor = await open("insert-numbered.docx");
+        const changes = marks(editor);
+        expect(changes).toHaveLength(1);
+        expect(changes[0]).toMatchObject({ revisionKind: "insert", author: "LiTT" });
+        expect(changes[0].text).toContain(NEW);
+        // Word computes the numbers: the clause after the new one moves from 3 to 4 without being touched.
+        expect(numbered(editor, "proposed")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N2}`, `3. ${NEW}`, `4. ${N3}`, CLOSING]);
+        expect(numbered(editor, "original")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N2}`, `3. ${N3}`, CLOSING]);
+        expect(numbered(editor, "all-markup")).toEqual(numbered(editor, "proposed"));
+        expect(paragraphs(editor)).toContain(NEW);
+    });
+
+    it("insert after a sub-item: the new paragraph is the next sub-item (b), not a new clause", async () => {
+        const editor = await open("insert-sub.docx");
+        expect(marks(editor)).toHaveLength(1);
+        expect(numbered(editor, "proposed")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, "(b) Otra. Con recibo.", `2. ${N2}`, `3. ${N3}`, CLOSING]);
+    });
+
+    it("insert after a plain paragraph: no number appears, the numbered clauses do not move", async () => {
+        const editor = await open("insert-plain.docx");
+        expect(marks(editor)).toHaveLength(1);
+        expect(numbered(editor, "proposed")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N2}`, `3. ${N3}`, CLOSING, "Firmado en Monterrey."]);
+        expect(numbered(editor, "original")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N2}`, `3. ${N3}`, CLOSING]);
+    });
+
+    it("delete a numbered clause: one delete mark by LiTT; accepted view closes the numbers (1, (a), 2 Tres); the redline still shows it numbered", async () => {
+        const editor = await open("delete-numbered.docx");
+        const changes = marks(editor);
+        expect(changes).toHaveLength(1);
+        expect(changes[0]).toMatchObject({ revisionKind: "delete", author: "LiTT" });
+        expect(paragraphs(editor)).not.toContain(N2);
+        expect(numbered(editor, "proposed")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N3}`, CLOSING]);
+        expect(numbered(editor, "original")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N2}`, `3. ${N3}`, CLOSING]);
+        expect(numbered(editor, "all-markup")).toEqual(numbered(editor, "original"));
+    });
+
+    it("delete a plain paragraph: one delete mark; gone once accepted, back once rejected; numbering untouched", async () => {
+        const editor = await open("delete-plain.docx");
+        expect(marks(editor)).toHaveLength(1);
+        expect(marks(editor)[0]).toMatchObject({ revisionKind: "delete", author: "LiTT" });
+        expect(numbered(editor, "proposed")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N2}`, `3. ${N3}`]);
+        expect(numbered(editor, "original")).toEqual([T, `1. ${N1}`, `(a) ${N1A}`, `2. ${N2}`, `3. ${N3}`, CLOSING]);
     });
 
     it("clean copy: no mark of any kind, the accepted text, and the formatting that was proposed", async () => {

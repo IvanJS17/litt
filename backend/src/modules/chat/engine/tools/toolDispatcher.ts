@@ -73,8 +73,8 @@ import {
 } from "../../../../lib/documentTypes";
 import { buildDownloadUrl } from "../../../../lib/downloadTokens";
 import { contentSha256, loadActiveVersion } from "../../../../lib/documentVersions";
-import { type EditInput, type FormatEditInput } from "../../../../lib/docxEditClient";
-import { MAX_FORMAT_EDITS, MAX_TEXT_EDITS, validateFormatEdit } from "../../../../lib/docxEditInput";
+import { type EditInput, type FormatEditInput, type ParagraphEditInput } from "../../../../lib/docxEditClient";
+import { MAX_FORMAT_EDITS, MAX_PARAGRAPH_EDITS, MAX_TEXT_EDITS, validateFormatEdit, validateParagraphEdit } from "../../../../lib/docxEditInput";
 import {
   citationHint,
   citationReminder,
@@ -1357,6 +1357,7 @@ export async function runToolCalls(
       const rawDocId = args.doc_id as string;
       const editsRaw = (args.edits ?? []) as unknown[] | undefined;
       const formatsRaw = Array.isArray(args.format_edits) ? (args.format_edits as unknown[]) : [];
+      const paragraphsRaw = Array.isArray(args.paragraph_edits) ? (args.paragraph_edits as unknown[]) : [];
       const docId = resolveDocLabel(rawDocId, docStore, docIndex) ?? rawDocId;
       const docInfo = docStore.get(docId);
       const indexed = docIndex?.[docId];
@@ -1410,13 +1411,14 @@ export async function runToolCalls(
         });
       } else if (
         !Array.isArray(editsRaw) ||
-        (editsRaw.length === 0 && formatsRaw.length === 0) ||
+        (editsRaw.length === 0 && formatsRaw.length === 0 && paragraphsRaw.length === 0) ||
         editsRaw.length > MAX_TEXT_EDITS ||
-        formatsRaw.length > MAX_FORMAT_EDITS
+        formatsRaw.length > MAX_FORMAT_EDITS ||
+        paragraphsRaw.length > MAX_PARAGRAPH_EDITS
       ) {
         const err =
-          "edits (or format_edits) is required, must not be empty, and has at most " +
-          `${MAX_TEXT_EDITS} edits and ${MAX_FORMAT_EDITS} format edits.`;
+          "edits (or format_edits, or paragraph_edits) is required, must not be empty, and has at most " +
+          `${MAX_TEXT_EDITS} edits, ${MAX_FORMAT_EDITS} format edits and ${MAX_PARAGRAPH_EDITS} paragraph edits.`;
         emitEditError(docInfo.filename, indexed.document_id, err);
         toolResults.push({
           role: "tool",
@@ -1443,6 +1445,17 @@ export async function runToolCalls(
             formats.push(checked.edit);
             formatIndex.push(index);
           } else formatRefusals.push({ index, reason: checked.reason });
+        });
+        // Same for a paragraph edit: unknown fields and unusable anchors are refused with the reason.
+        const paragraphs: ParagraphEditInput[] = [];
+        const paragraphRefusals: { index: number; reason: string }[] = [];
+        const paragraphIndex: number[] = [];
+        paragraphsRaw.forEach((raw, index) => {
+          const checked = validateParagraphEdit(raw);
+          if (checked.ok) {
+            paragraphs.push(checked.edit);
+            paragraphIndex.push(index);
+          } else paragraphRefusals.push({ index, reason: checked.reason });
         });
         const edits: EditInput[] = (editsRaw as Record<string, unknown>[]).map(
           (e) => ({
@@ -1475,6 +1488,7 @@ export async function runToolCalls(
               userEmail: options.userEmail ?? null,
               edits,
               formats,
+              paragraphs,
               db,
               reuseVersion: turnEditState?.get(indexed.document_id),
               signal: options.signal,
@@ -1486,6 +1500,7 @@ export async function runToolCalls(
                 versionId: edited.version_id,
                 versionNumber: edited.version_number,
                 storagePath: edited.storage_path,
+                previousVersionId: edited.previous_version_id,
               });
             }
             return edited;
@@ -1521,6 +1536,7 @@ export async function runToolCalls(
             download_url: result.download_url,
             training_held: result.training_held,
             annotations: result.annotations,
+            previous_version_id: result.previous_version_id,
           };
           docsEdited.push(payload);
           write(
@@ -1550,6 +1566,16 @@ export async function runToolCalls(
                     ],
                   }
                 : {}),
+              ...(paragraphsRaw.length
+                ? {
+                    // Tracked paragraph inserts/deletes: each one is also counted in `applied`.
+                    paragraph_edits_applied: result.annotations.filter((a) => a.change_id.startsWith("para-")).length,
+                    paragraph_errors: [
+                      ...paragraphRefusals,
+                      ...result.paragraph_errors.map((e) => ({ ...e, index: paragraphIndex[e.index] ?? e.index })),
+                    ],
+                  }
+                : {}),
               next_required_action: [
                 `The edited document remains available as doc_id "${docId}".`,
                 `Before making factual claims about the edited document's final contents, call read_document with doc_id "${docId}" and base the response on that returned text.`,
@@ -1576,6 +1602,9 @@ export async function runToolCalls(
             content: JSON.stringify({
               ok: false,
               error: result.error,
+              // What was refused before it reached the file, so the model can fix it.
+              ...(formatRefusals.length ? { format_errors: formatRefusals } : {}),
+              ...(paragraphRefusals.length ? { paragraph_errors: paragraphRefusals } : {}),
             }),
           });
         }

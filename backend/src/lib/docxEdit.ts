@@ -6,8 +6,10 @@
 //
 // Kinds:
 //   edit      tracked substitutions (the XML rewriter in docxTrackedChanges, now
-//             running inside the parser) and tracked format changes (docxodus:
-//             w:rPrChange / w:pPrChange, author fixed by the caller).
+//             running inside the parser), tracked format changes (docxodus:
+//             w:rPrChange / w:pPrChange, author fixed by the caller) and tracked
+//             whole-paragraph inserts and deletes (docxodus + docxParagraphEdits:
+//             the new paragraph takes its neighbour's numbering and format).
 //   resolve   accept or reject single tracked changes by their w:id.
 //   cleanCopy every tracked change accepted; comments kept or removed.
 //
@@ -25,11 +27,12 @@ import {
     readZipTextBounded,
     resolveTrackedChange,
 } from "./docxTrackedChanges";
-import { packEditResult, type DocxEditArgs, type DocxEditSummary, type FormatEditInput } from "./docxEditInput";
+import { packEditResult, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
+import { finishInsertedParagraphs, type InsertedParagraphJob } from "./docxParagraphEdits";
 
 // ---- inside the parser process ----
 
-const emptySummary = (kind: DocxEditArgs["kind"]): DocxEditSummary => ({ kind, changes: [], errors: [], formats: [], formatErrors: [] });
+const emptySummary = (kind: DocxEditArgs["kind"]): DocxEditSummary => ({ kind, changes: [], errors: [], formats: [], formatErrors: [], paragraphs: [], paragraphErrors: [] });
 
 /** Whether word/document.xml inflates within the editable size (read in a bounded way; never a whole inflate). */
 async function bodyIsEditable(bytes: Uint8Array): Promise<boolean> {
@@ -105,6 +108,94 @@ function applyFormats(session: Session, formats: FormatEditInput[], summary: Doc
     });
 }
 
+const BODY_CHILD_PATH = /^\/\*\[1\]\/\*\[1\]\/\*\[(\d+)\]$/;
+const PARAGRAPH_KINDS = new Set(["p", "li", "h"]);
+
+/** The one paragraph a text finds, at the top level of the body (not in a table or content control). */
+function onlyBodyParagraph(session: Session, needle: string, what: string): { id: string } | string {
+    const found = onlyAnchor(session, needle, what);
+    if (typeof found === "string") return found;
+    if (!PARAGRAPH_KINDS.has(found.id.split(":")[0])) return `${what} is not a paragraph: "${needle.slice(0, 60)}".`;
+    const where = session.getAnchorLocations([found.id]).locations[found.id];
+    if (!where || !BODY_CHILD_PATH.test(where.elementPath))
+        return `${what} is inside a table or a content control: only paragraphs of the body text can be inserted next to or deleted.`;
+    return found;
+}
+
+/** The id of the paragraph mark the last operation recorded, from the revisions that are new since `before`. */
+function newParagraphMarkId(session: Session, before: Set<string>, anchorId: string): string | null {
+    for (const revision of session.listRevisions()) {
+        if (before.has(revision.id)) continue;
+        if (revision.anchorId !== anchorId && !revision.affectedAnchors.some((a) => a.id === anchorId)) continue;
+        for (const key of revision.constituentKeys) {
+            // «kind=ParaMark:<namespace>:<ins|del>:<id>», read by splitting (no backtracking pattern).
+            if (!key.startsWith("kind=ParaMark:")) continue;
+            const parts = key.split(":");
+            const id = parts[parts.length - 1];
+            const element = parts[parts.length - 2];
+            if ((element === "ins" || element === "del") && /^\d+$/.test(id)) return id;
+        }
+    }
+    return null;
+}
+
+function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary: DocxEditSummary): { jobs: InsertedParagraphJob[]; sources: string[] } {
+    const jobs: { token: string; text: string; sourceId: string }[] = [];
+    edits.forEach((edit, index) => {
+        const refuse = (reason: string) => summary.paragraphErrors!.push({ index, reason });
+        const before = new Set(session.listRevisions().map((r) => r.id));
+        if (edit.op === "delete") {
+            const target = onlyBodyParagraph(session, edit.paragraph, "paragraph");
+            if (typeof target === "string") return refuse(target);
+            const shown = session.getAnchorInfo(target.id)?.textPreview ?? edit.paragraph;
+            const done = session.deleteBlock(target.id);
+            if (!done.success) return refuse(`The paragraph could not be deleted${done.error ? `: ${done.error.message ?? done.error.code}` : "."}`);
+            const markId = newParagraphMarkId(session, before, target.id);
+            if (!markId) {
+                session.undo();
+                return refuse("The paragraph deletion could not be recorded as a tracked change, so it was not made.");
+            }
+            summary.paragraphs!.push({
+                index, op: "delete", id: `para-${index}-${Date.now()}`, delId: markId,
+                deletedText: shown, insertedText: "", contextBefore: "", contextAfter: "", reason: edit.reason,
+            });
+            return;
+        }
+        const anchor = onlyBodyParagraph(session, edit.anchor, "anchor");
+        if (typeof anchor === "string") return refuse(anchor);
+        let source = anchor;
+        if (edit.like !== undefined) {
+            const model = onlyBodyParagraph(session, edit.like, "the paragraph to look like");
+            if (typeof model === "string") return refuse(model);
+            source = model;
+        }
+        const token = `LITTPARA${index}X${Math.random().toString(36).slice(2, 10)}`;
+        const done = session.insertParagraph(anchor.id, edit.op === "insert_after" ? "after" : "before", token);
+        const created = done.created?.[0]?.id;
+        if (!done.success || !created) return refuse(`The paragraph could not be inserted${done.error ? `: ${done.error.message ?? done.error.code}` : "."}`);
+        const markId = newParagraphMarkId(session, before, created);
+        if (!markId) {
+            session.undo();
+            return refuse("The paragraph insertion could not be recorded as a tracked change, so it was not made.");
+        }
+        jobs.push({ token, text: edit.text, sourceId: source.id });
+        summary.paragraphs!.push({
+            index, op: edit.op, id: `para-${index}-${Date.now()}`, insId: markId,
+            deletedText: "", insertedText: edit.text, contextBefore: edit.anchor.slice(0, 80), contextAfter: "", reason: edit.reason,
+        });
+    });
+    // Positions are read once everything is inserted: they are what the saved package has.
+    const locations = jobs.length ? session.getAnchorLocations([...new Set(jobs.map((j) => j.sourceId))]).locations : {};
+    const finished: InsertedParagraphJob[] = [];
+    const sources: string[] = [];
+    for (const job of jobs) {
+        const m = BODY_CHILD_PATH.exec(locations[job.sourceId]?.elementPath ?? "");
+        if (m) finished.push({ token: job.token, text: job.text, sourceIndex: Number(m[1]) });
+        else sources.push(job.token);
+    }
+    return { jobs: finished, sources };
+}
+
 /** The op: runs only in the parser process. Returns the packed result (see packEditResult). */
 export async function runDocxEdit(input: ArrayBuffer, args: DocxEditArgs): Promise<Uint8Array> {
     let bytes: Uint8Array = new Uint8Array(input);
@@ -124,25 +215,34 @@ export async function runDocxEdit(input: ArrayBuffer, args: DocxEditArgs): Promi
             if (done.errors.some((e) => e.reason === DOCUMENT_TOO_LARGE_TO_EDIT)) summary.tooLarge = true;
             bytes = done.bytes;
         }
-        if (args.formats.length) {
+        const paragraphs = args.paragraphs ?? [];
+        if (args.formats.length || paragraphs.length) {
             if (!(await bodyIsEditable(bytes))) {
                 summary.tooLarge = true;
                 summary.formatErrors = args.formats.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
+                summary.paragraphErrors = paragraphs.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
             } else {
                 const { openDocxSession } = await loadEngine();
                 const session = openDocxSession(bytes);
+                let jobs: InsertedParagraphJob[] = [];
                 try {
                     // Only a mode of 1 records changes: 0 and 2 write directly, silently.
                     session.setRevisionAuthor(args.author);
                     session.setTrackedChanges(1);
                     applyFormats(session, args.formats, summary);
-                    if (summary.formats.length) bytes = session.save();
+                    jobs = applyParagraphs(session, paragraphs, summary).jobs;
+                    if (summary.formats.length || summary.paragraphs!.length) bytes = session.save();
                 } finally {
                     session.close();
                 }
+                if (jobs.length !== summary.paragraphs!.filter((p) => p.op !== "delete").length)
+                    throw new Error("paragraph_source_unlocated: an inserted paragraph could not be completed");
+                const finished = await finishInsertedParagraphs(bytes, jobs);
+                if (finished.failed.length) throw new Error("paragraph_insert_incomplete: an inserted paragraph could not be completed");
+                bytes = finished.bytes;
             }
         }
-        return packEditResult(summary, summary.changes.length || summary.formats.length ? bytes : new Uint8Array(input));
+        return packEditResult(summary, summary.changes.length || summary.formats.length || summary.paragraphs!.length ? bytes : new Uint8Array(input));
     }
     // cleanCopy
     const summary = emptySummary("cleanCopy");

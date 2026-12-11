@@ -79,3 +79,48 @@ it("reads a document again once another edit moves its reused version to a new f
 
   expect(await readKey()).not.toBe(await readKey());
 });
+
+it("keeps ONE version for all the edits of a turn and tells every card which version to go back to", async () => {
+  runEditDocument.mockReset();
+  let versions = 1;
+  runEditDocument.mockImplementation(async ({ reuseVersion }) => {
+    const versionNumber = reuseVersion?.versionNumber ?? ++versions;
+    return {
+      ok: true,
+      version_id: reuseVersion?.versionId ?? `v${versionNumber}`,
+      version_number: versionNumber,
+      storage_path: `edit-${runEditDocument.mock.calls.length}`,
+      download_url: "",
+      annotations: [],
+      errors: [],
+      formats: [],
+      format_errors: [],
+      paragraph_errors: [],
+      // what applyTrackedEditsToDocument returns: the version current before the turn's first edit
+      previous_version_id: reuseVersion?.previousVersionId ?? "v1",
+    };
+  });
+  const docStore = new Map([["doc-0", { filename: "Lease.docx", file_type: "docx" }]]) as never;
+  const docIndex = { "doc-0": { document_id: "d1", version_id: "v1", version_number: 1 } } as never;
+  const turnEditState = new Map();
+  const written: string[] = [];
+  const batch = (args: Record<string, unknown>) =>
+    runToolCalls(
+      [{ id: `c${runEditDocument.mock.calls.length}`, function: { name: "edit_document", arguments: JSON.stringify({ doc_id: "doc-0", ...args }) } }],
+      docStore, "u1", {} as Db, (chunk: string) => void written.push(chunk), undefined, undefined, docIndex, turnEditState,
+      undefined, undefined, undefined, { documentLocks: createKeyedLock() },
+    );
+  await batch({ edits: [{ find: "a", replace: "b" }] });
+  await batch({ paragraph_edits: [{ op: "insert_after", anchor: "Dos", text: "Nueva." }, { op: "delete", paragraph: "Tres", extra: 1 }] });
+  await batch({ paragraph_edits: [{ op: "delete", paragraph: "Cuatro" }] });
+
+  const calls = runEditDocument.mock.calls.map(([args]) => args);
+  expect(calls[0].reuseVersion).toBeUndefined();
+  expect(calls[1].reuseVersion).toMatchObject({ versionId: "v2", previousVersionId: "v1" });
+  expect(calls[2].reuseVersion).toMatchObject({ versionId: "v2", previousVersionId: "v1" });
+  expect(versions).toBe(2); // one new version for the whole turn
+  // the unknown field is refused here, with its reason; the valid paragraph edit reaches the op
+  expect(calls[1].paragraphs).toEqual([{ op: "insert_after", anchor: "Dos", text: "Nueva." }]);
+  const events = written.map((w) => JSON.parse(w.replace(/^data: /, ""))).filter((e) => e.type === "doc_edited");
+  expect(events.map((e) => [e.version_id, e.previous_version_id])).toEqual([["v2", "v1"], ["v2", "v1"], ["v2", "v1"]]);
+});

@@ -75,6 +75,7 @@ import {
     leaveChat,
     deleteDocument,
     deleteDocumentVersion,
+    restorePreviousDocumentVersion,
     deleteLibraryFolder,
     deleteMcpConnector,
     deleteProject,
@@ -3697,6 +3698,14 @@ describe("thin endpoint wrappers", () => {
             url: "/single-documents/d1/versions/v1",
             method: "PATCH",
             body: { filename: null },
+        },
+        {
+            // «Volver a la versión anterior»: the reply's version, and the one to restore.
+            name: "restorePreviousDocumentVersion",
+            call: () => restorePreviousDocumentVersion("d1", "v2", "v1"),
+            url: "/single-documents/d1/versions/v2/undo",
+            method: "POST",
+            body: { restore_version_id: "v1" },
         },
         {
             name: "deleteDocumentVersion",

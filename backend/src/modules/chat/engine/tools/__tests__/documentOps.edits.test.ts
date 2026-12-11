@@ -680,6 +680,51 @@ describe("assistant document-edit lifecycle", () => {
     fake.done();
   });
 
+  it("records a paragraph insert and delete as pending changes keyed by the paragraph mark, and names the version to go back to", async () => {
+    mocks.apply.mockResolvedValue({
+      bytes: Buffer.from("edited"),
+      changes: [],
+      errors: [],
+      formats: [],
+      formatErrors: [],
+      paragraphs: [
+        { index: 0, op: "insert_after", id: "para-0-1", insId: "1002", deletedText: "", insertedText: "Nueva.", contextBefore: "Dos", contextAfter: "" },
+        { index: 1, op: "delete", id: "para-1-1", delId: "1006", deletedText: "Tres.", insertedText: "", contextBefore: "", contextAfter: "" },
+      ],
+      paragraphErrors: [{ index: 2, reason: "anchor not found" }],
+    });
+    const fake = scriptedDb([
+      ...initial(),
+      { table: "document_versions", data: { filename: "Renamed.docx" } },
+      { table: "document_versions", data: [{ id: "active", content_sha256: "h", ...NOT_HELD }] },
+      { table: "documents", data: null },
+      { table: "document_edits", op: "insert", data: [{ ...editRow, id: "e1", change_id: "para-0-1" }, { ...editRow, id: "e2", change_id: "para-1-1" }] },
+      ...UNSEALED_RELEASE,
+    ]);
+    const rpc = vi.fn(async (name: string) =>
+      name === "create_document_version" ? { data: { id: "version", version_number: 9 }, error: null } : { data: true, error: null });
+    const paragraphs = [{ op: "insert_after" as const, anchor: "Dos", text: "Nueva." }, { op: "delete" as const, paragraph: "Tres" }, { op: "delete" as const, paragraph: "x" }];
+    const result = await runEditDocument({ db: { ...fake.db, rpc } as unknown as Db, documentId: "doc", userId: "actor", userEmail: "a@example.com", edits: [], paragraphs });
+    expect(result).toMatchObject({
+      ok: true,
+      previous_version_id: "active", // what «Volver a la versión anterior» restores
+      paragraph_errors: [{ index: 2, reason: "anchor not found" }],
+    });
+    expect(mocks.apply.mock.calls[0][2]).toMatchObject({ paragraphs });
+    expect(fake.calls.find((c) => c.table === "document_edits")?.payload).toEqual([
+      expect.objectContaining({ change_id: "para-0-1", ins_w_id: "1002", del_w_id: null, inserted_text: "Nueva." }),
+      expect.objectContaining({ change_id: "para-1-1", del_w_id: "1006", ins_w_id: null, deleted_text: "Tres." }),
+    ]);
+  });
+
+  it("keeps naming the version from before the turn when later edits of the turn reuse the turn's version", async () => {
+    mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
+    const fake = scriptedDb([...initial(), { table: "documents", data: null }, { table: "document_versions", op: "update", data: { id: "reused" } }, { table: "document_edits", op: "insert", data: [editRow] }, ...UNSEALED_RELEASE]);
+    const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
+    const result = await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn", previousVersionId: "before-the-turn" } as never);
+    expect(result).toMatchObject({ ok: true, version_id: "reused", previous_version_id: "before-the-turn" });
+  });
+
   it("writes nothing when the op applies no change and no format, and says why", async () => {
     mocks.apply.mockResolvedValue({ bytes: Buffer.from("same"), changes: [], errors: [], formats: [], formatErrors: [{ index: 0, reason: "paragraph not found" }] });
     const fake = scriptedDb(initial());

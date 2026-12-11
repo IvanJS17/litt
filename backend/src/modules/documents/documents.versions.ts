@@ -8,7 +8,8 @@ import {
     sourceStoredBytes,
 } from "./documents.copyFiles";
 import { StorageQuotaExceededError } from "../../lib/storageQuota";
-import { createDocumentVersion } from "./documents.lifecycle";
+import { activateDocumentVersion, createDocumentVersion } from "./documents.lifecycle";
+import { isVersionConflict } from "./documents.markdown";
 // Version lifecycle for documents: listing, creating one from another
 // document's bytes, renaming, and deleting versions.
 //
@@ -580,4 +581,86 @@ export async function deleteVersion(
         };
     await completeInlineDocumentCleanup(db, keys);
     return { ok: true, payload: data };
+}
+
+
+// ---------------------------------------------------------------------------
+// Back to the previous version («Volver a la versión anterior»)
+// ---------------------------------------------------------------------------
+
+export const DOCUMENT_EDITED_SINCE_CODE = "document_edited_since";
+export const PREVIOUS_VERSION_GONE_CODE = "previous_version_gone";
+export const NOT_AN_ASSISTANT_VERSION_CODE = "not_an_assistant_version";
+
+export type RestorePreviousResult =
+    | { ok: true; restored_version_id: string; restored_version_number: number | null; already: boolean; edits_withdrawn: number }
+    | { ok: false; status: number; detail: string; code?: string; error?: unknown };
+
+/**
+ * Makes `restoreVersionId` the current version again, undoing what the assistant did in ONE turn
+ * (every edit of the turn is the one version `fromVersionId`, see applyTrackedEditsToDocument).
+ * Nothing is copied: activation moves the pointer, so it adds no stored bytes (storage rule 15).
+ * Not an access change (no one gains or loses access); the person must be able to edit the document.
+ *
+ * Refused, without discarding anything, when the current version is no longer `fromVersionId`: the
+ * person saved, accepted/rejected or edited after the turn, and going back would drop that work.
+ * Deciding again is a no-op (`already`), never an error.
+ */
+export async function restorePreviousVersion(
+    params: { documentId: string; fromVersionId: string; restoreVersionId: string; userId: string; userEmail: string | undefined },
+    db: Db,
+): Promise<RestorePreviousResult> {
+    const { documentId, fromVersionId, restoreVersionId, userId, userEmail } = params;
+    const access = await ensureDocumentAccess(documentId, userId, userEmail, db, {
+        select: "id, current_version_id, user_id, project_id, org_id, workflow_id",
+    });
+    if (!access.ok) return { ok: false, status: 404, detail: "Document not found" };
+    if (!can(access.projectRole, "content.edit")) return { ok: false, status: 403, detail: DOCUMENT_EDIT_FORBIDDEN };
+
+    const { data: rows, error } = await db
+        .from("document_versions")
+        .select("id, version_number, source, deleted_at")
+        .eq("document_id", documentId)
+        .in("id", [fromVersionId, restoreVersionId]);
+    if (error) return { ok: false, status: 500, detail: "Could not read the versions", error };
+    const byId = new Map(((rows ?? []) as { id: string; version_number: number | null; source: string | null; deleted_at: string | null }[]).map((r) => [r.id, r]));
+    const from = byId.get(fromVersionId);
+    const to = byId.get(restoreVersionId);
+    if (!from || from.deleted_at) return { ok: false, status: 404, detail: "Version not found" };
+    if (from.source !== "assistant_edit")
+        return { ok: false, status: 422, detail: "Only what the assistant wrote can be undone this way.", code: NOT_AN_ASSISTANT_VERSION_CODE };
+    if (!to || to.deleted_at || (to.version_number ?? 0) >= (from.version_number ?? 0))
+        return { ok: false, status: 409, detail: "The previous version no longer exists.", code: PREVIOUS_VERSION_GONE_CODE };
+
+    const current = (access.doc as { current_version_id?: string | null }).current_version_id ?? null;
+    if (current === restoreVersionId)
+        return { ok: true, restored_version_id: restoreVersionId, restored_version_number: to.version_number, already: true, edits_withdrawn: 0 };
+    if (current !== fromVersionId)
+        return {
+            ok: false,
+            status: 409,
+            detail: "The document was edited or saved after this turn; going back would discard that work. Open the version history to choose a version.",
+            code: DOCUMENT_EDITED_SINCE_CODE,
+        };
+
+    const activation = await activateDocumentVersion(db, documentId, restoreVersionId, fromVersionId);
+    if (activation.error && isVersionConflict(activation.error))
+        return { ok: false, status: 409, detail: "The document changed while going back.", code: DOCUMENT_EDITED_SINCE_CODE };
+    if (activation.error || !activation.activated) return { ok: false, status: 500, detail: "Could not go back to the previous version", error: activation.error };
+
+    // The turn's changes are no longer in the file: they cannot stay pending.
+    const { data: withdrawn } = await db
+        .from("document_edits")
+        .update({ status: "rejected", resolved_at: new Date().toISOString(), resolved_by: userId, resolved_via: "web" })
+        .eq("document_id", documentId)
+        .eq("version_id", fromVersionId)
+        .eq("status", "pending")
+        .select("id");
+    return {
+        ok: true,
+        restored_version_id: restoreVersionId,
+        restored_version_number: to.version_number,
+        already: false,
+        edits_withdrawn: Array.isArray(withdrawn) ? withdrawn.length : 0,
+    };
 }
