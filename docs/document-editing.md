@@ -19,7 +19,8 @@ has the parser's limits (150 MB in, 64 MB out, time and memory per
 | Client: `applyTrackedEdits`, `resolveTrackedChange`, `cleanCopyBytes` | `lib/docxEditClient.ts` | API |
 | The op body | `lib/docxEdit.ts` | parser only |
 | Tracked substitutions and accept/reject of one change (the XML rewriter) | `lib/docxTrackedChanges.ts`, called by the op | parser only |
-| Format changes and clean copy (`docxodus`, WebAssembly) | `lib/docxEdit.ts` via `lib/docxCompare.ts` `loadEngine` | parser only |
+| Format changes, paragraph inserts/deletes and clean copy (`docxodus`, WebAssembly) | `lib/docxEdit.ts` via `lib/docxCompare.ts` `loadEngine` | parser only |
+| Completing an inserted paragraph (literal text, neighbour's numbering and format) | `lib/docxParagraphEdits.ts`, called by the op | parser only |
 
 The XML rewriter stayed as the engine of substitutions, so today's behaviour
 is byte for byte the same; it simply no longer runs in the API.
@@ -40,10 +41,37 @@ was made from.
   paragraph), `find` (a range inside it), `font_family`, `font_size_pts` (1–200),
   `bold`, `italic`, or `like` (copy font, size, bold, italic and layout —
   alignment, spacing, line spacing — from another paragraph).
+- **Tracked paragraph insert / delete** (`edit_document.paragraph_edits`, up to 50 per
+  call): `{op: "insert_after" | "insert_before", anchor, text, like?}` or
+  `{op: "delete", paragraph}`; `anchor`, `like` and `paragraph` are text that finds ONE
+  paragraph of the body (not inside a table or content control). Both marks are tracked, the
+  paragraph's content **and its paragraph mark** (`w:ins`/`w:del` in `w:pPr/w:rPr`), author =
+  the person's name. One `document_edits` row each, keyed by the id of the paragraph mark, so
+  accept/reject from the card decides the whole paragraph: accepting an insertion or rejecting
+  a deletion keeps it as plain content; rejecting an insertion or accepting a deletion removes
+  the paragraph entirely (no empty paragraph left). See «Numbering» below.
 - **Clean copy** (`POST /single-documents/:id/clean-copy`, body
   `{comments: "keep" | "remove"}`): a NEW document (version 1, source
   `converted`, `… (copia limpia).docx`) from the current version with every
   tracked change accepted. The original does not change.
+
+## Numbering
+
+Word computes list numbers; nothing is typed. docxodus 15.1.0 inserts a bare paragraph with
+no style and no `numPr`, and reads its text as markdown (`*a*`, `# x`, `2. x` would be
+interpreted; `1. x` is a list item in a list of its own, level 0 only). So the op inserts a
+paragraph carrying a unique token through the engine (a real tracked insertion, both marks),
+and `docxParagraphEdits.ts` completes it on the saved package: the real text goes in byte for
+byte, and the new paragraph takes **the paragraph properties of the anchor (or of `like`)** —
+`pStyle`, `numPr` (same `numId`, same `ilvl`), indents, alignment, spacing — and the direct run
+format of its first run (font, size…). So «insert after clause 7» is numbered like clause 7,
+inserting after a sub-item `(a)` gives the next sub-item `(b)`, and `like` (e.g. a top-level
+clause) chooses another model. Later numbers shift when Word (or the editor) lays the list
+out, and again when the change is accepted or rejected. A paragraph deleted keeps its `numPr`
+under the `w:del` marks, so the redline still shows its number until the deletion is accepted.
+Text inserted in one call cannot be used as an anchor in the same call (it is not in the file
+when the next op looks for it). Numbers typed into the text itself (and cross-references) are
+not Word's: the prompt tells the model to update those.
 
 ## What is refused, and why it is said
 
@@ -53,7 +81,12 @@ The engine silently ignores a field it does not know (`fontSize` instead of
 the mode, and a format edit is refused, with a reason the model reads, when it:
 has an unknown field (the supported ones are listed), a size outside 1–200 or a
 non-boolean flag, finds no paragraph or more than one, would change nothing,
-asks to «format like» itself, or combines `like` with `find`. A body that
+asks to «format like» itself, or combines `like` with `find`. A paragraph edit is refused
+for an unknown field (the supported ones are listed), an `op` that is not one of the three,
+text that is empty, longer than 5000 characters or has line breaks (one paragraph per op), an
+anchor/`like`/`paragraph` that is not found or matches several paragraphs («use a longer piece
+of text»), or one inside a table or content control. If the engine cannot record the change as
+a tracked one, the op undoes it and refuses. A body that
 inflates past 8 MB, or a package that lies about its size, is refused by the
 parser's limits; `acceptAllRevisions` fails closed, so a clean copy is never half clean.
 
@@ -75,14 +108,18 @@ web editor shows; what does not match is not offered).
    alignment and line spacing of the changed text. A clean copy must show no mark.
 
 Fixtures: `frontend/src/app/components/shared/views/__fixtures__/docxEdit/*.docx`
-(`substitution`, `font`, `emphasis`, `like`, `clean`). Regenerate them, from `backend/`:
+(`substitution`, `font`, `emphasis`, `like`, `clean`, and for paragraphs `insert-numbered`,
+`insert-sub`, `insert-plain`, `delete-numbered`, `delete-plain`: a numbered contract with a
+sub-item). The editor test reads the numbers the editor itself lays out (`marker` of each
+paragraph in the layout) in the three views: `proposed` (everything accepted), `original`
+(everything rejected) and `all-markup`. Regenerate them, from `backend/`:
 
     GENERATE_EDITOR_FIXTURES=1 npx vitest run src/lib/__tests__/generateEditorFixtures.test.ts
 
 Without the variable that file only checks that the committed fixtures carry the markup of
 their kind. Regenerate after changing the op, and commit the new files.
 
-Result (`@docx-editor.dev/core` 2.40.0): every kind offered matches.
+Result (`@docx-editor.dev/core` 2.40.0): every kind offered matches (nine of nine).
 
 | Kind | In the editor |
 |---|---|
@@ -91,8 +128,14 @@ Result (`@docx-editor.dev/core` 2.40.0): every kind offered matches.
 | Bold and italic of a range | only that word is bold and italic; one `rPrChange` mark listing both |
 | «Format like» | effective font, size, bold, alignment and line spacing equal the model's; one `rPrChange` and one `pPrChange` mark |
 | Clean copy | no mark of any kind; accepted text; the proposed formatting kept |
+| Insert after a numbered clause | one insert mark (content + paragraph mark) by LiTT; accepted view numbers `1.`, `(a)`, `2.`, **`3.` new**, `4.` (the old 3); rejected view is the original |
+| Insert after a sub-item | accepted view: the new paragraph is `(b)`, the clauses after it are still `2.`, `3.` |
+| Insert after a plain paragraph | no number appears; numbered clauses do not move |
+| Delete a numbered clause | one delete mark by LiTT; accepted view closes up (`2.` is the old 3); redline and rejected view still show it as `2.` |
+| Delete a plain paragraph | gone once accepted, back once rejected; numbering untouched |
 
-Retired because the editor does not show it as saved: nothing so far. One limit, not a
+Retired because the editor does not show it as saved: nothing so far (paragraph insert and
+delete, numbered and plain, match; none was retired). One limit, not a
 mismatch: the `pPrChange` card summarises the alignment but not the line spacing (the
 spacing is shown on the text itself). If a later editor version stops showing a kind as
 saved, the test fails, and that kind is removed from `edit_document` (refused with a
@@ -105,9 +148,36 @@ the person has edits not yet saved, `DocxView` saves them first; if they cannot
 be saved (the document moved on) it warns and keeps the person's edits on screen
 until they choose «Cargar la versión nueva». A different document opens at once.
 
-## Not yet (stage 2)
+## Going back to the previous version («Volver a la versión anterior»)
 
-Insert and delete clauses keeping numbering, assistant comments, going back to
-the previous version, and upstream's editor-only improvements (bubble finds its
-change, accept/reject by right click in read mode, a chat card that records the
-decision). Ctrl+Z live replay is out.
+All the edits the assistant makes to one document in ONE reply are one version
+(`turnEditState` in the chat engine: the first `edit_document` creates it, the next ones in
+the same reply replace its file, so the person sees one `Vn`). The card of the edited document
+offers «Volver a la versión anterior» when it knows the version that was current before the
+reply (`previous_version_id`, carried by the `doc_edited` event and saved with the message).
+
+- `POST /single-documents/:id/versions/:versionId/undo` `{restore_version_id}`
+  (`restorePreviousVersion`, `documents.versions.ts`). Needs `content.edit` (403 otherwise,
+  404 for a stranger). It moves the current pointer with `activateDocumentVersion`: **no copy,
+  no new bytes** (storage rule 15 does not move). The reply's pending `document_edits` are
+  marked rejected (resolved via `web`) so they no longer show as pending.
+- Only a version the assistant wrote can be undone this way (`source = assistant_edit`), and
+  the previous one must still exist and be older.
+- **If the person saved, accepted or rejected something after the reply**, the current version
+  is no longer the reply's: the server answers 409 `document_edited_since`, nothing changes,
+  and the card says so in a calm sentence («se editó o guardó después de esta respuesta…
+  abre el historial»). Going back would drop that work, so it is never done silently.
+- Asking twice is not an error (`already: true`); a race at activation is the same 409.
+- Not an access change (nobody gains or loses access to anything), so no second factor:
+  `membershipStepUp.test.ts` stays as it is; it needs the same permission as renaming a version.
+- The card asks once (Volver / Conservar los cambios), is disabled while working, never shows a
+  red error, and has es-MX and en-US sentences.
+- Limits: one undo goes back to the version before the reply's first edit, as long as the
+  reply's edits are one version. A playbook review run in the same reply, or a sealed
+  (training) base, makes a second version in that reply; going back then returns to the one just
+  before the last. Live Ctrl+Z of the assistant is out of scope.
+
+## Not yet
+
+Assistant-written Word comments (part 2), and upstream's editor-only improvements (bubble finds
+its change, accept/reject by right click in read mode, a chat card that records the decision).

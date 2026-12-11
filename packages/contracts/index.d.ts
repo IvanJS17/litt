@@ -606,6 +606,8 @@ export type AssistantEvent =
       /** A pasante's unapproved version (docs/training.md): the card offers no download. */
       training_held?: boolean;
       annotations: EditAnnotation[];
+      /** The version that was current before this turn's first edit of the document: «Volver a la versión anterior» restores it. */
+      previous_version_id?: string;
     }
   | McpToolEvent
   | WebToolEvent

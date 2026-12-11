@@ -34,7 +34,7 @@ export function getZipEntry(zip: JSZip, pathSlash: string) {
     return zip.file(pathSlash.replace(/\//g, "\\"));
 }
 
-function setZipEntry(
+export function setZipEntry(
     zip: JSZip,
     pathSlash: string,
     content: string | Buffer,
@@ -90,7 +90,7 @@ export interface ApplyTrackedEditsResult {
 export type XNode = Record<string, unknown>;
 
 const ATTR_KEY = ":@";
-const TEXT_KEY = "#text";
+export const TEXT_KEY = "#text";
 
 export function elName(n: unknown): string | null {
     if (!n || typeof n !== "object") return null;
@@ -114,7 +114,7 @@ export function elChildren(n: unknown): XNode[] {
     return Array.isArray(v) ? (v as XNode[]) : [];
 }
 
-function setChildren(n: XNode, children: XNode[]): void {
+export function setChildren(n: XNode, children: XNode[]): void {
     const name = elName(n);
     if (!name) return;
     n[name] = children;
@@ -660,7 +660,7 @@ export function createParser() {
     });
 }
 
-function createBuilder() {
+export function createBuilder() {
     return new XMLBuilder({
         ignoreAttributes: false,
         attributeNamePrefix: "@_",
@@ -1109,6 +1109,18 @@ function resolveInTree(
                 continue;
             }
 
+            // A paragraph whose MARK is a tracked insertion or deletion (an inserted or deleted
+            // whole paragraph) is decided as a whole by the id of its mark.
+            if (name === "w:p") {
+                const decided = resolveParagraphMark(n, ids, mode);
+                if (decided !== "none") {
+                    touched = true;
+                    if (decided === "drop") continue;
+                    out.push(n);
+                    continue;
+                }
+            }
+
             // Recurse first so nested tables/sdts get processed
             const kids = elChildren(n);
             if (kids.length) {
@@ -1154,6 +1166,37 @@ function resolveInTree(
     }
 
     return { found: touched };
+}
+
+/** The tracked insertion/deletion marker inside w:pPr/w:rPr of a paragraph (its paragraph mark), if any. */
+export function paragraphMark(p: XNode): { kind: "w:ins" | "w:del"; id: string; owner: XNode[]; index: number } | null {
+    const pPr = elChildren(p).find((c) => elName(c) === "w:pPr");
+    const rPr = pPr ? elChildren(pPr).find((c) => elName(c) === "w:rPr") : undefined;
+    if (!rPr) return null;
+    const owner = elChildren(rPr);
+    const index = owner.findIndex((c) => elName(c) === "w:ins" || elName(c) === "w:del");
+    if (index < 0) return null;
+    return { kind: elName(owner[index]) as "w:ins" | "w:del", id: String(elAttrs(owner[index])["@_w:id"] ?? ""), owner, index };
+}
+
+/**
+ * Decides a whole paragraph by the id of its paragraph mark. Accepting an insertion or rejecting a
+ * deletion keeps the paragraph as plain content; rejecting an insertion or accepting a deletion
+ * removes it, so the numbers that follow close up by themselves.
+ */
+function resolveParagraphMark(p: XNode, ids: Set<string>, mode: "accept" | "reject"): "none" | "drop" | "kept" {
+    const mark = paragraphMark(p);
+    if (!mark || !ids.has(mark.id)) return "none";
+    const removes = (mark.kind === "w:ins") === (mode === "reject");
+    if (removes) return "drop";
+    mark.owner.splice(mark.index, 1);
+    const kids = elChildren(p).flatMap((c) => {
+        const name = elName(c);
+        if (name !== mark.kind) return [c];
+        return mark.kind === "w:del" ? elChildren(c).map(unwrapDelText) : elChildren(c);
+    });
+    setChildren(p, kids);
+    return "kept";
 }
 
 function unwrapDelText(n: XNode): XNode {
@@ -1204,7 +1247,7 @@ export async function resolveTrackedChange(
 // Utilities
 // ---------------------------------------------------------------------------
 
-function ensureXmlDeclaration(xml: string): string {
+export function ensureXmlDeclaration(xml: string): string {
     if (xml.startsWith("<?xml")) return xml;
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${xml}`;
 }

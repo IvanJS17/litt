@@ -706,7 +706,7 @@ export const TOOLS = [
     function: {
       name: "edit_document",
       description:
-        "Propose edits to a user-attached .docx as tracked changes. Each edit is a precise, minimal substitution of specific words/characters, NOT a whole-line or paragraph replacement. Use read_document first unless this same document/version has already been read in the current response. Anchor each edit with short before/after context so it can be located unambiguously. Returns per-edit annotations the UI will render as Accept/Reject cards and a download link to the edited document. To change the look of text (font, size, bold, italic) or make a paragraph look like another, use format_edits: they are tracked format changes the person accepts or rejects in the editor. Only the fields listed there are supported; anything else is refused.",
+        "Propose edits to a user-attached .docx as tracked changes. Each edit is a precise, minimal substitution of specific words/characters, NOT a whole-line or paragraph replacement. Use read_document first unless this same document/version has already been read in the current response. Anchor each edit with short before/after context so it can be located unambiguously. Returns per-edit annotations the UI will render as Accept/Reject cards and a download link to the edited document. To change the look of text (font, size, bold, italic) or make a paragraph look like another, use format_edits: they are tracked format changes the person accepts or rejects in the editor. To add or remove a whole clause/paragraph (keeping list numbering: Word renumbers by itself), use paragraph_edits. Only the fields listed there are supported; anything else is refused.",
       parameters: {
         type: "object",
         properties: {
@@ -716,7 +716,7 @@ export const TOOLS = [
           },
           edits: {
             type: "array",
-            description: "List of precise substitutions. May be empty when format_edits is given.",
+            description: "List of precise substitutions. May be empty when format_edits or paragraph_edits is given.",
             items: {
               type: "object",
               properties: {
@@ -775,6 +775,29 @@ export const TOOLS = [
                 reason: { type: "string", description: "Short explanation." },
               },
               required: ["paragraph"],
+            },
+          },
+          paragraph_edits: {
+            type: "array",
+            description:
+              "Tracked insertion or deletion of whole paragraphs (a clause, a list item). An inserted paragraph takes the style, numbering, level and format of the paragraph it goes next to (or of `like`); never type the number yourself, Word numbers it and the ones after it. Each one is an Accept/Reject card. Several in one call are applied in order; texts inserted in this call cannot be used as anchors in the same call.",
+            items: {
+              type: "object",
+              properties: {
+                op: { type: "string", enum: ["insert_after", "insert_before", "delete"] },
+                anchor: {
+                  type: "string",
+                  description: "insert_*: text that finds exactly ONE paragraph of the body (not in a table); the new paragraph goes after/before it.",
+                },
+                text: { type: "string", description: "insert_*: the words of the new paragraph, one paragraph, no line breaks, without its number." },
+                like: {
+                  type: "string",
+                  description: "insert_*: optional text that finds ONE other paragraph to take numbering and format from (e.g. a top-level clause when the anchor is a sub-item).",
+                },
+                paragraph: { type: "string", description: "delete: text that finds exactly ONE paragraph to delete." },
+                reason: { type: "string", description: "Short explanation." },
+              },
+              required: ["op"],
             },
           },
         },

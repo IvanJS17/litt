@@ -2019,11 +2019,13 @@ export type DocEditedResult = {
   /** A pasante's unapproved version (docs/training.md): no download link. */
   training_held?: boolean;
   annotations: EditAnnotation[];
+  /** The version current before this turn's first edit of the document: «volver a la versión anterior» restores it. */
+  previous_version_id?: string;
 };
 
 export type TurnEditState = Map<
   string,
-  { versionId: string; versionNumber: number; storagePath: string }
+  { versionId: string; versionNumber: number; storagePath: string; previousVersionId?: string }
 >;
 
 export type TurnReadState = Map<

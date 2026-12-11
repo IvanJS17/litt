@@ -11,7 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import JSZip from "jszip";
-import { AlignmentType, Document, Packer, Paragraph, TextRun } from "docx";
+import { AlignmentType, Document, LevelFormat, Packer, Paragraph, TextRun } from "docx";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyTrackedEdits, cleanCopyBytes } from "../docxEditClient";
 import { stopExtractionProcess } from "../extraction/isolated";
@@ -39,6 +39,33 @@ const base = () =>
     }),
   );
 
+export const N_TITLE = "CONTRATO DE ARRENDAMIENTO";
+export const N1 = "Uno. El arrendatario pagará la renta mensual.";
+export const N1A = "Sub uno. El pago se hará por transferencia.";
+export const N2 = "Dos. El arrendador entregará el inmueble.";
+export const N3 = "Tres. Las partes se someten a Monterrey.";
+export const N_CLOSING = "Leído el contrato, lo firman las partes.";
+export const NEW_CLAUSE = "Nueva. El arrendatario conservará el inmueble limpio.";
+
+/** A title, three automatically numbered clauses (1., 2., 3.; a sub-item (a) under the first) and a plain closing paragraph. */
+const numberedBase = () =>
+  Packer.toBuffer(
+    new Document({
+      numbering: { config: [{ reference: "c", levels: [
+        { level: 0, format: LevelFormat.DECIMAL, text: "%1.", alignment: AlignmentType.LEFT },
+        { level: 1, format: LevelFormat.LOWER_LETTER, text: "(%2)", alignment: AlignmentType.LEFT },
+      ] }] },
+      sections: [{ children: [
+        new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun(N_TITLE)] }),
+        new Paragraph({ numbering: { reference: "c", level: 0 }, children: [new TextRun({ text: N1, font: "Arial", size: 22 })] }),
+        new Paragraph({ numbering: { reference: "c", level: 1 }, children: [new TextRun({ text: N1A, font: "Arial", size: 22 })] }),
+        new Paragraph({ numbering: { reference: "c", level: 0 }, children: [new TextRun({ text: N2, font: "Arial", size: 22 })] }),
+        new Paragraph({ numbering: { reference: "c", level: 0 }, children: [new TextRun({ text: N3, font: "Arial", size: 22 })] }),
+        new Paragraph({ spacing: { after: 240 }, children: [new TextRun(N_CLOSING)] }),
+      ] }],
+    }),
+  );
+
 const xml = async (bytes: Buffer) => (await (await JSZip.loadAsync(bytes)).file("word/document.xml")!.async("string"));
 
 const KINDS: Record<string, () => Promise<Buffer>> = {
@@ -50,6 +77,17 @@ const KINDS: Record<string, () => Promise<Buffer>> = {
     (await applyTrackedEdits(await base(), [], { author: "LiTT", formats: [{ paragraph: "Tercera. Las partes", find: "tribunales", bold: true, italic: true }] })).bytes,
   "like.docx": async () =>
     (await applyTrackedEdits(await base(), [], { author: "LiTT", formats: [{ paragraph: "Segunda. El arrendador", like: "Primera. El arrendatario" }] })).bytes,
+  // Whole paragraphs (stage 2): the editor must show the same numbers Word computes.
+  "insert-numbered.docx": async () =>
+    (await applyTrackedEdits(await numberedBase(), [], { author: "LiTT", paragraphs: [{ op: "insert_after", anchor: "Dos. El arrendador", text: NEW_CLAUSE }] })).bytes,
+  "insert-sub.docx": async () =>
+    (await applyTrackedEdits(await numberedBase(), [], { author: "LiTT", paragraphs: [{ op: "insert_after", anchor: "Sub uno.", text: "Otra. Con recibo." }] })).bytes,
+  "insert-plain.docx": async () =>
+    (await applyTrackedEdits(await numberedBase(), [], { author: "LiTT", paragraphs: [{ op: "insert_after", anchor: "Leído el contrato", text: "Firmado en Monterrey." }] })).bytes,
+  "delete-numbered.docx": async () =>
+    (await applyTrackedEdits(await numberedBase(), [], { author: "LiTT", paragraphs: [{ op: "delete", paragraph: "Dos. El arrendador" }] })).bytes,
+  "delete-plain.docx": async () =>
+    (await applyTrackedEdits(await numberedBase(), [], { author: "LiTT", paragraphs: [{ op: "delete", paragraph: "Leído el contrato" }] })).bytes,
   "clean.docx": async () => {
     const edited = await applyTrackedEdits(
       await base(),
@@ -79,6 +117,15 @@ describe("editor fixtures", () => {
     expect(n(await read("emphasis.docx"), /<w:rPrChange[\s>]/g)).toBe(1);
     const like = await read("like.docx");
     expect([n(like, /<w:rPrChange[\s>]/g) > 0, n(like, /<w:pPrChange[\s>]/g)]).toEqual([true, 1]);
+    // a paragraph insert or delete is a mark on the content AND on the paragraph mark
+    const n1 = await read("insert-numbered.docx");
+    expect([n(n1, /<w:ins[\s>]/g), n(n1, /<w:numPr>/g)]).toEqual([2, 5]);
+    expect(n(await read("insert-sub.docx"), /<w:ins[\s>]/g)).toBe(2);
+    const p1 = await read("insert-plain.docx");
+    expect([n(p1, /<w:ins[\s>]/g), n(p1, /<w:numPr>/g)]).toEqual([2, 4]);
+    const d1 = await read("delete-numbered.docx");
+    expect([n(d1, /<w:del[\s>]/g), n(d1, /<w:numPr>/g)]).toEqual([2, 4]);
+    expect(n(await read("delete-plain.docx"), /<w:del[\s>]/g)).toBe(2);
     expect(n(await read("clean.docx"), /<w:ins[\s>]|<w:del[\s>]|<w:rPrChange[\s>]|<w:pPrChange[\s>]/g)).toBe(0);
   });
 });

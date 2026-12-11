@@ -43,6 +43,7 @@ import {
     createVersionFromDocument,
     renameVersion,
     deleteVersion,
+    restorePreviousVersion,
     resolveEdit,
     approveTrainingVersion,
     getDocumentAuthorship,
@@ -693,6 +694,35 @@ documentsRouter.patch(
                 .status(result.status ?? 404)
                 .json({ detail: result.detail });
         res.json(result.version);
+    }),
+);
+
+// POST /single-documents/:documentId/versions/:versionId/undo
+// «Volver a la versión anterior»: the assistant's turn is version :versionId; body
+// { "restore_version_id": "…" } is the version that was current before it. Moves the current
+// pointer back (no copy, no new bytes). 409 `document_edited_since` when something was saved after
+// the turn: nothing is discarded. Not an access change, so no step-up: it needs content.edit like
+// renaming a version, and the person's own later work is protected by the 409.
+documentsRouter.post(
+    "/:documentId/versions/:versionId/undo",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+        setOperation("documents.version");
+        const userId = res.locals.userId as string;
+        const userEmail = res.locals.userEmail as string | undefined;
+        const { documentId, versionId } = req.params;
+        const restore = req.body?.restore_version_id;
+        if (typeof restore !== "string" || !restore || restore.length > 64)
+            return void res.status(400).json({ detail: "restore_version_id is required" });
+        const result = await restorePreviousVersion(
+            { documentId, fromVersionId: versionId, restoreVersionId: restore, userId, userEmail },
+            createServerSupabase(),
+        );
+        if (!result.ok) {
+            if (result.status >= 500) return void sendInternalError(res, result.error ?? new Error(result.detail));
+            return void res.status(result.status).json({ detail: result.detail, ...(result.code ? { code: result.code } : {}) });
+        }
+        res.json(result);
     }),
 );
 

@@ -365,7 +365,18 @@
       "reviewing": "Reviewing...",
       "skipped": "Skipped",
       "thinking": "Thinking...",
-      "thoughtProcess": "Thought process"
+      "thoughtProcess": "Thought process",
+      "undoTurnAction": "Back to the previous version",
+      "undoTurnCancel": "Keep the changes",
+      "undoTurnConfirm": "Go back to the version before this reply? Everything the assistant changed in this reply is dropped (the earlier version stays in the history).",
+      "undoTurnConfirmYes": "Go back",
+      "undoTurnDone": "Back to version {version}. The assistant's changes from this reply were dropped.",
+      "undoTurnDoneNoNumber": "Back to the previous version. The assistant's changes from this reply were dropped.",
+      "undoTurnEditedSince": "This document was edited or saved after this reply, so going back would drop that work. Open the version history to choose a version.",
+      "undoTurnForbidden": "You can't edit this document, so you can't go back a version.",
+      "undoTurnGone": "The previous version no longer exists. Open the version history to choose a version.",
+      "undoTurnTryAgain": "Couldn't go back right now. Nothing changed; you can try again.",
+      "undoTurnWorking": "Going back…"
     },
     "eventUtils": {
       "sorrySomethingWentWrong": "Sorry, something went wrong.",

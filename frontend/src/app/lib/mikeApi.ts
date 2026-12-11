@@ -4518,6 +4518,33 @@ export async function renameDocumentVersion(
     );
 }
 
+/**
+ * «Volver a la versión anterior»: makes `restoreVersionId` (the version that was current before an
+ * assistant turn) current again, from the turn's version `versionId`. Nothing is copied. 409 with
+ * code `document_edited_since` when the document was saved after the turn (nothing is discarded),
+ * `previous_version_gone` when that version no longer exists; 403 when the person cannot edit.
+ */
+export async function restorePreviousDocumentVersion(
+    documentId: string,
+    versionId: string,
+    restoreVersionId: string,
+): Promise<{
+    restored_version_id: string;
+    restored_version_number: number | null;
+    already: boolean;
+    edits_withdrawn: number;
+}> {
+    return apiRequest(
+        "documents.directory",
+        `/single-documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/undo`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ restore_version_id: restoreVersionId }),
+        },
+    );
+}
+
 export async function deleteDocumentVersion(
     documentId: string,
     versionId: string,

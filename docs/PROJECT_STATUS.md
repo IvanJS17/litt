@@ -281,6 +281,10 @@ The authoritative list is [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) (debt with ex
 criteria) and [`followups.md`](followups.md) (technical follow-ups). The ones that
 matter now:
 
+- Word editing, T18 option B ([`document-editing.md`](document-editing.md)): stage 1 (font,
+  «format like», clean copy) is in; stage 2 part 1 (this branch, `feat/t18b-paragraphs-undo`,
+  not yet deployed) adds insert/delete of whole paragraphs keeping list numbering and «Volver a la
+  versión anterior» (one version per assistant reply). Assistant-written comments are part 2.
 - Owner confirmation of the legal wording that covers citation checks on tabular
   cells and playbook drafts (TD-047). Those checks are already live.
 - Real end-to-end test of the MCP server with Claude and ChatGPT, run by the owner

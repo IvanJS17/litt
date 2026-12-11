@@ -61,6 +61,7 @@ import {
     ReasoningBlock,
     WorkflowAppliedBlock,
 } from "./message/EventBlocks";
+import { UndoTurnEdits } from "./message/UndoTurnEdits";
 
 import type { TrainingNoteView } from "@mike/ui";
 import { TrainingResultStrip } from "./TrainingResultStrip";
@@ -1069,6 +1070,13 @@ function AssistantMessageImpl({
                                         isDocReloading?.(e.document_id) ?? false
                                     }
                                 />
+                                {e.version_id && e.previous_version_id && (
+                                    <UndoTurnEdits
+                                        documentId={e.document_id}
+                                        versionId={e.version_id}
+                                        previousVersionId={e.previous_version_id}
+                                    />
+                                )}
                             </div>
                         ));
                     })()}

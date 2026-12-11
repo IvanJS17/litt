@@ -7,7 +7,9 @@ import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 
 export const MAX_TEXT_EDITS = 200;
 export const MAX_FORMAT_EDITS = 100;
+export const MAX_PARAGRAPH_EDITS = 50;
 export const MAX_RESOLVE_IDS = 400;
+export const MAX_PARAGRAPH_CHARS = 5000;
 const MAX_LOCATOR_CHARS = 400;
 const MAX_FONT_NAME_CHARS = 80;
 
@@ -27,8 +29,17 @@ export interface FormatEditInput {
     reason?: string;
 }
 
+/**
+ * Whole paragraphs added or removed as tracked changes. An inserted paragraph takes the paragraph
+ * properties (style, numbering, level, indents, alignment) and the run format of the paragraph it
+ * is placed next to, or of `like`; Word computes the numbers, nothing is typed.
+ */
+export type ParagraphEditInput =
+    | { op: "insert_after" | "insert_before"; anchor: string; text: string; like?: string; reason?: string }
+    | { op: "delete"; paragraph: string; reason?: string };
+
 export type DocxEditArgs =
-    | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[] }
+    | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[]; paragraphs?: ParagraphEditInput[] }
     | { kind: "resolve"; changeIds: string[]; mode: "accept" | "reject" }
     | { kind: "cleanCopy"; comments: "keep" | "remove" };
 
@@ -39,9 +50,17 @@ export interface AppliedFormat {
     changes: string[];
 }
 
+export interface AppliedParagraph extends AppliedChange {
+    index: number;
+    op: ParagraphEditInput["op"];
+}
+
 export interface DocxEditSummary {
     kind: DocxEditArgs["kind"];
     changes: AppliedChange[];
+    /** Paragraph insertions and deletions made (tracked). The id of the paragraph mark is in insId / delId. */
+    paragraphs?: AppliedParagraph[];
+    paragraphErrors?: { index: number; reason: string }[];
     errors: EditError[];
     formats: AppliedFormat[];
     formatErrors: { index: number; reason: string }[];
@@ -97,6 +116,48 @@ export function validateFormatEdit(raw: unknown): { ok: true; edit: FormatEditIn
             ...(typeof input.reason === "string" ? { reason: input.reason } : {}),
         },
     };
+}
+
+const PARAGRAPH_KEYS: Record<ParagraphEditInput["op"], readonly string[]> = {
+    insert_after: ["op", "anchor", "text", "like", "reason"],
+    insert_before: ["op", "anchor", "text", "like", "reason"],
+    delete: ["op", "paragraph", "reason"],
+};
+
+/** A paragraph edit as the engine may receive it, or why it is refused (the text goes to the model). */
+export function validateParagraphEdit(raw: unknown): { ok: true; edit: ParagraphEditInput } | { ok: false; reason: string } {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, reason: "A paragraph edit must be an object." };
+    const input = raw as Record<string, unknown>;
+    const op = input.op;
+    if (op !== "insert_after" && op !== "insert_before" && op !== "delete")
+        return { ok: false, reason: "op must be insert_after, insert_before or delete." };
+    const known = PARAGRAPH_KEYS[op];
+    const unknown = Object.keys(input).filter((key) => !known.includes(key));
+    if (unknown.length)
+        return { ok: false, reason: `Unsupported field${unknown.length > 1 ? "s" : ""} for ${op}: ${unknown.join(", ")}. Supported: ${known.join(", ")}.` };
+    const locator = (key: string): string | undefined | null => {
+        const value = input[key];
+        if (value === undefined) return undefined;
+        return typeof value === "string" && value.trim() && value.length <= MAX_LOCATOR_CHARS ? value : null;
+    };
+    if (input.reason !== undefined && typeof input.reason !== "string") return { ok: false, reason: "reason must be text." };
+    const reason = typeof input.reason === "string" ? { reason: input.reason } : {};
+    if (op === "delete") {
+        const paragraph = locator("paragraph");
+        if (!paragraph) return { ok: false, reason: "paragraph must be text that finds ONE paragraph (up to 400 characters)." };
+        return { ok: true, edit: { op, paragraph, ...reason } };
+    }
+    const anchor = locator("anchor");
+    if (!anchor) return { ok: false, reason: "anchor must be text that finds ONE paragraph (up to 400 characters): the new paragraph goes next to it." };
+    const like = locator("like");
+    if (like === null) return { ok: false, reason: "like must be text that finds ONE paragraph (up to 400 characters)." };
+    const text = input.text;
+    if (typeof text !== "string" || !text.trim()) return { ok: false, reason: "text must be the words of the new paragraph." };
+    if (text.length > MAX_PARAGRAPH_CHARS) return { ok: false, reason: `text is too long: at most ${MAX_PARAGRAPH_CHARS} characters per paragraph.` };
+    if (/[\r\n\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text))
+        return { ok: false, reason: "text is ONE paragraph: no line breaks or control characters. Use one insert per paragraph." };
+    // The number is Word's: a typed «7.» would be a second number next to the automatic one.
+    return { ok: true, edit: { op, anchor, text, ...(like !== undefined ? { like } : {}), ...reason } };
 }
 
 // ---- the packed answer: 4-byte big-endian length of the JSON summary, the summary, then the file ----
