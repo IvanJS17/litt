@@ -1,7 +1,7 @@
 // «Volver a la versión anterior» moves the OPEN viewer to the restored version through the same
 // path as choosing a version in the tab (viewers.requestClose): unsaved edits are saved first, or
 // the person is asked; a clean viewer just follows.
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocxCloseGuard } from "@/app/components/shared/views/DocxRenderer.types";
 import type { DocumentVersion } from "@/app/lib/mikeApi";
@@ -84,5 +84,25 @@ describe("AssistantSidePanel follows a restored version", () => {
         rerender(panel(onVersionChange, { seq: 1, documentId: "other", version: restored }));
         await new Promise((r) => setTimeout(r, 20));
         expect(onVersionChange).not.toHaveBeenCalled();
+    });
+});
+
+describe("AssistantSidePanel settles its viewers before a restore is sent", () => {
+    it("saves unsaved edits first and then lets the restore go", async () => {
+        guard.current = { unsaved: true, saves: true, order: [] };
+        const settleRef = { current: null as null | ((id: string) => Promise<boolean>) };
+        render(<AssistantSidePanel tabs={[tab]} activeTabId="d1" onActivateTab={() => {}} onCloseTab={() => {}} onCloseAll={() => {}} onVersionChange={() => {}} settleRef={settleRef} />);
+        expect(await settleRef.current!("d1")).toBe(true);
+        expect(guard.current.order).toEqual(["saved"]);
+    });
+
+    it("when the person keeps editing it resolves false: no restore, so the viewer cannot end on a non-current version", async () => {
+        guard.current = { unsaved: true, saves: false, order: [] };
+        const settleRef = { current: null as null | ((id: string) => Promise<boolean>) };
+        render(<AssistantSidePanel tabs={[tab]} activeTabId="d1" onActivateTab={() => {}} onCloseTab={() => {}} onCloseAll={() => {}} onVersionChange={() => {}} settleRef={settleRef} />);
+        const result = settleRef.current!("d1");
+        fireEvent.click(await screen.findByText("Keep editing"));
+        expect(await result).toBe(false);
+        expect(guard.current.order).toEqual(["saved"]);
     });
 });

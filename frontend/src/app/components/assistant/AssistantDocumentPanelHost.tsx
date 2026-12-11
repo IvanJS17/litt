@@ -26,10 +26,12 @@ import { useTranslations } from "next-intl";
 export function AssistantDocumentPanelHost({
     panel,
     versionRequest,
+    settleRef,
 }: {
     panel: AssistantDocumentPanel;
     /** A document went back to a version: its open viewer follows (see AssistantSidePanel). */
     versionRequest?: { seq: number; documentId: string; version: DocumentVersion } | null;
+    settleRef?: { current: ((documentId: string) => Promise<boolean>) | null };
 }) {
     const t = useTranslations();
     const [deleteTarget, setDeleteTarget] = useState<PanelDocument | null>(
@@ -161,6 +163,7 @@ export function AssistantDocumentPanelHost({
                         onCloseTab={panel.closeTab}
                         onCloseAll={panel.closeAllTabs}
                         versionRequest={versionRequest}
+                        settleRef={settleRef}
                         onVersionChange={(tabId, version) => setTabs((current) => current.map((tab) =>
                             tab.id === tabId ? { id: tab.id, kind: "document", document: panelDocumentAtVersion(tab.document, version) } : tab))}
                         onReorderTabs={panel.reorderTabs}

@@ -163,6 +163,8 @@ interface Props {
     onChatDeleted?: () => void;
     /** After «Volver a la versión anterior»: the page's open viewer of that document moves to the restored version. */
     onDocumentVersionRestored?: (documentId: string, version: DocumentVersion) => void;
+    /** Before going back to a version: the page's open viewer saves or asks. False = the person kept editing. */
+    onBeforeDocumentRestore?: (documentId: string) => Promise<boolean>;
 }
 
 interface ColumnProps extends Props {
@@ -214,6 +216,7 @@ function settledMessage(
 export function ChatView(props: Props) {
     const documentPanel = useAssistantDocumentPanel();
     // A request for the panel's viewers (AssistantSidePanel carries it out, saving or warning first).
+    const settleRef = useRef<((documentId: string) => Promise<boolean>) | null>(null);
     const [versionRequest, setVersionRequest] = useState<{ seq: number; documentId: string; version: DocumentVersion } | null>(null);
     return (
         // Clipped so the panel sliding in from past the right edge cannot be
@@ -222,12 +225,15 @@ export function ChatView(props: Props) {
             <AssistantChatColumn
                 {...props}
                 documentPanel={documentPanel}
+                onBeforeDocumentRestore={async (documentId) =>
+                    (await (props.onBeforeDocumentRestore?.(documentId) ?? true)) && (await (settleRef.current?.(documentId) ?? true))
+                }
                 onDocumentVersionRestored={(documentId, version) => {
                     setVersionRequest((current) => ({ seq: (current?.seq ?? 0) + 1, documentId, version }));
                     props.onDocumentVersionRestored?.(documentId, version);
                 }}
             />
-            <AssistantDocumentPanelHost panel={documentPanel} versionRequest={versionRequest} />
+            <AssistantDocumentPanelHost panel={documentPanel} versionRequest={versionRequest} settleRef={settleRef} />
         </div>
     );
 }
@@ -260,6 +266,7 @@ export function AssistantChatColumn({
     onAskInSideChat,
     incomingExcerpt,
     onIncomingExcerptAdded,
+    onBeforeDocumentRestore,
     onDocumentVersionRestored,
 }: ColumnProps) {
     const t = useTranslations();
@@ -1313,6 +1320,7 @@ export function AssistantChatColumn({
                                                         }}
                                                         onEditViewClick={openEditor}
                                                         onOpenDocument={openDocument}
+                                                        onBeforeDocumentRestore={onBeforeDocumentRestore}
                                                         onDocumentVersionRestored={onDocumentVersionRestored}
                                                         onEditResolveStart={
                                                             handleEditResolveStart

@@ -12,7 +12,7 @@ export function useDocumentViewers() {
     const downloads = useRef(new Map<string, () => Promise<void>>());
     const guards = useRef(new Map<string, DocxCloseGuard>());
     const busy = useRef(false);
-    const [pending, setPending] = useState<{ guards: DocxCloseGuard[]; close: () => void } | null>(null);
+    const [pending, setPending] = useState<{ guards: DocxCloseGuard[]; close: () => void; cancel?: () => void } | null>(null);
     const registerDownload = useCallback((id: string, download: (() => Promise<void>) | null) => {
         if (download) downloads.current.set(id, download);
         else downloads.current.delete(id);
@@ -30,8 +30,9 @@ export function useDocumentViewers() {
     const discardDeleted = useCallback((ids: string[]) => {
         ids.forEach((id) => guards.current.get(id)?.discard());
     }, []);
-    const requestClose = useCallback((ids: string[], close: () => void) => {
-        if (busy.current) return;
+    // `cancel` runs when nothing was done: another request is in flight, or the person chose to keep editing.
+    const requestClose = useCallback((ids: string[], close: () => void, cancel?: () => void) => {
+        if (busy.current) { cancel?.(); return; }
         const selected = ids.flatMap((id) => {
             const guard = guards.current.get(id);
             return guard ? [guard] : [];
@@ -40,9 +41,18 @@ export function useDocumentViewers() {
         busy.current = true;
         void Promise.all(selected.map((guard) => guard.prepareClose().catch(() => false))).then((saved) => {
             if (saved.every(Boolean)) { busy.current = false; close(); }
-            else setPending({ guards: selected, close });
+            else setPending({ guards: selected, close, cancel });
         });
     }, []);
+    /**
+     * Resolves true once these viewers hold no unsaved edits (nothing to save, saved, or the person
+     * chose to discard) and false when nothing was done (keep editing). For callers that must act
+     * on the saved document only after that, e.g. going back to a previous version.
+     */
+    const settle = useCallback(
+        (ids: string[]) => new Promise<boolean>((resolve) => requestClose(ids, () => resolve(true), () => resolve(false))),
+        [requestClose],
+    );
     const confirmation = <ConfirmPopup
         open={!!pending}
         title={t("documents.viewers.discardUnsavedChanges")}
@@ -50,7 +60,7 @@ export function useDocumentViewers() {
         confirmLabel={t("documents.viewers.discardChanges")}
         confirmVariant="danger"
         cancelLabel={t("documents.viewers.keepEditing")}
-        onCancel={() => { setPending(null); busy.current = false; }}
+        onCancel={() => { pending?.cancel?.(); setPending(null); busy.current = false; }}
         onConfirm={() => {
             pending?.guards.forEach((guard) => guard.discard());
             pending?.close();
@@ -58,5 +68,5 @@ export function useDocumentViewers() {
             busy.current = false;
         }}
     />;
-    return { registerDownload, registerCloseGuard, download, requestClose, discardDeleted, confirmation };
+    return { registerDownload, registerCloseGuard, download, requestClose, settle, discardDeleted, confirmation };
 }
