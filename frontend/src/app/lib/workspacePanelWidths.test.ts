@@ -410,3 +410,44 @@ describe("explorerFoldsForRoom (the explorer folds before the viewer is crushed)
         expect(fitPanelWidths(widths, 900, side).document).toBeGreaterThanOrEqual(DOCUMENT_USEFUL_MIN);
     });
 });
+
+describe("explorerFoldsForRoom protects the CENTER panel, whichever it is (A: viewer, B: chat)", () => {
+    const layoutA = oneChat;
+    const layoutB = { ...oneChat, documentPosition: "side" as const };
+
+    it("A: the viewer in the center keeps 420 (folds below 1132) at 1100 / 1150 / 1200", () => {
+        expect(explorerFoldsForRoom(1100, layoutA)).toBe(true);
+        expect(explorerFoldsForRoom(1150, layoutA)).toBe(false);
+        expect(explorerFoldsForRoom(1200, layoutA)).toBe(false);
+    });
+
+    it("B: the chat in the center keeps 420 too: it folds at 1100 and 1150, not at 1200", () => {
+        // 280 explorer + 480 viewer + 12 + 420 chat = 1192 with the viewer's default width.
+        expect(explorerFoldsForRoom(1100, layoutB)).toBe(true);
+        expect(explorerFoldsForRoom(1150, layoutB)).toBe(true);
+        expect(explorerFoldsForRoom(1191, layoutB)).toBe(true);
+        expect(explorerFoldsForRoom(1192, layoutB)).toBe(false);
+        expect(explorerFoldsForRoom(1200, layoutB)).toBe(false);
+    });
+
+    it("is the same threshold in A and B when the side panel has the same width (1132)", () => {
+        const equal = { ...widths, document: 420 };
+        for (const width of [1100, 1131, 1132, 1150, 1200]) {
+            expect(explorerFoldsForRoom(width, layoutB, equal)).toBe(explorerFoldsForRoom(width, layoutA, equal));
+        }
+        expect(explorerFoldsForRoom(1131, layoutB, equal)).toBe(true);
+        expect(explorerFoldsForRoom(1132, layoutB, equal)).toBe(false);
+    });
+
+    it("never leaves the chat in the center under 420 while the explorer is open in B", () => {
+        for (let width = 700; width <= 1600; width += 5) {
+            for (const layout of [layoutB, { ...layoutB, sideChatOpen: true }]) {
+                if (explorerFoldsForRoom(width, layout)) continue;
+                const fitted = fitPanelWidths(widths, width, layout);
+                const centre =
+                    width - fitted.explorer - fitted.document - (layout.sideChatOpen ? fitted.sideChat + 6 : 0) - 12;
+                expect(centre).toBeGreaterThanOrEqual(DOCUMENT_USEFUL_MIN);
+            }
+        }
+    });
+});

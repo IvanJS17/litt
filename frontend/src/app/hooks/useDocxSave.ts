@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { listDocumentVersions, saveDocxVersion } from "@/app/lib/mikeApi";
 import { errorCode, notifyError, userFacingApiError } from "@/app/lib/userFacingError";
 import { clientTranslator, UploadBatchError } from "@mike/client";
-import { noteDocumentHead } from "@/app/lib/documentState";
+import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
 import { invalidateDocxBytes } from "./useFetchDocxBytes";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -76,7 +76,7 @@ export function useDocxSave(options: Options) {
                     const saved = await saveDocxVersion(current.documentId, targetVersion.current, file);
                     targetVersion.current = saved.id;
                     // The document now has a newer version than any chat reply's.
-                    noteDocumentHead(current.documentId, saved.id);
+                    documentVersionChanged({ documentId: current.documentId, versionId: saved.id, versionNumber: saved.version_number, cause: "save" });
                     savedSequence.current = savingSequence;
                     conflicted.current = false;
                     savedBytes.current = bytes;
@@ -192,6 +192,16 @@ export function useDocxSave(options: Options) {
         }
         return !hasUnsavedChanges();
     }, [save, hasUnsavedChanges]);
-    const discard = useCallback(() => { discarded.current = true; }, []);
+    // Dropping the edits leaves nothing unsaved (so no second question and no wait for a save), and
+    // returns the way back: a discard is only kept once the move that needed it really happened.
+    const discard = useCallback(() => {
+        const before = { discarded: discarded.current, saved: savedSequence.current };
+        discarded.current = true;
+        savedSequence.current = sequence.current;
+        return () => {
+            discarded.current = before.discarded;
+            savedSequence.current = before.saved;
+        };
+    }, []);
     return { dirty, status, error, conflict, markChanged, save, adoptSnapshot, captureSnapshotRevision, hasUnsavedChanges, prepareClose, discard };
 }

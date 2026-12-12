@@ -331,6 +331,7 @@ export function DocumentContent({
                     />
                 ) : viewType === "docx" ? (
                     <DocxView
+                        onVersionChange={onVersionChange}
                         onDownloadReady={handleDownloadReady}
                         onSaveStateChange={onSaveStateChange}
                         cacheBytes={cacheBytes}

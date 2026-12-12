@@ -75,7 +75,9 @@ export function EditCardUI({
     const hasReplacement =
         replacementText !== undefined && replacementText !== "";
     const hasOriginal = originalText !== undefined && originalText !== "";
-    const resolved = status === "accepted" || status === "rejected";
+    // «withdrawn»: the change left with a «Volver a la versión anterior»; it can no longer be decided.
+    const withdrawn = status === "withdrawn";
+    const resolved = status === "accepted" || status === "rejected" || withdrawn;
     const controlsDisabled = actionsDisabled || busyAction !== undefined;
     const showApply = !!onApply || busyAction === "apply";
     const showAcceptAndApply =
@@ -221,6 +223,8 @@ export function EditCardUI({
                         >
                             {busyAction === "reject" ? (
                                 t("ui.editCard.rejecting")
+                            ) : withdrawn ? (
+                                t("ui.editCard.withdrawn")
                             ) : status === "rejected" ? (
                                 t("ui.editCard.rejected")
                             ) : (

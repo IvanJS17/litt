@@ -1,5 +1,6 @@
 "use client";
 
+import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Copy, Pencil } from "lucide-react";
@@ -241,6 +242,8 @@ function MarkdownViewContent({
             setBaseVersionId(saved.id);
             setEditing(false);
             setConflict(false);
+            // A save makes and activates a version: the one path tells every screen that shows it.
+            documentVersionChanged({ documentId, versionId: saved.id, versionNumber: saved.version_number, cause: "save" });
             onSaved?.(saved);
         } catch (error) {
             if (errorCode(error) === "document_version_conflict") {

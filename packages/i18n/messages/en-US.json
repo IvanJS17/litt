@@ -315,7 +315,10 @@
       "couldntSaveAcceptReverted": "Couldn't save accept — reverted.",
       "couldntSaveRejectReverted": "Couldn't save reject — reverted.",
       "decisionForbidden": "You don't have permission to decide on changes in this matter.",
-      "replacedWith": "replaced with"
+      "alreadyAccepted": "This change had already been accepted; your decision was not applied.",
+      "alreadyRejected": "This change had already been rejected or withdrawn (for example, by going back to the previous version); your decision was not applied.",
+      "replacedWith": "replaced with",
+      "withdrawnNote": "This change was withdrawn when going back to the previous version."
     },
     "editCardsSection": {
       "acceptAll": "Accept all",
@@ -377,6 +380,7 @@
       "tableCellsRead": "{columns, plural, one {# column} other {# columns}} × {rows, plural, one {# row} other {# rows}}",
       "thoughtProcess": "Thought process",
       "undoTurnAction": "Back to the previous version",
+      "undoTurnAlready": "Already back at the version before this reply.",
       "undoTurnCancel": "Keep the changes",
       "undoTurnConfirm": "Go back to the version before this reply? Everything the assistant changed in this reply is dropped (the earlier version stays in the history).",
       "undoTurnConfirmYes": "Go back",
@@ -386,7 +390,6 @@
       "undoTurnForbidden": "You can't edit this document, so you can't go back a version.",
       "undoTurnGone": "The previous version no longer exists.",
       "undoTurnOpenHistory": "Open the version history",
-      "undoTurnReopen": "Went back to the previous version. Reopen the document to see it.",
       "undoTurnTryAgain": "Couldn't go back right now. Nothing changed; you can try again.",
       "undoTurnWorking": "Going back…"
     },
@@ -7925,9 +7928,11 @@
       "downloadFailed": "Download failed",
       "loadingDocument": "Loading document",
       "newVersionDownload": "Download my changes",
-      "newVersionLoad": "Load the new version",
-      "newVersionMessage": "The assistant saved a new version of this document, and your unsaved changes could not be saved on top of it. If you load the new version, your unsaved changes are discarded.",
-      "newVersionTitle": "There is a new version of this document",
+      "newVersionLoad": "Load the current version",
+      "newVersionLoadFailed": "Could not load the current version. Your changes are still here; download them or try again.",
+      "newVersionMessage": "Your unsaved changes could not be saved on top of it. If you load the current version, your unsaved changes are discarded.",
+      "newVersionMessageAssistant": "The assistant saved a new version of this document, and your unsaved changes could not be saved on top of it. If you load the current version, your unsaved changes are discarded.",
+      "newVersionTitle": "There is a more recent version of this document",
       "saveFailed": "Changes could not be saved. Your edits are still open. Press Cmd/Ctrl+S to retry, or download a copy.",
       "thisDocumentCouldNotBeDisplayed": "This document could not be displayed. Please download it to view it.",
       "thisDocumentCouldNotBeDownloaded": "This document could not be downloaded. Your edits are still open; please try again."
@@ -9898,7 +9903,8 @@
       "rejecting": "Rejecting...",
       "thisChangeHasBeenResolvedAnd": "This change has been resolved and is no longer in the document.",
       "trackedChangeChangenumber": "Tracked change {changeNumber}",
-      "view": "View"
+      "view": "View",
+      "withdrawn": "Withdrawn"
     },
     "editCardsSection": {
       "collapseEdits": "Collapse edits",

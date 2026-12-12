@@ -257,3 +257,20 @@ describe("a held document's tab", () => {
         expect(download).toHaveAttribute("title", "Needs your mentor's approval");
     });
 });
+
+describe("the tab keeps the version it shows, V1 included, once the document has more than one", () => {
+    const tab = (versionNumber: number) => [{ documentId: "a", filename: "Lease.docx", sourceDocument: { document_id: "a", title: "Lease.docx", type: "docx", quotes: [], metadata: [], version_number: versionNumber } as PanelDocument }];
+    const doc = (latest: number) => [{ id: "a", filename: "Lease.docx", latest_version_number: latest, active_version_number: latest } as unknown as Document];
+    const show = (versionNumber: number, latest: number) =>
+        render(<ProjectDocumentTabs tabs={tab(versionNumber)} documents={doc(latest)} activeTabId="a" onActivate={vi.fn()} onClose={vi.fn()} onReorder={vi.fn()} />);
+
+    it("after «Volver» to V1 of a document that has V3 the tab still says V1", () => {
+        show(1, 3);
+        expect(screen.getByRole("tab", { name: /Lease\.docx/ })).toHaveTextContent("V1");
+    });
+
+    it("a document that only has V1 keeps its quiet tab (no chip)", () => {
+        show(1, 1);
+        expect(screen.getByRole("tab", { name: /Lease\.docx/ })).not.toHaveTextContent("V1");
+    });
+});

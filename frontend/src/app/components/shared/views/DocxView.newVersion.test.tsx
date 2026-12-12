@@ -1,8 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authenticatedFetch } from "@/app/lib/authEvents";
-import type { DocxRendererProps } from "./DocxRenderer.types";
+import { listDocumentVersions } from "@/app/lib/mikeApi";
+import { noteDocumentHead, resetDocumentState } from "@/app/lib/documentState";
+import type { DocxCloseGuard, DocxRendererProps } from "./DocxRenderer.types";
 import { DocxView } from "./DocxView";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import esMX from "../../../../../../packages/i18n/messages/es-MX.json";
@@ -56,9 +58,11 @@ const view = (versionId: string, documentId = "doc-1") =>
     <DocxView documentId={documentId} versionId={versionId} canEdit defaultMode="edit" onSaveStateChange={onSaveStateChange} />;
 
 const shownVersion = (container: HTMLElement) => container.querySelector("[data-version-id]")?.getAttribute("data-version-id");
-const NEW_TITLE = "There is a new version of this document";
+const NEW_TITLE = "There is a more recent version of this document";
 
 beforeEach(() => {
+    resetDocumentState();
+    vi.mocked(listDocumentVersions).mockReset().mockResolvedValue({ current_version_id: "v1", versions: [] } as never);
     saveState.ready = false;
     saveState.error = null;
     saveState.save = undefined;
@@ -95,17 +99,17 @@ it("warns with ONE calm notice in the viewer, and keeps the person's edits on sc
     rerender(view("v3"));
     expect(await screen.findByText(NEW_TITLE)).toBeVisible();
     expect(shownVersion(container)).toBe("v1");
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the new version" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the current version" })); });
     await waitFor(() => expect(shownVersion(container)).toBe("v3"));
     expect(screen.queryByText(NEW_TITLE)).toBeNull();
 });
 
-it("after «Load the new version» focus goes to the viewer's container, not to the body", async () => {
+it("after «Load the current version» focus goes to the viewer's container, not to the body", async () => {
     saveVersion.mockRejectedValue(new Error("document_version_conflict"));
     const { container, rerender } = render(view("v1"));
     await typeWhenReady();
     rerender(view("v3"));
-    const load = await screen.findByRole("button", { name: "Load the new version" });
+    const load = await screen.findByRole("button", { name: "Load the current version" });
     load.focus();
     await act(async () => { fireEvent.click(load); });
     await waitFor(() => expect(shownVersion(container)).toBe("v3"));
@@ -119,26 +123,26 @@ it("speaks es-MX, once, as a status in the viewer (not an alert, not a toast), w
     );
     await typeWhenReady();
     rerender(<IntlClientProvider locale="es-MX" messages={esMX}>{view("v3")}</IntlClientProvider>);
-    const notice = (await screen.findByText("Hay una versión nueva del documento")).closest("[role='status']") as HTMLElement;
+    const notice = (await screen.findByText("Hay una versión más reciente de este documento")).closest("[role='status']") as HTMLElement;
     expect(notice).not.toBeNull();
     expect(container.contains(notice)).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
     // One notice, none of the old English text, no second card.
-    expect(screen.getAllByText(/versión nueva/i).filter((node) => node.closest("[role='status']") === notice)).not.toHaveLength(0);
+    expect(screen.getAllByText(/versión más reciente|versión actual/i).filter((node) => node.closest("[role='status']") === notice)).not.toHaveLength(0);
     expect(document.body.textContent).not.toMatch(/changed elsewhere|Changes could not be saved|Cambios sin guardar —/);
     expect(notice.className).toMatch(/warning/);
     expect(notice.className).not.toMatch(/destructive|red-/);
     expect(within(notice).getAllByRole("button").map((button) => button.textContent)).toEqual([
-        "Cargar la versión nueva",
+        "Cargar la versión actual",
         "Descargar mis cambios",
     ]);
     // Download keeps the person's edits (their live export) and leaves the version alone.
     await act(async () => { fireEvent.click(within(notice).getByRole("button", { name: "Descargar mis cambios" })); });
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
     expect(shownVersion(container)).toBe("v1");
-    await act(async () => { fireEvent.click(within(notice).getByRole("button", { name: "Cargar la versión nueva" })); });
+    await act(async () => { fireEvent.click(within(notice).getByRole("button", { name: "Cargar la versión actual" })); });
     await waitFor(() => expect(shownVersion(container)).toBe("v3"));
-    expect(screen.queryByText("Hay una versión nueva del documento")).toBeNull();
+    expect(screen.queryByText("Hay una versión más reciente de este documento")).toBeNull();
 });
 
 it("says so in the viewer when a save meets a newer version before one is known: no second error, only a way to keep the edits", async () => {
@@ -151,9 +155,56 @@ it("says so in the viewer when a save meets a newer version before one is known:
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(/changed elsewhere|Changes could not be saved/)).toBeNull();
     expect(saveState.error).toBeNull();
-    expect(screen.queryByRole("button", { name: "Load the new version" })).toBeNull();
+    // «Load the current version» is ALWAYS offered, next to «Download my changes»
+    expect(screen.getByRole("button", { name: "Load the current version" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Download my changes" })).toBeEnabled();
     expect(shownVersion(container)).toBe("v1");
+});
+
+it("never blames the assistant when it does not know who made the newer version", async () => {
+    saveVersion.mockRejectedValue(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
+    render(view("v1"));
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); });
+    const notice = (await screen.findByText(NEW_TITLE)).closest("[role='status']") as HTMLElement;
+    expect(notice).not.toHaveTextContent(/assistant/i);
+    expect(notice).toHaveTextContent("Your unsaved changes could not be saved on top of it.");
+});
+
+it("names the assistant only when this session saw the assistant make the current version", async () => {
+    noteDocumentHead("doc-1", "v3", "assistant-edit");
+    saveVersion.mockRejectedValue(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
+    render(view("v1"));
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); });
+    const notice = (await screen.findByText(NEW_TITLE)).closest("[role='status']") as HTMLElement;
+    expect(notice).toHaveTextContent("The assistant saved a new version of this document");
+});
+
+it("«Load the current version» after a save conflict reads the current version, drops the edits and moves the tab to it", async () => {
+    saveVersion.mockRejectedValue(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v1b", versions: [{ id: "v1b", version_number: 1 }] } as never);
+    const onVersionChange = vi.fn();
+    render(<DocxView documentId="doc-1" versionId="v5" canEdit defaultMode="edit" onSaveStateChange={onSaveStateChange} onVersionChange={onVersionChange} />);
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); });
+    await screen.findByText(NEW_TITLE);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the current version" })); });
+    await waitFor(() => expect(onVersionChange).toHaveBeenCalledWith({ id: "v1b", version_number: 1 }));
+});
+
+it("when the current version cannot be read it says so, calmly, and the edits stay", async () => {
+    saveVersion.mockRejectedValue(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
+    vi.mocked(listDocumentVersions).mockRejectedValue(new Error("offline"));
+    const onVersionChange = vi.fn();
+    render(<DocxView documentId="doc-1" versionId="v5" canEdit defaultMode="edit" onSaveStateChange={onSaveStateChange} onVersionChange={onVersionChange} />);
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); });
+    await screen.findByText(NEW_TITLE);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the current version" })); });
+    expect(await screen.findByText(/Could not load the current version/)).toBeInTheDocument();
+    expect(onVersionChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Download my changes" })).toBeEnabled();
 });
 
 it("says a plain save failure in the person's language, and as an error", async () => {
@@ -162,7 +213,7 @@ it("says a plain save failure in the person's language, and as an error", async 
     await typeWhenReady();
     await act(async () => { await saveState.save?.(); });
     expect(saveState.error).toMatch(/No se pudieron guardar los cambios/);
-    expect(screen.queryByText("Hay una versión nueva del documento")).toBeNull();
+    expect(screen.queryByText("Hay una versión más reciente de este documento")).toBeNull();
 });
 
 it("opens a different document at once, whatever its tab had", async () => {
@@ -170,4 +221,78 @@ it("opens a different document at once, whatever its tab had", async () => {
     await typeWhenReady();
     rerender(view("w1", "doc-2"));
     await waitFor(() => expect(shownVersion(container)).toBe("w1"));
+});
+
+it("W1: a cause seen for ANOTHER version never makes the notice blame the assistant", async () => {
+    noteDocumentHead("doc-1", "v9", "assistant-edit");
+    saveVersion.mockRejectedValue(new Error("document_version_conflict"));
+    const { rerender } = render(view("v1"));
+    await typeWhenReady();
+    rerender(view("v3"));
+    const notice = (await screen.findByText(NEW_TITLE)).closest("[role='status']") as HTMLElement;
+    expect(notice).not.toHaveTextContent(/assistant/i);
+});
+
+it("W1: the assistant is named when the waiting version is the one it made", async () => {
+    noteDocumentHead("doc-1", "v3", "assistant-edit");
+    saveVersion.mockRejectedValue(new Error("document_version_conflict"));
+    const { rerender } = render(view("v1"));
+    await typeWhenReady();
+    rerender(view("v3"));
+    const notice = (await screen.findByText(NEW_TITLE)).closest("[role='status']") as HTMLElement;
+    expect(notice).toHaveTextContent("The assistant saved a new version");
+});
+
+// A host like the project page: asks before it moves if the viewer still holds edits.
+function Host({ moves, document: docId = "doc-1", initial = "v5" }: { moves: boolean; document?: string; initial?: string }) {
+    const [version, setVersion] = useState(initial);
+    const guard = useRef<DocxCloseGuard | null>(null);
+    return (
+        <>
+            <output aria-label="asked">{String(asked.count)}</output>
+            <DocxView
+                documentId={docId}
+                versionId={version}
+                canEdit
+                defaultMode="edit"
+                onSaveStateChange={onSaveStateChange}
+                onCloseGuardReady={(next) => { guard.current = next; }}
+                onVersionChange={(next) => {
+                    if (guard.current?.hasUnsavedChanges()) asked.count += 1; // the generic «Discard unsaved changes?» popup
+                    else if (moves) setVersion(next.id);
+                }}
+            />
+        </>
+    );
+}
+const asked = { count: 0 };
+
+it("W2: «Load the current version» takes ONE click: the host is not asked again, the edits are dropped, the tab moves", async () => {
+    asked.count = 0;
+    saveVersion.mockRejectedValue(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v1b", versions: [{ id: "v1b", version_number: 1 }] } as never);
+    const { container } = render(<Host moves />);
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); });
+    await screen.findByText(NEW_TITLE);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the current version" })); });
+    await waitFor(() => expect(shownVersion(container)).toBe("v1b"));
+    expect(asked.count).toBe(0);
+    expect(screen.queryByText(NEW_TITLE)).toBeNull();
+});
+
+it("W2: if the move does not happen nothing was discarded: the edits stay and saving still works", async () => {
+    asked.count = 0;
+    saveVersion.mockRejectedValueOnce(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v1b", versions: [{ id: "v1b", version_number: 1 }] } as never);
+    const { container } = render(<Host moves={false} />);
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); });
+    await screen.findByText(NEW_TITLE);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the current version" })); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
+    expect(shownVersion(container)).toBe("v5");
+    saveVersion.mockResolvedValue({ id: "v6", version_number: 6, source: "user_edit", created_at: "", filename: "a.docx" });
+    await act(async () => { await saveState.save?.(); });
+    expect(saveVersion).toHaveBeenCalledTimes(2);
 });

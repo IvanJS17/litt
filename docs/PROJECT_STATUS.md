@@ -277,6 +277,14 @@ through its own `.env`.
 
 ## Open items
 
+- **PR `fix/undo-aftermath` (design pass findings N7, N8 and the fold note, card t_f8877d4b), not
+  merged yet.** After «Volver a la versión anterior» the whole screen moves to the restored version
+  through one client path (`documentVersionChanged`, see [`document-editing.md`](document-editing.md)):
+  explorer, tab (keeps «V1»), header, cards («Retirado»), what opens later; the viewer's newer-version
+  notice no longer blames the assistant and always offers «Cargar la versión actual»; focus and
+  announcement of the confirmation; the explorer's fold protects the centre panel in layout B
+  ([`design-system.md`](design-system.md)). No e2e: the e2e stub model has no edit tool.
+
 The authoritative list is [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) (debt with exit
 criteria) and [`followups.md`](followups.md) (technical follow-ups). The ones that
 matter now:

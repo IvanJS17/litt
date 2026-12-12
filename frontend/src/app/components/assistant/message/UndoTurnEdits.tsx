@@ -14,18 +14,18 @@
 // what the page learns). Otherwise the calm sentence is there from the start, with a button to open
 // the version history, and no confirmation to go through first. The server's 409 stays the authority.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { listDocumentVersions, MikeApiError, restorePreviousDocumentVersion, type DocumentVersion } from "@/app/lib/mikeApi";
+import { MikeApiError, restorePreviousDocumentVersion } from "@/app/lib/mikeApi";
 import { errorCode } from "@/app/lib/userFacingError";
-import { noteDocumentHead, useDocumentState } from "@/app/lib/documentState";
+import { useDocumentState } from "@/app/lib/documentState";
 
 type Phase =
     | { kind: "idle" }
     | { kind: "confirm" }
     | { kind: "working" }
     | { kind: "done"; versionNumber: number | null }
-    | { kind: "note"; key: "undoTurnEditedSince" | "undoTurnForbidden" | "undoTurnGone" | "undoTurnTryAgain" | "undoTurnReopen" };
+    | { kind: "note"; key: "undoTurnEditedSince" | "undoTurnForbidden" | "undoTurnGone" | "undoTurnTryAgain" };
 
 export function UndoTurnEdits({
     documentId,
@@ -52,10 +52,10 @@ export function UndoTurnEdits({
      */
     onBeforeRestore?: () => Promise<boolean>;
     /**
-     * The version now current, once it is restored: the open viewer of this document moves to it
-     * through the same path as a change of version (which saves or warns about unsaved edits).
+     * The version now current, once it is restored. The caller routes it through the app's ONE
+     * path for a change of version (lib/documentVersionChanged): explorer, tab, header, cards.
      */
-    onRestored?: (version: DocumentVersion) => void;
+    onRestored?: (restored: { versionId: string; versionNumber: number | null }) => void;
 }) {
     const t = useTranslations("assistant.eventBlocks");
     const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -63,7 +63,13 @@ export function UndoTurnEdits({
     // After «Conservar los cambios» the focus goes back to the button that opened the question.
     const button = useRef<HTMLButtonElement>(null);
     const refocus = useRef(false);
+    // Opening the question puts the focus on the safe answer; the result line takes it when done.
+    const keepButton = useRef<HTMLButtonElement>(null);
+    const result = useRef<HTMLParagraphElement>(null);
+    const questionId = useId();
     useEffect(() => {
+        if (phase.kind === "confirm") keepButton.current?.focus();
+        if (phase.kind === "done" || phase.kind === "note") result.current?.focus();
         if (phase.kind !== "idle" || !refocus.current) return;
         refocus.current = false;
         button.current?.focus();
@@ -81,21 +87,8 @@ export function UndoTurnEdits({
                 return;
             }
             const out = await restorePreviousDocumentVersion(documentId, versionId, previousVersionId);
-            noteDocumentHead(documentId, out.restored_version_id);
-            let reopen = false;
-            if (onRestored) {
-                // The restore is already made: if the list cannot be read the viewer is not moved,
-                // and the sentence says so instead of leaving it silently on the old version.
-                try {
-                    const list = await listDocumentVersions(documentId);
-                    const restored = list.versions.find((v) => v.id === out.restored_version_id);
-                    if (restored) onRestored(restored);
-                    else reopen = true;
-                } catch {
-                    reopen = true;
-                }
-            }
-            setPhase(reopen ? { kind: "note", key: "undoTurnReopen" } : { kind: "done", versionNumber: out.restored_version_number });
+            onRestored?.({ versionId: out.restored_version_id, versionNumber: out.restored_version_number });
+            setPhase({ kind: "done", versionNumber: out.restored_version_number });
         } catch (error) {
             const code = errorCode(error);
             const status = error instanceof MikeApiError ? error.status : null;
@@ -115,15 +108,18 @@ export function UndoTurnEdits({
 
     if (phase.kind === "done")
         return (
-            <p role="status" className="mt-1 text-xs text-gray-600">
+            <p ref={result} tabIndex={-1} role="status" className="mt-1 text-xs text-gray-600 focus:outline-none">
                 {phase.versionNumber != null ? t("undoTurnDone", { version: phase.versionNumber }) : t("undoTurnDoneNoNumber")}
             </p>
         );
-    if (phase.kind === "note") return <Note text={t(phase.key)} openHistory={phase.key === "undoTurnEditedSince" || phase.key === "undoTurnGone" ? onOpenHistory : undefined} label={t("undoTurnOpenHistory")} />;
+    if (phase.kind === "note") return <Note text={t(phase.key)} openHistory={phase.key === "undoTurnEditedSince" || phase.key === "undoTurnGone" ? onOpenHistory : undefined} label={t("undoTurnOpenHistory")} resultRef={result} />;
     if (phase.kind === "confirm" || phase.kind === "working")
         return (
-            <div role="group" aria-label={t("undoTurnAction")} className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-700">
-                <span>{phase.kind === "working" ? t("undoTurnWorking") : t("undoTurnConfirm")}</span>
+            <div role="alertdialog" aria-labelledby={`${questionId}-title`} aria-describedby={`${questionId}-question`} className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-700">
+                <span id={`${questionId}-title`} className="sr-only">
+                    {t("undoTurnAction")}
+                </span>
+                <span id={`${questionId}-question`}>{phase.kind === "working" ? t("undoTurnWorking") : t("undoTurnConfirm")}</span>
                 <button
                     type="button"
                     disabled={phase.kind === "working"}
@@ -133,6 +129,7 @@ export function UndoTurnEdits({
                     {t("undoTurnConfirmYes")}
                 </button>
                 <button
+                    ref={keepButton}
                     type="button"
                     disabled={phase.kind === "working"}
                     className="text-gray-600 underline hover:text-gray-900 disabled:opacity-50"
@@ -144,6 +141,8 @@ export function UndoTurnEdits({
         );
     // Nothing to offer to a person who cannot edit; nothing yet while the current version is being read.
     if (!canEdit || head === undefined) return null;
+    // Already gone back (the current version is the one before this reply, e.g. after a reload): say so, offer nothing.
+    if (head !== null && head === previousVersionId && head !== versionId) return <Note text={t("undoTurnAlready")} label="" />;
     // The document moved on (or its open viewer holds unsaved edits, which going back would have to
     // save first and so count as «edited after»): say so from the start, no click to learn it.
     if ((head !== null && head !== versionId) || dirty)
@@ -162,9 +161,9 @@ export function UndoTurnEdits({
 }
 
 /** A calm sentence (never red) and, when the sentence says where to go, the way there at one click. */
-function Note({ text, openHistory, label }: { text: string; openHistory?: () => void; label: string }) {
+function Note({ text, openHistory, label, resultRef }: { text: string; openHistory?: () => void; label: string; resultRef?: React.Ref<HTMLParagraphElement> }) {
     return (
-        <p role="status" className="mt-1 text-xs text-gray-600">
+        <p ref={resultRef} tabIndex={resultRef ? -1 : undefined} role="status" className="mt-1 text-xs text-gray-600 focus:outline-none">
             {text}
             {openHistory && (
                 <>

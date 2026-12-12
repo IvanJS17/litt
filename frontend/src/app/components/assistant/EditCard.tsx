@@ -138,6 +138,8 @@ interface Props {
      * UI the moment the bulk handler calls onResolved.
      */
     resolvedStatus?: "accepted" | "rejected";
+    /** The turn that made this change was undone («Volver a la versión anterior»): shown as «Retirado», disabled. */
+    withdrawn?: boolean;
     /**
      * True while an accept/reject request for any edit on this document
      * is in flight (from here, DocumentContent, or the bulk bar). When true the
@@ -191,6 +193,7 @@ export function EditCard({
     readOnlyNote = false,
     changeNumber,
     resolvedStatus,
+    withdrawn = false,
     isReloading,
     onViewClick,
     onClose,
@@ -210,7 +213,9 @@ export function EditCard({
     >(annotation.status);
     // External override (from a bulk resolve) takes precedence over the
     // card's own click-driven state.
-    const status = resolvedStatus ?? localStatus;
+    const status = withdrawn ? "withdrawn" : (resolvedStatus ?? localStatus);
+    // A decision that met a change already decided says why it did not apply, never just flips.
+    const [already, setAlready] = useState<"accepted" | "rejected" | null>(null);
 
     useEffect(() => {
         if (busy) return;
@@ -223,6 +228,7 @@ export function EditCard({
         if (busy || resolved) return;
         setBusyAction(verb);
         setFailure(null);
+        setAlready(null);
         onResolveStart?.({
             editId: annotation.edit_id,
             documentId: annotation.document_id,
@@ -235,8 +241,15 @@ export function EditCard({
             console.error("[EditCard] optimistic update threw", e);
         }
         try {
-            const nextStatus = await resolveEdit(annotation, verb, { onResolved });
+            let alreadyResolved = false;
+            const nextStatus = await resolveEdit(annotation, verb, {
+                onResolved: (args) => {
+                    alreadyResolved = args.alreadyResolved === true;
+                    onResolved?.(args);
+                },
+            });
             setLocalStatus(nextStatus);
+            if (alreadyResolved && nextStatus !== (verb === "accept" ? "accepted" : "rejected")) setAlready(nextStatus);
         } catch (e) {
             console.error("EditCard resolve failed", e);
             setFailure({ ...describeDecisionFailure(e), verb });
@@ -263,7 +276,11 @@ export function EditCard({
         ? `${t(failure.verb === "accept" ? "assistant.editCard.couldntSaveAcceptReverted" : "assistant.editCard.couldntSaveRejectReverted")} ${failure.message}`
         : !canEdit && readOnlyNote
           ? t("assistant.editCardsSection.readOnlyNote")
-          : undefined;
+          : withdrawn
+            ? t("assistant.editCard.withdrawnNote")
+            : already
+              ? t(already === "rejected" ? "assistant.editCard.alreadyRejected" : "assistant.editCard.alreadyAccepted")
+              : undefined;
 
     return (
         <EditCardUI

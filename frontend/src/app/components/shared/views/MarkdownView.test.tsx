@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MikeApiError } from "@/app/lib/mikeApi";
+import { noteDocumentHead, resetDocumentState, useDocumentState } from "@/app/lib/documentState";
+import { onDocumentVersionChanged, type DocumentVersionChange } from "@/app/lib/documentVersionChanged";
 import { MarkdownView } from "./MarkdownView";
 
 const mocks = vi.hoisted(() => ({
@@ -122,6 +124,29 @@ describe("MarkdownView reading", () => {
         serve(SOURCE, null);
         await open();
         expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    });
+});
+
+describe("MarkdownView: a save goes through the one path for a change of version", () => {
+    it("announces the saved version once, with the head the chat reads, so «Volver» is not offered on the old one", async () => {
+        resetDocumentState();
+        noteDocumentHead("doc", "v2");
+        const user = userEvent.setup();
+        const heard: DocumentVersionChange[] = [];
+        const stop = onDocumentVersionChanged((change) => heard.push(change));
+        function Probe() {
+            return <output aria-label="head">{String(useDocumentState("doc").head)}</output>;
+        }
+        mocks.saveMarkdownVersion.mockResolvedValue(saved);
+        render(<Probe />);
+        await open({ onSaved: vi.fn() });
+        await user.click(screen.getByRole("button", { name: "Edit" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Markdown editor" }), { target: { value: "# Nuevo" } });
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        await waitFor(() => expect(heard).toHaveLength(1));
+        expect(heard[0]).toMatchObject({ documentId: "doc", versionId: "v3", versionNumber: 3, cause: "save" });
+        expect(screen.getByLabelText("head")).toHaveTextContent("v3");
+        stop();
     });
 });
 

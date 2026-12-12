@@ -97,12 +97,18 @@ const DEFAULT_PANEL_WIDTHS: WorkspacePanelWidths = {
 };
 
 /**
- * Whether the open explorer must fold to its rail because the viewer would
- * sit under `DOCUMENT_USEFUL_MIN` with the panels at their CURRENT widths (the
- * defaults while none has been measured or resized), after the layout has
- * squeezed them to give the document its hard minimum. Computing it on the
- * minimum widths instead left the viewer at 320-420 between ~912 and ~1132 px
- * with the default widths, without the explorer folding.
+ * Whether the open explorer must fold to its rail because the panel in the CENTER (the viewer in
+ * layout A, the chat in layout B, where the viewer sits on the right) would be under its useful
+ * minimum (`DOCUMENT_USEFUL_MIN`, 420: the chat needs as much room as the viewer's header does),
+ * or the viewer itself would, with the panels at their CURRENT widths (the defaults while none has
+ * been measured or resized), after the layout has squeezed them to give the center its hard
+ * minimum. Computing it on the minimum widths instead left the center at 320-420 between ~912 and
+ * ~1132 px with the default widths, without the explorer folding.
+ *
+ * The rule protects whichever panel is in the center, so it is the same sum in both layouts:
+ * explorer + the other fixed panel(s) + dividers + 420. With the default widths layout A folds
+ * below 1132 px (280 + 420 chat + 12 + 420); layout B, whose fixed side panel is the viewer at its
+ * default 480, folds below 1192 (the same sum with 60 px more on the right).
  *
  * Derived from the widths alone, never stored: it is not the person's choice,
  * so it is neither saved nor remembered, and the explorer opens again by
@@ -116,16 +122,15 @@ export function explorerFoldsForRoom(
 ): boolean {
     if (layout.explorerCollapsed || layout.documentHidden) return false;
     const fitted = fitPanelWidths(widths, workspaceWidth, layout);
-    // On the right the viewer has a width of its own; in the center it is
-    // what the explorer, the chat(s) and the dividers leave.
-    const viewer =
-        layout.documentPosition === "side"
-            ? fitted.document
-            : workspaceWidth -
-              fitted.explorer -
-              fitted.chat -
-              (layout.sideChatOpen ? fitted.sideChat + DIVIDER_WIDTH : 0) -
-              DIVIDER_WIDTH * 2;
+    const sideChat = layout.sideChatOpen ? fitted.sideChat + DIVIDER_WIDTH : 0;
+    const dividers = DIVIDER_WIDTH * 2;
+    if (layout.documentPosition === "side") {
+        // Viewer on the right (its own width); the chat is what the others leave in the center.
+        const centre = workspaceWidth - fitted.explorer - fitted.document - sideChat - dividers;
+        return fitted.document < DOCUMENT_USEFUL_MIN || centre < DOCUMENT_USEFUL_MIN;
+    }
+    // Viewer in the center: what the explorer, the chat(s) and the dividers leave.
+    const viewer = workspaceWidth - fitted.explorer - fitted.chat - sideChat - dividers;
     return viewer < DOCUMENT_USEFUL_MIN;
 }
 

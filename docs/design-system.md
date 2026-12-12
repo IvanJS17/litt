@@ -618,7 +618,15 @@ neighbours, never by clipping content:
   useful minimum of 420px (`DOCUMENT_USEFUL_MIN`: its header fits whole), above the 320px hard floor
   that decides when one panel shows at a time. Where the viewer would fall under it, with the panels at their CURRENT
   widths (the defaults while none was sized: 280 explorer, 420 chat, so up to ~1132px), the explorer folds
-  to its rail by itself (`explorerFoldsForRoom`) before the viewer is compressed. If focus was inside the
+  to its rail by itself (`explorerFoldsForRoom`) before the viewer is compressed.
+  **The fold protects the panel in the CENTER, whichever it is**: the viewer in layout A and the chat in
+  layout B (viewer on the right) both need 420. The sum is the same in both layouts (explorer + the
+  other fixed panel + dividers + 420): A folds below 1132px; B, whose side panel is the viewer at its
+  default 480, below 1192px (1132 when that panel is 420). Between those widths in B the chat never
+  drops under 420 beside an open explorer.
+  **A confirmation that replaces its button** (e.g. «Volver a la versión anterior») is an
+  `alertdialog` named and described, and puts the focus on its safe answer; when it ends the focus
+  goes to the result line (`tabIndex=-1`), never to `body`. If focus was inside the
   explorer when it folds, it moves to the rail button, not to `body` (`useRailFocusOnFold`). That fold is derived from the width alone:
   it is never saved as the person's choice (`explorerCollapsed` is the only fold that is), and the
   explorer opens again the moment the room returns, so a window dragged wider needs no click. While

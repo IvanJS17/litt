@@ -8,7 +8,8 @@ import { DocxRenderBoundary } from "./DocxRenderBoundary";
 import { DocxSaveErrorPopup } from "./DocxSaveErrorPopup";
 import { downloadBlob } from "@/app/lib/downloadDocument";
 import { announceDocRevisionsResolved } from "@/app/lib/docxDecisionBus";
-import { setViewerDirty } from "@/app/lib/documentState";
+import { setViewerDirty, useHeadCause } from "@/app/lib/documentState";
+import { listDocumentVersions, type DocumentVersion } from "@/app/lib/mikeApi";
 import type { DocxCloseGuard, DocxMode, DocxSaveState, DocxSurface } from "./DocxRenderer.types";
 import type { CitationQuote } from "../types";
 import { WarningPopup } from "@/app/components/popups/WarningPopup";
@@ -50,6 +51,8 @@ interface Props {
     versionId?: string | null;
     displayUrl?: string | null;
     onReady?: () => void;
+    /** «Cargar la versión actual» when the file moved on under the person's edits: the viewer's tab moves to it. */
+    onVersionChange?: (version: DocumentVersion) => void;
     onCloseGuardReady?: (guard: DocxCloseGuard | null) => void;
     onDownloadReady?: (download: (() => Promise<void>) | null) => void;
     onSaveStateChange?: (documentId: string, state: DocxSaveState | null) => void;
@@ -113,6 +116,7 @@ export function DocxView(props: Props) {
         const current = guard.current;
         // A different document is always opened: its tab owns the close guard of the old one.
         if (!current || !current.hasUnsavedChanges() || props.documentId !== shown.documentId) {
+            setWaiting(null);
             setShown(target);
             return;
         }
@@ -141,8 +145,10 @@ export function DocxView(props: Props) {
     // is their choice. The notice stays until they decide or the save succeeds.
     const newVersion = waiting === wanted
         ? {
+            versionId: props.versionId ?? null,
             load: () => {
                 guard.current?.discard();
+                setWaiting(null);
                 setShown(target);
             },
         }
@@ -155,7 +161,7 @@ export function DocxView(props: Props) {
 }
 
 /** Manage the mounted document editor and its unsaved-change close guard. */
-function DocxViewContent(props: Props & { newVersion?: { load: () => void } | null }) {
+function DocxViewContent(props: Props & { newVersion?: { load: () => void; versionId: string | null } | null }) {
     const t = useTranslations();
     const {
         documentId, versionId, displayUrl, refetchKey, cacheBytes = true,
@@ -304,6 +310,51 @@ function DocxViewContent(props: Props & { newVersion?: { load: () => void } | nu
     // the viewer (not a toast, not an error), with the two ways out. Their edits
     // stay on screen either way; loading the new version is what discards them.
     const versionNotice = !!props.newVersion || conflict;
+    // Who made the newer version is said only when this session saw it: otherwise the notice
+    // does not attribute it to anyone.
+    // The cause speaks only for the version the notice is about (the one known to be waiting, else
+    // the current one), never for another.
+    const assistantMadeIt = useHeadCause(props.documentId, props.newVersion?.versionId) === "assistant-edit";
+    // «Cargar la versión actual» is always offered. When the viewer already knows a newer version
+    // is waiting it loads that; when only the save met the conflict, it reads which one is current.
+    // A viewer that moved to another version is replaced (its key changes): still mounted later = it did not move.
+    const stillMounted = useRef(true);
+    useEffect(() => {
+        stillMounted.current = true;
+        return () => {
+            stillMounted.current = false;
+        };
+    }, []);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [loadingCurrent, setLoadingCurrent] = useState(false);
+    const loadCurrent = async () => {
+        setLoadFailed(false);
+        if (props.newVersion) {
+            focusAfterLoad = props.documentId;
+            props.newVersion.load();
+            return;
+        }
+        setLoadingCurrent(true);
+        try {
+            const list = await listDocumentVersions(props.documentId);
+            const current = list.versions.find((version) => version.id === list.current_version_id);
+            if (!current || !props.onVersionChange) throw new Error("current version unavailable");
+            focusAfterLoad = props.documentId;
+            // The edits are dropped only for a move that really happens: the person already
+            // answered (this notice), so the host is not asked again; if the tab does not move,
+            // the discard is taken back and saving keeps working.
+            const undo = discard();
+            props.onVersionChange(current);
+            window.setTimeout(() => {
+                if (stillMounted.current) undo?.();
+            }, 250);
+        } catch {
+            // Nothing was discarded: the edits stay, and the notice says it could not.
+            setLoadFailed(true);
+        } finally {
+            setLoadingCurrent(false);
+        }
+    };
     // «Cargar la versión nueva» takes its own button away with the notice, and focus
     // with it. Focus goes to where the person is: the viewer's container (the same
     // one Esc returns to), once the new version is on screen. The viewer may remount
@@ -327,21 +378,13 @@ function DocxViewContent(props: Props & { newVersion?: { load: () => void } | nu
                 >
                     <div className="min-w-0 flex-1 basis-60">
                         <p className="font-medium">{t("shared.docxView.newVersionTitle")}</p>
-                        <p className="mt-0.5">{t("shared.docxView.newVersionMessage")}</p>
+                        <p className="mt-0.5">{t(assistantMadeIt ? "shared.docxView.newVersionMessageAssistant" : "shared.docxView.newVersionMessage")}</p>
+                        {loadFailed && <p className="mt-0.5">{t("shared.docxView.newVersionLoadFailed")}</p>}
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        {props.newVersion && (
-                            <PillButtonUI
-                                tone="white"
-                                size="sm"
-                                onClick={() => {
-                                    focusAfterLoad = props.documentId;
-                                    props.newVersion?.load();
-                                }}
-                            >
-                                {t("shared.docxView.newVersionLoad")}
-                            </PillButtonUI>
-                        )}
+                        <PillButtonUI tone="white" size="sm" onClick={() => void loadCurrent()} loading={loadingCurrent}>
+                            {t("shared.docxView.newVersionLoad")}
+                        </PillButtonUI>
                         <PillButtonUI tone="black" size="sm" onClick={() => void download()} loading={downloading}>
                             {t("shared.docxView.newVersionDownload")}
                         </PillButtonUI>

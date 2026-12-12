@@ -315,7 +315,10 @@
       "couldntSaveAcceptReverted": "No se pudo guardar la aceptación; se revirtió.",
       "couldntSaveRejectReverted": "No se pudo guardar el rechazo; se revirtió.",
       "decisionForbidden": "No tienes permiso para decidir cambios en este asunto.",
-      "replacedWith": "reemplazado por"
+      "alreadyAccepted": "Este cambio ya se había aceptado antes; tu decisión no se aplicó.",
+      "alreadyRejected": "Este cambio ya se había rechazado o retirado antes (por ejemplo, al volver a la versión anterior); tu decisión no se aplicó.",
+      "replacedWith": "reemplazado por",
+      "withdrawnNote": "Este cambio se retiró al volver a la versión anterior."
     },
     "editCardsSection": {
       "acceptAll": "Aceptar todo",
@@ -377,6 +380,7 @@
       "tableCellsRead": "{columns, plural, one {# columna} other {# columnas}} × {rows, plural, one {# fila} other {# filas}}",
       "thoughtProcess": "Proceso de razonamiento",
       "undoTurnAction": "Volver a la versión anterior",
+      "undoTurnAlready": "Ya se volvió a la versión anterior a esta respuesta.",
       "undoTurnCancel": "Conservar los cambios",
       "undoTurnConfirm": "¿Volver a la versión anterior a esta respuesta? Se descarta todo lo que el asistente cambió en esta respuesta (la versión anterior sigue en el historial).",
       "undoTurnConfirmYes": "Volver",
@@ -386,7 +390,6 @@
       "undoTurnForbidden": "No puedes editar este documento, así que no puedes volver a una versión anterior.",
       "undoTurnGone": "La versión anterior ya no existe.",
       "undoTurnOpenHistory": "Abrir historial de versiones",
-      "undoTurnReopen": "Se volvió a la versión anterior. Vuelve a abrir el documento para verla.",
       "undoTurnTryAgain": "No se pudo volver en este momento. No cambió nada; puedes intentarlo de nuevo.",
       "undoTurnWorking": "Volviendo…"
     },
@@ -7925,9 +7928,11 @@
       "downloadFailed": "Error al descargar",
       "loadingDocument": "Cargando documento",
       "newVersionDownload": "Descargar mis cambios",
-      "newVersionLoad": "Cargar la versión nueva",
-      "newVersionMessage": "El asistente guardó una versión nueva de este documento y tus cambios sin guardar no se pudieron guardar sobre ella. Si cargas la versión nueva, se descartan tus cambios sin guardar.",
-      "newVersionTitle": "Hay una versión nueva del documento",
+      "newVersionLoad": "Cargar la versión actual",
+      "newVersionLoadFailed": "No se pudo cargar la versión actual. Tus cambios siguen aquí; descárgalos o inténtalo de nuevo.",
+      "newVersionMessage": "Tus cambios sin guardar no se pudieron guardar sobre ella. Si cargas la versión actual, se descartan tus cambios sin guardar.",
+      "newVersionMessageAssistant": "El asistente guardó una versión nueva de este documento y tus cambios sin guardar no se pudieron guardar sobre ella. Si cargas la versión actual, se descartan tus cambios sin guardar.",
+      "newVersionTitle": "Hay una versión más reciente de este documento",
       "saveFailed": "No se pudieron guardar los cambios. Tus ediciones siguen abiertas. Pulsa Cmd/Ctrl+S para reintentar o descarga una copia.",
       "thisDocumentCouldNotBeDisplayed": "No se pudo mostrar este documento. Descárgalo para verlo.",
       "thisDocumentCouldNotBeDownloaded": "No se pudo descargar este documento. Tus ediciones siguen abiertas; inténtalo de nuevo."
@@ -9898,7 +9903,8 @@
       "rejecting": "Rechazando…",
       "thisChangeHasBeenResolvedAnd": "Este cambio se resolvió y ya no está en el documento.",
       "trackedChangeChangenumber": "Cambio marcado {changeNumber}",
-      "view": "Ver"
+      "view": "Ver",
+      "withdrawn": "Retirado"
     },
     "editCardsSection": {
       "collapseEdits": "Contraer ediciones",

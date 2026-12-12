@@ -11,8 +11,23 @@ const followed = new Map<string, string>();
 const wanted = new Map<string, string>();
 const running = new Set<string>();
 
+// The documents each host has open in a viewer. A host that reports (the project page) saves the
+// version read for a document nobody shows; a host that never reports is assumed to show it.
+const openByHost = new Map<string, ReadonlySet<string>>();
+
+export function reportOpenDocuments(host: string, documentIds: readonly string[] | null): void {
+    if (documentIds) openByHost.set(host, new Set(documentIds));
+    else openByHost.delete(host);
+}
+
+function nobodyShows(documentId: string): boolean {
+    if (openByHost.size === 0) return false;
+    return ![...openByHost.values()].some((open) => open.has(documentId));
+}
+
 /** Test helper: forget everything. */
 export function resetFollowedVersions(): void {
+    openByHost.clear();
     followed.clear();
     wanted.clear();
     running.clear();
@@ -26,6 +41,8 @@ export async function followDocumentVersion(
     onFail?: () => void,
 ): Promise<void> {
     noteDocumentHead(documentId, versionId);
+    // No open tab shows it: nothing to move, so the versions are not read (it opens on the current one).
+    if (nobodyShows(documentId)) return;
     if (followed.get(documentId) === versionId) return;
     wanted.set(documentId, versionId);
     if (running.has(documentId)) return;

@@ -16,6 +16,7 @@ import type {
 } from "@/app/components/shared/types";
 import ProjectAssistantChatPage from "./page";
 import { getProject, listDocumentVersions } from "@/app/lib/mikeApi";
+import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
 import { ToastViewportUI, clearToasts } from "@mike/ui";
 import { PageChromeContext } from "@/app/contexts/PageChromeContext";
 import type { DocxCloseGuard } from "@/app/components/shared/views/DocxRenderer.types";
@@ -403,6 +404,38 @@ describe("project document deletion", () => {
         await openMenu();
         expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
         expect(screen.queryByRole("menuitem", { name: "Delete file" })).toBeNull();
+    });
+});
+
+describe("one path for a change of version", () => {
+    it("whatever changed it («Volver», a save, an upload), the explorer's document list is read again at once", async () => {
+        await renderWorkspace();
+        const before = vi.mocked(getProject).mock.calls.length;
+        vi.mocked(getProject).mockResolvedValueOnce({
+            id: "p1", name: "Matter", access_role: "owner", folders: [],
+            documents: [{ id: "doc1", filename: "Draft.docx", active_version_number: 1, latest_version_number: 3 }],
+        } as never);
+        await act(async () => {
+            documentVersionChanged({ documentId: "doc1", versionId: "v1", versionNumber: 1, cause: "undo", withdrawnVersionId: "v3" });
+        });
+        await waitFor(() => expect(vi.mocked(getProject).mock.calls.length).toBe(before + 1));
+        // the same version announced again does not read it twice
+        await act(async () => {
+            documentVersionChanged({ documentId: "doc1", versionId: "v1", versionNumber: 1, cause: "undo" });
+        });
+        expect(vi.mocked(getProject).mock.calls.length).toBe(before + 1);
+    });
+});
+
+describe("a burst of version announcements", () => {
+    it("is ONE re-read of the project, not one per version (a bulk decision makes N versions)", async () => {
+        await renderWorkspace();
+        const before = vi.mocked(getProject).mock.calls.length;
+        await act(async () => {
+            for (const id of ["v2", "v3", "v4", "v5"]) documentVersionChanged({ documentId: "doc1", versionId: id, cause: "decision" });
+            await new Promise((resolve) => setTimeout(resolve, 150));
+        });
+        expect(vi.mocked(getProject).mock.calls.length).toBe(before + 1);
     });
 });
 
