@@ -7,6 +7,8 @@ import { useTranslations } from "use-intl";
 export interface EditCardsSectionUIProps {
     summary: string;
     actions?: ReactNode;
+    /** One quiet line under the summary (e.g. why no actions are offered). */
+    note?: ReactNode;
     actionsLabel?: string;
     children: ReactNode;
     className?: string;
@@ -21,6 +23,7 @@ export interface EditCardsSectionUIProps {
 export function EditCardsSectionUI({
     summary,
     actions,
+    note,
     actionsLabel,
     children,
     className = "",
@@ -52,6 +55,8 @@ export function EditCardsSectionUI({
                     />
                 </button>
             </div>
+
+            {note && <p className="px-3 pt-2 font-sans text-xs text-gray-600">{note}</p>}
 
             {actions && (
                 <div

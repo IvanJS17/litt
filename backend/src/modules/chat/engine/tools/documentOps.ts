@@ -2021,6 +2021,8 @@ export type DocEditedResult = {
   annotations: EditAnnotation[];
   /** The version current before this turn's first edit of the document: «volver a la versión anterior» restores it. */
   previous_version_id?: string;
+  /** Tracked format changes made by this call (no `document_edits` row: they are decided in the viewer). */
+  format_changes?: number;
 };
 
 export type TurnEditState = Map<

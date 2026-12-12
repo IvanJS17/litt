@@ -269,6 +269,7 @@ export function AssistantChatColumn({
     const {
         tabs,
         activeTabId,
+        setActiveTabId,
         upsertTab,
         panelVisible,
         show: showPanel,
@@ -494,6 +495,17 @@ export function AssistantChatColumn({
      * Open a tab showing a document without targeting a specific
      * citation/edit — used by the download-card click.
      */
+    // Brings the document's open tab forward as it is (never reopens it at another version).
+    const activateDocument = useCallback(
+        (documentId: string) => {
+            const tab = tabs.find((candidate) => candidate.document.document_id === documentId);
+            if (!tab) return false;
+            setActiveTabId(tab.id);
+            showPanel();
+            return true;
+        },
+        [tabs, setActiveTabId, showPanel],
+    );
     const openDocument = useCallback(
         async (args: {
             documentId: string;
@@ -1315,6 +1327,8 @@ export function AssistantChatColumn({
                                                         }}
                                                         onEditViewClick={openEditor}
                                                         onOpenDocument={openDocument}
+                                                        canEdit={canSend === undefined || canSend === true}
+                                                        onActivateDocument={activateDocument}
                                                         onBeforeDocumentRestore={onBeforeDocumentRestore}
                                                         onDocumentVersionRestored={onDocumentVersionRestored}
                                                         onEditResolveStart={

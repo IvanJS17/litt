@@ -7,11 +7,18 @@
 // One decision with a way out: the button asks once (Volver / Conservar los cambios). Nothing is
 // ever shown as a red error: when the document was saved after the reply, or the person cannot edit
 // it, the sentence says why, and nothing was discarded.
+//
+// Only what can work is offered: «Volver» is drawn only for a person who can edit (`canEdit`, the
+// chat's `content.edit`), while the document's current version is still this reply's and its open
+// viewer holds no unsaved edits (`useDocumentState`: one shared read per document, kept up to date by
+// what the page learns). Otherwise the calm sentence is there from the start, with a button to open
+// the version history, and no confirmation to go through first. The server's 409 stays the authority.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { listDocumentVersions, MikeApiError, restorePreviousDocumentVersion, type DocumentVersion } from "@/app/lib/mikeApi";
 import { errorCode } from "@/app/lib/userFacingError";
+import { noteDocumentHead, useDocumentState } from "@/app/lib/documentState";
 
 type Phase =
     | { kind: "idle" }
@@ -24,6 +31,8 @@ export function UndoTurnEdits({
     documentId,
     versionId,
     previousVersionId,
+    canEdit = true,
+    onOpenHistory,
     onBeforeRestore,
     onRestored,
 }: {
@@ -32,6 +41,10 @@ export function UndoTurnEdits({
     versionId: string;
     /** The version that was current before this reply's first edit. */
     previousVersionId: string;
+    /** The person may edit the document (`content.edit`): without it nothing is offered. */
+    canEdit?: boolean;
+    /** Opens the version history of this document's tab («Abrir historial de versiones»). */
+    onOpenHistory?: () => void;
     /**
      * Runs BEFORE anything is sent: the open viewer of this document saves its unsaved edits (or
      * the person is asked). Resolves false when the person chose to keep editing: then nothing
@@ -46,15 +59,29 @@ export function UndoTurnEdits({
 }) {
     const t = useTranslations("assistant.eventBlocks");
     const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+    const { head, dirty } = useDocumentState(documentId);
+    // After «Conservar los cambios» the focus goes back to the button that opened the question.
+    const button = useRef<HTMLButtonElement>(null);
+    const refocus = useRef(false);
+    useEffect(() => {
+        if (phase.kind !== "idle" || !refocus.current) return;
+        refocus.current = false;
+        button.current?.focus();
+    }, [phase]);
+    const keep = () => {
+        refocus.current = true;
+        setPhase({ kind: "idle" });
+    };
 
     const restore = async () => {
         setPhase({ kind: "working" });
         try {
             if (onBeforeRestore && !(await onBeforeRestore())) {
-                setPhase({ kind: "idle" });
+                keep();
                 return;
             }
             const out = await restorePreviousDocumentVersion(documentId, versionId, previousVersionId);
+            noteDocumentHead(documentId, out.restored_version_id);
             let reopen = false;
             if (onRestored) {
                 // The restore is already made: if the list cannot be read the viewer is not moved,
@@ -92,12 +119,7 @@ export function UndoTurnEdits({
                 {phase.versionNumber != null ? t("undoTurnDone", { version: phase.versionNumber }) : t("undoTurnDoneNoNumber")}
             </p>
         );
-    if (phase.kind === "note")
-        return (
-            <p role="status" className="mt-1 text-xs text-gray-600">
-                {t(phase.key)}
-            </p>
-        );
+    if (phase.kind === "note") return <Note text={t(phase.key)} openHistory={phase.key === "undoTurnEditedSince" || phase.key === "undoTurnGone" ? onOpenHistory : undefined} label={t("undoTurnOpenHistory")} />;
     if (phase.kind === "confirm" || phase.kind === "working")
         return (
             <div role="group" aria-label={t("undoTurnAction")} className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-700">
@@ -114,19 +136,44 @@ export function UndoTurnEdits({
                     type="button"
                     disabled={phase.kind === "working"}
                     className="text-gray-600 underline hover:text-gray-900 disabled:opacity-50"
-                    onClick={() => setPhase({ kind: "idle" })}
+                    onClick={keep}
                 >
                     {t("undoTurnCancel")}
                 </button>
             </div>
         );
+    // Nothing to offer to a person who cannot edit; nothing yet while the current version is being read.
+    if (!canEdit || head === undefined) return null;
+    // The document moved on (or its open viewer holds unsaved edits, which going back would have to
+    // save first and so count as «edited after»): say so from the start, no click to learn it.
+    if ((head !== null && head !== versionId) || dirty)
+        // While the viewer holds unsaved edits its version picker is closed to changes: no button that would do nothing.
+        return <Note text={t("undoTurnEditedSince")} openHistory={dirty ? undefined : onOpenHistory} label={t("undoTurnOpenHistory")} />;
     return (
         <button
+            ref={button}
             type="button"
             className="mt-1 text-xs text-gray-600 underline hover:text-gray-900"
             onClick={() => setPhase({ kind: "confirm" })}
         >
             {t("undoTurnAction")}
         </button>
+    );
+}
+
+/** A calm sentence (never red) and, when the sentence says where to go, the way there at one click. */
+function Note({ text, openHistory, label }: { text: string; openHistory?: () => void; label: string }) {
+    return (
+        <p role="status" className="mt-1 text-xs text-gray-600">
+            {text}
+            {openHistory && (
+                <>
+                    {" "}
+                    <button type="button" className="underline hover:text-gray-900" onClick={openHistory}>
+                        {label}
+                    </button>
+                </>
+            )}
+        </p>
     );
 }

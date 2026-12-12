@@ -49,6 +49,7 @@
     "frontend/src/app/components/assistant/message/CitationSources.tsx",
     "frontend/src/app/components/assistant/message/DocSearchBlock.tsx",
     "frontend/src/app/components/assistant/message/EditCardsSection.tsx",
+    "frontend/src/app/components/assistant/message/FormatChangesCard.tsx",
     "frontend/src/app/components/assistant/message/EventBlocks.tsx",
     "frontend/src/app/components/assistant/message/EventDisclosure.tsx",
     "frontend/src/app/components/assistant/message/FirmCriteriaConsulted.tsx",

@@ -5,6 +5,7 @@ import { authenticatedFetch } from "@/app/lib/authEvents";
 import type { DocxRendererProps, DocxSaveState } from "./DocxRenderer.types";
 import { DocxView } from "./DocxView";
 import { onDocRevisionsResolved } from "@/app/lib/docxDecisionBus";
+import { resetDocumentState, useDocumentState } from "@/app/lib/documentState";
 
 // LiTT ledger §16.3 "DOCX viewer and editor": editing is on for whoever may
 // write (the caller's `canEdit`); every save is a new version.
@@ -17,6 +18,7 @@ vi.mock("@/app/lib/authEvents", () => ({ authenticatedFetch: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", () => ({
     getDocumentFileUrl: (id: string) => "/api/document/" + id,
     saveDocxVersion: saveVersion,
+    getDocument: vi.fn().mockResolvedValue({ current_version_id: "v1" }),
     listDocumentVersions: vi.fn().mockResolvedValue({ current_version_id: "v1", versions: [] }),
     MikeApiError: class extends Error {},
 }));
@@ -164,5 +166,25 @@ it("a reader who may not edit decides nothing: no save, no announcement, and the
         expect(heard).toEqual([]);
     } finally {
         stop();
+    }
+});
+
+it("tells the chat while its viewer holds unsaved edits, and which version a save made", async () => {
+    resetDocumentState();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+        const states: (DocxSaveState | null)[] = [];
+        const seen: { dirty: boolean; head: string | null | undefined }[] = [];
+        function Probe() {
+            seen.push(useDocumentState("doc-1"));
+            return null;
+        }
+        render(<><Probe /><DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" onSaveStateChange={(_id, state) => states.push(state)} /></>);
+        fireEvent.click(await screen.findByText("type"));
+        await waitFor(() => expect(seen.at(-1)?.dirty).toBe(true));
+        await act(async () => { await states.at(-1)!.save!(); });
+        await waitFor(() => expect(seen.at(-1)).toMatchObject({ dirty: false, head: "v2" }));
+    } finally {
+        vi.useRealTimers();
     }
 });

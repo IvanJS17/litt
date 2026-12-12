@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { listDocumentVersions, saveDocxVersion } from "@/app/lib/mikeApi";
 import { errorCode, notifyError, userFacingApiError } from "@/app/lib/userFacingError";
 import { clientTranslator, UploadBatchError } from "@mike/client";
+import { noteDocumentHead } from "@/app/lib/documentState";
 import { invalidateDocxBytes } from "./useFetchDocxBytes";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -71,6 +72,8 @@ export function useDocxSave(options: Options) {
                     const file = new File([bytes], /\.docx$/i.test(name) ? name : `${name}.docx`, { type: DOCX_MIME });
                     const saved = await saveDocxVersion(current.documentId, targetVersion.current, file);
                     targetVersion.current = saved.id;
+                    // The document now has a newer version than any chat reply's.
+                    noteDocumentHead(current.documentId, saved.id);
                     savedSequence.current = savingSequence;
                     conflicted.current = false;
                     savedBytes.current = bytes;

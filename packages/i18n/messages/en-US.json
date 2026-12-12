@@ -312,15 +312,22 @@
     },
     "editCard": {
       "couldntSaveAcceptReverted": "Couldn't save accept — reverted.",
-      "couldntSaveRejectReverted": "Couldn't save reject — reverted."
+      "couldntSaveRejectReverted": "Couldn't save reject — reverted.",
+      "replacedWith": "replaced with"
     },
     "editCardsSection": {
       "acceptAll": "Accept all",
       "acceptingAll": "Accepting all...",
       "couldntSaveOneOrMoreAccepts": "Couldn't save one or more accepts.",
       "couldntSaveOneOrMoreRejects": "Couldn't save one or more rejects.",
+      "readOnlyNote": "You can only view these proposals; whoever edits the matter accepts or rejects them.",
       "rejectAll": "Reject all",
       "rejectingAll": "Rejecting all...",
+      "summaryPending": "{count, plural, one {# tracked change} other {# tracked changes}}",
+      "summaryPendingAcross": "{count, plural, one {# tracked change across {documents} documents} other {# tracked changes across {documents} documents}}",
+      "summaryResolved": "{count, plural, one {# resolved tracked change} other {# resolved tracked changes}}",
+      "summaryResolvedAcross": "{count, plural, one {# resolved tracked change across {documents} documents} other {# resolved tracked changes across {documents} documents}}",
+      "versionNotFollowed": "The decision was saved. Reopen the document to see the new version.",
       "view": "View"
     },
     "eventBlocks": {
@@ -372,9 +379,10 @@
       "undoTurnConfirmYes": "Go back",
       "undoTurnDone": "Back to version {version}. The assistant's changes from this reply were dropped.",
       "undoTurnDoneNoNumber": "Back to the previous version. The assistant's changes from this reply were dropped.",
-      "undoTurnEditedSince": "This document was edited or saved after this reply, so going back would drop that work. Open the version history to choose a version.",
+      "undoTurnEditedSince": "This document was edited or saved after this reply, so going back would drop that work.",
       "undoTurnForbidden": "You can't edit this document, so you can't go back a version.",
-      "undoTurnGone": "The previous version no longer exists. Open the version history to choose a version.",
+      "undoTurnGone": "The previous version no longer exists.",
+      "undoTurnOpenHistory": "Open the version history",
       "undoTurnReopen": "Went back to the previous version. Reopen the document to see it.",
       "undoTurnTryAgain": "Couldn't go back right now. Nothing changed; you can try again.",
       "undoTurnWorking": "Going back…"
@@ -403,6 +411,10 @@
       "toolRunning": "Running {name}...",
       "toolWebSearch": "Searching the web...",
       "toolWorking": "Working..."
+    },
+    "formatChangesCard": {
+      "canDecide": "{count, plural, one {# formatting change in the document. Review it in the viewer (right-click → Accept or Reject).} other {# formatting changes in the document. Review them in the viewer (right-click → Accept or Reject).}}",
+      "viewOnly": "{count, plural, one {# formatting change in the document. You can only view it; whoever edits the matter accepts or rejects it.} other {# formatting changes in the document. You can only view them; whoever edits the matter accepts or rejects them.}}"
     },
     "initialView": {
       "aiCanMakeMistakesAnswersAre": "AI can make mistakes. Answers are not legal advice.",

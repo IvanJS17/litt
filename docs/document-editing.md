@@ -168,7 +168,7 @@ Result (`@docx-editor.dev/core` 2.40.0): every kind offered matches (eleven of e
 
 | Kind | In the editor |
 |---|---|
-| Tracked substitution | one replace mark by LiTT (the rewriter marks only the digits that differ: `$8,000.00` → `$9,500.00` is `8,0` → `9,5`); accepted text has the new amount |
+| Tracked substitution | one replace mark by LiTT (the rewriter marks only the digits that differ: `$8,000.00` → `$9,500.00` is `8,0` → `9,5`; the chat card shows the whole figure, see «The assistant's cards»); accepted text has the new amount |
 | Font family and size | effective Calibri 14 on the paragraph, one `rPrChange` mark listing both; neighbours unchanged |
 | Bold and italic of a range | only that word is bold and italic; one `rPrChange` mark listing both |
 | «Format like» | effective font, size, bold, alignment and line spacing equal the model's; one `rPrChange` and one `pPrChange` mark |
@@ -228,7 +228,11 @@ reply (`previous_version_id`, carried by the `doc_edited` event and saved with t
   version and re-stamps its `created_at`, which the assistant's own edits never do) is the same
   409: the row is newer than the newest `document_edits` row of the reply. No new column.
 - The card asks once (Volver / Conservar los cambios), is disabled while working, never shows a
-  red error, and has es-MX and en-US sentences.
+  red error, and has es-MX and en-US sentences. After «Conservar los cambios» (or after choosing to
+  keep editing) the focus returns to «Volver a la versión anterior».
+- **Only what can work is offered** (see «The assistant's cards»): «Volver» is not drawn for a person
+  without `content.edit`, and not while the document's current version is no longer the reply's or its
+  open viewer holds unsaved edits.
 - Limits: one undo goes back to the version before the reply's first edit, as long as the
   reply's edits are one version. A playbook review run in the same reply, or a sealed
   (training) base, makes a second version in that reply; going back then returns to the one just
@@ -241,6 +245,46 @@ page (`/assistant/chat/:id`, the one people use) now settles the document side p
 «Volver a la versión anterior» and its open viewer follows the restored version, through the same
 `useDocumentPanelBridge` hook `ChatView` uses (before, the wiring lived only in `ChatView`, which
 the page does not render). The 409 explanation (`document_edited_since`) is unchanged.
+
+## The assistant's cards: who sees what
+
+One rule, by class: a card offers only what that person can do now, says so when it cannot, and never
+fails silently.
+
+- **Who sees the decision actions.** `AssistantMessage` takes one `canEdit` (`content.edit`: the matter
+  role in the matter chat, the chat's standing in the assistant page; the same permission the viewer's
+  right-click asks for). Without it «Aceptar», «Rechazar», «Aceptar todo», «Rechazar todo» and
+  «Volver a la versión anterior» are not drawn; the change text and «Ver» stay, and one gray line says
+  «Solo puedes ver estas propuestas; quien edita el asunto las acepta o rechaza» (once per group, on the
+  card when there is only one). The server still refuses (403) whatever the client does.
+- **«Volver» availability** (`UndoTurnEdits`, `lib/documentState.ts`). Offered only if the current version
+  of the document is still the reply's AND its open viewer has no unsaved edits. The client knows this
+  without polling: ONE `GET /single-documents/:id` per document (shared by every card of every message,
+  `current_version_id`), then kept up to date by what the page already learns: the version a decision
+  returns, the version a viewer save makes (`useDocxSave`), the restored version, and the viewer's own
+  dirty state (`DocxView`). A read that fails offers «Volver» anyway: the server's 409 stays the
+  authority. If the document moved on or the viewer is dirty, the calm 409 sentence is shown from the
+  start with a text button «Abrir historial de versiones» (it opens the document if needed and the
+  version picker of its tab, `lib/versionHistoryRequest.ts`) and no confirmation to go through. Only the picker of the VISIBLE tab answers: a tab that is mounted but hidden (`inert`) never opens a menu (`active` goes from `DocumentContent` to `DocumentVersionPicker`). If a tab of that document is already open, the host brings it forward as it is (`onActivateDocument`: `switchTab` in the matter page, `setActiveTabId` + `show` in the assistant panel; never `openTab`/`openDocument`, so its version and what the person was reading do not move) and its picker opens as it becomes visible; only without an open tab is the document opened. A request is held for a few seconds only for the picker of the document that asked, and only when something is going to show it. With unsaved edits in the viewer the picker is closed to changes, so no button is drawn.
+- **A failed decision is told on the card.** Every failed accept/reject (card or «todo») paints one line:
+  «No se pudo guardar la aceptación; se revirtió.» plus the reason from `describeError` (gray for a
+  refusal or conflict, amber for anything else, never red, never a raw error), and the optimistic
+  repaint is reverted. A decision taken in the viewer that could not be recorded is still retried once
+  and left to the card's own buttons (the document already shows it).
+- **The card reads the change as a lawyer does** (`lib/editWidening.ts`). A substitution is widened, for
+  the card only, to the whole word or figure around it using `context_before` / `context_after`:
+  «~~$12,500.00~~ → $13,000.00» instead of the viewer's fine marks («3,0» «~~2,5~~»). The punctuation of
+  the sentence around is left out, and a run longer than 60 characters is not widened. The viewer keeps
+  its fine marks.
+- **One truth of the version.** After a decision from the card or from the right-click, the viewer's tab
+  and header move to the version the route returns (`lib/followDocumentVersion.ts`, through the same
+  `requestClose` + `onVersionChange` path as choosing a version), so explorer, tab and header agree. A
+  bulk decision moves the viewer once per document at a time and ends on the last version. If the version list cannot be read (or lacks the version) the viewer cannot be moved, and the card says so in a gray line: «La decisión se guardó. Vuelve a abrir el documento para ver la versión nueva.»
+- **Format changes** have no `document_edits` row, so the `doc_edited` event carries `format_changes`
+  (how many `rPrChange`/`pPrChange` the call made) and the answer shows one minimal card per document:
+  «2 cambios de formato en el documento. Revísalos en el visor (clic derecho → Aceptar o Rechazar)» and
+  «Ver» (a reader is told they can only view them). The count is the number the assistant made; it does
+  not go down as the person decides them in the viewer.
 
 ## The change on screen (stage 2 part 3)
 

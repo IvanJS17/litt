@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { listDocumentVersions } from "@/app/lib/mikeApi";
+import { requestVersionHistory } from "@/app/lib/versionHistoryRequest";
 import { DocumentVersionPicker } from "./DocumentVersionPicker";
 
 vi.mock("@/app/lib/mikeApi", () => ({ listDocumentVersions: vi.fn() }));
@@ -111,4 +112,46 @@ it("allows retry without exposing backend errors", async () => {
         ).toBeVisible(),
     );
     expect(screen.queryByText(/private storage/)).toBeNull();
+});
+
+it("opens its list when a chat card asks for the version history of this document, and only then", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    render(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} onSelect={vi.fn()} />);
+    await screen.findByRole("button", { name: "Choose document version, currently V2" });
+    act(() => requestVersionHistory("other-doc"));
+    expect(screen.queryByRole("menu")).toBeNull();
+    act(() => requestVersionHistory("doc"));
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+});
+it("opens at once when the request came before it mounted (the tab was still opening)", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    requestVersionHistory("doc");
+    render(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} onSelect={vi.fn()} />);
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+});
+it("does not open while version switching is unavailable", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    render(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} disabled onSelect={vi.fn()} />);
+    await screen.findByRole("button", { name: "Choose document version, currently V2" });
+    act(() => requestVersionHistory("doc"));
+    expect(screen.queryByRole("menu")).toBeNull();
+});
+it("a picker of a hidden tab never answers, never opens, and shuts a menu it had open", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    const { rerender } = render(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} active={false} onSelect={vi.fn()} />);
+    await screen.findByRole("button", { name: "Choose document version, currently V2" });
+    expect(requestVersionHistory("doc")).toBe(false);
+    expect(screen.queryByRole("menu")).toBeNull();
+    // the request waits for THIS document's tab to become visible, then opens it
+    rerender(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} active onSelect={vi.fn()} />);
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    rerender(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} active={false} onSelect={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+});
+it("a request held for one document is not taken by the picker of another that becomes visible", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    requestVersionHistory("doc-a");
+    render(<DocumentVersionPicker documentId="doc-b" versionId="v2" versionNumber={2} onSelect={vi.fn()} />);
+    await screen.findByRole("button", { name: "Choose document version, currently V2" });
+    expect(screen.queryByRole("menu")).toBeNull();
 });

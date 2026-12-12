@@ -1,20 +1,27 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ restore: vi.fn(), list: vi.fn() }));
+const mocks = vi.hoisted(() => ({ restore: vi.fn(), list: vi.fn(), getDocument: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     restorePreviousDocumentVersion: mocks.restore,
     listDocumentVersions: mocks.list,
+    getDocument: mocks.getDocument,
 }));
 
 import { MikeApiError } from "@/app/lib/mikeApi";
+import { noteDocumentHead, resetDocumentState, setViewerDirty } from "@/app/lib/documentState";
 import { UndoTurnEdits } from "./UndoTurnEdits";
 
 const card = (onRestored?: (v: unknown) => void) => render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" onRestored={onRestored} />);
 const refusal = (status: number, code: string | null) => new MikeApiError({ message: "x", status, code });
 
-beforeEach(() => vi.clearAllMocks());
+// The document's current version is still the reply's (v2) and its viewer holds no edits.
+beforeEach(() => {
+    vi.clearAllMocks();
+    resetDocumentState();
+    noteDocumentHead("d1", "v2");
+});
 
 describe("«Volver a la versión anterior»", () => {
     it("asks once, can be cancelled, and nothing is sent until the person confirms", () => {
@@ -116,5 +123,74 @@ describe("«Volver a la versión anterior»", () => {
         expect(onRestored).not.toHaveBeenCalled();
         expect(screen.queryByRole("status")).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("a person who cannot edit is offered nothing, no button and no sentence (the card above says it once)", () => {
+        const { container } = render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" canEdit={false} />);
+        expect(container).toBeEmptyDOMElement();
+        expect(mocks.getDocument).not.toHaveBeenCalled();
+    });
+
+    it("when the document already moved on, the calm sentence is there from the start with a way to the history, and no confirmation", () => {
+        noteDocumentHead("d1", "v3");
+        const onOpenHistory = vi.fn();
+        render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" onOpenHistory={onOpenHistory} />);
+        expect(screen.getByRole("status")).toHaveTextContent("edited or saved after this reply");
+        expect(screen.queryByRole("button", { name: "Back to the previous version" })).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Open the version history" }));
+        expect(onOpenHistory).toHaveBeenCalledTimes(1);
+        expect(mocks.restore).not.toHaveBeenCalled();
+    });
+
+    it("an open viewer with unsaved edits says the same from the start, and offers Volver again once it is clean", () => {
+        const { rerender } = render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" onOpenHistory={vi.fn()} />);
+        expect(screen.getByRole("button", { name: "Back to the previous version" })).toBeInTheDocument();
+        act(() => setViewerDirty("d1", true));
+        expect(screen.getByRole("status")).toHaveTextContent("edited or saved after this reply");
+        expect(screen.queryByRole("button", { name: "Back to the previous version" })).toBeNull();
+        act(() => setViewerDirty("d1", false));
+        rerender(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" onOpenHistory={vi.fn()} />);
+        expect(screen.getByRole("button", { name: "Back to the previous version" })).toBeInTheDocument();
+    });
+
+    it("the sentence never points at a button that is not there", () => {
+        noteDocumentHead("d1", "v3");
+        render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" />);
+        expect(screen.getByRole("status")).not.toHaveTextContent(/version history/i);
+        expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("offers nothing while the current version is being read, and still offers Volver if it cannot be read (the server decides)", async () => {
+        resetDocumentState();
+        let fail!: (e: unknown) => void;
+        mocks.getDocument.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+        const { container } = render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" />);
+        expect(container).toBeEmptyDOMElement();
+        await act(async () => fail(new Error("offline")));
+        expect(screen.getByRole("button", { name: "Back to the previous version" })).toBeInTheDocument();
+    });
+
+    it("a 409 or a vanished version still brings the way to the history", async () => {
+        mocks.restore.mockRejectedValue(refusal(409, "previous_version_gone"));
+        render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" onOpenHistory={vi.fn()} />);
+        fireEvent.click(screen.getByRole("button", { name: "Back to the previous version" }));
+        fireEvent.click(screen.getByRole("button", { name: "Go back" }));
+        expect(await screen.findByRole("status")).toHaveTextContent("no longer exists");
+        expect(screen.getByRole("button", { name: "Open the version history" })).toBeInTheDocument();
+    });
+
+    it("after «Keep the changes» the focus returns to the button that opened the question", () => {
+        card();
+        fireEvent.click(screen.getByRole("button", { name: "Back to the previous version" }));
+        fireEvent.click(screen.getByRole("button", { name: "Keep the changes" }));
+        expect(screen.getByRole("button", { name: "Back to the previous version" })).toHaveFocus();
+    });
+
+    it("the focus also returns when the person chose to keep editing", async () => {
+        render(<UndoTurnEdits documentId="d1" versionId="v2" previousVersionId="v1" onBeforeRestore={async () => false} />);
+        fireEvent.click(screen.getByRole("button", { name: "Back to the previous version" }));
+        fireEvent.click(screen.getByRole("button", { name: "Go back" }));
+        await waitFor(() => expect(screen.getByRole("button", { name: "Back to the previous version" })).toHaveFocus());
     });
 });

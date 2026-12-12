@@ -8,6 +8,7 @@ import { DocxRenderBoundary } from "./DocxRenderBoundary";
 import { DocxSaveErrorPopup } from "./DocxSaveErrorPopup";
 import { downloadBlob } from "@/app/lib/downloadDocument";
 import { announceDocRevisionsResolved } from "@/app/lib/docxDecisionBus";
+import { setViewerDirty } from "@/app/lib/documentState";
 import type { DocxCloseGuard, DocxMode, DocxSaveState, DocxSurface } from "./DocxRenderer.types";
 import type { CitationQuote } from "../types";
 import { WarningPopup } from "@/app/components/popups/WarningPopup";
@@ -211,6 +212,11 @@ function DocxViewContent(props: Props) {
         onCloseGuardReady?.({ hasUnsavedChanges, prepareClose, discard });
         return () => onCloseGuardReady?.(null);
     }, [onCloseGuardReady, hasUnsavedChanges, prepareClose, discard]);
+    // The chat's «Volver» is not offered while this viewer holds unsaved edits.
+    useEffect(() => {
+        setViewerDirty(documentId, dirty);
+        return () => setViewerDirty(documentId, false);
+    }, [documentId, dirty]);
     const saveReady = !!bytes && !error && !displayUrl && readyKey === renderKey && failedKey !== renderKey;
     useEffect(() => {
         onSaveStateChange?.(documentId, { ready: saveReady, dirty, status, error: saveError, editable: canEdit && !displayUrl, save });

@@ -54,4 +54,14 @@ describe("EditCardsSectionUI", () => {
         await user.click(screen.getByRole("button", { name: "Expand edits" }));
         expect(screen.getByText("Second edit")).toBeVisible();
     });
+
+    it("shows an optional quiet note under the summary", () => {
+        render(
+            <EditCardsSectionUI summary="2 tracked changes" note="Only viewing">
+                <div>First edit</div>
+                <div>Second edit</div>
+            </EditCardsSectionUI>,
+        );
+        expect(screen.getByText("Only viewing")).toHaveClass("text-gray-600");
+    });
 });
