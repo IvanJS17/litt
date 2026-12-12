@@ -19,6 +19,15 @@ import {
 } from "../runtimeConfig";
 import { activeReaderUser } from "../extraction/readerUser";
 
+// A launcher that reports a distinct unprivileged identity, so a production config that is valid
+// in every other respect also passes the reader-user check (which has its own describe below).
+const readerBin = mkdtempSync(path.join(tmpdir(), "mike-valid-production-"));
+writeFileSync(path.join(readerBin, "setpriv"), "#!/bin/sh\necho 48217; echo 48217; echo 48217\n");
+chmodSync(path.join(readerBin, "setpriv"), 0o755);
+writeFileSync(path.join(readerBin, "prlimit"), "#!/bin/sh\n");
+chmodSync(path.join(readerBin, "prlimit"), 0o755);
+afterAll(() => rmSync(readerBin, { recursive: true, force: true }));
+
 const validProduction = {
   NODE_ENV: "production",
   SUPABASE_URL: "https://project.supabase.co",
@@ -30,7 +39,10 @@ const validProduction = {
   DOWNLOAD_SIGNING_SECRET: "d".repeat(64),
   USER_API_KEYS_ENCRYPTION_SECRET: "u".repeat(64),
   // The document readers' own user is checked in its own describe below.
-  EXTRACTION_ISOLATION: "off",
+  EXTRACTION_ISOLATION: "on",
+  EXTRACTION_READER_PROCESS_LIMIT: "0",
+  EXTRACTION_READER_USER: "litt-reader",
+  PATH: readerBin,
 } as NodeJS.ProcessEnv;
 
 // Shaped like the keys that `supabase start` and the local compose file ship:
@@ -537,7 +549,7 @@ describe("the document readers' user in production", () => {
   });
 
   it.skipIf(process.platform !== "linux")("refuses to start when the readers would run as the API's own user", () => {
-    expect(() => validateRuntimeConfiguration(production({ PATH: good }))).toThrow(/EXTRACTION_READER_USER/);
+    expect(() => validateRuntimeConfiguration(production({ PATH: good, EXTRACTION_READER_USER: "" }))).toThrow(/EXTRACTION_READER_USER/);
   });
 
   it.skipIf(process.platform !== "linux")("refuses to start when the switch to the reader user is not available", () => {
@@ -563,7 +575,7 @@ describe("the document readers' user in production", () => {
       return "";
     };
     for (const env of [
-      production({ PATH: good }),
+      production({ PATH: good, EXTRACTION_READER_USER: "" }),
       production({ PATH: bad, EXTRACTION_READER_USER: "litt-reader" }),
       production({ PATH: dir, EXTRACTION_READER_USER: "litt-reader" }),
       production({ PATH: path.join(dir, "own"), EXTRACTION_READER_USER: "litt-reader" }),
@@ -576,12 +588,17 @@ describe("the document readers' user in production", () => {
       expect(() => assertReaderUserForProduction(env)).toThrowError(expect.objectContaining({ code: "configuration_invalid" }));
     }
     expect(() => assertReaderUserForProduction(production({ PATH: good, EXTRACTION_READER_USER: "litt-reader" }))).not.toThrow();
-    expect(() => assertReaderUserForProduction(production({ PATH: bad, EXTRACTION_ISOLATION: "off" }))).not.toThrow();
+    // Isolation off is its own refusal, not a reader-user one.
+    expect(() => assertReaderUserForProduction(production({ PATH: good, EXTRACTION_ISOLATION: "off" }))).toThrow(/EXTRACTION_ISOLATION=off/);
     expect(() => assertReaderUserForProduction({ ...validProduction, NODE_ENV: "development", EXTRACTION_ISOLATION: "on", PATH: bad })).not.toThrow();
   });
 
-  it("starts without a reader user when parser isolation is off", () => {
-    expect(() => validateRuntimeConfiguration(production({ PATH: bad, EXTRACTION_ISOLATION: "off" }))).not.toThrow();
+  it("refuses to start in production with EXTRACTION_ISOLATION=off, for the API and the worker; development may turn it off", () => {
+    const off = production({ PATH: good, EXTRACTION_ISOLATION: "off" });
+    expect(() => validateRuntimeConfiguration(off)).toThrow(/EXTRACTION_ISOLATION=off is not allowed in production/);
+    expect(() => assertReaderUserForProduction(off)).toThrowError(expect.objectContaining({ code: "configuration_invalid", configurationFields: ["EXTRACTION_ISOLATION"] }));
+    expect(() => validateRuntimeConfiguration({ ...off, NODE_ENV: "development" })).not.toThrow();
+    expect(() => validateRuntimeConfiguration({ ...off, EXTRACTION_ISOLATION: "on" })).not.toThrow();
   });
 
   it.skipIf(process.platform !== "linux")("outside production the reader user may be the process's own user, with the start-up warning", () => {

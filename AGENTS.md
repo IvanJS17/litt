@@ -341,7 +341,8 @@ means fix the code, not the test.
 5. Heavy file processing (conversion, extraction, rendering), including the
    parsing of an uploaded file's content, runs outside the API process with
    limits of size, time and memory; its child processes end with it
-   (`backend/src/lib/extraction/isolated.ts`, `limits.ts`).
+   (`backend/src/lib/extraction/isolated.ts`, `limits.ts`). Production refuses to start
+   with `EXTRACTION_ISOLATION=off` (`runtimeConfig.ts`); only development and tests may turn it off.
 6. The visitor's address comes only from the configured chain of trusted proxies
    (`TRUST_PROXY_HOPS`), never from a header a client can set. Sign-in attempts
    are limited per account and client address, with a higher limit per account

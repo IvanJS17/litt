@@ -359,8 +359,8 @@ Linux requires `prlimit` (util-linux), installed by Docker and Nixpacks. Missing
 it is not on `PATH`. Where the readers run as their own user (next paragraph), the
 start-up check of that user is launched with the same util-linux tools (`prlimit`,
 `setpriv`), so with `NODE_ENV=production` an image without them refuses to start
-instead of warning (`EXTRACTION_ISOLATION=off` turns that check off: no refusal and
-no warning).
+instead of warning. `EXTRACTION_ISOLATION=off` does not turn that check off
+in production: it is itself refused there (see below).
 
 On Linux the processes that read uploads for text extraction (the parser), convert
 them with LibreOffice (every path, including the conversion of uploads to PDF) and read
@@ -421,8 +421,7 @@ Drive file is handed to its reader as an open descriptor, so the API holds none 
 switch is not possible (macOS, CI, a container without those two capabilities; the
 entrypoint then says so in one line and exits), the
 parser runs as the API's own user and startup logs a `[extraction]` warning;
-`NODE_ENV=production` on Linux refuses to start instead, unless
-`EXTRACTION_ISOLATION=off`. The check asks the switched process itself, once per
+`NODE_ENV=production` on Linux refuses to start instead. The check asks the switched process itself, once per
 process start, with the arguments a reader launch uses: it prints its numeric user id,
 group id and supplementary groups, and production also refuses when the answer is user
 or group 0, the process's own user or group, any supplementary group, or cannot be
@@ -443,8 +442,10 @@ end, each for at most 10 s, and what a removal could not delete stays (readable 
 reader user only) until the next start. The helper that ends a reader's group takes the
 reader's user as its effective user only, so the kernel also lets it signal processes of
 the API's user; the code does not check who owns the group it is given, which is only ever
-the group the API created for a reader. `EXTRACTION_ISOLATION=off` turns off the isolated
-parser (text extraction then runs inside the calling process); it does not turn off
+the group the API created for a reader. Outside production,
+`EXTRACTION_ISOLATION=off` turns off the isolated
+parser (text extraction then runs inside the calling process); with `NODE_ENV=production` the API and
+the worker refuse to start with it. It does not turn off
 the conversion with LibreOffice or the Drive reader, which still try the reader user. Defaults:
 
 | Limit | Setting |
@@ -463,7 +464,7 @@ memory/time limits; there is no separate ZIP preflight.
 
 The deadline covers parsing, not storage/database I/O. No new migration is
 needed beyond #721's `20261027_01_document_text_failed_jobs.sql`.
-`EXTRACTION_ISOLATION=off` bypasses subprocess protection for tests/emergencies.
+`EXTRACTION_ISOLATION=off` bypasses subprocess protection for local development and tests only; production refuses to start with it.
 
 ## Environment
 

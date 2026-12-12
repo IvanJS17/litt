@@ -407,7 +407,13 @@ export function readerUserProductionProblem(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): string | null {
-  if (env.NODE_ENV !== "production" || !extractionIsolated(env) || platform !== "linux") return null;
+  // Switching the parser's isolation off runs uploaded-file parsing inside
+  // this process: production never does (AGENTS.md, safety rule 5). Checked on
+  // every platform; development and tests may still turn it off.
+  if (env.NODE_ENV === "production" && !extractionIsolated(env)) {
+    return "EXTRACTION_ISOLATION=off is not allowed in production: uploaded files must be parsed outside this process, with limits. Remove EXTRACTION_ISOLATION (or set it to on); for a local run set NODE_ENV=development.";
+  }
+  if (env.NODE_ENV !== "production" || platform !== "linux") return null;
   const problem = readerUserProblem(env, platform);
   if (problem) return `The document parser must run as its own unprivileged user in production: ${problem}`;
   return null;
@@ -419,7 +425,7 @@ export function assertReaderUserForProduction(env: NodeJS.ProcessEnv = process.e
   if (!problem) return;
   throw Object.assign(new Error(`Backend authentication configuration is invalid:\n- ${problem}`), {
     code: "configuration_invalid",
-    configurationFields: ["EXTRACTION_READER_USER"],
+    configurationFields: [problem.startsWith("EXTRACTION_ISOLATION") ? "EXTRACTION_ISOLATION" : "EXTRACTION_READER_USER"],
   });
 }
 

@@ -695,10 +695,12 @@ al propio proceso cambiado (con los argumentos de un lector, una vez por arranqu
 y grupo numéricos y sus grupos suplementarios, recibe usuario o grupo 0, el mismo usuario o
 grupo con el que corre el proceso, algún grupo suplementario o una respuesta ilegible (los
 lectores correrían como root o como la API sin aviso).
-El proceso de trabajo independiente hace la misma comprobación. Con `EXTRACTION_ISOLATION=off`
-no hay analizador aparte (el análisis de texto corre dentro del proceso que lo pide) y la
-comprobación no aplica; **no** apaga la conversión con LibreOffice ni la lectura de Drive, que
-siguen intentando correr como el usuario lector cuando se puede cambiar a él. En desarrollo, y donde no hay un
+El proceso de trabajo independiente hace la misma comprobación. En producción
+(`NODE_ENV=production`) `EXTRACTION_ISOLATION=off` **no es válido**: el API y el proceso de
+trabajo se niegan a arrancar (línea de error `EXTRACTION_ISOLATION=off is not allowed in
+production` y salida distinta de cero), porque el análisis de archivos subidos correría dentro
+del proceso y sin límites. Ni `compose.yaml` ni el `.env` de producción lo ponen; quítalo si lo
+tienes. Solo desarrollo y pruebas pueden apagarlo. En desarrollo, y donde no hay un
 segundo usuario (macOS, CI), el lector corre como el usuario de la API y el arranque avisa
 con una línea `[extraction]`.
 

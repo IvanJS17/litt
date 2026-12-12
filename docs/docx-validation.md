@@ -30,7 +30,7 @@ No extraction configuration or upload/package ceilings are changed.
   an earlier attempt of the job created (and whose worker was then lost) is
   marked failed and removed rather than left `processing`. Temporary
   sealed-file artifacts are still removed.
-- `EXTRACTION_ISOLATION=off` retains the existing in-process fallback and provides
+- `EXTRACTION_ISOLATION=off` (development and tests only; production refuses to start with it) retains the existing in-process fallback and provides
   **no containment guarantee**. Non-Linux platforms retain separate-process,
   heap, deadline and input/output bounds, but not Linux's native-memory limit.
 - This is containment, **not streaming or constant-memory parsing**. The child
