@@ -22,10 +22,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function getSnapshot(): QuickAction[] {
-  return snapshot;
-}
-
 function loadQuickActions(workspace: string): Promise<void> {
   if (storeWorkspace !== workspace) {
     storeWorkspace = workspace;
@@ -85,15 +81,21 @@ export function addQuickAction(action: QuickAction): void {
 /** The quick actions of the pane's workspace. */
 export function useQuickActions(): QuickAction[] {
   const { workspaceId } = useAddinWorkspace();
-  const actions = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  // Read inside the snapshot, never in the hook body: a body read of module state is
+  // not a dependency of anything the compiler tracks, so it can be served stale.
+  const actions = useSyncExternalStore(
+    subscribe,
+    () => (storeWorkspace === workspaceId ? snapshot : NO_ACTIONS),
+    () => NO_ACTIONS,
+  );
 
   useEffect(() => {
     void loadQuickActions(workspaceId);
   }, [workspaceId]);
 
   // Until the effect has started this workspace's load, the snapshot may
-  // still be another workspace's.
-  return storeWorkspace === workspaceId ? actions : NO_ACTIONS;
+  // still be another workspace's: the snapshot above is empty meanwhile.
+  return actions;
 }
 
 const NO_ACTIONS: QuickAction[] = [];

@@ -17,6 +17,8 @@ import { viewRoundingClass, type ViewRounding } from "./viewRounding";
 import { useTranslations } from "next-intl";
 
 const DocxRenderer = lazy(() => import("./EigenpalDocxRenderer"));
+/** The document whose «load the new version» was just pressed, until its viewer has focus again. */
+let focusAfterLoad: string | null = null;
 const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 function downloadDocx(bytes: ArrayBuffer, filename?: string) {
@@ -302,6 +304,20 @@ function DocxViewContent(props: Props & { newVersion?: { load: () => void } | nu
     // the viewer (not a toast, not an error), with the two ways out. Their edits
     // stay on screen either way; loading the new version is what discards them.
     const versionNotice = !!props.newVersion || conflict;
+    // «Cargar la versión nueva» takes its own button away with the notice, and focus
+    // with it. Focus goes to where the person is: the viewer's container (the same
+    // one Esc returns to), once the new version is on screen. The viewer may remount
+    // for the new version, so the intent outlives this instance (read in an effect only).
+    useEffect(() => {
+        if (focusAfterLoad !== props.documentId || versionNotice) return;
+        const surface = surfaceRef.current;
+        if (!surface || readyKey !== renderKey) return;
+        focusAfterLoad = null;
+        const active = document.activeElement;
+        if (active && active !== document.body) return;
+        const host = surface.scroll.closest<HTMLElement>("[data-docx-renderer]") ?? surface.scroll;
+        host.focus({ preventScroll: true });
+    }, [versionNotice, readyKey, renderKey, props.documentId]);
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {versionNotice && (
@@ -315,7 +331,14 @@ function DocxViewContent(props: Props & { newVersion?: { load: () => void } | nu
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                         {props.newVersion && (
-                            <PillButtonUI tone="white" size="sm" onClick={props.newVersion.load}>
+                            <PillButtonUI
+                                tone="white"
+                                size="sm"
+                                onClick={() => {
+                                    focusAfterLoad = props.documentId;
+                                    props.newVersion?.load();
+                                }}
+                            >
                                 {t("shared.docxView.newVersionLoad")}
                             </PillButtonUI>
                         )}

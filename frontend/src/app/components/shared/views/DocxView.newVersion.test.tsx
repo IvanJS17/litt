@@ -32,7 +32,7 @@ function MockRenderer({ onChange, onReady }: DocxRendererProps) {
         if (scroll.current && content.current) onReady({ scroll: scroll.current, content: content.current, exportDocx: async () => new Uint8Array([2]).buffer });
     }, [onReady]);
     return (
-        <div ref={scroll} data-testid="renderer">
+        <div ref={scroll} data-testid="renderer" data-docx-renderer="mock" tabIndex={-1}>
             <div ref={content}>Agreement</div>
             <button type="button" onClick={onChange}>type</button>
         </div>
@@ -98,6 +98,18 @@ it("warns with ONE calm notice in the viewer, and keeps the person's edits on sc
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the new version" })); });
     await waitFor(() => expect(shownVersion(container)).toBe("v3"));
     expect(screen.queryByText(NEW_TITLE)).toBeNull();
+});
+
+it("after «Load the new version» focus goes to the viewer's container, not to the body", async () => {
+    saveVersion.mockRejectedValue(new Error("document_version_conflict"));
+    const { container, rerender } = render(view("v1"));
+    await typeWhenReady();
+    rerender(view("v3"));
+    const load = await screen.findByRole("button", { name: "Load the new version" });
+    load.focus();
+    await act(async () => { fireEvent.click(load); });
+    await waitFor(() => expect(shownVersion(container)).toBe("v3"));
+    await waitFor(() => expect(screen.getByTestId("renderer")).toHaveFocus());
 });
 
 it("speaks es-MX, once, as a status in the viewer (not an alert, not a toast), with two ways out", async () => {

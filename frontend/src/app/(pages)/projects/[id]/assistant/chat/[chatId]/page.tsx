@@ -312,7 +312,6 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         sideChat: CHAT_DEFAULT,
         document: DOCUMENT_SIDE_DEFAULT,
     });
-    const explorerWidth = panelWidths.explorer;
     const sideChatOpen = sideChatId !== null;
     // One panel until the room is measured; a side chat that stops fitting is
     // closed below, so it is never left open out of sight.
@@ -811,13 +810,11 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             [args.editId]: args.documentId,
         }));
     };
-    const handleEditError = (args: {
-        editId: string;
-        documentId: string;
-        message: string;
-    }) => {
+    const handleEditError = (args: { editId: string }) => {
+        // The card that was clicked already says what happened, on its own line. A
+        // second notice above the document for the same event is not raised: one
+        // notice per event (design-system.md).
         finishResolvingEdit(args.editId);
-        patchTab(args.documentId, { warning: args.message });
     };
 
     const dismissTabWarning = useCallback(
@@ -1390,20 +1387,38 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         }),
         [explorerFolded, sideChatOpen, documentPosition, documentHidden],
     );
+    // `panelWidths` are the widths the person chose (or the defaults), kept as they
+    // were: squeezing them to the room there is now is DERIVED here and never written
+    // back. Writing the squeezed widths back left the viewer at 399px for good after
+    // one narrow window, so the fold (judged on them) never lifted. The flexible panel
+    // in the centre has no width of its own to remember.
+    const shownWidths =
+        workspaceWidth === null
+            ? panelWidths
+            : fitPanelWidths(panelWidths, workspaceWidth, panelLayout);
+    const explorerWidth = shownWidths.explorer;
+    /** What a drag starts from: the widths on screen, committed as the person's choice. */
+    const onScreen = useCallback(
+        (current: WorkspacePanelWidths) => {
+            const width = workspaceRef.current?.clientWidth;
+            return width ? fitPanelWidths(current, width, panelLayout) : current;
+        },
+        [panelLayout],
+    );
 
     const onExplorerDividerDrag = useCallback(
         (dx: number) => {
             setPanelWidths((current) =>
                 resizePanel(
-                    current,
+                    onScreen(current),
                     "explorer",
-                    current.explorer + dx,
+                    onScreen(current).explorer + dx,
                     workspaceRef.current?.clientWidth,
                     panelLayout,
                 ),
             );
         },
-        [panelLayout],
+        [panelLayout, onScreen],
     );
 
     // The line between the viewer and the chat moves the width of the one on
@@ -1413,15 +1428,15 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             const panel = documentPosition === "side" ? "document" : "chat";
             setPanelWidths((current) =>
                 resizePanel(
-                    current,
+                    onScreen(current),
                     panel,
-                    current[panel] - dx,
+                    onScreen(current)[panel] - dx,
                     workspaceRef.current?.clientWidth,
                     panelLayout,
                 ),
             );
         },
-        [panelLayout, documentPosition],
+        [panelLayout, documentPosition, onScreen],
     );
 
     // With the chat flexible the line between the chats moves the side chat
@@ -1431,16 +1446,16 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             setPanelWidths((current) =>
                 chatFlexible
                     ? resizePanel(
-                          current,
+                          onScreen(current),
                           "sideChat",
-                          current.sideChat - dx,
+                          onScreen(current).sideChat - dx,
                           workspaceRef.current?.clientWidth,
                           panelLayout,
                       )
-                    : resizeChatSplit(current, dx),
+                    : resizeChatSplit(onScreen(current), dx),
             );
         },
-        [chatFlexible, panelLayout],
+        [chatFlexible, panelLayout, onScreen],
     );
 
     function updateLayout(patch: Partial<WorkspaceLayoutPreference>) {
@@ -1512,31 +1527,10 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             ?.focus();
     }, [documentHidden]);
 
-    // The document view gives up width as panels open or the window narrows,
-    // but never its minimum: the explorer and chats shrink to make room.
-    // Where they cannot, the workspace shows one panel at a time instead
-    // (`room`). A layout effect, so the first paint has the fitted widths.
-    useLayoutEffect(() => {
-        const workspace = workspaceRef.current;
-        if (!workspace) return;
-
-        const fitPanels = () => {
-            if (workspace.clientWidth <= 0) return;
-            setPanelWidths((current) =>
-                fitPanelWidths(current, workspace.clientWidth, panelLayout),
-            );
-        };
-
-        fitPanels();
-        if (typeof ResizeObserver === "undefined") {
-            window.addEventListener("resize", fitPanels);
-            return () => window.removeEventListener("resize", fitPanels);
-        }
-
-        const observer = new ResizeObserver(fitPanels);
-        observer.observe(workspace);
-        return () => observer.disconnect();
-    }, [panelLayout]);
+    // The document view gives up width as panels open or the window narrows, but
+    // never its minimum: the explorer and chats are shown squeezed (`shownWidths`,
+    // above) without losing the widths the person chose. Where they cannot fit, the
+    // workspace shows one panel at a time instead (`room`).
 
     // A passage the reader asked about in the side chat, held until that
     // chat's composer is on the page (opening the side chat if need be).
@@ -2031,7 +2025,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 style={
                     {
                         "--document-min": `${DOCUMENT_MIN}px`,
-                        "--panel-width": `${panelWidths.document}px`,
+                        "--panel-width": `${shownWidths.document}px`,
                     } as CSSProperties
                 }
                 className={cn(
@@ -2203,7 +2197,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 openChat={openChat}
                 adoptChat={adoptChat}
                 hiddenChatId={sideChatId}
-                width={panelWidths.chat}
+                width={shownWidths.chat}
                 flexible={chatFlexible}
                 skipTarget={skipStop === "chat"}
                 roundedClassName={cn("rounded-2xl", panelEdgeClass("chat"))}
@@ -2247,7 +2241,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                         openChat={openSideChat}
                         adoptChat={adoptSideChat}
                         hiddenChatId={activeChatId || null}
-                        width={panelWidths.sideChat}
+                        width={shownWidths.sideChat}
                         roundedClassName={panelEdgeClass("sideChat")}
                         className={cn(
                             "max-md:hidden",

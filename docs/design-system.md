@@ -625,6 +625,20 @@ neighbours, never by clipping content:
   folded for lack of room its rail button stays reachable and says why it does not open. The viewer's
   header shortens the file name (`min-w-0 truncate`, full text on hover) and, under 420px, turns the
   save status into a dot with the same words as `title` and for a screen reader.
+  **The fold is judged on the widths the person chose, never on the squeezed ones.** `panelWidths`
+  holds what the person set (or the defaults); squeezing them to the room there is now is DERIVED at
+  render (`shownWidths` = `fitPanelWidths`) and never written back. Writing it back (the old layout
+  effect) left a fixed panel at the width a narrow window had squeezed it to, so the explorer stayed
+  folded in layout B after the window widened and its rail said «Ensancha la ventana» falsely. A drag
+  starts from the widths on screen and commits them as the new choice. The flexible centre panel has no
+  width of its own to remember.
+- **Focus, notices, and what a failed click says.** One notice per event: a failed accept/reject is
+  told on the card that was clicked and nowhere else (no second chip above the document;
+  `handleEditError` only ends the card's «resolving» state). After «Cargar la versión nueva» the
+  notice and its button leave, so focus goes to the viewer's container (`[data-docx-renderer]`,
+  `tabIndex=-1`, the same one Esc returns to), never to `body`. A line that tells a failure is built
+  from the status and the code, never from the server's sentence (written in English): see
+  `describeDecisionFailure`.
 - A citation pill that stands alone (the «Citas» list of the web and of Word) is at least 24 × 24
   (`CitationPillUI size="target"`); the ones inside a paragraph stay 16 px under the inline exception.
   In a table chat a citation no cell holds is not left as a raw «[n]»: it says, in gray, «No pude anclar

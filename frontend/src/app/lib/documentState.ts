@@ -16,10 +16,8 @@ type Head = string | null | undefined;
 const heads = new Map<string, Head>();
 const dirtyViewers = new Set<string>();
 const listeners = new Set<() => void>();
-let version = 0;
 
 function changed() {
-    version += 1;
     for (const listener of [...listeners]) listener();
 }
 
@@ -57,7 +55,6 @@ function ensureHead(documentId: string): void {
         });
 }
 
-const getVersion = () => version;
 const subscribe = (listener: () => void) => {
     listeners.add(listener);
     return () => {
@@ -65,8 +62,15 @@ const subscribe = (listener: () => void) => {
     };
 };
 
+// The values are read INSIDE each snapshot, never in the hook body: the React Compiler
+// memoizes a body read of a module-level Map/Set by its keys (here `documentId`) and
+// would keep serving the first answer («being read») after every re-render. Production
+// is compiled, so `documentState.test.tsx` runs this hook the same way.
 export function useDocumentState(documentId: string): { head: Head; dirty: boolean } {
-    useSyncExternalStore(subscribe, getVersion, getVersion);
+    const readHead = () => heads.get(documentId);
+    const readDirty = () => dirtyViewers.has(documentId);
+    const head = useSyncExternalStore(subscribe, readHead, readHead);
+    const dirty = useSyncExternalStore(subscribe, readDirty, readDirty);
     useEffect(() => ensureHead(documentId), [documentId]);
-    return { head: heads.get(documentId), dirty: dirtyViewers.has(documentId) };
+    return { head, dirty };
 }

@@ -1160,6 +1160,9 @@ export async function consumeAssistantTurnStream(
               if (typeof data.version_number === "number") {
                 next.version_number = data.version_number as number;
               }
+              if (typeof data.training_held === "boolean") {
+                next.training_held = data.training_held;
+              }
               return next;
             },
           );
@@ -1230,25 +1233,32 @@ export async function consumeAssistantTurnStream(
               e.type === "doc_edited" &&
               e.filename === data.filename &&
               !!e.isStreaming,
-            () => ({
-              type: "doc_edited",
-              filename: data.filename as string,
-              document_id: (data.document_id as string) ?? "",
-              version_id: (data.version_id as string) ?? "",
-              version_number:
-                typeof data.version_number === "number"
-                  ? (data.version_number as number)
-                  : null,
-              download_url: (data.download_url as string) ?? "",
-              annotations: Array.isArray(data.annotations)
-                ? (data.annotations as import("@/app/components/shared/types").EditAnnotation[])
-                : [],
-              error:
-                typeof data.error === "string"
-                  ? (data.error as string)
-                  : undefined,
-              isStreaming: false,
-            }),
+            // Every field the server sent is kept (format_changes, previous_version_id,
+            // training_held, and any added later); only what needs a default is adjusted.
+            (): Extract<AssistantEvent, { type: "doc_edited" }> => {
+              const { type: _type, ...sent } = data as Record<string, unknown>;
+              void _type;
+              return {
+                ...(sent as Omit<Extract<AssistantEvent, { type: "doc_edited" }>, "type">),
+                type: "doc_edited",
+                filename: data.filename as string,
+                document_id: (data.document_id as string) ?? "",
+                version_id: (data.version_id as string) ?? "",
+                version_number:
+                  typeof data.version_number === "number"
+                    ? (data.version_number as number)
+                    : null,
+                download_url: (data.download_url as string) ?? "",
+                annotations: Array.isArray(data.annotations)
+                  ? (data.annotations as import("@/app/components/shared/types").EditAnnotation[])
+                  : [],
+                error:
+                  typeof data.error === "string"
+                    ? (data.error as string)
+                    : undefined,
+                isStreaming: false,
+              };
+            },
           );
           pushThinkingPlaceholder();
           continue;

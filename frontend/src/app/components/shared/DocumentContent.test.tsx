@@ -329,6 +329,13 @@ describe.each(["assistant", "project"] as const)(
             expect(container.querySelector("[data-cramped]")).toBeNull();
         });
 
+        it("a reader's viewer card offers no Accept or Reject, only View (one canEdit for chat, card and menu)", () => {
+            render(content(surface, { kind: "edit", edit, changeNumber: 3 }, true, false));
+            expect(screen.getByRole("button", { name: "View" })).toBeVisible();
+            expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+        });
+
         it("shows an edit, refocuses it, and reports accept to the host", async () => {
             resolveEdit.mockResolvedValue({
                 status: "accepted",

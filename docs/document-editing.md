@@ -342,6 +342,21 @@ and the same routes as before). Nothing here adds a route, a table or a permissi
      (unsaved edits are saved first, «Cargar la versión nueva» if they cannot be).
    - The cards listen from the message (`EditorDecisionSync`), so a collapsed group still records.
 
+## Review fixes of 2026-12-12 (what the card says and who it says it to)
+
+- **The card shows the whole figure, and the server says which.** The rewriter knows the paragraph's real
+  text around the minimal diff, so it widens a SUBSTITUTION (both texts non-empty) to the whole word or
+  figure there (`lib/docxEditDisplay.ts`, linear, at most 60 characters, without the sentence's
+  punctuation) and the annotation carries `display_deleted` / `display_inserted`. An insertion or a
+  deletion is never widened. These fields are in the stored `doc_edited` event, not a column of
+  `document_edits` (nothing reads them from the table), so there is no migration; an answer from before
+  them shows the plain minimal diff. The frontend (`lib/editWidening.ts`) only chooses between the two.
+- **The stored event is the live one.** `docEditedEvent(payload)` builds the `doc_edited` event for the stream
+  and for the saved message, so a new field (`format_changes`) cannot be dropped from one of them.
+- **The viewer's card uses the same `canEdit`** as the chat's cards and the right-click menu: a reader sees
+  «Ver» only.
+- **One notice per failed decision.** The card's own line speaks; no chip above the document.
+
 ## Text that goes into the file's XML
 
 XML 1.0 cannot carry U+0000–U+0008, U+000B, U+000C, U+000E–U+001F, U+FFFE, U+FFFF or a lone surrogate, and

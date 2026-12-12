@@ -96,6 +96,7 @@ import {
 import { requireLiveConnection, runToolCalls } from "./tools/toolDispatcher";
 import { isConnectionEnded } from "./tools/connectionEnded";
 import {
+  docEditedEvent,
   emptyToolCallBatchResult,
   type ToolCallBatchResult,
 } from "./tools/toolBatchResult";
@@ -1023,17 +1024,8 @@ export async function runLLMStream(params: {
       });
     }
     for (const e of completed.docsEdited) {
-      events.push({
-        type: "doc_edited",
-        filename: e.filename,
-        document_id: e.document_id,
-        version_id: e.version_id,
-        version_number: e.version_number,
-        download_url: e.download_url,
-        training_held: e.training_held,
-        annotations: e.annotations,
-        previous_version_id: e.previous_version_id,
-      });
+      // The stored event is the one the client got live.
+      events.push(docEditedEvent(e));
     }
     for (const event of completed.mcpEvents) {
       events.push(event);

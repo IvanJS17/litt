@@ -19,6 +19,9 @@ const annotation = {
     inserted_text: "3,0",
     context_before: "La renta es de $1",
     context_after: "00.00 mensuales",
+    // What the server's rewriter sends for a substitution (docxEditDisplay.ts).
+    display_deleted: "$12,500.00",
+    display_inserted: "$13,000.00",
     status: "pending" as const,
 };
 const refusal = (status: number, code: string | null = null) => new MikeApiError({ message: "No puedes editar este documento", status, code });
@@ -49,7 +52,9 @@ describe("EditCard: only what the person can do, and nothing fails silently", ()
         render(<EditCard annotation={annotation} onError={onError} />);
         fireEvent.click(screen.getByRole("button", { name: "Accept" }));
         const line = await screen.findByRole("status");
-        expect(line).toHaveTextContent("Couldn't save accept — reverted. No puedes editar este documento");
+        expect(line).toHaveTextContent("Couldn't save accept — reverted. You don't have permission to decide on changes in this matter.");
+        // The server's own sentence (English or not) is never shown.
+        expect(line).not.toHaveTextContent("No puedes editar este documento");
         expect(line).toHaveClass("text-gray-600");
         expect(line.className).not.toMatch(/red/);
         expect(screen.queryByRole("alert")).toBeNull();
@@ -76,11 +81,17 @@ describe("EditCard: only what the person can do, and nothing fails silently", ()
         expect(screen.getByText("replaced with")).toHaveClass("sr-only");
     });
 
+    it("an answer from before the server sent the widening shows the plain minimal diff, never a guess from the context", () => {
+        const { container } = render(<EditCard annotation={{ ...annotation, display_deleted: undefined, display_inserted: undefined }} />);
+        expect(container.querySelector("del")).toHaveTextContent(/^2,5$/);
+        expect(container.querySelector("ins")).toHaveTextContent(/^3,0$/);
+    });
+
     it("a pure insertion or deletion shows one side only, without an arrow", () => {
-        const { container, rerender } = render(<EditCard annotation={{ ...annotation, deleted_text: "", inserted_text: "Nueva cláusula.", context_before: "", context_after: "" }} />);
+        const { container, rerender } = render(<EditCard annotation={{ ...annotation, deleted_text: "", inserted_text: "Nueva cláusula.", context_before: "", context_after: "", display_deleted: undefined, display_inserted: undefined }} />);
         expect(container.querySelector("del")).toBeNull();
         expect(container).not.toHaveTextContent("→");
-        rerender(<EditCard annotation={{ ...annotation, deleted_text: "Vieja cláusula.", inserted_text: "", context_before: "", context_after: "" }} />);
+        rerender(<EditCard annotation={{ ...annotation, deleted_text: "Vieja cláusula.", inserted_text: "", context_before: "", context_after: "", display_deleted: undefined, display_inserted: undefined }} />);
         expect(container.querySelector("ins")).toBeNull();
         expect(container.querySelector("del")).toHaveTextContent("Vieja cláusula.");
     });

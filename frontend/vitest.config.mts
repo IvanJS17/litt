@@ -2,6 +2,7 @@ import { availableParallelism, totalmem } from "node:os";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { reactCompilerForTests } from "./vitest.reactCompiler.mjs";
 
 // Local worker cap. Vitest's default for `vitest run` is one fork per CPU
 // core minus one, so on a 10-12 core laptop a single `npm test` starts 9-11
@@ -23,7 +24,8 @@ const resolvePath = (relative: string) =>
     fileURLToPath(new URL(relative, import.meta.url));
 
 export default defineConfig({
-    plugins: [react()],
+    // reactCompilerForTests: the listed hook modules run compiled, as in production.
+    plugins: [reactCompilerForTests(), react()],
     // Next emits imported images as files. Match that behavior instead of
     // Vite's inline data URLs when testing image preloads.
     build: { assetsInlineLimit: 0 },

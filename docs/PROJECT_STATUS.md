@@ -308,6 +308,14 @@ matter now:
   42px. Closes B2, B4, M1 (viewer and table-read label), M6, m1 (second bullet) and m2. See
   [`design-system.md`](design-system.md) (Notices, Keyboard) and [`document-editing.md`](document-editing.md)
   («Read by default»).
+- Design re-review of 2026-12-12 (branch `fix/design-recheck`, in review, not deployed): «Volver a la
+  versión anterior» renders again (the React Compiler had frozen `useDocumentState`; hooks and lib now
+  run compiled in unit tests, see [`frontend-testing.md`](frontend-testing.md)), the explorer comes
+  back in layout B when the window widens (the fold is judged on the widths the person chose), the
+  viewer's card follows `canEdit`, the card shows the server-widened figure (`display_deleted`, no
+  migration), the stored `doc_edited` keeps `format_changes`, no English server sentence on the
+  card's failure line, one notice per failed decision, and focus returns to the viewer after
+  «Cargar la versión nueva». Closes N1 to N6, M2, M5 and B1 (viewer card).
 - Matter workspace layout (branch `feat/workspace-layout-swap`, in review, not deployed): two buttons at
   the end of the viewer's tab bar put the chat in the center with the viewer on the right, and fold the
   viewer into a rail in its own place; the choice is kept per browser (`litt:workspace-layout`). Frontend

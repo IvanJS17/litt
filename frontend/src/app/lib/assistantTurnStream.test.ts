@@ -264,6 +264,44 @@ describe("consumeAssistantTurnStream", () => {
   });
 });
 
+describe("consumeAssistantTurnStream keeps what the server sent (the live event is the stored one)", () => {
+  const live = async (frames: object[]) => {
+    const turn = begin();
+    const sink = createTurnEventSink(turn, []);
+    await consumeAssistantTurnStream(
+      sseResponse([...frames.map((data, index) => frame(index + 1, data)), "data: [DONE]\n\n"]),
+      { turn, sink, cursor: createTurnCursor("chat-a") },
+    );
+    const events = turn.turn.assistant.events ?? [];
+    turn.finish();
+    return events;
+  };
+
+  it("doc_edited keeps format_changes, previous_version_id and training_held, so the format card and «Volver» show without a reload", async () => {
+    const [edited] = await live([
+      { type: "doc_edited_start", filename: "Lease.docx" },
+      {
+        type: "doc_edited", filename: "Lease.docx", document_id: "d1", version_id: "version-2", version_number: 2,
+        download_url: "", annotations: [], format_changes: 2, previous_version_id: "version-1", training_held: true,
+        field_added_later: "kept too",
+      },
+    ]);
+    expect(edited).toMatchObject({
+      type: "doc_edited", version_id: "version-2", format_changes: 2, previous_version_id: "version-1",
+      training_held: true, field_added_later: "kept too",
+    });
+    expect(edited).not.toHaveProperty("isStreaming", true);
+  });
+
+  it("doc_created keeps training_held", async () => {
+    const [created] = await live([
+      { type: "doc_created_start", filename: "Memo.docx" },
+      { type: "doc_created", filename: "Memo.docx", download_url: "", training_held: true, document_id: "d2" },
+    ]);
+    expect(created).toMatchObject({ type: "doc_created", training_held: true, document_id: "d2" });
+  });
+});
+
 describe("readAssistantTurn", () => {
   it("resumes from the frame after the last one seen when the connection drops", async () => {
     vi.useFakeTimers();

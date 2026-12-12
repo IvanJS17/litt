@@ -1769,7 +1769,9 @@ describe("workspace where three panels do not fit", () => {
         });
         await waitFor(() => expect(panes.sideChat()).toBeNull());
         expect(window.location.search).toBe("");
-        expect(shown()).toEqual(["explorer", "document", "chat"]);
+        // 1000px is under the 1132px the explorer needs at its own width beside a
+        // readable viewer: it is in its rail, not gone from the layout (M6/W1).
+        expect(shown()).toEqual(["document", "chat"]);
     });
 
     it("keeps what was typed in a side chat that closed for lack of room", async () => {
@@ -1818,7 +1820,7 @@ describe("workspace where three panels do not fit", () => {
         });
         await waitFor(() => expect(window.location.search).toBe(""));
         expect(panes.sideChat()).toBeNull();
-        expect(shown()).toEqual(["explorer", "document", "chat"]);
+        expect(shown()).toEqual(["document", "chat"]);
     });
 
     it("shows the side chat beside the others where it fits", async () => {
@@ -2039,6 +2041,42 @@ describe("workspace layout: chat in the center, viewer on the right or hidden", 
             window.dispatchEvent(new Event("resize"));
             await waitFor(() => expect(explorerRail()).toBeNull());
             expect(explorerPane()).toBeInTheDocument();
+        });
+
+        it.each([
+            ["A (viewer in the centre)", false],
+            ["B (chat in the centre)", true],
+        ])("%s: narrowing in steps and widening again brings the explorer back at its own width", async (_name, chatInCentre) => {
+            width.mockReturnValue(1366);
+            await renderWorkspace();
+            if (chatInCentre) fireEvent.click(swap("Put the chat in the center"));
+            expect(explorerRail()).toBeNull();
+            const panelWidth = (panel: string) =>
+                document.querySelector<HTMLElement>(`[data-workspace-panel="${panel}"]`)?.style.getPropertyValue("--panel-width");
+            const explorerAtStart = panelWidth("explorer");
+            // The window narrows in steps, as a drag does: each step squeezes the panels.
+            for (const narrow of [1250, 1150, 1100, 1000, 900]) {
+                width.mockReturnValue(narrow);
+                window.dispatchEvent(new Event("resize"));
+            }
+            await waitFor(() => expect(explorerRail()).not.toBeNull());
+            // ...and widens again: the rail must not outlive the narrow window.
+            width.mockReturnValue(1366);
+            window.dispatchEvent(new Event("resize"));
+            await waitFor(() => expect(explorerRail()).toBeNull());
+            expect(explorerPane()).toBeInTheDocument();
+            expect(panelWidth("explorer")).toBe(explorerAtStart);
+        });
+
+        it("while there is no room the rail's message stays true and a click changes nothing", async () => {
+            width.mockReturnValue(1366);
+            await renderWorkspace();
+            fireEvent.click(swap("Put the chat in the center"));
+            width.mockReturnValue(900);
+            window.dispatchEvent(new Event("resize"));
+            await waitFor(() => expect(explorerRail()).not.toBeNull());
+            fireEvent.click(within(explorerRail()!).getByRole("button"));
+            expect(explorerRail()).not.toBeNull();
         });
 
         it("is not remembered as the person's choice", async () => {

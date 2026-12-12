@@ -1,30 +1,24 @@
-// What a lawyer decides on is the whole word or figure, not the digits the machine
-// found different: the viewer marks «2,5» → «3,0» inside «$12,500.00», and the card
-// says «$12,500.00» → «$13,000.00». The substitution is widened, only for the card, to
-// the run of characters glued to it on each side (context_before / context_after of
-// document_edits), minus the punctuation of the sentence around it.
+// What a lawyer decides on is the whole word or figure, not the digits the machine found
+// different: the viewer marks «2,5» → «3,0» inside «$12,500.00», and the card says
+// «$12,500.00» → «$13,000.00».
+//
+// The card does NOT work that out. The server's rewriter knows the paragraph's real text around
+// the minimal diff and sends the widened pair (`display_deleted` / `display_inserted`, only for
+// a substitution). Guessing from the agent's `context_before` / `context_after` was wrong twice:
+// that context surrounds what the agent searched, not the diff (the card read «$2,5» → «$3,0»),
+// and gluing a word to an insertion painted it as a replacement. A change from before the server
+// sent them is shown as the plain minimal diff, never widened by a guess.
 
-export interface WidenableEdit {
+export interface ShownEdit {
     deleted_text: string;
     inserted_text: string;
-    context_before?: string;
-    context_after?: string;
+    display_deleted?: string;
+    display_inserted?: string;
 }
 
-/** A longer run is not a word or a figure (a URL, a line without spaces): leave the change as it is. */
-const MAX_GLUE = 60;
-const OPENING = /^[(\[{"'«“‘¿¡]+/u;
-const CLOSING = /[.,;:!?)\]}"'»”’…]+$/u;
-
-function glue(text: string | undefined, side: "left" | "right"): string {
-    const run = (side === "left" ? text?.match(/\S+$/u) : text?.match(/^\S+/u))?.[0] ?? "";
-    if (run.length > MAX_GLUE) return "";
-    return side === "left" ? run.replace(OPENING, "") : run.replace(CLOSING, "");
-}
-
-export function widenSubstitution(edit: WidenableEdit): { before: string; after: string } {
-    const texts = [edit.deleted_text, edit.inserted_text].filter((text) => text !== "");
-    const left = texts.every((text) => /^\S/u.test(text)) ? glue(edit.context_before, "left") : "";
-    const right = texts.every((text) => /\S$/u.test(text)) ? glue(edit.context_after, "right") : "";
-    return { before: left + edit.deleted_text + right, after: left + edit.inserted_text + right };
+export function shownChange(edit: ShownEdit): { before: string; after: string } {
+    if (edit.display_deleted !== undefined && edit.display_inserted !== undefined) {
+        return { before: edit.display_deleted, after: edit.display_inserted };
+    }
+    return { before: edit.deleted_text, after: edit.inserted_text };
 }

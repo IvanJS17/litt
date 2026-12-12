@@ -314,6 +314,7 @@
     "editCard": {
       "couldntSaveAcceptReverted": "No se pudo guardar la aceptación; se revirtió.",
       "couldntSaveRejectReverted": "No se pudo guardar el rechazo; se revirtió.",
+      "decisionForbidden": "No tienes permiso para decidir cambios en este asunto.",
       "replacedWith": "reemplazado por"
     },
     "editCardsSection": {
