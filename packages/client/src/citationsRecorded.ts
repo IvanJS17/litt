@@ -5,7 +5,7 @@
 // Framework-free: each client types the result against its own event union.
 
 /** What a cite_sources call recorded; structurally the contracts' event. */
-export interface CitationsRecordedFrame {
+export type CitationsRecordedFrame = {
   type: "citations_recorded";
   /** Refs of previous calls this one removed. */
   removed_refs?: number[];
@@ -14,7 +14,7 @@ export interface CitationsRecordedFrame {
   sources: { name: string; type: string; ref: number }[];
   quotes_not_found: number;
   rejected: number;
-}
+};
 
 export type CitationsRecordedStep = CitationsRecordedFrame & {
   /** Open: the model is writing the call or the server is checking it. */

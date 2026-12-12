@@ -281,6 +281,11 @@ The authoritative list is [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) (debt with ex
 criteria) and [`followups.md`](followups.md) (technical follow-ups). The ones that
 matter now:
 
+- Design review t_51eca9a5, Word and citations (branch `fix/design-word-citations`, in review, not deployed): the Word
+  pane decides keys and models by its active workspace like the web (B3), citations have the same phases and
+  access in web, matter, table and Word (M4), a chat stopped while recording citations keeps that note after a
+  reload (m3), one selector style in Word Settings (m5), «Citas» pills of at least 24 × 24 (m6), and the viewer
+  fold judged on the panels' current widths, with focus to the rail and Esc closing editor popups first.
 - Word editing, T18 option B ([`document-editing.md`](document-editing.md)): stage 1 (font,
   «format like», clean copy) and stage 2 part 1 (insert/delete of whole paragraphs keeping list
   numbering; «Volver a la versión anterior», one version per assistant reply) are in `main`.

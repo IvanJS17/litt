@@ -41,4 +41,17 @@ describe("CitationPillUI", () => {
         expect(pill).not.toHaveAttribute("aria-current");
         expect(pill).not.toHaveClass("!bg-interactive-soft-strong");
     });
+
+    it("is 16 px inline and at least 24 x 24 when it stands alone", () => {
+        render(
+            <>
+                <CitationPillUI aria-label="Inline">1</CitationPillUI>
+                <CitationPillUI size="target" aria-label="Target">2</CitationPillUI>
+            </>,
+        );
+        expect(screen.getByRole("button", { name: "Inline" })).toHaveClass("h-4", "w-4");
+        const target = screen.getByRole("button", { name: "Target" });
+        expect(target).toHaveClass("h-6", "w-6");
+        expect(target).not.toHaveClass("h-4");
+    });
 });

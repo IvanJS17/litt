@@ -79,4 +79,11 @@ describe("the hint in an answer", () => {
         expect(hints).toHaveLength(1);
         expect(within(hints[0].parentElement as HTMLElement).getByRole("button")).toHaveTextContent("1");
     });
+
+    it("lists pills that can be tapped: at least 24 x 24, not the 16 px of the inline ones", () => {
+        render(<CitationsBlock citations={[documentCitation(1)]} />);
+        const pill = screen.getByRole("button", { name: /Citation 1|Cita 1/ });
+        expect(pill).toHaveClass("h-6", "w-6");
+        expect(pill).not.toHaveClass("h-4");
+    });
 });

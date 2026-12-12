@@ -209,6 +209,31 @@ account export work per workspace; the document rows stay, since one document
 can hold chats in several workspaces. LiTT does not delete firms (no purge), so
 `word_chats.org_id` is `on delete restrict` and never fires.
 
+**Erasing an account** deletes its Word chats in a firm workspace with it (the chat belongs to its
+author, and the firm keeps no copy). Owner decision of 2026-12-12; that is the behaviour the code
+already had.
+
+**Keys and models follow the active workspace**, as on the web. In Personal the pane reads
+`GET /user/api-keys`; in a firm it reads `GET /orgs/:id/api-keys` (`getWorkspaceKeys`): the
+`effective` answer is the firm's keys plus the person's own where the firm allows them
+(`allow_personal_keys.ai`), already worked out by the server, and `effective_router_models` replaces
+the profile's model lists. Nothing is recomputed in the client and Rule 7 is untouched: the server
+still governs every chat route. The rule that decides «is there a key» and who can fix it is
+`@mike/client`'s `workspaceKeys` (`hasUsableModelKey`, `missingKeyAudience`). The banner appears only
+when THAT workspace has no key, is dismissed per workspace, and says: in Personal, the old text and
+«Configura tus llaves de API»; in a firm where the person administers, «Configura las llaves del
+despacho» (opens the firm's providers page); otherwise «Pide a quien administra el despacho que
+agregue una llave» with no button. Switching workspace reads the keys again.
+
+**Citations in the answer** go through the same phases as the web: `citations_recorded_start` opens
+«Registrando citas…» (`assistant.eventBlocks.citationsRecording`), `citations_recorded` completes it
+(`citationsRecorded`), a turn that ends with the step open keeps it as «Se detuvo el registro de
+citas» (`interrupted`), and a short «Citas» list (one row per source, a numbered pill per citation)
+follows the answer. The step's frame parsing is `@mike/client`'s `citationsRecorded`, shared with the
+web and the table chat. A pill that stands alone (the list) is 24 × 24 (`CitationPillUI size="target"`);
+inline pills stay 16 px (WCAG 2.5.8's inline exception). Settings uses one selector style for
+«Espacio de trabajo» and «Idioma» (`ModalSelect markCurrent`: check mark and `aria-checked`).
+
 **This device only** storage uses IndexedDB and bypasses server persistence.
 Those chats are not encrypted by the add-in and remain in the operating-system
 profile after sign-out until deleted from Settings. Switching storage locations

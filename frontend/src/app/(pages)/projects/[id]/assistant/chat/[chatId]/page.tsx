@@ -53,6 +53,7 @@ import {
 } from "@/app/lib/chatActivity";
 import { useAssistantHistoryStatuses } from "@/app/hooks/useAssistantHistoryStatuses";
 import { useChatRoute } from "@/app/hooks/useChatRoute";
+import { useRailFocusOnFold } from "@/app/hooks/useRailFocusOnFold";
 import { useWorkspaceRoom } from "@/app/hooks/useWorkspaceRoom";
 import { useElementWidth } from "@/app/hooks/useElementWidth";
 import { useWorkspaceFocusCycle } from "@/app/hooks/useWorkspaceFocusCycle";
@@ -333,13 +334,19 @@ export default function ProjectAssistantChatPage({ params }: Props) {
     const explorerAutoFolded =
         !singleView &&
         workspaceWidth !== null &&
-        explorerFoldsForRoom(workspaceWidth, {
-            explorerCollapsed,
-            sideChatOpen,
-            documentPosition,
-            documentHidden,
-        });
+        explorerFoldsForRoom(
+            workspaceWidth,
+            {
+                explorerCollapsed,
+                sideChatOpen,
+                documentPosition,
+                documentHidden,
+            },
+            panelWidths,
+        );
     const explorerFolded = explorerCollapsed || explorerAutoFolded;
+    // Folded under the keyboard's feet: focus goes to the rail button.
+    useRailFocusOnFold(workspaceRef, explorerAutoFolded);
     // The viewer is in its rail only where the panels sit side by side; one
     // at a time, the order and the hiding are ignored (and kept).
     const viewerHidden = documentHidden && !singleView;

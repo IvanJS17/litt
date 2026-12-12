@@ -616,14 +616,19 @@ neighbours, never by clipping content:
   `w-[42px]` (`RAIL_WIDTH`), with a 32 × 32 button (above WCAG 2.5.8's 24 × 24) and an icon at
   `text-gray-600`; the widths the layout maths subtracts come from the same constant. The viewer has a
   useful minimum of 420px (`DOCUMENT_USEFUL_MIN`: its header fits whole), above the 320px hard floor
-  that decides when one panel shows at a time. Where the viewer would fall under it, with the explorer
-  at 160 and every chat at 320, the explorer folds to its rail by itself
-  (`explorerFoldsForRoom`) before the viewer is compressed. That fold is derived from the width alone:
+  that decides when one panel shows at a time. Where the viewer would fall under it, with the panels at their CURRENT
+  widths (the defaults while none was sized: 280 explorer, 420 chat, so up to ~1132px), the explorer folds
+  to its rail by itself (`explorerFoldsForRoom`) before the viewer is compressed. If focus was inside the
+  explorer when it folds, it moves to the rail button, not to `body` (`useRailFocusOnFold`). That fold is derived from the width alone:
   it is never saved as the person's choice (`explorerCollapsed` is the only fold that is), and the
   explorer opens again the moment the room returns, so a window dragged wider needs no click. While
   folded for lack of room its rail button stays reachable and says why it does not open. The viewer's
   header shortens the file name (`min-w-0 truncate`, full text on hover) and, under 420px, turns the
   save status into a dot with the same words as `title` and for a screen reader.
+- A citation pill that stands alone (the «Citas» list of the web and of Word) is at least 24 × 24
+  (`CitationPillUI size="target"`); the ones inside a paragraph stay 16 px under the inline exception.
+  In a table chat a citation no cell holds is not left as a raw «[n]»: it says, in gray, «No pude anclar
+  esta cita a una celda».
 - In the Assistant the second chat needs a wide page: below `md` only the
   primary chat renders, at full width, and the action that opens the side
   chat is not offered. The IDE is a desktop workspace and has no such gate.
@@ -996,7 +1001,9 @@ These are the rules the primitives already follow. Match them in new work.
   - A document opens to be **read**; the formatting bar and the editor wait for «Editar».
   - In the editor, **Esc** returns focus to the viewer's container (a `tabIndex={-1}`
     region with a visible ring) and the next **Tab** leaves the document; the content's
-    `aria-describedby` says «Esc para salir del documento».
+    `aria-describedby` says «Esc para salir del documento». If one of the editor's own menus or popups
+    (context menu, link or equation popup, a picker) is open, the first Esc closes it and only the next
+    one leaves the document (`editorPopupOpen`: the popups carry `docx-*` classes and live outside the host).
   - **Tab** reaching the text by keyboard is navigation and moves on. It indents, as in
     Word, only after the person has clicked into the text or typed, until they leave it.
   - **F6 / Shift+F6** cycle the panels in the order they are DRAWN (`workspaceFocusOrder.ts`):

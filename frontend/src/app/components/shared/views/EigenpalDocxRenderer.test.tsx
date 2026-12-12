@@ -425,6 +425,21 @@ describe("keyboard in the document (WCAG 2.1.2)", () => {
         expect(state.editorKeyDown).not.toHaveBeenCalled();
     });
 
+    it("closes an open editor popup with the first Esc and leaves the document with the next", async () => {
+        render(withAfter(<DocxRenderer {...props} toolbarVisible />));
+        content().focus();
+        const popup = document.createElement("div");
+        popup.className = "docx-hyperlink-popup";
+        document.body.appendChild(popup);
+        // The editor's popup is open: Esc is not the exit.
+        fireEvent.keyDown(content(), { key: "Escape" });
+        expect(host()).not.toHaveFocus();
+        popup.remove();
+        // Closed: the next Esc leaves, as before.
+        fireEvent.keyDown(content(), { key: "Escape" });
+        expect(host()).toHaveFocus();
+    });
+
     it("lets Shift+Tab from the container go back out the other way", async () => {
         const user = userEvent.setup();
         render(<><button type="button">before</button><DocxRenderer {...props} toolbarVisible /></>);

@@ -433,7 +433,7 @@ const TRMarkdown = memo(function TRMarkdown({text, citationsList, onCitationClic
                                         title={`${cit.col_name} · ${cit.doc_name.replace(/\.[^.]+$/, "")}`}
                                         aria-label={t("assistant.citationVerification.citationRef", {
                                             ref: cit.ref,
-                                            unverified: String(cit.verified === false),
+                                            unverified: "false",
                                         })}
                                         className="mx-0.5 align-super"
                                     >

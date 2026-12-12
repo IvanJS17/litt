@@ -88,26 +88,45 @@ function availablePanelWidth(
     return workspaceWidth - DOCUMENT_MIN - chrome;
 }
 
+/** The widths panels start at, used until the person has sized them. */
+const DEFAULT_PANEL_WIDTHS: WorkspacePanelWidths = {
+    explorer: EXPLORER_DEFAULT,
+    chat: CHAT_DEFAULT,
+    sideChat: CHAT_DEFAULT,
+    document: DOCUMENT_SIDE_DEFAULT,
+};
+
 /**
  * Whether the open explorer must fold to its rail because the viewer would
- * fall under `DOCUMENT_USEFUL_MIN` even with every other panel at its own
- * minimum. Derived from the width alone, never stored: it is not the person's
- * choice, so it is neither saved nor remembered, and the explorer opens again
- * by itself the moment the room returns. Does not apply when the person
+ * sit under `DOCUMENT_USEFUL_MIN` with the panels at their CURRENT widths (the
+ * defaults while none has been measured or resized), after the layout has
+ * squeezed them to give the document its hard minimum. Computing it on the
+ * minimum widths instead left the viewer at 320-420 between ~912 and ~1132 px
+ * with the default widths, without the explorer folding.
+ *
+ * Derived from the widths alone, never stored: it is not the person's choice,
+ * so it is neither saved nor remembered, and the explorer opens again by
+ * itself the moment the room returns. Does not apply when the person
  * already folded the explorer or the viewer is hidden (nothing to protect).
  */
 export function explorerFoldsForRoom(
     workspaceWidth: number,
     layout: WorkspacePanelLayout,
+    widths: WorkspacePanelWidths = DEFAULT_PANEL_WIDTHS,
 ): boolean {
     if (layout.explorerCollapsed || layout.documentHidden) return false;
-    // The viewer is the centre, or the panel on the right; the chat holds the
-    // centre's 320 in the second case: either way the same width is left.
-    const others =
-        EXPLORER_MIN +
-        CHAT_MIN * (layout.sideChatOpen ? 2 : 1) +
-        DIVIDER_WIDTH * (layout.sideChatOpen ? 3 : 2);
-    return workspaceWidth - others < DOCUMENT_USEFUL_MIN;
+    const fitted = fitPanelWidths(widths, workspaceWidth, layout);
+    // On the right the viewer has a width of its own; in the center it is
+    // what the explorer, the chat(s) and the dividers leave.
+    const viewer =
+        layout.documentPosition === "side"
+            ? fitted.document
+            : workspaceWidth -
+              fitted.explorer -
+              fitted.chat -
+              (layout.sideChatOpen ? fitted.sideChat + DIVIDER_WIDTH : 0) -
+              DIVIDER_WIDTH * 2;
+    return viewer < DOCUMENT_USEFUL_MIN;
 }
 
 /**

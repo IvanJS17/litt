@@ -33,7 +33,9 @@ ever deleted for the firm's sake: a firm's rows stay.
 - A running Mike backend and Supabase environment configured according to the
   [local development guide](../docs/local-development.md)
 - A Mike account
-- A model-provider API key or an Ollama model reachable by the backend
+- A model-provider API key or an Ollama model reachable by the backend. The pane uses the keys of
+  the workspace it is in: yours in Personal; in a firm, the firm's (plus yours where the firm allows
+  it). See [Word add-in development](../docs/word-addin-development.md).
 
 ## Quick start
 

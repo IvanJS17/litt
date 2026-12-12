@@ -38,7 +38,11 @@ interface EditCardProps {
   busyAction?: EditBusyAction;
 }
 
-type Translator = ReturnType<typeof useTranslations>;
+// The card's own copy lives in this file, so its helpers take the translator
+// as a plain function: the catalog-typed `ReturnType<typeof useTranslations>`
+// is too deep for a type-check that also reads the web app's message types
+// (any test that imports the card from there failed with TS2589).
+type Translator = (key: string, values?: Record<string, string | number>) => string;
 
 /** A format name as the card shows it. */
 function formatLabel(t: Translator, format: string): string {
@@ -162,14 +166,14 @@ export function EditCard({
     .filter(Boolean)
     .join(" ");
   const formatLabels = formats
-    .map((format) => formatLabel(t, format))
+    .map((format) => formatLabel(t as Translator, format))
     .join(", ");
   const hasEditText =
     edit.replacement !== undefined || edit.original !== undefined;
   const statusCopy =
     status === "pending" || status === "ready" || status === "applying-approved"
       ? undefined
-      : statusCopyTable(t)[status];
+      : statusCopyTable(t as Translator)[status];
   // The generic ambiguous copy upgrades to an actionable one when Word
   // reported how many places the passage matched.
   const ambiguousCopy =
