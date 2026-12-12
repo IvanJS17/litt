@@ -2,9 +2,11 @@
 // organizations — the lists are showing, as rules with no framework in them.
 //
 // The web app (WorkspaceContext) and the Word add-in both hold an active
-// workspace. The rules for remembering it, falling back when an organization
-// is gone, and switching to one just joined live here once, so the two
-// clients cannot drift apart. The choice is a filter on what the caller can
+// workspace. The Word add-in reads these rules from here (remembering the
+// choice, falling back when an organization is gone, switching to one just
+// joined). The web app's WorkspaceContext still keeps its own copy of the
+// same rules and the same storage key, so a change here must be made there
+// too until the web app adopts this module. The choice is a filter on what the caller can
 // already open; it never grants access, and the server re-checks membership
 // on every request (backend/src/lib/workspace.ts).
 

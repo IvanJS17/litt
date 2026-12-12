@@ -157,9 +157,9 @@ interface Props {
      * (then the document is opened). Used by «Abrir historial de versiones».
      */
     onActivateDocument?: (documentId: string) => boolean;
-    /** After «Volver a la versión anterior»: the open viewer of that document moves to the restored version. */
     /** Before «Volver a la versión anterior» is sent: the document's open viewer saves or asks. False = the person kept editing. */
     onBeforeDocumentRestore?: (documentId: string) => Promise<boolean>;
+    /** After «Volver a la versión anterior»: the open viewer of that document moves to the restored version. */
     onDocumentVersionRestored?: (documentId: string, version: import("@/app/lib/mikeApi").DocumentVersion) => void;
     /**
      * True while an accept/reject request for this specific edit is in

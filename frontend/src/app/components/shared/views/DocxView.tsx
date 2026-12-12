@@ -117,7 +117,8 @@ export function DocxView(props: Props) {
             setWaiting(null);
             return;
         }
-        if (props.versionId && savedHere.current.has(props.versionId) && props.documentId === shown.documentId && props.displayUrl === shown.displayUrl) {
+        // Only with nothing unsaved: edits made after that save would otherwise be skipped by the save-or-ask below.
+        if (props.versionId && savedHere.current.has(props.versionId) && props.documentId === shown.documentId && props.displayUrl === shown.displayUrl && !guard.current?.hasUnsavedChanges()) {
             setWaiting(null);
             setShown({ ...target, key: shown.key });
             return;
@@ -326,9 +327,10 @@ function DocxViewContent(props: Props & { onVersionSaved?: (version: DocumentVer
     const versionNotice = !!props.newVersion || conflict;
     // Who made the newer version is said only when this session saw it: otherwise the notice
     // does not attribute it to anyone.
-    // The cause speaks only for the version the notice is about (the one known to be waiting, else
-    // the current one), never for another.
-    const assistantMadeIt = useHeadCause(props.documentId, props.newVersion?.versionId) === "assistant-edit";
+    // The cause speaks only for the version the notice is about (the one known to be waiting), never for
+    // another. A notice that only knows the save met a conflict does not know which version that was (the
+    // head this session holds can be an older one), so it names no one.
+    const assistantMadeIt = useHeadCause(props.documentId, props.newVersion?.versionId ?? null) === "assistant-edit";
     // «Cargar la versión actual» is always offered. When the viewer already knows a newer version
     // is waiting it loads that; when only the save met the conflict, it reads which one is current.
     // A viewer that moved to another version is replaced (its key changes): still mounted later = it did not move.

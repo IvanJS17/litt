@@ -15,7 +15,6 @@ export const MAX_COMMENT_CHARS = 2000;
 /** Initials Word shows for a comment the assistant wrote. */
 export const ASSISTANT_COMMENT_INITIALS = "LiTT";
 const MAX_COMMENT_AUTHOR_CHARS = 120;
-export const MAX_RESOLVE_IDS = 400;
 export const MAX_PARAGRAPH_CHARS = 5000;
 const MAX_LOCATOR_CHARS = 400;
 const MAX_FONT_NAME_CHARS = 80;
@@ -287,4 +286,3 @@ export function unpackEditResult(packed: Uint8Array): { summary: DocxEditSummary
         bytes: Buffer.from(packed.subarray(4 + length)),
     };
 }
-

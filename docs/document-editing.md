@@ -241,7 +241,8 @@ reply (`previous_version_id`, carried by the `doc_edited` event and saved with t
   `membershipStepUp.test.ts` stays as it is; it needs the same permission as renaming a version.
 - ORDER: if the document is open with unsaved edits, they are saved (or the person is asked,
   exactly as when closing a tab) BEFORE the undo is sent (`viewers.settle`, `onBeforeRestore` of
-  the card). Choosing «Conservar los cambios» sends nothing and says nothing; so a viewer is never
+  the card). Choosing «Seguir editando» in that question (or «Conservar los cambios» on the card)
+  sends nothing and says nothing; so a viewer is never
   left on a version that is no longer current. Only then does the server's 409 apply.
 - After going back, the open viewer of that document (side panel of the chat, and the matter's
   document view) moves to the restored version through the same path as choosing a version in
@@ -286,23 +287,27 @@ whichever action changed it. The client has ONE function for that,
    (the same path as choosing the version in the tab), or says on the cards that the document must be
    reopened.
 
-Callers (all of them; the list is enforced by `src/__tests__/versionChangePath.test.ts`): the
+Callers (the writes behind them are enforced by `src/__tests__/versionChangePath.test.ts`; the
+list itself is kept by hand): the
 assistant's edit (when a reply ends), a decision on a card and a right-click decision, «Volver a la
-versión anterior», a Word save (`useDocxSave`), a Markdown save (`MarkdownView`), an upload of a
+versión anterior», a Word save (`useDocxSave`), «Cargar la versión actual» in the Word viewer (`DocxView.loadCurrent`,
+which announces the version it read as current), a Markdown save (`MarkdownView`), an upload of a
 new version or «save as new version» from another document (`DocTable`, `WorkflowAssets`) and
 deleting a version (`DocTable`, `WorkflowAssets`: `cause: "delete"`, announcing the version that became
 current). Not announced because the current version keeps its id: renaming a version, replacing a
 version's file in place and approving a version for training. The guard test fails when a mikeApi
-write to `/versions` is in neither list, or when a file that calls one of the guarded functions never
-calls `documentVersionChanged` (the one delegate, `UndoTurnEdits`, announces through
-`AssistantMessage`). The word-addin has no version writes.
+write to `/versions` is in neither list, or when a CALL of one of the guarded functions has no
+`documentVersionChanged` within the next 15 lines (a second silent path in a file that announces for
+another one is caught; the one delegate, `UndoTurnEdits`, announces through `AssistantMessage`). The word-addin has no version writes.
 
 Details: a cause is stored with the version it made and only speaks for that version (the notice
-never blames the assistant for another version's change); a burst of announcements (a bulk decision
+never blames the assistant for another version's change, and a notice that only knows the save met
+a conflict, without the version that is waiting, names no one); a burst of announcements (a bulk decision
 makes one version per change) is ONE re-read of the project, and if that read fails the explorer keeps
 its previous list until `useProjectDocumentRefresh` reads it again (focus, visible, every minute while
 a document is open); `followDocumentVersion` does not read the version list for a document no open
-tab shows (the project page reports its tabs; a host that does not report is assumed to show it).
+tab shows (the project page reports its tabs; once any host reports, a host that does not report is not
+counted).
 «Cargar la versión actual» after a save conflict drops the edits only for a move that happens (the
 host is not asked a second time, because the notice already asked); if the tab does not move the
 discard is taken back and saving keeps working.

@@ -172,14 +172,16 @@ it("never blames the assistant when it does not know who made the newer version"
     expect(notice).toHaveTextContent("Your unsaved changes could not be saved on top of it.");
 });
 
-it("names the assistant only when this session saw the assistant make the current version", async () => {
+it("when only the save met the conflict it names no one, even if this session's head says the assistant made it", async () => {
+    // The head this session holds can be older than what the server has: someone else may have saved after it.
     noteDocumentHead("doc-1", "v3", "assistant-edit");
     saveVersion.mockRejectedValue(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
     render(view("v1"));
     await typeWhenReady();
     await act(async () => { await saveState.save?.(); });
     const notice = (await screen.findByText(NEW_TITLE)).closest("[role='status']") as HTMLElement;
-    expect(notice).toHaveTextContent("The assistant saved a new version of this document");
+    expect(notice).not.toHaveTextContent(/assistant/i);
+    expect(notice).toHaveTextContent("Your unsaved changes could not be saved on top of it.");
 });
 
 it("«Load the current version» after a save conflict reads the current version, drops the edits and moves the tab to it", async () => {
@@ -217,7 +219,13 @@ it("M: after its own save the tab moves to the saved version and the editor stay
     await typeWhenReady();
     await act(async () => { await saveState.save?.(); });
     await waitFor(() => expect(onVersionChange).toHaveBeenCalledWith({ id: "v2", version_number: 2 }));
+    // The saved version is read back from the server; the editor stays only because those bytes are
+    // the ones the viewer saved (exportDocx above), so wait for that read before asserting.
+    vi.mocked(authenticatedFetch).mockImplementation(async () => new Response(new Uint8Array([2])));
+    const reads = vi.mocked(authenticatedFetch).mock.calls.length;
     rerender(element("v2"));
+    await waitFor(() => expect(vi.mocked(authenticatedFetch).mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     expect(screen.getByTestId("renderer")).toBe(renderer);
 });
 
@@ -323,4 +331,18 @@ it("W2: if the move does not happen nothing was discarded: the edits stay and sa
     saveVersion.mockResolvedValue({ id: "v6", version_number: 6, source: "user_edit", created_at: "", filename: "a.docx" });
     await act(async () => { await saveState.save?.(); });
     expect(saveVersion).toHaveBeenCalledTimes(2);
+});
+
+it("edits made after the viewer's own save are saved first when the tab moves back to that saved version", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions: [{ id: "v2", version_number: 2 }] } as never);
+    const onVersionChange = vi.fn();
+    const element = (versionId: string) => <DocxView documentId="doc-1" versionId={versionId} canEdit defaultMode="edit" onSaveStateChange={onSaveStateChange} onVersionChange={onVersionChange} />;
+    const { rerender } = render(element("v1"));
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); }); // v2 is this viewer's own save
+    await waitFor(() => expect(onVersionChange).toHaveBeenCalledWith({ id: "v2", version_number: 2 }));
+    expect(saveVersion).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByText("type")); // typed again after it
+    rerender(element("v2")); // a route moves the tab to the version it saved earlier
+    await waitFor(() => expect(saveVersion).toHaveBeenCalledTimes(2));
 });

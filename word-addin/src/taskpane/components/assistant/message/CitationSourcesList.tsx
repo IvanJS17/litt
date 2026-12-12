@@ -7,6 +7,7 @@ import { citationQuote } from "../../../lib/citations";
 interface SourceRow {
   key: string;
   label: string;
+  /** `quote` is empty when the citation has no passage to go to: it is listed, but cannot be located. */
   entries: { ref: number; quote: string }[];
 }
 
@@ -16,8 +17,9 @@ export function citationSourceRows(
 ): SourceRow[] {
   const rows = new Map<string, SourceRow>();
   for (const [index, citation] of (citations ?? []).entries()) {
+    // A citation without quoted text is still listed (the step above counts it); it just cannot be
+    // located in the document.
     const quote = citationQuote(citation);
-    if (!quote) continue;
     const label = (citation.filename ?? citation.case_name ?? "").trim();
     // A citation that does not say where it comes from has no row to sit in.
     if (!label) continue;
@@ -65,7 +67,8 @@ export function CitationSourcesList({
                   key={entry.ref}
                   size="target"
                   aria-label={t("word.citationNumber", { number: entry.ref })}
-                  title={t("word.showInTheDocument")}
+                  title={entry.quote ? t("word.showInTheDocument") : undefined}
+                  disabled={!entry.quote}
                   onClick={() => onLocateCitation(entry.quote)}
                 >
                   {entry.ref}
