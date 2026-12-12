@@ -323,6 +323,12 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     invalid_triage_decision: "validation",
     // Requests, client profile and radar exist only on retainer matters (409).
     matter_not_retainer: "conflict",
+    // Client library: a person in training does not mark; only a retainer has one; a mark is for
+    // the document's current version (a newer one appeared); an archived matter takes no marks.
+    client_library_trainee: "forbidden",
+    client_library_not_retainer: "conflict",
+    client_library_version_not_current: "conflict",
+    client_library_matter_archived: "conflict",
     // Client profile: a fact needs a citation that is in the cited text; a
     // decided or stale fact cannot be confirmed.
     citation_required: "validation",

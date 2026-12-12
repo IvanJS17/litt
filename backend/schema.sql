@@ -27256,6 +27256,60 @@ create trigger org_members_archive_word_chats after delete
   execute procedure public.archive_departed_member_word_chats();
 
 
+-- 20261212_02_litt_client_library: the client library of a retainer matter (insert-only marks).
+
+create table if not exists public.client_library_events (
+  id uuid primary key default gen_random_uuid(),
+  seq bigint generated always as identity,
+  matter_id uuid not null references public.matters(id) on delete restrict,
+  document_id uuid not null,
+  version_id uuid not null,
+  action text not null check (action in ('marked', 'unmarked')),
+  actor_user_id uuid,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists client_library_events_seq_idx
+  on public.client_library_events (seq);
+create index if not exists client_library_events_matter_idx
+  on public.client_library_events (matter_id, document_id, seq desc);
+
+create or replace function public.client_library_events_guard()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if tg_op <> 'INSERT' then
+    raise exception 'client_library_events is insert-only; % is not allowed', tg_op
+      using errcode = '55000';
+  end if;
+  if not exists (
+    select 1 from public.matters m
+    where m.id = new.matter_id and m.is_retainer and m.visibility = 'private'
+  ) then
+    raise exception 'a client library belongs to a private retainer matter'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.client_library_events_guard() from public, anon, authenticated;
+
+drop trigger if exists client_library_events_guard_trigger on public.client_library_events;
+create trigger client_library_events_guard_trigger
+  before insert or update or delete on public.client_library_events
+  for each row execute function public.client_library_events_guard();
+
+alter table public.client_library_events enable row level security;
+
+revoke all on public.client_library_events from public, anon, authenticated;
+grant select on public.client_library_events to authenticated;
+grant select, insert on public.client_library_events to service_role;
+
+drop policy if exists client_library_events_select_member on public.client_library_events;
+create policy client_library_events_select_member on public.client_library_events
+  for select to authenticated using (public.matter_role(matter_id) is not null);
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -27607,5 +27661,6 @@ insert into public.schema_migrations (filename) values
   ('20261209_11_litt_law_alert_sweep.sql'),
   ('20261209_12_litt_law_alert_sweep_internal_failure.sql'),
   ('20261210_01_litt_word_chat_workspaces.sql'),
-  ('20261212_01_litt_word_chat_departure.sql')
+  ('20261212_01_litt_word_chat_departure.sql'),
+  ('20261212_02_litt_client_library.sql')
 on conflict (filename) do nothing;

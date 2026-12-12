@@ -65,6 +65,7 @@ import { clientProfileRouter } from "./modules/client-profile/client-profile.rou
 import { lawAlertsTodayRouter, matterLawAlertsRouter } from "./modules/law-alerts/lawAlerts.routes";
 import { matterRadarRouter, radarTodayRouter, ruleProposalsRouter } from "./modules/radar/radar.routes";
 import { myRetainersRouter, retainerReportRouter } from "./modules/retainer-report/retainer-report.routes";
+import { clientLibraryRouter } from "./modules/client-library/client-library.routes";
 import { emailIntakeRouter } from "./modules/email-intake/emailIntake.routes";
 import { whatsappRouter } from "./modules/whatsapp/whatsapp.routes";
 import { donnaUsageRouter, personCapacityRouter, requestCountsRouter, requestsRouter, requestTypesRouter } from "./modules/requests/requests.routes";
@@ -597,6 +598,7 @@ app.use("/projects/:projectId/matters/:matterId/radar", matterRadarRouter);
 app.use("/projects/:projectId/matters/:matterId/law-alerts", matterLawAlertsRouter);
 app.use("/projects/:projectId/rule-proposals", ruleProposalsRouter);
 app.use("/projects/:projectId/matters/:matterId/report", retainerReportRouter);
+app.use("/projects/:projectId/client-library", clientLibraryRouter);
 app.use("/orgs/:orgId/my-retainers", myRetainersRouter);
 app.use("/projects/:projectId/matters", matterSettingsRouter);
 app.use("/matters", mattersRouter);
