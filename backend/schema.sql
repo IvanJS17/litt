@@ -27310,6 +27310,39 @@ drop policy if exists client_library_events_select_member on public.client_libra
 create policy client_library_events_select_member on public.client_library_events
   for select to authenticated using (public.matter_role(matter_id) is not null);
 
+-- 20261212_03_litt_client_library_reserves: a mark names its bytes (version_revision); the table's select policy refuses a person in training.
+
+alter table public.client_library_events
+  add column if not exists version_revision uuid;
+
+-- True for an active member of the matter who is not in training. The helper
+-- the policy needs is not callable by the browser role, so this wrapper runs
+-- as its owner, with a fixed search_path, and answers only a boolean about the
+-- caller.
+create or replace function public.client_library_reader(p_matter uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.matter_role(p_matter) is not null
+    and not exists (
+      select 1
+      from public.matters mt
+      join public.workspaces w on w.id = mt.workspace_id
+      where mt.id = p_matter
+        and public.matter_member_in_training(w.organization_id, auth.uid())
+    );
+$$;
+
+revoke all on function public.client_library_reader(uuid) from public, anon, authenticated;
+grant execute on function public.client_library_reader(uuid) to authenticated;
+
+drop policy if exists client_library_events_select_member on public.client_library_events;
+create policy client_library_events_select_member on public.client_library_events
+  for select to authenticated using (public.client_library_reader(matter_id));
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -27662,5 +27695,6 @@ insert into public.schema_migrations (filename) values
   ('20261209_12_litt_law_alert_sweep_internal_failure.sql'),
   ('20261210_01_litt_word_chat_workspaces.sql'),
   ('20261212_01_litt_word_chat_departure.sql'),
-  ('20261212_02_litt_client_library.sql')
+  ('20261212_02_litt_client_library.sql'),
+  ('20261212_03_litt_client_library_reserves.sql')
 on conflict (filename) do nothing;

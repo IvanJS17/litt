@@ -130,12 +130,15 @@ export function MatterClientLibrary({ projectId, matterId }: { projectId: string
         ) : (
           <ul className="space-y-4">
             {library.pieces.map((piece) => {
-              const stale = piece.state === "newer_version";
+              const stale = piece.state !== "current";
+              const edited = piece.state === "edited";
               return (
                 <li key={piece.document_id} className="min-w-0 space-y-1 text-sm text-gray-800">
                   <p className="break-words font-medium text-gray-900">{piece.filename ?? t("clientLibrary.list.unnamed")}</p>
                   <p className="break-words text-xs text-gray-700">
-                    {stale
+                    {edited
+                      ? `${t("clientLibrary.state.edited")} · ${t("clientLibrary.list.editedDetail", { number: piece.marked_version_number ?? "?" })}`
+                      : stale
                       ? `${t("clientLibrary.state.newerVersion")} · ${t("clientLibrary.list.newerDetail", {
                           marked: piece.marked_version_number ?? "?",
                           current: piece.current_version_number ?? "?",

@@ -5923,7 +5923,8 @@
     },
     "state": {
       "current": "Current",
-      "newerVersion": "New version not marked"
+      "newerVersion": "New version not marked",
+      "edited": "Edited version not marked"
     },
     "action": {
       "mark": "Allow for the client",
@@ -5942,7 +5943,8 @@
       "version": "Version {number}",
       "newerDetail": "version {marked} was marked and the current one is {current}, which the client cannot read yet",
       "markedBy": "Marked by {name} on {date}",
-      "unknownPerson": "a person who is no longer here"
+      "unknownPerson": "a person who is no longer here",
+      "editedDetail": "the file of version {number} changed after it was marked, and the client cannot read it yet"
     }
   },
   "retainerReport": {

@@ -37,6 +37,7 @@ const asUser = (user: number, statement: string) =>
 const OWNER = 1;
 const EDITOR = 2;
 const VIEWER = 3;
+const TRAINEE = 4;
 const REVOKED = 5;
 const LEFT_FIRM = 6;
 const OUTSIDER = 7;
@@ -65,9 +66,11 @@ describe.skipIf(!container)("client library records in PostgreSQL", () => {
                 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
         psql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
         // Re-running the migration over the final shape must be a no-op.
-        const migration = readFileSync(resolve(process.cwd(), "migrations", "20261212_02_litt_client_library.sql"), "utf8");
-        psql(migration);
-        psql(migration);
+        for (const file of ["20261212_02_litt_client_library.sql", "20261212_03_litt_client_library_reserves.sql"]) {
+            const migration = readFileSync(resolve(process.cwd(), "migrations", file), "utf8");
+            psql(migration);
+            psql(migration);
+        }
     }, 180_000);
 
     afterAll(() => {
@@ -79,6 +82,7 @@ describe.skipIf(!container)("client library records in PostgreSQL", () => {
         // Replica mode skips the guard triggers (insert-only) for the cleanup only.
         psql(`set session_replication_role = replica;
             truncate public.client_library_events cascade;
+            delete from public.training_stages; delete from public.training_pupils; delete from public.training_mentors;
             delete from public.matter_memberships; delete from public.matters;
             delete from public.workspaces; delete from public.org_members;
             delete from public.organizations; delete from auth.users;`);
@@ -86,7 +90,7 @@ describe.skipIf(!container)("client library records in PostgreSQL", () => {
             insert into public.organizations(id, name, kind) values (${q(ORG)}, 'Firm', 'team'), (${q(OTHER_ORG)}, 'Other', 'team');
             insert into public.org_members(org_id, user_id, role) values
               (${q(ORG)}, ${q(OWNER)}, 'owner'), (${q(ORG)}, ${q(EDITOR)}, 'member'), (${q(ORG)}, ${q(VIEWER)}, 'member'),
-              (${q(ORG)}, ${q(REVOKED)}, 'member'),
+              (${q(ORG)}, ${q(REVOKED)}, 'member'), (${q(ORG)}, ${q(TRAINEE)}, 'member'),
               (${q(OTHER_ORG)}, ${q(OUTSIDER)}, 'owner');
             insert into public.workspaces(id, organization_id, name) values (${q(WORKSPACE)}, ${q(ORG)}, 'W');
             insert into public.matters(id, workspace_id, name, is_retainer) values
@@ -96,7 +100,9 @@ describe.skipIf(!container)("client library records in PostgreSQL", () => {
             insert into public.matter_memberships(matter_id, user_id, role, status) values
               (${q(MATTER)}, ${q(OWNER)}, 'matter_owner', 'active'), (${q(MATTER)}, ${q(EDITOR)}, 'editor', 'active'),
               (${q(MATTER)}, ${q(VIEWER)}, 'viewer', 'active'), (${q(MATTER)}, ${q(REVOKED)}, 'editor', 'revoked'),
-              (${q(MATTER)}, ${q(LEFT_FIRM)}, 'editor', 'active');`);
+              (${q(MATTER)}, ${q(LEFT_FIRM)}, 'editor', 'active'), (${q(MATTER)}, ${q(TRAINEE)}, 'editor', 'active');
+            insert into public.training_mentors(org_id, user_id) values (${q(ORG)}, ${q(EDITOR)});
+            insert into public.training_pupils(org_id, trainee_user_id, mentor_user_id) values (${q(ORG)}, ${q(TRAINEE)}, ${q(EDITOR)});`);
     });
 
     it("is created by the migration over the final schema without changing it (re-run twice in setup)", () => {
@@ -132,6 +138,22 @@ describe.skipIf(!container)("client library records in PostgreSQL", () => {
         const count = (user: number) => asUser(user, "select count(*) from public.client_library_events");
         for (const user of [OWNER, EDITOR, VIEWER]) expect(count(user), String(user)).toBe("1");
         for (const user of [REVOKED, LEFT_FIRM, OUTSIDER]) expect(count(user), String(user)).toBe("0");
+    });
+
+    it("refuses a person in training the records, as the API does, although they are on the matter's roster", () => {
+        psql(insertEvent());
+        expect(asUser(TRAINEE, "select count(*) from public.client_library_events")).toBe("0");
+        expect(asUser(EDITOR, "select count(*) from public.client_library_events")).toBe("1");
+        // The definition the policy asks (the SQL mirror of the API's).
+        expect(psql(`select public.matter_member_in_training(${q(ORG)}, ${q(TRAINEE)})`)).toBe("t");
+    });
+
+    it("records the bytes a mark was made for, and a version's revision changes with its file", () => {
+        psql(`insert into public.client_library_events(matter_id, document_id, version_id, version_revision, action, actor_user_id)
+              values (${q(MATTER)}, ${q(DOCUMENT)}, ${q(VERSION)}, ${q(77)}, 'marked', ${q(EDITOR)})`);
+        expect(psql("select version_revision from public.client_library_events")).toBe(uid(77));
+        // The trigger the library relies on: a replaced file renews text_revision, a rename does not.
+        expect(psql(`select pg_get_functiondef('public.document_text_revision_changed'::regproc) like '%new.storage_path is distinct from old.storage_path%'`)).toBe("t");
     });
 
     it("gives the browser no write at all, and the backend role insert and read only", () => {

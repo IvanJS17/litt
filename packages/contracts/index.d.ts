@@ -3999,9 +3999,12 @@ export type RetainerReportSentInput = {
 /**
  * `current`: the marked version is the document's current version, so the piece
  * counts. `newer_version`: the document has a newer version without a mark; the
- * piece does not count until a lawyer marks the current version.
+ * piece does not count until a lawyer marks the current version. `edited`: the
+ * marked version is still the current one but its file was replaced in place (or
+ * the mark predates the record of its bytes), so the piece does not count until
+ * a lawyer marks the version again.
  */
-export type ClientLibraryPieceState = "current" | "newer_version";
+export type ClientLibraryPieceState = "current" | "newer_version" | "edited";
 
 export type ClientLibraryPiece = {
   document_id: string;

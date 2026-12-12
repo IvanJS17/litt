@@ -71,6 +71,14 @@ describe("MatterClientLibrary", () => {
     expect(screen.queryByText(/^Current/)).not.toBeInTheDocument();
   });
 
+  it("states a piece whose file was replaced in place as «Edited version not marked», with the action to mark it again", async () => {
+    mocks.getClientLibrary.mockResolvedValue(library({ pieces: [piece({ state: "edited" })] }));
+    renderPage();
+    expect(await screen.findByText(/Edited version not marked · the file of version 2 changed after it was marked/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Current/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark the current version" })).toBeInTheDocument();
+  });
+
   it("marking the current version asks the one line first, then marks that version and says so once", async () => {
     const user = userEvent.setup();
     mocks.getClientLibrary.mockResolvedValue(library({ pieces: [piece({ state: "newer_version", current_version_id: "v3", current_version_number: 3 })] }));

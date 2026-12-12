@@ -5923,7 +5923,8 @@
     },
     "state": {
       "current": "Vigente",
-      "newerVersion": "Versión nueva sin marcar"
+      "newerVersion": "Versión nueva sin marcar",
+      "edited": "Versión editada sin marcar"
     },
     "action": {
       "mark": "Permitir al cliente",
@@ -5942,7 +5943,8 @@
       "version": "Versión {number}",
       "newerDetail": "se marcó la versión {marked} y la actual es la {current}, que el cliente aún no puede leer",
       "markedBy": "Marcada por {name} el {date}",
-      "unknownPerson": "una persona que ya no está"
+      "unknownPerson": "una persona que ya no está",
+      "editedDetail": "el archivo de la versión {number} cambió después de marcarla y el cliente aún no puede leerlo"
     }
   },
   "retainerReport": {
