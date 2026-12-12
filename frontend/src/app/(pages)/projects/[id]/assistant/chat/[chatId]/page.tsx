@@ -132,6 +132,7 @@ import type {
 import { panelDocumentFromCitation, panelDocumentType } from "@/app/components/shared/types";
 import { panelDocumentAtVersion } from "@/app/lib/panelDocumentAtVersion";
 import { documentVersionChanged, onDocumentVersionChanged } from "@/app/lib/documentVersionChanged";
+import { activateIfOpen } from "@/app/lib/versionHistoryRequest";
 import { reportOpenDocuments } from "@/app/lib/followDocumentVersion";
 import { resolvePanelDocumentVersionResult } from "@/app/components/assistant/panelDocumentVersion";
 import type { DocumentContentMode } from "@/app/components/shared/DocumentContent";
@@ -1727,11 +1728,14 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         onDocumentVersionRestored: changeDocumentVersion,
         // «Abrir historial de versiones»: bring the open tab forward, version untouched.
         onActivateDocument: (documentId: string) => {
-            if (!tabs.some((tab) => tab.documentId === documentId)) return false;
-            switchTab(documentId);
-            setMobileView("document");
-            setDocumentHidden(false);
-            return true;
+            return activateIfOpen(
+                tabs.some((tab) => tab.documentId === documentId),
+                () => {
+                    switchTab(documentId);
+                    setMobileView("document");
+                    setDocumentHidden(false);
+                },
+            );
         },
         onEditViewClick: handleEditViewClick,
         onEditResolveStart: handleEditResolveStart,

@@ -10,6 +10,11 @@
 //      it, in the same handler (ANNOUNCE_WINDOW lines), so a second, silent path inside a file that
 //      already announces for another one is caught. A file listed in DELEGATES announces through
 //      the file named there (UndoTurnEdits -> AssistantMessage).
+//   3. Why announcing is enough (573-R3): a call site never moves the viewer itself. The viewer, the
+//      explorer and the header follow the ONE announcement through its subscribers (the project page
+//      listens with `onDocumentVersionChanged`; `followDocumentVersion` then moves the open tab). So
+//      requiring each call site to also "move the viewer" would only duplicate that path and let the two
+//      drift; the guard instead pins that the announcement has a production subscriber (last test).
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -44,7 +49,11 @@ const ANNOUNCE_WINDOW = 15;
 
 /** The guarded calls in `code` that are not followed by an announcement within ANNOUNCE_WINDOW lines. */
 export function unannouncedCalls(code: string, guarded: readonly string[]): string[] {
-    const lines = code.split("\n");
+    // Comments name functions too; blank them (keeping every line number) so prose cannot trip the guard.
+    const lines = code
+        .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ""))
+        .split("\n")
+        .map((line) => line.replace(/\/\/.*$/, ""));
     const found: string[] = [];
     lines.forEach((line, index) => {
         const name = guarded.find((candidate) => new RegExp(`\\b${candidate}\\(`).test(line));
@@ -113,5 +122,18 @@ describe("one path for a change of version", () => {
         const silent = "const b = await deleteDocumentVersion(id, v);\nrefreshTable();\n" + "// filler\n".repeat(ANNOUNCE_WINDOW + 2) + "documentVersionChanged({ documentId: id });\n";
         expect(unannouncedCalls(announced, GUARDED)).toEqual([]);
         expect(unannouncedCalls(announced + silent, GUARDED)).toEqual(["deleteDocumentVersion (line 3)"]);
+    });
+
+    it("a function named only in a comment is not a call", () => {
+        const code = "// restore with deleteDocumentVersion( id )\n/* uploadDocumentVersion(\n x */\nconst ok = 1;\n";
+        expect(unannouncedCalls(code, GUARDED)).toEqual([]);
+        expect(unannouncedCalls("await deleteDocumentVersion(id, v); // no announce\n", GUARDED)).toEqual(["deleteDocumentVersion (line 1)"]);
+    });
+
+    it("the announcement has a production listener that moves what is on screen (so announcing is enough)", () => {
+        const listeners = files(join(SRC, "app")).filter(
+            (file) => file !== join(SRC, "app/lib/documentVersionChanged.ts") && /\bonDocumentVersionChanged\(/.test(readFileSync(file, "utf8")),
+        );
+        expect(listeners.map((file) => relative(SRC, file))).toContain("app/(pages)/projects/[id]/assistant/chat/[chatId]/page.tsx");
     });
 });

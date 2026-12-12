@@ -400,6 +400,24 @@ describe("resolveTrackedChange with the ids of several changes at once", () => {
         expect(back).not.toContain("Texto ");
         expect(back).toContain("No se decide.");
     });
+    it("565-W1: the mark of an inserted paragraph and the words inside it, named together, are both decided", async () => {
+        const bytes = await makeDocx(para("Uno.") + `<w:p>${mark("11")}${run("10", "Nueva cláusula.")}</w:p>`);
+        const accepted = await resolveTrackedChange(bytes, ["11", "10"], "accept");
+        expect([...accepted.foundIds].sort()).toEqual(["10", "11"]);
+        const xmlA = await readDocumentXml(accepted.bytes);
+        expect(xmlA).toContain("Nueva cláusula.");
+        expect(xmlA).not.toMatch(/w:id="1[01]"/);
+        const rejected = await resolveTrackedChange(bytes, ["11", "10"], "reject");
+        expect([...rejected.foundIds].sort()).toEqual(["10", "11"]);
+        expect(await readDocumentXml(rejected.bytes)).not.toContain("Nueva cláusula.");
+    });
+    it("565-W1: a change of the OTHER kind inside the paragraph is not reported decided (the call still fails closed)", async () => {
+        const del = '<w:del w:id="12" w:author="X" w:date="2026-12-01T00:00:00Z"><w:r><w:delText>viejo</w:delText></w:r></w:del>';
+        const bytes = await makeDocx(`<w:p>${mark("11")}${run("10", "Nueva.")}${del}</w:p>`);
+        const accepted = await resolveTrackedChange(bytes, ["11", "12"], "accept");
+        expect([...accepted.foundIds].sort()).toEqual(["11"]);
+        expect(await readDocumentXml(accepted.bytes)).toContain('w:id="12"');
+    });
     it("finds nothing when none of the ids is in the file", async () => {
         const out = await resolveTrackedChange(await makeDocx(para("Uno.")), ["1", "2"], "accept");
         expect(out).toMatchObject({ found: false, foundIds: [] });

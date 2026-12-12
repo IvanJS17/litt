@@ -32,3 +32,32 @@ export function takeVersionHistoryRequest(documentId: string): boolean {
     held = null;
     return true;
 }
+
+/**
+ * The production side of an «activate the document's tab» callback (the project page and ChatView
+ * each have one): nothing moves when the document has no open tab; otherwise the viewer is brought
+ * forward (unfolded, or the one-view mobile screen switched to it) and the callback answers true.
+ */
+export function activateIfOpen(tabIsOpen: boolean, bringForward: () => void): boolean {
+    if (!tabIsOpen) return false;
+    bringForward();
+    return true;
+}
+
+/**
+ * «Abrir historial de versiones» on a card. The history is the picker of the document's tab, and a
+ * picker in a viewer that is folded or off-screen opens its menu on an invisible anchor; so the open
+ * tab is brought forward FIRST (the viewer keeps its version), then the picker is asked to open: at
+ * once when it is already the visible tab, else the request is held for the picker that becomes
+ * visible. Only a document with no open tab is opened (its picker opens as it mounts).
+ */
+export function openVersionHistory(
+    documentId: string,
+    hooks: { activate?: (documentId: string) => boolean; open?: () => void },
+): void {
+    const activated = hooks.activate?.(documentId) ?? false;
+    const canShow = !!(hooks.activate || hooks.open);
+    if (requestVersionHistory(documentId, canShow)) return;
+    if (activated) return;
+    hooks.open?.();
+}

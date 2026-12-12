@@ -66,7 +66,7 @@ import { UndoTurnEdits } from "./message/UndoTurnEdits";
 import { FormatChangesCard } from "./message/FormatChangesCard";
 import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
 import { resolveCurrentHead, useDocumentHead, useWithdrawnVersions } from "@/app/lib/documentState";
-import { requestVersionHistory } from "@/app/lib/versionHistoryRequest";
+import { openVersionHistory } from "@/app/lib/versionHistoryRequest";
 
 import type { TrainingNoteView } from "@mike/ui";
 import { TrainingResultStrip } from "./TrainingResultStrip";
@@ -1264,24 +1264,23 @@ function AssistantMessageImpl({
                                         versionId={e.version_id}
                                         previousVersionId={e.previous_version_id}
                                         canEdit={canEdit}
-                                        onOpenHistory={() => {
-                                            // The history is the picker of the document's tab: open the
-                                            // document if it is not open, then ask its picker to open.
-                                            // A tab already showing it opens its picker and nothing else
-                                            // moves (the viewer keeps its version); only without one is
-                                            // the document opened, and its picker opens as it mounts.
-                                            const canShow = !!(onActivateDocument || onOpenDocument);
-                                            if (requestVersionHistory(e.document_id, canShow)) return;
-                                            // An open tab that is not the visible one is brought forward as it is
-                                            // (its picker, now visible, takes the held request).
-                                            if (onActivateDocument?.(e.document_id)) return;
-                                            onOpenDocument?.({
-                                                documentId: e.document_id,
-                                                filename: e.filename,
-                                                versionId: null,
-                                                versionNumber: null,
-                                            });
-                                        }}
+                                        onOpenHistory={() =>
+                                            // The viewer is brought forward before the picker is asked to
+                                            // open (a folded or one-view viewer would hide its menu); the
+                                            // version it shows never changes. See openVersionHistory.
+                                            openVersionHistory(e.document_id, {
+                                                activate: onActivateDocument,
+                                                open: onOpenDocument
+                                                    ? () =>
+                                                          onOpenDocument({
+                                                              documentId: e.document_id,
+                                                              filename: e.filename,
+                                                              versionId: null,
+                                                              versionNumber: null,
+                                                          })
+                                                    : undefined,
+                                            })
+                                        }
                                         onBeforeRestore={onBeforeDocumentRestore ? () => onBeforeDocumentRestore(e.document_id) : undefined}
                                         onRestored={(restored) =>
                                             versionChanged(e.document_id, restored.versionId, "undo", {
