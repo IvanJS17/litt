@@ -54,12 +54,12 @@ export function DocumentVersionPicker({
     // «Abrir historial de versiones» in a chat card opens this picker (now, or as soon as it mounts).
     useEffect(() => {
         const asked = () => {
-            if (!disabled) setOpen(true);
+            if (disabled) return false;
+            setOpen(true);
+            return true;
         };
         if (takeVersionHistoryRequest(documentId)) asked();
-        return onVersionHistoryRequest((id) => {
-            if (id === documentId) asked();
-        });
+        return onVersionHistoryRequest((id) => id === documentId && asked());
     }, [documentId, disabled]);
     const selectedId = versionId ?? result?.current_version_id ?? "";
     const versions = result?.versions

@@ -147,7 +147,8 @@ export function UndoTurnEdits({
     // The document moved on (or its open viewer holds unsaved edits, which going back would have to
     // save first and so count as «edited after»): say so from the start, no click to learn it.
     if ((head !== null && head !== versionId) || dirty)
-        return <Note text={t("undoTurnEditedSince")} openHistory={onOpenHistory} label={t("undoTurnOpenHistory")} />;
+        // While the viewer holds unsaved edits its version picker is closed to changes: no button that would do nothing.
+        return <Note text={t("undoTurnEditedSince")} openHistory={dirty ? undefined : onOpenHistory} label={t("undoTurnOpenHistory")} />;
     return (
         <button
             ref={button}

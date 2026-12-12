@@ -22,6 +22,8 @@ export async function followDocumentVersion(
     documentId: string,
     versionId: string,
     apply: (version: DocumentVersion) => void,
+    /** The viewer could not be moved (the list cannot be read, or lacks the version): the card says so. */
+    onFail?: () => void,
 ): Promise<void> {
     noteDocumentHead(documentId, versionId);
     if (followed.get(documentId) === versionId) return;
@@ -36,6 +38,8 @@ export async function followDocumentVersion(
             if (version) {
                 followed.set(documentId, target);
                 apply(version);
+            } else if (wanted.get(documentId) === target) {
+                onFail?.();
             }
             const next: string | undefined = wanted.get(documentId);
             target = next === target ? undefined : next;

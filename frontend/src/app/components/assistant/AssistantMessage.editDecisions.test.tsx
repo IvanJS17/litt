@@ -10,7 +10,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
 }));
 
 import { announceDocRevisionsResolved } from "@/app/lib/docxDecisionBus";
-import { noteDocumentHead, resetDocumentState } from "@/app/lib/documentState";
+import { noteDocumentHead, resetDocumentState, setViewerDirty } from "@/app/lib/documentState";
 import { resetFollowedVersions } from "@/app/lib/followDocumentVersion";
 import { onVersionHistoryRequest } from "@/app/lib/versionHistoryRequest";
 import { AssistantMessage } from "./AssistantMessage";
@@ -65,6 +65,27 @@ describe("AssistantMessage: the assistant's proposals offer only what the person
         expect(asked).toHaveBeenCalledWith("d1");
         stop();
     });
+
+    it("with the document already open in another version, the picker of THAT tab opens and nothing else is asked or moved", () => {
+        noteDocumentHead("d1", "v3");
+        const onOpenDocument = vi.fn();
+        const opened = vi.fn(() => true);
+        const stop = onVersionHistoryRequest(opened);
+        render(<AssistantMessage events={edited([annotation(1)])} onOpenDocument={onOpenDocument} onDocumentVersionRestored={vi.fn()} />);
+        fireEvent.click(screen.getByRole("button", { name: "Open the version history" }));
+        expect(opened).toHaveBeenCalledWith("d1");
+        expect(onOpenDocument).not.toHaveBeenCalled();
+        stop();
+    });
+
+    it("an open viewer with unsaved edits gets no history button that would do nothing", () => {
+        noteDocumentHead("d1", "v3");
+        act(() => setViewerDirty("d1", true));
+        render(<AssistantMessage events={edited([annotation(1)])} onOpenDocument={vi.fn()} />);
+        expect(screen.getByText(/edited or saved after this reply/)).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Open the version history" })).toBeNull();
+        act(() => setViewerDirty("d1", false));
+    });
 });
 
 describe("AssistantMessage: one truth of the version after a decision", () => {
@@ -85,6 +106,16 @@ describe("AssistantMessage: one truth of the version after a decision", () => {
         });
         await waitFor(() => expect(onDocumentVersionRestored).toHaveBeenCalledWith("d1", { id: "v3", version_number: 3 }));
         expect(mocks.resolve).toHaveBeenCalledWith("d1", "e1", "accept");
+    });
+
+    it("when the viewer cannot be moved, the card says the decision was saved and to reopen the document (gray, no alert)", async () => {
+        mocks.list.mockRejectedValue(new Error("offline"));
+        render(<AssistantMessage events={edited([annotation(1)])} onDocumentVersionRestored={vi.fn()} />);
+        fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+        const line = await screen.findByText("The decision was saved. Reopen the document to see the new version.");
+        expect(line).toHaveClass("text-gray-600");
+        expect(line.className).not.toMatch(/red/);
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("with nothing to move (no viewer wired, or a decision without a version) nothing is asked", async () => {

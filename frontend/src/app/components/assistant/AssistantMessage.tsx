@@ -213,6 +213,9 @@ function AssistantMessageImpl({
         Record<string, { url: string; trainingHeld: boolean }>
     >({});
 
+    // Documents whose viewer could not follow the version a decision made.
+    const [followFailed, setFollowFailed] = useState<Set<string>>(() => new Set());
+
     const handleEditResolved = (args: {
         editId: string;
         documentId: string;
@@ -234,8 +237,23 @@ function AssistantMessageImpl({
         // One truth of the version: the open viewer's tab and header move to the version the
         // decision made (card or right-click), through the same path as choosing it in the tab.
         if (args.versionId && onDocumentVersionRestored) {
-            void followDocumentVersion(args.documentId, args.versionId, (version) =>
-                onDocumentVersionRestored(args.documentId, version),
+            const setFailed = (failed: boolean) =>
+                setFollowFailed((current) => {
+                    if (current.has(args.documentId) === failed) return current;
+                    const next = new Set(current);
+                    if (failed) next.add(args.documentId);
+                    else next.delete(args.documentId);
+                    return next;
+                });
+            void followDocumentVersion(
+                args.documentId,
+                args.versionId,
+                (version) => {
+                    setFailed(false);
+                    onDocumentVersionRestored(args.documentId, version);
+                },
+                // The decision is saved but the viewer could not be moved: say so, calmly.
+                () => setFailed(true),
             );
         }
     };
@@ -1067,6 +1085,15 @@ function AssistantMessageImpl({
                                             />
                                         )}
                                         {formatCards}
+                                        {[...followFailed].map((documentId) => (
+                                            <p
+                                                key={`follow-failed-${documentId}`}
+                                                role="status"
+                                                className="text-xs text-gray-600"
+                                            >
+                                                {t("assistant.editCardsSection.versionNotFollowed")}
+                                            </p>
+                                        ))}
                                     </>
                                 );
                             })()}
@@ -1158,13 +1185,16 @@ function AssistantMessageImpl({
                                         onOpenHistory={() => {
                                             // The history is the picker of the document's tab: open the
                                             // document if it is not open, then ask its picker to open.
-                                            onOpenDocument?.({
-                                                documentId: e.document_id,
-                                                filename: e.filename,
-                                                versionId: null,
-                                                versionNumber: null,
-                                            });
-                                            requestVersionHistory(e.document_id);
+                                            // A tab already showing it opens its picker and nothing else
+                                            // moves (the viewer keeps its version); only without one is
+                                            // the document opened, and its picker opens as it mounts.
+                                            if (!requestVersionHistory(e.document_id))
+                                                onOpenDocument?.({
+                                                    documentId: e.document_id,
+                                                    filename: e.filename,
+                                                    versionId: null,
+                                                    versionNumber: null,
+                                                });
                                         }}
                                         onBeforeRestore={onBeforeDocumentRestore ? () => onBeforeDocumentRestore(e.document_id) : undefined}
                                         onRestored={

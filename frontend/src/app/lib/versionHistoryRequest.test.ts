@@ -3,12 +3,12 @@ import { onVersionHistoryRequest, requestVersionHistory, takeVersionHistoryReque
 
 describe("versionHistoryRequest: «Abrir historial de versiones» reaches the picker of that document's tab", () => {
     it("tells a picker that is already there, and only the one asked for", () => {
-        const mine = vi.fn();
+        const mine = vi.fn(() => true);
         const stop = onVersionHistoryRequest(mine);
-        requestVersionHistory("d1");
+        expect(requestVersionHistory("d1")).toBe(true);
         expect(mine).toHaveBeenCalledWith("d1");
         stop();
-        requestVersionHistory("d1");
+        expect(requestVersionHistory("d1")).toBe(false);
         expect(mine).toHaveBeenCalledTimes(1);
     });
 

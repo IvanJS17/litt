@@ -265,7 +265,7 @@ fails silently.
   dirty state (`DocxView`). A read that fails offers «Volver» anyway: the server's 409 stays the
   authority. If the document moved on or the viewer is dirty, the calm 409 sentence is shown from the
   start with a text button «Abrir historial de versiones» (it opens the document if needed and the
-  version picker of its tab, `lib/versionHistoryRequest.ts`) and no confirmation to go through.
+  version picker of its tab, `lib/versionHistoryRequest.ts`) and no confirmation to go through. If a tab of that document is already open, its picker opens and nothing else moves (no re-open at another version); only without one is the document opened. With unsaved edits in the viewer the picker is closed to changes, so no button is drawn.
 - **A failed decision is told on the card.** Every failed accept/reject (card or «todo») paints one line:
   «No se pudo guardar la aceptación; se revirtió.» plus the reason from `describeError` (gray for a
   refusal or conflict, amber for anything else, never red, never a raw error), and the optimistic
@@ -279,7 +279,7 @@ fails silently.
 - **One truth of the version.** After a decision from the card or from the right-click, the viewer's tab
   and header move to the version the route returns (`lib/followDocumentVersion.ts`, through the same
   `requestClose` + `onVersionChange` path as choosing a version), so explorer, tab and header agree. A
-  bulk decision moves the viewer once per document at a time and ends on the last version.
+  bulk decision moves the viewer once per document at a time and ends on the last version. If the version list cannot be read (or lacks the version) the viewer cannot be moved, and the card says so in a gray line: «La decisión se guardó. Vuelve a abrir el documento para ver la versión nueva.»
 - **Format changes** have no `document_edits` row, so the `doc_edited` event carries `format_changes`
   (how many `rPrChange`/`pPrChange` the call made) and the answer shows one minimal card per document:
   «2 cambios de formato en el documento. Revísalos en el visor (clic derecho → Aceptar o Rechazar)» and
