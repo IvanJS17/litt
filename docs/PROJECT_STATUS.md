@@ -370,6 +370,9 @@ matter now:
 - Dependabot pull requests open and not merged on 2026-11-30: #298, #300 and #394 to #399. #296, #297,
   #299, #301 and #302 were closed by Dependabot on 2026-11-30 (superseded). #207, #235, #236 and #237 are
   closed without a merge.
+- `docxodus` 15.1.0 → 17.1.0 (2026-12-12, replaces Dependabot #525, which stays open until this merges): the focused docx
+  tests pass unchanged except the two compare counts in `docxCompare.test.ts` (17.1.0 describes the edits better; see
+  `document-compare.md`). The editor fixtures regenerate with the same `document.xml`, so none changed. Not deployed.
 - Owner check after `20261201d`, not yet run: sign in, upload a Word file, open a chat that reads a long
   document, write into an existing conversation from a connected app, print an open Word file, and open the
   panel inside Word.

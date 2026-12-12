@@ -27,9 +27,12 @@ function view(xml: string, mode: "accept" | "reject"): string[] {
     .filter((text) => text.trim() !== "");
 }
 
+// docxodus 17: par1 edits the renumbered clause labels in place (CUARTA/TERCERA, ...) where 15 moved
+// whole clauses (4 move ranges left, was 16); par2 marks only the one run that became bold (was 3:
+// the two neighbours kept their formatting). Accept all / reject all below still give each file back.
 const PAIRS = [
-  { name: "par1_arrendamiento", ins: 10, del: 9, fmt: 0 },
-  { name: "par2_servicios", ins: 11, del: 4, fmt: 3 },
+  { name: "par1_arrendamiento", ins: 12, del: 11, fmt: 0 },
+  { name: "par2_servicios", ins: 11, del: 4, fmt: 1 },
   { name: "par3_confidencialidad", ins: 3, del: 3, fmt: 0 },
 ];
 
