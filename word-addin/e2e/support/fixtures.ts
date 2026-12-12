@@ -319,15 +319,17 @@ export const test = base.extend<{ addin: Addin }>({
     });
 
     // A firm's keys, asked for when the pane is in an organization's workspace:
-    // hermetic default, the firm holds a Claude key (a spec may override it).
+    // hermetic default, the firm holds the same keys the Personal default
+    // does, so a model chosen in Personal stays available (a spec may
+    // override it).
     await page.route("**/orgs/*/api-keys", (route, request) => {
       if (request.method() !== "GET") return route.fallback();
       const configured = {
         claude: true,
-        gemini: false,
-        openai: false,
+        gemini: true,
+        openai: true,
         openrouter: false,
-        sources: { claude: "org", gemini: null, openai: null, openrouter: null },
+        sources: { claude: "org", gemini: "org", openai: "org", openrouter: null },
       };
       return route.fulfill({
         status: 200,
