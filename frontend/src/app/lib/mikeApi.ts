@@ -8202,6 +8202,42 @@ export async function unmarkClientLibraryDocument(
     return result;
 }
 
+/** The client's people a lawyer authorized to ask the assistant (docs/client-library.md); numbers come back as the last four digits. */
+export async function getClientAuthorizedPeople(projectId: string): Promise<import("@mike/contracts").ClientAuthorizedPeople> {
+    const people = await apiRequest<import("@mike/contracts").ClientAuthorizedPeople>("matter.report", `${clientLibraryPath(projectId)}/people`);
+    if (!isPlainObject(people) || typeof people.retainer !== "boolean" || typeof people.can_write !== "boolean" || !Array.isArray(people.people))
+        throw new Error("Malformed authorized people response");
+    return people;
+}
+
+/** Authorizes a person of the client. The server asks the second factor when the person has one. */
+export async function addClientAuthorizedPerson(
+    projectId: string,
+    input: import("@mike/contracts").ClientAuthorizedPersonInput,
+): Promise<import("@mike/contracts").ClientAuthorizedPerson> {
+    const person = await withStepUp(() => apiRequest<import("@mike/contracts").ClientAuthorizedPerson>("matter.report", `${clientLibraryPath(projectId)}/people`, jsonInit("POST", input)));
+    if (!isPlainObject(person) || typeof person.person_id !== "string") throw new Error("Malformed authorized people response");
+    return person;
+}
+
+/** Removes a person's authorization; it takes effect at once. The server asks the second factor when the person has one. */
+export async function removeClientAuthorizedPerson(projectId: string, personId: string): Promise<import("@mike/contracts").ClientAuthorizedRemoveResult> {
+    const result = await withStepUp(() =>
+        apiRequest<import("@mike/contracts").ClientAuthorizedRemoveResult>("matter.report", `${clientLibraryPath(projectId)}/people/${encodeURIComponent(personId)}`, { method: "DELETE" }),
+    );
+    if (!isPlainObject(result) || result.removed !== true) throw new Error("Malformed authorized people response");
+    return result;
+}
+
+/** Confirms a person's authorization for another 12 months. The server asks the second factor when the person has one. */
+export async function reconfirmClientAuthorizedPerson(projectId: string, personId: string): Promise<import("@mike/contracts").ClientAuthorizedPerson> {
+    const person = await withStepUp(() =>
+        apiRequest<import("@mike/contracts").ClientAuthorizedPerson>("matter.report", `${clientLibraryPath(projectId)}/people/${encodeURIComponent(personId)}/reconfirm`, { method: "POST" }),
+    );
+    if (!isPlainObject(person) || typeof person.person_id !== "string") throw new Error("Malformed authorized people response");
+    return person;
+}
+
 // ---------------------------------------------------------------------------
 // The firm's linked WhatsApp number (docs/whatsapp.md): owners and admins only
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { UserCheck } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -11,6 +11,7 @@ import { MatterSectionNav } from "@/app/components/profile/MatterSectionNav";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { LIQUID_SUBTLE_PANEL_SURFACE_CLASS } from "@/app/components/ui/liquid-surface";
 import { useClientLibrary } from "@/app/hooks/useClientLibrary";
+import { ClientAuthorizedPeople } from "./ClientAuthorizedPeople";
 import { notifyError } from "@/app/lib/userFacingError";
 
 /**
@@ -19,7 +20,8 @@ import { notifyError } from "@/app/lib/userFacingError";
  * and when. A piece counts while its marked version is the document's current
  * one; when a newer version exists without a mark it is listed as «Versión nueva
  * sin marcar» and a lawyer marks the current version. Owners and editors who are
- * not in training change it; every other member reads it.
+ * not in training change it; every other member reads it. Below it, «Quién puede preguntar»: the client's
+ * people authorized to ask the assistant (ClientAuthorizedPeople).
  */
 export function MatterClientLibrary({ projectId, matterId }: { projectId: string; matterId: string }) {
   const t = useTranslations();
@@ -31,9 +33,15 @@ export function MatterClientLibrary({ projectId, matterId }: { projectId: string
   const listHeading = useRef<HTMLHeadingElement>(null);
 
   // The row's own button leaves when its change lands, so focus goes to the list's heading, never to the page.
+  // It is moved by an effect, which runs after the closing confirmation has handed focus back to its trigger
+  // (a timer or a frame could run before that and lose to it).
+  const [focusRequest, setFocusRequest] = useState(0);
+  useEffect(() => {
+    if (focusRequest) listHeading.current?.focus();
+  }, [focusRequest]);
   const settled = (message: string) => {
     setNotice(message);
-    window.requestAnimationFrame(() => listHeading.current?.focus());
+    setFocusRequest((count) => count + 1);
   };
 
   async function remove(piece: ClientLibraryPiece) {
@@ -177,6 +185,7 @@ export function MatterClientLibrary({ projectId, matterId }: { projectId: string
       <div className="mx-auto max-w-4xl space-y-5">
         {header}
         {body}
+        {state.status === "ready" ? <ClientAuthorizedPeople projectId={projectId} /> : null}
       </div>
       <ConfirmPopup
         open={!!confirming}

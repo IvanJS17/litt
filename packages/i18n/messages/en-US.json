@@ -5947,6 +5947,51 @@
       "editedDetail": "the file of version {number} changed after it was marked, and the client cannot read it yet"
     }
   },
+  "clientAuthorized": {
+    "title": "Who can ask",
+    "subtitle": "The client's people a lawyer of the matter authorized to ask Donna questions. Each authorization lasts 12 months and is reconfirmed with one click. Anyone not listed gets no answer.",
+    "readOnly": "Only the matter's owners and editors authorize people. Here you can see who is authorized.",
+    "loading": "Loading \"Who can ask\"",
+    "couldNotLoad": "Couldn't load \"Who can ask\".",
+    "retry": "Retry",
+    "working": "One moment…",
+    "added": "The person is authorized for 12 months.",
+    "removed": "{name} can no longer ask.",
+    "reconfirmed": "{name} is authorized for another 12 months.",
+    "couldNotAdd": "Couldn't authorize the person.",
+    "couldNotRemove": "Couldn't remove the person.",
+    "couldNotReconfirm": "Couldn't reconfirm the person.",
+    "none": {
+      "title": "Nobody can ask yet",
+      "description": "Add the client's people who may ask Donna about this matter. Anyone not on the list gets no answer."
+    },
+    "numberMasked": "WhatsApp •••• {digits}",
+    "numberEnding": "WhatsApp ending in {digits}",
+    "authorizedBy": "Authorized by {name} on {date}",
+    "unknownPerson": "a person who is no longer here",
+    "expiresOn": "Expires on {date}",
+    "expiredOn": "Expired on {date}: cannot ask until you reconfirm",
+    "action": {
+      "reconfirm": "Reconfirm",
+      "remove": "Remove",
+      "removeNamed": "Remove {name}"
+    },
+    "form": {
+      "title": "Authorize a person",
+      "name": "Name",
+      "roleTitle": "Position (optional)",
+      "roleTitleHint": "General counsel",
+      "number": "WhatsApp number",
+      "numberHint": "55 1234 5678",
+      "numberHelp": "With a 10-digit area code, or with + and the country code. Only the last 4 digits are kept for display; the number is never shown again.",
+      "submit": "Authorize"
+    },
+    "error": {
+      "number": "That number is not valid. Type it with a 10-digit area code, or with + and the country code.",
+      "duplicate": "That number is already on the list. If it expired, use \"Reconfirm\".",
+      "limit": "The list has reached 50 people. Remove someone before adding another person."
+    }
+  },
   "retainerReport": {
     "title": "Retainer report",
     "nav": "Report",

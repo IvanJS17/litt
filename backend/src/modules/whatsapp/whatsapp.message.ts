@@ -5,8 +5,8 @@
  * Pure: reads the object it is given and touches nothing.
  */
 
-import { createHmac } from "node:crypto";
 import { mediaFitsItsType } from "../../lib/media/signatures";
+import { WHATSAPP_OWN_SENDER, hashWhatsappSender } from "../../lib/whatsappSender";
 import { MAX_MESSAGE_CHARS, MAX_SENDER_CHARS } from "./whatsapp.shared";
 
 export type ParsedMessage = {
@@ -63,8 +63,8 @@ export function parseMessage(orgId: string, raw: unknown): ParsedMessage | null 
   const sentAt = new Date(seconds ? seconds * 1000 : Date.now());
   const fromMe = raw.key.fromMe === true;
   const participant = str(raw.key.participant) || str(raw.participant);
-  // Keyed with the server's secret: a stolen copy of the table cannot be reversed by trying phone numbers.
-  const senderHash = createHmac("sha256", process.env.USER_API_KEYS_ENCRYPTION_SECRET ?? "").update(`${orgId}:${fromMe ? "me" : participant}`).digest("hex").slice(0, 32);
+  // Keyed with the server's secret (lib/whatsappSender.ts, shared with the client library's authorized people).
+  const senderHash = hashWhatsappSender(orgId, fromMe ? WHATSAPP_OWN_SENDER : participant);
   const senderName = fromMe ? "Despacho" : cleanLine(str(raw.pushName), MAX_SENDER_CHARS) || "Participante";
   const base = { waMessageId, senderHash, senderName, fromMe, sentAt };
 

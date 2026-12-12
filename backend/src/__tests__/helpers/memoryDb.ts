@@ -18,7 +18,7 @@ export function memoryDb(
     tables: Record<string, Row[]>,
     rpcs: Record<string, RpcHandler> = {},
     /** PostgREST's `max_rows`: a select returns at most this many rows, silently. */
-    options: { maxRows?: number; /** Columns that are unique together, by table: an insert that repeats them fails with 23505. */ unique?: Record<string, string[]>; /** Like `unique`, but a row with a null in one of the columns conflicts with nothing (a partial unique index `where col is not null`). */ uniqueWhenSet?: Record<string, string[]>; /** An identity column by table: an insert numbers it, 1, 2, 3 ... as `generated always as identity` does. */ identity?: Record<string, string> } = {},
+    options: { maxRows?: number; /** Columns that are unique together, by table: an insert that repeats them fails with 23505. */ unique?: Record<string, string[]>; /** Like `unique`, but a row with a null in one of the columns conflicts with nothing (a partial unique index `where col is not null`). */ uniqueWhenSet?: Record<string, string[]>; /** An identity column by table: an insert numbers it, 1, 2, 3 ... as `generated always as identity` does. */ identity?: Record<string, string>; /** Column defaults by table, evaluated at each insert (`default now()`): a row that sets the column itself wins. */ defaults?: Record<string, () => Row> } = {},
 ) {
     const failures: { table: string; op: string; error: unknown }[] = [];
     const from = (table: string) => {
@@ -46,6 +46,7 @@ export function memoryDb(
                 const identity = options.identity?.[table];
                 const inserted = (Array.isArray(payload) ? payload : [payload!]).map((r) => ({
                     id: randomUUID(),
+                    ...(options.defaults?.[table]?.() ?? {}),
                     ...r,
                     ...(identity ? { [identity]: Math.max(0, ...rows.map((existing) => Number(existing[identity]) || 0)) + 1 } : {}),
                 }));

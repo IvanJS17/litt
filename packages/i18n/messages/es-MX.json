@@ -5947,6 +5947,51 @@
       "editedDetail": "el archivo de la versión {number} cambió después de marcarla y el cliente aún no puede leerlo"
     }
   },
+  "clientAuthorized": {
+    "title": "Quién puede preguntar",
+    "subtitle": "Las personas del cliente que un abogado del asunto autorizó para hacerle preguntas a Donna. Cada autorización dura 12 meses y se reconfirma con un clic. Quien no está aquí no recibe respuesta.",
+    "readOnly": "Solo propietarios y editores del asunto autorizan personas. Aquí puedes ver quiénes están autorizadas.",
+    "loading": "Cargando «Quién puede preguntar»",
+    "couldNotLoad": "No se pudo cargar «Quién puede preguntar».",
+    "retry": "Reintentar",
+    "working": "Un momento…",
+    "added": "La persona quedó autorizada por 12 meses.",
+    "removed": "{name} ya no puede preguntar.",
+    "reconfirmed": "{name} quedó autorizada por otros 12 meses.",
+    "couldNotAdd": "No se pudo autorizar a la persona.",
+    "couldNotRemove": "No se pudo quitar a la persona.",
+    "couldNotReconfirm": "No se pudo reconfirmar a la persona.",
+    "none": {
+      "title": "Todavía nadie puede preguntar",
+      "description": "Agrega a las personas del cliente que pueden hacerle preguntas a Donna sobre este asunto. Quien no esté en la lista no recibe respuesta."
+    },
+    "numberMasked": "WhatsApp •••• {digits}",
+    "numberEnding": "WhatsApp terminado en {digits}",
+    "authorizedBy": "Autorizada por {name} el {date}",
+    "unknownPerson": "una persona que ya no está",
+    "expiresOn": "Vence el {date}",
+    "expiredOn": "Venció el {date}: no puede preguntar hasta que la reconfirmes",
+    "action": {
+      "reconfirm": "Reconfirmar",
+      "remove": "Quitar",
+      "removeNamed": "Quitar a {name}"
+    },
+    "form": {
+      "title": "Autorizar a una persona",
+      "name": "Nombre",
+      "roleTitle": "Cargo (opcional)",
+      "roleTitleHint": "Directora jurídica",
+      "number": "Número de WhatsApp",
+      "numberHint": "55 1234 5678",
+      "numberHelp": "Con lada de 10 dígitos o con + y el código del país. Solo se guardan los últimos 4 dígitos para mostrarlos; el número no se vuelve a mostrar.",
+      "submit": "Autorizar"
+    },
+    "error": {
+      "number": "Ese número no es válido. Escríbelo con lada de 10 dígitos o con + y el código del país.",
+      "duplicate": "Ese número ya está en la lista. Si venció, usa «Reconfirmar».",
+      "limit": "La lista llegó a 50 personas. Quita a alguien antes de agregar a otra persona."
+    }
+  },
   "retainerReport": {
     "title": "Reporte de la iguala",
     "nav": "Reporte",

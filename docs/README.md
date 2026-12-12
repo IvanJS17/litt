@@ -38,7 +38,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 - [Obligation rules](obligation-rules.md) — catalog of 20 verified legal obligations counted in code from a confirmed date; the lawyer turns each on per matter. Shipped.
 - [Retainer report](retainer-report.md) — Word report (last 30/60/90 days, or a calendar quarter compared with the one before) for the retainer client; results only, never effort; LiTT sends nothing, the lawyer records the send by hand.
 - [Retainer panel](retainer-panel.md) — the partner's internal reading of one retainer (series, observations, counts); never sent to the client.
-- [Client library](client-library.md) — a lawyer of a retainer matter marks one version of a document as for the client; derived at read time (a newer version, the Papelera or an archived matter stop it counting) and recorded insert-only. In review; nothing reaches the client yet.
+- [Client library](client-library.md) — a lawyer of a retainer matter marks one version of a document as for the client; derived at read time (a newer version, the Papelera or an archived matter stop it counting) and recorded insert-only; plus the client's people authorized to ask the assistant (number kept as a hash, 12-month authorization). In review; nothing reaches the client yet.
 - [Document conversion](document-conversion.md) — Markdown, Word and PDF into a new document. Shipped.
 - [Document comparison](document-compare.md) — two Word files into a new one with tracked changes. Shipped.
 - [DOCX upload validation](docx-validation.md) — checks on DOCX uploads before storage and conversion. Shipped (no flag).

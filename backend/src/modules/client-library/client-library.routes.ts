@@ -4,8 +4,12 @@
 //     GET     /                       the marked pieces the caller can open now (a member who is not in training)
 //     PUT     /documents/:documentId  mark one version; body { version_id } = the document's current version
 //     DELETE  /documents/:documentId  remove the mark
+//     GET     /people                 the client's people authorized to ask the assistant (numbers as last four digits)
+//     POST    /people                 authorize one; body { name, role_title?, whatsapp_number }
+//     DELETE  /people/:personId       remove one (at once)
+//     POST    /people/:personId/reconfirm  authorize for another 12 months
 //
-// Marking changes who can reach a document, so both writes ask for the second
+// Marking changes who can reach a document and authorizing changes who can ask for it, so every write asks for the second
 // factor when the account has one (requireMfaIfEnrolled). Thin handlers:
 // parse, call the facade, map the ServiceResult. Nothing here touches the database.
 
@@ -14,7 +18,15 @@ import { sendServiceFailure, type ServiceResult } from "../../lib/serviceResult"
 import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
-import { getClientLibrary, markClientLibraryDocument, unmarkClientLibraryDocument } from "./client-library.service";
+import {
+  addClientAuthorizedPerson,
+  getClientAuthorizedPeople,
+  getClientLibrary,
+  markClientLibraryDocument,
+  reconfirmClientAuthorizedPerson,
+  removeClientAuthorizedPerson,
+  unmarkClientLibraryDocument,
+} from "./client-library.service";
 
 function send<T>(res: Response, result: ServiceResult<T>) {
   if (!result.ok) return void sendServiceFailure(res, result);
@@ -47,6 +59,23 @@ clientLibraryRouter.delete("/documents/:documentId", requireAuth, requireMfaIfEn
     ...libraryActor(req, res),
     documentId: req.params.documentId as unknown,
   }));
+}));
+
+clientLibraryRouter.get("/people", requireAuth, asyncRoute(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  send(res, await getClientAuthorizedPeople(createServerSupabase(), libraryActor(req, res)));
+}));
+
+clientLibraryRouter.post("/people", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await addClientAuthorizedPerson(createServerSupabase(), { ...libraryActor(req, res), body: req.body }));
+}));
+
+clientLibraryRouter.delete("/people/:personId", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await removeClientAuthorizedPerson(createServerSupabase(), { ...libraryActor(req, res), personId: req.params.personId as unknown }));
+}));
+
+clientLibraryRouter.post("/people/:personId/reconfirm", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await reconfirmClientAuthorizedPerson(createServerSupabase(), { ...libraryActor(req, res), personId: req.params.personId as unknown }));
 }));
 
 clientLibraryRouter.use(routerErrorHandler("[client-library]"));
