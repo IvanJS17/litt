@@ -27232,8 +27232,10 @@ alter table public.law_alert_sweeps
 -- 20261212_01_litt_word_chat_departure: a departing member's Word chats stay with the firm.
 alter table public.word_chats add column if not exists archived_at timestamptz;
 create or replace function public.archive_departed_member_word_chats()
-returns trigger language plpgsql set search_path = public as $$
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
+  -- Security definer: the trigger also fires when the identity service deletes an
+  -- account (its membership rows cascade), a role with no grant on word_chats.
   if public.org_is_team(old.org_id) then
     update public.word_chats
       set archived_at = now()
