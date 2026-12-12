@@ -12,6 +12,7 @@ import { MikeApiError } from "@/app/lib/mikeApi";
 import { noteDocumentHead, resetDocumentState } from "@/app/lib/documentState";
 import { resetFollowedVersions } from "@/app/lib/followDocumentVersion";
 import { AssistantMessage } from "./AssistantMessage";
+import { ANSWER_DOCUMENT_OPENS } from "./message/answerDocumentOpens";
 import type { AssistantEvent } from "../shared/types";
 
 // An old answer made V2; the document has since moved on to V6.
@@ -112,6 +113,49 @@ describe("«View» on an old answer opens the document's current version", () =>
             await waitFor(() => expect(onOpenDocument).toHaveBeenCalledTimes(1));
             expect(onOpenDocument).toHaveBeenCalledWith(current);
             expect(screen.queryByText(/nothing was opened/)).toBeNull();
+        });
+    });
+});
+
+// A chip of what the answer PRODUCED opens the current version; one of what it CONSULTED opens the version it names.
+describe("each document chip of an answer opens the class of version its kind says", () => {
+    const created = { type: "doc_created", filename: "new.docx", document_id: "d1", version_id: "v1", version_number: 1 } as AssistantEvent;
+    const read = { type: "doc_read", filename: "read.docx", document_id: "d1", version_id: "v1", version_number: 1 } as AssistantEvent;
+    const find = { type: "doc_find", filename: "find.docx", document_id: "d1", version_id: "v1", version_number: 1, query: "q", match_count: 1 } as unknown as AssistantEvent;
+    const replicated = { type: "doc_replicated", filename: "src.docx", count: 1, copies: [{ document_id: "d1", new_filename: "copy.docx", version_id: "v1" }] } as unknown as AssistantEvent;
+
+    it("«Created X» opens the current version (v5), not the one it was created as (v1)", async () => {
+        mocks.getDocument.mockResolvedValue({ current_version_id: "v5" });
+        const onOpenDocument = vi.fn();
+        render(<AssistantMessage events={[created]} onOpenDocument={onOpenDocument} />);
+        fireEvent.click(screen.getByRole("button", { name: "new.docx" }));
+        await waitFor(() => expect(onOpenDocument).toHaveBeenCalledWith({ documentId: "d1", filename: "new.docx", versionId: null, versionNumber: null }));
+    });
+
+    it("«Created X» opens nothing and says so when the current version cannot be read", async () => {
+        mocks.getDocument.mockRejectedValue(new MikeApiError({ status: 500, message: "boom" } as ConstructorParameters<typeof MikeApiError>[0]));
+        const onOpenDocument = vi.fn();
+        render(<AssistantMessage events={[created]} onOpenDocument={onOpenDocument} />);
+        fireEvent.click(screen.getByRole("button", { name: "new.docx" }));
+        expect(await screen.findByText(/nothing was opened/)).toBeInTheDocument();
+        expect(onOpenDocument).not.toHaveBeenCalled();
+    });
+
+    it("«Read X», «Found in X» and the copies of a replica open exactly the version they name, without asking which is current", async () => {
+        mocks.getDocument.mockResolvedValue({ current_version_id: "v5" });
+        const onOpenDocument = vi.fn();
+        render(<AssistantMessage events={[read, find, replicated]} onOpenDocument={onOpenDocument} />);
+        fireEvent.click(screen.getByRole("button", { name: "read.docx" }));
+        fireEvent.click(screen.getByRole("button", { name: "find.docx" }));
+        fireEvent.click(screen.getByRole("button", { name: "copy.docx" }));
+        expect(onOpenDocument.mock.calls.map(([args]) => [args.filename, args.versionId])).toEqual([["read.docx", "v1"], ["find.docx", "v1"], ["copy.docx", "v1"]]);
+        expect(mocks.getDocument).not.toHaveBeenCalled();
+    });
+
+    it("the written list says which kinds are which", () => {
+        expect(ANSWER_DOCUMENT_OPENS).toEqual({
+            editCard: "current", formatCard: "current", docEdited: "current", docCreated: "current",
+            citation: "named", docRead: "named", docFind: "named", docCopies: "named", docReplicated: "named",
         });
     });
 });

@@ -273,6 +273,7 @@ function AssistantMessageImpl({
             })
             .finally(() => viewing.current.delete(documentId));
     };
+    // Only the "current" class of ANSWER_DOCUMENT_OPENS goes through here; the "named" class calls onOpenDocument as it is.
     const openCurrent = (args: { documentId: string; filename: string; versionId: string | null; versionNumber: number | null }) =>
         viewCurrent(
             args.documentId,
@@ -686,7 +687,7 @@ function AssistantMessageImpl({
                         event.document_id &&
                         onOpenDocument
                             ? () =>
-                                  openCurrent({
+                                  onOpenDocument({
                                       documentId: event.document_id!,
                                       filename: event.filename,
                                       versionId: event.version_id ?? null,
@@ -776,7 +777,7 @@ function AssistantMessageImpl({
                         event.document_id &&
                         onOpenDocument
                             ? () =>
-                                  onOpenDocument({
+                                  openCurrent({
                                       documentId: event.document_id!,
                                       filename: event.filename,
                                       versionId: event.version_id ?? null,

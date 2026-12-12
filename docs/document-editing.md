@@ -279,8 +279,10 @@ version already is the current one, «Ver» does what it always did (the edit ca
 change). Under the edited document's card a quiet line says «Esta respuesta editó la V2; «Ver» abre
 la versión actual.» when they differ. If the current version cannot be read, nothing is opened (an old version never
 passes for the current one) and a calm line says so («ya no está disponible» on 403/404, otherwise
-«no se pudo comprobar»); the click can be repeated. Citations, «read» chips and copies keep opening the version
-they name (a citation points at a specific text). Old versions stay in the version history.
+«no se pudo comprobar»); the click can be repeated. The rule is by class (written once in
+`components/assistant/message/answerDocumentOpens.ts`, with a test): what the answer PRODUCED opens
+the current version (edit card, format card, edited and created chips); what it CONSULTED opens the
+version it names (citations, «read», «found», copies and replicas: a citation points at a specific text). Old versions stay in the version history.
 
 ## One path for a change of version
 
