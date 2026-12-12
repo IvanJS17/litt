@@ -122,6 +122,23 @@ function ensureHead(documentId: string): void {
         });
 }
 
+/**
+ * The document's current version AT THIS MOMENT: what the page already knows, else one read of the
+ * server. null = could not be known. Used by the answer's «Ver» actions, which must open the current
+ * version and never the one an old answer made.
+ */
+export async function resolveCurrentHead(documentId: string): Promise<string | null> {
+    const known = heads.get(documentId);
+    if (known) return known;
+    try {
+        const head = (await getDocument(documentId)).current_version_id ?? null;
+        if (head && !heads.get(documentId)) noteDocumentHead(documentId, head);
+        return heads.get(documentId) ?? head;
+    } catch {
+        return null;
+    }
+}
+
 const subscribe = (listener: () => void) => {
     listeners.add(listener);
     return () => {

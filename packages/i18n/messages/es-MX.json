@@ -332,6 +332,7 @@
       "summaryPendingAcross": "{count, plural, one {# cambio marcado en {documents} documentos} other {# cambios marcados en {documents} documentos}}",
       "summaryResolved": "{count, plural, one {# cambio marcado resuelto} other {# cambios marcados resueltos}}",
       "summaryResolvedAcross": "{count, plural, one {# cambio marcado resuelto en {documents} documentos} other {# cambios marcados resueltos en {documents} documentos}}",
+      "opensCurrentVersion": "Esta respuesta editó la V{answer}; «Ver» abre la versión actual.",
       "versionNotFollowed": "La decisión se guardó. Vuelve a abrir el documento para ver la versión nueva.",
       "view": "Ver"
     },

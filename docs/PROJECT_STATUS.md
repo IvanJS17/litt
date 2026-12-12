@@ -279,7 +279,8 @@ through its own `.env`.
 
 - **Owner decisions 2026-12-12 (open PR `feat/owner-decisions-20261212`):** (2) production refuses to
   start (API and worker, non-zero exit) with `EXTRACTION_ISOLATION=off`; development and tests may
-  still turn it off. See [`deployment.md`](deployment.md) and `deploy/prod/README.md`.
+  still turn it off. (1) «Ver» on an answer's edit card, format card and document chip opens the
+  document's current version ([`document-editing.md`](document-editing.md)). See [`deployment.md`](deployment.md) and `deploy/prod/README.md`.
 
 - **Version truth follow-ups (open PR, after #572):** a Word save moves the tab, header and version menu
   to the saved version; «Cargar la versión actual» moves the explorer; a window that learns the turn was

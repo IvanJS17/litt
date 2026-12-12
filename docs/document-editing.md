@@ -269,6 +269,17 @@ reply (`previous_version_id`, carried by the `doc_edited` event and saved with t
   (training) base, makes a second version in that reply; going back then returns to the one just
   before the last. Live Ctrl+Z of the assistant is out of scope.
 
+## «Ver» on an answer opens the current version
+
+«Ver» on the edit card, the format-changes card and the document chip of an answer (edited or
+created document) opens the document at its CURRENT version, never the one that answer made, so
+nobody reads an old version believing it is current (owner decision 2026-12-12). The current
+version is read at the click (`resolveCurrentHead` in `lib/documentState.ts`); if the answer's
+version already is the current one, «Ver» does what it always did (the edit card still jumps to its
+change). Under the edited document's card a quiet line says «Esta respuesta editó la V2; «Ver» abre
+la versión actual.» when they differ. Citations, «read» chips and copies keep opening the version
+they name (a citation points at a specific text). Old versions stay in the version history.
+
 ## One path for a change of version
 
 When a document's version changes, everything that shows it moves to the new one at the same time,
