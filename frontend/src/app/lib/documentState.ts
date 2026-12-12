@@ -19,6 +19,33 @@ const listeners = new Set<() => void>();
 // Versions whose turn was undone («Volver a la versión anterior»): their cards say «Retirado».
 // Replaced, never mutated, so the snapshot is stable until it really changes.
 let withdrawnVersions: ReadonlySet<string> = new Set();
+// Versions whose turn was undone IN THIS WINDOW («Volver» here), as opposed to learned from the head.
+let undoneVersions: ReadonlySet<string> = new Set();
+// The turns a message shows: the version each made and the one it started from.
+const turns = new Map<string, { documentId: string; previousVersionId: string }>();
+
+/**
+ * ONE place decides «this turn was undone»: its own «Volver», or the document's head being the
+ * version the turn started from (learned live, by any means, or read on load). Cards never decide.
+ */
+function recomputeWithdrawn(): boolean {
+    const next = new Set(undoneVersions);
+    for (const [versionId, turn] of turns) {
+        const head = heads.get(turn.documentId);
+        if (head && head === turn.previousVersionId && head !== versionId) next.add(versionId);
+    }
+    if (next.size === withdrawnVersions.size && [...next].every((id) => withdrawnVersions.has(id))) return false;
+    withdrawnVersions = next;
+    return true;
+}
+
+/** A turn made `versionId` from `previousVersionId`: it is withdrawn whenever the head is the latter. */
+export function registerTurn(documentId: string, versionId: string, previousVersionId: string): void {
+    const known = turns.get(versionId);
+    if (known?.documentId === documentId && known.previousVersionId === previousVersionId) return;
+    turns.set(versionId, { documentId, previousVersionId });
+    if (recomputeWithdrawn()) changed();
+}
 
 function changed() {
     for (const listener of [...listeners]) listener();
@@ -40,6 +67,7 @@ export function noteDocumentHead(documentId: string, versionId: string, cause?: 
     heads.set(documentId, versionId);
     if (cause) headCauses.set(documentId, { versionId, cause });
     else headCauses.delete(documentId);
+    recomputeWithdrawn();
     changed();
 }
 
@@ -54,8 +82,9 @@ export function claimVersionAnnouncement(documentId: string, versionId: string):
 
 /** The turn that made `versionId` was undone: its changes are withdrawn, not pending. */
 export function noteVersionWithdrawn(versionId: string): void {
-    if (withdrawnVersions.has(versionId)) return;
-    withdrawnVersions = new Set(withdrawnVersions).add(versionId);
+    if (undoneVersions.has(versionId)) return;
+    undoneVersions = new Set(undoneVersions).add(versionId);
+    recomputeWithdrawn();
     changed();
 }
 
@@ -71,6 +100,8 @@ export function resetDocumentState(): void {
     heads.clear();
     dirtyViewers.clear();
     withdrawnVersions = new Set();
+    undoneVersions = new Set();
+    turns.clear();
     headCauses.clear();
     announcedVersions.clear();
     changed();
@@ -86,6 +117,7 @@ function ensureHead(documentId: string): void {
             // A version learned meanwhile is newer than this read.
             if (heads.get(documentId) !== undefined) return;
             heads.set(documentId, head);
+            recomputeWithdrawn();
             changed();
         });
 }
@@ -108,6 +140,12 @@ export function useDocumentState(documentId: string): { head: Head; dirty: boole
     const dirty = useSyncExternalStore(subscribe, readDirty, readDirty);
     useEffect(() => ensureHead(documentId), [documentId]);
     return { head, dirty };
+}
+
+/** The document's current version as this window knows it (no read is started), for screens that list versions. */
+export function useDocumentHead(documentId: string): string | null | undefined {
+    const read = () => heads.get(documentId);
+    return useSyncExternalStore(subscribe, read, read);
 }
 
 /** The versions whose turn was undone, as one stable snapshot (read inside the snapshot, see above). */

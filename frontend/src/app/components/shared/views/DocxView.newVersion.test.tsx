@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authenticatedFetch } from "@/app/lib/authEvents";
 import { listDocumentVersions } from "@/app/lib/mikeApi";
 import { noteDocumentHead, resetDocumentState } from "@/app/lib/documentState";
+import { onDocumentVersionChanged } from "@/app/lib/documentVersionChanged";
 import type { DocxCloseGuard, DocxRendererProps } from "./DocxRenderer.types";
 import { DocxView } from "./DocxView";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
@@ -191,6 +192,33 @@ it("«Load the current version» after a save conflict reads the current version
     await screen.findByText(NEW_TITLE);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the current version" })); });
     await waitFor(() => expect(onVersionChange).toHaveBeenCalledWith({ id: "v1b", version_number: 1 }));
+});
+
+it("N9: «Load the current version» also announces the version it loaded, once and without a cause, so the explorer moves with the tab", async () => {
+    saveVersion.mockRejectedValue(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v1b", versions: [{ id: "v1b", version_number: 1 }] } as never);
+    const announced: unknown[] = [];
+    const stop = onDocumentVersionChanged((change) => announced.push(change));
+    render(<DocxView documentId="doc-1" versionId="v5" canEdit defaultMode="edit" onSaveStateChange={onSaveStateChange} onVersionChange={vi.fn()} />);
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); });
+    await screen.findByText(NEW_TITLE);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the current version" })); });
+    await waitFor(() => expect(announced).toEqual([{ documentId: "doc-1", versionId: "v1b", versionNumber: 1 }]));
+    stop();
+});
+
+it("M: after its own save the tab moves to the saved version and the editor stays (no remount, no lost undo)", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions: [{ id: "v2", version_number: 2 }] } as never);
+    const onVersionChange = vi.fn();
+    const element = (versionId: string) => <DocxView documentId="doc-1" versionId={versionId} canEdit defaultMode="edit" onSaveStateChange={onSaveStateChange} onVersionChange={onVersionChange} />;
+    const { rerender } = render(element("v1"));
+    const renderer = await screen.findByTestId("renderer");
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); });
+    await waitFor(() => expect(onVersionChange).toHaveBeenCalledWith({ id: "v2", version_number: 2 }));
+    rerender(element("v2"));
+    expect(screen.getByTestId("renderer")).toBe(renderer);
 });
 
 it("when the current version cannot be read it says so, calmly, and the edits stay", async () => {

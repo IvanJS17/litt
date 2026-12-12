@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { listDocumentVersions, saveDocxVersion } from "@/app/lib/mikeApi";
+import { listDocumentVersions, saveDocxVersion, type DocumentVersion } from "@/app/lib/mikeApi";
 import { errorCode, notifyError, userFacingApiError } from "@/app/lib/userFacingError";
 import { clientTranslator, UploadBatchError } from "@mike/client";
 import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
@@ -16,6 +16,8 @@ interface Options {
     bytes: ArrayBuffer | null;
     enabled: boolean;
     exportDocx: () => Promise<ArrayBuffer> | undefined;
+    /** The tab's own move to the version this save made (the same path as following any other change). */
+    onVersionSaved?: (version: DocumentVersion) => void;
 }
 
 /**
@@ -76,7 +78,12 @@ export function useDocxSave(options: Options) {
                     const saved = await saveDocxVersion(current.documentId, targetVersion.current, file);
                     targetVersion.current = saved.id;
                     // The document now has a newer version than any chat reply's.
-                    documentVersionChanged({ documentId: current.documentId, versionId: saved.id, versionNumber: saved.version_number, cause: "save" });
+                    // The tab and header take the saved version as theirs through the same follow path
+                    // (not when more edits were typed meanwhile: the save that ends the batch moves it).
+                    documentVersionChanged(
+                        { documentId: current.documentId, versionId: saved.id, versionNumber: saved.version_number, cause: "save" },
+                        current.onVersionSaved && sequence.current === savingSequence ? { moveViewer: current.onVersionSaved } : {},
+                    );
                     savedSequence.current = savingSequence;
                     conflicted.current = false;
                     savedBytes.current = bytes;

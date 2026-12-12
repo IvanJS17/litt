@@ -57,3 +57,15 @@ describe("followDocumentVersion: one truth of the version after a decision", () 
         expect(apply).toHaveBeenCalledWith(v("v4"));
     });
 });
+
+describe("M: a version that moved the head without moving the viewer is not remembered as followed", () => {
+    it("after following v3, a change to v4 that moved nobody makes a later change back to v3 news again", async () => {
+        const { headMovedTo } = await import("./followDocumentVersion");
+        mocks.list.mockResolvedValue({ current_version_id: "v3", versions: [v("v3")] });
+        const apply = vi.fn();
+        await followDocumentVersion("d1", "v3", apply);
+        headMovedTo("d1", "v4");
+        await followDocumentVersion("d1", "v3", apply);
+        expect(apply).toHaveBeenCalledTimes(2);
+    });
+});

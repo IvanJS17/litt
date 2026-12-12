@@ -107,3 +107,18 @@ describe("documentState under the React Compiler (what production runs)", () => 
         expect(a.result.current.dirty).toBe(false);
     });
 });
+
+describe("N10: a turn is withdrawn whenever the head is the version it started from", () => {
+    it("derived once in the store: live, and not for a head that is anything else", async () => {
+        const { registerTurn, useWithdrawnVersions } = await import("./documentState");
+        const w = renderHook(() => useWithdrawnVersions());
+        act(() => registerTurn("d1", "v3", "v1"));
+        expect(w.result.current.has("v3")).toBe(false);
+        act(() => noteDocumentHead("d1", "v2"));
+        expect(w.result.current.has("v3")).toBe(false);
+        act(() => noteDocumentHead("d1", "v1"));
+        expect(w.result.current.has("v3")).toBe(true);
+        act(() => noteDocumentHead("d1", "v4"));
+        expect(w.result.current.has("v3")).toBe(false);
+    });
+});

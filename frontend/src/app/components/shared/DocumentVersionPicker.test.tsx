@@ -155,3 +155,13 @@ it("a request held for one document is not taken by the picker of another that b
     await screen.findByRole("button", { name: "Choose document version, currently V2" });
     expect(screen.queryByRole("menu")).toBeNull();
 });
+
+it("M: re-reads its list when the document's version changes anywhere (so the new version is listed and «Current» is right)", async () => {
+    const { noteDocumentHead, resetDocumentState } = await import("@/app/lib/documentState");
+    resetDocumentState();
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    render(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} onSelect={vi.fn()} />);
+    await waitFor(() => expect(listDocumentVersions).toHaveBeenCalledTimes(1));
+    act(() => noteDocumentHead("doc", "v3"));
+    await waitFor(() => expect(listDocumentVersions).toHaveBeenCalledTimes(2));
+});

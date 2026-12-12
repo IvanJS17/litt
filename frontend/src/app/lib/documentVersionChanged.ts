@@ -9,7 +9,7 @@
 
 import type { DocumentVersion } from "@/app/lib/mikeApi";
 import { claimVersionAnnouncement, noteDocumentHead, noteVersionWithdrawn, type HeadCause } from "./documentState";
-import { followDocumentVersion } from "./followDocumentVersion";
+import { followDocumentVersion, headMovedTo } from "./followDocumentVersion";
 
 export type VersionChangeCause = HeadCause;
 
@@ -17,7 +17,11 @@ export interface DocumentVersionChange {
     documentId: string;
     versionId: string;
     versionNumber?: number | null;
-    cause: VersionChangeCause;
+    /**
+     * What made it, only when this window saw it happen. Absent when the window merely LEARNED the
+     * current version (e.g. «Cargar la versión actual»): learning it is a change for this window too.
+     */
+    cause?: VersionChangeCause;
     /** «Volver»: the version the turn had made; its changes are withdrawn at once. */
     withdrawnVersionId?: string;
 }
@@ -43,6 +47,7 @@ export function documentVersionChanged(change: DocumentVersionChange, viewer: Do
     if (change.withdrawnVersionId) noteVersionWithdrawn(change.withdrawnVersionId);
     if (claimVersionAnnouncement(change.documentId, change.versionId)) {
         noteDocumentHead(change.documentId, change.versionId, change.cause);
+        headMovedTo(change.documentId, change.versionId);
         for (const listener of [...listeners]) listener(change);
     }
     if (viewer.moveViewer) void followDocumentVersion(change.documentId, change.versionId, viewer.moveViewer, viewer.onViewerFail);

@@ -227,3 +227,16 @@ it("tells the chat which version each save made, so a reply's «Volver» knows t
     await act(() => result.current.save());
     expect(noteDocumentHead).toHaveBeenCalledExactlyOnceWith("doc", "v2", "save");
 });
+
+it("M: a save hands the version it made to the tab through the follow path, even after the tab followed another version", async () => {
+    const { resetFollowedVersions, followDocumentVersion } = await import("@/app/lib/followDocumentVersion");
+    resetFollowedVersions();
+    // the tab had followed a change of version («Volver» to v1)
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v1", versions: [{ id: "v1", version_number: 1 }, { id: "v2", version_number: 2 }] } as never);
+    await followDocumentVersion("doc", "v1", vi.fn());
+    const onVersionSaved = vi.fn();
+    const { result } = renderHook(() => useDocxSave({ ...options(), onVersionSaved }));
+    act(() => result.current.markChanged());
+    await act(() => result.current.save());
+    expect(onVersionSaved).toHaveBeenCalledExactlyOnceWith({ id: "v2", version_number: 2 });
+});

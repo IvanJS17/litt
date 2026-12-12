@@ -430,3 +430,19 @@ writes text uses `xmlTextProblem`; it never writes its own pattern. Tests: `lib/
 Nothing from upstream's list is pending. Not taken from upstream: its own engine (rejected, option B),
 replaying an assistant edit in the open editor as one Ctrl+Z step (live undo stays out of scope; «Volver a
 la versión anterior» is the undo), and the list number of an added paragraph drawn as an insertion.
+
+Two more rules of the same class (follow-ups of #572):
+
+- **Learning the current version is a change for that window too.** «Cargar la versión actual»
+  (`DocxView.loadCurrent`) announces the version it read through `documentVersionChanged` with no cause,
+  so the explorer moves with the tab. The announcement is once per version (no loop) and joins the
+  40 ms re-read batch. A Word save moves the tab and header to the saved version through the same
+  follow path (`useDocxSave` → `onVersionSaved`), also when the tab had followed another version
+  earlier (a version that moves the head without moving the viewer clears the viewer's «followed»
+  mark, `headMovedTo`); the viewer is not remounted (the editor and its undo stack stay). The version
+  menu (`DocumentVersionPicker`) re-reads its list on any version change of its document
+  (`useDocumentHead`), so the new version is listed and «Actual» is the real one.
+- **A turn is withdrawn when the head is the version it started from.** The store
+  (`documentState.registerTurn` / `recomputeWithdrawn`) derives it in ONE place, whether the head was
+  learned live (any window's «Volver», a decision, a restore) or read on load: all the turn's cards
+  show «Retirado» (disabled) and «Aceptar todo» / «N cambios marcados» disappear. Cards never decide.
