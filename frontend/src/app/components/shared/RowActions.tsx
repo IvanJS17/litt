@@ -17,6 +17,8 @@ import {
     Plus,
     Trash2,
     Upload,
+    UserCheck,
+    UserMinus,
     X,
 } from "lucide-react";
 import { SubfolderSvgIcon } from "@/app/components/shared/FolderSvgIcon";
@@ -72,6 +74,13 @@ interface Props {
     onRemoveFromFolder?: () => void;
     onShowAllVersions?: () => void;
     onUploadNewVersion?: () => void;
+    /**
+     * A retainer matter's «Permitir al cliente» / «Quitar del cliente»: the
+     * document's current version is allowed for, or taken off, the client's
+     * library. `clientLibraryMarked` says which of the two the row offers.
+     */
+    onClientLibrary?: () => void;
+    clientLibraryMarked?: boolean;
     onNewSubfolder?: () => void;
     /**
      * Offered but refused: the caller's role cannot organize folders here.
@@ -128,6 +137,8 @@ export function RowActionMenuItems({
     onRemoveFromFolder,
     onShowAllVersions,
     onUploadNewVersion,
+    onClientLibrary,
+    clientLibraryMarked = false,
     onNewSubfolder,
     newSubfolderDisabled = false,
     newSubfolderDisabledReason,
@@ -310,6 +321,12 @@ export function RowActionMenuItems({
                 <DropdownItem onSelect={run(onUploadNewVersion)}>
                     <Upload className="h-3.5 w-3.5" />
                     {uploadNewVersionLabel ?? t("shared.rowActions.uploadNewVersion")}
+                </DropdownItem>
+            )}
+            {onClientLibrary && (
+                <DropdownItem onSelect={run(onClientLibrary)}>
+                    {clientLibraryMarked ? <UserMinus className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
+                    {clientLibraryMarked ? t("clientLibrary.action.unmark") : t("clientLibrary.action.mark")}
                 </DropdownItem>
             )}
             {onRemoveFromFolder && (

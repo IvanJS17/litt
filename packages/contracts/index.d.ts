@@ -3990,6 +3990,55 @@ export type RetainerReportSentInput = {
   note?: string;
 };
 
+// ---------------------------------------------------------------------------
+// The client library of a retainer matter (docs/client-library.md): the
+// document versions a lawyer marked as "for the client". Computed when read
+// from the lawyer's insert-only decisions and the live document.
+// ---------------------------------------------------------------------------
+
+/**
+ * `current`: the marked version is the document's current version, so the piece
+ * counts. `newer_version`: the document has a newer version without a mark; the
+ * piece does not count until a lawyer marks the current version.
+ */
+export type ClientLibraryPieceState = "current" | "newer_version";
+
+export type ClientLibraryPiece = {
+  document_id: string;
+  /** The file name of the document's current version. */
+  filename: string | null;
+  state: ClientLibraryPieceState;
+  marked_version_id: string;
+  marked_version_number: number | null;
+  current_version_id: string;
+  current_version_number: number | null;
+  marked_by: string | null;
+  marked_by_name: string | null;
+  marked_at: string;
+};
+
+export type ClientLibrary = {
+  retainer: boolean;
+  /** An owner or editor of an open retainer matter who is not in training: may mark and unmark. */
+  can_write: boolean;
+  /** Only what the caller can open now, newest mark first. */
+  pieces: ClientLibraryPiece[];
+};
+
+export type ClientLibraryMarkInput = {
+  /** The document's current version. */
+  version_id: string;
+};
+
+export type ClientLibraryMarkResult = {
+  document_id: string;
+  /** The marked version; null once the mark is removed. */
+  version_id: string | null;
+  marked: boolean;
+  /** False when the request found things as asked (nothing was recorded). */
+  changed: boolean;
+};
+
 /** The period a report route takes: `30d`, `60d`, `90d`, `quarter` (the last full one) or `current-quarter`. */
 export type RetainerReportPeriod = `${RetainerReportDays}d` | "quarter" | "current-quarter";
 

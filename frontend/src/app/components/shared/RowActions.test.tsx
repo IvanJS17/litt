@@ -18,6 +18,25 @@ describe("RowActions", () => {
         expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     });
 
+    it("offers «Allow for the client» or «Remove from the client» only when the row has the action", async () => {
+        const user = userEvent.setup();
+        const onClientLibrary = vi.fn();
+        const { rerender } = render(<RowActions onClientLibrary={onClientLibrary} />);
+        await user.click(screen.getByRole("button", { name: "Open row actions" }));
+        await user.click(screen.getByRole("menuitem", { name: "Allow for the client" }));
+        expect(onClientLibrary).toHaveBeenCalledOnce();
+
+        rerender(<RowActions onClientLibrary={onClientLibrary} clientLibraryMarked />);
+        await user.click(screen.getByRole("button", { name: "Open row actions" }));
+        expect(screen.getByRole("menuitem", { name: "Remove from the client" })).toBeVisible();
+        expect(screen.queryByRole("menuitem", { name: "Allow for the client" })).not.toBeInTheDocument();
+        await user.keyboard("{Escape}");
+
+        rerender(<RowActions onView={vi.fn()} />);
+        await user.click(screen.getByRole("button", { name: "Open row actions" }));
+        expect(screen.queryByRole("menuitem", { name: /the client/ })).not.toBeInTheDocument();
+    });
+
     it("offers and runs the view action from the row button menu", async () => {
         const user = userEvent.setup();
         const onView = vi.fn();

@@ -238,6 +238,17 @@ interface DocTableOperations {
      * good. Absent for the library, where deleting is as before.
      */
     trashDocument?: (documentId: string) => Promise<void>;
+    /**
+     * A retainer matter's client library (docs/client-library.md): «Permitir al
+     * cliente» marks the document's CURRENT version; «Quitar del cliente» removes
+     * the mark. Absent outside a retainer and for whoever may not mark.
+     */
+    clientLibrary?: {
+        /** The document's current version is the one marked. */
+        isMarked: (doc: Document) => boolean;
+        mark: (doc: Document) => Promise<void>;
+        unmark: (doc: Document) => Promise<void>;
+    };
 }
 
 interface DocTableProps {
@@ -1571,6 +1582,55 @@ export function DocTable({
         // several with it.
         setPendingDeleteStatus("idle");
         setPendingDeleteDoc(doc);
+    }
+
+    // ── «Permitir al cliente» (retainer matters) ──────────────────────────────
+
+    const [pendingClientDoc, setPendingClientDoc] = useState<Document | null>(null);
+    const [pendingClientStatus, setPendingClientStatus] = useState<"idle" | "saving">("idle");
+
+    /** The row's client-library action, or nothing where the document cannot be marked now. */
+    function clientLibraryActionFor(doc: Document): (() => void) | undefined {
+        const library = operations.clientLibrary;
+        if (!library || !doc.current_version_id || doc.status !== "ready") return undefined;
+        return () => {
+            if (library.isMarked(doc)) void removeFromClient(doc);
+            else {
+                // Marking changes who can read the document: ask once, in one line.
+                setPendingClientStatus("idle");
+                setPendingClientDoc(doc);
+            }
+        };
+    }
+
+    async function removeFromClient(doc: Document) {
+        try {
+            await operations.clientLibrary?.unmark(doc);
+        } catch (err) {
+            notifyError(err, {
+                action: t("clientLibrary.couldNotUnmark"),
+                onRetry: () => void removeFromClient(doc),
+                supportNote: `Document ${doc.filename}`,
+            });
+        }
+    }
+
+    async function confirmAllowClient() {
+        const doc = pendingClientDoc;
+        if (!doc || pendingClientStatus === "saving") return;
+        setPendingClientStatus("saving");
+        try {
+            await operations.clientLibrary?.mark(doc);
+            setPendingClientDoc(null);
+        } catch (err) {
+            // The dialog stays open, so its own button is the retry.
+            notifyError(err, {
+                action: t("clientLibrary.couldNotMark"),
+                supportNote: `Document ${doc.filename}`,
+            });
+        } finally {
+            setPendingClientStatus("idle");
+        }
     }
 
     async function confirmRemovePendingDoc() {
@@ -3035,6 +3095,8 @@ export function DocTable({
                                                                     : undefined
                                                             }
                                                             onUploadNewVersion={() => void handleUploadNewVersion(doc)}
+                                                            onClientLibrary={clientLibraryActionFor(doc)}
+                                                            clientLibraryMarked={operations.clientLibrary?.isMarked(doc) ?? false}
                                                             onRemoveFromFolder={
                                                                 doc.folder_id
                                                                     ? () => handleRemoveDocFromFolder(doc.id)
@@ -4328,6 +4390,8 @@ export function DocTable({
                         : undefined
                 }
                 onUploadNewVersion={() => void handleUploadNewVersion(menuDoc)}
+                                                            onClientLibrary={clientLibraryActionFor(menuDoc)}
+                                                            clientLibraryMarked={operations.clientLibrary?.isMarked(menuDoc) ?? false}
                 onRemoveFromFolder={
                     menuDoc.folder_id
                         ? () => void handleRemoveDocFromFolder(menuDoc.id)
@@ -4597,6 +4661,19 @@ export function DocTable({
                     setPendingVersionDrop(null);
                     void saveExistingDocumentAsNewVersion(pending.targetDoc, pending.sourceDoc);
                 }}
+            />
+            <ConfirmPopup
+                open={!!pendingClientDoc}
+                title={t("clientLibrary.confirm.title")}
+                message={t("clientLibrary.confirm.message")}
+                confirmLabel={t("clientLibrary.confirm.confirm")}
+                confirmStatus={pendingClientStatus === "saving" ? "loading" : "idle"}
+                cancelLabel={t("common.cancel")}
+                onCancel={() => {
+                    if (pendingClientStatus === "saving") return;
+                    setPendingClientDoc(null);
+                }}
+                onConfirm={() => void confirmAllowClient()}
             />
             <ConfirmPopup
                 open={!!pendingDeleteDoc}
@@ -5084,6 +5161,8 @@ export function DocTable({
                                                                             onUploadNewVersion={() =>
                                                                                 void handleUploadNewVersion(doc)
                                                                             }
+                                                            onClientLibrary={clientLibraryActionFor(doc)}
+                                                            clientLibraryMarked={operations.clientLibrary?.isMarked(doc) ?? false}
                                                                             onDelete={() => requestRemoveDoc(doc)}
                                                                             deleteLabel={operations.trashDocument ? t("documents.table.moveToTrash") : undefined}
                                                                             deleteDisabled={!canDeleteDocument(doc)}
