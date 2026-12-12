@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ list: vi.fn(), getDocument: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", () => ({ listDocumentVersions: mocks.list, getDocument: mocks.getDocument }));
 
 import { act, renderHook } from "@testing-library/react";
-import { resetDocumentState, useDocumentState, useHeadCause, useWithdrawnVersions } from "./documentState";
+import { noteDocumentHead, resetDocumentState, useDocumentState, useHeadCause, useWithdrawnVersions } from "./documentState";
 import { documentVersionChanged, onDocumentVersionChanged } from "./documentVersionChanged";
 import { resetFollowedVersions } from "./followDocumentVersion";
 
@@ -49,5 +49,15 @@ describe("documentVersionChanged: the one path for a change of version", () => {
     it("a version nobody announced has no known cause (never guessed)", () => {
         const cause = renderHook(() => useHeadCause("d1"));
         expect(cause.result.current).toBeUndefined();
+    });
+
+    it("a head already known without a cause learns its cause, and the same cause again is no news", () => {
+        const cause = renderHook(() => useHeadCause("d1"));
+        act(() => noteDocumentHead("d1", "v1"));
+        expect(cause.result.current).toBeUndefined();
+        act(() => noteDocumentHead("d1", "v1", "decision"));
+        expect(cause.result.current).toBe("decision");
+        act(() => noteDocumentHead("d1", "v1", "decision"));
+        expect(cause.result.current).toBe("decision");
     });
 });
