@@ -99,8 +99,8 @@ test.describe("signed in", () => {
     await page.getByTestId("header-section-settings").click();
     await expect(page.getByText("Ajustes", { exact: true })).toBeVisible();
     await expect(
-      page.getByRole("combobox", { name: "Idioma de la interfaz" }),
-    ).toHaveValue("es-MX");
+      page.getByRole("button", { name: "Idioma de la interfaz" }),
+    ).toHaveText("Español (México)");
   });
 
   test("the Settings selector saves ui_locale in the profile and switches without reloading", async ({
