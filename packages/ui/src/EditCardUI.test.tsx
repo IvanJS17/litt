@@ -3,6 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { EditCardUI } from "./EditCardUI";
 
+describe("EditCardUI withdrawn", () => {
+    it("a withdrawn change says «Withdrawn» and offers nothing to decide", () => {
+        render(<EditCardUI status="withdrawn" onAccept={vi.fn()} onReject={vi.fn()} onView={vi.fn()} />);
+        expect(screen.getByRole("button", { name: "Withdrawn" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "View" })).toBeDisabled();
+    });
+});
+
 describe("EditCardUI", () => {
     it("renders normalized edit content and delegates every action", async () => {
         const user = userEvent.setup();

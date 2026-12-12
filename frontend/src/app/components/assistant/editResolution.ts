@@ -10,6 +10,8 @@ export interface EditResolutionHandlers {
         downloadUrl: string | null;
         /** The new version is a pasante's unapproved draft (docs/training.md). */
         trainingHeld?: boolean;
+        /** The server found the change already decided: `status` is what it already was. */
+        alreadyResolved?: boolean;
     }) => void;
 }
 
@@ -37,6 +39,7 @@ export async function resolveEdit(
         versionId: data.version_id,
         downloadUrl: data.download_url,
         trainingHeld: data.training_held === true,
+        ...(data.already_resolved === true ? { alreadyResolved: true } : {}),
     });
     return status;
 }

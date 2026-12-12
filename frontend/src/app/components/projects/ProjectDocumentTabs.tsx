@@ -122,6 +122,7 @@ export function ProjectDocumentTabs({
                         tab.sourceDocument?.version_number ??
                         document?.active_version_number ??
                         document?.latest_version_number,
+                    hasVersionHistory: (document?.latest_version_number ?? 0) > 1,
                     note: isTrainingHeld(document) ? t(TRAINING_HELD_LABEL_KEY) : undefined,
                     actions: {
                         onAddToChat:

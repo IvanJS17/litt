@@ -1,5 +1,6 @@
 "use client";
 
+import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
 import { conversionTargetsFor } from "@/app/lib/documentConversion";
 import { canCompareFileType } from "@/app/lib/documentCompare";
 import type { DocumentConversionType } from "@mike/contracts";
@@ -766,7 +767,8 @@ export function DocTable({
         if (!requireCapability("content.edit", t("documents.table.actions.uploadNewVersion"), "editor"))
             return;
         try {
-            await uploadDocumentVersion(doc.id, file, filename);
+            const uploaded = await uploadDocumentVersion(doc.id, file, filename);
+            if (uploaded?.id) documentVersionChanged({ documentId: doc.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
         } catch (e) {
             notifyError(e, {
                 action: t("documents.table.actions.uploadTheNewVersion"),
@@ -2098,7 +2100,8 @@ export function DocTable({
             let landed = 0;
             try {
                 for (const file of supported) {
-                    await uploadDocumentVersion(doc.id, file, file.name);
+                    const uploaded = await uploadDocumentVersion(doc.id, file, file.name);
+                    if (uploaded?.id) documentVersionChanged({ documentId: doc.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
                     landed += 1;
                 }
             } catch (err) {

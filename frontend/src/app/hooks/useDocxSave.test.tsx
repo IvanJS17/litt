@@ -12,7 +12,7 @@ vi.mock("@/app/lib/mikeApi", () => ({
     MikeApiError: class extends Error {},
 }));
 vi.mock("./useFetchDocxBytes", () => ({ invalidateDocxBytes: vi.fn() }));
-vi.mock("@/app/lib/documentState", () => ({ noteDocumentHead: vi.fn() }));
+vi.mock("@/app/lib/documentState", () => ({ noteDocumentHead: vi.fn(), claimVersionAnnouncement: () => true, noteVersionWithdrawn: vi.fn() }));
 vi.mock("@/app/lib/userFacingError", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/userFacingError")>()),
     notifyError: vi.fn(),
@@ -225,5 +225,5 @@ it("tells the chat which version each save made, so a reply's «Volver» knows t
     const { result } = renderHook(() => useDocxSave(options()));
     act(() => result.current.markChanged());
     await act(() => result.current.save());
-    expect(noteDocumentHead).toHaveBeenCalledExactlyOnceWith("doc", "v2");
+    expect(noteDocumentHead).toHaveBeenCalledExactlyOnceWith("doc", "v2", "save");
 });

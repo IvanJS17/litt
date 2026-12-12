@@ -25,6 +25,8 @@ export interface DocumentTabItem {
     title: string;
     icon?: ReactNode;
     versionNumber?: number | null;
+    /** The document has more than one version: its tab keeps the version it shows, even V1 (after «Volver»). */
+    hasVersionHistory?: boolean;
     actions?: DocumentActions;
     /** A status shown in full under the title (LiTT training's held mark). */
     note?: string;
@@ -167,7 +169,7 @@ export function DocumentTabBar({
                         const showVersion =
                             typeof versionNumber === "number" &&
                             Number.isFinite(versionNumber) &&
-                            versionNumber > 1;
+                            (versionNumber > 1 || tab.hasVersionHistory === true);
                         return (
                             <DocumentTabActions
                                 key={tab.id}

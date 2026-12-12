@@ -16,14 +16,45 @@ type Head = string | null | undefined;
 const heads = new Map<string, Head>();
 const dirtyViewers = new Set<string>();
 const listeners = new Set<() => void>();
+// Versions whose turn was undone («Volver a la versión anterior»): their cards say «Retirado».
+// Replaced, never mutated, so the snapshot is stable until it really changes.
+let withdrawnVersions: ReadonlySet<string> = new Set();
 
 function changed() {
     for (const listener of [...listeners]) listener();
 }
 
-export function noteDocumentHead(documentId: string, versionId: string): void {
-    if (heads.get(documentId) === versionId) return;
+/** What made the current version, only when this session saw it happen (never guessed). */
+export type HeadCause = "assistant-edit" | "decision" | "undo" | "restore" | "upload" | "save";
+const headCauses = new Map<string, HeadCause>();
+
+export function noteDocumentHead(documentId: string, versionId: string, cause?: HeadCause): void {
+    if (heads.get(documentId) === versionId) {
+        if (cause && headCauses.get(documentId) !== cause) {
+            headCauses.set(documentId, cause);
+            changed();
+        }
+        return;
+    }
     heads.set(documentId, versionId);
+    if (cause) headCauses.set(documentId, cause);
+    else headCauses.delete(documentId);
+    changed();
+}
+
+const announcedVersions = new Map<string, string>();
+
+/** True the first time this version is announced for the document (a repeat is not news). */
+export function claimVersionAnnouncement(documentId: string, versionId: string): boolean {
+    if (announcedVersions.get(documentId) === versionId) return false;
+    announcedVersions.set(documentId, versionId);
+    return true;
+}
+
+/** The turn that made `versionId` was undone: its changes are withdrawn, not pending. */
+export function noteVersionWithdrawn(versionId: string): void {
+    if (withdrawnVersions.has(versionId)) return;
+    withdrawnVersions = new Set(withdrawnVersions).add(versionId);
     changed();
 }
 
@@ -38,6 +69,9 @@ export function setViewerDirty(documentId: string, dirty: boolean): void {
 export function resetDocumentState(): void {
     heads.clear();
     dirtyViewers.clear();
+    withdrawnVersions = new Set();
+    headCauses.clear();
+    announcedVersions.clear();
     changed();
 }
 
@@ -73,4 +107,16 @@ export function useDocumentState(documentId: string): { head: Head; dirty: boole
     const dirty = useSyncExternalStore(subscribe, readDirty, readDirty);
     useEffect(() => ensureHead(documentId), [documentId]);
     return { head, dirty };
+}
+
+/** The versions whose turn was undone, as one stable snapshot (read inside the snapshot, see above). */
+export function useWithdrawnVersions(): ReadonlySet<string> {
+    const read = () => withdrawnVersions;
+    return useSyncExternalStore(subscribe, read, read);
+}
+
+/** What made the document's current version, if known; undefined = not known (no fetch, no guess). */
+export function useHeadCause(documentId: string): HeadCause | undefined {
+    const read = () => headCauses.get(documentId);
+    return useSyncExternalStore(subscribe, read, read);
 }

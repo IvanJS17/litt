@@ -6,7 +6,7 @@ import { useUnmountSafeTimeout } from "@/app/hooks/useUnmountSafeTimeout";
 import { useMarkdownCheckpoint } from "./message/markdownCheckpoint";
 import { createCitationPreprocessor } from "./message/citationPreprocessor";
 import { TOUCH_TARGET_CLASS, TextCardUI } from "@mike/ui";
-import { memo, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, Copy, Download } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type {
@@ -64,7 +64,8 @@ import {
 } from "./message/EventBlocks";
 import { UndoTurnEdits } from "./message/UndoTurnEdits";
 import { FormatChangesCard } from "./message/FormatChangesCard";
-import { followDocumentVersion } from "@/app/lib/followDocumentVersion";
+import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
+import { useWithdrawnVersions } from "@/app/lib/documentState";
 import { requestVersionHistory } from "@/app/lib/versionHistoryRequest";
 
 import type { TrainingNoteView } from "@mike/ui";
@@ -205,6 +206,7 @@ function AssistantMessageImpl({
 }: Props) {
     const t = useTranslations();
     const format = useFormatter();
+    const withdrawnVersions = useWithdrawnVersions();
     // A stopped answer ends in one translated line, never in a content block.
     const stopped = (allEvents ?? []).some(isStoppedEvent);
     const events = stopped ? allEvents?.filter((event) => !isStoppedEvent(event)) : allEvents;
@@ -240,29 +242,53 @@ function AssistantMessageImpl({
             }));
         }
         onEditResolved?.(args);
-        // One truth of the version: the open viewer's tab and header move to the version the
-        // decision made (card or right-click), through the same path as choosing it in the tab.
-        if (args.versionId && onDocumentVersionRestored) {
-            const setFailed = (failed: boolean) =>
-                setFollowFailed((current) => {
-                    if (current.has(args.documentId) === failed) return current;
-                    const next = new Set(current);
-                    if (failed) next.add(args.documentId);
-                    else next.delete(args.documentId);
-                    return next;
-                });
-            void followDocumentVersion(
-                args.documentId,
-                args.versionId,
-                (version) => {
-                    setFailed(false);
-                    onDocumentVersionRestored(args.documentId, version);
-                },
-                // The decision is saved but the viewer could not be moved: say so, calmly.
-                () => setFailed(true),
-            );
-        }
+        // One truth of the version (lib/documentVersionChanged): the head, the explorer and the open
+        // viewer's tab and header move to the version the decision made (card or right-click).
+        if (args.versionId) versionChanged(args.documentId, args.versionId, "decision");
     };
+
+    // The ONE way this message tells the app a document has a new current version.
+    const versionChanged = (
+        documentId: string,
+        versionId: string,
+        cause: "decision" | "undo",
+        extra: { versionNumber?: number | null; withdrawnVersionId?: string } = {},
+    ) => {
+        const setFailed = (failed: boolean) =>
+            setFollowFailed((current) => {
+                if (current.has(documentId) === failed) return current;
+                const next = new Set(current);
+                if (failed) next.add(documentId);
+                else next.delete(documentId);
+                return next;
+            });
+        documentVersionChanged(
+            { documentId, versionId, cause, ...extra },
+            onDocumentVersionRestored
+                ? {
+                      moveViewer: (version) => {
+                          setFailed(false);
+                          onDocumentVersionRestored(documentId, version);
+                      },
+                      // The version is current but the viewer could not be moved: say so, calmly.
+                      onViewerFail: () => setFailed(true),
+                  }
+                : {},
+        );
+    };
+
+    // The assistant's edit is a change of version like any other: when the reply ends, the head
+    // (and the explorer) learn the version it made, and the cause is known to be the assistant.
+    const wasStreaming = useRef(isStreaming);
+    useEffect(() => {
+        const ended = wasStreaming.current && !isStreaming;
+        wasStreaming.current = isStreaming;
+        if (!ended) return;
+        for (const event of allEvents ?? []) {
+            if (event.type === "doc_edited" && event.version_id)
+                documentVersionChanged({ documentId: event.document_id, versionId: event.version_id, versionNumber: event.version_number ?? null, cause: "assistant-edit" });
+        }
+    }, [isStreaming, allEvents]);
 
     // Only a failed response turns the mark red: an explicit error event, or
     // the caller telling us the turn produced nothing / was interrupted. A
@@ -959,9 +985,12 @@ function AssistantMessageImpl({
                                     string
                                 >();
                                 // Effective status = external override if any, else the annotation's DB status.
+                                // A change of an undone turn is no longer pending: it was withdrawn.
                                 const statusOf = (ann: EditAnnotation) =>
                                     resolvedEditStatuses?.[ann.edit_id] ??
-                                    ann.status;
+                                    (ann.status === "pending" && withdrawnVersions.has(ann.version_id)
+                                        ? "rejected"
+                                        : ann.status);
                                 for (const e of editedEvents) {
                                     filenameByDocId.set(
                                         e.document_id,
@@ -991,6 +1020,7 @@ function AssistantMessageImpl({
                                                 canEdit={canEdit}
                                                 readOnlyNote={!canEdit && cardTotal <= 1}
                                                 changeNumber={changeNumber}
+                                                withdrawn={ann.status === "pending" && withdrawnVersions.has(ann.version_id)}
                                                 resolvedStatus={
                                                     resolvedEditStatuses?.[
                                                         ann.edit_id
@@ -1207,10 +1237,11 @@ function AssistantMessageImpl({
                                             });
                                         }}
                                         onBeforeRestore={onBeforeDocumentRestore ? () => onBeforeDocumentRestore(e.document_id) : undefined}
-                                        onRestored={
-                                            onDocumentVersionRestored
-                                                ? (version) => onDocumentVersionRestored(e.document_id, version)
-                                                : undefined
+                                        onRestored={(restored) =>
+                                            versionChanged(e.document_id, restored.versionId, "undo", {
+                                                versionNumber: restored.versionNumber,
+                                                withdrawnVersionId: e.version_id ?? undefined,
+                                            })
                                         }
                                     />
                                 )}

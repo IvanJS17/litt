@@ -131,6 +131,7 @@ import type {
 } from "@/app/components/shared/types";
 import { panelDocumentFromCitation, panelDocumentType } from "@/app/components/shared/types";
 import { panelDocumentAtVersion } from "@/app/lib/panelDocumentAtVersion";
+import { documentVersionChanged, onDocumentVersionChanged } from "@/app/lib/documentVersionChanged";
 import { resolvePanelDocumentVersionResult } from "@/app/components/assistant/panelDocumentVersion";
 import type { DocumentContentMode } from "@/app/components/shared/DocumentContent";
 import {
@@ -547,6 +548,17 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         };
     }, [projectId]);
     useProjectDocumentRefresh(refreshProject, activeTabId);
+    // ONE path for a change of version (lib/documentVersionChanged): whatever changed it, the
+    // explorer's list learns the new version at once. A decision also forces its tab to refetch
+    // (metadata and the forced refresh together, to avoid downloading twice); a save or a
+    // «Volver» does not (the viewer holds, or is moved to, the version itself).
+    useEffect(
+        () =>
+            onDocumentVersionChanged((change) => {
+                void refreshProject(change.cause === "decision" ? change.documentId : undefined);
+            }),
+        [refreshProject],
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -850,8 +862,11 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             ),
         );
         invalidateDocxBytes(args.documentId);
-        // Apply metadata and the forced refresh together to avoid downloading twice.
-        void refreshProject(args.documentId);
+        // A decision that made a version goes through the one path for a change of version (the
+        // explorer and the tab refresh below, on its announcement); without one, only refresh.
+        if (args.versionId) {
+            documentVersionChanged({ documentId: args.documentId, versionId: args.versionId, cause: "decision" });
+        } else void refreshProject(args.documentId);
     };
 
     // ── Upload ────────────────────────────────────────────────────────────────

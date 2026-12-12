@@ -252,6 +252,14 @@ reply (`previous_version_id`, carried by the `doc_edited` event and saved with t
 - The card asks once (Volver / Conservar los cambios), is disabled while working, never shows a
   red error, and has es-MX and en-US sentences. After «Conservar los cambios» (or after choosing to
   keep editing) the focus returns to «Volver a la versión anterior».
+- **Focus and announcement.** Opening the question is a `role="alertdialog"` (named «Volver a la
+  versión anterior», described by the question) and moves the focus to «Conservar los cambios», the
+  safe answer; when it ends (done or refused) the focus goes to the result line (`tabIndex=-1`).
+- **After «Volver»: the whole screen moves** (see «One path for a change of version»). The cards of
+  the turn say «Retirado» (disabled), the tab keeps its «V1», the explorer says V1, and what is
+  opened later is the current version. After a reload, when the current version is the one before
+  the reply (`head === previous_version_id`, from `getDocument`; no new field), the line says «Ya se
+  volvió a la versión anterior a esta respuesta» instead of «se editó o guardó después».
 - **Only what can work is offered** (see «The assistant's cards»): «Volver» is not drawn for a person
   without `content.edit`, and not while the document's current version is no longer the reply's or its
   open viewer holds unsaved edits.
@@ -259,6 +267,38 @@ reply (`previous_version_id`, carried by the `doc_edited` event and saved with t
   reply's edits are one version. A playbook review run in the same reply, or a sealed
   (training) base, makes a second version in that reply; going back then returns to the one just
   before the last. Live Ctrl+Z of the assistant is out of scope.
+
+## One path for a change of version
+
+When a document's version changes, everything that shows it moves to the new one at the same time,
+whichever action changed it. The client has ONE function for that,
+`documentVersionChanged({documentId, versionId, versionNumber, cause, withdrawnVersionId})`
+(`lib/documentVersionChanged.ts`), and nothing else decides a version on its own. It:
+
+1. updates the head the chat reads (`lib/documentState.ts`: «Volver» is offered only on the current
+   version) and records the **cause** only when this session saw it (`assistant-edit`, `decision`,
+   `undo`, `save`, `upload`); an unseen cause is `undefined`, never guessed;
+2. marks the undone turn's version as withdrawn (`withdrawnVersionId`, from «Volver»): its cards show
+   «Retirado» and offer nothing; the server's `edits_withdrawn` confirms it, the ids are not needed;
+3. tells the hosts once per version (`onDocumentVersionChanged`): the project page re-reads the
+   explorer's list (a decision also forces its tab to refetch);
+4. when the caller can move its viewer, moves the open tab and header with `followDocumentVersion`
+   (the same path as choosing the version in the tab), or says on the cards that the document must be
+   reopened.
+
+Callers: the assistant's edit (when a reply ends), a decision on a card and a right-click decision,
+«Volver a la versión anterior», a save (`useDocxSave`) and an upload of a new version (`DocTable`).
+Choosing a version in the picker only previews it and does not change the document's version.
+
+A decision that meets a change already decided (`already_resolved` with another status than asked)
+does not just flip: the card says «Este cambio ya se había rechazado o retirado antes (por ejemplo,
+al volver a la versión anterior); tu decisión no se aplicó.»
+
+The viewer's notice when a save meets a newer version says «Hay una versión más reciente de este
+documento» and does not name the assistant unless this session saw the assistant make the current
+version (`useHeadCause`). It ALWAYS offers «Cargar la versión actual» (it reads which version is
+current when the viewer did not know) and «Descargar mis cambios»; if the current version cannot be
+read it says so and the edits stay.
 
 ## Comments (stage 2 part 2)
 
