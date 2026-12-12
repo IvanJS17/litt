@@ -44,6 +44,9 @@ export function useDocxSave(options: Options) {
     const [dirty, setDirty] = useState(false);
     const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
     const [error, setError] = useState<string | null>(null);
+    // The file moved on while the person was editing. Not an error: the viewer
+    // tells it once, as a notice (DocxView), and keeps their edits.
+    const [conflict, setConflict] = useState(false);
 
     const save = useCallback((): Promise<void> => {
         if (pending.current) return pending.current;
@@ -52,7 +55,7 @@ export function useDocxSave(options: Options) {
         const warnWhileSaving = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
         window.addEventListener("beforeunload", warnWhileSaving);
         const run = async () => {
-            if (mounted.current) { setStatus("saving"); setError(null); }
+            if (mounted.current) { setStatus("saving"); setError(null); setConflict(false); }
             try {
                 do {
                     const current = latest.current;
@@ -101,10 +104,13 @@ export function useDocxSave(options: Options) {
                         action: clientTranslator()("shared.markdownView.saveThisDocument"),
                         operation: "documents.edit",
                     });
+                } else if (conflict) {
+                    // No error of our own: the viewer's one notice speaks
+                    // (shared.docxView.newVersionMessage), and the edits stay.
+                    setConflict(true);
+                    setStatus("idle");
                 } else {
-                    setError(conflict
-                        ? "This document changed elsewhere. Download your edits before reopening the latest version."
-                        : userFacingApiError(reason, "Changes could not be saved. Your edits are still open. Press Cmd/Ctrl+S to retry, or download a copy."));
+                    setError(userFacingApiError(reason, clientTranslator()("shared.docxView.saveFailed")));
                     setStatus("error");
                 }
             }
@@ -134,6 +140,7 @@ export function useDocxSave(options: Options) {
         }
         targetVersion.current = null;
         conflicted.current = false;
+        setConflict(false);
         savedBytes.current = bytes;
         snapshotRevision.current += 1;
         latest.current = { ...latest.current, bytes };
@@ -186,5 +193,5 @@ export function useDocxSave(options: Options) {
         return !hasUnsavedChanges();
     }, [save, hasUnsavedChanges]);
     const discard = useCallback(() => { discarded.current = true; }, []);
-    return { dirty, status, error, markChanged, save, adoptSnapshot, captureSnapshotRevision, hasUnsavedChanges, prepareClose, discard };
+    return { dirty, status, error, conflict, markChanged, save, adoptSnapshot, captureSnapshotRevision, hasUnsavedChanges, prepareClose, discard };
 }

@@ -147,14 +147,12 @@ afterEach(() => vi.unstubAllGlobals());
 describe.each(["assistant", "project"] as const)(
     "%s shared content",
     (surface) => {
-        it("offers Edit in both surfaces with their defaults and retains its state per panel", async () => {
+        it("opens both surfaces in read mode, offers Edit, and retains its state per panel", async () => {
             const { rerender } = render(content(surface, { kind: "document" }));
             const button = await screen.findByRole("button", { name: "Edit" });
-            if (surface === "project") {
-                expect(viewerProps().toolbarVisible).toBe(true);
-                expect(button).toHaveAttribute("aria-pressed", "true");
-                fireEvent.click(button);
-            }
+            // B4: the document opens to be READ, in the project too; the formatting
+            // bar waits for «Editar», so the keyboard is never put inside an editor
+            // the person did not ask for.
             expect(viewerProps().toolbarVisible).toBe(false);
             expect(button).toHaveClass("bg-transparent", "shadow-none", "text-muted-foreground");
             expect(button).toHaveAttribute("aria-expanded", "false");
@@ -303,6 +301,32 @@ describe.each(["assistant", "project"] as const)(
             ).toHaveClass("w-6");
             unmount();
             expect(disconnect).toHaveBeenCalledOnce();
+        });
+
+        it("marks the header cramped under 420px, and not at 420", () => {
+            let resize: ResizeObserverCallback;
+            vi.stubGlobal(
+                "ResizeObserver",
+                class {
+                    constructor(callback: ResizeObserverCallback) {
+                        resize = callback;
+                    }
+                    observe() {}
+                    disconnect() {}
+                },
+            );
+            const { container } = render(content(surface, { kind: "document" }));
+            const at = (width: number) =>
+                act(() =>
+                    resize(
+                        [{ contentRect: { width } } as ResizeObserverEntry],
+                        {} as ResizeObserver,
+                    ),
+                );
+            at(419);
+            expect(container.querySelector("[data-cramped]")).not.toBeNull();
+            at(420);
+            expect(container.querySelector("[data-cramped]")).toBeNull();
         });
 
         it("shows an edit, refocuses it, and reports accept to the host", async () => {

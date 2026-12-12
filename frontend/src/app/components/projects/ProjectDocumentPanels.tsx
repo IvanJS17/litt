@@ -170,6 +170,8 @@ export const ProjectDocumentPanels = memo(function ProjectDocumentPanels({
                         )}
                     >
                         <DocumentContent
+                            // Opens to be read; «Editar» turns the editor on (B4).
+                            showToolbarToggle
                             document={panelDocument}
                             mode={mode}
                             canEdit={canEdit && documentPermissions?.(tab.documentId).canEdit === true}

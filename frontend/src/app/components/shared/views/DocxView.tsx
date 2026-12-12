@@ -12,6 +12,7 @@ import { setViewerDirty } from "@/app/lib/documentState";
 import type { DocxCloseGuard, DocxMode, DocxSaveState, DocxSurface } from "./DocxRenderer.types";
 import type { CitationQuote } from "../types";
 import { WarningPopup } from "@/app/components/popups/WarningPopup";
+import { PillButtonUI } from "@mike/ui";
 import { viewRoundingClass, type ViewRounding } from "./viewRounding";
 import { useTranslations } from "next-intl";
 
@@ -101,7 +102,6 @@ export function DocxView(props: Props) {
     // new version would drop them, so they are saved first, or the person is asked.
     const [shown, setShown] = useState({ identity: wanted, documentId: props.documentId, versionId: props.versionId, displayUrl: props.displayUrl });
     const [waiting, setWaiting] = useState<string | null>(null);
-    const [kept, setKept] = useState<string | null>(null);
     const target = { identity: wanted, documentId: props.documentId, versionId: props.versionId, displayUrl: props.displayUrl };
     useEffect(() => {
         if (wanted === shown.identity) {
@@ -126,7 +126,6 @@ export function DocxView(props: Props) {
         // `target` is derived from the same props as `wanted`.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [wanted, shown.identity]);
-    const t = useTranslations();
     const onCloseGuardReady = useCallback(
         (next: DocxCloseGuard | null) => {
             guard.current = next;
@@ -135,29 +134,26 @@ export function DocxView(props: Props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [props.onCloseGuardReady],
     );
-    const asking = waiting === wanted && kept !== wanted;
+    // A newer version is waiting and the person's edits could not be saved on
+    // top of it: the viewer says so once (see DocxViewContent), and loading it
+    // is their choice. The notice stays until they decide or the save succeeds.
+    const newVersion = waiting === wanted
+        ? {
+            load: () => {
+                guard.current?.discard();
+                setShown(target);
+            },
+        }
+        : null;
     return (
         <>
-            <WarningPopup
-                open={asking}
-                title={t("shared.docxView.newVersionTitle")}
-                message={t("shared.docxView.newVersionMessage")}
-                primaryAction={{
-                    label: t("shared.docxView.newVersionLoad"),
-                    onClick: () => {
-                        guard.current?.discard();
-                        setShown(target);
-                    },
-                }}
-                onClose={() => setKept(wanted)}
-            />
-            <DocxViewContent key={shown.identity} {...props} documentId={shown.documentId} versionId={shown.versionId} displayUrl={shown.displayUrl} onCloseGuardReady={onCloseGuardReady} />
+            <DocxViewContent key={shown.identity} {...props} newVersion={newVersion} documentId={shown.documentId} versionId={shown.versionId} displayUrl={shown.displayUrl} onCloseGuardReady={onCloseGuardReady} />
         </>
     );
 }
 
 /** Manage the mounted document editor and its unsaved-change close guard. */
-function DocxViewContent(props: Props) {
+function DocxViewContent(props: Props & { newVersion?: { load: () => void } | null }) {
     const t = useTranslations();
     const {
         documentId, versionId, displayUrl, refetchKey, cacheBytes = true,
@@ -206,7 +202,7 @@ function DocxViewContent(props: Props) {
             setEditedBytes(fetched.bytes);
         }
     }, [fetched.bytes, editedBytes, adoptSnapshot]);
-    const { dirty, status, error: saveError, save, hasUnsavedChanges, prepareClose, discard } = docxSave;
+    const { dirty, status, error: saveError, conflict, save, hasUnsavedChanges, prepareClose, discard } = docxSave;
     const { onCloseGuardReady } = props;
     useEffect(() => {
         onCloseGuardReady?.({ hasUnsavedChanges, prepareClose, discard });
@@ -302,8 +298,33 @@ function DocxViewContent(props: Props) {
     // lack, so they are not offered.
     const refusedBytes = !error && renderError && refusedKey === renderKey && changedKey !== renderKey ? bytes : null;
     const pending = !message && (loading && !bytes || bytes && readyKey !== renderKey);
+    // The file moved on under the person's unsaved edits: ONE notice, here in
+    // the viewer (not a toast, not an error), with the two ways out. Their edits
+    // stay on screen either way; loading the new version is what discards them.
+    const versionNotice = !!props.newVersion || conflict;
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {versionNotice && (
+                <div
+                    role="status"
+                    className="flex shrink-0 flex-wrap items-start gap-x-3 gap-y-2 border-b border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning"
+                >
+                    <div className="min-w-0 flex-1 basis-60">
+                        <p className="font-medium">{t("shared.docxView.newVersionTitle")}</p>
+                        <p className="mt-0.5">{t("shared.docxView.newVersionMessage")}</p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {props.newVersion && (
+                            <PillButtonUI tone="white" size="sm" onClick={props.newVersion.load}>
+                                {t("shared.docxView.newVersionLoad")}
+                            </PillButtonUI>
+                        )}
+                        <PillButtonUI tone="black" size="sm" onClick={() => void download()} loading={downloading}>
+                            {t("shared.docxView.newVersionDownload")}
+                        </PillButtonUI>
+                    </div>
+                </div>
+            )}
             <WarningPopup open={!!downloadError} title={t("shared.docxView.downloadFailed")} message={downloadError} onClose={() => setDownloadError(null)} />
             <WarningPopup
                 open={!!refusedBytes && dismissedKey !== renderKey}

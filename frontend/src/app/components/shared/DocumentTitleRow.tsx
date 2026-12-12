@@ -36,6 +36,7 @@ export function DocumentTitleRow({
     isReloading,
     active = true,
     compactActions,
+    cramped = false,
     onDownload,
     saveState,
     onVersionChange,
@@ -48,6 +49,8 @@ export function DocumentTitleRow({
     /** The tab is the visible one: only its version picker answers «Abrir historial de versiones». */
     active?: boolean;
     compactActions: boolean;
+    /** Under ~420px: the save status is a dot, the name takes what is left. */
+    cramped?: boolean;
     /** Export live editor bytes when available; undefined falls back to the server version. */
     onDownload?: () => Promise<void> | undefined;
     saveState?: DocxSaveState | null;
@@ -83,7 +86,7 @@ export function DocumentTitleRow({
         : t("shared.documentTitleRow.openLink");
 
     return (
-        <div className="shrink-0 px-3 py-2">
+        <div className="shrink-0 px-3 py-2" data-cramped={cramped || undefined}>
             {/* Centred against the actions: they are taller than the title,
                 so top-aligning left the title floating above them. */}
             <div className="flex items-center gap-3">
@@ -100,7 +103,7 @@ export function DocumentTitleRow({
                     </span>
                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                         <h2
-                            className="min-w-0 break-words text-xs font-normal text-foreground"
+                            className="min-w-0 max-w-full truncate text-xs font-normal text-foreground"
                             title={document.title}
                         >
                             {document.title}
@@ -126,7 +129,7 @@ export function DocumentTitleRow({
                 </div>
                 <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">
                     {document.type === "docx" && saveState?.ready && (
-                        <DocxSaveStatus state={saveState} />
+                        <DocxSaveStatus state={saveState} cramped={cramped} />
                     )}
                     {document.type === "docx" &&
                         saveState?.ready &&
@@ -241,7 +244,7 @@ const SAVED_VISIBLE_MS = 1000;
  * later save shows "Saved" again. The live region stays mounted while empty
  * so status changes are still announced.
  */
-function DocxSaveStatus({ state }: { state: DocxSaveState }) {
+function DocxSaveStatus({ state, cramped }: { state: DocxSaveState; cramped: boolean }) {
     const t = useTranslations();
     const [expired, setExpired] = useState<DocxSaveState | null>(null);
     const saved = !state.error && !state.dirty && state.status === "saved";
@@ -259,6 +262,20 @@ function DocxSaveStatus({ state }: { state: DocxSaveState }) {
             : saved && expired !== state
             ? t("shared.documentTitleRow.saved")
             : null;
+    if (cramped && label) {
+        // The words move to the hover title and to a screen reader; the eye
+        // gets a dot, so the name keeps the room.
+        return (
+            <span role="status" aria-live="polite" title={label} className="mr-1 inline-flex items-center">
+                <span
+                    data-save-dot
+                    aria-hidden="true"
+                    className={`h-2 w-2 rounded-full ${state.error ? "bg-destructive" : "bg-warning-fill"}`}
+                />
+                <span className="sr-only">{label}</span>
+            </span>
+        );
+    }
     return (
         <span
             role="status"

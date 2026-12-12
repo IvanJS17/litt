@@ -1,5 +1,6 @@
 "use client";
 
+import { focusSkipTarget } from "@/app/lib/skipToContent";
 import { useCallback, useMemo, useState, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { PanelLeft } from "lucide-react";
@@ -149,9 +150,7 @@ export default function MikeLayout({
                                 href={`#${MAIN_CONTENT_ID}`}
                                 onClick={(event) => {
                                     event.preventDefault();
-                                    document
-                                        .getElementById(MAIN_CONTENT_ID)
-                                        ?.focus();
+                                    focusSkipTarget(document, MAIN_CONTENT_ID);
                                 }}
                                 className="skip-link"
                             >

@@ -74,13 +74,15 @@ it("retains dirty state on conflict and does not retry automatically", async () 
     const { result } = renderHook(() => useDocxSave(options()));
     act(() => result.current.markChanged());
     await act(() => result.current.save());
-    expect(result.current.error).toMatch(/changed elsewhere/);
+    // A conflict is not an error: the viewer's one notice speaks, not this hook.
+    expect(result.current.error).toBeNull();
+    expect(result.current.conflict).toBe(true);
     expect(result.current.dirty).toBe(true);
     act(() => result.current.markChanged());
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(saveDocxVersion).toHaveBeenCalledOnce();
     await act(() => result.current.save());
-    expect(result.current).toMatchObject({ dirty: false, status: "saved" });
+    expect(result.current).toMatchObject({ dirty: false, status: "saved", conflict: false });
 });
 
 it("keeps a failed save retryable and resolves an unpinned version before writing", async () => {
@@ -152,7 +154,8 @@ it("treats the server's version-conflict code as a conflict and does not retry i
     const { result, unmount } = renderHook(() => useDocxSave(options()));
     act(() => result.current.markChanged());
     await act(() => result.current.save());
-    expect(result.current.error).toMatch(/changed elsewhere/);
+    expect(result.current.error).toBeNull();
+    expect(result.current.conflict).toBe(true);
     unmount();
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(saveDocxVersion).toHaveBeenCalledOnce();

@@ -54,6 +54,12 @@ import {
 import { useAssistantHistoryStatuses } from "@/app/hooks/useAssistantHistoryStatuses";
 import { useChatRoute } from "@/app/hooks/useChatRoute";
 import { useWorkspaceRoom } from "@/app/hooks/useWorkspaceRoom";
+import { useElementWidth } from "@/app/hooks/useElementWidth";
+import { useWorkspaceFocusCycle } from "@/app/hooks/useWorkspaceFocusCycle";
+import {
+    skipToContentStop,
+    WORKSPACE_PANEL_FOCUS_CLASS,
+} from "@/app/lib/workspaceFocusOrder";
 import {
     DEFAULT_WORKSPACE_LAYOUT,
     readWorkspaceLayout,
@@ -66,6 +72,7 @@ import {
     DOCUMENT_SIDE_DEFAULT,
     EXPLORER_DEFAULT,
     PANEL_EDGE_CLASS,
+    explorerFoldsForRoom,
     fitPanelWidths,
     panelEdge,
     resizeChatSplit,
@@ -226,6 +233,10 @@ function Divider({
     );
 }
 
+/** A rail's button: 32 x 32 (above WCAG 2.5.8's 24 x 24), its icon text-gray-600 on the glass. */
+const RAIL_BUTTON_CLASS =
+    "inline-flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
 export default function ProjectAssistantChatPage({ params }: Props) {
     const t = useTranslations();
     const { id: projectId } = use(params);
@@ -314,6 +325,21 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         mobileView === view
             ? cn(singleView && "min-h-0 flex-1 md:w-full md:rounded-2xl")
             : cn("max-md:hidden", singleView && "hidden");
+    // The explorer folds to its rail BY ITSELF when the viewer would be
+    // crushed under its useful minimum (`explorerFoldsForRoom`). It is derived
+    // from the width, not saved: the person's own fold (`explorerCollapsed`)
+    // is the only one remembered, and the explorer opens again as room returns.
+    const workspaceWidth = useElementWidth(workspaceRef);
+    const explorerAutoFolded =
+        !singleView &&
+        workspaceWidth !== null &&
+        explorerFoldsForRoom(workspaceWidth, {
+            explorerCollapsed,
+            sideChatOpen,
+            documentPosition,
+            documentHidden,
+        });
+    const explorerFolded = explorerCollapsed || explorerAutoFolded;
     // The viewer is in its rail only where the panels sit side by side; one
     // at a time, the order and the hiding are ignored (and kept).
     const viewerHidden = documentHidden && !singleView;
@@ -331,6 +357,21 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         documentPosition === "side"
             ? { chat: 1, split: 2, sideChat: 3, divider: 4, document: 5 }
             : { document: 1, divider: 2, chat: 3, split: 4, sideChat: 5 };
+    const focusLayout = {
+        documentPosition,
+        documentHidden,
+        explorerFolded,
+        // Open AND on screen: `sideChatShown` alone only says it would fit.
+        sideChatShown: sideChatOpen && sideChatShown,
+        singleView,
+    };
+    // F6 / Shift+F6 follow the screen; «Saltar al contenido» lands on the
+    // center panel (the viewer in A, the chat in B and when the viewer is hidden).
+    useWorkspaceFocusCycle(workspaceRef, focusLayout);
+    const skipStop = skipToContentStop(focusLayout);
+    const expandExplorerLabel = explorerAutoFolded
+        ? t("projects.explorerFoldedNoRoom")
+        : t("projects.expandExplorer");
     const orderClass = (position: number) =>
         singleView ? undefined : ORDER_CLASS[position];
     // "Add to chat" from the explorer or a document tab goes to the chat the
@@ -650,6 +691,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         );
     };
 
+    const focusViewerWhenShown = useRef(false);
     const handleCitationClick = async (
         citation: Citation,
         showQuotes = true,
@@ -672,6 +714,9 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             return;
         }
         const document = result.document;
+        // The viewer was folded away: it opens, and the keyboard goes with it
+        // (see the effect below) instead of falling to the page body.
+        if (viewerHidden) focusViewerWhenShown.current = true;
         openTab(
             document.document_id,
             document.title,
@@ -1331,12 +1376,12 @@ export default function ProjectAssistantChatPage({ params }: Props) {
     // ── Resize handlers ───────────────────────────────────────────────────────
     const panelLayout = useMemo(
         () => ({
-            explorerCollapsed,
+            explorerCollapsed: explorerFolded,
             sideChatOpen,
             documentPosition,
             documentHidden,
         }),
-        [explorerCollapsed, sideChatOpen, documentPosition, documentHidden],
+        [explorerFolded, sideChatOpen, documentPosition, documentHidden],
     );
 
     const onExplorerDividerDrag = useCallback(
@@ -1433,6 +1478,21 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             t("projects.workspace.layout.announceDocumentShown"),
         );
     }
+
+    // A citation that opened the folded viewer: focus goes to its active tab
+    // (the person pressed something in the chat, which just lost its place).
+    useEffect(() => {
+        if (!focusViewerWhenShown.current || documentHidden || !activeTabId) return;
+        const region = workspaceRef.current?.querySelector<HTMLElement>(
+            '[data-workspace-panel="document"]',
+        );
+        const target =
+            region?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+            region;
+        if (!target) return;
+        focusViewerWhenShown.current = false;
+        target.focus();
+    }, [documentHidden, activeTabId, tabs]);
 
     useEffect(() => {
         const control = focusAfterLayout.current;
@@ -1698,12 +1758,13 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             {/* LEFT: Project Explorer. One panel at a time shows it full width
                 when it is the chosen view, collapsed side by side or not. It
                 stays mounted there so a focused row is not dropped. */}
-            {(!explorerCollapsed ||
+            {(!explorerFolded ||
                 singleView ||
                 mobileView === "explorer") && (
                 <>
                     <div
                         data-workspace-panel="explorer"
+                        tabIndex={-1}
                         style={
                             {
                                 "--panel-width": `${explorerWidth}px`,
@@ -1713,7 +1774,8 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                             "flex w-full shrink-0 flex-col overflow-hidden rounded-2xl md:w-(--panel-width)",
                             panelEdgeClass("explorer"),
                             LIQUID_GLASS_FLAT_CLASS,
-                            explorerCollapsed && !singleView && "md:hidden",
+                            explorerFolded && !singleView && "md:hidden",
+                            WORKSPACE_PANEL_FOCUS_CLASS,
                             viewClass("explorer"),
                         )}
                         onDragOver={(e) => {
@@ -1900,7 +1962,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                         onDrag={onExplorerDividerDrag}
                         className={cn(
                             "max-md:hidden",
-                            (explorerCollapsed || singleView) && "md:hidden",
+                            (explorerFolded || singleView) && "md:hidden",
                         )}
                     />
                 </>
@@ -1908,28 +1970,41 @@ export default function ProjectAssistantChatPage({ params }: Props) {
 
             {/* Collapsed explorer toggle. Side by side the explorer always
                 fits, so it can always expand again. */}
-            {explorerCollapsed && (
+            {explorerFolded && (
                 <div
                     data-workspace-panel="explorer-rail"
                     className={cn(
-                        "flex shrink-0 flex-col overflow-hidden max-md:hidden",
+                        // 42px, as design-system.md says: measured, not left to the content.
+                        "flex w-[42px] shrink-0 flex-col overflow-hidden max-md:hidden",
                         panelEdgeClass("explorer"),
                         LIQUID_GLASS_FLAT_CLASS,
                         singleView && "hidden",
                     )}
                 >
-                    <div className="flex h-10 shrink-0 items-center justify-center px-1">
+                    <div className="flex h-10 shrink-0 items-center justify-center">
                         <button
-                            onClick={() => setExplorerCollapsed(false)}
-                            title={t("projects.expandExplorer")}
-                            className="p-1 rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+                            type="button"
+                            onClick={
+                                explorerAutoFolded
+                                    ? undefined
+                                    : () => setExplorerCollapsed(false)
+                            }
+                            // Folded for lack of room: it stays reachable and
+                            // says why it does not open, instead of doing nothing.
+                            aria-disabled={explorerAutoFolded || undefined}
+                            aria-label={expandExplorerLabel}
+                            title={expandExplorerLabel}
+                            className={cn(
+                                RAIL_BUTTON_CLASS,
+                                explorerAutoFolded && "cursor-default opacity-60 hover:bg-transparent",
+                            )}
                         >
-                            <ChevronRight className="h-3.5 w-3.5" />
+                            <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
                         </button>
                     </div>
                 </div>
             )}
-            {explorerCollapsed && (
+            {explorerFolded && (
                 <div
                     className={cn(
                         "w-1.5 shrink-0 max-md:hidden",
@@ -1944,6 +2019,8 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 role="region"
                 aria-label={t("projects.documentViewer")}
                 data-workspace-panel="document"
+                data-skip-target={skipStop === "document" || undefined}
+                tabIndex={-1}
                 style={
                     {
                         "--document-min": `${DOCUMENT_MIN}px`,
@@ -1952,6 +2029,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 }
                 className={cn(
                     "relative flex min-w-0 flex-col overflow-hidden rounded-2xl",
+                    WORKSPACE_PANEL_FOCUS_CLASS,
                     // The center takes what the others leave; on the right the
                     // viewer has a width of its own.
                     documentPosition === "side" && !singleView
@@ -2054,25 +2132,25 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 <div
                     data-workspace-panel="document-rail"
                     className={cn(
-                        "flex shrink-0 flex-col overflow-hidden max-md:hidden",
+                        "flex w-[42px] shrink-0 flex-col overflow-hidden max-md:hidden",
                         panelEdgeClass("document"),
                         LIQUID_GLASS_FLAT_CLASS,
                         orderClass(screenOrder.document),
                         singleView && "hidden",
                     )}
                 >
-                    <div className="flex h-10 shrink-0 items-center justify-center px-1">
+                    <div className="flex h-10 shrink-0 items-center justify-center">
                         <button
                             type="button"
                             data-workspace-layout-control="show"
                             onClick={showDocument}
                             aria-label={documentRailLabel}
                             title={documentRailLabel}
-                            className="rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                            className={RAIL_BUTTON_CLASS}
                         >
                             <FileText
                                 aria-hidden="true"
-                                className="h-3.5 w-3.5"
+                                className="h-3.5 w-3.5 text-gray-600"
                             />
                         </button>
                     </div>
@@ -2120,6 +2198,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 hiddenChatId={sideChatId}
                 width={panelWidths.chat}
                 flexible={chatFlexible}
+                skipTarget={skipStop === "chat"}
                 roundedClassName={cn("rounded-2xl", panelEdgeClass("chat"))}
                 className={cn(viewClass("chat"), orderClass(screenOrder.chat))}
                 onActivate={activatePrimaryChat}

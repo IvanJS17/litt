@@ -372,6 +372,7 @@
       "reviewing": "Reviewing...",
       "skipped": "Skipped",
       "thinking": "Thinking...",
+      "tableCellsRead": "{columns, plural, one {# column} other {# columns}} × {rows, plural, one {# row} other {# rows}}",
       "thoughtProcess": "Thought process",
       "undoTurnAction": "Back to the previous version",
       "undoTurnCancel": "Keep the changes",
@@ -5094,6 +5095,7 @@
     "expandExplorer": "Expand explorer",
     "explorer": "Explorer",
     "explorerActions": "Explorer actions",
+    "explorerFoldedNoRoom": "The explorer is folded because there is no room. Widen the window to open it.",
     "extractDataFromProjectDocuments": "Extract data from project documents into tables using AI.",
     "failedToCreateProject": "Failed to create project",
     "files": "Files",
@@ -7920,15 +7922,19 @@
       "download": "Download",
       "downloadFailed": "Download failed",
       "loadingDocument": "Loading document",
+      "newVersionDownload": "Download my changes",
       "newVersionLoad": "Load the new version",
       "newVersionMessage": "The assistant saved a new version of this document, and your unsaved changes could not be saved on top of it. If you load the new version, your unsaved changes are discarded.",
       "newVersionTitle": "There is a new version of this document",
+      "saveFailed": "Changes could not be saved. Your edits are still open. Press Cmd/Ctrl+S to retry, or download a copy.",
       "thisDocumentCouldNotBeDisplayed": "This document could not be displayed. Please download it to view it.",
       "thisDocumentCouldNotBeDownloaded": "This document could not be downloaded. Your edits are still open; please try again."
     },
     "eigenpalDocxRenderer": {
       "comments": "Comments",
+      "copyFormattingShortcut": "Ctrl+Alt+C",
       "dismiss": "Dismiss",
+      "escToLeave": "Press Esc to leave the document",
       "someDocumentFontsCouldNotBe": "Some document fonts could not be loaded. Text may look different."
     },
     "fileDirectory": {

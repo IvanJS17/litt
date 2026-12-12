@@ -1668,7 +1668,8 @@ describe("workspace where three panels do not fit", () => {
     });
 
     it("puts every panel side by side again where they fit", async () => {
-        width.mockReturnValue(900);
+        // 912 is where the explorer no longer folds by itself (M6).
+        width.mockReturnValue(920);
         await renderWorkspace();
 
         expect(screen.queryByRole("group", { name: "Workspace view" })).toBeNull();
@@ -1731,7 +1732,7 @@ describe("workspace where three panels do not fit", () => {
     });
 
     it("moves focus to the switcher when the workspace narrows under it", async () => {
-        width.mockReturnValue(900);
+        width.mockReturnValue(920);
         await renderWorkspace();
         screen.getByRole("button", { name: "Open draft" }).focus();
 
@@ -1754,7 +1755,7 @@ describe("workspace where three panels do not fit", () => {
             "",
             "/projects/p1/assistant/chat?side=new",
         );
-        width.mockReturnValue(1200);
+        width.mockReturnValue(1250);
         await renderWithSideChat();
         expect(shown()).toEqual(["explorer", "document", "chat", "sideChat"]);
 
@@ -1823,7 +1824,7 @@ describe("workspace where three panels do not fit", () => {
             "",
             "/projects/p1/assistant/chat?side=new",
         );
-        width.mockReturnValue(1200);
+        width.mockReturnValue(1250);
         await renderWithSideChat();
 
         expect(screen.queryByRole("group", { name: "Workspace view" })).toBeNull();
@@ -1996,6 +1997,120 @@ describe("workspace layout: chat in the center, viewer on the right or hidden", 
         expect(JSON.parse(localStorage.getItem(KEY)!).documentHidden).toBe(false);
     });
 
+    describe("rails: 42px wide, a 32px button, an icon dark enough to see", () => {
+        it("fixes both rails at 42px with a 32 x 32 button and a text-gray-600 icon", async () => {
+            await renderWorkspace();
+            fireEvent.click(screen.getByTitle("Collapse explorer"));
+            fireEvent.click(hide());
+            for (const panel of [explorerRail(), rail()]) {
+                expect(panel).not.toBeNull();
+                expect(panel!.className).toContain("w-[42px]");
+                const button = within(panel!).getByRole("button");
+                expect(button).toHaveClass("h-8", "w-8");
+                expect(button.querySelector("svg")).toHaveClass("text-gray-600");
+                expect(button.querySelector("svg")).not.toHaveClass("text-gray-400");
+            }
+        });
+    });
+
+    describe("a window too narrow for the explorer beside a readable viewer (900px)", () => {
+        beforeEach(() => { width.mockReturnValue(900); });
+
+        it("folds the explorer to its rail by itself, in A and in B, and says why the rail does not open", async () => {
+            await renderWorkspace();
+            expect(explorerRail()).not.toBeNull();
+            expect(document.querySelector('[data-workspace-panel="explorer"]')).toBeNull();
+            const expand = within(explorerRail()!).getByRole("button");
+            expect(expand).toHaveAttribute("aria-disabled", "true");
+            expect(expand.getAttribute("title")).toMatch(/no room/i);
+            fireEvent.click(expand);
+            expect(explorerRail()).not.toBeNull();
+            fireEvent.click(swap("Put the chat in the center"));
+            expect(explorerRail()).not.toBeNull();
+        });
+
+        it("opens the explorer again when room returns, without the person asking", async () => {
+            await renderWorkspace();
+            expect(explorerRail()).not.toBeNull();
+            width.mockReturnValue(1400);
+            window.dispatchEvent(new Event("resize"));
+            await waitFor(() => expect(explorerRail()).toBeNull());
+            expect(explorerPane()).toBeInTheDocument();
+        });
+
+        it("is not remembered as the person's choice", async () => {
+            await renderWorkspace();
+            expect(explorerRail()).not.toBeNull();
+            expect(localStorage.getItem(KEY) ?? "{}").not.toContain("explorer");
+        });
+
+        it("does not fold at 1400px", async () => {
+            width.mockReturnValue(1400);
+            await renderWorkspace();
+            expect(explorerRail()).toBeNull();
+        });
+    });
+
+    describe("keyboard: F6, Shift+F6 and the skip link follow what is on screen", () => {
+        const f6 = (shiftKey = false) => fireEvent.keyDown(document.activeElement ?? document.body, { key: "F6", shiftKey });
+        const skipTargets = () => [...document.querySelectorAll("[data-skip-target]")];
+
+        it("cycles explorer, viewer, chat in A and wraps, backwards with Shift", async () => {
+            await renderWorkspace();
+            await openDraft();
+            explorerPane().focus();
+            f6();
+            expect(region()).toHaveFocus();
+            f6();
+            expect(chatPane()).toHaveFocus();
+            f6();
+            expect(explorerPane()).toHaveFocus();
+            f6(true);
+            expect(chatPane()).toHaveFocus();
+        });
+
+        it("cycles explorer, chat, viewer in B, the order they are drawn, though the DOM order is fixed", async () => {
+            await renderWorkspace();
+            await openDraft();
+            fireEvent.click(swap("Put the chat in the center"));
+            explorerPane().focus();
+            f6();
+            expect(chatPane()).toHaveFocus();
+            f6();
+            expect(region()).toHaveFocus();
+            f6();
+            expect(explorerPane()).toHaveFocus();
+        });
+
+        it("stops at the viewer's rail where the viewer is hidden", async () => {
+            await renderWorkspace();
+            fireEvent.click(hide());
+            explorerPane().focus();
+            f6();
+            expect(within(rail()!).getByRole("button")).toHaveFocus();
+            f6();
+            expect(chatPane()).toHaveFocus();
+        });
+
+        it("enters the workspace at the first panel from outside it", async () => {
+            await renderWorkspace();
+            (document.activeElement as HTMLElement | null)?.blur();
+            f6();
+            expect(explorerPane()).toHaveFocus();
+        });
+
+        it("marks one skip target: the viewer in A, the chat in B and when the viewer is hidden", async () => {
+            await renderWorkspace();
+            await openDraft();
+            expect(skipTargets()).toEqual([region()]);
+            fireEvent.click(swap("Put the chat in the center"));
+            expect(skipTargets()).toEqual([chatPane()]);
+            fireEvent.click(swap("Put the viewer in the center"));
+            fireEvent.click(hide());
+            expect(skipTargets()).toEqual([chatPane()]);
+        });
+    });
+
     describe("from a citation", () => {
         const citation: Citation = {
             type: "citation_data",
@@ -2029,7 +2144,7 @@ describe("workspace layout: chat in the center, viewer on the right or hidden", 
             return screen.findByRole("button", { name: "Citation pill 1" });
         }
 
-        it("shows the hidden viewer for a citation that opens, and focus stays on it", async () => {
+        it("shows the hidden viewer for a citation that opens, and focus goes to the viewer's tab, never to the body", async () => {
             const pill = await renderWithCitation();
             fireEvent.click(hide());
             pill.focus();
@@ -2037,6 +2152,16 @@ describe("workspace layout: chat in the center, viewer on the right or hidden", 
             await screen.findByTestId("draft-viewer");
             expect(rail()).toBeNull();
             expect(region()).not.toHaveClass("hidden");
+            await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+            expect(region().contains(document.activeElement)).toBe(true);
+            expect(document.activeElement).toHaveAttribute("role", "tab");
+        });
+
+        it("leaves focus on the pill when the viewer was already showing", async () => {
+            const pill = await renderWithCitation();
+            pill.focus();
+            fireEvent.click(pill);
+            await screen.findByTestId("draft-viewer");
             expect(pill).toHaveFocus();
         });
 

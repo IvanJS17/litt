@@ -295,6 +295,14 @@ matter now:
   word, the tab follows the version a decision makes, and tracked format changes get a card that says
   where to decide them. Closes B1, M2, M3, M5, m1 (first bullet) and m4; see «The assistant's
   cards» in [`document-editing.md`](document-editing.md).
+- Document viewer after the design review of 2026-12-11 (branch `fix/design-viewer`, in review, not
+  deployed): a version conflict is one amber notice in the viewer with two ways out (no second error,
+  in Spanish); the document opens to be read until «Editar», Esc leaves the editor and Tab never types
+  while walking through it; F6 / Shift+F6 and «Saltar al contenido» follow the screen order; the editor
+  speaks es-MX; the explorer folds by itself when the viewer would drop under 420px; both rails are
+  42px. Closes B2, B4, M1 (viewer and table-read label), M6, m1 (second bullet) and m2. See
+  [`design-system.md`](design-system.md) (Notices, Keyboard) and [`document-editing.md`](document-editing.md)
+  («Read by default»).
 - Matter workspace layout (branch `feat/workspace-layout-swap`, in review, not deployed): two buttons at
   the end of the viewer's tab bar put the chat in the center with the viewer on the right, and fold the
   viewer into a rail in its own place; the choice is kept per browser (`litt:workspace-layout`). Frontend

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+    DOCUMENT_USEFUL_MIN,
+    explorerFoldsForRoom,
     fitPanelWidths,
     fitsAtMinimum,
     panelEdge,
+    RAIL_WIDTH,
     resizeChatSplit,
     resizePanel,
     workspaceRoom,
@@ -21,7 +24,7 @@ function documentWidth(
 ) {
     return (
         workspaceWidth -
-        (layout.explorerCollapsed ? 42 : fitted.explorer + 12) -
+        (layout.explorerCollapsed ? 48 : fitted.explorer + 12) -
         fitted.chat -
         (layout.sideChatOpen ? fitted.sideChat + 6 : 0)
     );
@@ -103,11 +106,11 @@ describe("panels with nothing left to give or take", () => {
 
     it("fits a single chat beside a collapsed explorer", () => {
         const collapsed = { explorerCollapsed: true, sideChatOpen: false };
-        // 800 - 320 (document) - 42 (collapsed explorer) = 438 for the chat.
+        // 800 - 320 (document) - 48 (42px rail + 6px gap) = 432 for the chat.
         expect(
             fitPanelWidths({ ...widths, chat: 600 }, 800, collapsed).chat,
-        ).toBeCloseTo(438);
-        expect(resizePanel(widths, "chat", 900, 800, collapsed).chat).toBe(438);
+        ).toBeCloseTo(432);
+        expect(resizePanel(widths, "chat", 900, 800, collapsed).chat).toBe(432);
     });
 
     it("returns the same widths when a resize changes nothing", () => {
@@ -133,9 +136,9 @@ describe("fitsAtMinimum", () => {
 
     it("needs less room when the explorer is folded", () => {
         const folded = { explorerCollapsed: true, sideChatOpen: true };
-        // Document 320 + two chats 640 + folded explorer 42 + divider 6.
-        expect(fitsAtMinimum(1007, folded)).toBe(false);
-        expect(fitsAtMinimum(1008, folded)).toBe(true);
+        // Document 320 + two chats 640 + folded explorer 48 (42 rail + 6 gap) + divider 6.
+        expect(fitsAtMinimum(1013, folded)).toBe(false);
+        expect(fitsAtMinimum(1014, folded)).toBe(true);
     });
 });
 
@@ -153,14 +156,14 @@ describe("workspaceRoom", () => {
 });
 
 describe("workspaceRoom with a folded explorer", () => {
-    // Folded explorer 42 + document 320 + chat 320 = 682; a second chat adds
-    // 320 + 6 = 1008.
+    // Folded explorer 48 + document 320 + chat 320 = 688; a second chat adds
+    // 320 + 6 = 1014.
     it("offers the side chat where the open explorer would not fit it", () => {
-        expect(workspaceRoom(1007, true)).toBe("split");
-        expect(workspaceRoom(1008, true)).toBe("splitWithSideChat");
-        expect(workspaceRoom(1008, false)).toBe("split");
-        expect(workspaceRoom(681, true)).toBe("single");
-        expect(workspaceRoom(682, true)).toBe("split");
+        expect(workspaceRoom(1013, true)).toBe("split");
+        expect(workspaceRoom(1014, true)).toBe("splitWithSideChat");
+        expect(workspaceRoom(1014, false)).toBe("split");
+        expect(workspaceRoom(687, true)).toBe("single");
+        expect(workspaceRoom(688, true)).toBe("split");
     });
 });
 
@@ -210,7 +213,7 @@ describe("the viewer on the right (chat in the center)", () => {
         layout: typeof side,
     ) =>
         workspaceWidth -
-        (layout.explorerCollapsed ? 42 : fitted.explorer + 12) -
+        (layout.explorerCollapsed ? 48 : fitted.explorer + 12) -
         fitted.document -
         (layout.sideChatOpen ? fitted.sideChat + 6 : 0);
 
@@ -269,15 +272,15 @@ describe("a hidden viewer", () => {
     const hiddenTwo = { ...hidden, sideChatOpen: true };
 
     it("makes the chat the flexible panel: its width stops counting", () => {
-        // 280 + 12 + rail 30 = 322; the chat keeps 320 of 700 beside them.
+        // 280 + 12 + rail 42 = 334; the chat keeps 320 of 700 beside them.
         expect(fitPanelWidths({ ...widths, chat: 9999 }, 700, hidden).chat).toBe(9999);
         expect(fitPanelWidths(widths, 1400, hidden)).toBe(widths);
     });
 
     it("counts the rail in the room the other panels share", () => {
         const fitted = fitPanelWidths(widths, 900, hiddenTwo);
-        // 900 - 320 (chat) - 12 - 6 - 30 (rail) = 532 for explorer + side chat.
-        expect(fitted.explorer + fitted.sideChat).toBeCloseTo(532);
+        // 900 - 320 (chat) - 12 - 6 - 42 (rail) = 520 for explorer + side chat.
+        expect(fitted.explorer + fitted.sideChat).toBeCloseTo(520);
         expect(fitted.chat).toBe(widths.chat);
         expect(fitted.document).toBe(widths.document);
     });
@@ -286,15 +289,15 @@ describe("a hidden viewer", () => {
         const bothHidden = { ...hiddenTwo, documentPosition: "side" as const };
         for (const layout of [hiddenTwo, bothHidden]) {
             expect(resizePanel(widths, "sideChat", 5000, 1400, layout).sideChat).toBe(
-                1400 - 320 - 280 - 18 - 30,
+                1400 - 320 - 280 - 18 - 42,
             );
         }
     });
 
     it("needs less room than with the viewer shown", () => {
-        // Hidden: explorer 160 + 12 + rail 30 + a flexible chat of 320 = 522.
-        expect(fitsAtMinimum(521, hidden)).toBe(false);
-        expect(fitsAtMinimum(522, hidden)).toBe(true);
+        // Hidden: explorer 160 + 12 + rail 42 + a flexible chat of 320 = 534.
+        expect(fitsAtMinimum(533, hidden)).toBe(false);
+        expect(fitsAtMinimum(534, hidden)).toBe(true);
         // Shown: explorer 160 + 12 + chat 320 + viewer 320 = 812.
         expect(fitsAtMinimum(811, { ...hidden, documentHidden: false })).toBe(false);
         expect(fitsAtMinimum(812, { ...hidden, documentHidden: false })).toBe(true);
@@ -327,5 +330,46 @@ describe("panelEdge", () => {
 
     it("does not move the viewer's rail", () => {
         expect(edges({ ...oneChat, documentHidden: true })).toEqual(edges(oneChat));
+    });
+});
+
+describe("rails (design-system.md: a 42px rail)", () => {
+    it("is 42px wide, the width the explorer and viewer rails are drawn at", () => {
+        expect(RAIL_WIDTH).toBe(42);
+    });
+});
+
+describe("explorerFoldsForRoom (the explorer folds before the viewer is crushed)", () => {
+    // Explorer 160 + chat 320 + two 6px dividers leave the viewer 408 of 900:
+    // under its useful minimum, so the explorer folds to its rail.
+    it("folds the explorer at 900px, with the viewer in the center or on the right", () => {
+        expect(DOCUMENT_USEFUL_MIN).toBe(420);
+        expect(explorerFoldsForRoom(900, oneChat)).toBe(true);
+        expect(explorerFoldsForRoom(900, { ...oneChat, documentPosition: "side" })).toBe(true);
+    });
+
+    it("unfolds by itself when room returns, with nothing remembered", () => {
+        // 160 + 320 + 12 + 420 = 912.
+        expect(explorerFoldsForRoom(911, oneChat)).toBe(true);
+        expect(explorerFoldsForRoom(912, oneChat)).toBe(false);
+        expect(explorerFoldsForRoom(1400, oneChat)).toBe(false);
+    });
+
+    it("needs more room with a second chat", () => {
+        expect(explorerFoldsForRoom(1100, twoChats)).toBe(true);
+        expect(explorerFoldsForRoom(1300, twoChats)).toBe(false);
+    });
+
+    it("does not apply when the person folded the explorer or the viewer is hidden", () => {
+        expect(explorerFoldsForRoom(900, { ...oneChat, explorerCollapsed: true })).toBe(false);
+        expect(explorerFoldsForRoom(900, { ...oneChat, documentHidden: true })).toBe(false);
+    });
+
+    it("leaves the viewer at least its useful minimum at 900px once folded, in both layouts", () => {
+        const folded = { ...oneChat, explorerCollapsed: true };
+        const center = fitPanelWidths(widths, 900, folded);
+        expect(900 - 48 - 6 - center.chat).toBeGreaterThanOrEqual(DOCUMENT_USEFUL_MIN);
+        const side = { ...folded, documentPosition: "side" as const };
+        expect(fitPanelWidths(widths, 900, side).document).toBeGreaterThanOrEqual(DOCUMENT_USEFUL_MIN);
     });
 });
