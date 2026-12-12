@@ -61,7 +61,7 @@ was made from.
 
 ## Numbering
 
-Word computes list numbers; nothing is typed. docxodus 15.1.0 inserts a bare paragraph with
+Word computes list numbers; nothing is typed. docxodus 17.1.0 inserts a bare paragraph with
 no style and no `numPr`, and reads its text as markdown (`*a*`, `# x`, `2. x` would be
 interpreted; `1. x` is a list item in a list of its own, level 0 only). So the op inserts a
 paragraph carrying a unique token through the engine (a real tracked insertion, both marks),

@@ -69,9 +69,9 @@ not re-checked.
   found» in the organization routes.
 - #414 (merged in #416): the open updater proposals of 2026-11-30 are partly taken. The versions of the three
   workspaces' manifests and lockfiles and of the `codeql` and `scorecard` workflow action pins were taken; the
-  other proposals stay open until the updater recalculates them. `docxodus` stays at 15.1.0 because newer versions
-  change the tracked-change counts that `backend/src/lib/__tests__/docxCompare.test.ts` holds, so a person has to
-  compare the documents before it moves.
+  other proposals stay open until the updater recalculates them. `docxodus` stayed at 15.1.0 then because newer versions
+  change the tracked-change counts that `backend/src/lib/__tests__/docxCompare.test.ts` holds; it moved to 17.1.0
+  on 2026-12-12 (see `docs/document-compare.md`, «Moving the engine»).
 - #415 (merged in #416): the proxy block (`deploy/prod/Caddyfile.litt`) removes the client-address headers that
   nothing in LiTT reads and keeps one `X-Forwarded-For`; `deploy/prod/proxy-block.test.sh` checks it with a real
   Caddy.
@@ -804,5 +804,4 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
 
 ## Held-back dependencies (2026-12-10)
 
-- docxodus 15.1.0 → 17.1.0 (Dependabot #525, /backend) is deferred: it is the comparison engine and, since #558 (T18 option B), the isolated edit op (`lib/docxEdit.ts`). A major bump needs a person to compare redlines (docs/document-compare.md «Moving the engine»), regenerate the `__fixtures__/docxEdit` fixtures and re-run the saved-vs-editor parity test (O14). It goes in its own PR after T18 stage 2.
 - tailwind-merge is pinned at 3.7.2 in `frontend`: 3.7.3 stopped `truncate` from being overridden by later `overflow-*`/`text-clip`/`whitespace-*` classes, which breaks the `TableCell` overrides in `BetaStatsSection`. Lift the pin after those cells stop relying on the override.

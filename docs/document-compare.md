@@ -66,7 +66,7 @@ Diagnostic label: `documents.compare`.
 
 ## Where it runs, and what it costs
 
-The engine is **Docxodus 15.1.0** (npm `docxodus`, MIT; a .NET engine compiled
+The engine is **Docxodus 17.1.0** (npm `docxodus`, MIT; a .NET engine compiled
 to WebAssembly). It runs only in the **isolated parser process** as the
 `docxCompare` extraction op, loaded through `docxodus/core` (the bare package
 needs a bundler). It reads its `.wasm` from `node_modules`; it opens no network
@@ -87,7 +87,9 @@ of 2026-12-05, 15.1.0 against 17.1.0 (par3 unchanged):
 
 Accept-all and reject-all give the negotiated and the original text with
 either version. 17.1.0 was published on 2026-11-30, and a version is taken
-only when it is more than seven days old.
+only when it is more than seven days old. LiTT moved to 17.1.0 in the pull
+request that replaces Dependabot #525 (17.2.0, published 2026-12-12, waits its
+seven days). The counts in `docxCompare.test.ts` are the 17.1.0 column.
 
 - **Bounds:** each source is capped at 25 MB (as a conversion); the two travel
   to the parser as one buffer (≤ 50 MB, under the parser's 150 MB input cap);
