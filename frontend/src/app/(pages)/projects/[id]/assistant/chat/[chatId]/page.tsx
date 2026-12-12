@@ -132,6 +132,7 @@ import type {
 import { panelDocumentFromCitation, panelDocumentType } from "@/app/components/shared/types";
 import { panelDocumentAtVersion } from "@/app/lib/panelDocumentAtVersion";
 import { documentVersionChanged, onDocumentVersionChanged } from "@/app/lib/documentVersionChanged";
+import { reportOpenDocuments } from "@/app/lib/followDocumentVersion";
 import { resolvePanelDocumentVersionResult } from "@/app/components/assistant/panelDocumentVersion";
 import type { DocumentContentMode } from "@/app/components/shared/DocumentContent";
 import {
@@ -511,7 +512,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
 
     const projectRequestGeneration = useRef(0);
     const refreshProject = useCallback(
-        async (documentIdToRefresh?: string) => {
+        async (documentIdToRefresh?: string | readonly string[]) => {
             const generation = ++projectRequestGeneration.current;
             try {
                 const loaded = await getProject(projectId);
@@ -526,10 +527,12 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 if (generation === projectRequestGeneration.current) {
                     setProjectLoaded(true);
                 }
-                if (documentIdToRefresh) {
+                const toRefresh =
+                    typeof documentIdToRefresh === "string" ? [documentIdToRefresh] : (documentIdToRefresh ?? []);
+                if (toRefresh.length > 0) {
                     setTabs((current) =>
                         current.map((tab) =>
-                            tab.documentId === documentIdToRefresh
+                            toRefresh.includes(tab.documentId)
                                 ? {
                                       ...tab,
                                       refetchKey: (tab.refetchKey ?? 0) + 1,
@@ -552,14 +555,34 @@ export default function ProjectAssistantChatPage({ params }: Props) {
     // explorer's list learns the new version at once. A decision also forces its tab to refetch
     // (metadata and the forced refresh together, to avoid downloading twice); a save or a
     // «Volver» does not (the viewer holds, or is moved to, the version itself).
-    useEffect(
-        () =>
-            onDocumentVersionChanged((change) => {
-                void refreshProject(change.cause === "decision" ? change.documentId : undefined);
-            }),
-        [refreshProject],
-    );
-
+    // A burst of announcements (a bulk decision makes one version per change) is ONE re-read.
+    // If the read fails the list simply keeps what it had (never blanked): `useProjectDocumentRefresh`
+    // reads it again on focus, on becoming visible and every minute while a document is open, so a
+    // failed read can leave the previous version number in the explorer only until then.
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const forceTabs = new Set<string>();
+        const stop = onDocumentVersionChanged((change) => {
+            if (change.cause === "decision") forceTabs.add(change.documentId);
+            if (timer) return;
+            timer = setTimeout(() => {
+                timer = null;
+                const ids = [...forceTabs];
+                forceTabs.clear();
+                void refreshProject(ids);
+            }, 40);
+        });
+        return () => {
+            stop();
+            if (timer) clearTimeout(timer);
+        };
+    }, [refreshProject]);
+    // Which documents have a viewer here: a version announced for any other is not read for a tab.
+    useEffect(() => {
+        const ids = tabs.map((tab) => tab.documentId);
+        reportOpenDocuments("project-page", ids);
+        return () => reportOpenDocuments("project-page", null);
+    }, [tabs]);
     useEffect(() => {
         let cancelled = false;
         listProjectChats(projectId)

@@ -427,6 +427,18 @@ describe("one path for a change of version", () => {
     });
 });
 
+describe("a burst of version announcements", () => {
+    it("is ONE re-read of the project, not one per version (a bulk decision makes N versions)", async () => {
+        await renderWorkspace();
+        const before = vi.mocked(getProject).mock.calls.length;
+        await act(async () => {
+            for (const id of ["v2", "v3", "v4", "v5"]) documentVersionChanged({ documentId: "doc1", versionId: id, cause: "decision" });
+            await new Promise((resolve) => setTimeout(resolve, 150));
+        });
+        expect(vi.mocked(getProject).mock.calls.length).toBe(before + 1);
+    });
+});
+
 describe("closing document tabs", () => {
     it("selects the next tab, then the previous tab, then clears the viewer in StrictMode", async () => {
         await renderWorkspace(true, true);

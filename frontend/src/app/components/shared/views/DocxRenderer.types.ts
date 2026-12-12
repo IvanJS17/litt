@@ -59,5 +59,6 @@ export interface DocxRendererProps {
 export interface DocxCloseGuard {
     hasUnsavedChanges: () => boolean;
     prepareClose: () => Promise<boolean>;
-    discard: () => void;
+    /** Drops the unsaved edits (nothing asks again, nothing saves on close). Returns the way back, for a move that did not happen. */
+    discard: () => (() => void) | void;
 }

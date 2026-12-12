@@ -875,7 +875,9 @@ export function DocTable({
         if (!requireDocOwnerForVersions(docId, t("documents.table.actions.deleteDocumentVersions")))
             return;
         try {
-            await deleteDocumentVersion(docId, versionId);
+            const deleted = await deleteDocumentVersion(docId, versionId);
+            // Deleting the current version moves the document's current version: the one path says so.
+            if (deleted?.current_version_id) documentVersionChanged({ documentId: docId, versionId: deleted.current_version_id, cause: "delete" });
             const res = await refreshDocumentVersionState(docId);
             const activeVersions = res.versions.filter((version) => version.deleted_at == null);
             const nextVersion =
@@ -2143,7 +2145,8 @@ export function DocTable({
         removeDocumentFromLocalState(sourceDoc.id);
         try {
             try {
-                await copyDocumentVersionFromDocument(targetDoc.id, sourceDoc.id, sourceDoc.filename);
+                const copied = await copyDocumentVersionFromDocument(targetDoc.id, sourceDoc.id, sourceDoc.filename);
+                if (copied?.id) documentVersionChanged({ documentId: targetDoc.id, versionId: copied.id, versionNumber: copied.version_number, cause: "upload" });
             } catch (err) {
                 restoreDocumentToLocalState(sourceDoc, sourceSnapshot);
                 notifyError(err, {

@@ -6,7 +6,7 @@ vi.mock("@/app/lib/mikeApi", () => ({ listDocumentVersions: mocks.list, getDocum
 import { act, renderHook } from "@testing-library/react";
 import { noteDocumentHead, resetDocumentState, useDocumentState, useHeadCause, useWithdrawnVersions } from "./documentState";
 import { documentVersionChanged, onDocumentVersionChanged } from "./documentVersionChanged";
-import { resetFollowedVersions } from "./followDocumentVersion";
+import { reportOpenDocuments, resetFollowedVersions } from "./followDocumentVersion";
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -59,5 +59,41 @@ describe("documentVersionChanged: the one path for a change of version", () => {
         expect(cause.result.current).toBe("decision");
         act(() => noteDocumentHead("d1", "v1", "decision"));
         expect(cause.result.current).toBe("decision");
+    });
+
+    it("W1: a cause is kept per version: it never speaks for another one", () => {
+        const here = renderHook(() => useHeadCause("d1", "v3"));
+        const other = renderHook(() => useHeadCause("d1", "v5"));
+        const current = renderHook(() => useHeadCause("d1"));
+        act(() => noteDocumentHead("d1", "v3", "assistant-edit"));
+        expect(here.result.current).toBe("assistant-edit");
+        expect(other.result.current).toBeUndefined();
+        expect(current.result.current).toBe("assistant-edit");
+        act(() => noteDocumentHead("d1", "v4"));
+        expect(here.result.current).toBeUndefined(); // a newer head without a seen cause: nothing is claimed
+        expect(current.result.current).toBeUndefined();
+    });
+
+    it("W4: a version for a document no viewer shows is noted but its versions are not read", async () => {
+        reportOpenDocuments("host", ["other"]);
+        const move = vi.fn();
+        documentVersionChanged({ documentId: "d1", versionId: "v1", cause: "decision" }, { moveViewer: move });
+        await Promise.resolve();
+        expect(mocks.list).not.toHaveBeenCalled();
+        expect(move).not.toHaveBeenCalled();
+        const head = renderHook(() => useDocumentState("d1"));
+        expect(head.result.current.head).toBe("v1");
+        // a host that leaves forgets what it showed: with no host reporting, every version is followed
+        reportOpenDocuments("host", null);
+        mocks.list.mockResolvedValue({ versions: [{ id: "v1", version_number: 1 }] });
+        documentVersionChanged({ documentId: "d1", versionId: "v1b", cause: "decision" }, { moveViewer: move });
+        await vi.waitFor(() => expect(mocks.list).toHaveBeenCalled());
+        // a host that shows it does read
+        reportOpenDocuments("host", ["d1"]);
+        mocks.list.mockResolvedValue({ versions: [{ id: "v2", version_number: 2 }] });
+        mocks.list.mockResolvedValue({ versions: [{ id: "v2", version_number: 2 }] });
+        reportOpenDocuments("host", ["d1"]);
+        documentVersionChanged({ documentId: "d1", versionId: "v2", cause: "decision" }, { moveViewer: move });
+        await vi.waitFor(() => expect(move).toHaveBeenCalledWith({ id: "v2", version_number: 2 }));
     });
 });

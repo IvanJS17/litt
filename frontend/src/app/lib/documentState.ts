@@ -25,19 +25,20 @@ function changed() {
 }
 
 /** What made the current version, only when this session saw it happen (never guessed). */
-export type HeadCause = "assistant-edit" | "decision" | "undo" | "restore" | "upload" | "save";
-const headCauses = new Map<string, HeadCause>();
+export type HeadCause = "assistant-edit" | "decision" | "undo" | "restore" | "upload" | "save" | "delete";
+// The cause belongs to the VERSION it made, not to the document: it only speaks for that version.
+const headCauses = new Map<string, { versionId: string; cause: HeadCause }>();
 
 export function noteDocumentHead(documentId: string, versionId: string, cause?: HeadCause): void {
     if (heads.get(documentId) === versionId) {
-        if (cause && headCauses.get(documentId) !== cause) {
-            headCauses.set(documentId, cause);
+        if (cause && headCauses.get(documentId)?.cause !== cause) {
+            headCauses.set(documentId, { versionId, cause });
             changed();
         }
         return;
     }
     heads.set(documentId, versionId);
-    if (cause) headCauses.set(documentId, cause);
+    if (cause) headCauses.set(documentId, { versionId, cause });
     else headCauses.delete(documentId);
     changed();
 }
@@ -115,8 +116,15 @@ export function useWithdrawnVersions(): ReadonlySet<string> {
     return useSyncExternalStore(subscribe, read, read);
 }
 
-/** What made the document's current version, if known; undefined = not known (no fetch, no guess). */
-export function useHeadCause(documentId: string): HeadCause | undefined {
-    const read = () => headCauses.get(documentId);
+/**
+ * What made `versionId` (default: the document's current version), if this session saw it;
+ * undefined = not known. A cause recorded for another version never speaks for this one.
+ */
+export function useHeadCause(documentId: string, versionId?: string | null): HeadCause | undefined {
+    const read = () => {
+        const record = headCauses.get(documentId);
+        if (!record) return undefined;
+        return record.versionId === (versionId ?? heads.get(documentId)) ? record.cause : undefined;
+    };
     return useSyncExternalStore(subscribe, read, read);
 }

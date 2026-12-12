@@ -116,6 +116,7 @@ export function DocxView(props: Props) {
         const current = guard.current;
         // A different document is always opened: its tab owns the close guard of the old one.
         if (!current || !current.hasUnsavedChanges() || props.documentId !== shown.documentId) {
+            setWaiting(null);
             setShown(target);
             return;
         }
@@ -144,8 +145,10 @@ export function DocxView(props: Props) {
     // is their choice. The notice stays until they decide or the save succeeds.
     const newVersion = waiting === wanted
         ? {
+            versionId: props.versionId ?? null,
             load: () => {
                 guard.current?.discard();
+                setWaiting(null);
                 setShown(target);
             },
         }
@@ -158,7 +161,7 @@ export function DocxView(props: Props) {
 }
 
 /** Manage the mounted document editor and its unsaved-change close guard. */
-function DocxViewContent(props: Props & { newVersion?: { load: () => void } | null }) {
+function DocxViewContent(props: Props & { newVersion?: { load: () => void; versionId: string | null } | null }) {
     const t = useTranslations();
     const {
         documentId, versionId, displayUrl, refetchKey, cacheBytes = true,
@@ -309,9 +312,19 @@ function DocxViewContent(props: Props & { newVersion?: { load: () => void } | nu
     const versionNotice = !!props.newVersion || conflict;
     // Who made the newer version is said only when this session saw it: otherwise the notice
     // does not attribute it to anyone.
-    const assistantMadeIt = useHeadCause(props.documentId) === "assistant-edit";
+    // The cause speaks only for the version the notice is about (the one known to be waiting, else
+    // the current one), never for another.
+    const assistantMadeIt = useHeadCause(props.documentId, props.newVersion?.versionId) === "assistant-edit";
     // «Cargar la versión actual» is always offered. When the viewer already knows a newer version
     // is waiting it loads that; when only the save met the conflict, it reads which one is current.
+    // A viewer that moved to another version is replaced (its key changes): still mounted later = it did not move.
+    const stillMounted = useRef(true);
+    useEffect(() => {
+        stillMounted.current = true;
+        return () => {
+            stillMounted.current = false;
+        };
+    }, []);
     const [loadFailed, setLoadFailed] = useState(false);
     const [loadingCurrent, setLoadingCurrent] = useState(false);
     const loadCurrent = async () => {
@@ -327,8 +340,14 @@ function DocxViewContent(props: Props & { newVersion?: { load: () => void } | nu
             const current = list.versions.find((version) => version.id === list.current_version_id);
             if (!current || !props.onVersionChange) throw new Error("current version unavailable");
             focusAfterLoad = props.documentId;
-            discard();
+            // The edits are dropped only for a move that really happens: the person already
+            // answered (this notice), so the host is not asked again; if the tab does not move,
+            // the discard is taken back and saving keeps working.
+            const undo = discard();
             props.onVersionChange(current);
+            window.setTimeout(() => {
+                if (stillMounted.current) undo?.();
+            }, 250);
         } catch {
             // Nothing was discarded: the edits stay, and the notice says it could not.
             setLoadFailed(true);

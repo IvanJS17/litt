@@ -16,7 +16,7 @@ vi.mock("@/app/components/shared/DocumentContent", () => ({
                 guard.current!.order.push("saved");
                 return guard.current!.saves;
             },
-            discard: () => guard.current!.order.push("discarded"),
+            discard: () => { guard.current!.order.push("discarded"); },
         });
         return <div>viewer</div>;
     },

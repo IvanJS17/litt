@@ -192,6 +192,16 @@ export function useDocxSave(options: Options) {
         }
         return !hasUnsavedChanges();
     }, [save, hasUnsavedChanges]);
-    const discard = useCallback(() => { discarded.current = true; }, []);
+    // Dropping the edits leaves nothing unsaved (so no second question and no wait for a save), and
+    // returns the way back: a discard is only kept once the move that needed it really happened.
+    const discard = useCallback(() => {
+        const before = { discarded: discarded.current, saved: savedSequence.current };
+        discarded.current = true;
+        savedSequence.current = sequence.current;
+        return () => {
+            discarded.current = before.discarded;
+            savedSequence.current = before.saved;
+        };
+    }, []);
     return { dirty, status, error, conflict, markChanged, save, adoptSnapshot, captureSnapshotRevision, hasUnsavedChanges, prepareClose, discard };
 }

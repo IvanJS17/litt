@@ -286,9 +286,26 @@ whichever action changed it. The client has ONE function for that,
    (the same path as choosing the version in the tab), or says on the cards that the document must be
    reopened.
 
-Callers: the assistant's edit (when a reply ends), a decision on a card and a right-click decision,
-«Volver a la versión anterior», a save (`useDocxSave`) and an upload of a new version (`DocTable`).
-Choosing a version in the picker only previews it and does not change the document's version.
+Callers (all of them; the list is enforced by `src/__tests__/versionChangePath.test.ts`): the
+assistant's edit (when a reply ends), a decision on a card and a right-click decision, «Volver a la
+versión anterior», a Word save (`useDocxSave`), a Markdown save (`MarkdownView`), an upload of a
+new version or «save as new version» from another document (`DocTable`, `WorkflowAssets`) and
+deleting a version (`DocTable`, `WorkflowAssets`: `cause: "delete"`, announcing the version that became
+current). Not announced because the current version keeps its id: renaming a version, replacing a
+version's file in place and approving a version for training. The guard test fails when a mikeApi
+write to `/versions` is in neither list, or when a file that calls one of the guarded functions never
+calls `documentVersionChanged` (the one delegate, `UndoTurnEdits`, announces through
+`AssistantMessage`). The word-addin has no version writes.
+
+Details: a cause is stored with the version it made and only speaks for that version (the notice
+never blames the assistant for another version's change); a burst of announcements (a bulk decision
+makes one version per change) is ONE re-read of the project, and if that read fails the explorer keeps
+its previous list until `useProjectDocumentRefresh` reads it again (focus, visible, every minute while
+a document is open); `followDocumentVersion` does not read the version list for a document no open
+tab shows (the project page reports its tabs; a host that does not report is assumed to show it).
+«Cargar la versión actual» after a save conflict drops the edits only for a move that happens (the
+host is not asked a second time, because the notice already asked); if the tab does not move the
+discard is taken back and saving keeps working.
 
 A decision that meets a change already decided (`already_resolved` with another status than asked)
 does not just flip: the card says «Este cambio ya se había rechazado o retirado antes (por ejemplo,

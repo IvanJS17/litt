@@ -1,5 +1,6 @@
 "use client";
 
+import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
 import { isTrainingHeld, TrainingHeldNoteUI } from "@mike/ui";
 import {
   forwardRef,
@@ -321,7 +322,8 @@ export const WorkflowAssets = forwardRef<
     if (!target) return;
     setBusyId(target.id);
     try {
-      await uploadDocumentVersion(target.id, file, file.name);
+      const uploaded = await uploadDocumentVersion(target.id, file, file.name);
+      if (uploaded?.id) documentVersionChanged({ documentId: target.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
       setViewingVersionId(null);
       await refreshVersionState(target.id);
     } catch (caught) {
@@ -698,11 +700,13 @@ export const WorkflowAssets = forwardRef<
         }}
         onDeleteVersion={async (assetId, versionId) => {
           const result = await deleteDocumentVersion(assetId, versionId);
+          if (result?.current_version_id) documentVersionChanged({ documentId: assetId, versionId: result.current_version_id, cause: "delete" });
           setViewingVersionId(result.current_version_id);
           await refreshVersionState(assetId);
         }}
         onUploadNewVersion={async (asset, file, filename) => {
-          await uploadDocumentVersion(asset.id, file, filename);
+          const uploaded = await uploadDocumentVersion(asset.id, file, filename);
+          if (uploaded?.id) documentVersionChanged({ documentId: asset.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
           setViewingVersionId(null);
           await refreshVersionState(asset.id);
         }}
