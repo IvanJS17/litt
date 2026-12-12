@@ -126,8 +126,10 @@ seven days). The counts in `docxCompare.test.ts` are the 17.1.0 column.
 - **Moved clauses are noisy.** When a clause moves, Docxodus can mark it as
   moved (`w:moveFrom`/`w:moveTo`) and also mark neighbouring clauses as moved
   when one is inserted; the reader sees blocks deleted and written again. It is
-  correct on accept/reject, but harder to read. Measured on the prototype pairs:
-  4 changes marked as a whole paragraph instead of by word. Turning move
+  correct on accept/reject, but harder to read. Measured on the prototype pairs
+  with docxodus 15.1.0: 4 changes marked as a whole paragraph instead of by word;
+  with 17.1.0 (2026-12-12) the lease pair has one clause moved (2 `w:moveFrom` + 2
+  `w:moveTo`, pinned in `docxCompare.test.ts`) and the renumbered clauses are no longer dragged along. Turning move
   detection off is worse (genuinely moved clauses become whole deleted and
   re-inserted blocks), and raising the move similarity threshold to 0.95 does
   not remove the noise, so the engine's defaults stay. The dialog says so before

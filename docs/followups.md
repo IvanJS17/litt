@@ -401,7 +401,7 @@ sections that it does not name were not re-checked.
   command of `deploy/prod/compose.yaml`, the `run:` blocks of the workflows, a reader such as `read`, `sed q`
   or `awk exit`, or `pipefail` enabled in a less usual spelling (its header lists them). Value captures of the
   form `… | head -1` remain in `scripts/stack.sh` and `deploy/prod/auth-edge.test.sh`.
-- Dependabot pull requests open on 2026-11-30: #298, #300 and #394 to #399.
+- Dependabot pull requests open on 2026-11-30: #298, #300 and #394 to #399. (2026-12-12: no Dependabot pull request is open; these were taken or closed. What is open are three alerts, see «Dependency alerts (2026-12-12)» at the end.)
 
 **Deployment and proxy (operator)**
 
@@ -503,9 +503,11 @@ Checked against `origin/main` at `8f25fc8e0` (production deploy `20261117i`, tag
     applied migration is not rewritten; this note is the record.
   - The window in which an older frontend talks to the new backend for `allow_personal_keys`
     (#193) is not yet in `deployment.md` (P-193-CONTRACT, unverified in this pass).
-  - The picomatch allowlist expiry (2026-12-17) has no test that fails after the date
-    (R233-R3; R234-R4). The review date is in the Open items above.
-  - Dependabot pull requests #235, #236, #237 and #207 are open and not merged.
+  - ~~The picomatch allowlist expiry (2026-12-17) has no test that fails after the date~~
+    (R233-R3; R234-R4). Obsolete since 2026-12-12: the allow-list is empty (`scripts/audit-allowlist.json` is `[]`),
+    so there is no expiry to test.
+  - ~~Dependabot pull requests #235, #236, #237 and #207 are open and not merged.~~ They are closed without merging
+    (checked 2026-12-12).
 - **Owner-only checks:** a real iPhone test of the mobile menu (Safari and Chrome iOS);
   a Word desktop and web host matrix; Word add-in install on Microsoft 365.
 - **Owner or legal decisions:** legal review of the English names of the obligation rules; the
@@ -805,3 +807,15 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
 ## Held-back dependencies (2026-12-10)
 
 - tailwind-merge is pinned at 3.7.2 in `frontend`: 3.7.3 stopped `truncate` from being overridden by later `overflow-*`/`text-clip`/`whitespace-*` classes, which breaks the `TableCell` overrides in `BetaStatsSection`. Lift the pin after those cells stop relying on the override.
+- `docxodus` is at 17.1.0 (2026-12-12, #576; `document-compare.md`, «Moving the engine»). 17.2.0 was published
+  2026-12-12 and waits for the 7-day rule: it can be taken from 2026-12-19 (afternoon UTC), after a person
+  compares the tracked-change counts again.
+
+## Dependency alerts (2026-12-12)
+
+Three Dependabot alerts are open (all «medium»; `gh api repos/IvanJS17/litt/dependabot/alerts`, 2026-12-12). None has a
+pull request open for it, and the allow-list of the dependency gate stays empty:
+
+- `terser` in `frontend/package-lock.json` (5.46.0; fixed in 5.51.3).
+- `css-what` in `word-addin/package-lock.json` (6.2.2; fixed in 8.1.0; the backend lockfile already has 8.1.0).
+- `glob` in `frontend/package-lock.json` (the top copy is 14.0.6, fixed; nested copies of 7.2.3 under `archiver-utils` and `zip-stream` are in the alert's range).

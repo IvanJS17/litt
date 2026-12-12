@@ -213,7 +213,7 @@ The sync of [`UPSTREAM_SYNC_PLAN.md`](UPSTREAM_SYNC_PLAN.md) has:
   on the reviewed head. The merge commit's pull request needs its own
   exact-head CI;
 - G4: merge with a merge commit (never a squash) so upstream becomes an
-  ancestor of `main`; pending (S8b);
+  ancestor of `main`; done: upstream is an ancestor of `main` (the sync was merged and cycle 14 the same way; pin `9e28a807e`, see [`UPSTREAM_POLICY.md`](UPSTREAM_POLICY.md));
 - G5–G7: not started and not authorized.
 
 ## Reporting template

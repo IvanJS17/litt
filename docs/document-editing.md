@@ -163,6 +163,7 @@ paragraph in the layout) in the three views: `proposed` (everything accepted), `
 
 Without the variable that file only checks that the committed fixtures carry the markup of
 their kind. Regenerate after changing the op, and commit the new files.
+After a `docxodus` bump the regenerated files carry the same markup; only the generated ids and dates differ (checked for 17.1.0, 2026-12-12), so they need not be committed. Run the document gates with Node 22 (the CI and image version): with Node 26 the isolated parser stops on its memory budget, also with the older engine.
 
 Result (`@docx-editor.dev/core` 2.40.0): every kind offered matches (eleven of eleven).
 
@@ -314,6 +315,12 @@ version's file in place and approving a version for training. The guard test fai
 write to `/versions` is in neither list, or when a CALL of one of the guarded functions has no
 `documentVersionChanged` within the next 15 lines (a second silent path in a file that announces for
 another one is caught; the one delegate, `UndoTurnEdits`, announces through `AssistantMessage`). The word-addin has no version writes.
+A call site does not move the viewer itself: the announcement does, through its subscribers (the project
+page listens to `onDocumentVersionChanged`, then `followDocumentVersion` moves the open tab). So the guard
+requires the announcement and the last test pins that a production subscriber exists; requiring each call
+site to «also move the viewer» would duplicate that path. Comments that name a guarded function are not
+calls. Known limit: a second guarded call placed within the 15 lines before an announcement that belongs to
+another call is not caught.
 
 Details: a cause is stored with the version it made and only speaks for that version (the notice
 never blames the assistant for another version's change, and a notice that only knows the save met
@@ -364,7 +371,7 @@ fails silently.
   dirty state (`DocxView`). A read that fails offers «Volver» anyway: the server's 409 stays the
   authority. If the document moved on or the viewer is dirty, the calm 409 sentence is shown from the
   start with a text button «Abrir historial de versiones» (it opens the document if needed and the
-  version picker of its tab, `lib/versionHistoryRequest.ts`) and no confirmation to go through. Only the picker of the VISIBLE tab answers: a tab that is mounted but hidden (`inert`) never opens a menu (`active` goes from `DocumentContent` to `DocumentVersionPicker`). If a tab of that document is already open, the host brings it forward as it is (`onActivateDocument`: `switchTab` in the matter page, `setActiveTabId` + `show` in the assistant panel; never `openTab`/`openDocument`, so its version and what the person was reading do not move) and its picker opens as it becomes visible; only without an open tab is the document opened. A request is held for a few seconds only for the picker of the document that asked, and only when something is going to show it. With unsaved edits in the viewer the picker is closed to changes, so no button is drawn.
+  version picker of its tab, `lib/versionHistoryRequest.ts`) and no confirmation to go through. Only the picker of the VISIBLE tab answers: a tab that is mounted but hidden (`inert`) never opens a menu (`active` goes from `DocumentContent` to `DocumentVersionPicker`). If a tab of that document is already open, the host brings it forward as it is (`onActivateDocument`: `switchTab` in the matter page, `setActiveTabId` + `show` in the assistant panel; never `openTab`/`openDocument`, so its version and what the person was reading do not move) and its picker opens as it becomes visible; only without an open tab is the document opened. The tab is brought forward BEFORE the picker is asked to open (`openVersionHistory` in `lib/versionHistoryRequest.ts`), so a viewer that is folded (layout B) or off-screen (one-view mobile) is shown first and the menu never opens on an invisible anchor; both host callbacks go through `activateIfOpen` (tested). A request is held for a few seconds only for the picker of the document that asked, and only when something is going to show it. With unsaved edits in the viewer the picker is closed to changes, so no button is drawn.
 - **A failed decision is told on the card.** Every failed accept/reject (card or «todo») paints one line:
   «No se pudo guardar la aceptación; se revirtió.» plus the reason from `describeError` (gray for a
   refusal or conflict, amber for anything else, never red, never a raw error), and the optimistic
@@ -400,7 +407,10 @@ and the same routes as before). Nothing here adds a route, a table or a permissi
    On the server, deciding several changes at once (`resolveChanges`, used by the MCP tools and the batch
    decision) is ONE op call with every id of every change; the op says which ids it found
    (`foundIds`), and a change none of whose ids is in the file is refused as before (`changes_changed`),
-   nothing written.
+   nothing written. The words inside an inserted or deleted paragraph (`w:ins` or `w:del` of the SAME kind as the
+   paragraph mark) may be named together with the mark: they go the way the mark goes and are reported in
+   `foundIds`. A change of the OTHER kind inside that paragraph is not decided by deciding the mark, so naming it
+   alongside is still refused with `changes_changed` (fail closed, on purpose; `docxTrackedChanges.test.ts`).
 2. **Right-click Accept / Reject in read mode.** A person with `content.edit` (`canEdit`) who right-clicks a
    tracked change in the viewer while the toolbar is off gets «Aceptar cambio marcado» / «Rechazar cambio marcado»; the
    viewer lifts its read-only lock only for the length of that decision (`unlock` in
