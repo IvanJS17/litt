@@ -151,6 +151,11 @@ interface Props {
      * the same source as the viewer's right-click). Without it no decision action is drawn.
      */
     canEdit?: boolean;
+    /**
+     * Brings the document's open tab forward WITHOUT changing its version; false if it has none open
+     * (then the document is opened). Used by «Abrir historial de versiones».
+     */
+    onActivateDocument?: (documentId: string) => boolean;
     /** After «Volver a la versión anterior»: the open viewer of that document moves to the restored version. */
     /** Before «Volver a la versión anterior» is sent: the document's open viewer saves or asks. False = the person kept editing. */
     onBeforeDocumentRestore?: (documentId: string) => Promise<boolean>;
@@ -192,6 +197,7 @@ function AssistantMessageImpl({
     onEditError,
     isDocReloading,
     canEdit = true,
+    onActivateDocument,
     onBeforeDocumentRestore,
     onDocumentVersionRestored,
     isEditReloading,
@@ -1188,13 +1194,17 @@ function AssistantMessageImpl({
                                             // A tab already showing it opens its picker and nothing else
                                             // moves (the viewer keeps its version); only without one is
                                             // the document opened, and its picker opens as it mounts.
-                                            if (!requestVersionHistory(e.document_id))
-                                                onOpenDocument?.({
-                                                    documentId: e.document_id,
-                                                    filename: e.filename,
-                                                    versionId: null,
-                                                    versionNumber: null,
-                                                });
+                                            const canShow = !!(onActivateDocument || onOpenDocument);
+                                            if (requestVersionHistory(e.document_id, canShow)) return;
+                                            // An open tab that is not the visible one is brought forward as it is
+                                            // (its picker, now visible, takes the held request).
+                                            if (onActivateDocument?.(e.document_id)) return;
+                                            onOpenDocument?.({
+                                                documentId: e.document_id,
+                                                filename: e.filename,
+                                                versionId: null,
+                                                versionNumber: null,
+                                            });
                                         }}
                                         onBeforeRestore={onBeforeDocumentRestore ? () => onBeforeDocumentRestore(e.document_id) : undefined}
                                         onRestored={

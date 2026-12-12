@@ -1626,6 +1626,14 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         onOpenDocument: handleOpenDocument,
         onBeforeDocumentRestore: (documentId: string) => documentViewers.settle([documentId]),
         onDocumentVersionRestored: changeDocumentVersion,
+        // «Abrir historial de versiones»: bring the open tab forward, version untouched.
+        onActivateDocument: (documentId: string) => {
+            if (!tabs.some((tab) => tab.documentId === documentId)) return false;
+            switchTab(documentId);
+            setMobileView("document");
+            setDocumentHidden(false);
+            return true;
+        },
         onEditViewClick: handleEditViewClick,
         onEditResolveStart: handleEditResolveStart,
         onEditResolved: handleEditResolved,

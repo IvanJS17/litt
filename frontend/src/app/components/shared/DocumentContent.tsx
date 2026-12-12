@@ -249,6 +249,7 @@ export function DocumentContent({
                     <DocumentTitleRow
                         document={resolvedDocument}
                         isReloading={isReloading}
+                        active={active}
                         compactActions={compactActions ?? narrow}
                         saveState={saveState}
                         onVersionChange={onVersionChange}

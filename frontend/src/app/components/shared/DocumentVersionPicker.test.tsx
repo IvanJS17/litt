@@ -136,3 +136,22 @@ it("does not open while version switching is unavailable", async () => {
     act(() => requestVersionHistory("doc"));
     expect(screen.queryByRole("menu")).toBeNull();
 });
+it("a picker of a hidden tab never answers, never opens, and shuts a menu it had open", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    const { rerender } = render(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} active={false} onSelect={vi.fn()} />);
+    await screen.findByRole("button", { name: "Choose document version, currently V2" });
+    expect(requestVersionHistory("doc")).toBe(false);
+    expect(screen.queryByRole("menu")).toBeNull();
+    // the request waits for THIS document's tab to become visible, then opens it
+    rerender(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} active onSelect={vi.fn()} />);
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    rerender(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} active={false} onSelect={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+});
+it("a request held for one document is not taken by the picker of another that becomes visible", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    requestVersionHistory("doc-a");
+    render(<DocumentVersionPicker documentId="doc-b" versionId="v2" versionNumber={2} onSelect={vi.fn()} />);
+    await screen.findByRole("button", { name: "Choose document version, currently V2" });
+    expect(screen.queryByRole("menu")).toBeNull();
+});

@@ -8,11 +8,13 @@ const listeners = new Set<Listener>();
 const HOLD_MS = 5000;
 let held: { documentId: string; at: number } | null = null;
 
-/** True when a picker of that document opened at once; otherwise the request is held for the one that mounts next. */
-export function requestVersionHistory(documentId: string): boolean {
+/** True when a picker of that document opened at once; otherwise, if `hold`, the request waits a few seconds for the picker of THAT document that mounts or becomes visible next. */
+export function requestVersionHistory(documentId: string, hold = true): boolean {
     let opened = false;
     for (const listener of [...listeners]) opened = listener(documentId) || opened;
-    held = opened ? null : { documentId, at: Date.now() };
+    // Held only when something is going to show the picker (the tab is being opened or brought
+    // forward); otherwise it would open by itself for a document opened later.
+    held = opened || !hold ? null : { documentId, at: Date.now() };
     return opened;
 }
 

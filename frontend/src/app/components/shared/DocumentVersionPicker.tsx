@@ -20,12 +20,15 @@ export function DocumentVersionPicker({
     versionId,
     versionNumber,
     disabled,
+    active = true,
     onSelect,
 }: {
     documentId: string;
     versionId?: string | null;
     versionNumber?: number | null;
     disabled?: boolean;
+    /** False for a tab that is mounted but hidden: it never answers a request for the history. */
+    active?: boolean;
     onSelect: (version: DocumentVersion) => void;
 }) {
     const t = useTranslations();
@@ -53,6 +56,11 @@ export function DocumentVersionPicker({
     }, [documentId, versionId, retry]);
     // «Abrir historial de versiones» in a chat card opens this picker (now, or as soon as it mounts).
     useEffect(() => {
+        if (!active) {
+            // A hidden tab keeps no menu open.
+            setOpen(false);
+            return;
+        }
         const asked = () => {
             if (disabled) return false;
             setOpen(true);
@@ -60,7 +68,7 @@ export function DocumentVersionPicker({
         };
         if (takeVersionHistoryRequest(documentId)) asked();
         return onVersionHistoryRequest((id) => id === documentId && asked());
-    }, [documentId, disabled]);
+    }, [documentId, disabled, active]);
     const selectedId = versionId ?? result?.current_version_id ?? "";
     const versions = result?.versions
         .filter((version) => !version.deleted_at)

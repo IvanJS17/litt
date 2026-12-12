@@ -34,6 +34,7 @@ type ExternalSourceLink = {
 export function DocumentTitleRow({
     document,
     isReloading,
+    active = true,
     compactActions,
     onDownload,
     saveState,
@@ -44,6 +45,8 @@ export function DocumentTitleRow({
 }: {
     document: PanelDocument;
     isReloading: boolean;
+    /** The tab is the visible one: only its version picker answers «Abrir historial de versiones». */
+    active?: boolean;
     compactActions: boolean;
     /** Export live editor bytes when available; undefined falls back to the server version. */
     onDownload?: () => Promise<void> | undefined;
@@ -109,6 +112,7 @@ export function DocumentTitleRow({
                                 versionId={document.version_id}
                                 versionNumber={versionNumber}
                                 onSelect={onVersionChange}
+                                active={active}
                                 disabled={
                                     isReloading ||
                                     !!saveState?.dirty ||

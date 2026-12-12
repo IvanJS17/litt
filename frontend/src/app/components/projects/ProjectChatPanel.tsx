@@ -175,6 +175,7 @@ interface Props {
     onEditError: NonNullable<AssistantMessageProps["onEditError"]>;
     onBeforeDocumentRestore?: AssistantMessageProps["onBeforeDocumentRestore"];
     onDocumentVersionRestored?: AssistantMessageProps["onDocumentVersionRestored"];
+    onActivateDocument?: AssistantMessageProps["onActivateDocument"];
     /** The assistant created, copied or edited a project document. */
     onProjectMutated: () => void;
     onOpenMemory: () => void;
@@ -228,6 +229,7 @@ export function ProjectChatPanel({
     onOpenDocument,
     onBeforeDocumentRestore,
     onDocumentVersionRestored,
+    onActivateDocument,
     onEditViewClick,
     onEditResolveStart,
     onEditResolved,
@@ -952,6 +954,7 @@ export function ProjectChatPanel({
                                         }
                                         onOpenDocument={onOpenDocument}
                                         canEdit={canSendChat === true}
+                                        onActivateDocument={onActivateDocument}
                                         onBeforeDocumentRestore={onBeforeDocumentRestore}
                                         onDocumentVersionRestored={onDocumentVersionRestored}
                                         onEditError={onEditError}

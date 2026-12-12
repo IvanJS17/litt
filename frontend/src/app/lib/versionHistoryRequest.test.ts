@@ -23,4 +23,12 @@ describe("versionHistoryRequest: «Abrir historial de versiones» reaches the pi
         expect(takeVersionHistoryRequest("d3")).toBe(false);
         vi.useRealTimers();
     });
+
+    it("is not held at all when nothing is going to show the picker (no stray menu later), and a held one goes to the document that asked", () => {
+        expect(requestVersionHistory("d4", false)).toBe(false);
+        expect(takeVersionHistoryRequest("d4")).toBe(false);
+        requestVersionHistory("d5");
+        requestVersionHistory("d6", false);
+        expect(takeVersionHistoryRequest("d5")).toBe(false);
+    });
 });

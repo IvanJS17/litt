@@ -127,12 +127,12 @@ describe("EditCardsSection", () => {
     it.each([
         [1, 1, "1 tracked change", 0],
         [2, 1, "2 tracked changes", 0],
-        [0, 3, "3 resolved tracked changes", 3],
+        [0, 1, "3 resolved tracked changes", 3],
         [0, 1, "1 resolved tracked change", 1],
     ])("the header is a plural phrase of the catalog (%i pending, %i documents): %s", (pendingCount, docs, text, resolved) => {
         render2({
             pending: Array.from({ length: pendingCount }, (_, i) => ({ annotation: { ...annotation, edit_id: `e${i}` }, filename: "a.docx" })),
-            filenameByDocId: new Map(Array.from({ length: docs === 3 ? 1 : 1 }, () => ["document-1", "a.docx"] as [string, string])),
+            filenameByDocId: new Map(Array.from({ length: docs }, (_, i) => [`document-${i + 1}`, `a${i}.docx`] as [string, string])),
             resolvedCount: resolved,
         });
         expect(screen.getByText(text)).toBeInTheDocument();
