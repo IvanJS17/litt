@@ -289,6 +289,12 @@ matter now:
   the viewer's read mode (`content.edit` only), the chat card ↔ document decision sync through the existing
   accept/reject route (no new route), and one XML validator for every kind of edit. With it T18 is complete
   under option B.
+- Edit cards after the design review of 2026-12-11 (branch `fix/design-edit-cards`, in review, not
+  deployed): the assistant's cards and «Volver a la versión anterior» offer only what the person can
+  do (`content.edit`), every failed decision is told on the card, the card shows the whole figure or
+  word, the tab follows the version a decision makes, and tracked format changes get a card that says
+  where to decide them. Closes B1, M2, M3, M5, m1 (first bullet) and m4; see «The assistant's
+  cards» in [`document-editing.md`](document-editing.md).
 - Matter workspace layout (branch `feat/workspace-layout-swap`, in review, not deployed): two buttons at
   the end of the viewer's tab bar put the chat in the center with the viewer on the right, and fold the
   viewer into a rail in its own place; the choice is kept per browser (`litt:workspace-layout`). Frontend

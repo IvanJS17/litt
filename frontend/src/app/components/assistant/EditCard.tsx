@@ -6,6 +6,8 @@ import { resolveEdit } from "./editResolution";
 import type { EditAnnotation } from "../shared/types";
 import { RESPONSE_GLASS_SURFACE } from "./message/messageStyles";
 import { docxEditElements } from "../shared/views/docxRevisionElements";
+import { widenSubstitution } from "@/app/lib/editWidening";
+import { describeDecisionFailure, type DecisionFailure } from "@/app/lib/decisionFailure";
 import { useTranslations } from "next-intl";
 
 /**
@@ -98,8 +100,36 @@ export function applyOptimisticResolution(
     return () => reverts.forEach((fn) => fn());
 }
 
+/**
+ * The change as a lawyer reads it: the whole word or figure, «~~$12,500.00~~ → $13,000.00»,
+ * not the digits the machine found different (those stay the viewer's fine marks).
+ */
+function ChangePreview({ annotation }: { annotation: EditAnnotation }) {
+    const t = useTranslations();
+    const { before, after } = widenSubstitution(annotation);
+    return (
+        <>
+            {before !== "" && <del className="text-red-600 line-through">{before}</del>}
+            {before !== "" && after !== "" && (
+                <>
+                    <span aria-hidden="true"> → </span>
+                    <span className="sr-only">{t("assistant.editCard.replacedWith")}</span>
+                </>
+            )}
+            {after !== "" && <ins className="text-green-700 no-underline">{after}</ins>}
+        </>
+    );
+}
+
 interface Props {
     annotation: EditAnnotation;
+    /**
+     * The person may decide changes (`content.edit`, the same source as the viewer's
+     * right-click). Without it no decision action is drawn: the text and «Ver» stay.
+     */
+    canEdit?: boolean;
+    /** Draws the one gray line saying the person can only view (when no section above says it). */
+    readOnlyNote?: boolean;
     changeNumber?: number;
     /**
      * External override for this edit's status. When set, takes
@@ -157,6 +187,8 @@ interface Props {
  */
 export function EditCard({
     annotation,
+    canEdit = true,
+    readOnlyNote = false,
     changeNumber,
     resolvedStatus,
     isReloading,
@@ -171,6 +203,8 @@ export function EditCard({
         "accept" | "reject" | null
     >(null);
     const busy = busyAction !== null;
+    // A decision the server did not take is said on the card, calmly (never red, never silent).
+    const [failure, setFailure] = useState<(DecisionFailure & { verb: "accept" | "reject" }) | null>(null);
     const [localStatus, setLocalStatus] = useState<
         "pending" | "accepted" | "rejected"
     >(annotation.status);
@@ -188,6 +222,7 @@ export function EditCard({
     const handle = async (verb: "accept" | "reject") => {
         if (busy || resolved) return;
         setBusyAction(verb);
+        setFailure(null);
         onResolveStart?.({
             editId: annotation.edit_id,
             documentId: annotation.document_id,
@@ -204,6 +239,7 @@ export function EditCard({
             setLocalStatus(nextStatus);
         } catch (e) {
             console.error("EditCard resolve failed", e);
+            setFailure({ ...describeDecisionFailure(e), verb });
             try {
                 revert?.();
             } catch (revertErr) {
@@ -223,10 +259,15 @@ export function EditCard({
         }
     };
 
+    const message = failure
+        ? `${t(failure.verb === "accept" ? "assistant.editCard.couldntSaveAcceptReverted" : "assistant.editCard.couldntSaveRejectReverted")} ${failure.message}`
+        : !canEdit && readOnlyNote
+          ? t("assistant.editCardsSection.readOnlyNote")
+          : undefined;
+
     return (
         <EditCardUI
-            originalText={annotation.deleted_text}
-            replacementText={annotation.inserted_text}
+            previewContent={<ChangePreview annotation={annotation} />}
             reason={annotation.reason}
             changeNumber={changeNumber}
             status={status}
@@ -235,8 +276,10 @@ export function EditCard({
             actionsDisabled={!!isReloading}
             busyAction={busyAction ?? undefined}
             onClose={onClose}
-            onAccept={() => handle("accept")}
-            onReject={() => handle("reject")}
+            statusMessage={message}
+            statusMessageClassName={failure?.tone === "amber" ? "text-warning" : "text-gray-600"}
+            onAccept={canEdit ? () => handle("accept") : undefined}
+            onReject={canEdit ? () => handle("reject") : undefined}
             onView={
                 onViewClick ? () => onViewClick(annotation) : undefined
             }

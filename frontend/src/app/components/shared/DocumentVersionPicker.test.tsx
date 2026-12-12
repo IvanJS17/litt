@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { listDocumentVersions } from "@/app/lib/mikeApi";
+import { requestVersionHistory } from "@/app/lib/versionHistoryRequest";
 import { DocumentVersionPicker } from "./DocumentVersionPicker";
 
 vi.mock("@/app/lib/mikeApi", () => ({ listDocumentVersions: vi.fn() }));
@@ -111,4 +112,27 @@ it("allows retry without exposing backend errors", async () => {
         ).toBeVisible(),
     );
     expect(screen.queryByText(/private storage/)).toBeNull();
+});
+
+it("opens its list when a chat card asks for the version history of this document, and only then", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    render(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} onSelect={vi.fn()} />);
+    await screen.findByRole("button", { name: "Choose document version, currently V2" });
+    act(() => requestVersionHistory("other-doc"));
+    expect(screen.queryByRole("menu")).toBeNull();
+    act(() => requestVersionHistory("doc"));
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+});
+it("opens at once when the request came before it mounted (the tab was still opening)", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    requestVersionHistory("doc");
+    render(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} onSelect={vi.fn()} />);
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+});
+it("does not open while version switching is unavailable", async () => {
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v2", versions });
+    render(<DocumentVersionPicker documentId="doc" versionId="v2" versionNumber={2} disabled onSelect={vi.fn()} />);
+    await screen.findByRole("button", { name: "Choose document version, currently V2" });
+    act(() => requestVersionHistory("doc"));
+    expect(screen.queryByRole("menu")).toBeNull();
 });

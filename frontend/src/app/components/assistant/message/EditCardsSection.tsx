@@ -4,6 +4,7 @@ import { RESPONSE_GLASS_SURFACE } from "./messageStyles";
 import { resolveEdit } from "../editResolution";
 import type { EditAnnotation } from "../../shared/types";
 import { applyOptimisticResolution } from "../EditCard";
+import { describeDecisionFailure, type DecisionFailure } from "@/app/lib/decisionFailure";
 import { useTranslations } from "next-intl";
 
 /**
@@ -54,12 +55,15 @@ function BulkEditActions({
         done: number;
         total: number;
     } | null>(null);
+    // A decision the server did not take is said under the buttons, calmly (never red, never silent).
+    const [failure, setFailure] = useState<{ base: string; detail: DecisionFailure } | null>(null);
 
     if (pending.length === 0) return null;
 
     const handleAll = async (verb: "accept" | "reject") => {
         if (busy) return;
         setBusy(verb);
+        setFailure(null);
         setProgress({ done: 0, total: pending.length });
         try {
             // Sequential so the per-document version counter advances in a
@@ -94,14 +98,16 @@ function BulkEditActions({
                             revertErr,
                         );
                     }
+                    const base =
+                        verb === "accept"
+                            ? t("assistant.editCardsSection.couldntSaveOneOrMoreAccepts")
+                            : t("assistant.editCardsSection.couldntSaveOneOrMoreRejects");
+                    setFailure({ base, detail: describeDecisionFailure(e) });
                     onError?.({
                         editId: annotation.edit_id,
                         documentId: annotation.document_id,
                         versionId: annotation.version_id ?? null,
-                        message:
-                            verb === "accept"
-                                ? t("assistant.editCardsSection.couldntSaveOneOrMoreAccepts")
-                                : t("assistant.editCardsSection.couldntSaveOneOrMoreRejects"),
+                        message: base,
                     });
                 }
                 done++;
@@ -114,7 +120,7 @@ function BulkEditActions({
     };
 
     return (
-        <div className="flex w-full items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2">
             <PillButtonUI
                 tone="blue"
                 size="xs"
@@ -138,6 +144,14 @@ function BulkEditActions({
                     {progress.done}/{progress.total}
                 </span>
             )}
+            {failure && (
+                <p
+                    role="status"
+                    className={`basis-full text-xs ${failure.detail.tone === "amber" ? "text-warning" : "text-gray-600"}`}
+                >
+                    {failure.base} {failure.detail.message}
+                </p>
+            )}
         </div>
     );
 }
@@ -148,6 +162,7 @@ function BulkEditActions({
  * header; the individual cards collapse via the chevron toggle.
  */
 export function EditCardsSection({
+    canEdit = true,
     pending,
     filenameByDocId,
     cards,
@@ -156,6 +171,8 @@ export function EditCardsSection({
     onResolved,
     onError,
 }: {
+    /** The person may decide changes (`content.edit`); without it, no decision action and one gray line. */
+    canEdit?: boolean;
     pending: {
         annotation: EditAnnotation;
         filename: string;
@@ -184,24 +201,27 @@ export function EditCardsSection({
         message: string;
     }) => void;
 }) {
+    const t = useTranslations();
     if (cards.length === 0) return null;
 
-    const docCount = filenameByDocId.size;
+    const documents = filenameByDocId.size;
+    const across = documents > 1;
     const summary =
         pending.length > 0
-            ? docCount > 1
-                ? `${pending.length} tracked changes across ${docCount} documents`
-                : `${pending.length} tracked ${pending.length === 1 ? "change" : "changes"}`
-            : docCount > 1
-              ? `${resolvedCount} resolved tracked changes across ${docCount} documents`
-              : `${resolvedCount} resolved tracked ${resolvedCount === 1 ? "change" : "changes"}`;
+            ? across
+                ? t("assistant.editCardsSection.summaryPendingAcross", { count: pending.length, documents })
+                : t("assistant.editCardsSection.summaryPending", { count: pending.length })
+            : across
+              ? t("assistant.editCardsSection.summaryResolvedAcross", { count: resolvedCount, documents })
+              : t("assistant.editCardsSection.summaryResolved", { count: resolvedCount });
 
     return (
         <EditCardsSectionUI
             summary={summary}
             className={`${RESPONSE_GLASS_SURFACE} overflow-hidden`}
+            note={canEdit ? undefined : t("assistant.editCardsSection.readOnlyNote")}
             actions={
-                pending.length > 0 ? (
+                canEdit && pending.length > 0 ? (
                     <BulkEditActions
                         pending={pending}
                         onResolveStart={onResolveStart}

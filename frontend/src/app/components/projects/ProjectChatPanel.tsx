@@ -951,6 +951,7 @@ export function ProjectChatPanel({
                                             resolvedEditStatuses
                                         }
                                         onOpenDocument={onOpenDocument}
+                                        canEdit={canSendChat === true}
                                         onBeforeDocumentRestore={onBeforeDocumentRestore}
                                         onDocumentVersionRestored={onDocumentVersionRestored}
                                         onEditError={onEditError}

@@ -610,6 +610,8 @@ export type AssistantEvent =
       annotations: EditAnnotation[];
       /** The version that was current before this turn's first edit of the document: «Volver a la versión anterior» restores it. */
       previous_version_id?: string;
+      /** Tracked format changes made in this call: they have no `document_edits` row, the person decides them in the viewer. */
+      format_changes?: number;
     }
   | McpToolEvent
   | WebToolEvent

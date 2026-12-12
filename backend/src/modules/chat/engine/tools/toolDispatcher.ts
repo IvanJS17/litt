@@ -1554,6 +1554,7 @@ export async function runToolCalls(
             training_held: result.training_held,
             annotations: result.annotations,
             previous_version_id: result.previous_version_id,
+            ...(result.formats?.length ? { format_changes: result.formats.length } : {}),
           };
           docsEdited.push(payload);
           write(

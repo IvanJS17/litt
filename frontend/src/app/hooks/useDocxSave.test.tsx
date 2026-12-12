@@ -4,6 +4,7 @@ import { useDocxSave } from "./useDocxSave";
 import { listDocumentVersions, saveDocxVersion } from "@/app/lib/mikeApi";
 import { UploadBatchError } from "@mike/client";
 import { invalidateDocxBytes } from "./useFetchDocxBytes";
+import { noteDocumentHead } from "@/app/lib/documentState";
 import { notifyError } from "@/app/lib/userFacingError";
 
 vi.mock("@/app/lib/mikeApi", () => ({
@@ -11,6 +12,7 @@ vi.mock("@/app/lib/mikeApi", () => ({
     MikeApiError: class extends Error {},
 }));
 vi.mock("./useFetchDocxBytes", () => ({ invalidateDocxBytes: vi.fn() }));
+vi.mock("@/app/lib/documentState", () => ({ noteDocumentHead: vi.fn() }));
 vi.mock("@/app/lib/userFacingError", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/userFacingError")>()),
     notifyError: vi.fn(),
@@ -214,4 +216,11 @@ it("ignores changes while editing is disabled", async () => {
     expect(result.current.dirty).toBe(false);
     await act(() => result.current.save());
     expect(saveDocxVersion).not.toHaveBeenCalled();
+});
+
+it("tells the chat which version each save made, so a reply's «Volver» knows the document moved on", async () => {
+    const { result } = renderHook(() => useDocxSave(options()));
+    act(() => result.current.markChanged());
+    await act(() => result.current.save());
+    expect(noteDocumentHead).toHaveBeenCalledExactlyOnceWith("doc", "v2");
 });

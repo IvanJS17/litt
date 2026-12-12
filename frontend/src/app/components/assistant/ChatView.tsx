@@ -1315,6 +1315,7 @@ export function AssistantChatColumn({
                                                         }}
                                                         onEditViewClick={openEditor}
                                                         onOpenDocument={openDocument}
+                                                        canEdit={canSend === undefined || canSend === true}
                                                         onBeforeDocumentRestore={onBeforeDocumentRestore}
                                                         onDocumentVersionRestored={onDocumentVersionRestored}
                                                         onEditResolveStart={

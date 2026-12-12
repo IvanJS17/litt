@@ -63,6 +63,9 @@ import {
     WorkflowAppliedBlock,
 } from "./message/EventBlocks";
 import { UndoTurnEdits } from "./message/UndoTurnEdits";
+import { FormatChangesCard } from "./message/FormatChangesCard";
+import { followDocumentVersion } from "@/app/lib/followDocumentVersion";
+import { requestVersionHistory } from "@/app/lib/versionHistoryRequest";
 
 import type { TrainingNoteView } from "@mike/ui";
 import { TrainingResultStrip } from "./TrainingResultStrip";
@@ -143,6 +146,11 @@ interface Props {
         message: string;
     }) => void;
     isDocReloading?: (documentId: string) => boolean;
+    /**
+     * The person may decide the assistant's proposed changes and go back a version (`content.edit`,
+     * the same source as the viewer's right-click). Without it no decision action is drawn.
+     */
+    canEdit?: boolean;
     /** After «Volver a la versión anterior»: the open viewer of that document moves to the restored version. */
     /** Before «Volver a la versión anterior» is sent: the document's open viewer saves or asks. False = the person kept editing. */
     onBeforeDocumentRestore?: (documentId: string) => Promise<boolean>;
@@ -183,6 +191,7 @@ function AssistantMessageImpl({
     onEditResolved,
     onEditError,
     isDocReloading,
+    canEdit = true,
     onBeforeDocumentRestore,
     onDocumentVersionRestored,
     isEditReloading,
@@ -222,6 +231,13 @@ function AssistantMessageImpl({
             }));
         }
         onEditResolved?.(args);
+        // One truth of the version: the open viewer's tab and header move to the version the
+        // decision made (card or right-click), through the same path as choosing it in the tab.
+        if (args.versionId && onDocumentVersionRestored) {
+            void followDocumentVersion(args.documentId, args.versionId, (version) =>
+                onDocumentVersionRestored(args.documentId, version),
+            );
+        }
     };
 
     // Only a failed response turns the mark red: an explicit error event, or
@@ -936,6 +952,10 @@ function AssistantMessageImpl({
                                         }
                                     }
                                 }
+                                const cardTotal = editedEvents.reduce(
+                                    (n, ev) => n + ev.annotations.length,
+                                    0,
+                                );
                                 let cardIndex = 0;
                                 const cards = editedEvents.flatMap((e) =>
                                     e.annotations.map((ann) => {
@@ -944,6 +964,8 @@ function AssistantMessageImpl({
                                             <EditCard
                                                 key={`editcard-${ann.edit_id}`}
                                                 annotation={ann}
+                                                canEdit={canEdit}
+                                                readOnlyNote={!canEdit && cardTotal <= 1}
                                                 changeNumber={changeNumber}
                                                 resolvedStatus={
                                                     resolvedEditStatuses?.[
@@ -991,26 +1013,60 @@ function AssistantMessageImpl({
                                         handlers={{ onResolved: handleEditResolved }}
                                     />
                                 );
-                                if (cards.length <= 1) {
-                                    return (
-                                        <>
-                                            {sync}
-                                            {cards}
-                                        </>
-                                    );
+                                // Tracked format changes have no card of their own (no
+                                // document_edits row): one minimal card per document says where
+                                // to decide them.
+                                const formatChanges = new Map<
+                                    string,
+                                    { count: number; event: (typeof editedEvents)[number] }
+                                >();
+                                for (const e of editedEvents) {
+                                    if (!e.format_changes) continue;
+                                    formatChanges.set(e.document_id, {
+                                        count:
+                                            (formatChanges.get(e.document_id)?.count ?? 0) +
+                                            e.format_changes,
+                                        event: e,
+                                    });
                                 }
+                                const formatCards = [...formatChanges.entries()].map(
+                                    ([documentId, { count, event }]) => (
+                                        <FormatChangesCard
+                                            key={`format-${documentId}`}
+                                            count={count}
+                                            canEdit={canEdit}
+                                            onView={
+                                                onOpenDocument
+                                                    ? () =>
+                                                          onOpenDocument({
+                                                              documentId,
+                                                              filename: event.filename,
+                                                              versionId: event.version_id ?? null,
+                                                              versionNumber: event.version_number ?? null,
+                                                          })
+                                                    : undefined
+                                            }
+                                        />
+                                    ),
+                                );
                                 return (
                                     <>
-                                    {sync}
-                                    <EditCardsSection
-                                        pending={pending}
-                                        filenameByDocId={filenameByDocId}
-                                        cards={cards}
-                                        resolvedCount={resolvedCount}
-                                        onResolveStart={onEditResolveStart}
-                                        onResolved={handleEditResolved}
-                                        onError={onEditError}
-                                    />
+                                        {sync}
+                                        {cards.length <= 1 ? (
+                                            cards
+                                        ) : (
+                                            <EditCardsSection
+                                                canEdit={canEdit}
+                                                pending={pending}
+                                                filenameByDocId={filenameByDocId}
+                                                cards={cards}
+                                                resolvedCount={resolvedCount}
+                                                onResolveStart={onEditResolveStart}
+                                                onResolved={handleEditResolved}
+                                                onError={onEditError}
+                                            />
+                                        )}
+                                        {formatCards}
                                     </>
                                 );
                             })()}
@@ -1098,6 +1154,18 @@ function AssistantMessageImpl({
                                         documentId={e.document_id}
                                         versionId={e.version_id}
                                         previousVersionId={e.previous_version_id}
+                                        canEdit={canEdit}
+                                        onOpenHistory={() => {
+                                            // The history is the picker of the document's tab: open the
+                                            // document if it is not open, then ask its picker to open.
+                                            onOpenDocument?.({
+                                                documentId: e.document_id,
+                                                filename: e.filename,
+                                                versionId: null,
+                                                versionNumber: null,
+                                            });
+                                            requestVersionHistory(e.document_id);
+                                        }}
                                         onBeforeRestore={onBeforeDocumentRestore ? () => onBeforeDocumentRestore(e.document_id) : undefined}
                                         onRestored={
                                             onDocumentVersionRestored

@@ -12,6 +12,7 @@ import {
     TextButtonUI,
 } from "@mike/ui";
 import { VersionChip } from "./VersionChip";
+import { onVersionHistoryRequest, takeVersionHistoryRequest } from "@/app/lib/versionHistoryRequest";
 import { useTranslations } from "next-intl";
 
 export function DocumentVersionPicker({
@@ -50,6 +51,16 @@ export function DocumentVersionPicker({
             cancelled = true;
         };
     }, [documentId, versionId, retry]);
+    // «Abrir historial de versiones» in a chat card opens this picker (now, or as soon as it mounts).
+    useEffect(() => {
+        const asked = () => {
+            if (!disabled) setOpen(true);
+        };
+        if (takeVersionHistoryRequest(documentId)) asked();
+        return onVersionHistoryRequest((id) => {
+            if (id === documentId) asked();
+        });
+    }, [documentId, disabled]);
     const selectedId = versionId ?? result?.current_version_id ?? "";
     const versions = result?.versions
         .filter((version) => !version.deleted_at)

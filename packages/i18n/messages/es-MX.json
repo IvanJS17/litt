@@ -312,15 +312,21 @@
     },
     "editCard": {
       "couldntSaveAcceptReverted": "No se pudo guardar la aceptación; se revirtió.",
-      "couldntSaveRejectReverted": "No se pudo guardar el rechazo; se revirtió."
+      "couldntSaveRejectReverted": "No se pudo guardar el rechazo; se revirtió.",
+      "replacedWith": "reemplazado por"
     },
     "editCardsSection": {
       "acceptAll": "Aceptar todo",
       "acceptingAll": "Aceptando todo…",
       "couldntSaveOneOrMoreAccepts": "No se pudo guardar una o más aceptaciones.",
       "couldntSaveOneOrMoreRejects": "No se pudo guardar uno o más rechazos.",
+      "readOnlyNote": "Solo puedes ver estas propuestas; quien edita el asunto las acepta o rechaza.",
       "rejectAll": "Rechazar todo",
       "rejectingAll": "Rechazando todo…",
+      "summaryPending": "{count, plural, one {# cambio marcado} other {# cambios marcados}}",
+      "summaryPendingAcross": "{count, plural, one {# cambio marcado en {documents} documentos} other {# cambios marcados en {documents} documentos}}",
+      "summaryResolved": "{count, plural, one {# cambio marcado resuelto} other {# cambios marcados resueltos}}",
+      "summaryResolvedAcross": "{count, plural, one {# cambio marcado resuelto en {documents} documentos} other {# cambios marcados resueltos en {documents} documentos}}",
       "view": "Ver"
     },
     "eventBlocks": {
@@ -372,9 +378,10 @@
       "undoTurnConfirmYes": "Volver",
       "undoTurnDone": "Se volvió a la versión {version}. Se descartaron los cambios del asistente de esta respuesta.",
       "undoTurnDoneNoNumber": "Se volvió a la versión anterior. Se descartaron los cambios del asistente de esta respuesta.",
-      "undoTurnEditedSince": "Este documento se editó o guardó después de esta respuesta; volver descartaría ese trabajo. Abre el historial de versiones para elegir una versión.",
+      "undoTurnEditedSince": "Este documento se editó o guardó después de esta respuesta; volver descartaría ese trabajo.",
       "undoTurnForbidden": "No puedes editar este documento, así que no puedes volver a una versión anterior.",
-      "undoTurnGone": "La versión anterior ya no existe. Abre el historial de versiones para elegir una versión.",
+      "undoTurnGone": "La versión anterior ya no existe.",
+      "undoTurnOpenHistory": "Abrir historial de versiones",
       "undoTurnReopen": "Se volvió a la versión anterior. Vuelve a abrir el documento para verla.",
       "undoTurnTryAgain": "No se pudo volver en este momento. No cambió nada; puedes intentarlo de nuevo.",
       "undoTurnWorking": "Volviendo…"
@@ -403,6 +410,10 @@
       "toolRunning": "Ejecutando {name}…",
       "toolWebSearch": "Buscando en la web…",
       "toolWorking": "Trabajando…"
+    },
+    "formatChangesCard": {
+      "canDecide": "{count, plural, one {# cambio de formato en el documento. Revísalo en el visor (clic derecho → Aceptar o Rechazar).} other {# cambios de formato en el documento. Revísalos en el visor (clic derecho → Aceptar o Rechazar).}}",
+      "viewOnly": "{count, plural, one {# cambio de formato en el documento. Solo puedes verlo; quien edita el asunto lo acepta o rechaza.} other {# cambios de formato en el documento. Solo puedes verlos; quien edita el asunto los acepta o rechaza.}}"
     },
     "initialView": {
       "aiCanMakeMistakesAnswersAre": "La IA puede cometer errores. Las respuestas no son asesoría legal.",

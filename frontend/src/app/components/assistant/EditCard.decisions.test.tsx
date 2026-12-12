@@ -1,0 +1,87 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { resolveDocumentEdit } = vi.hoisted(() => ({ resolveDocumentEdit: vi.fn() }));
+vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
+    resolveDocumentEdit,
+}));
+
+import { MikeApiError } from "@/app/lib/mikeApi";
+import { EditCard } from "./EditCard";
+
+const annotation = {
+    edit_id: "edit-1",
+    document_id: "document-1",
+    version_id: "version-1",
+    change_id: "change-1",
+    deleted_text: "2,5",
+    inserted_text: "3,0",
+    context_before: "La renta es de $1",
+    context_after: "00.00 mensuales",
+    status: "pending" as const,
+};
+const refusal = (status: number, code: string | null = null) => new MikeApiError({ message: "No puedes editar este documento", status, code });
+
+beforeEach(() => resolveDocumentEdit.mockReset());
+
+describe("EditCard: only what the person can do, and nothing fails silently", () => {
+    it("a reader sees the change and «View», no Accept or Reject, and the one gray line", () => {
+        render(<EditCard annotation={annotation} canEdit={false} readOnlyNote onViewClick={vi.fn()} />);
+        expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+        expect(screen.getByRole("button", { name: "View" })).toBeInTheDocument();
+        expect(screen.getByText("$13,000.00")).toBeInTheDocument();
+        const note = screen.getByRole("status");
+        expect(note).toHaveTextContent("You can only view these proposals; whoever edits the matter accepts or rejects them.");
+        expect(note).toHaveClass("text-gray-600");
+    });
+
+    it("inside a group the card itself stays quiet: the group says it once", () => {
+        render(<EditCard annotation={annotation} canEdit={false} />);
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    });
+
+    it("a refused decision (403) paints a gray line on the card, never red, and the card stays decidable", async () => {
+        resolveDocumentEdit.mockRejectedValueOnce(refusal(403));
+        const onError = vi.fn();
+        render(<EditCard annotation={annotation} onError={onError} />);
+        fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+        const line = await screen.findByRole("status");
+        expect(line).toHaveTextContent("Couldn't save accept — reverted. No puedes editar este documento");
+        expect(line).toHaveClass("text-gray-600");
+        expect(line.className).not.toMatch(/red/);
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(onError).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled());
+    });
+
+    it("a failure that may pass (server, network) is amber, for reject too, and the next attempt clears it", async () => {
+        resolveDocumentEdit.mockRejectedValueOnce(refusal(500)).mockResolvedValueOnce({ ok: true, version_id: "v3", download_url: null, status: "rejected" });
+        render(<EditCard annotation={annotation} />);
+        fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+        const line = await screen.findByRole("status");
+        expect(line).toHaveTextContent("Couldn't save reject — reverted.");
+        expect(line).toHaveClass("text-warning");
+        fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+        await waitFor(() => expect(screen.queryByText(/Couldn't save reject/)).toBeNull());
+    });
+
+    it("shows the change as the whole figure: «$12,500.00 → $13,000.00», not the digits that differ", () => {
+        const { container } = render(<EditCard annotation={annotation} />);
+        expect(container.querySelector("del")).toHaveTextContent("$12,500.00");
+        expect(container.querySelector("ins")).toHaveTextContent("$13,000.00");
+        expect(container).toHaveTextContent(/\$12,500\.00 → replaced with\$13,000\.00/);
+        expect(screen.getByText("replaced with")).toHaveClass("sr-only");
+    });
+
+    it("a pure insertion or deletion shows one side only, without an arrow", () => {
+        const { container, rerender } = render(<EditCard annotation={{ ...annotation, deleted_text: "", inserted_text: "Nueva cláusula.", context_before: "", context_after: "" }} />);
+        expect(container.querySelector("del")).toBeNull();
+        expect(container).not.toHaveTextContent("→");
+        rerender(<EditCard annotation={{ ...annotation, deleted_text: "Vieja cláusula.", inserted_text: "", context_before: "", context_after: "" }} />);
+        expect(container.querySelector("ins")).toBeNull();
+        expect(container.querySelector("del")).toHaveTextContent("Vieja cláusula.");
+    });
+});
