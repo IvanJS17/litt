@@ -196,6 +196,22 @@ it("«Load the current version» after a save conflict reads the current version
     await waitFor(() => expect(onVersionChange).toHaveBeenCalledWith({ id: "v1b", version_number: 1 }));
 });
 
+it("574-R4: with a newer version known AND a save conflict, «Load the current version» reads which one is current", async () => {
+    saveVersion.mockRejectedValue(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
+    // the server moved on again after the version this tab was told about (v3): v4 is the current one
+    vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v4", versions: [{ id: "v4", version_number: 4 }] } as never);
+    const onVersionChange = vi.fn();
+    const withHost = (versionId: string) => (
+        <DocxView documentId="doc-1" versionId={versionId} canEdit defaultMode="edit" onSaveStateChange={onSaveStateChange} onVersionChange={onVersionChange} />
+    );
+    const { rerender } = render(withHost("v1"));
+    await typeWhenReady();
+    rerender(withHost("v3"));
+    await screen.findByText(NEW_TITLE);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the current version" })); });
+    await waitFor(() => expect(onVersionChange).toHaveBeenCalledWith({ id: "v4", version_number: 4 }));
+});
+
 it("N9: «Load the current version» also announces the version it loaded, once and without a cause, so the explorer moves with the tab", async () => {
     saveVersion.mockRejectedValue(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
     vi.mocked(listDocumentVersions).mockResolvedValue({ current_version_id: "v1b", versions: [{ id: "v1b", version_number: 1 }] } as never);

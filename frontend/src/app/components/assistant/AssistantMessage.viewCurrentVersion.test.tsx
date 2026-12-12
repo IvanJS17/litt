@@ -12,7 +12,7 @@ import { MikeApiError } from "@/app/lib/mikeApi";
 import { noteDocumentHead, resetDocumentState } from "@/app/lib/documentState";
 import { resetFollowedVersions } from "@/app/lib/followDocumentVersion";
 import { AssistantMessage } from "./AssistantMessage";
-import { ANSWER_DOCUMENT_OPENS } from "./message/answerDocumentOpens";
+import { ANSWER_DOCUMENT_EVENT_OPENS, ANSWER_DOCUMENT_OPENS } from "./message/answerDocumentOpens";
 import type { AssistantEvent } from "../shared/types";
 
 // An old answer made V2; the document has since moved on to V6.
@@ -150,6 +150,37 @@ describe("each document chip of an answer opens the class of version its kind sa
         fireEvent.click(screen.getByRole("button", { name: "copy.docx" }));
         expect(onOpenDocument.mock.calls.map(([args]) => [args.filename, args.versionId])).toEqual([["read.docx", "v1"], ["find.docx", "v1"], ["copy.docx", "v1"]]);
         expect(mocks.getDocument).not.toHaveBeenCalled();
+    });
+
+    it("the edited document's chip and download card open the current version (v6), not the edit's v2", async () => {
+        const onOpenDocument = vi.fn();
+        render(<AssistantMessage events={events({ annotations: [] })} onOpenDocument={onOpenDocument} />);
+        const buttons = [screen.getByRole("button", { name: "lease.docx" }), screen.getByRole("button", { name: /^lease\s*V2/ })]; // the chip, the download card
+        // one click, one read: each is clicked after the previous opening has landed
+        for (const [index, button] of buttons.entries()) {
+            fireEvent.click(button);
+            await waitFor(() => expect(onOpenDocument).toHaveBeenCalledTimes(index + 1));
+        }
+        for (const [args] of onOpenDocument.mock.calls) expect(args).toEqual(current);
+    });
+
+    it("the created document's download card opens the current version too", async () => {
+        mocks.getDocument.mockResolvedValue({ current_version_id: "v5" });
+        const onOpenDocument = vi.fn();
+        render(<AssistantMessage events={[{ ...created, download_url: "/download/n" } as AssistantEvent]} onOpenDocument={onOpenDocument} />);
+        const buttons = [screen.getByRole("button", { name: "new.docx" }), screen.getByRole("button", { name: /^new\s*V1/ })]; // the chip, the download card
+        // one click, one read: each is clicked after the previous opening has landed
+        for (const [index, button] of buttons.entries()) {
+            fireEvent.click(button);
+            await waitFor(() => expect(onOpenDocument).toHaveBeenCalledTimes(index + 1));
+        }
+        for (const [args] of onOpenDocument.mock.calls) expect(args).toEqual({ documentId: "d1", filename: "new.docx", versionId: null, versionNumber: null });
+    });
+
+    it("the event-type list (tied to the union) says which events are which", () => {
+        expect(ANSWER_DOCUMENT_EVENT_OPENS).toEqual({
+            doc_edited: "current", doc_created: "current", doc_read: "named", doc_find: "named", doc_replicated: "named", doc_search: "none", doc_download: "none",
+        });
     });
 
     it("the written list says which kinds are which", () => {

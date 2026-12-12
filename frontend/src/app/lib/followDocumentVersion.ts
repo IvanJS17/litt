@@ -12,7 +12,9 @@ const wanted = new Map<string, string>();
 const running = new Set<string>();
 
 // The documents each host has open in a viewer. A host that reports (the project page) saves the
-// version read for a document nobody shows; a host that never reports is assumed to show it.
+// version read for a document nobody shows. While NO host has reported, every document is assumed
+// shown; once any host reports, only the documents some reporting host has open are (a host that
+// never reports counts as showing nothing).
 const openByHost = new Map<string, ReadonlySet<string>>();
 
 export function reportOpenDocuments(host: string, documentIds: readonly string[] | null): void {

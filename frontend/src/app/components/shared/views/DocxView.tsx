@@ -345,7 +345,9 @@ function DocxViewContent(props: Props & { onVersionSaved?: (version: DocumentVer
     const [loadingCurrent, setLoadingCurrent] = useState(false);
     const loadCurrent = async () => {
         setLoadFailed(false);
-        if (props.newVersion) {
+        // A save that met a conflict means the version the tab was told about may no longer be the
+        // current one: the button promises «la actual», so it reads which one is (574-R4).
+        if (props.newVersion && !(conflict && props.onVersionChange)) {
             focusAfterLoad = props.documentId;
             props.newVersion.load();
             return;
