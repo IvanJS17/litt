@@ -203,8 +203,8 @@ workspace only while they are a member. When a person leaves a firm (or is remov
 their Word chats of that firm stay with the firm and are marked `archived_at`
 (migration `20261212_01_litt_word_chat_departure.sql`, the same rule as their matters): every
 read treats them as not theirs, also if they are invited back; nothing is deleted, their Personal
-chats are not touched, and deleting the account still removes them. Nobody else in the firm can
-read them. `GET /word-chat?workspace=` narrows the
+chats are not touched, and deleting the account still removes them. No other member of the firm can open them from the Word or web chat surfaces yet (a training
+reader of a pupil's work can still see the title and the sources it may open). `GET /word-chat?workspace=` narrows the
 history; a non-member gets `404 workspace_not_found`. The pane's selection rules
 are `@mike/client`'s `workspaceSelection` and `@mike/ui`'s
 `useWorkspaceSelection` (the pane keeps the choice in `OfficeRuntime.storage`

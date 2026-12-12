@@ -222,6 +222,8 @@ function AssistantMessageImpl({
     >({});
 
     // Documents whose viewer could not follow the version a decision made.
+    const viewing = useRef(new Set<string>());
+    const [openFailed, setOpenFailed] = useState<Map<string, "gone" | "failed">>(() => new Map());
     const [followFailed, setFollowFailed] = useState<Set<string>>(() => new Set());
 
     const handleEditResolved = (args: {
@@ -252,11 +254,24 @@ function AssistantMessageImpl({
     // what the click did before and still does when the answer's version IS the current one (or the
     // current one cannot be known); `current` opens the document with no version asked for, which the
     // panel resolves to the current one. Old versions stay reachable from the version history.
+    // If the current version cannot be read, NOTHING is opened (an old version must never pass for the
+    // current one): one calm line under the answer says why, and the click can be repeated.
     const viewCurrent = (documentId: string, answerVersionId: string | null | undefined, asIs: () => void, current: () => void) => {
-        void resolveCurrentHead(documentId).then((head) => {
-            if (!head || head === answerVersionId) asIs();
-            else current();
-        });
+        if (viewing.current.has(documentId)) return;
+        viewing.current.add(documentId);
+        void resolveCurrentHead(documentId)
+            .then((result) => {
+                setOpenFailed((failed) => {
+                    const next = new Map(failed);
+                    if ("failure" in result) next.set(documentId, result.failure);
+                    else next.delete(documentId);
+                    return next.size === failed.size && [...next].every(([id, kind]) => failed.get(id) === kind) ? failed : next;
+                });
+                if ("failure" in result) return;
+                if (result.head === answerVersionId) asIs();
+                else current();
+            })
+            .finally(() => viewing.current.delete(documentId));
     };
     const openCurrent = (args: { documentId: string; filename: string; versionId: string | null; versionNumber: number | null }) =>
         viewCurrent(
@@ -671,7 +686,7 @@ function AssistantMessageImpl({
                         event.document_id &&
                         onOpenDocument
                             ? () =>
-                                  onOpenDocument({
+                                  openCurrent({
                                       documentId: event.document_id!,
                                       filename: event.filename,
                                       versionId: event.version_id ?? null,
@@ -1327,6 +1342,12 @@ function AssistantMessageImpl({
                             })}
                         </div>
                     )}
+
+                {[...openFailed].map(([documentId, kind]) => (
+                    <p key={`open-failed-${documentId}`} role="status" className="mb-3 text-xs text-gray-600">
+                        {t(kind === "gone" ? "assistant.editCardsSection.openCurrentGone" : "assistant.editCardsSection.openCurrentFailed")}
+                    </p>
+                ))}
 
                 {stopped && (
                     <p className="mb-3 text-sm text-gray-500">{t("assistant.assistantMessage.stopped")}</p>

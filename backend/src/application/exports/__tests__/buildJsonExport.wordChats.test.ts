@@ -163,3 +163,17 @@ describe("account export: training records made from a Word chat follow its answ
         expect(ids((await training(tables, "org")).turn_notes)).toContain("tn-empty");
     });
 });
+
+describe("export of Word chats: a chat left behind with a firm", () => {
+    it("is not exported by the person who left (Personal and firm exports alike); the rest is", async () => {
+        const tables = world();
+        tables.word_chats.push(
+            { id: "left-firm", user_id: holder, word_document_id: "wd", org_id: "firm", title: "T", created_at: "2026-02-01T00:00:02Z", archived_at: "2026-12-01T00:00:00Z" },
+            { id: "kept-firm", user_id: holder, word_document_id: "wd", org_id: "firm", title: "T", created_at: "2026-02-01T00:00:03Z", archived_at: null },
+        );
+        const firm = (await buildUserChatsExport(makeExportDb(tables).db, holder, email, "firm")).word_addin_chats;
+        expect(ids(firm.chats)).toEqual(["kept-firm"]);
+        expect(ids((await exported(tables)).chats)).toEqual(["ordinary", "mixed"]);
+    });
+});
+

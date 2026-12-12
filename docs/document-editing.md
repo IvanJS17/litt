@@ -277,7 +277,9 @@ nobody reads an old version believing it is current (owner decision 2026-12-12).
 version is read at the click (`resolveCurrentHead` in `lib/documentState.ts`); if the answer's
 version already is the current one, «Ver» does what it always did (the edit card still jumps to its
 change). Under the edited document's card a quiet line says «Esta respuesta editó la V2; «Ver» abre
-la versión actual.» when they differ. Citations, «read» chips and copies keep opening the version
+la versión actual.» when they differ. If the current version cannot be read, nothing is opened (an old version never
+passes for the current one) and a calm line says so («ya no está disponible» on 403/404, otherwise
+«no se pudo comprobar»); the click can be repeated. Citations, «read» chips and copies keep opening the version
 they name (a citation points at a specific text). Old versions stay in the version history.
 
 ## One path for a change of version

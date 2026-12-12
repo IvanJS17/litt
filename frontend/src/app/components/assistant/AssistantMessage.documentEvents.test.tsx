@@ -1,9 +1,22 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The answer's own cards ask which version is current: here each document is at the version it names.
+const mocks = vi.hoisted(() => ({ getDocument: vi.fn() }));
+vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
+    getDocument: mocks.getDocument,
+}));
+import { resetDocumentState } from "@/app/lib/documentState";
 import { AssistantMessage } from "./AssistantMessage";
 import type { AssistantEvent } from "../shared/types";
 
 describe("AssistantMessage document events", () => {
+    beforeEach(() => {
+        resetDocumentState();
+        mocks.getDocument.mockImplementation(async (id: string) => ({ current_version_id: id === "document-1" ? "version-2" : id.replace("document-", "version-") }));
+    });
+
     it("opens every identified event document in the document panel", async () => {
         const onOpenDocument = vi.fn();
         const events: AssistantEvent[] = [
