@@ -1126,7 +1126,7 @@ function resolveInTree(
             // whole paragraph) is decided as a whole by the id of its mark.
             if (name === "w:p") {
                 const markId = paragraphMark(n)?.id ?? "";
-                const decided = resolveParagraphMark(n, ids, mode);
+                const decided = resolveParagraphMark(n, ids, mode, (id) => matched.add(id));
                 if (decided !== "none") {
                     touched = true;
                     matched.add(markId);
@@ -1200,10 +1200,30 @@ export function paragraphMark(p: XNode): { kind: "w:ins" | "w:del"; id: string; 
  * deletion keeps the paragraph as plain content; rejecting an insertion or accepting a deletion
  * removes it, so the numbers that follow close up by themselves.
  */
-function resolveParagraphMark(p: XNode, ids: Set<string>, mode: "accept" | "reject"): "none" | "drop" | "kept" {
+function resolveParagraphMark(
+    p: XNode,
+    ids: Set<string>,
+    mode: "accept" | "reject",
+    decided?: (id: string) => void,
+): "none" | "drop" | "kept" {
     const mark = paragraphMark(p);
     if (!mark || !ids.has(mark.id)) return "none";
+    // Same-kind wrappers inside the paragraph (the words of an inserted paragraph, asked for by id as
+    // well) go the way the mark goes: kept as plain content, or removed with the paragraph. They are
+    // reported as decided so a multi-id call naming both is not refused (565-W1). A wrapper of the OTHER
+    // kind stays unreported: it is not decided in its own direction here, so the call still fails closed.
     const removes = (mark.kind === "w:ins") === (mode === "reject");
+    // A kept paragraph unwraps only its direct children; a dropped one loses everything under it.
+    const sameKindIds = (node: XNode): string[] =>
+        elChildren(node).flatMap((c) => {
+            const name = elName(c);
+            if (name === mark.kind) {
+                const id = String(elAttrs(c)["@_w:id"] ?? "");
+                return ids.has(id) ? [id] : [];
+            }
+            return name === "w:pPr" || !removes ? [] : sameKindIds(c);
+        });
+    for (const id of sameKindIds(p)) decided?.(id);
     if (removes) return "drop";
     mark.owner.splice(mark.index, 1);
     const kids = elChildren(p).flatMap((c) => {

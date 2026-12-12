@@ -31,9 +31,9 @@ function view(xml: string, mode: "accept" | "reject"): string[] {
 // whole clauses (4 move ranges left, was 16); par2 marks only the one run that became bold (was 3:
 // the two neighbours kept their formatting). Accept all / reject all below still give each file back.
 const PAIRS = [
-  { name: "par1_arrendamiento", ins: 12, del: 11, fmt: 0 },
-  { name: "par2_servicios", ins: 11, del: 4, fmt: 1 },
-  { name: "par3_confidencialidad", ins: 3, del: 3, fmt: 0 },
+  { name: "par1_arrendamiento", ins: 12, del: 11, fmt: 0, moves: 2 },
+  { name: "par2_servicios", ins: 11, del: 4, fmt: 1, moves: 0 },
+  { name: "par3_confidencialidad", ins: 3, del: 3, fmt: 0, moves: 0 },
 ];
 
 // vitest.config turns isolation off; this file exists to test the parser process.
@@ -42,7 +42,7 @@ afterEach(() => vi.unstubAllEnvs());
 afterAll(stopExtractionProcess);
 
 describe("docxCompare in the isolated parser", () => {
-  it.each(PAIRS)("$name: counts the changes and round-trips", async ({ name, ins, del, fmt }) => {
+  it.each(PAIRS)("$name: counts the changes and round-trips", async ({ name, ins, del, fmt, moves }) => {
     const original = fixture(`${name}_original.docx`);
     const modified = fixture(`${name}_negociado.docx`);
     const out = await runIsolatedExtraction("docxCompare", async () => packComparePair(original, modified), { fileType: "docx" });
@@ -50,6 +50,9 @@ describe("docxCompare in the isolated parser", () => {
     expect(count(xml, /<w:ins[\s>]/g)).toBe(ins);
     expect(count(xml, /<w:del[\s>]/g)).toBe(del);
     expect(count(xml, /<w:rPrChange[\s>]/g)).toBe(fmt);
+    // «One clause moved instead of four» is what the bump bought (16 marks in 15, 4 in 17): pin it.
+    expect(count(xml, /<w:moveFrom[\s>]/g)).toBe(moves);
+    expect(count(xml, /<w:moveTo[\s>]/g)).toBe(moves);
     // Accept all gives the negotiated file, reject all the original.
     expect(view(xml, "accept")).toEqual(view(await documentXml(modified), "accept"));
     expect(view(xml, "reject")).toEqual(view(await documentXml(original), "accept"));

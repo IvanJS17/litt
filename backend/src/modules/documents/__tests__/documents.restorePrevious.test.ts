@@ -32,7 +32,15 @@ describe("restorePreviousVersion", () => {
     expect(out).toMatchObject({ ok: true, restored_version_id: "v1", already: false, edits_withdrawn: 2 });
     // the base named is the turn's version: it only moves if it is still current
     expect(calls[2].args).toEqual({ p_document_id: "doc", p_version_id: "v1", p_base_version_id: "v2" });
+    // 563-4: the newest-edit read is scoped to this document AND this turn's version, newest first, one row
+    expect(calls[1].filters).toEqual([
+      ["eq", "document_id", "doc"],
+      ["eq", "version_id", "v2"],
+      ["order", "created_at", { ascending: false }],
+      ["limit", 1],
+    ]);
     expect(calls[3].payload).toMatchObject({ status: "rejected", resolved_by: "u", resolved_via: "web" });
+    expect(calls[3].filters).toContainEqual(["eq", "document_id", "doc"]);
     expect(calls[3].filters).toContainEqual(["eq", "version_id", "v2"]);
     expect(calls[3].filters).toContainEqual(["eq", "status", "pending"]);
     done();

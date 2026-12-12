@@ -3,6 +3,7 @@
 import { useDocumentTitle } from "@/app/hooks/useDocumentTitle";
 import { clientTranslator } from "@mike/client";
 import { findPendingAskInput } from "@/app/lib/pendingAskInput";
+import { activateIfOpen } from "@/app/lib/versionHistoryRequest";
 import {
     useCallback,
     useMemo,
@@ -499,10 +500,11 @@ export function AssistantChatColumn({
     const activateDocument = useCallback(
         (documentId: string) => {
             const tab = tabs.find((candidate) => candidate.document.document_id === documentId);
-            if (!tab) return false;
-            setActiveTabId(tab.id);
-            showPanel();
-            return true;
+            return activateIfOpen(!!tab, () => {
+                if (!tab) return;
+                setActiveTabId(tab.id);
+                showPanel();
+            });
         },
         [tabs, setActiveTabId, showPanel],
     );

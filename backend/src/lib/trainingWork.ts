@@ -19,14 +19,16 @@ export function isWorkSurface(value: unknown): value is TurnNoteSurface {
 /** `wordChatId` is set for a Word chat: it has no matter, its answers are judged by what they drew on. */
 export type WorkPlace = { projectId: string | null; title: string | null; wordChatId?: string };
 
-/** The matter's project and the title of a work's chat; null when the chat is gone. Not exported: callers use judgeWorks. */
+/** The matter's project and the title of a work's chat; null when the chat is gone (a Word chat archived on its owner's departure counts as gone). Not exported: callers use judgeWorks. */
 async function workPlace(
     db: Db,
     surface: TurnNoteSurface,
     chatId: string,
 ): Promise<{ ok: true; place: WorkPlace | null } | { ok: false; error: unknown }> {
     if (surface === "word") {
-        const { data, error } = await db.from("word_chats").select("id, title").eq("id", chatId).maybeSingle();
+        // A chat marked when its owner left the firm (archived_at) is read by nobody: for a
+        // training reader it is a chat that is gone, as for every other reader (2026-12-12).
+        const { data, error } = await db.from("word_chats").select("id, title").eq("id", chatId).is("archived_at", null).maybeSingle();
         if (error) return { ok: false, error };
         const row = data as { title?: string | null } | null;
         return { ok: true, place: row ? { projectId: null, title: row.title ?? null, wordChatId: chatId } : null };

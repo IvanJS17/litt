@@ -6,20 +6,21 @@ Keep LiTT close enough to MikeOSS to adopt security, architecture and product
 improvements without sacrificing Mexican legal, tenancy, evidence or provider
 governance invariants.
 
-**Current pin:** upstream `4cbf434e9b0517dd94b6d37b23fd1dd959d5c919`, reached by
-cycle 13 (2026-11-17; ledger [§33](UPSTREAM_COMPATIBILITY_LEDGER.md)), merged as PR #234
-and deployed in `20261117e`; the previous pin was cycle 12 (`3edd321a`, §32, PR #205). Legal Data Hunter
-is deferred (reverted in a separate commit, to be integrated later as its own topic),
-the upstream support e-mail is rejected, and dependency bumps are adopted without
-Sentry. Upstream may have moved past this pin since the cut; the next intake lists
-`origin/main..upstream/main` to show it.
+**Current pin:** upstream `9e28a807efe3e8a85962d5aa7a66cf982f006876`, reached by cycle 14
+(2026-12-03, one change for the 163 commits of the range; ledger
+[§34](UPSTREAM_COMPATIBILITY_LEDGER.md), PR #441, ancestor of `main`). The previous pin
+was cycle 13 (`4cbf434e9b0517dd94b6d37b23fd1dd959d5c919`, 2026-11-17, §33, PR #234). Topics approved
+but held back are listed in §34. Legal Data Hunter is deferred, the upstream support e-mail is
+rejected, and dependency bumps are adopted without Sentry.
 
-**Cycle 14 (2026-12-03, one change):** the 163 commits pending on 2026-12-03 up to `9e28a807e` are merged in one change (ledger [§34](UPSTREAM_COMPATIBILITY_LEDGER.md)); the current pin above becomes `9e28a807e` when it is merged. Topics approved but held back are listed there.
+**Cycle 15 (2026-12-07) moved no pin:** its 7 commits (up to `72266139d777539ca8404b815402b87b19760d92`)
+were reviewed and ported by hand (PR #528, ledger [§36](UPSTREAM_COMPATIBILITY_LEDGER.md)); the pin
+above stays at the cycle 14 tip.
 
 **Next intake:** the weekly read-only intake runs every Monday at 9:00
-(America/Mexico_City); on 2026-11-30 `upstream/main` was 133 commits ahead of the pin. It lists
-`origin/main..upstream/main`, classifies what is new and asks the owner which
-topics to adapt; it merges nothing.
+(America/Mexico_City); the next one is **Monday 2026-12-14**. It lists
+`origin/main..upstream/main` to show how far upstream is from the pin, classifies what is new and asks
+the owner which topics to adapt; it merges nothing.
 
 The cycle 10 pin was `366fa4e92e5734c31910df848d293899d98ebc50` (2026-11-06, the merge of #777). The earlier pins were `b91d1bdf4b7cdcbbe28def2aef4630bde1729a49` (2026-11-05),
 reached by cycle 9 of the same intake (ledger §28);

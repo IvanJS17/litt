@@ -4,25 +4,36 @@
 > not the project roadmap or source of truth. Dated history up to 2026-11-19 (deploy `20261119c`) is in
 > [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md).
 
-**Last reconciled:** 2026-12-01<br>
+**Last reconciled:** 2026-12-12<br>
 **Repository:** `IvanJS17/litt` (standalone since 2026-10-23; previously the GitHub fork `IvanJS17/mike`)<br>
 **Upstream:** `Open-Legal-Products/mike` (fetch-only; pin and intake in [`UPSTREAM_POLICY.md`](UPSTREAM_POLICY.md))
 
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261201d`, tag `prod-20261201d`, commit `e741d46f9` (full SHA
-  `e741d46f93877af991043066d05d4fbce4b803b9`, the merge of #428). Previous deploys:
-  `20261201c` (`c5c42213c`, the merge of #426), `20261201b` (`f2f062dee`, the merge of #416),
-  `20261201a` (`93add770a`, the merge of #413),
-  `20261130a` (`3daffbbab`, the merge of #404) and `20261128g` (`7dc1454bd`, the merge of #392).
+- **Deploy:** `20261212h`, tag `prod-20261212h`, commit `cda993965` (full SHA
+  `cda993965235598cf240ed237d58c57b6f15dc6a`, the merge of #576: `docxodus` 17.1.0). Previous deploy:
+  `20261212g` (`b7947b8b9`, the merge of #575). The tags are the list of deploys
+  (`git tag -l 'prod-*'`); 80 tags follow `20261201d`.
+- **Since `20261201d` (merged and deployed up to `20261212h`):** every merged pull request of #429 to #576 is in
+  `main`, and `main` is production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
+  (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
+  #518); the LiTT MCP server (S1 to S5 and the trash, #463, #472, #473, #512 to #516); Formación (#474 to #511,
+  #523 to #534); the WhatsApp channel (link #535, assignment #538, messages to Donna #541, pictures and voice
+  notes #546: all merged); the ContextLex MX radar and law alerts (#548 to #555); T17 (#557, #559); T18 option B,
+  complete (#558, #562, #564, #565); T20 Word workspaces (#560); design passes and version truth (#566 to #574);
+  the owner decisions of 2026-12-12 (#575); `docxodus` 17.1.0 (#576). The detail is in the pull requests and
+  the ledgers.
+- **Deploys up to `20261201d`:** `20261201d` (`e741d46f9`, the merge of #428), `20261201c` (`c5c42213c`, #426),
+  `20261201b` (`f2f062dee`, #416), `20261201a` (`93add770a`, #413), `20261130a` (`3daffbbab`, #404) and
+  `20261128g` (`7dc1454bd`, #392).
   Among earlier deploys: `prod-20261128a` to `prod-20261128f` (`20261128f` is `ae9a4424f`),
   `prod-20261127a` and `prod-20261127b`, `prod-20261126a` to
   `prod-20261126e`, `prod-20261119a` and `prod-20261119b`,
   `prod-20261118a` to `prod-20261118e`, and `prod-20261117a` to `prod-20261117i` (see
   [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md)). Each deploy is tagged
   `prod-YYYYMMDDx`.
-- **Contents:** every merged pull request up to #428 is in a deploy. #258 and #259 shipped in
+- **Contents up to `20261201d`:** every merged pull request up to #428 is in a deploy. #258 and #259 shipped in
   `20261119b` and `20261119c`. Shipped since `20261119c`:
   - `20261119e` (`27b776f7b`): #257, review notes for #249 to #253; #260, the Word add-in
     chooses a model before a chat, with a guide; #261, AI proposals of new obligation rules
@@ -198,11 +209,11 @@
   - `20261201d` (`e741d46f9`): #427, documents; #428, the assistant's document copy and the import of a workflow
     add-on ask the store for the source's size before they read it, the backend no longer depends on
     `libreoffice-convert`, and five test files stop depending on how busy the machine is. No migration.
-- **In review:** T20, Word add-in chats in a chosen workspace (Personal or a firm), adapted from
+- **T20 (merged in #560 and deployed; earlier note):** Word add-in chats in a chosen workspace (Personal or a firm), adapted from
   upstream #652 without its organization purge (ledger §38; migration
   `20261210_01_litt_word_chat_workspaces.sql`; owner decision O13, 2026-12-09). The firm purge
   stays a stub that returns 0 and a firm still cannot be deleted (`0A000`).
-- **Merged, not deployed:** nothing up to #428 is undeployed. The current deployment is `20261201d`.
+- **Merged, not deployed:** nothing, as of 2026-12-12: `main` and production are the same commit (`cda993965`).
 - **Health:** production verified after `20261201d`: the health endpoint reports that commit; the LiTT containers
   that have a health check are healthy; the public pages answer; the connected-applications endpoint answers
   `401` without a token; the other domains of the shared proxy answer as before; the backend image has no
@@ -232,7 +243,7 @@
   open items). After `20261130a`: the health endpoint reported that commit, there were no backend errors, and the
   other domains of the shared proxy were unchanged. The conversion of a synthetic `.docx` inside the container was
   last run after `20261127a`.
-- **Migrations:** 307 files in the repository, 307 applied in production. `20261201d` carried none. `20261201c` applied
+- **Migrations:** 351 files in `backend/migrations` on `main` (the last is `20261212_01_litt_word_chat_departure.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
   `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after). `20261201b` carried none (306 before and
   after). `20261201a` applied `20261130_01_litt_activation_checks_base.sql` and
   `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304 before). `20261128f` applied
@@ -265,11 +276,15 @@
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |
 | Public landing | on | Formación (layers 1 to 4, including the gym) and the guides inside the app since `20261118e` (#253). The home, privacy and terms pages are indexable and the other pages are noindex since `20261124a` (#276, #277). |
-| WhatsApp link (a firm's own number as a linked device; groups assigned to a matter) | **off** (`WHATSAPP_ENABLED=false` and no Compose profile), built in a pull request not yet merged | Slice 1 of the WhatsApp channel: link by QR in Ajustes del despacho › WhatsApp, status and alerts, group list and assignment, in-app guide. No message content is stored or sent to Donna yet (next slice). The connection runs in its own process (`litt-whatsapp`, profile `whatsapp`). A real phone pairing is an owner test, not yet run. [`whatsapp.md`](whatsapp.md) |
-| WhatsApp → Donna (W-3: messages and files of assigned groups) | **off** with the link; built in a pull request not yet merged | Assigning a group is the acceptance. In an iguala each petition becomes a Donna request (email «directo a Donna» intake, counts toward the cap); in any other matter files are saved as documents and the text becomes one document per group per day, no requests. Batches close after 10 quiet minutes. Pictures and voice notes: see the next row. No antivirus (owner decision pending). Nothing is ever sent to the group. [`whatsapp.md`](whatsapp.md) |
-| WhatsApp → Donna, pictures and voice notes (layer 5, point 4) | **off** with the link for a group; a matter's own upload works without it; built in a pull request not yet merged | Pictures (jpg, png, webp; HEIC from a group becomes JPEG in the isolated process) are read by the firm's Donna model on the firm's key when it is known to read images, else «imagen sin leer»; voice notes and audio files are transcribed with the firm's OpenAI, Mistral or Groq key (that order), else «nota de voz sin transcribir», and Ajustes del despacho › Notas de voz gives the 3 steps to add Groq. Never a platform key; no other model. Audited as `llm.egress`, counted in `ai_call_usage`, 200 reads a firm a day. The WhatsApp worker's memory is 768m for HEIC. [`media.md`](media.md) |
+| WhatsApp link (a firm's own number as a linked device; groups assigned to a matter) | merged (#535, #538); **switch state: see the server** (`WHATSAPP_ENABLED` and the compose profile; the repository default is `false`) | Link by QR in Ajustes del despacho › WhatsApp, status and alerts, group list and assignment, in-app guide. A real test with a phone is not done. [`whatsapp.md`](whatsapp.md) |
+| WhatsApp → Donna (W-3: messages and files of assigned groups) | merged (#541, #543); **switch state: see the server**, it needs the link | Assigning a group is the acceptance. In an iguala each petition becomes a Donna request (counts toward the cap); in any other matter files are saved as documents. [`whatsapp.md`](whatsapp.md) |
+| WhatsApp → Donna, pictures and voice notes (layer 5, point 4) | merged (#546); **switch state: see the server** | Pictures are read by the firm's Donna model on the firm's key when it reads images, else «imagen sin leer»; voice notes are transcribed with the firm's OpenAI, Mistral or Groq key, else «nota de voz sin transcribir». Never a platform key. Audited as `llm.egress`, 200 reads a firm a day; the worker's memory is 768m for HEIC. [`media.md`](media.md) |
 | Google Drive, Gmail, Calendar | **off** | No Google OAuth client exists; the owner postponed Google work. [`google-workspace.md`](google-workspace.md) |
 | Microsoft 365 and Dropbox connectors | not built | Announced as in design. No code. |
+| Word editing with tracked changes (T18 option B, complete) and the change screen | on (no flag) | Whole paragraphs, comments, change bubble, right-click Accept/Reject, «Volver a la versión anterior», in the isolated parser (#558, #562, #564, #565). [`document-editing.md`](document-editing.md) |
+| Word add-in chats in a workspace (T20) | on (no flag) | Personal or a firm; a person's firm chats stay with the firm when they leave (owner decisions below). [`word-addin-development.md`](word-addin-development.md) |
+| Document comparison engine | `docxodus` 17.1.0 | Since #576. [`document-compare.md`](document-compare.md) |
+| ContextLex MX legal source and «Cambios de ley» | built; **state: see the server** | Off by default; nothing has run against the real service as far as this file knows. [`connectors.md`](connectors.md), [`law-alerts.md`](law-alerts.md) |
 
 The repository defaults are `disabled` for `LITT_CITATION_CHECK` and `LITT_MCP_SERVER`, and `false` for `WHATSAPP_ENABLED`,
 in `deploy/prod/.env.example` and `deploy/prod/compose.yaml`; production sets them
@@ -277,70 +292,30 @@ through its own `.env`.
 
 ## Open items
 
-- **Owner decisions 2026-12-12 (open PR `feat/owner-decisions-20261212`):** (2) production refuses to
-  start (API and worker, non-zero exit) with `EXTRACTION_ISOLATION=off`; development and tests may
-  still turn it off. (3) A person's Word chats in a firm stay with the firm when they leave it
-  (`word_chats.archived_at`, migration `20261212_01_litt_word_chat_departure.sql`; review reserve
-  560-R2); nobody else reads them yet, nothing is deleted. (1) «Ver» on an answer's edit card, format card and document chip opens the
-  document's current version ([`document-editing.md`](document-editing.md)). See [`deployment.md`](deployment.md) and `deploy/prod/README.md`.
+- **Owner decisions 2026-12-12 (merged in #575; the last two added by the next-batch change):**
+  (1) «Ver» on an answer's edit card, format card and document chip opens the document's current version
+  ([`document-editing.md`](document-editing.md)). (2) Production refuses to start (API and worker, non-zero exit)
+  with `EXTRACTION_ISOLATION=off`; development and tests may still turn it off. (3) A person's Word chats in a
+  firm stay with the firm when they leave it (`word_chats.archived_at`, migration
+  `20261212_01_litt_word_chat_departure.sql`); nothing is deleted. (4) Nobody else reads those chats: a training
+  reader of a pupil's work sees neither their title nor their sources (`lib/trainingWork.ts`), the same rule as
+  every other reader. (5) A firm administrator does NOT see the Word chats of someone who left the firm (decision
+  2026-12-12; no code change, the rule above already gives it). See [`deployment.md`](deployment.md),
+  `deploy/prod/README.md` and [`word-addin-development.md`](word-addin-development.md).
 
-- **Version truth follow-ups (open PR, after #572):** a Word save moves the tab, header and version menu
-  to the saved version; «Cargar la versión actual» moves the explorer; a window that learns the turn was
-  undone withdraws all its cards (derived from the head). See
-  [`document-editing.md`](document-editing.md) «One path for a change of version». The
-  conflict-only notice (the save met a conflict and no waiting version is known) names no one.
-
-- **PR `fix/undo-aftermath` (design pass findings N7, N8 and the fold note, card t_f8877d4b), not
-  merged yet.** After «Volver a la versión anterior» the whole screen moves to the restored version
-  through one client path (`documentVersionChanged`, see [`document-editing.md`](document-editing.md)):
-  explorer, tab (keeps «V1»), header, cards («Retirado»), what opens later; the viewer's newer-version
-  notice no longer blames the assistant and always offers «Cargar la versión actual»; focus and
-  announcement of the confirmation; the explorer's fold protects the centre panel in layout B
-  ([`design-system.md`](design-system.md)). No e2e: the e2e stub model has no edit tool.
+- **Done since the last reconciliation (all merged and in `20261212h`):** the version-truth follow-ups and the
+  design passes of 2026-12-11 and 2026-12-12 (#566 to #574: layout swap, edit cards, viewer, undo aftermath, Word
+  and citations design, the review reserves); T17 and T18 (#557 to #565); T20 (#560); the owner decisions (#575);
+  `docxodus` 17.1.0 (#576).
 
 The authoritative list is [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) (debt with exit
 criteria) and [`followups.md`](followups.md) (technical follow-ups). The ones that
 matter now:
 
-- Design review t_51eca9a5, Word and citations (branch `fix/design-word-citations`, in review, not deployed): the Word
-  pane decides keys and models by its active workspace like the web (B3), citations have the same phases and
-  access in web, matter, table and Word (M4), a chat stopped while recording citations keeps that note after a
-  reload (m3), one selector style in Word Settings (m5), «Citas» pills of at least 24 × 24 (m6), and the viewer
-  fold judged on the panels' current widths, with focus to the rail and Esc closing editor popups first.
-- Word editing, T18 option B ([`document-editing.md`](document-editing.md)): stage 1 (font,
-  «format like», clean copy) and stage 2 part 1 (insert/delete of whole paragraphs keeping list
-  numbering; «Volver a la versión anterior», one version per assistant reply) are in `main`.
-  Stage 2 part 2 (comments, #564) is in `main`. Stage 2 part 3 (branch `feat/t18b-change-screen`, in
-  review, not deployed): the change bubble and its decision by every revision id, right-click Accept/Reject in
-  the viewer's read mode (`content.edit` only), the chat card ↔ document decision sync through the existing
-  accept/reject route (no new route), and one XML validator for every kind of edit. With it T18 is complete
-  under option B.
-- Edit cards after the design review of 2026-12-11 (branch `fix/design-edit-cards`, in review, not
-  deployed): the assistant's cards and «Volver a la versión anterior» offer only what the person can
-  do (`content.edit`), every failed decision is told on the card, the card shows the whole figure or
-  word, the tab follows the version a decision makes, and tracked format changes get a card that says
-  where to decide them. Closes B1, M2, M3, M5, m1 (first bullet) and m4; see «The assistant's
-  cards» in [`document-editing.md`](document-editing.md).
-- Document viewer after the design review of 2026-12-11 (branch `fix/design-viewer`, in review, not
-  deployed): a version conflict is one amber notice in the viewer with two ways out (no second error,
-  in Spanish); the document opens to be read until «Editar», Esc leaves the editor and Tab never types
-  while walking through it; F6 / Shift+F6 and «Saltar al contenido» follow the screen order; the editor
-  speaks es-MX; the explorer folds by itself when the viewer would drop under 420px; both rails are
-  42px. Closes B2, B4, M1 (viewer and table-read label), M6, m1 (second bullet) and m2. See
-  [`design-system.md`](design-system.md) (Notices, Keyboard) and [`document-editing.md`](document-editing.md)
-  («Read by default»).
-- Design re-review of 2026-12-12 (branch `fix/design-recheck`, in review, not deployed): «Volver a la
-  versión anterior» renders again (the React Compiler had frozen `useDocumentState`; hooks and lib now
-  run compiled in unit tests, see [`frontend-testing.md`](frontend-testing.md)), the explorer comes
-  back in layout B when the window widens (the fold is judged on the widths the person chose), the
-  viewer's card follows `canEdit`, the card shows the server-widened figure (`display_deleted`, no
-  migration), the stored `doc_edited` keeps `format_changes`, no English server sentence on the
-  card's failure line, one notice per failed decision, and focus returns to the viewer after
-  «Cargar la versión nueva». Closes N1 to N6, M2, M5 and B1 (viewer card).
-- Matter workspace layout (branch `feat/workspace-layout-swap`, in review, not deployed): two buttons at
-  the end of the viewer's tab bar put the chat in the center with the viewer on the right, and fold the
-  viewer into a rail in its own place; the choice is kept per browser (`litt:workspace-layout`). Frontend
-  only; see «IDE» in [`design-system.md`](design-system.md).
+- Owner pass in a real browser of the Word viewer and editing (right-click Accept/Reject, the viewing to editing lock,
+  repainting, a save in flight, Tab after Esc, the rails): never done in a browser; it can only be done in the
+  preview. Word editing is documented in [`document-editing.md`](document-editing.md); the design
+  rules in [`design-system.md`](design-system.md).
 - Owner confirmation of the legal wording that covers citation checks on tabular
   cells and playbook drafts (TD-047). Those checks are already live.
 - Real end-to-end test of the MCP server with Claude and ChatGPT, run by the owner
@@ -356,8 +331,9 @@ matter now:
   closed «¿le afecta?», the screen with its routes (N4) and the per-iguala counts (N5) are built; off by
   default, and nothing has run against the real service. Legal Data Hunter comes later on the same registry.
 - Small follow-up: the latent `waitFor` pattern at `WorkspaceContext.test.tsx:433`.
-- PostgREST memory grows slowly; contained by a 256 MiB limit with no swap. The
-  re-measure due 2026-11-22 was not done (TD-048).
+- PostgREST memory grows slowly; contained by a 256 MiB limit with no swap (TD-048). Measured 2026-12-12: `litt-rest`
+  60 MiB of 256 MiB, but it restarts with each deploy, so growth over several days was not observed. Next
+  measurement: after a weekend without a deploy.
 - Dependency advisories: `scripts/audit-allowlist.json` is empty, so the `dependency-audit` job accepts no
   exception (#410; no picomatch entry remains to review).
 - Flaky tests (TD-050): #403 (2026-11-30) made `processLimits.test.ts`,
@@ -367,12 +343,10 @@ matter now:
   (`toolCallParsing.growth.test.ts`, `boundedJsonRepair.test.ts`, `workerEntrypoint.test.ts`,
   `buildExport.streaming.test.ts`, the random-text cases of `promptFence.test.ts`) and the keyboard case of
   `guides.test.tsx`.
-- Dependabot pull requests open and not merged on 2026-11-30: #298, #300 and #394 to #399. #296, #297,
-  #299, #301 and #302 were closed by Dependabot on 2026-11-30 (superseded). #207, #235, #236 and #237 are
-  closed without a merge.
-- `docxodus` 15.1.0 → 17.1.0 (2026-12-12, replaces Dependabot #525, which stays open until this merges): the focused docx
-  tests pass unchanged except the two compare counts in `docxCompare.test.ts` (17.1.0 describes the edits better; see
-  `document-compare.md`). The editor fixtures regenerate with the same `document.xml`, so none changed. Not deployed.
+- Dependabot: no pull request is open (2026-12-12; #207, #235 to #237 closed without a merge, #525 closed by #576). Three
+  alerts are open and have no pull request: `terser` and `glob` in `frontend/package-lock.json`, `css-what` in
+  `word-addin/package-lock.json` (see `followups.md`, «Dependency alerts (2026-12-12)»). `docxodus` is at 17.1.0
+  (#576); 17.2.0 can be taken from 2026-12-19.
 - Owner check after `20261201d`, not yet run: sign in, upload a Word file, open a chat that reads a long
   document, write into an existing conversation from a connected app, print an open Word file, and open the
   panel inside Word.
@@ -382,12 +356,10 @@ matter now:
 - Not run yet: a browser flow of «Separar expediente» with a real case file.
 - Open follow-ups from the 2026-11-20 to 2026-12-01 work are in `followups.md`, «Current open items
   (2026-12-01)».
-- Upstream: `upstream/main` is 133 commits ahead of the last merged commit (`4cbf434e9`, 2026-11-17) on
-  2026-11-30; a trial merge of `main` at `39c7d803a` conflicts in 291 files (294 once the branches of #405 to
-  #411 are included). [`upstream-overlap-20261130.md`](upstream-overlap-20261130.md)
-  lists, file by file, what LiTT changed in the 76 conflicting code files and the test that protects each
-  change.
-- Upstream cycle 15 (2026-12-07, branch `chore/upstream-cycle-15`, ledger [§36](UPSTREAM_COMPATIBILITY_LEDGER.md)): ports of the upload worker's single claim loop, the member-removal grant, the Word workflow no-save-on-open fix and the single rejected-key notice; the narrower second factor, the desktop app and Sentry are rejected, draft-PR CI is deferred; dompurify 3.5.1 waits for its 7 days (2026-12-09).
+- Upstream: the pin is `9e28a807e` (cycle 14; cycle 15 ported 7 commits by hand and moved no pin,
+  [`UPSTREAM_POLICY.md`](UPSTREAM_POLICY.md)). The next weekly intake is Monday 2026-12-14. [`upstream-overlap-20261130.md`](upstream-overlap-20261130.md)
+  is the file-by-file record of the cycle 14 conflicts.
+- Upstream cycle 15 (2026-12-07, merged in #528, ledger [§36](UPSTREAM_COMPATIBILITY_LEDGER.md)): ports of the upload worker's single claim loop, the member-removal grant, the Word workflow no-save-on-open fix and the single rejected-key notice; the narrower second factor, the desktop app and Sentry are rejected, draft-PR CI is deferred; dompurify 3.5.1 was taken after its 7 days (#544, 2026-12-09).
 - Pull requests #400 to #403 (bounded references and a ceiling in the synchronous fence, single-line fields
   in prompts, shell scripts under `pipefail`, three tests made independent of host load) are merged together as
   #404 and deployed in `20261130a`.
@@ -420,6 +392,5 @@ matter now:
 ## Governance
 
 Release gates: [`RELEASE_GATES.md`](RELEASE_GATES.md). Upstream rules and pin:
-[`UPSTREAM_POLICY.md`](UPSTREAM_POLICY.md). Upstream cycle 13 (PR #234) is merged and deployed
-in `20261117e`; Legal Data Hunter is deferred. The next weekly intake is Monday 2026-11-23,
-09:00 (America/Mexico_City). Update this file when integration or production state changes.
+[`UPSTREAM_POLICY.md`](UPSTREAM_POLICY.md). Upstream cycle 14 (#441) is merged and deployed (pin `9e28a807e`); Legal Data Hunter is deferred. The next weekly
+intake is Monday 2026-12-14, 09:00 (America/Mexico_City). Update this file when integration or production state changes.
