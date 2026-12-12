@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { StreamCallbacks } from "../../../../lib/llm/types";
 
 const { streamChatWithTools } = vi.hoisted(() => ({
