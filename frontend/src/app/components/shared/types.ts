@@ -241,6 +241,9 @@ export interface EditAnnotation {
   inserted_text: string;
   context_before?: string;
   context_after?: string;
+  /** The substitution widened to the whole word or figure, by the server, for the card; absent = show deleted/inserted as they are. */
+  display_deleted?: string;
+  display_inserted?: string;
   reason?: string;
   status: "pending" | "accepted" | "rejected";
 }

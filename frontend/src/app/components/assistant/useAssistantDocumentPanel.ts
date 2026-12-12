@@ -302,14 +302,8 @@ export function useAssistantDocumentPanel() {
             versionId?: string | null;
             message: string;
         }) => {
-            // Surface the warning on every tab tied to this document.
-            setTabs((prev) =>
-                prev.map((t) =>
-                    t.document.document_id === args.documentId
-                        ? { ...t, warning: args.message }
-                        : t,
-                ),
-            );
+            // No warning on the document's tabs: the card that was clicked already
+            // says what happened on its own line, and one notice per event is the rule.
             setReloadingDocIds((prev) => {
                 if (!prev.has(args.documentId)) return prev;
                 const next = new Set(prev);

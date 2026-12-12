@@ -14,6 +14,7 @@
  * (accepting that insertion) before the new change is emitted.
  */
 
+import { widenForDisplay } from "./docxEditDisplay";
 import JSZip from "jszip";
 import { XMLParser, XMLBuilder } from "fast-xml-parser";
 
@@ -72,6 +73,9 @@ export interface AppliedChange {
     contextBefore: string;
     contextAfter: string;
     reason?: string;
+    /** The substitution widened to the whole word or figure around it (docxEditDisplay.ts); absent when shown as it is. */
+    displayDeleted?: string;
+    displayInserted?: string;
 }
 
 export interface EditError {
@@ -1017,6 +1021,10 @@ export async function applyTrackedEdits(
         const minEnd = minStart + deleted.length;
         void findEnd;
 
+        // Widen against the paragraph's REAL text around the minimal diff, not the agent's context.
+        const paraText = paragraphs[paraIdx].flat.paraText;
+        const widened = widenForDisplay(deleted, inserted, paraText.slice(0, minStart), paraText.slice(minEnd));
+
         const changeId = `mike-${editIdx}-${Date.now()}`;
         const plan: PlannedChange = {
             editIndex: editIdx,
@@ -1058,6 +1066,7 @@ export async function applyTrackedEdits(
             contextBefore: plan.contextBefore,
             contextAfter: plan.contextAfter,
             reason: plan.reason,
+            ...(widened ?? {}),
         });
     }
 

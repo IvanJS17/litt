@@ -39,6 +39,26 @@ mock `global fetch` and the Supabase client module — no network, no real
 backend — one `describe` block per function or concern, and tests that assert
 current behavior.
 
+## The React Compiler in unit tests
+
+Production runs the React Compiler (`next.config.ts`: `reactCompiler: true`, default options). A hook
+can pass every test without it and fail on screen: `useDocumentState` read a module-level `Map` by
+`documentId` in its body, the compiler memoized that read by the key, and «Volver a la versión
+anterior» never rendered (2026-12-12). So `vitest.config.mts` compiles the sources of `src/app/lib/**`
+and `src/app/hooks/**` with the same compiler (`vitest.reactCompiler.ts`, a plugin over `@babel/core`
+and `babel-plugin-react-compiler`), and their tests (and any component test that imports them) run
+what production runs. `eslint-plugin-react-hooks` (v7, from `eslint-config-next`) does NOT flag that
+pattern: reading mutable module state in a render is valid for the compiler, it only keeps the first
+answer. Rules that follow:
+
+- Never read module-level mutable state (a `Map`/`Set`/`let`) in a component or hook body. Read it inside
+  the `getSnapshot` of `useSyncExternalStore` (`() => heads.get(id)`), where the compiler cannot
+  memoize it.
+- A test that guards such a hook must change the store AFTER the first render and expect the hook to
+  follow (`documentState.test.tsx`, «under the React Compiler»).
+- To widen the compiled scope, add a folder to `COMPILED` in `vitest.reactCompiler.ts` and run that
+  folder's tests once.
+
 ## Assistant streaming regressions
 
 Changes to chat rendering, effect dependencies, scrolling or reveal animations

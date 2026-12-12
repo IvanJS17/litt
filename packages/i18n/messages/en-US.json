@@ -314,6 +314,7 @@
     "editCard": {
       "couldntSaveAcceptReverted": "Couldn't save accept — reverted.",
       "couldntSaveRejectReverted": "Couldn't save reject — reverted.",
+      "decisionForbidden": "You don't have permission to decide on changes in this matter.",
       "replacedWith": "replaced with"
     },
     "editCardsSection": {

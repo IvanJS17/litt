@@ -302,6 +302,7 @@ export function DocumentContent({
                                         annotation={mode.edit}
                                         changeNumber={mode.changeNumber}
                                         isReloading={mode.isEditReloading}
+                                        canEdit={canEdit}
                                         onResolveStart={mode.onResolveStart}
                                         onResolved={mode.onResolved}
                                         onError={mode.onError}

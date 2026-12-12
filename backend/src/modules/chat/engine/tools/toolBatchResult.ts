@@ -56,3 +56,13 @@ export function emptyToolCallBatchResult(): ToolCallBatchResult {
     mcpEvents: [],
   };
 }
+
+/**
+ * The `doc_edited` event, for the live stream AND for the stored message: both are
+ * this one function of the same payload, so a field added to `DocEditedResult`
+ * (format_changes, 2026-12-12) reaches the stored event without anyone remembering
+ * a second field list.
+ */
+export function docEditedEvent(payload: DocEditedResult) {
+  return { type: "doc_edited" as const, ...payload };
+}

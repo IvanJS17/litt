@@ -381,6 +381,16 @@ describe("explorerFoldsForRoom (the explorer folds before the viewer is crushed)
         expect(explorerFoldsForRoom(1132, oneChat)).toBe(false);
     });
 
+    it("folds when narrow and unfolds when wide again, in A and in B, judged on the widths the person chose", () => {
+        // The squeezed widths (what a narrow window shows) are never the input: they
+        // would keep the explorer folded once the window widens.
+        for (const layout of [oneChat, { ...oneChat, documentPosition: "side" as const }]) {
+            expect(explorerFoldsForRoom(900, layout, widths)).toBe(true);
+            expect(explorerFoldsForRoom(1366, layout, widths)).toBe(false);
+            expect(explorerFoldsForRoom(1600, layout, widths)).toBe(false);
+        }
+    });
+
     it("needs more room with a second chat", () => {
         // 280 + 420 + 420 + 18 + 420 = 1558.
         expect(explorerFoldsForRoom(1557, twoChats)).toBe(true);

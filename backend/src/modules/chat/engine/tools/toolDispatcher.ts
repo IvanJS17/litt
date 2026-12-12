@@ -42,6 +42,7 @@ import {
 } from "./connectorApprovals";
 import { createKeyedLock, type KeyedLock } from "./documentLocks";
 import {
+  docEditedEvent,
   emptyToolCallBatchResult,
   type ToolCallBatchResult,
 } from "./toolBatchResult";
@@ -1185,7 +1186,7 @@ export async function runToolCalls(
             write(
               `data: ${JSON.stringify({ type: "doc_edited_start", filename: docInfo.filename })}\n\n`,
             );
-            write(`data: ${JSON.stringify({ type: "doc_edited", ...payload })}\n\n`);
+            write(`data: ${JSON.stringify(docEditedEvent(payload))}\n\n`);
           }
           toolResults.push({
             role: "tool",
@@ -1558,10 +1559,7 @@ export async function runToolCalls(
           };
           docsEdited.push(payload);
           write(
-            `data: ${JSON.stringify({
-              type: "doc_edited",
-              ...payload,
-            })}\n\n`,
+            `data: ${JSON.stringify(docEditedEvent(payload))}\n\n`,
           );
           toolResults.push({
             role: "tool",

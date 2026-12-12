@@ -408,6 +408,12 @@ export async function applyTrackedEditsToDocument(params: {
         inserted_text: r.inserted_text ?? "",
         context_before: r.context_before ?? "",
         context_after: r.context_after ?? "",
+        // The change as a lawyer reads it, widened by the rewriter against the real text
+        // (docxEditDisplay.ts). Not a column: it lives in the stored event, and an old
+        // event without it shows the plain minimal diff.
+        ...(src?.displayDeleted !== undefined && src.displayInserted !== undefined
+          ? { display_deleted: src.displayDeleted, display_inserted: src.displayInserted }
+          : {}),
         reason: src?.reason,
         status: "pending",
       };

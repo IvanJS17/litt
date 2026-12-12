@@ -6,7 +6,7 @@ import { resolveEdit } from "./editResolution";
 import type { EditAnnotation } from "../shared/types";
 import { RESPONSE_GLASS_SURFACE } from "./message/messageStyles";
 import { docxEditElements } from "../shared/views/docxRevisionElements";
-import { widenSubstitution } from "@/app/lib/editWidening";
+import { shownChange } from "@/app/lib/editWidening";
 import { describeDecisionFailure, type DecisionFailure } from "@/app/lib/decisionFailure";
 import { useTranslations } from "next-intl";
 
@@ -106,7 +106,7 @@ export function applyOptimisticResolution(
  */
 function ChangePreview({ annotation }: { annotation: EditAnnotation }) {
     const t = useTranslations();
-    const { before, after } = widenSubstitution(annotation);
+    const { before, after } = shownChange(annotation);
     return (
         <>
             {before !== "" && <del className="text-red-600 line-through">{before}</del>}
