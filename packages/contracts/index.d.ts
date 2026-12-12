@@ -535,6 +535,8 @@ export type CitationsRecordedEvent = {
   quotes_not_found: number;
   /** Entries the call refused (unknown document, malformed entry). */
   rejected: number;
+  /** The turn stopped before the call reported its result. */
+  interrupted?: boolean;
 };
 
 export type AssistantEvent =

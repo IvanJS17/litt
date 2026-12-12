@@ -458,6 +458,56 @@ export async function getApiKeyStatus(): Promise<ApiKeyStatus> {
   return apiRequest<ApiKeyStatus>("settings.keys", "/user/api-keys");
 }
 
+/**
+ * What the pane's active workspace can run on, as the web's model picker reads
+ * it: the caller's own keys in Personal; in a firm, the server's `effective`
+ * answer (the firm's keys plus the caller's own where the firm allows them).
+ * `routerLists` is the firm's "model list" selections, null in Personal (the
+ * profile holds those). The server still decides every request.
+ */
+export interface WorkspaceKeys {
+  status: ApiKeyStatus;
+  routerLists: Record<string, string[]> | null;
+  /** Whether the caller may add the firm's keys (owners and administrators). */
+  canManage: boolean;
+  /** Whether the firm lets members' own AI keys serve where it has none. */
+  allowPersonalAi: boolean;
+  inOrganization: boolean;
+}
+
+interface OrgApiKeysAnswer {
+  effective: ApiKeyStatus;
+  effective_router_models?: Record<string, string[]>;
+  can_manage?: boolean;
+  allow_personal_keys?: { ai?: boolean };
+}
+
+export async function getWorkspaceKeys(
+  workspace?: RequestWorkspace,
+): Promise<WorkspaceKeys> {
+  const orgId = workspaceOrgId(workspace);
+  if (!orgId) {
+    return {
+      status: await getApiKeyStatus(),
+      routerLists: null,
+      canManage: false,
+      allowPersonalAi: true,
+      inOrganization: false,
+    };
+  }
+  const answer = await apiRequest<OrgApiKeysAnswer>(
+    "settings.keys",
+    `/orgs/${encodeURIComponent(orgId)}/api-keys`,
+  );
+  return {
+    status: answer.effective,
+    routerLists: answer.effective_router_models ?? {},
+    canManage: answer.can_manage === true,
+    allowPersonalAi: answer.allow_personal_keys?.ai === true,
+    inOrganization: true,
+  };
+}
+
 export async function uploadStandaloneDocuments(
   files: File[],
   options?: UploadRequestOptions<Document> & { workspace?: RequestWorkspace },

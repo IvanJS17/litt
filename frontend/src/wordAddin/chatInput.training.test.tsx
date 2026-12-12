@@ -17,7 +17,13 @@ vi.mock("../../../word-addin/src/taskpane/api/client", async (importOriginal) =>
 }));
 vi.mock("../../../word-addin/src/taskpane/api/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../word-addin/src/taskpane/api/mikeApi")>()),
-    getApiKeyStatus: vi.fn(async () => ({})),
+    getWorkspaceKeys: vi.fn(async () => ({
+        status: {},
+        routerLists: null,
+        canManage: false,
+        allowPersonalAi: true,
+        inOrganization: false,
+    })),
     getUserProfile: vi.fn(async () => ({})),
     listWorkflows: vi.fn(async () => []),
 }));

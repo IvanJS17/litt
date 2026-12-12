@@ -1572,7 +1572,9 @@ describe("workspace on a phone", () => {
     });
 
     it("folds the explorer away on a desktop", async () => {
-        workspaceWidth.mockReturnValue(1000);
+        // 1132 is where the explorer no longer folds by itself with the
+        // default widths (280 + 420 + 12 + a viewer of 420).
+        workspaceWidth.mockReturnValue(1140);
         await renderWorkspace();
         expect(screen.getByRole("button", { name: "Open draft" })).toBeInTheDocument();
         fireEvent.click(screen.getByTitle("Collapse explorer"));
@@ -1668,8 +1670,9 @@ describe("workspace where three panels do not fit", () => {
     });
 
     it("puts every panel side by side again where they fit", async () => {
-        // 912 is where the explorer no longer folds by itself (M6).
-        width.mockReturnValue(920);
+        // 1132 is where the explorer no longer folds by itself (M6, with the
+        // panels at their default widths).
+        width.mockReturnValue(1140);
         await renderWorkspace();
 
         expect(screen.queryByRole("group", { name: "Workspace view" })).toBeNull();
@@ -1732,7 +1735,7 @@ describe("workspace where three panels do not fit", () => {
     });
 
     it("moves focus to the switcher when the workspace narrows under it", async () => {
-        width.mockReturnValue(920);
+        width.mockReturnValue(1140);
         await renderWorkspace();
         screen.getByRole("button", { name: "Open draft" }).focus();
 
@@ -1755,7 +1758,7 @@ describe("workspace where three panels do not fit", () => {
             "",
             "/projects/p1/assistant/chat?side=new",
         );
-        width.mockReturnValue(1250);
+        width.mockReturnValue(1600);
         await renderWithSideChat();
         expect(shown()).toEqual(["explorer", "document", "chat", "sideChat"]);
 
@@ -1824,7 +1827,7 @@ describe("workspace where three panels do not fit", () => {
             "",
             "/projects/p1/assistant/chat?side=new",
         );
-        width.mockReturnValue(1250);
+        width.mockReturnValue(1600);
         await renderWithSideChat();
 
         expect(screen.queryByRole("group", { name: "Workspace view" })).toBeNull();

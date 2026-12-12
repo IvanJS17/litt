@@ -99,13 +99,14 @@ describe("the language selector in Settings", () => {
     it("saves ui_locale in the profile, then switches the pane without a reload", async () => {
         await inPane("en-US", settingsPage);
         expect(screen.getByRole("heading", { name: /Save chats in the cloud/ })).toBeVisible();
-        await userEvent.selectOptions(
-            screen.getByRole("combobox", { name: "Interface language" }),
-            "es-MX",
-        );
+        // The same dropdown as «Workspace», with a check on the current one.
+        await userEvent.click(screen.getByRole("button", { name: "Interface language" }));
+        expect(screen.getByRole("menuitemradio", { name: "English" })).toHaveAttribute("aria-checked", "true");
+        expect(screen.getByRole("menuitemradio", { name: "Español (México)" })).toHaveAttribute("aria-checked", "false");
+        await userEvent.click(screen.getByRole("menuitemradio", { name: "Español (México)" }));
         expect(updateUiLocale).toHaveBeenCalledExactlyOnceWith("es-MX");
         expect(await screen.findByText("Ajustes")).toBeVisible();
-        expect(screen.getByRole("combobox", { name: "Idioma de la interfaz" })).toHaveValue("es-MX");
+        expect(screen.getByRole("button", { name: "Idioma de la interfaz" })).toHaveTextContent("Español (México)");
         // Page state survives: the other settings are still on screen, now in Spanish.
         expect(screen.getByRole("heading", { name: /Guardar chats en la nube/ })).toBeVisible();
         expect(clientLocale()).toBe("es-MX");
@@ -115,12 +116,10 @@ describe("the language selector in Settings", () => {
     it("keeps the current language and says so when the profile cannot be saved", async () => {
         updateUiLocale.mockRejectedValueOnce(new TypeError("Failed to fetch"));
         await inPane("es-MX", settingsPage);
-        await userEvent.selectOptions(
-            screen.getByRole("combobox", { name: "Idioma de la interfaz" }),
-            "en-US",
-        );
+        await userEvent.click(screen.getByRole("button", { name: "Idioma de la interfaz" }));
+        await userEvent.click(screen.getByRole("menuitemradio", { name: "English" }));
         expect(await screen.findByRole("alert")).toBeVisible();
-        expect(screen.getByRole("combobox", { name: "Idioma de la interfaz" })).toHaveValue("es-MX");
+        expect(screen.getByRole("button", { name: "Idioma de la interfaz" })).toHaveTextContent("Español (México)");
         expect(screen.getByText("Ajustes")).toBeVisible();
         expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
     });

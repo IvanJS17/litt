@@ -42,6 +42,8 @@ import {
   assistantContentForModel,
   assistantContentFromEvents,
   completeAssistantEvents,
+  openCitationsEvent,
+  recordCitationsEvent,
   finishAssistantReasoning,
   messageFromStorage,
   normalizeLocalWordEditEvents,
@@ -430,7 +432,7 @@ export function useWordAssistantChat({
           fallbackContent = "",
         ): SavedMessage => {
           const events = normalizeLocalWordEditEvents(
-            completeAssistantEvents(assistantEvents),
+            completeAssistantEvents(assistantEvents, { endOfTurn: true }),
             assistantMessageId,
           );
           return {
@@ -808,6 +810,16 @@ export function useWordAssistantChat({
                 const job = runClientToolCall(call);
                 pendingClientToolCalls.add(job);
                 void job.finally(() => pendingClientToolCalls.delete(job));
+              },
+              onCitationsRecording: () => {
+                if (!requestIsCurrent()) return;
+                assistantEvents = openCitationsEvent(assistantEvents);
+                publishAssistantEvents();
+              },
+              onCitationsRecorded: (frame) => {
+                if (!requestIsCurrent()) return;
+                assistantEvents = recordCitationsEvent(assistantEvents, frame);
+                publishAssistantEvents();
               },
               onCitations: (citations) => {
                 if (!requestIsCurrent()) return;
@@ -1214,7 +1226,9 @@ export function useWordAssistantChat({
             generation === sessionGenerationRef.current
           ) {
             if (cleanupAssistantMessageId) {
-              assistantEvents = completeAssistantEvents(assistantEvents);
+              assistantEvents = completeAssistantEvents(assistantEvents, {
+                endOfTurn: true,
+              });
               setMessages((current) =>
                 current.map((message) =>
                   message.id === cleanupAssistantMessageId &&

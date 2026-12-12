@@ -1,5 +1,5 @@
 import React, { forwardRef } from "react";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { cn } from "../../../shared/lib/utils";
 import {
   Dropdown,
@@ -65,6 +65,7 @@ export function ModalSelect({
   disabled = false,
   placeholder = "Select…",
   className,
+  markCurrent = false,
   "aria-label": ariaLabel,
 }: {
   id: string;
@@ -74,6 +75,12 @@ export function ModalSelect({
   disabled?: boolean;
   placeholder?: string;
   className?: string;
+  /**
+   * A choice among several (workspace, language): the options are radio
+   * items and the current one carries a check mark and `aria-checked`, so
+   * the state shows to the eye and to a screen reader alike.
+   */
+  markCurrent?: boolean;
   "aria-label"?: string;
 }): React.ReactElement {
   const normalizedOptions = options.map((option) =>
@@ -125,8 +132,17 @@ export function ModalSelect({
             selected={option.value === value}
             onSelect={() => onChange(option.value)}
             className="text-xs"
+            {...(markCurrent
+              ? {
+                  role: "menuitemradio",
+                  "aria-checked": option.value === value,
+                }
+              : {})}
           >
             <span className="truncate">{option.label}</span>
+            {markCurrent && option.value === value && (
+              <Check aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0" />
+            )}
           </DropdownItem>
         ))}
       </DropdownContent>

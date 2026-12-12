@@ -134,4 +134,37 @@ describe("TRChatPanel citations", () => {
         await user.click(screen.getByRole("button", { name: "Lease A.pdf" }));
         expect(onCitationClick).toHaveBeenCalledExactlyOnceWith(0, 2);
     });
+
+    it("names the pill «Citation n» and says so, in gray, when a citation was not anchored to a cell", async () => {
+        const cell = {
+            type: "tabular_citation",
+            ref: 1,
+            col_index: 0,
+            row_index: 2,
+            col_name: "Rent",
+            doc_name: "Lease A.pdf",
+            quote: "Rent is $5,000 per month",
+            verified: true,
+        };
+        vi.mocked(streamTabularChat).mockImplementation(async () =>
+            sseResponse([
+                JSON.stringify({ type: "chat_id", chatId: "chat-9" }),
+                JSON.stringify({ type: "citations", status: "partial", citations: [cell] }),
+                // [2] has no cell behind it: the cells it cites are still empty.
+                JSON.stringify({ type: "content_delta", text: "Rent is $5,000 a month [1]. Notice is 60 days [2]." }),
+                JSON.stringify({ type: "citations", status: "final", citations: [cell] }),
+            ]),
+        );
+        const user = userEvent.setup();
+        render(<TRChatPanel reviewId="review-1" onCitationClick={vi.fn()} />);
+
+        await user.click(await screen.findByRole("button", { name: "Ask" }));
+        await screen.findByText(/Rent is \$5,000 a month/);
+
+        expect(screen.getByRole("button", { name: "Citation 1" })).toBeVisible();
+        const note = screen.getByText("I couldn't anchor this citation to a cell");
+        expect(note).toHaveClass("text-gray-500");
+        // No raw marker is left behind.
+        expect(document.body.textContent).not.toContain("[2]");
+    });
 });

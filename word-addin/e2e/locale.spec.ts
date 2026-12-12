@@ -99,8 +99,8 @@ test.describe("signed in", () => {
     await page.getByTestId("header-section-settings").click();
     await expect(page.getByText("Ajustes", { exact: true })).toBeVisible();
     await expect(
-      page.getByRole("combobox", { name: "Idioma de la interfaz" }),
-    ).toHaveValue("es-MX");
+      page.getByRole("button", { name: "Idioma de la interfaz" }),
+    ).toHaveText("Español (México)");
   });
 
   test("the Settings selector saves ui_locale in the profile and switches without reloading", async ({
@@ -126,9 +126,8 @@ test.describe("signed in", () => {
       (window as unknown as { __noReload: boolean }).__noReload = true;
     });
 
-    await page
-      .getByRole("combobox", { name: "Interface language" })
-      .selectOption("es-MX");
+    await page.getByRole("button", { name: "Interface language" }).click();
+    await page.getByRole("menuitemradio", { name: "Español (México)" }).click();
 
     await expect(page.getByText("Ajustes", { exact: true })).toBeVisible();
     expect(saved).toEqual([{ uiLocale: "es-MX" }]);
@@ -155,12 +154,11 @@ test.describe("signed in", () => {
     await addin.expectAuthedShell();
     await page.getByRole("button", { name: "Open menu" }).click();
     await page.getByRole("menuitem", { name: "Settings" }).click();
-    await page
-      .getByRole("combobox", { name: "Interface language" })
-      .selectOption("es-MX");
+    await page.getByRole("button", { name: "Interface language" }).click();
+    await page.getByRole("menuitemradio", { name: "Español (México)" }).click();
     await expect(page.getByRole("alert")).toBeVisible();
     await expect(
-      page.getByRole("combobox", { name: "Interface language" }),
-    ).toHaveValue("en-US");
+      page.getByRole("button", { name: "Interface language" }),
+    ).toHaveText("English");
   });
 });

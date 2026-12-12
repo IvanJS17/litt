@@ -318,6 +318,33 @@ export const test = base.extend<{ addin: Addin }>({
       });
     });
 
+    // A firm's keys, asked for when the pane is in an organization's workspace:
+    // hermetic default, the firm holds the same keys the Personal default
+    // does, so a model chosen in Personal stays available (a spec may
+    // override it).
+    await page.route("**/orgs/*/api-keys", (route, request) => {
+      if (request.method() !== "GET") return route.fallback();
+      const configured = {
+        claude: true,
+        gemini: true,
+        openai: true,
+        openrouter: false,
+        sources: { claude: "org", gemini: "org", openai: "org", openrouter: null },
+      };
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          keys: configured,
+          effective: configured,
+          router_models: {},
+          effective_router_models: {},
+          allow_personal_keys: { ai: false, web_search: false, scan: false },
+          can_manage: false,
+        }),
+      });
+    });
+
     // The «Revisar fundamentos» button asks on mount whether legal sources are
     // on; hermetic default: not offered (a spec may override this route).
     await page.route("**/documents/review-foundations", (route, request) => {

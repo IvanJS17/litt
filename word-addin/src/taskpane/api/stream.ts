@@ -20,7 +20,11 @@ import {
   terminalErrorFromFrame,
 } from "../lib/wordChatTerminalError";
 import type { ReasoningLevel } from "../lib/wordChatTypes";
-import type { TrainingMessageKind } from "@mike/client";
+import {
+  citationsRecordedFrame,
+  type CitationsRecordedFrame,
+  type TrainingMessageKind,
+} from "@mike/client";
 import type {
   FirmCriteriaEvent,
   TextCardEvent,
@@ -94,6 +98,13 @@ export interface WordTurnHandlers {
    * citations frame; the final frame supersedes earlier partial ones.
    */
   onCitations?: (citations: unknown[]) => void;
+  /**
+   * The model started writing a cite_sources call: the «Registrando citas…»
+   * step opens now, as on the web, and covers the time spent on the quotes.
+   */
+  onCitationsRecording?: () => void;
+  /** The call's result: what it recorded; completes the step the start opened. */
+  onCitationsRecorded?: (event: CitationsRecordedFrame) => void;
   /**
    * The firm's criteria the assistant consulted (docs/training.md, "One mold
    * of criterion"), exactly as the server stored them: the attribution is the
@@ -203,6 +214,10 @@ async function consumeTurnStream(
           truncated: d.truncated === true,
           ...(typeof d.error === "string" && d.error ? { error: d.error } : {}),
         });
+      } else if (d.type === "citations_recorded_start") {
+        params.onCitationsRecording?.();
+      } else if (d.type === "citations_recorded") {
+        params.onCitationsRecorded?.(citationsRecordedFrame(d));
       } else if (d.type === "citations" && Array.isArray(d.citations)) {
         params.onCitations?.(d.citations);
       } else if (d.type === "error") {

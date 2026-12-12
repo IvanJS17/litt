@@ -806,9 +806,14 @@ export async function runLLMStream(params: {
   // server checking them; its citations_recorded result completes it. Any
   // other tool gets a tool_call_start placeholder until its own events arrive.
   const announcedToolCalls = new Set<string>();
+  // cite_sources steps opened but not yet given their result. A turn stopped
+  // while one is open stores it as stopped, so the note and the step count
+  // survive a reload as they were shown.
+  const openCitationSteps = new Set<string>();
   const announceToolCall = (call: { id: string; name: string }) => {
     if (announcedToolCalls.has(call.id)) return;
     announcedToolCalls.add(call.id);
+    if (call.name === CITE_SOURCES_TOOL_NAME) openCitationSteps.add(call.id);
     flushText();
     subagentRun?.onToolStart(call.name);
     write(
@@ -826,6 +831,21 @@ export async function runLLMStream(params: {
       events.push({ type: "reasoning", text: iterReasoning });
       iterReasoning = "";
     }
+  };
+
+  // A stop that reached a cite_sources step before its result: the step is
+  // kept, marked interrupted, as the client showed it.
+  const closeOpenCitationSteps = () => {
+    if (openCitationSteps.size === 0) return;
+    openCitationSteps.clear();
+    events.push({
+      type: "citations_recorded",
+      refs: [],
+      sources: [],
+      quotes_not_found: 0,
+      rejected: 0,
+      interrupted: true,
+    });
   };
 
   // A failed answer stops its subagents too, not only a stopped one.
@@ -1340,6 +1360,7 @@ export async function runLLMStream(params: {
           );
           clientResultByCallId.set(call.id, content);
           events.push(event);
+          openCitationSteps.delete(call.id);
           // The backing rows go out before the finished step enables the
           // source actions.
           emitRecordedCitations();
@@ -1405,6 +1426,7 @@ export async function runLLMStream(params: {
       delegationStop.abort();
       await recordDelegations().catch(() => {});
       flushPartialTurn();
+      closeOpenCitationSteps();
       throw new AssistantStreamAbortError(
         fullText,
         events.map(sanitizeAssistantEvent),

@@ -43,6 +43,15 @@ function editRanges(revision: ReviewRevisionPlacement, ins?: string | null, del?
  * Reports a file the editor refused to open, whenever it decides: the refusal
  * of a large file can come after `onReady`.
  */
+/**
+ * Whether the editor has a menu or popup open. They are the editor's own
+ * (classes `docx-*`, drawn in a portal outside the host), and each one closes
+ * itself on Esc; the exit from the document must not take that Esc.
+ */
+const EDITOR_POPUP =
+    '.docx-contextmenu, .docx-hyperlink-popup, .docx-equation-popup, .docx-color-picker-dropdown, .docx-content-control-menu-list, .docx-menubar__trigger[aria-expanded="true"], [class*="docx-"][role="menu"], [class*="docx-"][role="listbox"], [class*="docx-"][role="dialog"]';
+const editorPopupOpen = () => document.querySelector(EDITOR_POPUP) !== null;
+
 function OpenFailureReporter({ onRefused }: { onRefused: () => void }) {
     const { failure } = useOpenFailure();
     useEffect(() => { if (failure) onRefused(); }, [failure, onRefused]);
@@ -138,7 +147,10 @@ export default function DocxRenderer({ bytes, mode, toolbarVisible = true, readO
                     return;
                 }
                 const inText = !!textOf(event.target);
-                if (event.key === "Escape" && inText && effectiveMode !== "view") {
+                // An open menu or popup of the editor (context menu, link or
+                // equation popup, a picker) closes with the first Esc, which
+                // the editor handles; only the next one leaves the document.
+                if (event.key === "Escape" && inText && effectiveMode !== "view" && !editorPopupOpen()) {
                     event.preventDefault();
                     event.stopPropagation();
                     engaged.current = false;

@@ -153,6 +153,9 @@ interface Props {
 // Citation preprocessing (matches AssistantMessage.tsx pattern)
 // ---------------------------------------------------------------------------
 
+/** Stands in the text for a citation that could not be tied to a cell. */
+const UNANCHORED_TOKEN = "§!§";
+
 function preprocessTRCitations(
     text: string,
     annotations: TRCitationAnnotation[],
@@ -164,12 +167,15 @@ function preprocessTRCitations(
             .map((s: string) => parseInt(s.trim(), 10));
         const tokens = refs.flatMap((ref: number) => {
             const ann = annotations.find((a) => a.ref === ref);
-            if (!ann) return [];
+            // A citation no cell holds is never left as a raw «[n]»: the
+            // answer says it could not be anchored (see UNANCHORED_TOKEN).
+            if (!ann) return [`\`${UNANCHORED_TOKEN}\`\u200B`];
             const idx = citationsList.length;
             citationsList.push(ann);
             return [`\`§${idx}§\`\u200B`];
         });
-        return tokens.length > 0 ? tokens.join("") : full;
+        // One note per run of unresolved refs, however many were listed.
+        return tokens.filter((token, i) => token !== `\`${UNANCHORED_TOKEN}\`\u200B` || tokens[i - 1] !== token).join("");
     });
 }
 
@@ -372,6 +378,7 @@ const TRMarkdown = memo(function TRMarkdown({text, citationsList, onCitationClic
     citationsList: TRCitationAnnotation[];
     onCitationClick: (column: number, row: number) => void;
 }) {
+    const t = useTranslations();
     return (
         <div
             className="prose prose-sm max-w-none text-sm leading-relaxed"
@@ -402,6 +409,13 @@ const TRMarkdown = memo(function TRMarkdown({text, citationsList, onCitationClic
                     ),
                     code: ({ children }) => {
                         const codeText = String(children);
+                        if (codeText === UNANCHORED_TOKEN) {
+                            return (
+                                <span className="text-xs text-gray-500">
+                                    {t("assistant.citationSources.unanchored")}
+                                </span>
+                            );
+                        }
                         const citMatch = codeText.match(/^§(\d+)§$/);
                         if (citMatch) {
                             const idx = parseInt(citMatch[1]);
@@ -417,6 +431,10 @@ const TRMarkdown = memo(function TRMarkdown({text, citationsList, onCitationClic
                                             )
                                         }
                                         title={`${cit.col_name} · ${cit.doc_name.replace(/\.[^.]+$/, "")}`}
+                                        aria-label={t("assistant.citationVerification.citationRef", {
+                                            ref: cit.ref,
+                                            unverified: "false",
+                                        })}
                                         className="mx-0.5 align-super"
                                     >
                                         {cit.ref}

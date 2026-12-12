@@ -340,24 +340,51 @@ describe("rails (design-system.md: a 42px rail)", () => {
 });
 
 describe("explorerFoldsForRoom (the explorer folds before the viewer is crushed)", () => {
-    // Explorer 160 + chat 320 + two 6px dividers leave the viewer 408 of 900:
-    // under its useful minimum, so the explorer folds to its rail.
+    const minimum = { explorer: 160, chat: 320, sideChat: 320, document: 320 };
+
     it("folds the explorer at 900px, with the viewer in the center or on the right", () => {
         expect(DOCUMENT_USEFUL_MIN).toBe(420);
         expect(explorerFoldsForRoom(900, oneChat)).toBe(true);
         expect(explorerFoldsForRoom(900, { ...oneChat, documentPosition: "side" })).toBe(true);
     });
 
-    it("unfolds by itself when room returns, with nothing remembered", () => {
-        // 160 + 320 + 12 + 420 = 912.
-        expect(explorerFoldsForRoom(911, oneChat)).toBe(true);
-        expect(explorerFoldsForRoom(912, oneChat)).toBe(false);
+    it("judges by the widths the panels have now: default widths fold up to 1132px", () => {
+        // 280 + 420 + 12 + 420 = 1132. The old test on the minimum widths left
+        // the viewer at 320-420 between ~912 and 1132 without folding.
+        expect(explorerFoldsForRoom(1000, oneChat)).toBe(true);
+        expect(explorerFoldsForRoom(1131, oneChat)).toBe(true);
+        expect(explorerFoldsForRoom(1132, oneChat)).toBe(false);
         expect(explorerFoldsForRoom(1400, oneChat)).toBe(false);
     });
 
+    it("never leaves the viewer under its useful minimum while the explorer is open", () => {
+        for (let width = 700; width <= 1600; width += 7) {
+            for (const layout of [oneChat, twoChats]) {
+                if (explorerFoldsForRoom(width, layout)) continue;
+                const fitted = fitPanelWidths(widths, width, layout);
+                expect(documentWidth(fitted, width, layout)).toBeGreaterThanOrEqual(DOCUMENT_USEFUL_MIN);
+            }
+            if (!explorerFoldsForRoom(width, { ...oneChat, documentPosition: "side" })) {
+                const fitted = fitPanelWidths(widths, width, { ...oneChat, documentPosition: "side" });
+                expect(fitted.document).toBeGreaterThanOrEqual(DOCUMENT_USEFUL_MIN);
+            }
+        }
+    });
+
+    it("follows a narrower explorer and chat the person chose: 160 + 320 + 12 + 420 = 912", () => {
+        expect(explorerFoldsForRoom(911, oneChat, minimum)).toBe(true);
+        expect(explorerFoldsForRoom(912, oneChat, minimum)).toBe(false);
+    });
+
+    it("unfolds by itself when room returns, with nothing remembered", () => {
+        expect(explorerFoldsForRoom(1131, oneChat)).toBe(true);
+        expect(explorerFoldsForRoom(1132, oneChat)).toBe(false);
+    });
+
     it("needs more room with a second chat", () => {
-        expect(explorerFoldsForRoom(1100, twoChats)).toBe(true);
-        expect(explorerFoldsForRoom(1300, twoChats)).toBe(false);
+        // 280 + 420 + 420 + 18 + 420 = 1558.
+        expect(explorerFoldsForRoom(1557, twoChats)).toBe(true);
+        expect(explorerFoldsForRoom(1558, twoChats)).toBe(false);
     });
 
     it("does not apply when the person folded the explorer or the viewer is hidden", () => {

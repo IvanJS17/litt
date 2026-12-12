@@ -58,6 +58,20 @@ export interface CitationQuoteSource {
     | null;
 }
 
+/** The verbatim quote one citation row carries, or "" when it has none. */
+export function citationQuote(citation: CitationQuoteSource): string {
+  const nested = citation.quotes?.find(
+    (candidate) => candidate.quote || candidate.text,
+  );
+  return (
+    citation.quote ??
+    citation.text ??
+    nested?.quote ??
+    nested?.text ??
+    ""
+  ).trim();
+}
+
 /** Map "[n]" -> verbatim quote for every citation that carries one. */
 function quotesByMarker(
   citations: readonly CitationQuoteSource[] | undefined,
