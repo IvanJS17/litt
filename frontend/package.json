@@ -24,6 +24,7 @@
         "@daypicker/react": "^10.0.2",
         "@docx-editor.dev/core": "2.43.0",
         "@docx-editor.dev/fonts": "2.43.0",
+        "@docx-editor.dev/i18n": "^2.43.0",
         "@docx-editor.dev/react": "2.43.0",
         "@fortune-sheet/core": "1.0.4",
         "@fortune-sheet/react": "1.0.4",

@@ -612,6 +612,18 @@ neighbours, never by clipping content:
   `panelEdge` (screen position), never from the JSX order. The choice lives in
   `localStorage` (`litt:workspace-layout`, `app/lib/workspaceLayoutPreference.ts`);
   widths are not kept.
+- **IDE rails and the explorer's fold.** Both rails (the explorer's and the viewer's) are fixed at
+  `w-[42px]` (`RAIL_WIDTH`), with a 32 × 32 button (above WCAG 2.5.8's 24 × 24) and an icon at
+  `text-gray-600`; the widths the layout maths subtracts come from the same constant. The viewer has a
+  useful minimum of 420px (`DOCUMENT_USEFUL_MIN`: its header fits whole), above the 320px hard floor
+  that decides when one panel shows at a time. Where the viewer would fall under it, with the explorer
+  at 160 and every chat at 320, the explorer folds to its rail by itself
+  (`explorerFoldsForRoom`) before the viewer is compressed. That fold is derived from the width alone:
+  it is never saved as the person's choice (`explorerCollapsed` is the only fold that is), and the
+  explorer opens again the moment the room returns, so a window dragged wider needs no click. While
+  folded for lack of room its rail button stays reachable and says why it does not open. The viewer's
+  header shortens the file name (`min-w-0 truncate`, full text on hover) and, under 420px, turns the
+  save status into a dot with the same words as `title` and for a screen reader.
 - In the Assistant the second chat needs a wide page: below `md` only the
   primary chat renders, at full width, and the action that opens the side
   chat is not offered. The IDE is a desktop workspace and has no such gate.
@@ -979,8 +991,33 @@ These are the rules the primitives already follow. Match them in new work.
   clear it against white; `bg-gray-100` does not.
 - **Decorative elements are hidden.** Icons inside a labelled control get
   `aria-hidden`.
+- **No keyboard trap (WCAG 2.1.2), and walking through never edits.** The DOCX editor
+  is the one control that would hold the keyboard. In the project workspace:
+  - A document opens to be **read**; the formatting bar and the editor wait for «Editar».
+  - In the editor, **Esc** returns focus to the viewer's container (a `tabIndex={-1}`
+    region with a visible ring) and the next **Tab** leaves the document; the content's
+    `aria-describedby` says «Esc para salir del documento».
+  - **Tab** reaching the text by keyboard is navigation and moves on. It indents, as in
+    Word, only after the person has clicked into the text or typed, until they leave it.
+  - **F6 / Shift+F6** cycle the panels in the order they are DRAWN (`workspaceFocusOrder.ts`):
+    A explorer → viewer → chat, B explorer → chat → viewer, a folded panel at its rail, never the
+    fixed DOM order. Each panel is `tabIndex={-1}` with `WORKSPACE_PANEL_FOCUS_CLASS`.
+  - **«Saltar al contenido»** lands on the center panel (`data-skip-target`): the viewer in A, the
+    chat in B and when the viewer is folded. Other pages land on `<main>`.
+  - A citation that opens the folded viewer moves focus to its active tab, never to `body`.
 
 ## Notices: toast or WarningPopup
+
+**A version conflict is a notice, not an error.** When the file changed under the
+person's unsaved edits (the assistant saved a new version, or a save meets one),
+nothing has failed: their edits are intact and the choice is theirs. The viewer
+says it **once**, in its own header (`DocxView`, `shared.docxView.newVersionMessage`),
+as an amber `role="status"` card (`bg-warning-surface text-warning`; never red, never
+`role="alert"`, never a toast or a `WarningPopup`) with two actions: «Cargar la versión
+nueva» (which discards the unsaved edits, and says so) and «Descargar mis cambios».
+`useDocxSave` publishes no error of its own for a conflict (`conflict`, not `error`), so the
+screen never shows two cards for one event. A plain save failure is still an error,
+with its own i18n sentence (`shared.docxView.saveFailed`).
 
 Both show the same card, `NoticeCardUI`, so they always look alike. A
 change to how a notice looks goes in `NoticeCardUI.tsx`, never in one of the

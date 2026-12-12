@@ -116,3 +116,32 @@ it("offers «Revisar fundamentos» on a document of the person's own, not on a l
     );
     expect(screen.queryByTestId("review-foundations")).toBeNull();
 });
+
+// M6: at 900px in layout B the header was ~330px and the name went one letter
+// per line. The name shortens (with its full text on hover); under ~420px the
+// status text becomes a dot that still says the same thing to a screen reader.
+it("shortens a long file name instead of wrapping it letter by letter", () => {
+    render(view(state({})));
+    const name = screen.getByRole("heading", { name: "Agreement.docx" });
+    expect(name).toHaveClass("min-w-0", "truncate");
+    expect(name).not.toHaveClass("break-words");
+    expect(name).toHaveAttribute("title", "Agreement.docx");
+});
+
+it("turns «Unsaved changes» into a dot, with the same words for hover and for a screen reader, when cramped", () => {
+    const row = (cramped: boolean) => (
+        <DocumentTitleRow document={document} isReloading={false} compactActions cramped={cramped}
+            saveState={state({ dirty: true })} />
+    );
+    const { rerender } = render(row(false));
+    expect(screen.getByRole("status")).toHaveTextContent("Unsaved changes");
+    expect(screen.getByRole("status").querySelector("[data-save-dot]")).toBeNull();
+
+    rerender(row(true));
+    const status = screen.getByRole("status");
+    expect(status.querySelector("[data-save-dot]")).not.toBeNull();
+    expect(status).toHaveAttribute("title", "Unsaved changes");
+    expect(status).toHaveTextContent("Unsaved changes");
+    expect(status.querySelector(".sr-only")).toHaveTextContent("Unsaved changes");
+    expect(status.className).not.toMatch(/text-xs/);
+});

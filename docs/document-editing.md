@@ -192,8 +192,30 @@ reason to the model) and listed here.
 
 When a new version of the open document arrives (the assistant saved one) and
 the person has edits not yet saved, `DocxView` saves them first; if they cannot
-be saved (the document moved on) it warns and keeps the person's edits on screen
-until they choose «Cargar la versión nueva». A different document opens at once.
+be saved (the document moved on) it shows ONE amber notice in the viewer's header
+(`shared.docxView.newVersionMessage`, `role="status"`; not an error, not a toast) and keeps the
+person's edits on screen. The notice offers «Cargar la versión nueva» (discards the unsaved edits) and
+«Descargar mis cambios» (their live edits as a file). `useDocxSave` adds no error of its own for a
+conflict. A save that meets a newer version before the viewer knew of one shows the same notice with
+only the download. A different document opens at once.
+
+## Read by default, «Editar» to edit
+
+Every viewer (the assistant's panel and the matter workspace) opens a Word document to be **read**:
+the formatting bar is off and the editor is locked (`toolbarVisible` false) until the person presses
+«Editar» (`showToolbarToggle`; the button is the pencil in the title row). Opening never puts the
+keyboard inside an editor, and walking through the page with Tab never changes the contract. The two
+things that still work in read mode keep working: deciding a tracked change from the right-click menu
+(it lifts the lock only for the length of the decision, `unlock` in `EigenpalDocxRenderer`) and the
+chat card ↔ document sync. A reader without `content.edit` has no «Editar» at all.
+
+In edit mode: **Esc** leaves the editor (focus to the viewer's container, the next Tab leaves the
+document; announced in the content's `aria-describedby`), and **Tab** indents only after the person has
+clicked into the text or typed. Justification: the trap was that every Tab typed a tab character
+("Cambios sin guardar" without wanting it); keyboard arrival is navigation, a click or a keystroke is
+intent. The editor's dictionary is the package's Spanish one plus LiTT's words
+(`app/lib/docxEditorLocale.ts`); `docxEditorLocale.test.ts` fails if a key is missing or a string stays
+in English.
 
 ## Going back to the previous version («Volver a la versión anterior»)
 

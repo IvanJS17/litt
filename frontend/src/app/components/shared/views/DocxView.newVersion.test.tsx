@@ -4,13 +4,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authenticatedFetch } from "@/app/lib/authEvents";
 import type { DocxRendererProps } from "./DocxRenderer.types";
 import { DocxView } from "./DocxView";
+import { IntlClientProvider } from "@/i18n/IntlClientProvider";
+import esMX from "../../../../../../packages/i18n/messages/es-MX.json";
 
 // A new version arrives (the assistant saved one) while the person has edits
 // that are not saved: they are saved first, or the person is asked. They are
 // never dropped silently.
 
 const saveVersion = vi.hoisted(() => vi.fn());
-vi.mock("@/app/lib/downloadDocument", () => ({ downloadBlob: vi.fn() }));
+const downloadBlob = vi.hoisted(() => vi.fn());
+vi.mock("@/app/lib/downloadDocument", () => ({ downloadBlob }));
 vi.mock("@/app/lib/authEvents", () => ({ authenticatedFetch: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", () => ({
     getDocumentFileUrl: (id: string) => "/api/document/" + id,
@@ -39,8 +42,12 @@ function MockRenderer({ onChange, onReady }: DocxRendererProps) {
 // The viewer takes an edit only once its editor has reported ready (DocxView.onChange ignores one
 // before that). A test that types the moment the button is on screen races that report, which on a
 // slow runner arrives later: wait for the viewer's own «ready» before typing.
-const saveState = vi.hoisted(() => ({ ready: false }));
-const onSaveStateChange = (_id: string, state: { ready: boolean } | null) => { saveState.ready = !!state?.ready; };
+const saveState = vi.hoisted(() => ({ ready: false, error: null as string | null, save: undefined as (() => Promise<void>) | undefined }));
+const onSaveStateChange = (_id: string, state: { ready: boolean; error: string | null; save?: () => Promise<void> } | null) => {
+    saveState.ready = !!state?.ready;
+    saveState.error = state?.error ?? null;
+    saveState.save = state?.save;
+};
 async function typeWhenReady() {
     await waitFor(() => expect(saveState.ready).toBe(true));
     fireEvent.click(await screen.findByText("type"));
@@ -53,7 +60,10 @@ const NEW_TITLE = "There is a new version of this document";
 
 beforeEach(() => {
     saveState.ready = false;
+    saveState.error = null;
+    saveState.save = undefined;
     saveVersion.mockReset();
+    downloadBlob.mockReset();
     saveVersion.mockResolvedValue({ id: "v2", version_number: 2, source: "user_edit", created_at: "", filename: "a.docx" });
     vi.mocked(authenticatedFetch).mockReset();
     vi.mocked(authenticatedFetch).mockResolvedValue(new Response(new Uint8Array([1])));
@@ -78,7 +88,7 @@ it("saves the person's edits before it loads the new version", async () => {
     expect(screen.queryByText(NEW_TITLE)).toBeNull();
 });
 
-it("warns, and keeps the person's edits on screen, when they cannot be saved; loading the new version is the person's choice", async () => {
+it("warns with ONE calm notice in the viewer, and keeps the person's edits on screen, when they cannot be saved; loading the new version is the person's choice", async () => {
     saveVersion.mockRejectedValue(new Error("document_version_conflict"));
     const { container, rerender } = render(view("v1"));
     await typeWhenReady();
@@ -87,18 +97,60 @@ it("warns, and keeps the person's edits on screen, when they cannot be saved; lo
     expect(shownVersion(container)).toBe("v1");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load the new version" })); });
     await waitFor(() => expect(shownVersion(container)).toBe("v3"));
+    expect(screen.queryByText(NEW_TITLE)).toBeNull();
 });
 
-it("keeps the person's version when they choose to keep their changes", async () => {
+it("speaks es-MX, once, as a status in the viewer (not an alert, not a toast), with two ways out", async () => {
     saveVersion.mockRejectedValue(new Error("document_version_conflict"));
-    const { container, rerender } = render(view("v1"));
+    const { container, rerender } = render(
+        <IntlClientProvider locale="es-MX" messages={esMX}>{view("v1")}</IntlClientProvider>,
+    );
     await typeWhenReady();
-    rerender(view("v3"));
-    await screen.findByText(NEW_TITLE);
-    const popup = screen.getByText(NEW_TITLE).closest("[role='alert']") as HTMLElement;
-    fireEvent.click(within(popup).getByRole("button", { name: /dismiss|close/i }));
-    await waitFor(() => expect(screen.queryByText(NEW_TITLE)).toBeNull());
+    rerender(<IntlClientProvider locale="es-MX" messages={esMX}>{view("v3")}</IntlClientProvider>);
+    const notice = (await screen.findByText("Hay una versión nueva del documento")).closest("[role='status']") as HTMLElement;
+    expect(notice).not.toBeNull();
+    expect(container.contains(notice)).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    // One notice, none of the old English text, no second card.
+    expect(screen.getAllByText(/versión nueva/i).filter((node) => node.closest("[role='status']") === notice)).not.toHaveLength(0);
+    expect(document.body.textContent).not.toMatch(/changed elsewhere|Changes could not be saved|Cambios sin guardar —/);
+    expect(notice.className).toMatch(/warning/);
+    expect(notice.className).not.toMatch(/destructive|red-/);
+    expect(within(notice).getAllByRole("button").map((button) => button.textContent)).toEqual([
+        "Cargar la versión nueva",
+        "Descargar mis cambios",
+    ]);
+    // Download keeps the person's edits (their live export) and leaves the version alone.
+    await act(async () => { fireEvent.click(within(notice).getByRole("button", { name: "Descargar mis cambios" })); });
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
     expect(shownVersion(container)).toBe("v1");
+    await act(async () => { fireEvent.click(within(notice).getByRole("button", { name: "Cargar la versión nueva" })); });
+    await waitFor(() => expect(shownVersion(container)).toBe("v3"));
+    expect(screen.queryByText("Hay una versión nueva del documento")).toBeNull();
+});
+
+it("says so in the viewer when a save meets a newer version before one is known: no second error, only a way to keep the edits", async () => {
+    saveVersion.mockRejectedValue(Object.assign(new Error("conflict"), { code: "document_version_conflict" }));
+    const { container } = render(view("v1"));
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); });
+    const title = await screen.findByText(NEW_TITLE);
+    expect(title.closest("[role='status']")).not.toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/changed elsewhere|Changes could not be saved/)).toBeNull();
+    expect(saveState.error).toBeNull();
+    expect(screen.queryByRole("button", { name: "Load the new version" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Download my changes" })).toBeEnabled();
+    expect(shownVersion(container)).toBe("v1");
+});
+
+it("says a plain save failure in the person's language, and as an error", async () => {
+    saveVersion.mockRejectedValue(new Error("boom"));
+    render(<IntlClientProvider locale="es-MX" messages={esMX}>{view("v1")}</IntlClientProvider>);
+    await typeWhenReady();
+    await act(async () => { await saveState.save?.(); });
+    expect(saveState.error).toMatch(/No se pudieron guardar los cambios/);
+    expect(screen.queryByText("Hay una versión nueva del documento")).toBeNull();
 });
 
 it("opens a different document at once, whatever its tab had", async () => {

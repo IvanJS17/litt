@@ -372,6 +372,7 @@
       "reviewing": "Revisando…",
       "skipped": "Omitido",
       "thinking": "Pensando…",
+      "tableCellsRead": "{columns, plural, one {# columna} other {# columnas}} × {rows, plural, one {# fila} other {# filas}}",
       "thoughtProcess": "Proceso de razonamiento",
       "undoTurnAction": "Volver a la versión anterior",
       "undoTurnCancel": "Conservar los cambios",
@@ -5094,6 +5095,7 @@
     "expandExplorer": "Expandir explorador",
     "explorer": "Explorador",
     "explorerActions": "Acciones del explorador",
+    "explorerFoldedNoRoom": "El explorador está plegado porque no hay espacio. Ensancha la ventana para abrirlo.",
     "extractDataFromProjectDocuments": "Extrae datos de los documentos del proyecto a tablas con IA.",
     "failedToCreateProject": "No se pudo crear el proyecto",
     "files": "Archivos",
@@ -7920,15 +7922,19 @@
       "download": "Descargar",
       "downloadFailed": "Error al descargar",
       "loadingDocument": "Cargando documento",
+      "newVersionDownload": "Descargar mis cambios",
       "newVersionLoad": "Cargar la versión nueva",
       "newVersionMessage": "El asistente guardó una versión nueva de este documento y tus cambios sin guardar no se pudieron guardar sobre ella. Si cargas la versión nueva, se descartan tus cambios sin guardar.",
       "newVersionTitle": "Hay una versión nueva del documento",
+      "saveFailed": "No se pudieron guardar los cambios. Tus ediciones siguen abiertas. Pulsa Cmd/Ctrl+S para reintentar o descarga una copia.",
       "thisDocumentCouldNotBeDisplayed": "No se pudo mostrar este documento. Descárgalo para verlo.",
       "thisDocumentCouldNotBeDownloaded": "No se pudo descargar este documento. Tus ediciones siguen abiertas; inténtalo de nuevo."
     },
     "eigenpalDocxRenderer": {
       "comments": "Comentarios",
+      "copyFormattingShortcut": "Ctrl+Alt+C",
       "dismiss": "Descartar",
+      "escToLeave": "Esc para salir del documento",
       "someDocumentFontsCouldNotBe": "No se pudieron cargar algunas fuentes del documento. El texto podría verse diferente."
     },
     "fileDirectory": {

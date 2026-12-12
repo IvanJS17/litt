@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { docxModules } from "@/app/lib/docxReviewModule";
 import DocxRenderer from "./EigenpalDocxRenderer";
+import { IntlClientProvider } from "@/i18n/IntlClientProvider";
+import esMX from "../../../../../../packages/i18n/messages/es-MX.json";
 
 const state = vi.hoisted(() => ({
     props: {} as Record<string, unknown>,
@@ -10,8 +12,9 @@ const state = vi.hoisted(() => ({
     name: "Signed-in reviewer" as string | null,
     failure: null as { reason: string } | null,
     panel: {} as Record<string, unknown>,
+    editorKeyDown: vi.fn(),
 }));
-vi.mock("@docx-editor.dev/react", () => ({ useOpenFailure: () => ({ failure: state.failure }), DocxEditor: (props: Record<string, unknown> & { children?: React.ReactNode }) => { state.props = props; return <div>{props.children}<div className="docx-toolbar" role="toolbar" /><div className="docx-paginated-surface" /><div className="docx-editor__scroll-container" /></div>; } }));
+vi.mock("@docx-editor.dev/react", () => ({ useOpenFailure: () => ({ failure: state.failure }), DocxEditor: (props: Record<string, unknown> & { children?: React.ReactNode }) => { state.props = props; return <div>{props.children}<div className="docx-toolbar" role="toolbar" /><div className="docx-paginated-surface" /><div className="docx-editor__scroll-container" /><div contentEditable suppressContentEditableWarning tabIndex={0} aria-label="Document content" data-testid="docx-content" ref={(node) => { if (node) { node.addEventListener("keydown", state.editorKeyDown); } }} /></div>; } }));
 vi.mock("@docx-editor.dev/fonts", () => ({ packagedFonts: () => ({}) }));
 vi.mock("./DocxReviewPanel", () => ({ DocxReviewPanel: (props: Record<string, unknown>) => { state.panel = props; return null; } }));
 vi.mock("@/app/contexts/AuthContext", () => ({ useOptionalAuth: () => ({ user: state.user }) }));
@@ -22,7 +25,10 @@ it("registers the open-source review module and updates author without replacing
     const { rerender } = render(<DocxRenderer {...props} />);
     const document = state.props.document;
     expect(state.props.modules).toBe(docxModules);
-    expect(state.props.i18n).toEqual({ formattingBar: { commentsAndChanges: "Comments" } });
+    expect(state.props.i18n).toEqual({
+        formattingBar: { commentsAndChanges: "Comments" },
+        contextMenu: { copyFormattingShortcut: "Ctrl+Alt+C" },
+    });
     expect(state.props.author).toBe("Signed-in reviewer");
     expect(state.props.onChange).toBe(props.onChange);
     state.name = null;
@@ -340,4 +346,120 @@ it("lifts the read-only lock only for a person who may edit, and only while a de
     // Nor does a viewer the caller opened as a plain reader.
     rerender(<DocxRenderer {...props} mode="view" toolbarVisible={false} />);
     expect(state.panel.unlock).toBeUndefined();
+});
+
+
+// ── M1: the editor speaks the app's language ─────────────────────────────────
+it("hands the editor its full Spanish dictionary, and LiTT's own words over it, in es-MX", () => {
+    render(
+        <IntlClientProvider locale="es-MX" messages={esMX}>
+            <DocxRenderer bytes={new ArrayBuffer(1)} mode="edit" onReady={vi.fn()} onError={vi.fn()} onRefused={vi.fn()} />
+        </IntlClientProvider>,
+    );
+    const strings = state.props.i18n as Record<string, Record<string, string>>;
+    expect(strings.editingMode.editing).toBe("Edición");
+    expect(strings.editor.documentContent).toBe("Contenido del documento");
+    expect(strings.formattingBar.bold).toBe("Negrita");
+    expect(strings.formattingBar.commentsAndChanges).toBe("Comentarios");
+    expect(strings.contextMenu.copyFormattingShortcut).toBe("Ctrl+Alt+C");
+    expect(strings.disabledReason.viewing).toBe("Este documento está abierto en modo de lectura");
+});
+
+// ── B4: no keyboard trap, and walking through the document never edits it ───
+describe("keyboard in the document (WCAG 2.1.2)", () => {
+    const props = { bytes: new ArrayBuffer(1), mode: "edit" as const, onReady: vi.fn(), onError: vi.fn(), onRefused: vi.fn() };
+    const tab = (target: Element) => fireEvent.keyDown(target, { key: "Tab" });
+    const withAfter = (element: React.ReactNode) => (<>{element}<button type="button">after</button></>);
+    const host = () => document.querySelector<HTMLElement>("[data-docx-renderer]")!;
+    const content = () => screen.getByTestId("docx-content");
+    beforeEach(() => state.editorKeyDown.mockClear());
+
+    it("never lets Tab reach the editor while the document is only being read", () => {
+        render(<DocxRenderer {...props} toolbarVisible={false} />);
+        content().focus();
+        tab(content());
+        expect(state.editorKeyDown).not.toHaveBeenCalled();
+    });
+
+    it("never lets Tab reach the editor when focus ARRIVED by keyboard: walking through is not typing", () => {
+        render(<DocxRenderer {...props} toolbarVisible />);
+        content().focus();
+        tab(content());
+        tab(content());
+        expect(state.editorKeyDown).not.toHaveBeenCalled();
+    });
+
+    it("lets Tab indent, as in Word, once the person has typed in the document", () => {
+        render(<DocxRenderer {...props} toolbarVisible />);
+        content().focus();
+        fireEvent.keyDown(content(), { key: "a" });
+        state.editorKeyDown.mockClear();
+        tab(content());
+        expect(state.editorKeyDown).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets Tab indent once the person has clicked into the text, and not after they came back by keyboard", async () => {
+        const user = userEvent.setup();
+        render(<DocxRenderer {...props} toolbarVisible />);
+        await user.click(content());
+        state.editorKeyDown.mockClear();
+        tab(content());
+        expect(state.editorKeyDown).toHaveBeenCalledTimes(1);
+        // Out and back in by keyboard: engaged no more.
+        (document.activeElement as HTMLElement).blur();
+        content().focus();
+        state.editorKeyDown.mockClear();
+        tab(content());
+        expect(state.editorKeyDown).not.toHaveBeenCalled();
+    });
+
+    it("returns focus to the viewer's container on Esc, and the next Tab leaves the document", async () => {
+        const user = userEvent.setup();
+        render(withAfter(<DocxRenderer {...props} toolbarVisible />));
+        await user.click(content());
+        state.editorKeyDown.mockClear();
+        fireEvent.keyDown(content(), { key: "Escape" });
+        expect(host()).toHaveFocus();
+        await user.tab();
+        expect(screen.getByRole("button", { name: "after" })).toHaveFocus();
+        expect(state.editorKeyDown).not.toHaveBeenCalled();
+    });
+
+    it("lets Shift+Tab from the container go back out the other way", async () => {
+        const user = userEvent.setup();
+        render(<><button type="button">before</button><DocxRenderer {...props} toolbarVisible /></>);
+        content().focus();
+        fireEvent.keyDown(content(), { key: "Escape" });
+        await user.tab({ shift: true });
+        expect(screen.getByRole("button", { name: "before" })).toHaveFocus();
+    });
+
+    it("tells where Esc leads, in the content's description, only while it can be edited", () => {
+        const { rerender } = render(<DocxRenderer {...props} toolbarVisible />);
+        content().focus();
+        const hint = document.getElementById(content().getAttribute("aria-describedby") ?? "none");
+        expect(hint).toHaveTextContent("Press Esc to leave the document");
+        content().blur();
+        rerender(<DocxRenderer {...props} toolbarVisible={false} />);
+        content().focus();
+        expect(content()).not.toHaveAttribute("aria-describedby");
+    });
+
+    it("says it in Spanish in es-MX", () => {
+        render(
+            <IntlClientProvider locale="es-MX" messages={esMX}>
+                <DocxRenderer {...props} toolbarVisible />
+            </IntlClientProvider>,
+        );
+        content().focus();
+        expect(document.getElementById(content().getAttribute("aria-describedby")!)).toHaveTextContent(
+            "Esc para salir del documento",
+        );
+    });
+
+    it("keeps the container reachable for the keyboard only by script (tabIndex -1), with a visible ring", () => {
+        render(<DocxRenderer {...props} toolbarVisible />);
+        expect(host()).toHaveAttribute("tabindex", "-1");
+        expect(host().className).toMatch(/focus-visible:outline/);
+    });
 });

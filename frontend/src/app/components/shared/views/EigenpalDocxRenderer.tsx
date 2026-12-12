@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { TextButtonUI } from "@mike/ui";
 import { DocxEditor, useOpenFailure } from "@docx-editor.dev/react";
 import type { Editor, ReviewPosition, ReviewRevisionPlacement } from "@docx-editor.dev/core/contracts/editor";
@@ -16,7 +16,8 @@ import { useInertVectorImages } from "./useInertVectorImages";
 import "@docx-editor.dev/core/styles/editor.css";
 import styles from "./EigenpalDocxRenderer.module.css";
 import type { DocxRendererProps } from "./DocxRenderer.types";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { docxEditorStrings } from "@/app/lib/docxEditorLocale";
 
 // Use packaged, metric-compatible fonts; document text never goes to a conversion service.
 const fonts = packagedFonts();
@@ -50,6 +51,7 @@ function OpenFailureReporter({ onRefused }: { onRefused: () => void }) {
 
 export default function DocxRenderer({ bytes, mode, toolbarVisible = true, readOnly = false, filename, author, onChange, onRevisionsResolved, onSave, onReady, onError, onRefused }: DocxRendererProps) {
     const t = useTranslations();
+    const locale = useLocale();
     const auth = useOptionalAuth();
     const profile = useOptionalUserProfile();
     const reviewAuthor = author?.trim() || profile?.profile?.displayName?.trim()
@@ -74,6 +76,21 @@ export default function DocxRenderer({ bytes, mode, toolbarVisible = true, readO
     // has no way to lift it.
     const liftable = !readOnly && mode !== "view";
     const [lifts, setLifts] = useState(0);
+    // What the editor is actually doing: editable only when the person asked
+    // for it («Editar») or while a decision lifts the lock.
+    const effectiveMode = toolbarVisible ? mode : lifts > 0 && liftable ? mode : "view";
+    // The keyboard (B4). Walking through the document by keyboard must never
+    // edit it: a Tab that arrives in the text is navigation, so it moves on.
+    // Tab only indents, as in Word, after the person has deliberately worked
+    // in the text (clicked into it, or typed) and until they leave it. Esc is
+    // the way out of an editor (WCAG 2.1.2): focus goes to the viewer's own
+    // container and the next Tab leaves the document.
+    const hintId = useId();
+    const exitStop = useRef<HTMLSpanElement>(null);
+    const engaged = useRef(false);
+    const pointerFocus = useRef(false);
+    const textOf = (target: EventTarget | null) =>
+        target instanceof HTMLElement ? target.closest<HTMLElement>("[contenteditable]") : null;
     const lock = useRef({ locked: false, liftable });
     useEffect(() => { lock.current = { locked: !toolbarVisible || mode === "view", liftable }; });
     /** Runs `action` with the document editable. Null, and nothing run, when it may not be changed. */
@@ -96,14 +113,49 @@ export default function DocxRenderer({ bytes, mode, toolbarVisible = true, readO
         }
     }, [reviewEditor]);
     return (
-        <div ref={host} className={`${styles.host} relative flex h-full min-h-0 flex-col`} data-docx-renderer="eigenpal"
+        <div ref={host} className={`${styles.host} relative flex h-full min-h-0 flex-col outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus`} data-docx-renderer="eigenpal"
             data-toolbar-visible={toolbarVisible}
+            tabIndex={-1}
+            onPointerDownCapture={(event) => {
+                if (!textOf(event.target)) return;
+                engaged.current = true;
+                pointerFocus.current = true;
+            }}
+            onFocusCapture={(event) => {
+                const text = textOf(event.target);
+                if (!text) return;
+                // Focus that came with a click keeps what the click said.
+                if (!pointerFocus.current) engaged.current = false;
+                pointerFocus.current = false;
+                if (effectiveMode === "view") text.removeAttribute("aria-describedby");
+                else text.setAttribute("aria-describedby", hintId);
+            }}
             onKeyDownCapture={(event) => {
                 if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
                     event.preventDefault();
                     event.stopPropagation();
                     void onSave?.();
+                    return;
                 }
+                const inText = !!textOf(event.target);
+                if (event.key === "Escape" && inText && effectiveMode !== "view") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    engaged.current = false;
+                    host.current?.focus();
+                    return;
+                }
+                if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+                    // From the container (after Esc) the next Tab leaves: focus
+                    // goes to the stop at the end of this viewer, so the browser's
+                    // own move lands past the document and not back inside it.
+                    if (event.target === host.current && !event.shiftKey) exitStop.current?.focus();
+                    // Navigation, not typing: the editor never sees this Tab.
+                    else if (inText && (effectiveMode === "view" || !engaged.current)) event.stopPropagation();
+                    return;
+                }
+                const typing = event.key.length === 1 && !event.ctrlKey && !event.metaKey;
+                if (inText && effectiveMode !== "view" && (typing || ["Enter", "Backspace", "Delete"].includes(event.key))) engaged.current = true;
             }}>
             {fontWarning && (
                 <div role="status" className="flex shrink-0 items-start gap-2 px-3 py-2 text-xs text-muted-foreground">
@@ -113,9 +165,12 @@ export default function DocxRenderer({ bytes, mode, toolbarVisible = true, readO
             )}
             <DocxEditor
                 document={document}
-                i18n={{ formattingBar: { commentsAndChanges: t("shared.eigenpalDocxRenderer.comments") } }}
+                i18n={docxEditorStrings(locale, {
+                    comments: t("shared.eigenpalDocxRenderer.comments"),
+                    copyFormattingShortcut: t("shared.eigenpalDocxRenderer.copyFormattingShortcut"),
+                })}
                 fonts={fonts}
-                mode={toolbarVisible ? mode : lifts > 0 && liftable ? mode : "view"}
+                mode={effectiveMode}
                 modules={docxModules}
                 author={reviewAuthor}
                 chrome
@@ -240,6 +295,8 @@ export default function DocxRenderer({ bytes, mode, toolbarVisible = true, readO
             </DocxEditor>
             {toolbar && <DocxNavigationMenu toolbar={toolbar} open={navigationOpen}
                 onToggle={() => setNavigationOpen((open) => !open)} />}
+            {effectiveMode !== "view" && <span id={hintId} className="sr-only">{t("shared.eigenpalDocxRenderer.escToLeave")}</span>}
+            <span ref={exitStop} tabIndex={-1} data-docx-exit-stop />
         </div>
     );
 }

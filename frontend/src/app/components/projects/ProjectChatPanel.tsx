@@ -1,5 +1,6 @@
 "use client";
 
+import { WORKSPACE_PANEL_FOCUS_CLASS } from "@/app/lib/workspaceFocusOrder";
 import { CHAT_MIN } from "@/app/lib/workspacePanelWidths";
 import { isChatMenuItemVisible, type ChatMenuItem } from "./chatMenuItems";
 import {
@@ -143,6 +144,8 @@ interface Props {
      * `width`: the chat is the one in the center.
      */
     flexible?: boolean;
+    /** The center panel: what «Saltar al contenido» and F6 land on. */
+    skipTarget?: boolean;
     /** Corner rounding, which depends on where the panel sits in the row. */
     roundedClassName: string;
     /** Layout classes from the workspace, such as hiding it on a phone. */
@@ -212,6 +215,7 @@ export function ProjectChatPanel({
     draftStore,
     width,
     flexible = false,
+    skipTarget = false,
     roundedClassName,
     className,
     chats,
@@ -732,6 +736,8 @@ export function ProjectChatPanel({
             <div
                 ref={panelRef}
                 data-chat-pane={isSideChat ? "side" : "primary"}
+                data-skip-target={skipTarget || undefined}
+                tabIndex={-1}
                 style={
                     {
                         "--panel-width": `${width}px`,
@@ -740,6 +746,7 @@ export function ProjectChatPanel({
                 }
                 className={cn(
                     "relative flex w-full flex-col overflow-hidden",
+                    WORKSPACE_PANEL_FOCUS_CLASS,
                     flexible
                         ? "min-w-0 flex-1 md:min-w-(--chat-min)"
                         : "shrink-0 md:w-(--panel-width)",

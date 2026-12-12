@@ -98,6 +98,9 @@ export interface DocumentContentProps {
     onTrainingReleaseChange?: (release: TrainingRelease) => void;
 }
 
+/** Under this width the header's save status is a dot (the viewer's useful minimum is DOCUMENT_USEFUL_MIN). */
+const HEADER_CRAMPED_WIDTH = 420;
+
 /** Shared viewer content; hosts own tab state, sizing and annotation lifecycle. */
 export function DocumentContent({
     document,
@@ -121,13 +124,16 @@ export function DocumentContent({
 }: DocumentContentProps) {
     const contentRef = useRef<HTMLDivElement>(null);
     const [narrow, setNarrow] = useState(false);
+    const [cramped, setCramped] = useState(false);
     const [toolbarVisible, setToolbarVisible] = useState(!showToolbarToggle);
     useEffect(() => {
         const element = contentRef.current;
         if (!element || typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver(([entry]) => {
-            if (entry.contentRect.width > 0)
+            if (entry.contentRect.width > 0) {
                 setNarrow(entry.contentRect.width < 600);
+                setCramped(entry.contentRect.width < HEADER_CRAMPED_WIDTH);
+            }
         });
         observer.observe(element);
         return () => observer.disconnect();
@@ -251,6 +257,7 @@ export function DocumentContent({
                         isReloading={isReloading}
                         active={active}
                         compactActions={compactActions ?? narrow}
+                        cramped={cramped}
                         saveState={saveState}
                         onVersionChange={onVersionChange}
                         onDownload={() => localDownload.current?.()}

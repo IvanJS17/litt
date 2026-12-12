@@ -32,10 +32,20 @@ export const CHAT_MIN = 320;
 export const CHAT_DEFAULT = 420;
 /** The viewer's width on the right; the center needs no width of its own. */
 export const DOCUMENT_SIDE_DEFAULT = 480;
+/**
+ * The least width at which the viewer's header fits whole (name, version,
+ * status, actions). Below it the explorer folds to its rail
+ * (`explorerFoldsForRoom`) before the viewer is compressed; `DOCUMENT_MIN`
+ * stays the hard floor that decides when one panel shows at a time.
+ */
+export const DOCUMENT_USEFUL_MIN = 420;
 const DIVIDER_WIDTH = 6;
-const COLLAPSED_EXPLORER_FOOTPRINT = 42;
+/** Both rails (explorer and viewer) are this wide: design-system.md "rail de 42px". */
+export const RAIL_WIDTH = 42;
+/** The explorer's rail and the 6px gap that follows it. */
+const COLLAPSED_EXPLORER_FOOTPRINT = RAIL_WIDTH + DIVIDER_WIDTH;
 /** The viewer's rail beside the divider that already sat there. */
-const DOCUMENT_RAIL_WIDTH = 30;
+const DOCUMENT_RAIL_WIDTH = RAIL_WIDTH;
 
 type PanelKey = keyof WorkspacePanelWidths;
 
@@ -76,6 +86,28 @@ function availablePanelWidth(
         (layout.sideChatOpen ? DIVIDER_WIDTH : 0) +
         (layout.documentHidden ? DOCUMENT_RAIL_WIDTH : 0);
     return workspaceWidth - DOCUMENT_MIN - chrome;
+}
+
+/**
+ * Whether the open explorer must fold to its rail because the viewer would
+ * fall under `DOCUMENT_USEFUL_MIN` even with every other panel at its own
+ * minimum. Derived from the width alone, never stored: it is not the person's
+ * choice, so it is neither saved nor remembered, and the explorer opens again
+ * by itself the moment the room returns. Does not apply when the person
+ * already folded the explorer or the viewer is hidden (nothing to protect).
+ */
+export function explorerFoldsForRoom(
+    workspaceWidth: number,
+    layout: WorkspacePanelLayout,
+): boolean {
+    if (layout.explorerCollapsed || layout.documentHidden) return false;
+    // The viewer is the centre, or the panel on the right; the chat holds the
+    // centre's 320 in the second case: either way the same width is left.
+    const others =
+        EXPLORER_MIN +
+        CHAT_MIN * (layout.sideChatOpen ? 2 : 1) +
+        DIVIDER_WIDTH * (layout.sideChatOpen ? 3 : 2);
+    return workspaceWidth - others < DOCUMENT_USEFUL_MIN;
 }
 
 /**

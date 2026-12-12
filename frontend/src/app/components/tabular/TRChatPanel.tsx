@@ -1,5 +1,6 @@
 "use client";
 
+import { tableReadLabel } from "@/app/lib/tableReadLabel";
 import { BackingSlot } from "@/app/components/training/criterion/BackingPanel";
 import type { TrainingTurnMode } from "@mike/contracts";
 import { TrainingResultStrip } from "../assistant/TrainingResultStrip";
@@ -273,7 +274,7 @@ function TRAssistantMessage({
             return (
                 <DocReadBlock
                     key={key}
-                    filename={event.filename}
+                    filename={tableReadLabel(event.filename, t)}
                     isStreaming={event.isStreaming}
                     showConnector={showConnector}
                     showFileIcon={false}
