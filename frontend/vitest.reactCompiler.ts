@@ -8,12 +8,14 @@ import type { Plugin } from "vite";
 // This plugin compiles the hooks and client-library modules under test with the same
 // compiler and options, so those tests see what production runs.
 //
-// Scope: the client-library and hooks sources that EXPORT a hook (where shared stores live).
-// The compiler leaves other modules as they are, and compiled code adds cache-hit arms to
-// coverage, so only what needs it is compiled. Components are covered by their own suites and
-// by e2e; widen COMPILED if a component needs the same guard.
-const COMPILED = /\/src\/app\/(lib|hooks)\/(?!.*\.test\.)[^/]+\.(ts|tsx)$/;
-const EXPORTS_A_HOOK = /^export (?:function|const) use[A-Z]/m;
+// Scope: an explicit list of the modules whose hooks read shared module-level state, so a test of
+// them sees what production runs. It is a list, not a folder: compiled code changes render
+// timing a little, and suites written without it (e.g. the step-up prompt's) must not move under
+// a change they did not ask for. Add a module here when it exports a hook over a shared store and
+// give it a test that changes the store after the first render (docs/frontend-testing.md).
+const COMPILED = [
+    "/src/app/lib/documentState.ts",
+];
 
 export function reactCompilerForTests(): Plugin {
     return {
@@ -21,7 +23,7 @@ export function reactCompilerForTests(): Plugin {
         enforce: "pre",
         async transform(code, id) {
             const path = id.split("?")[0]!;
-            if (!COMPILED.test(path) || !EXPORTS_A_HOOK.test(code)) return null;
+            if (!COMPILED.some((file) => path.endsWith(file))) return null;
             const result = await transformAsync(code, {
                 filename: path,
                 babelrc: false,
