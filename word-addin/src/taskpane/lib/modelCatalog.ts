@@ -2,7 +2,8 @@
 // (@mike/client, packages/client/src/modelCatalog.ts). The
 // catalog, router Model Selections, picker rows and availability rules all
 // live there; only what is specific to the add-in is here: its key status is
-// GET /user/api-keys as a flat boolean map, and an unknown status (null, the
+// the ACTIVE workspace's flat boolean map (GET /user/api-keys in Personal,
+// the firm's `effective` answer in a firm; see getWorkspaceKeys), and an unknown status (null, the
 // preflight failed even after a retry) fails open.
 //
 // Imported from the pure types module (not the API client, whose runtime
@@ -13,6 +14,7 @@ import {
   isModelAvailable as isModelAvailableForKeys,
   noModelsReason as noModelsReasonForKeys,
   unavailableModelMessage as unavailableModelMessageForKeys,
+  type NoModelsOrganization,
   type NoModelsReason,
   type ProviderKeyStates,
   type RouterSelections,
@@ -20,7 +22,7 @@ import {
 import type { ApiKeyStatus } from "../types";
 
 /** GET /user/api-keys' flat map in the shape the shared rules read. */
-function providerKeyStates(status: ApiKeyStatus): ProviderKeyStates {
+export function providerKeyStates(status: ApiKeyStatus): ProviderKeyStates {
   const { sources: _sources, enabled = {}, ...configured } = status;
   const providers = new Set([
     ...Object.keys(configured),
@@ -62,9 +64,11 @@ export function unavailableModelMessage(
 export function noModelsReason(
   status: ApiKeyStatus | null,
   selections: Partial<RouterSelections>,
+  organization?: NoModelsOrganization | null,
 ): NoModelsReason {
   return noModelsReasonForKeys(
     status ? providerKeyStates(status) : null,
     selections,
+    organization,
   );
 }

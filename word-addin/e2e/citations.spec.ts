@@ -129,7 +129,13 @@ test("citations recorded before the answer (cite_sources) become chips that open
   // before any answer text, then the final frame; the pane ignores the step
   // frames and joins the rows to the [n] markers.
   const rows = [
-    { ref: 1, quote: "sixty (60) days written notice", verified: true },
+    {
+      ref: 1,
+      quote: "sixty (60) days written notice",
+      verified: true,
+      filename: "Contract.docx",
+      document_id: "doc-1",
+    },
   ];
   await addin.mockChatStream(["The notice period is 60 days [1]."], {
     recordedFirst: rows,
@@ -141,8 +147,15 @@ test("citations recorded before the answer (cite_sources) become chips that open
   await page.getByPlaceholder("How can I help?").fill("Notice period?");
   await page.getByRole("button", { name: "Send" }).click();
 
-  const chip = page.getByRole("button", { name: "Citation 1", exact: true });
+  // The pill inside the sentence, and the same citation in the short
+  // «Citations» list after the answer.
+  const chip = page
+    .getByRole("button", { name: "Citation 1", exact: true })
+    .first();
   await expect(chip).toBeVisible();
+  const list = page.getByRole("region", { name: "Citations" });
+  await expect(list.getByText("Contract.docx")).toBeVisible();
+  await expect(list.getByRole("button", { name: "Citation 1" })).toBeVisible();
   await expect(page.getByText("citations_recorded")).toHaveCount(0);
   await chip.click();
   await expect

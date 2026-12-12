@@ -20,6 +20,8 @@ export * from "./reportedUpstream";
 
 // Model catalog shared by both pickers
 export * from "./modelCatalog";
+export * from "./workspaceKeys";
+export * from "./citationsRecorded";
 
 // Uploads
 export * from "./uploadSessionClient";

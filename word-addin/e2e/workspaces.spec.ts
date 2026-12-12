@@ -49,7 +49,7 @@ async function openSection(page: Page, name: string): Promise<void> {
 async function chooseWorkspace(page: Page, name: string): Promise<void> {
   await openSection(page, "Settings");
   await page.getByRole("button", { name: "Workspace" }).click();
-  await page.getByRole("menuitem", { name }).click();
+  await page.getByRole("menuitemradio", { name }).click();
   await expect(page.getByRole("button", { name: "Workspace" })).toHaveText(name);
   await openSection(page, "Assistant");
 }

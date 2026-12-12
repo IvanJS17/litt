@@ -1,7 +1,7 @@
 import { clientTranslator } from "@mike/client";
 import React from "react";
 import { useTranslations } from "use-intl";
-import type { Locale } from "@litt/i18n";
+import { LOCALES, isLocale, type Locale } from "@litt/i18n";
 import { Trash2 } from "lucide-react";
 import {
   ToggleSwitchUI,
@@ -16,7 +16,6 @@ import { useAddinWorkspace } from "../../lib/addinWorkspace";
 import type { WordChatStorageMode } from "../../lib/wordChatSettings";
 import { Modal } from "../primitives/Modal";
 import { reportFault } from "../../lib/notify";
-import { LocaleSelect } from "../primitives/LocaleSelect";
 import { useLocaleControls } from "../../i18n/LocaleProvider";
 import { updateUiLocale } from "../../api/mikeApi";
 
@@ -110,6 +109,7 @@ export function SettingsPage({
                   label: option.id === PERSONAL_WORKSPACE ? t("word.settings.workspace.personal") : option.name,
                 }))}
                 onChange={setWorkspace}
+                markCurrent
                 className="mt-3"
               />
             </div>
@@ -119,20 +119,26 @@ export function SettingsPage({
       <section>
         <GlassCardUI>
           <div className="p-4">
-            <label
-              htmlFor="settings-language"
-              className="block text-sm font-medium text-gray-900"
-            >
+            <h2 className="text-sm font-medium text-gray-900">
               {t("word.language.title")}
-            </label>
+            </h2>
             <p className="mt-1 mb-3 text-xs leading-5 text-gray-500">
               {t("word.language.description")}
             </p>
-            <LocaleSelect
+            <ModalSelect
               id="settings-language"
+              aria-label={t("word.language.label")}
               value={locale}
               disabled={languageSaving}
-              onChange={(next) => void updateLanguage(next)}
+              // Each language is named in its own language.
+              options={LOCALES.map((code) => ({
+                value: code,
+                label: t(`word.language.names.${code}`),
+              }))}
+              onChange={(next) => {
+                if (isLocale(next)) void updateLanguage(next);
+              }}
+              markCurrent
             />
             {languageError && (
               <p role="alert" className="mt-3 text-xs text-red-600">

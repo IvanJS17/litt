@@ -4,6 +4,7 @@ import { isStoppedEvent } from "@mike/client";
 import { ProseBlock } from "./message/ProseBlock";
 import { projectRedlineStream } from "../../lib/redline";
 import type { StreamingRedlineEdit } from "../../lib/redline";
+import type { CitationsRecordedStep } from "@mike/client";
 import type {
   WordDocumentReadEvent,
   WordReasoningEvent,
@@ -16,7 +17,9 @@ import { EditCard } from "./EditCard";
 import { FirmCriteriaPanel } from "./FirmCriteriaPanel";
 import { PreResponseWrapper } from "./PreResponseWrapper";
 import { EditCardsSection } from "./message/EditCardsSection";
+import { CitationSourcesList } from "./message/CitationSourcesList";
 import {
+  CitationsRecordedBlock,
   DocReadBlock,
   EventBlock,
   ReasoningBlock,
@@ -26,6 +29,7 @@ import {
   assistantContent,
   projectWordContentEvent,
   assistantError,
+  isWordCitationsEvent,
   isWordContentEvent,
   isWordDocumentReadEvent,
   isWordEditBlockEvent,
@@ -87,6 +91,7 @@ type EventGroup =
         | WordThinkingEvent
         | WordReasoningEvent
         | WordDocumentReadEvent
+        | (CitationsRecordedStep & { key?: string })
       )[];
       indices: number[];
     }
@@ -294,7 +299,8 @@ function AssistantMessageImpl({
       if (
         !isWordThinkingEvent(event) &&
         !isWordReasoningEvent(event) &&
-        !isWordDocumentReadEvent(event)
+        !isWordDocumentReadEvent(event) &&
+        !isWordCitationsEvent(event)
       ) {
         return;
       }
@@ -473,7 +479,8 @@ function AssistantMessageImpl({
             (event) =>
               isWordThinkingEvent(event) ||
               (isWordReasoningEvent(event) && !!event.isStreaming) ||
-              (isWordDocumentReadEvent(event) && event.status === "reading"),
+              (isWordDocumentReadEvent(event) && event.status === "reading") ||
+              (isWordCitationsEvent(event) && !!event.isStreaming),
           );
           return (
             <React.Fragment
@@ -508,6 +515,21 @@ function AssistantMessageImpl({
                       </EventBlock>
                     );
                   }
+                  if (isWordCitationsEvent(event)) {
+                    return (
+                      <CitationsRecordedBlock
+                        key={event.key ?? group.indices[eventIndex]}
+                        refs={event.refs}
+                        removedRefs={event.removed_refs}
+                        sources={event.sources}
+                        quotesNotFound={event.quotes_not_found ?? 0}
+                        rejected={event.rejected ?? 0}
+                        isStreaming={!!event.isStreaming}
+                        interrupted={!!event.interrupted}
+                        showConnector={showConnector}
+                      />
+                    );
+                  }
                   if (isWordDocumentReadEvent(event)) {
                     return (
                       <DocReadBlock
@@ -524,6 +546,13 @@ function AssistantMessageImpl({
             </React.Fragment>
           );
         })}
+        {/* The short «Citas» list, after the answer as on the web. */}
+        {!isStreaming && (
+          <CitationSourcesList
+            citations={message.citations}
+            onLocateCitation={onLocateCitation}
+          />
+        )}
         <FirmCriteriaPanel events={message.events} />
         {error && (
           <p

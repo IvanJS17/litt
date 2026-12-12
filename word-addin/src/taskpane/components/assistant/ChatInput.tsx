@@ -22,6 +22,8 @@ import {
   type MessageExcerpt,
   NO_MODELS_MESSAGES,
   isOrganizationNoModelsReason,
+  routerSelectionsFromLists,
+  type NoModelsOrganization,
   routerSelections as routerSelectionsFromProfile,
   type RouterSelections,
   proposeMessageKind,
@@ -50,7 +52,7 @@ import {
 import { useTrainingText } from "../../i18n/useTrainingText";
 import { askTrainingHint, getTrainingCardHints, getWordTrainingTurn } from "../../api/client";
 import {
-  getApiKeyStatus,
+  getWorkspaceKeys,
   failedUploadMessage,
   getUserProfile,
   listWorkflows,
@@ -117,8 +119,9 @@ function noModelsError(
   status: ApiKeyStatus | null,
   selections: RouterSelections | null,
   personalMessage?: string,
+  organization?: NoModelsOrganization | null,
 ): ModelError {
-  const reason = noModelsReason(status, selections ?? {});
+  const reason = noModelsReason(status, selections ?? {}, organization);
   if (isOrganizationNoModelsReason(reason)) {
     return { message: NO_MODELS_MESSAGES[reason] };
   }
@@ -227,6 +230,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       string | null
     >(null);
     const [keyStatus, setKeyStatus] = useState<ApiKeyStatus | null>(null);
+    // The firm the keys were read for (null in Personal): the empty-picker
+    // warning names who can fix it from this, not from the profile.
+    const [keyOrganization, setKeyOrganization] =
+      useState<NoModelsOrganization | null>(null);
     const [keyStatusLoading, setKeyStatusLoading] = useState(true);
     // Null until the profile loads: stored router selections cannot be
     // checked against saved Model Selections before then.
@@ -554,12 +561,15 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
 
     useEffect(() => {
       let cancelled = false;
+      // A workspace switch reads the keys again: until then the previous
+      // workspace's answer must not decide this one's models.
+      setKeyStatusLoading(true);
       // Three-state preflight: while it runs the model toggle stays neutral
       // (no premature "No Models"); each request retries once with backoff; after a
       // final failure keyStatus stays null and availability FAILS OPEN (the
       // backend still authoritatively rejects models it cannot serve).
       void Promise.all([
-        loadWithRetry(getApiKeyStatus, {
+        loadWithRetry(() => getWorkspaceKeys(workspaceId), {
           onFinalFailure: (error) => {
             if (cancelled) return;
             // Availability fails open (the backend still rejects models it
@@ -584,11 +594,23 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               error,
             ),
         }),
-      ]).then(([status, profile]) => {
+      ]).then(([keys, profile]) => {
         if (cancelled) return;
-        setKeyStatus(status);
+        setKeyStatus(keys?.status ?? null);
+        setKeyOrganization(
+          keys?.inOrganization
+            ? { allowPersonalKeys: keys.allowPersonalAi }
+            : null,
+        );
+        // A firm's lists replace the profile's, as the web picker does.
+        setRouterSelections(
+          keys?.routerLists
+            ? routerSelectionsFromLists(keys.routerLists)
+            : profile
+              ? routerSelectionsFromProfile(profile)
+              : null,
+        );
         if (profile) {
-          setRouterSelections(routerSelectionsFromProfile(profile));
           setProfileLastSelectedModel(profile.lastSelectedChatModel ?? null);
           setProfileLastSelectedReasoningLevel(
             profile.lastSelectedReasoningLevel ?? "high",
@@ -600,7 +622,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       return () => {
         cancelled = true;
       };
-    }, [preflightAttempt]);
+    }, [preflightAttempt, workspaceId]);
 
     useEffect(() => {
       uploadGenerationRef.current += 1;
@@ -777,7 +799,12 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       if (!model) {
         if (hasModels === false) {
           setModelError(
-            noModelsError(keyStatus, routerSelections, selectModelMessage()),
+            noModelsError(
+              keyStatus,
+              routerSelections,
+              selectModelMessage(),
+              keyOrganization,
+            ),
           );
         } else if (!chatSettingsLoading && !keyStatusLoading) {
           // The picker opens with the reason, as on the web.
@@ -1273,7 +1300,12 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                           .then(() => onReasoningSelected(next));
                     }}
                     onNoModelsClick={() => {
-                      setModelError(noModelsError(keyStatus, routerSelections));
+                      setModelError(noModelsError(
+                        keyStatus,
+                        routerSelections,
+                        undefined,
+                        keyOrganization,
+                      ));
                     }}
                     askForChoice
                     openReason={modelPickerReason}

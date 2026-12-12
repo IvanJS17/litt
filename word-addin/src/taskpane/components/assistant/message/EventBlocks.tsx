@@ -193,3 +193,77 @@ export function DocFindBlock({
     />
   );
 }
+
+/**
+ * A cite_sources call as a step: «Registrando citas…» while it runs, what it
+ * recorded when it finishes, and the stopped note when the turn ended first.
+ * The same phases and catalog keys as the web chat's.
+ */
+export function CitationsRecordedBlock({
+  refs,
+  removedRefs = [],
+  sources,
+  quotesNotFound,
+  rejected,
+  isStreaming,
+  interrupted,
+  showConnector,
+}: {
+  refs: number[];
+  removedRefs?: number[];
+  sources: { name: string; ref: number }[];
+  quotesNotFound: number;
+  rejected: number;
+  isStreaming?: boolean;
+  interrupted?: boolean;
+  showConnector?: boolean;
+}): React.ReactElement {
+  const t = useTranslations();
+  const recorded = refs.length > 0;
+  const removed = removedRefs.length > 0;
+  const changes =
+    removed && recorded
+      ? t("assistant.eventBlocks.citationsRemovedRecorded", {
+          removed: removedRefs.length,
+          recorded: refs.length,
+        })
+      : removed
+        ? t("assistant.eventBlocks.citationsRemoved", { count: removedRefs.length })
+        : recorded
+          ? t("assistant.eventBlocks.citationsRecorded", { count: refs.length })
+          : null;
+  const failed = !isStreaming && !interrupted && !changes;
+  const label = isStreaming
+    ? t("assistant.eventBlocks.citationsRecording")
+    : interrupted
+      ? t("assistant.eventBlocks.citationsStopped")
+      : (changes ?? t("assistant.eventBlocks.citationsFailed"));
+  const problems =
+    isStreaming || interrupted
+      ? []
+      : [
+          quotesNotFound > 0 &&
+            t("assistant.eventBlocks.citationsQuotesNotFound", { count: quotesNotFound }),
+          rejected > 0 &&
+            t("assistant.eventBlocks.citationsRefused", { count: rejected }),
+        ].filter((problem): problem is string => !!problem);
+  return (
+    <EventBlock
+      showConnector={showConnector}
+      isStreaming={isStreaming}
+      dotColor={failed ? "red" : interrupted ? "gray" : "green"}
+    >
+      <span className="font-medium">{label}</span>
+      {recorded && !isStreaming && sources.length > 0 && (
+        <>
+          {" "}
+          {t("assistant.eventBlocks.citationsFrom")}{" "}
+          <span className="[overflow-wrap:anywhere]">
+            {sources.map((source) => source.name).join(", ")}
+          </span>
+        </>
+      )}
+      {problems.length > 0 && <span className="block">{problems.join("; ")}</span>}
+    </EventBlock>
+  );
+}

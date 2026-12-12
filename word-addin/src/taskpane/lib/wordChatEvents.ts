@@ -13,6 +13,12 @@ import type {
   WordThinkingEvent,
 } from "../types";
 import type { FirmCriteriaEvent } from "@mike/contracts";
+import {
+  isRecordingCitations,
+  recordingCitationsFrame,
+  type CitationsRecordedFrame,
+  type CitationsRecordedStep,
+} from "@mike/client";
 import type { WordAssistantMessage, WordChatMessage } from "./wordChatTypes";
 import { createRedlineStreamProjector, projectRedlineStream } from "./redline";
 import { isToolEditBlockIndex } from "./wordTrackedEditKeys";
@@ -82,6 +88,17 @@ export function isWordFirmCriteriaEvent(
     typeof event.call_id === "string" &&
     Array.isArray(event.criteria) &&
     typeof event.truncated === "boolean"
+  );
+}
+
+/** The «Registrando citas…» step, open, finished or stopped. */
+export function isWordCitationsEvent(
+  event: WordAssistantEvent,
+): event is WordAssistantEvent & CitationsRecordedStep {
+  return (
+    event.type === "citations_recorded" &&
+    Array.isArray(event.refs) &&
+    Array.isArray(event.sources)
   );
 }
 
@@ -576,13 +593,54 @@ export function setAssistantError(
   return [...current, { type: "error", message, key: nextEventKey() }];
 }
 
-export function completeAssistantEvents(
+/** A cite_sources call began: the step opens once and stays open until its result. */
+export function openCitationsEvent(
   events: WordAssistantEvent[],
 ): WordAssistantEvent[] {
-  const completed = events.filter(
-    (event) =>
-      !isWordThinkingEvent(event) &&
-      !(isWordDocumentReadEvent(event) && event.status === "reading"),
+  const current = finalizeTrailingReasoning(
+    events.filter((event) => !isWordThinkingEvent(event)),
   );
+  if (current.some((event) => isRecordingCitations(event))) return current;
+  return [...current, { ...recordingCitationsFrame(), key: nextEventKey() }];
+}
+
+/** The call's result completes the open step (or adds it), then the answer is next. */
+export function recordCitationsEvent(
+  events: WordAssistantEvent[],
+  frame: CitationsRecordedFrame,
+): WordAssistantEvent[] {
+  const current = finalizeTrailingReasoning(
+    events.filter((event) => !isWordThinkingEvent(event)),
+  );
+  const open = current.findIndex((event) => isRecordingCitations(event));
+  const previousKey = open >= 0 ? current[open]?.key : undefined;
+  const done: WordAssistantEvent = {
+    ...frame,
+    key: typeof previousKey === "string" ? previousKey : nextEventKey(),
+  };
+  const next =
+    open >= 0
+      ? current.map((event, index) => (index === open ? done : event))
+      : [...current, done];
+  return [...next, { type: "thinking", isStreaming: true, key: nextEventKey() }];
+}
+
+export function completeAssistantEvents(
+  events: WordAssistantEvent[],
+  { endOfTurn = false }: { endOfTurn?: boolean } = {},
+): WordAssistantEvent[] {
+  const completed = events
+    .filter(
+      (event) =>
+        !isWordThinkingEvent(event) &&
+        !(isWordDocumentReadEvent(event) && event.status === "reading"),
+    )
+    // A turn that ends with the step still open (stopped, failed) never got
+    // its result: it is shown as stopped, not left spinning.
+    .map((event) =>
+      endOfTurn && isRecordingCitations(event)
+        ? ({ ...event, isStreaming: false, interrupted: true } as WordAssistantEvent)
+        : event,
+    );
   return finalizeTrailingReasoning(completed);
 }

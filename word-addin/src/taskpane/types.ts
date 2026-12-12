@@ -161,6 +161,10 @@ export interface WordCitation {
   quote?: string | null;
   text?: string | null;
   quotes?: { quote?: string | null; text?: string | null }[] | null;
+  /** The cited source: a document's filename, or a case's name. */
+  filename?: string | null;
+  document_id?: string | null;
+  case_name?: string | null;
 }
 
 export type { WordEditResolutionStatus } from "@mike/contracts";

@@ -487,6 +487,53 @@ describe("LiTT: cite_sources and the repair step", () => {
     expect(error.citations).toMatchObject([{ ref: 1, verified: true }]);
   });
 
+  it("a turn stopped while the model writes cite_sources stores the step as interrupted", async () => {
+    vi.mocked(runToolCalls).mockResolvedValue(emptyToolCallBatchResult());
+    const controller = new AbortController();
+    streamChatWithTools.mockImplementationOnce(async (params: StreamChatParams) => {
+      // The step opens when the call starts; the stop lands before it runs.
+      params.callbacks?.onToolInputStart?.({ id: "cite", name: "cite_sources" });
+      controller.abort();
+      throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    });
+    const error = await run().then(
+      () => null,
+      (e) => e,
+    );
+    expect(error).toMatchObject({ name: "AbortError" });
+    // Kept with the message, so a reload shows the note and the step count.
+    expect(error.events).toContainEqual({
+      type: "citations_recorded",
+      refs: [],
+      sources: [],
+      quotes_not_found: 0,
+      rejected: 0,
+      interrupted: true,
+    });
+  });
+
+  it("a stop after cite_sources reported its result adds no interrupted step", async () => {
+    vi.mocked(runToolCalls).mockResolvedValue(emptyToolCallBatchResult());
+    const controller = new AbortController();
+    streamChatWithTools.mockImplementationOnce(async (params: StreamChatParams) => {
+      params.callbacks?.onToolInputStart?.({ id: "cite", name: "cite_sources" });
+      await params.runTools!([
+        { id: "cite", name: "cite_sources", input: { citations: [
+          { ref: 1, doc_id: "doc-0", quote: "Rent is due monthly" },
+        ] } },
+      ]);
+      controller.abort();
+      throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    });
+    const error = await run().then(
+      () => null,
+      (e) => e,
+    );
+    expect(
+      error.events.filter((e: { interrupted?: boolean }) => e.interrupted),
+    ).toEqual([]);
+  });
+
   it("an entry for a document the conversation does not hold is returned to the model and never reaches the answer", async () => {
     vi.mocked(runToolCalls).mockResolvedValue(emptyToolCallBatchResult());
     let toolResult = "";

@@ -294,6 +294,7 @@
     },
     "citationSources": {
       "citations": "Citations",
+      "unanchored": "I couldn't anchor this citation to a cell",
       "id": "Id."
     },
     "citationVerification": {
@@ -10331,6 +10332,8 @@
     "selectState": "Select state…",
     "selectSucceededExecution": "Select succeeded execution",
     "sendMessage": "Send message",
+    "setUpFirmApiKeys": "Set up the firm's API keys",
+    "askFirmAdminForKey": "Ask whoever administers the firm to add a key.",
     "setUpApiKeys": "Set up API keys",
     "settings": {
       "title": "Settings",

@@ -211,6 +211,7 @@ export function CitationsBlock({
                                                 className="inline-flex items-center"
                                             >
                                             <CitationPillUI
+                                                size="target"
                                                 active={
                                                     activeCitation ===
                                                     annotation

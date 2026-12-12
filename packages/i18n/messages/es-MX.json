@@ -294,6 +294,7 @@
     },
     "citationSources": {
       "citations": "Citas",
+      "unanchored": "No pude anclar esta cita a una celda",
       "id": "Id."
     },
     "citationVerification": {
@@ -10331,6 +10332,8 @@
     "selectState": "Selecciona estado…",
     "selectSucceededExecution": "Selecciona una ejecución exitosa",
     "sendMessage": "Enviar mensaje",
+    "setUpFirmApiKeys": "Configura las llaves del despacho",
+    "askFirmAdminForKey": "Pide a quien administra el despacho que agregue una llave.",
     "setUpApiKeys": "Configura tus llaves de API",
     "settings": {
       "title": "Ajustes",

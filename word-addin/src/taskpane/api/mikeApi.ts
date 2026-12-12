@@ -99,6 +99,7 @@ export {
   deleteWorkflowAsset,
   failedUploadMessage,
   getApiKeyStatus,
+  getWorkspaceKeys,
   getLibrary,
   getLibraryFolderChildren,
   getProjectDirectoryLevel,
@@ -127,6 +128,7 @@ export {
 } from "./client";
 export type {
   ApiKeyStatus,
+  WorkspaceKeys,
   Org,
   RequestWorkspace,
   UploadOutcome,
