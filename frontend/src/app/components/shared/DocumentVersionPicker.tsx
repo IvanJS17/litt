@@ -54,13 +54,11 @@ export function DocumentVersionPicker({
             cancelled = true;
         };
     }, [documentId, versionId, retry]);
+    // A hidden tab keeps no menu open (adjusted while rendering, not in an effect).
+    if (!active && open) setOpen(false);
     // «Abrir historial de versiones» in a chat card opens this picker (now, or as soon as it mounts).
     useEffect(() => {
-        if (!active) {
-            // A hidden tab keeps no menu open.
-            setOpen(false);
-            return;
-        }
+        if (!active) return;
         const asked = () => {
             if (disabled) return false;
             setOpen(true);
