@@ -206,9 +206,12 @@ read treats them as not theirs, also if they are invited back; nothing is delete
 chats are not touched, and deleting the account still removes them. No other member of the firm reads them: not from the Word or web chat surfaces, not a firm
 administrator, and not a training reader of a pupil's work, who sees neither the title nor the
 sources of such a chat (`lib/trainingWork.ts` treats it as a chat that is gone; owner decision 2026-12-12).
-`memory_source_allows_app_memory` (SQL) does not look at `archived_at` on purpose: it only decides whether a
-conversation may be scheduled for memory, and the memory curator then rereads the chat through
-`memory.curator.ts`, which does filter it; no read path uses that SQL alone, so no migration. `GET /word-chat?workspace=` narrows the
+`memory_source_allows_app_memory` (SQL) does not look at `archived_at` on purpose. It is a write and scheduling gate,
+not a read path: `write_memory_file`, recording memory activity and scheduling a conversation for memory all use it,
+and the memory curator then rereads the chat through `memory.curator.ts`, which does filter it. Its comment («only
+its author, while still a member») is short for a Word chat archived on departure that stays archived after the
+author is invited back: the SQL alone would still allow the write for that chat. No read path uses that SQL alone,
+so there is no exposure and no migration; a new consumer of it must add the `archived_at` test itself. `GET /word-chat?workspace=` narrows the
 history; a non-member gets `404 workspace_not_found`. The pane's selection rules
 are `@mike/client`'s `workspaceSelection` and `@mike/ui`'s
 `useWorkspaceSelection` (the pane keeps the choice in `OfficeRuntime.storage`

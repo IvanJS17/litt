@@ -11,11 +11,11 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261212h`, tag `prod-20261212h`, commit `cda993965` (full SHA
-  `cda993965235598cf240ed237d58c57b6f15dc6a`, the merge of #576: `docxodus` 17.1.0). Previous deploy:
-  `20261212g` (`b7947b8b9`, the merge of #575). The tags are the list of deploys
-  (`git tag -l 'prod-*'`); 80 tags follow `20261201d`.
-- **Since `20261201d` (merged and deployed up to `20261212h`):** every merged pull request of #429 to #576 is in
+- **Deploy:** `20261212i`, tag `prod-20261212i`, commit `29a55ec95` (full SHA
+  `29a55ec95db8c4dea8fcd4f14e83bcb4b0ffe0eb`, the merge of #577). Previous deploy: `20261212h` (`cda993965`, the
+  merge of #576: `docxodus` 17.1.0). The tags are the list of deploys
+  (`git tag -l 'prod-*'`); 81 tags follow `20261201d`.
+- **Since `20261201d` (merged and deployed up to `20261212i`):** every merged pull request of #429 to #577 is in
   `main`, and `main` is production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
   #518); the LiTT MCP server (S1 to S5 and the trash, #463, #472, #473, #512 to #516); Formación (#474 to #511,
@@ -213,15 +213,17 @@
   upstream #652 without its organization purge (ledger §38; migration
   `20261210_01_litt_word_chat_workspaces.sql`; owner decision O13, 2026-12-09). The firm purge
   stays a stub that returns 0 and a firm still cannot be deleted (`0A000`).
-- **Merged, not deployed:** nothing, as of 2026-12-12: `main` and production are the same commit (`cda993965`).
-- **Health:** production verified after `20261201d`: the health endpoint reports that commit; the LiTT containers
-  that have a health check are healthy; the public pages answer; the connected-applications endpoint answers
-  `401` without a token; the other domains of the shared proxy answer as before; the backend image has no
-  `libreoffice-convert` and has `soffice`; the live proxy block is byte-identical to the repository's and still
-  refuses a 70 MB request body with `413`; 307 migrations, none applied; no error line in the backend since it
-  started; a backup was taken before the deployment and its dump is private to its account. Not checked after
-  this deployment: any signed-in flow, a copy made by the assistant, the import of a workflow add-on, a
-  conversion. After `20261201c`: the health endpoint reported that commit; the LiTT containers
+- **Merged, not deployed:** nothing, as of 2026-12-12: `main` and production are the same commit (`29a55ec95`).
+- **Health:** production verified after `20261212i` (deploy of 2026-12-12 at 14:44 CST): no error line in the
+  backend since it started (0); the connected-applications authorization server answers `200` and the
+  connected-applications endpoint answers `401` without a token; the other domains of the shared proxy answer as
+  before; the WhatsApp container (`litt-whatsapp`) is running; `llms.txt` and the IndexNow key file answer `200`.
+  Nothing else was checked after this deployment. Earlier, after `20261201d`: the health endpoint reported that
+  commit; the LiTT containers that have a health check were healthy; the public pages answered; the backend image
+  had no `libreoffice-convert` and had `soffice`; the live proxy block was byte-identical to the repository's and
+  still refused a 70 MB request body with `413`; 307 migrations, none applied; a backup was taken before the
+  deployment and its dump was private to its account. Not checked after that deployment: any signed-in flow, a
+  copy made by the assistant, the import of a workflow add-on, a conversion. After `20261201c`: the health endpoint reported that commit; the LiTT containers
   that have a health check are healthy; the public pages answer; the connected-applications endpoint answers
   `401` without a token; the other domains of the shared proxy answer as before; the migration is recorded; the
   new column exists and no member has a limit; the reservations table has row security, no rows, no access for the
@@ -303,7 +305,7 @@ through its own `.env`.
   2026-12-12; no code change, the rule above already gives it). See [`deployment.md`](deployment.md),
   `deploy/prod/README.md` and [`word-addin-development.md`](word-addin-development.md).
 
-- **Done since the last reconciliation (all merged and in `20261212h`):** the version-truth follow-ups and the
+- **Done since the last reconciliation (all merged and in `20261212i`):** the version-truth follow-ups and the
   design passes of 2026-12-11 and 2026-12-12 (#566 to #574: layout swap, edit cards, viewer, undo aftermath, Word
   and citations design, the review reserves); T17 and T18 (#557 to #565); T20 (#560); the owner decisions (#575);
   `docxodus` 17.1.0 (#576).
