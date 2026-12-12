@@ -409,7 +409,9 @@ and the same routes as before). Nothing here adds a route, a table or a permissi
    (`foundIds`), and a change none of whose ids is in the file is refused as before (`changes_changed`),
    nothing written. The words inside an inserted or deleted paragraph (`w:ins` or `w:del` of the SAME kind as the
    paragraph mark) may be named together with the mark: they go the way the mark goes and are reported in
-   `foundIds`. A change of the OTHER kind inside that paragraph is not decided by deciding the mark, so naming it
+   `foundIds`. In the kept case only words that are direct children of the paragraph are reported: a word of the
+   same kind nested inside another wrapper (a hyperlink, for example) is not. A call that names several ids fails
+   closed (`changes_changed`) rather than deciding wrongly. A change of the OTHER kind inside that paragraph is not decided by deciding the mark, so naming it
    alongside is still refused with `changes_changed` (fail closed, on purpose; `docxTrackedChanges.test.ts`).
 2. **Right-click Accept / Reject in read mode.** A person with `content.edit` (`canEdit`) who right-clicks a
    tracked change in the viewer while the toolbar is off gets «Aceptar cambio marcado» / «Rechazar cambio marcado»; the

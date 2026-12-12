@@ -762,7 +762,7 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
   the **final** legal text (socium-legal, task t_a4651c51), not a draft. Its own
   open points: confirming that LandingAI's zero data retention covers Split (its
   page names only Parse and Extract), and updating the working versions of the texts
-  in `IvanJS17/legal-ai-mx`.
+  in the private companion repository.
 - Who may use Split with the firm's key: Terms 6.13.4 puts that use on the firm
   without naming roles, so Split follows the scan reading: whoever can edit the
   document and resolves a usable key (the firm's, then the member's own where the
@@ -813,9 +813,26 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
 
 ## Dependency alerts (2026-12-12)
 
-Three Dependabot alerts are open (all «medium»; `gh api repos/IvanJS17/litt/dependabot/alerts`, 2026-12-12). None has a
-pull request open for it, and the allow-list of the dependency gate stays empty:
+Three Dependabot alerts were open (all «medium»; `gh api repos/IvanJS17/litt/dependabot/alerts`, 2026-12-12), with no
+pull request open for them. The allow-list of the dependency gate stays empty. What the change that closes them did
+(every version taken is older than 7 days: terser 5.51.4 is from 2026-11-20, css-what 8.1.0 from 2026-12-02):
 
-- `terser` in `frontend/package-lock.json` (5.46.0; fixed in 5.51.3).
-- `css-what` in `word-addin/package-lock.json` (6.2.2; fixed in 8.1.0; the backend lockfile already has 8.1.0).
-- `glob` in `frontend/package-lock.json` (the top copy is 14.0.6, fixed; nested copies of 7.2.3 under `archiver-utils` and `zip-stream` are in the alert's range).
+- `terser` in `frontend/package-lock.json`: 5.46.0 to 5.51.4. `@node-minify/terser@10.5.0` pins `terser` exactly at
+  5.46.0 and its newer major does not satisfy `@opennextjs/aws` (`^10.5.0`), so there is no parent to update: an
+  override `"terser": "^5.51.3"` in `frontend/package.json` (same major; the other users, `vite` as an optional peer
+  `^5.16.0`, accept it). Lift it when `@node-minify/terser` 10.x no longer pins `terser`.
+- `glob` in `frontend/package-lock.json`: the two nested copies of 7.2.3 (under `archiver-utils` 2.1.0 and 3.0.4,
+  through `exceljs` 4.4.0, `archiver` 5.3.2 and `zip-stream` 4.1.1) are gone; both use the top 14.0.6 through an
+  override `"archiver-utils": {"glob": "14.0.6"}`. `exceljs` 4.4.0 is the latest release and pins `archiver` `^5`, so
+  no parent update exists. The override is safe here because `exceljs` only writes a zip with `archiver('zip')` and
+  never calls the `glob`-using helpers of `archiver-utils` (`file.js`); a write and a read of a workbook with the
+  override was run in a scratch directory. The vulnerable path of the advisory (an absolute `ignore` pattern with a
+  brace in `root`/`cwd`) was not reachable anyway.
+- `css-what` in `word-addin/package-lock.json`: the copy under `linkedom`'s `css-select@7.0.0` (8.0.0, which accepts
+  `^8.0.0`) is now 8.1.0 by a lockfile update, no override. The other copy, 6.2.2, stays: it is under `css-select@4.3.0`
+  (`^6.0.1`), from `renderkid@3.0.0` (its latest), `pretty-error@4.0.0` (its latest) and `html-webpack-plugin@5.6.8` (its
+  latest). `css-what` 8 is ESM-only and `css-select@4` loads it with `require`, so an override would break the
+  build tool; there is no fix inside 6.x. It is a build-time dev dependency (error pretty-printing of webpack) that
+  parses no untrusted selector and emits none into a stylesheet, which is what the advisory needs. Lift it when
+  `html-webpack-plugin` or `pretty-error` moves to `css-select` 5 or later. `npm audit` of the workspace still lists
+  it (moderate, dev); the gate (high and critical) passes.
