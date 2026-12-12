@@ -7,6 +7,7 @@ import {
     ClipboardList,
     CornerDownRight,
     FileBarChart,
+    UserCheck,
     FileText,
     Loader2,
     Pencil,
@@ -426,6 +427,7 @@ export function ProjectPageHeader({
     onOpenProfile,
     onOpenRadar,
     onOpenReport,
+    onOpenClientLibrary,
     onOpenRuleProposals,
     onDeleteProject,
     onSearchChange,
@@ -461,6 +463,8 @@ export function ProjectPageHeader({
     onOpenRadar?: (() => void) | null;
     /** Present with `onOpenRequests`: opens the matter's retainer report. */
     onOpenReport?: (() => void) | null;
+    /** Present for the members of a retainer matter who may use its client library: opens «Para el cliente». */
+    onOpenClientLibrary?: (() => void) | null;
     /** Present for a firm project that is not a matter: opens the AI proposals of new rules from a law text. */
     onOpenRuleProposals?: (() => void) | null;
     onDeleteProject: () => void;
@@ -608,6 +612,16 @@ export function ProjectPageHeader({
                                                   label: t("retainerReport.title"),
                                                   icon: FileBarChart,
                                                   onSelect: onOpenReport,
+                                                  disabled: !roleKnown,
+                                              },
+                                          ]
+                                        : []),
+                                    ...(onOpenClientLibrary
+                                        ? [
+                                              {
+                                                  label: t("clientLibrary.title"),
+                                                  icon: UserCheck,
+                                                  onSelect: onOpenClientLibrary,
                                                   disabled: !roleKnown,
                                               },
                                           ]

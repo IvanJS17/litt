@@ -190,8 +190,25 @@ export function ProjectDocumentsView({ projectId, folderId = null }: Props) {
         documents: project?.documents ?? [],
         onCompared: refreshCollection,
     });
+    // «Permitir al cliente»: only in a retainer matter, for an owner or editor of
+    // it. The server decides (a person in training gets nothing back).
+    const { clientLibrary } = workspace;
+    const libraryState = clientLibrary.state;
+    const markInLibrary = clientLibrary.mark;
+    const unmarkInLibrary = clientLibrary.unmark;
+    const clientLibraryOperations = useMemo(() => {
+        if (libraryState.status !== "ready" || !libraryState.library.can_write) return undefined;
+        const { pieces } = libraryState.library;
+        return {
+            isMarked: (doc: Document) =>
+                pieces.some((piece) => piece.document_id === doc.id && piece.marked_version_id === doc.current_version_id),
+            mark: (doc: Document) => (doc.current_version_id ? markInLibrary(doc.id, doc.current_version_id) : Promise.resolve()),
+            unmark: (doc: Document) => unmarkInLibrary(doc.id),
+        };
+    }, [libraryState, markInLibrary, unmarkInLibrary]);
     const operations = useMemo(
         () => ({
+            ...(clientLibraryOperations ? { clientLibrary: clientLibraryOperations } : {}),
             uploadDocument: (file: File, targetFolderId?: string | null) =>
                 uploadProjectDocument(projectId, file, targetFolderId),
             uploadDocuments: (
@@ -240,7 +257,7 @@ export function ProjectDocumentsView({ projectId, folderId = null }: Props) {
             renameDocument: (documentId: string, filename: string) =>
                 renameProjectDocument(projectId, documentId, filename),
         }),
-        [projectId, refreshCollection],
+        [projectId, refreshCollection, clientLibraryOperations],
     );
 
     const handleCreateFolderActionChange = useCallback(

@@ -8153,6 +8153,56 @@ export async function markReportSent(
 }
 
 // ---------------------------------------------------------------------------
+// The client library of a retainer matter (docs/client-library.md)
+// ---------------------------------------------------------------------------
+
+const clientLibraryPath = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/client-library`;
+
+/**
+ * The pieces a lawyer of the matter marked as for the client and the caller can
+ * open now. A person in training is refused (`client_library_trainee`).
+ */
+export async function getClientLibrary(projectId: string): Promise<import("@mike/contracts").ClientLibrary> {
+    const library = await apiRequest<import("@mike/contracts").ClientLibrary>("matter.report", clientLibraryPath(projectId));
+    if (!isPlainObject(library) || typeof library.retainer !== "boolean" || typeof library.can_write !== "boolean" || !Array.isArray(library.pieces))
+        throw new Error("Malformed client library response");
+    return library;
+}
+
+/** Marks the document's current version as for the client. The server asks the second factor when the person has one. */
+export async function markClientLibraryDocument(
+    projectId: string,
+    documentId: string,
+    versionId: string,
+): Promise<import("@mike/contracts").ClientLibraryMarkResult> {
+    const result = await withStepUp(() =>
+        apiRequest<import("@mike/contracts").ClientLibraryMarkResult>(
+            "matter.report",
+            `${clientLibraryPath(projectId)}/documents/${encodeURIComponent(documentId)}`,
+            jsonInit("PUT", { version_id: versionId } satisfies import("@mike/contracts").ClientLibraryMarkInput),
+        ),
+    );
+    if (!isPlainObject(result) || result.marked !== true) throw new Error("Malformed client library response");
+    return result;
+}
+
+/** Removes the document from the client library. The server asks the second factor when the person has one. */
+export async function unmarkClientLibraryDocument(
+    projectId: string,
+    documentId: string,
+): Promise<import("@mike/contracts").ClientLibraryMarkResult> {
+    const result = await withStepUp(() =>
+        apiRequest<import("@mike/contracts").ClientLibraryMarkResult>(
+            "matter.report",
+            `${clientLibraryPath(projectId)}/documents/${encodeURIComponent(documentId)}`,
+            { method: "DELETE" },
+        ),
+    );
+    if (!isPlainObject(result) || result.marked !== false) throw new Error("Malformed client library response");
+    return result;
+}
+
+// ---------------------------------------------------------------------------
 // The firm's linked WhatsApp number (docs/whatsapp.md): owners and admins only
 // ---------------------------------------------------------------------------
 

@@ -46,6 +46,7 @@ import { useAssignLatest } from "@/app/hooks/useLatestRef";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { DocumentWorkspaceScope } from "@/app/contexts/WorkspaceContext";
 import { useItemWorkspace } from "@/app/hooks/useItemWorkspace";
+import { useClientLibrary, type ClientLibraryHandle } from "@/app/hooks/useClientLibrary";
 import {
     type Capability,
     type ProjectRole,
@@ -138,6 +139,12 @@ type ProjectWorkspaceValue = {
      * closed until the server has told us it may open.
      */
     canDo: (capability: Capability) => boolean;
+    /**
+     * The client library of a retainer matter (docs/client-library.md): `hidden`
+     * everywhere else and for a person in training. The header's «Para el
+     * cliente» entry and the documents' «Permitir al cliente» read the same one.
+     */
+    clientLibrary: ClientLibraryHandle;
 };
 
 const ProjectWorkspaceContext =
@@ -536,6 +543,8 @@ export function ProjectWorkspaceProvider({
         }
     }
 
+    const clientLibrary = useClientLibrary(projectId, project?.matter_retainer === true && !!project.matter_role);
+
     const value = useMemo<ProjectWorkspaceValue>(
         () => ({
             projectId,
@@ -560,6 +569,7 @@ export function ProjectWorkspaceProvider({
             setOwnerOnlyAction,
             accessRole,
             canDo,
+            clientLibrary,
         }),
         [
             projectId,
@@ -579,6 +589,7 @@ export function ProjectWorkspaceProvider({
             setDocumentUploadHeaderAction,
             accessRole,
             canDo,
+            clientLibrary,
         ],
     );
 
@@ -647,6 +658,14 @@ export function ProjectWorkspaceProvider({
                                 ? () =>
                                       router.push(
                                           `/projects/${encodeURIComponent(projectId)}/matters/${encodeURIComponent(project.matter_id!)}/report`,
+                                      )
+                                : null
+                        }
+                        onOpenClientLibrary={
+                            project?.matter_id && clientLibrary.state.status === "ready"
+                                ? () =>
+                                      router.push(
+                                          `/projects/${encodeURIComponent(projectId)}/matters/${encodeURIComponent(project.matter_id!)}/client-library`,
                                       )
                                 : null
                         }

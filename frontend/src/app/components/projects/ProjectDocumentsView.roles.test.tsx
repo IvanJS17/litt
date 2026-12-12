@@ -41,6 +41,13 @@ const role = vi.hoisted(() => ({
     current: "editor" as ProjectRole | null,
 }));
 
+const HIDDEN_LIBRARY = vi.hoisted(() => ({
+    state: { status: "hidden" as const },
+    reload: () => {},
+    mark: async () => {},
+    unmark: async () => {},
+}));
+
 vi.mock("./ProjectWorkspace", () => ({
     ProjectSectionToolbar: ({ actions }: { actions?: ReactNode }) => (
         <div>{actions}</div>
@@ -65,6 +72,7 @@ vi.mock("./ProjectWorkspace", () => ({
         setDocumentUploadHeaderAction: vi.fn(),
         accessRole: role.current,
         canDo: (capability: Capability) => can(role.current, capability),
+        clientLibrary: HIDDEN_LIBRARY,
     }),
 }));
 

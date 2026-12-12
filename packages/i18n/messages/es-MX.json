@@ -1872,6 +1872,10 @@
       "matter_team_trainee_owner": "Una persona en formación no puede ser Responsable de una iguala. Elige a otra persona o déjala como Edita.",
       "matter_team_project_owner_missing": "Quien lleva el asunto debe seguir en el equipo.",
       "matter_not_retainer": "Este asunto no es una iguala, así que no tiene ficha del cliente, solicitudes ni radar de vencimientos.",
+      "client_library_trainee": "Las personas en formación no administran lo que el cliente puede leer. Lo hace un abogado del asunto.",
+      "client_library_not_retainer": "Solo un asunto de iguala tiene documentos para el cliente.",
+      "client_library_version_not_current": "El documento tiene una versión más nueva. Recarga y marca la actual.",
+      "client_library_matter_archived": "El asunto está archivado, así que sus documentos para el cliente no pueden cambiar.",
       "matter_owner_required": "Solo quien lleva el asunto puede hacer esto.",
       "matter_owner_target_invalid": "Elige a un miembro actual del despacho.",
       "matter_write_required": "Solo quien lleva el asunto y los editores pueden cambiar sus solicitudes.",
@@ -5897,6 +5901,48 @@
       "hint": "Incluye solo las propuestas enviadas a legal y no descartadas. Se genera para ti; LiTT no recibe nada.",
       "couldNotDownload": "No se pudo preparar el archivo para legal.",
       "sentAndDownloaded": "Enviada a legal. El archivo se descargó en tu equipo."
+    }
+  },
+  "clientLibrary": {
+    "title": "Para el cliente",
+    "nav": "Para el cliente",
+    "subtitle": "Las versiones de documentos que un abogado del asunto permitió que el cliente lea a través de Donna. Cada versión se marca por separado.",
+    "backToMatter": "Volver al asunto",
+    "couldNotLoad": "No se pudo cargar «Para el cliente».",
+    "retry": "Reintentar",
+    "loading": "Cargando «Para el cliente»",
+    "working": "Quitando…",
+    "couldNotMark": "No se pudo permitir el documento al cliente.",
+    "couldNotUnmark": "No se pudo quitar el documento del cliente.",
+    "allowed": "La versión actual quedó permitida para el cliente.",
+    "removed": "El documento ya no está para el cliente.",
+    "readOnly": "Solo propietarios y editores del asunto marcan documentos para el cliente. Aquí puedes ver lo marcado.",
+    "unavailable": {
+      "title": "«Para el cliente» no está disponible aquí",
+      "description": "Vive en los asuntos de iguala y no lo administran las personas en formación."
+    },
+    "state": {
+      "current": "Vigente",
+      "newerVersion": "Versión nueva sin marcar"
+    },
+    "action": {
+      "mark": "Permitir al cliente",
+      "unmark": "Quitar del cliente",
+      "markCurrent": "Marcar la versión actual"
+    },
+    "confirm": {
+      "title": "Permitir al cliente",
+      "message": "El cliente podrá leer esta versión a través de Donna.",
+      "confirm": "Permitir"
+    },
+    "list": {
+      "title": "Documentos para el cliente",
+      "none": "Todavía no hay documentos para el cliente. Marca uno desde el menú del documento con «Permitir al cliente».",
+      "unnamed": "Documento sin nombre",
+      "version": "Versión {number}",
+      "newerDetail": "se marcó la versión {marked} y la actual es la {current}, que el cliente aún no puede leer",
+      "markedBy": "Marcada por {name} el {date}",
+      "unknownPerson": "una persona que ya no está"
     }
   },
   "retainerReport": {

@@ -1872,6 +1872,10 @@
       "matter_team_trainee_owner": "A person in training cannot be in charge of a retainer. Choose someone else or leave them as Edits.",
       "matter_team_project_owner_missing": "Whoever runs the asunto must stay on the team.",
       "matter_not_retainer": "This matter is not a retainer matter, so it has no client profile, requests or deadline radar.",
+      "client_library_trainee": "People in training do not manage what the client can read. A lawyer of the matter does.",
+      "client_library_not_retainer": "Only a retainer matter has documents for the client.",
+      "client_library_version_not_current": "The document has a newer version. Reload and mark the current one.",
+      "client_library_matter_archived": "The matter is archived, so its documents for the client cannot change.",
       "matter_owner_required": "Only the matter owner can do this.",
       "matter_owner_target_invalid": "Choose a current member of the organization.",
       "matter_write_required": "Only the matter owner and editors can change this matter's requests.",
@@ -5897,6 +5901,48 @@
       "hint": "It holds only the proposals sent to legal and not discarded. It is generated for you; LiTT receives nothing.",
       "couldNotDownload": "The file for legal could not be prepared.",
       "sentAndDownloaded": "Sent to legal. The file was downloaded to your device."
+    }
+  },
+  "clientLibrary": {
+    "title": "For the client",
+    "nav": "For the client",
+    "subtitle": "The document versions a lawyer of the matter allowed the client to read through Donna. Each version is marked on its own.",
+    "backToMatter": "Back to matter",
+    "couldNotLoad": "Couldn't load \"For the client\".",
+    "retry": "Retry",
+    "loading": "Loading \"For the client\"",
+    "working": "Removing…",
+    "couldNotMark": "Couldn't allow the document for the client.",
+    "couldNotUnmark": "Couldn't remove the document from the client.",
+    "allowed": "The current version is now allowed for the client.",
+    "removed": "The document is no longer for the client.",
+    "readOnly": "Only the matter's owners and editors mark documents for the client. Here you can see what is marked.",
+    "unavailable": {
+      "title": "\"For the client\" is not available here",
+      "description": "It lives in retainer matters and people in training do not manage it."
+    },
+    "state": {
+      "current": "Current",
+      "newerVersion": "New version not marked"
+    },
+    "action": {
+      "mark": "Allow for the client",
+      "unmark": "Remove from the client",
+      "markCurrent": "Mark the current version"
+    },
+    "confirm": {
+      "title": "Allow for the client",
+      "message": "The client will be able to read this version through Donna.",
+      "confirm": "Allow"
+    },
+    "list": {
+      "title": "Documents for the client",
+      "none": "No documents for the client yet. Mark one from the document's menu with \"Allow for the client\".",
+      "unnamed": "Unnamed document",
+      "version": "Version {number}",
+      "newerDetail": "version {marked} was marked and the current one is {current}, which the client cannot read yet",
+      "markedBy": "Marked by {name} on {date}",
+      "unknownPerson": "a person who is no longer here"
     }
   },
   "retainerReport": {
