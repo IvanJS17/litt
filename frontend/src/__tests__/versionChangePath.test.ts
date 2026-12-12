@@ -6,8 +6,10 @@
 //   1. Every mikeApi function that writes to `/versions` is listed below, as one that changes the
 //      document's current version (GUARDED) or as one that provably does not (EXEMPT, with why).
 //      A new one is in neither list, so this test fails until its author decides.
-//   2. Every production file that calls a GUARDED function also calls `documentVersionChanged`
-//      (or is listed in DELEGATES with the file that announces for it).
+//   2. Every CALL of a GUARDED function in production code has `documentVersionChanged` right after
+//      it, in the same handler (ANNOUNCE_WINDOW lines), so a second, silent path inside a file that
+//      already announces for another one is caught. A file listed in DELEGATES announces through
+//      the file named there (UndoTurnEdits -> AssistantMessage).
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -36,6 +38,22 @@ const EXEMPT: Record<string, string> = {
 const DELEGATES: Record<string, string> = {
     "src/app/components/assistant/message/UndoTurnEdits.tsx": "src/app/components/assistant/AssistantMessage.tsx",
 };
+
+/** Lines after a guarded call within which the same handler must announce the change. */
+const ANNOUNCE_WINDOW = 15;
+
+/** The guarded calls in `code` that are not followed by an announcement within ANNOUNCE_WINDOW lines. */
+export function unannouncedCalls(code: string, guarded: readonly string[]): string[] {
+    const lines = code.split("\n");
+    const found: string[] = [];
+    lines.forEach((line, index) => {
+        const name = guarded.find((candidate) => new RegExp(`\\b${candidate}\\(`).test(line));
+        if (!name) return;
+        const after = lines.slice(index, index + ANNOUNCE_WINDOW + 1).join("\n");
+        if (!/\bdocumentVersionChanged\(/.test(after)) found.push(`${name} (line ${index + 1})`);
+    });
+    return found;
+}
 
 function files(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
@@ -76,14 +94,24 @@ describe("one path for a change of version", () => {
                 const rel = relative(ROOT, file);
                 if (rel === "frontend/src/app/lib/mikeApi.ts") continue;
                 const code = readFileSync(file, "utf8");
-                const calls = GUARDED.filter((name) => new RegExp(`\\b${name}\\(`).test(code));
-                if (calls.length === 0) continue;
                 const key = rel.replace(/^frontend\//, "");
                 const announcer = DELEGATES[key];
-                const text = announcer ? readFileSync(join(ROOT, "frontend", announcer), "utf8") : code;
-                if (!/\bdocumentVersionChanged\(/.test(text)) offenders.push(`${rel} calls ${calls.join(", ")}`);
+                if (announcer) {
+                    const calls = GUARDED.filter((name) => new RegExp(`\\b${name}\\(`).test(code));
+                    const text = readFileSync(join(ROOT, "frontend", announcer), "utf8");
+                    if (calls.length > 0 && !/\bdocumentVersionChanged\(/.test(text)) offenders.push(`${rel} calls ${calls.join(", ")}`);
+                    continue;
+                }
+                for (const call of unannouncedCalls(code, GUARDED)) offenders.push(`${rel}: ${call}`);
             }
         }
         expect(offenders).toEqual([]);
+    });
+
+    it("a second silent path in a file that already announces for another is caught", () => {
+        const announced = "const a = await uploadDocumentVersion(id, file);\ndocumentVersionChanged({ documentId: id });\n";
+        const silent = "const b = await deleteDocumentVersion(id, v);\nrefreshTable();\n" + "// filler\n".repeat(ANNOUNCE_WINDOW + 2) + "documentVersionChanged({ documentId: id });\n";
+        expect(unannouncedCalls(announced, GUARDED)).toEqual([]);
+        expect(unannouncedCalls(announced + silent, GUARDED)).toEqual(["deleteDocumentVersion (line 3)"]);
     });
 });

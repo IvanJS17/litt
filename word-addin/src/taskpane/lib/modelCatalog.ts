@@ -23,7 +23,7 @@ import type { ApiKeyStatus } from "../types";
 
 /** GET /user/api-keys' flat map in the shape the shared rules read. */
 export function providerKeyStates(status: ApiKeyStatus): ProviderKeyStates {
-  const { sources: _sources, enabled = {}, ...configured } = status;
+  const { sources = {}, enabled = {}, ...configured } = status;
   const providers = new Set([
     ...Object.keys(configured),
     ...Object.keys(enabled),
@@ -34,6 +34,9 @@ export function providerKeyStates(status: ApiKeyStatus): ProviderKeyStates {
       {
         configured: configured[provider as keyof typeof configured] === true,
         enabled: enabled[provider],
+        // Where the key comes from: a firm's status says "org", which is what lets an empty picker
+        // tell the person to ask the firm's administrators and not to open their own keys.
+        source: sources[provider] ?? null,
       },
     ]),
   );

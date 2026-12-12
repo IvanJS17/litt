@@ -151,6 +151,20 @@ describe("the shared rule", () => {
         expect(noModelsReason(none, {}, { allowPersonalKeys: true })).toBe("org-api-keys-or-own");
         expect(noModelsReason(none, {})).toBe("api-keys");
     });
+
+    it("a firm's key that is not usable yet points at the firm, not at the person's own keys", () => {
+        // The server marks the firm's keys "org" in its `effective` answer; the add-in keeps that origin.
+        const firmRouter = { ...(none as object), openrouter: true, sources: { openrouter: "org" } } as never;
+        expect(providerKeyStates(firmRouter).openrouter).toMatchObject({ configured: true, source: "org" });
+        expect(noModelsReason(firmRouter, {}, { allowPersonalKeys: false })).toBe("org-router-models");
+        const firmOff = { ...(withClaude as object), sources: { claude: "org" }, enabled: { claude: false } } as never;
+        expect(noModelsReason(firmOff, {}, { allowPersonalKeys: false })).toBe("org-providers-disabled");
+        // The same state from the person's own key stays a personal reason.
+        const ownRouter = { ...(none as object), openrouter: true, sources: { openrouter: "user" } } as never;
+        expect(noModelsReason(ownRouter, {}, { allowPersonalKeys: false })).toBe("router-models");
+        // A status without origins (Personal, older server) reads as unknown, not as the firm's.
+        expect(providerKeyStates(withClaude).claude).toMatchObject({ configured: true, source: null });
+    });
 });
 
 describe("getWorkspaceKeys", () => {

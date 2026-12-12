@@ -155,13 +155,13 @@ export function useWithdrawnVersions(): ReadonlySet<string> {
 }
 
 /**
- * What made `versionId` (default: the document's current version), if this session saw it;
- * undefined = not known. A cause recorded for another version never speaks for this one.
+ * What made `versionId` (default: the document's current version; `null` = a version that is not
+ * known, so no cause), if this session saw it; undefined = not known. A cause recorded for another version never speaks for this one.
  */
 export function useHeadCause(documentId: string, versionId?: string | null): HeadCause | undefined {
     const read = () => {
         const record = headCauses.get(documentId);
-        if (!record) return undefined;
+        if (!record || versionId === null) return undefined;
         return record.versionId === (versionId ?? heads.get(documentId)) ? record.cause : undefined;
     };
     return useSyncExternalStore(subscribe, read, read);

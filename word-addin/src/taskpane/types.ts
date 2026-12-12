@@ -261,6 +261,6 @@ export type ApiKeyProvider =
  * saved key is switched on.
  */
 export type ApiKeyStatus = Record<ApiKeyProvider, boolean> & {
-  sources?: Partial<Record<ApiKeyProvider, "user" | "env" | null>>;
+  sources?: Partial<Record<ApiKeyProvider, "user" | "org" | "env" | null>>;
   enabled?: Partial<Record<ApiKeyProvider, boolean>>;
 };

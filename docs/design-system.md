@@ -607,7 +607,9 @@ neighbours, never by clipping content:
   `widths.document` (480, min 320) exists only for the viewer on the right, and
   `workspaceRoom` is the same either way. The swap is CSS `order` and the fold
   is `hidden`: nothing remounts, so focus, scroll and an open Word document
-  survive. Opening a document shows a folded viewer (`openTab`). One panel at a
+  survive. Because nothing is reordered in the DOM, in layout B the Tab order is explorer, viewer,
+  chat, side chat while the screen shows explorer, chat, side chat, viewer; F6 and Shift+F6 follow
+  the visual order. Opening a document shows a folded viewer (`openTab`). One panel at a
   time ignores both and hides the buttons. Corner rounding comes from
   `panelEdge` (screen position), never from the JSX order. The choice lives in
   `localStorage` (`litt:workspace-layout`, `app/lib/workspaceLayoutPreference.ts`);
