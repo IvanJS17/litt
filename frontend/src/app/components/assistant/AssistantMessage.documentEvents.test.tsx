@@ -1,10 +1,23 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The answer's own cards ask which version is current: here each document is at the version it names.
+const mocks = vi.hoisted(() => ({ getDocument: vi.fn() }));
+vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
+    getDocument: mocks.getDocument,
+}));
+import { resetDocumentState } from "@/app/lib/documentState";
 import { AssistantMessage } from "./AssistantMessage";
 import type { AssistantEvent } from "../shared/types";
 
 describe("AssistantMessage document events", () => {
-    it("opens every identified event document in the document panel", () => {
+    beforeEach(() => {
+        resetDocumentState();
+        mocks.getDocument.mockImplementation(async (id: string) => ({ current_version_id: id === "document-1" ? "version-2" : id.replace("document-", "version-") }));
+    });
+
+    it("opens every identified event document in the document panel", async () => {
         const onOpenDocument = vi.fn();
         const events: AssistantEvent[] = [
             {
@@ -90,31 +103,9 @@ describe("AssistantMessage document events", () => {
         );
         fireEvent.click(editedButton);
 
-        expect(onOpenDocument.mock.calls).toEqual([
-            [
-                {
-                    documentId: "document-read",
-                    filename: "read.docx",
-                    versionId: "version-read",
-                    versionNumber: 2,
-                },
-            ],
-            [
-                {
-                    documentId: "document-find",
-                    filename: "searched.pdf",
-                    versionId: "version-find",
-                    versionNumber: 5,
-                },
-            ],
-            [
-                {
-                    documentId: "document-created",
-                    filename: "created.docx",
-                    versionId: "version-created",
-                    versionNumber: 3,
-                },
-            ],
+        // The answer's own cards (created, edited) first ask which version is current, so they land last.
+        await waitFor(() => expect(onOpenDocument).toHaveBeenCalledTimes(6));
+        expect(onOpenDocument.mock.calls.sort((a, b) => a[0].documentId.localeCompare(b[0].documentId))).toEqual([
             [
                 {
                     documentId: "document-copy-one",
@@ -133,16 +124,40 @@ describe("AssistantMessage document events", () => {
             ],
             [
                 {
+                    documentId: "document-created",
+                    filename: "created.docx",
+                    versionId: "version-created",
+                    versionNumber: 3,
+                },
+            ],
+            [
+                {
                     documentId: "document-edited",
                     filename: "edited.docx",
                     versionId: "version-edited",
                     versionNumber: 4,
                 },
             ],
+            [
+                {
+                    documentId: "document-find",
+                    filename: "searched.pdf",
+                    versionId: "version-find",
+                    versionNumber: 5,
+                },
+            ],
+            [
+                {
+                    documentId: "document-read",
+                    filename: "read.docx",
+                    versionId: "version-read",
+                    versionNumber: 2,
+                },
+            ],
         ]);
     });
 
-    it("gives the edit wrapper no View of its own: each change keeps its edit context", () => {
+    it("gives the edit wrapper no View of its own: each change keeps its edit context", async () => {
         const onOpenDocument = vi.fn();
         const onEditViewClick = vi.fn();
         const events: AssistantEvent[] = [
@@ -190,19 +205,19 @@ describe("AssistantMessage document events", () => {
         const viewButtons = screen.getAllByRole("button", { name: "View" });
         expect(viewButtons).toHaveLength(2);
         fireEvent.click(viewButtons[0]);
-        expect(onEditViewClick).toHaveBeenCalledWith(
+        await waitFor(() => expect(onEditViewClick).toHaveBeenCalledWith(
             expect.objectContaining({ edit_id: "edit-1" }),
             "agreement.docx",
             1,
-        );
+        ));
         expect(onOpenDocument).not.toHaveBeenCalled();
 
         fireEvent.click(viewButtons[1]);
-        expect(onEditViewClick).toHaveBeenLastCalledWith(
+        await waitFor(() => expect(onEditViewClick).toHaveBeenLastCalledWith(
             expect.objectContaining({ edit_id: "edit-2" }),
             "agreement.docx",
             2,
-        );
+        ));
     });
 
     it("offers the edits and documents a subagent made", () => {

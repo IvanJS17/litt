@@ -8,7 +8,7 @@
 // the viewer's own dirty state). The server's 409 stays the authority.
 
 import { useEffect, useSyncExternalStore } from "react";
-import { getDocument } from "@/app/lib/mikeApi";
+import { getDocument, MikeApiError } from "@/app/lib/mikeApi";
 
 /** undefined = being read; null = could not be known (the server decides at the click). */
 type Head = string | null | undefined;
@@ -120,6 +120,27 @@ function ensureHead(documentId: string): void {
             recomputeWithdrawn();
             changed();
         });
+}
+
+/**
+ * The document's current version AT THIS MOMENT: what the page already knows, else one read of the
+ * server. Used by the answer's «Ver» actions, which must open the current version and never the one
+ * an old answer made, so a failed read is reported as one, never as «unknown, open what you have»:
+ * `gone` = the person cannot reach the document (403/404), `failed` = network, server or no version.
+ */
+export type CurrentHead = { head: string } | { failure: "gone" | "failed" };
+
+export async function resolveCurrentHead(documentId: string): Promise<CurrentHead> {
+    const known = heads.get(documentId);
+    if (known) return { head: known };
+    try {
+        const head = (await getDocument(documentId)).current_version_id ?? null;
+        if (!head) return { failure: "failed" };
+        if (!heads.get(documentId)) noteDocumentHead(documentId, head);
+        return { head: heads.get(documentId) ?? head };
+    } catch (error) {
+        return { failure: error instanceof MikeApiError && (error.status === 403 || error.status === 404) ? "gone" : "failed" };
+    }
 }
 
 const subscribe = (listener: () => void) => {

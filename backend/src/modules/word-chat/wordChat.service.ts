@@ -213,6 +213,9 @@ async function getAccessibleWordChat(
   // A chat in a team organization's workspace stays with the organization:
   // its author reaches it only while still a member, and otherwise it reads
   // as missing, like any chat that is not theirs.
+  // A chat its author left behind when they left the organization stays with
+  // it (archived_at): it is no longer theirs, even if they are invited back.
+  if (data.archived_at) return { ok: true, value: null };
   if (!(await creatorCanReachWorkspace(db, userId, data.org_id as string | null))) {
     return { ok: true, value: null };
   }
@@ -292,7 +295,8 @@ export async function listWordChats(
       "id, user_id, org_id, title, model, reasoning_level, created_at, updated_at",
     )
     .eq("word_document_id", wordDocumentRowId)
-    .eq("user_id", args.userId);
+    .eq("user_id", args.userId)
+    .is("archived_at", null);
   // A Word chat's org_id is null or a team organization (resolveStandaloneOrgId
   // never stores a person's own), so these are workspaceMatches in SQL. The
   // organization's membership was checked by resolveWorkspaceFilter.

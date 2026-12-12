@@ -65,7 +65,7 @@ import {
 import { UndoTurnEdits } from "./message/UndoTurnEdits";
 import { FormatChangesCard } from "./message/FormatChangesCard";
 import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
-import { useWithdrawnVersions } from "@/app/lib/documentState";
+import { resolveCurrentHead, useDocumentHead, useWithdrawnVersions } from "@/app/lib/documentState";
 import { requestVersionHistory } from "@/app/lib/versionHistoryRequest";
 
 import type { TrainingNoteView } from "@mike/ui";
@@ -222,6 +222,8 @@ function AssistantMessageImpl({
     >({});
 
     // Documents whose viewer could not follow the version a decision made.
+    const viewing = useRef(new Set<string>());
+    const [openFailed, setOpenFailed] = useState<Map<string, "gone" | "failed">>(() => new Map());
     const [followFailed, setFollowFailed] = useState<Set<string>>(() => new Set());
 
     const handleEditResolved = (args: {
@@ -246,6 +248,39 @@ function AssistantMessageImpl({
         // viewer's tab and header move to the version the decision made (card or right-click).
         if (args.versionId) versionChanged(args.documentId, args.versionId, "decision");
     };
+
+    // «Ver» on an answer opens the document's CURRENT version, never the one that answer made, so
+    // nobody reads an old version believing it is current (owner decision 2026-12-12). `asIs` is
+    // what the click did before and still does when the answer's version IS the current one (or the
+    // current one cannot be known); `current` opens the document with no version asked for, which the
+    // panel resolves to the current one. Old versions stay reachable from the version history.
+    // If the current version cannot be read, NOTHING is opened (an old version must never pass for the
+    // current one): one calm line under the answer says why, and the click can be repeated.
+    const viewCurrent = (documentId: string, answerVersionId: string | null | undefined, asIs: () => void, current: () => void) => {
+        if (viewing.current.has(documentId)) return;
+        viewing.current.add(documentId);
+        void resolveCurrentHead(documentId)
+            .then((result) => {
+                setOpenFailed((failed) => {
+                    const next = new Map(failed);
+                    if ("failure" in result) next.set(documentId, result.failure);
+                    else next.delete(documentId);
+                    return next.size === failed.size && [...next].every(([id, kind]) => failed.get(id) === kind) ? failed : next;
+                });
+                if ("failure" in result) return;
+                if (result.head === answerVersionId) asIs();
+                else current();
+            })
+            .finally(() => viewing.current.delete(documentId));
+    };
+    // Only the "current" class of ANSWER_DOCUMENT_OPENS goes through here; the "named" class calls onOpenDocument as it is.
+    const openCurrent = (args: { documentId: string; filename: string; versionId: string | null; versionNumber: number | null }) =>
+        viewCurrent(
+            args.documentId,
+            args.versionId,
+            () => onOpenDocument?.(args),
+            () => onOpenDocument?.({ ...args, versionId: null, versionNumber: null }),
+        );
 
     // The ONE way this message tells the app a document has a new current version.
     const versionChanged = (
@@ -742,7 +777,7 @@ function AssistantMessageImpl({
                         event.document_id &&
                         onOpenDocument
                             ? () =>
-                                  onOpenDocument({
+                                  openCurrent({
                                       documentId: event.document_id!,
                                       filename: event.filename,
                                       versionId: event.version_id ?? null,
@@ -796,7 +831,7 @@ function AssistantMessageImpl({
                         event.document_id &&
                         onOpenDocument
                             ? () =>
-                                  onOpenDocument({
+                                  openCurrent({
                                       documentId: event.document_id,
                                       filename: event.filename,
                                       versionId: event.version_id || null,
@@ -1031,13 +1066,17 @@ function AssistantMessageImpl({
                                                         ann.edit_id,
                                                     ) ?? false
                                                 }
-                                                onViewClick={(a) =>
-                                                    onEditViewClick?.(
-                                                        a,
-                                                        e.filename,
-                                                        changeNumber,
-                                                    )
-                                                }
+                                                onViewClick={(a) => {
+                                                    const asIs = () => onEditViewClick?.(a, e.filename, changeNumber);
+                                                    viewCurrent(
+                                                        a.document_id,
+                                                        a.version_id,
+                                                        asIs,
+                                                        onOpenDocument
+                                                            ? () => onOpenDocument({ documentId: a.document_id, filename: e.filename, versionId: null, versionNumber: null })
+                                                            : asIs,
+                                                    );
+                                                }}
                                                 onResolveStart={
                                                     onEditResolveStart
                                                 }
@@ -1092,7 +1131,7 @@ function AssistantMessageImpl({
                                             onView={
                                                 onOpenDocument
                                                     ? () =>
-                                                          onOpenDocument({
+                                                          openCurrent({
                                                               documentId,
                                                               filename: event.filename,
                                                               versionId: event.version_id ?? null,
@@ -1190,7 +1229,7 @@ function AssistantMessageImpl({
                                     onOpen={
                                         onOpenDocument
                                             ? () =>
-                                                  onOpenDocument({
+                                                  openCurrent({
                                                       documentId: e.document_id,
                                                       filename: e.filename,
                                                       versionId:
@@ -1212,6 +1251,13 @@ function AssistantMessageImpl({
                                         isDocReloading?.(e.document_id) ?? false
                                     }
                                 />
+                                {onOpenDocument && (
+                                    <OpensCurrentVersionNote
+                                        documentId={e.document_id}
+                                        versionId={e.version_id ?? null}
+                                        versionNumber={e.version_number ?? null}
+                                    />
+                                )}
                                 {e.version_id && e.previous_version_id && (
                                     <UndoTurnEdits
                                         documentId={e.document_id}
@@ -1283,7 +1329,7 @@ function AssistantMessageImpl({
                                         onOpen={
                                             canOpen
                                                 ? () =>
-                                                      onOpenDocument!({
+                                                      openCurrent({
                                                           documentId:
                                                               documentId!,
                                                           filename: e.filename,
@@ -1297,6 +1343,12 @@ function AssistantMessageImpl({
                             })}
                         </div>
                     )}
+
+                {[...openFailed].map(([documentId, kind]) => (
+                    <p key={`open-failed-${documentId}`} role="status" className="mb-3 text-xs text-gray-600">
+                        {t(kind === "gone" ? "assistant.editCardsSection.openCurrentGone" : "assistant.editCardsSection.openCurrentFailed")}
+                    </p>
+                ))}
 
                 {stopped && (
                     <p className="mb-3 text-sm text-gray-500">{t("assistant.assistantMessage.stopped")}</p>
@@ -1404,4 +1456,16 @@ export function AssistantMessage(props: Props) {
         onEditResolved={props.onEditResolved ? handlers.onEditResolved : undefined}
         onEditError={props.onEditError ? handlers.onEditError : undefined}
     />;
+}
+
+/** A quiet line under an answer's document card when that answer's version is no longer the current one. */
+function OpensCurrentVersionNote({ documentId, versionId, versionNumber }: { documentId: string; versionId: string | null; versionNumber: number | null }) {
+    const t = useTranslations();
+    const head = useDocumentHead(documentId);
+    if (!versionId || versionNumber == null || !head || head === versionId) return null;
+    return (
+        <p role="note" className="text-xs text-gray-600">
+            {t("assistant.editCardsSection.opensCurrentVersion", { answer: versionNumber })}
+        </p>
+    );
 }

@@ -332,6 +332,9 @@
       "summaryPendingAcross": "{count, plural, one {# tracked change across {documents} documents} other {# tracked changes across {documents} documents}}",
       "summaryResolved": "{count, plural, one {# resolved tracked change} other {# resolved tracked changes}}",
       "summaryResolvedAcross": "{count, plural, one {# resolved tracked change across {documents} documents} other {# resolved tracked changes across {documents} documents}}",
+      "opensCurrentVersion": "This reply edited V{answer}; “View” opens the current version.",
+      "openCurrentGone": "This document is no longer available.",
+      "openCurrentFailed": "Could not check which version of the document is current, so nothing was opened. Try again.",
       "versionNotFollowed": "The decision was saved. Reopen the document to see the new version.",
       "view": "View"
     },

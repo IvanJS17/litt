@@ -452,6 +452,8 @@ describe("deleteAllUserChats", () => {
                 { id: "w-personal", user_id: "u1", word_document_id: "wd1", org_id: null },
                 { id: "w-firm", user_id: "u1", word_document_id: "wd1", org_id: "o1" },
                 { id: "w-colleague", user_id: "u2", word_document_id: "wd2", org_id: null },
+                // Left behind when u1 left the firm once: it stays with the firm, u1 deletes nothing of it.
+                { id: "w-left-behind", user_id: "u1", word_document_id: "wd1", org_id: "o1", archived_at: "2026-12-01T00:00:00Z" },
             ],
             word_chat_messages: [
                 { id: "wm-personal", chat_id: "w-personal" },
@@ -468,7 +470,7 @@ describe("deleteAllUserChats", () => {
             "tc-other-firm",
             "tc-colleague",
         ]);
-        expect(ids(tables.word_chats)).toEqual(["w-firm", "w-colleague"]);
+        expect(ids(tables.word_chats)).toEqual(["w-firm", "w-colleague", "w-left-behind"]);
         expect(ids(tables.word_chat_messages)).toEqual(["wm-firm"]);
         // One document can hold chats in several workspaces.
         expect(ids(tables.word_documents)).toEqual(["wd1", "wd2"]);
@@ -489,7 +491,7 @@ describe("deleteAllUserChats", () => {
             "tc-other-firm",
             "tc-colleague",
         ]);
-        expect(ids(tables.word_chats)).toEqual(["w-personal", "w-colleague"]);
+        expect(ids(tables.word_chats)).toEqual(["w-personal", "w-colleague", "w-left-behind"]);
         expect(ids(tables.word_chat_messages)).toEqual(["wm-personal"]);
         expect(ids(tables.word_documents)).toEqual(["wd1", "wd2"]);
         // The reviews themselves stay.

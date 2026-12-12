@@ -2925,6 +2925,9 @@ create table if not exists public.word_chats (
   -- The organization whose workspace its author started it in, fixed at
   -- creation, like a chat started on its own. Null is personal.
   org_id uuid references public.organizations(id) on delete restrict,
+  -- Set when its author left the organization: the chat stays with the
+  -- organization and is no longer reachable by them, even if invited back.
+  archived_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -27226,6 +27229,33 @@ alter table public.law_alert_sweeps
     )
   );
 
+-- 20261212_01_litt_word_chat_departure: a departing member's Word chats stay with the firm.
+alter table public.word_chats add column if not exists archived_at timestamptz;
+create or replace function public.archive_departed_member_word_chats()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  -- Security definer: the trigger also fires when the identity service deletes an
+  -- account (its membership rows cascade), a role with no grant on word_chats.
+  if public.org_is_team(old.org_id) then
+    update public.word_chats
+      set archived_at = now()
+      where org_id = old.org_id
+        and user_id = old.user_id
+        and archived_at is null;
+  end if;
+  return old;
+end;
+$$;
+
+revoke all on function public.archive_departed_member_word_chats() from public, anon, authenticated;
+grant execute on function public.archive_departed_member_word_chats() to service_role;
+
+drop trigger if exists org_members_archive_word_chats on public.org_members;
+create trigger org_members_archive_word_chats after delete
+  on public.org_members for each row
+  execute procedure public.archive_departed_member_word_chats();
+
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -27576,5 +27606,6 @@ insert into public.schema_migrations (filename) values
   ('20261209_10_litt_client_line_of_business.sql'),
   ('20261209_11_litt_law_alert_sweep.sql'),
   ('20261209_12_litt_law_alert_sweep_internal_failure.sql'),
-  ('20261210_01_litt_word_chat_workspaces.sql')
+  ('20261210_01_litt_word_chat_workspaces.sql'),
+  ('20261212_01_litt_word_chat_departure.sql')
 on conflict (filename) do nothing;

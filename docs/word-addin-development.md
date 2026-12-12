@@ -199,7 +199,12 @@ the web chat's: the route is judged with the chat's firm (a key the firm allows,
 fixed for the conversation, no fallback), attachments must be from the same
 workspace (`lib/documentWorkspace.ts`, for the stored history too), answers are
 judged when read, and the chat learns into the author's memory for that
-workspace only while they are a member. `GET /word-chat?workspace=` narrows the
+workspace only while they are a member. When a person leaves a firm (or is removed),
+their Word chats of that firm stay with the firm and are marked `archived_at`
+(migration `20261212_01_litt_word_chat_departure.sql`, the same rule as their matters): every
+read treats them as not theirs, also if they are invited back; nothing is deleted, their Personal
+chats are not touched, and deleting the account still removes them. No other member of the firm can open them from the Word or web chat surfaces yet (a training
+reader of a pupil's work can still see the title and the sources it may open). `GET /word-chat?workspace=` narrows the
 history; a non-member gets `404 workspace_not_found`. The pane's selection rules
 are `@mike/client`'s `workspaceSelection` and `@mike/ui`'s
 `useWorkspaceSelection` (the pane keeps the choice in `OfficeRuntime.storage`

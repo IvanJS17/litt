@@ -127,12 +127,12 @@ describe("AssistantMessage: one truth of the version after a decision", () => {
 });
 
 describe("AssistantMessage: tracked format changes say where to decide them", () => {
-    it("one minimal card per document: the count, where to decide, and «View»", () => {
+    it("one minimal card per document: the count, where to decide, and «View»", async () => {
         const onOpenDocument = vi.fn();
         render(<AssistantMessage events={edited([], { format_changes: 2 })} onOpenDocument={onOpenDocument} />);
         expect(screen.getByText("2 formatting changes in the document. Review them in the viewer (right-click → Accept or Reject).")).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: "View" }));
-        expect(onOpenDocument).toHaveBeenCalledWith({ documentId: "d1", filename: "lease.docx", versionId: "v2", versionNumber: 2 });
+        await waitFor(() => expect(onOpenDocument).toHaveBeenCalledWith({ documentId: "d1", filename: "lease.docx", versionId: "v2", versionNumber: 2 }));
     });
 
     it("counts add up across the calls of one reply, and a single one is singular", () => {
