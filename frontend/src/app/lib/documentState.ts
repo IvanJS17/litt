@@ -65,7 +65,7 @@ const subscribe = (listener: () => void) => {
 // The values are read INSIDE each snapshot, never in the hook body: the React Compiler
 // memoizes a body read of a module-level Map/Set by its keys (here `documentId`) and
 // would keep serving the first answer («being read») after every re-render. Production
-// is compiled, so `documentState.compiler.test.tsx` runs this hook the same way.
+// is compiled, so `documentState.test.tsx` runs this hook the same way.
 export function useDocumentState(documentId: string): { head: Head; dirty: boolean } {
     const readHead = () => heads.get(documentId);
     const readDirty = () => dirtyViewers.has(documentId);

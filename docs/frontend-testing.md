@@ -45,7 +45,7 @@ Production runs the React Compiler (`next.config.ts`: `reactCompiler: true`, def
 can pass every test without it and fail on screen: `useDocumentState` read a module-level `Map` by
 `documentId` in its body, the compiler memoized that read by the key, and «Volver a la versión
 anterior» never rendered (2026-12-12). So `vitest.config.mts` compiles the modules listed in `COMPILED`
-(`vitest.reactCompiler.ts`, a plugin over `@babel/core` and `babel-plugin-react-compiler`, the same
+(`vitest.reactCompiler.mts`, a plugin over `@babel/core` and `babel-plugin-react-compiler`, the same
 compiler and default options as the build), and their tests (and any component test that imports them) run
 what production runs. `eslint-plugin-react-hooks` (v7, from `eslint-config-next`) does NOT flag that
 pattern: reading mutable module state in a render is valid for the compiler, it only keeps the first
