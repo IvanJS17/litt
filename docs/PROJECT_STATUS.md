@@ -277,6 +277,12 @@ through its own `.env`.
 
 ## Open items
 
+- **Version truth follow-ups (open PR, after #572):** a Word save moves the tab, header and version menu
+  to the saved version; «Cargar la versión actual» moves the explorer; a window that learns the turn was
+  undone withdraws all its cards (derived from the head). See
+  [`document-editing.md`](document-editing.md) «One path for a change of version». Open reserve: the
+  conflict-only notice may still name the assistant from a stale head (W1).
+
 - **PR `fix/undo-aftermath` (design pass findings N7, N8 and the fold note, card t_f8877d4b), not
   merged yet.** After «Volver a la versión anterior» the whole screen moves to the restored version
   through one client path (`documentVersionChanged`, see [`document-editing.md`](document-editing.md)):

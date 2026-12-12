@@ -11,7 +11,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
 }));
 
 import { resetDocumentState, useDocumentState } from "@/app/lib/documentState";
-import { onDocumentVersionChanged, type DocumentVersionChange } from "@/app/lib/documentVersionChanged";
+import { documentVersionChanged, onDocumentVersionChanged, type DocumentVersionChange } from "@/app/lib/documentVersionChanged";
 import { resetFollowedVersions } from "@/app/lib/followDocumentVersion";
 import { AssistantMessage } from "./AssistantMessage";
 import type { AssistantEvent } from "../shared/types";
@@ -92,6 +92,33 @@ describe("«Volver» goes through the same path as a decision (one truth of the 
         render(<AssistantMessage events={events()} onDocumentVersionRestored={vi.fn()} />);
         await goBack();
         expect(await screen.findByText(/Reopen the document to see the new version|Vuelve a abrir|reopen/i)).toBeInTheDocument();
+    });
+});
+
+describe("N10: a window that learns the turn was undone withdraws ALL its cards (derived from the head, in one place)", () => {
+    const expectAllWithdrawn = () => {
+        const groups = screen.getAllByRole("group", { name: "Edit actions" });
+        expect(groups).toHaveLength(3);
+        for (const actions of groups) {
+            expect(within(actions).getByRole("button", { name: "Withdrawn" })).toBeDisabled();
+            expect(within(actions).getByRole("button", { name: "Accept" })).toBeDisabled();
+        }
+        expect(screen.queryByRole("button", { name: "Accept all" })).toBeNull();
+        expect(screen.queryByText(/changes marked/)).toBeNull();
+    };
+
+    it("learned live: the head becomes the version before the reply (no «Volver» here) and every card says «Withdrawn»", async () => {
+        render(<AssistantMessage events={events()} onDocumentVersionRestored={vi.fn()} />);
+        await screen.findByRole("button", { name: "Back to the previous version" });
+        expect(screen.getAllByRole("button", { name: "Reject" })[0]).toBeEnabled();
+        act(() => documentVersionChanged({ documentId: "d1", versionId: "v1", cause: "undo" }));
+        await waitFor(expectAllWithdrawn);
+    });
+
+    it("learned on load: the first read of the head is already the version before the reply", async () => {
+        mocks.getDocument.mockResolvedValue({ current_version_id: "v1" });
+        render(<AssistantMessage events={events()} />);
+        await waitFor(expectAllWithdrawn);
     });
 });
 

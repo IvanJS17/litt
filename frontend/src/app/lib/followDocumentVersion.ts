@@ -25,6 +25,14 @@ function nobodyShows(documentId: string): boolean {
     return ![...openByHost.values()].some((open) => open.has(documentId));
 }
 
+/**
+ * The head moved by whatever means: a viewer followed to another version is no longer where the
+ * document is, so a later change back to that version is news again (never deduplicated away).
+ */
+export function headMovedTo(documentId: string, versionId: string): void {
+    if (followed.get(documentId) !== versionId) followed.delete(documentId);
+}
+
 /** Test helper: forget everything. */
 export function resetFollowedVersions(): void {
     openByHost.clear();

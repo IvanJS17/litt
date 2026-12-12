@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { useDocumentHead } from "@/app/lib/documentState";
 import { listDocumentVersions, type DocumentVersion } from "@/app/lib/mikeApi";
 import {
     Dropdown,
@@ -38,6 +39,9 @@ export function DocumentVersionPicker({
     > | null>(null);
     const [error, setError] = useState(false);
     const [retry, setRetry] = useState(0);
+    // The list is read again on ANY version change of this document (a save, a «Volver», a decision,
+    // another window's), so the new version is listed and «Actual» is the real one.
+    const head = useDocumentHead(documentId);
     useEffect(() => {
         let cancelled = false;
         // eslint-disable-next-line react-hooks/set-state-in-effect -- load the version count for the displayed document
@@ -53,7 +57,7 @@ export function DocumentVersionPicker({
         return () => {
             cancelled = true;
         };
-    }, [documentId, versionId, retry]);
+    }, [documentId, versionId, head, retry]);
     // A hidden tab keeps no menu open (adjusted while rendering, not in an effect).
     if (!active && open) setOpen(false);
     // «Abrir historial de versiones» in a chat card opens this picker (now, or as soon as it mounts).

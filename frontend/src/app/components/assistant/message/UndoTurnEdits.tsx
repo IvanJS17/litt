@@ -18,7 +18,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { MikeApiError, restorePreviousDocumentVersion } from "@/app/lib/mikeApi";
 import { errorCode } from "@/app/lib/userFacingError";
-import { useDocumentState } from "@/app/lib/documentState";
+import { registerTurn, useDocumentState } from "@/app/lib/documentState";
 
 type Phase =
     | { kind: "idle" }
@@ -60,6 +60,8 @@ export function UndoTurnEdits({
     const t = useTranslations("assistant.eventBlocks");
     const [phase, setPhase] = useState<Phase>({ kind: "idle" });
     const { head, dirty } = useDocumentState(documentId);
+    // The store derives «this turn was undone» from the head (every card of the turn follows).
+    useEffect(() => registerTurn(documentId, versionId, previousVersionId), [documentId, versionId, previousVersionId]);
     // After «Conservar los cambios» the focus goes back to the button that opened the question.
     const button = useRef<HTMLButtonElement>(null);
     const refocus = useRef(false);

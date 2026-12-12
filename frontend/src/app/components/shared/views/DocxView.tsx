@@ -8,6 +8,7 @@ import { DocxRenderBoundary } from "./DocxRenderBoundary";
 import { DocxSaveErrorPopup } from "./DocxSaveErrorPopup";
 import { downloadBlob } from "@/app/lib/downloadDocument";
 import { announceDocRevisionsResolved } from "@/app/lib/docxDecisionBus";
+import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
 import { setViewerDirty, useHeadCause } from "@/app/lib/documentState";
 import { listDocumentVersions, type DocumentVersion } from "@/app/lib/mikeApi";
 import type { DocxCloseGuard, DocxMode, DocxSaveState, DocxSurface } from "./DocxRenderer.types";
@@ -105,12 +106,20 @@ export function DocxView(props: Props) {
     // What is on screen. A different document/version must never briefly display the
     // previous file, EXCEPT while the person has edits that are not saved: loading the
     // new version would drop them, so they are saved first, or the person is asked.
-    const [shown, setShown] = useState({ identity: wanted, documentId: props.documentId, versionId: props.versionId, displayUrl: props.displayUrl });
+    const [shown, setShown] = useState({ key: wanted, identity: wanted, documentId: props.documentId, versionId: props.versionId, displayUrl: props.displayUrl });
     const [waiting, setWaiting] = useState<string | null>(null);
-    const target = { identity: wanted, documentId: props.documentId, versionId: props.versionId, displayUrl: props.displayUrl };
+    // Versions this viewer made by saving: the tab moving to one of them is not a different file to open
+    // (the editor, its undo stack and selection stay).
+    const savedHere = useRef(new Set<string>());
+    const target = { key: wanted, identity: wanted, documentId: props.documentId, versionId: props.versionId, displayUrl: props.displayUrl };
     useEffect(() => {
         if (wanted === shown.identity) {
             setWaiting(null);
+            return;
+        }
+        if (props.versionId && savedHere.current.has(props.versionId) && props.documentId === shown.documentId && props.displayUrl === shown.displayUrl) {
+            setWaiting(null);
+            setShown({ ...target, key: shown.key });
             return;
         }
         const current = guard.current;
@@ -153,15 +162,19 @@ export function DocxView(props: Props) {
             },
         }
         : null;
+    const onVersionSaved = (version: DocumentVersion) => {
+        savedHere.current.add(version.id);
+        props.onVersionChange?.(version);
+    };
     return (
         <>
-            <DocxViewContent key={shown.identity} {...props} newVersion={newVersion} documentId={shown.documentId} versionId={shown.versionId} displayUrl={shown.displayUrl} onCloseGuardReady={onCloseGuardReady} />
+            <DocxViewContent key={shown.key} {...props} onVersionSaved={onVersionSaved} newVersion={newVersion} documentId={shown.documentId} versionId={shown.versionId} displayUrl={shown.displayUrl} onCloseGuardReady={onCloseGuardReady} />
         </>
     );
 }
 
 /** Manage the mounted document editor and its unsaved-change close guard. */
-function DocxViewContent(props: Props & { newVersion?: { load: () => void; versionId: string | null } | null }) {
+function DocxViewContent(props: Props & { onVersionSaved?: (version: DocumentVersion) => void; newVersion?: { load: () => void; versionId: string | null } | null }) {
     const t = useTranslations();
     const {
         documentId, versionId, displayUrl, refetchKey, cacheBytes = true,
@@ -193,6 +206,7 @@ function DocxViewContent(props: Props & { newVersion?: { load: () => void; versi
         documentId, versionId, filename: props.filename, bytes,
         enabled: canEdit && !displayUrl,
         exportDocx: () => surfaceRef.current?.exportDocx?.(),
+        onVersionSaved: props.onVersionSaved,
     });
     const { markChanged, adoptSnapshot, captureSnapshotRevision } = docxSave;
     const fetchRevision = useRef(0);
@@ -345,6 +359,9 @@ function DocxViewContent(props: Props & { newVersion?: { load: () => void; versi
             // the discard is taken back and saving keeps working.
             const undo = discard();
             props.onVersionChange(current);
+            // This window learned the current version: the explorer moves with the tab (no cause:
+            // nobody here made it). The announcement is once per version, so there is no loop.
+            documentVersionChanged({ documentId: props.documentId, versionId: current.id, versionNumber: current.version_number ?? null });
             window.setTimeout(() => {
                 if (stillMounted.current) undo?.();
             }, 250);
