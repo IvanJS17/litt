@@ -9,16 +9,29 @@
 
 /** A longer run is not a word or a figure (a URL, a line without spaces): leave the change as it is. */
 export const MAX_DISPLAY_GLUE = 60;
-const OPENING = /^[(\[{"'«“‘¿¡]+/u;
-const CLOSING = /[.,;:!?)\]}"'»”’…]+$/u;
+const LEADING_MARKS = new Set([..."([{\"'«“‘¿¡"]);
+const TRAILING_MARKS = new Set([..."\".,;:!?)]}'»”’…"]);
 const SPACE = /\s/u;
+
+/** `text` without the punctuation of the sentence around it, a character at a time (no backtracking). */
+function withoutLeading(text: string): string {
+  let start = 0;
+  while (start < text.length && LEADING_MARKS.has(text[start]!)) start++;
+  return text.slice(start);
+}
+
+function withoutTrailing(text: string): string {
+  let end = text.length;
+  while (end > 0 && TRAILING_MARKS.has(text[end - 1]!)) end--;
+  return text.slice(0, end);
+}
 
 /** The run of non-space characters ending `text`, scanned from the end: linear, and capped. */
 function runBefore(text: string): string {
   let start = text.length;
   while (start > 0 && !SPACE.test(text[start - 1]!) && text.length - start <= MAX_DISPLAY_GLUE) start--;
   const run = text.slice(start);
-  return run.length > MAX_DISPLAY_GLUE ? "" : run.replace(OPENING, "");
+  return run.length > MAX_DISPLAY_GLUE ? "" : withoutLeading(run);
 }
 
 /** The run of non-space characters starting `text`, scanned from the start: linear, and capped. */
@@ -26,7 +39,7 @@ function runAfter(text: string): string {
   let end = 0;
   while (end < text.length && !SPACE.test(text[end]!) && end <= MAX_DISPLAY_GLUE) end++;
   const run = text.slice(0, end);
-  return run.length > MAX_DISPLAY_GLUE ? "" : run.replace(CLOSING, "");
+  return run.length > MAX_DISPLAY_GLUE ? "" : withoutTrailing(run);
 }
 
 export interface DisplayWidening {
