@@ -792,7 +792,8 @@ export async function deleteAllUserChats(
             .from("word_chats")
             .delete()
             .eq("user_id", userId)
-            .eq("org_id", orgId);
+            .eq("org_id", orgId)
+            .is("archived_at", null);
         await throwIfError(wordResult.error, "Failed to delete Word chats");
         return { kept: split.kept.length + reviewChats.kept };
     }

@@ -306,7 +306,8 @@ async function loadUserWordChatsJudged(
     // document can hold chats in several workspaces, so an organization's
     // export lists only those its chats are in.
     const chats = await selectAll(db, "word_chats", {
-        filter: (query) => inWorkspace(query.eq("user_id", userId), orgId),
+        // Not the ones left behind when the holder left a firm: they stay with it.
+        filter: (query) => inWorkspace(query.eq("user_id", userId).is("archived_at", null), orgId),
         order: ["created_at"],
     });
     const allDocuments = await selectAll(db, "word_documents", {

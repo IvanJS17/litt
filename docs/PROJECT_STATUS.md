@@ -279,7 +279,9 @@ through its own `.env`.
 
 - **Owner decisions 2026-12-12 (open PR `feat/owner-decisions-20261212`):** (2) production refuses to
   start (API and worker, non-zero exit) with `EXTRACTION_ISOLATION=off`; development and tests may
-  still turn it off. (1) «Ver» on an answer's edit card, format card and document chip opens the
+  still turn it off. (3) A person's Word chats in a firm stay with the firm when they leave it
+  (`word_chats.archived_at`, migration `20261212_01_litt_word_chat_departure.sql`; review reserve
+  560-R2); nobody else reads them yet, nothing is deleted. (1) «Ver» on an answer's edit card, format card and document chip opens the
   document's current version ([`document-editing.md`](document-editing.md)). See [`deployment.md`](deployment.md) and `deploy/prod/README.md`.
 
 - **Version truth follow-ups (open PR, after #572):** a Word save moves the tab, header and version menu

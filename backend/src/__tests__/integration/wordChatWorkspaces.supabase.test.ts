@@ -155,6 +155,14 @@ maybeDescribe("a Word chat in a firm's workspace", () => {
         expect(await creatorCanReachWorkspace(db, person.leaver.id, null)).toBe(true);
         // The chat stays with the firm: nothing was deleted by the departure.
         expect((await admin.from("word_chats").select("id").eq("id", chat.leaverFirm)).data).toHaveLength(1);
+        // It is marked as left with the firm (so being invited back does not recover it) ...
+        const left = await admin.from("word_chats").select("archived_at").eq("id", chat.leaverFirm).single();
+        expect(left.data?.archived_at).not.toBeNull();
+        // ... and the person's Personal Word chats are not touched.
+        const personalId = "00000000-0000-4000-8000-0000000000a1";
+        expect((await admin.from("word_chats").insert({ id: personalId, word_document_id: wordDocument, user_id: person.leaver.id, org_id: null })).error).toBeNull();
+        expect((await admin.from("word_chats").select("archived_at").eq("id", personalId).single()).data?.archived_at).toBeNull();
+        await admin.from("word_chats").delete().eq("id", personalId);
     });
 
     it("exports each Word chat with its own workspace and clears one workspace at a time", async () => {

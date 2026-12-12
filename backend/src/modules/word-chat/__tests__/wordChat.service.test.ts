@@ -55,7 +55,7 @@ function makeDb(results: Record<string, Result | Result[]>): Db {
     const q: Record<string, unknown> = {};
     for (const m of [
       "select", "insert", "update", "upsert", "delete",
-      "eq", "in", "order", "limit", "range",
+      "eq", "in", "is", "order", "limit", "range",
     ]) q[m] = () => q;
     q.single = () => Promise.resolve(next(table));
     q.maybeSingle = () => Promise.resolve(next(table));
@@ -228,5 +228,35 @@ describe("word chat transcript", () => {
     const loaded = result.ok ? (result.messages[0].edits as { block_index: number }[]) : [];
     expect(loaded).toHaveLength(1200);
     expect(loaded[0].block_index).toBe(0);
+  });
+});
+
+describe("a Word chat left behind in a firm stays with the firm", () => {
+  const world = (archived: string | null) => tableDb({
+    word_documents: [{ id: "doc-row-1", user_id: "u1", client_document_id: DOCUMENT_ID }],
+    word_chats: [
+      { id: CHAT_ID, word_document_id: "doc-row-1", user_id: "u1", org_id: "firm", archived_at: archived, updated_at: "2026-12-01" },
+      { id: "personal-chat", word_document_id: "doc-row-1", user_id: "u1", org_id: null, archived_at: null, updated_at: "2026-12-02" },
+    ],
+    word_chat_messages: [{ id: MESSAGE_ID, chat_id: CHAT_ID, role: "assistant", content: "x", created_at: "2026-10-01" }],
+    word_document_edits: [],
+    organizations: [{ id: "firm", kind: "team" }],
+    // The person is a member again (invited back): membership alone must not give the chat back.
+    org_members: [{ org_id: "firm", user_id: "u1", role: "member" }],
+  });
+  const read = (fake: ReturnType<typeof world>) =>
+    getWordChatWithMessages(fake.db, { userId: "u1", clientDocumentId: DOCUMENT_ID, chatId: CHAT_ID });
+
+  it("a member who is in the firm and never left reads their chat", async () => {
+    expect(await read(world(null))).toMatchObject({ ok: true });
+  });
+
+  it("the same person, invited back after leaving, does not recover it (read as missing)", async () => {
+    expect(await read(world("2026-12-05T00:00:00Z"))).toEqual({ ok: false, kind: "not_found" });
+  });
+
+  it("the unnarrowed list leaves it out and keeps the Personal chat", async () => {
+    const result = await listWordChats(world("2026-12-05T00:00:00Z").db, { userId: "u1", clientDocumentId: DOCUMENT_ID, workspace: null, limit: 20, offset: 0 });
+    expect(result.ok ? (result.chats as { id: string }[]).map((chat) => chat.id) : null).toEqual(["personal-chat"]);
   });
 });

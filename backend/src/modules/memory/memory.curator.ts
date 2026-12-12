@@ -585,11 +585,12 @@ export async function loadConversation(
   } else if (state.surface === "word") {
     const { data, error } = await db
       .from("word_chats")
-      .select("id, user_id, org_id, model")
+      .select("id, user_id, org_id, model, archived_at")
       .eq("id", state.conversation_id)
       .maybeSingle();
     if (error) throw new Error("Memory curator could not load the Word chat");
-    if (!data || data.user_id !== state.actor_user_id) return null;
+    // A chat left behind when its author left the firm stays with the firm.
+    if (!data || data.user_id !== state.actor_user_id || data.archived_at) return null;
     orgId = (data.org_id as string | null) ?? null;
     // A Word chat is a standalone chat nobody else can read: like one in
     // the web assistant, it learns into its author's memory for its own
