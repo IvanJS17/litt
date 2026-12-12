@@ -40,6 +40,18 @@ describe("the decision of which training works a reader may see", () => {
         expect((await judgeWork(world.db, wordWork(1), READER)).open).toBe(true);
     });
 
+    it("a Word chat archived when its owner left the firm is gone: no title, nothing open", async () => {
+        const base = wordChats(2, () => openOnly);
+        base.word_chats[0] = { ...base.word_chats[0], archived_at: "2026-12-12T10:00:00Z" };
+        const world = memoryDb(base);
+        const sights = await judgeWorks(world.db, [wordWork(0), wordWork(1)], READER);
+        expect(sights.get(workKey(wordWork(0)))).toEqual({ place: null, open: false });
+        expect(sights.get(workKey(wordWork(1)))?.place?.title).toBe("t1");
+        expect(sights.get(workKey(wordWork(1)))?.open).toBe(true);
+        // the matter-only form (the account export) agrees
+        expect((await judgeWorkMatters(world.db, [wordWork(0)], READER)).get(workKey(wordWork(0)))?.place).toBeNull();
+    });
+
     it("judges a work in a matter by the matter, and a gone chat as not shown", async () => {
         openable.clear();
         const world = memoryDb({ chats: [{ id: id(80), project_id: PROJECT, title: "in a matter" }, { id: id(81), project_id: null, title: "free" }] });
