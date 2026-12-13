@@ -4,7 +4,7 @@ import type { Row, RpcHandler } from "./memoryDb";
  * The database functions of 20261213_01, 20261213_02 and 20261213_03, answered from the same tables, line for line as the SQL
  * does them. In the database the per-matter / per-group advisory lock makes each call atomic; here a handler is synchronous, so it
  * is atomic too. The SQL itself (the lock, the counts, the grants) is covered by donnaAnswerCap.postgres.test.ts and clientAnswers.postgres.test.ts,
- * which only run where a disposable PostgreSQL is given (they are skipped in CI).
+ * which only run where a disposable PostgreSQL is given (CI’s `postgres` job gives one).
  */
 export const donnaRpcs: Record<string, RpcHandler> = {
   reserve_client_assistant_answer: (args, tables) => {

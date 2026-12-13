@@ -112,9 +112,11 @@ describe.skipIf(!container)("matter requests in PostgreSQL", () => {
     });
 
     it("has a column for no hours, minutes or estimates", () => {
+        // The one exception is the triage run's `duration_ms`: how long the MODEL took, not anyone's work time.
         expect(
             psql(`select count(*) from information_schema.columns where table_schema = 'public'
-              and table_name like 'matter_request%' and column_name ~* '(hour|minute|estimate|duration|time_spent)'`),
+              and table_name like 'matter_request%' and column_name ~* '(hour|minute|estimate|duration|time_spent)'
+              and not (table_name = 'matter_request_triage_runs' and column_name = 'duration_ms')`),
         ).toBe("0");
     });
 

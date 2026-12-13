@@ -77,6 +77,78 @@ jobs:
       - name: Google Workspace approval database guarantees
         run: bash scripts/test-google-workspace-db.sh
 
+  # The opt-in `*.postgres.test.ts` suites (layer 6's five among them) need a real PostgreSQL: they create a throwaway database in
+  # ONE container and talk to it through `docker exec <container> psql`. In the backend job above they are skipped (no container),
+  # so a constraint, a grant, a row-level-security rule or a lock that only PostgreSQL can enforce was never checked in CI. This
+  # job starts one disposable container and runs ALL of them. Image: Supabase's PostgreSQL 17.11 from its public ECR mirror (no
+  # Docker Hub pull limit), the one these suites are developed against. Production runs 17.6.1.136 (deploy/prod/compose.yaml). The
+  # first CI run used that tag and memberRemovalAuth failed with the same SET ROLE error as on 17.11.0.011, so the tag is not its cause.
+  # Lean on purpose (TD-024): no coverage, no build, one container, 2 workers, and every file must pass or be named in the list below.
+  postgres:
+    name: PostgreSQL integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      MIKE_TEST_POSTGRES_CONTAINER: mike-ci-postgres
+      # Older files that fail on their own (none is layer 6). They RUN, and are allowed to fail only while they are named here, each
+      # with its exact error. The class rule (backend/scripts/check-postgres-report.cjs): the job FAILS if a file outside this list
+      # fails or is skipped, and FAILS if a file in this list passes (remove it from the list then). Both lists are printed in the log.
+      #  memberRemovalAuth   ERROR:  must be able to SET ROLE "supabase_auth_admin"
+      #  markdownVersions    ERROR:  function public.create_upload_session(unknown, unknown, unknown, jsonb, timestamp with time zone, jsonb, integer) is not unique
+      #  training            expected 'training_pupils_not_self'; got 'ERROR:  A person in training cannot be a mentor' (refuse_trainee_as_mentor())
+      #  orgDepartureRetention ERROR:  cannot change name of input parameter "p_token_sha256"
+      #  orgLifecycle        ERROR:  Organization deletion is not available (2 tests); ERROR:  audit_events is insert-only; UPDATE is not allowed (1 test)
+      #  documents.textSearch ../../../../migrations/20261101_23_document_text_backfill_from_unfinished.sql: No such file or directory
+      #                      (psql `\i` of a relative path from documents.textSearch.sql, not found inside the container)
+      #  orgs.privateContent ERROR:  owners have permission (pg_temp.assert_true in can_access_org_private_content)
+      POSTGRES_KNOWN_FAILING: memberRemovalAuth.postgres.test.ts markdownVersions.postgres.test.ts training.postgres.test.ts orgDepartureRetention.postgres.test.ts orgLifecycle.postgres.test.ts documents.textSearch.postgres.test.ts orgs.privateContent.postgres.test.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+
+      - name: Start PostgreSQL (the production image)
+        working-directory: .
+        run: |
+          start=$(date +%s)
+          docker run --name "$MIKE_TEST_POSTGRES_CONTAINER" -d -e POSTGRES_PASSWORD=postgres public.ecr.aws/supabase/postgres:17.11.0.011 >/dev/null
+          echo "pull and start: $(( $(date +%s) - start ))s"
+          # The image runs its own initialization (roles, extensions) and restarts the server once; ready is two answers in a row.
+          ok=0
+          for _ in $(seq 1 90); do
+            if docker exec "$MIKE_TEST_POSTGRES_CONTAINER" psql -U postgres -XqAt -c 'select 1' >/dev/null 2>&1; then
+              ok=$((ok + 1))
+              [ "$ok" -ge 3 ] && break
+            else
+              ok=0
+            fi
+            sleep 2
+          done
+          if [ "$ok" -lt 3 ]; then docker logs "$MIKE_TEST_POSTGRES_CONTAINER" >&2; exit 1; fi
+          docker exec "$MIKE_TEST_POSTGRES_CONTAINER" psql -U postgres -XqAt -c 'select version()'
+          echo "ready after $(( $(date +%s) - start ))s"
+
+      # Never fails by itself: the next step reads the report and decides (a known-failing file is supposed to fail here).
+      - name: Run every *.postgres.test.ts
+        run: npx vitest run postgres.test.ts --maxWorkers=2 --reporter=default --reporter=json --outputFile.json=postgres-report.json || true
+
+      - name: Files that must pass, files allowed to fail
+        run: node scripts/check-postgres-report.cjs postgres-report.json
+
+      - name: Remove the container
+        if: always()
+        working-directory: .
+        run: docker rm -f "$MIKE_TEST_POSTGRES_CONTAINER" >/dev/null 2>&1 || true
+
   deploy-scripts:
     name: Deployment script tests
     runs-on: ubuntu-latest

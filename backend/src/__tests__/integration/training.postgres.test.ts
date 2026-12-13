@@ -70,7 +70,7 @@ describe.skipIf(!container)("LiTT training rows in PostgreSQL", () => {
     });
 
     beforeEach(() => {
-        psql(`truncate auth.users, public.organizations, public.db_jobs cascade;
+        psql(`set session_replication_role = replica; truncate auth.users, public.organizations, public.db_jobs cascade; set session_replication_role = origin;
             insert into auth.users(id,email) values
                 (${q(OWNER)},'owner@example.test'), (${q(MENTOR)},'mentor@example.test'),
                 (${q(PUPIL)},'pupil@example.test');

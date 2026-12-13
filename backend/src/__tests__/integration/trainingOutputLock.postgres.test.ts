@@ -73,8 +73,8 @@ describe.skipIf(!container)("LiTT pasante seal and approvals in PostgreSQL", () 
     });
 
     beforeEach(() => {
-        psql(`truncate auth.users, public.organizations, public.documents,
-                public.training_version_approvals cascade;
+        psql(`set session_replication_role = replica; truncate auth.users, public.organizations, public.documents,
+                public.training_version_approvals cascade; set session_replication_role = origin;
             insert into auth.users(id,email) values
                 (${q(PUPIL)},'pupil@example.test'), (${q(LAWYER)},'lawyer@example.test');
             insert into public.organizations(id,name) values (${q(ORG)},'Despacho');

@@ -26,7 +26,7 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
     beforeAll(() => {
         execFileSync("docker", ["exec", container!, "createdb", "-U", "postgres", database]);
         created = true;
-        sql(`create schema auth;
+        sql(`create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
             create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now());`);
         sql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
         const migration = readFileSync(resolve(process.cwd(), "migrations/20261013_05_org_departure_retention.sql"), "utf8");
@@ -40,7 +40,7 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
         if (created) execFileSync("docker", ["exec", container!, "dropdb", "-U", "postgres", "--force", database]);
     });
     beforeEach(() => {
-        sql(`truncate auth.users,public.organizations,public.db_jobs cascade;
+        sql(`set session_replication_role = replica; truncate auth.users,public.organizations,public.db_jobs cascade; set session_replication_role = origin;
             insert into auth.users(id,email) values (${q(1)},'owner@example.test'),(${q(2)},'departing@example.test'),
                 (${q(3)},'remaining@example.test'),(${q(4)},'admin@example.test');
             insert into public.organizations(id,name,created_by) values (${q(10)},'Test org',${q(1)});

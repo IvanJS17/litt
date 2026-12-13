@@ -161,6 +161,28 @@ the backend and Playwright. Local runs can instead use a live Anthropic key with
 no endpoint override. Local runs without either configuration skip the chat
 flows; CI rejects that incomplete configuration.
 
+## PostgreSQL integration tests
+
+The backend's `*.postgres.test.ts` files (54 at the time of writing: layer 6's `clientLibrary`, `clientAssistant`, `donnaAnswerCap`, `whatsappDonnaDoor` and
+`clientAnswers`, and the older ones: `aiCallUsage`, `radar*`, `retainer*`, `training*`, …) check what only a real database can enforce: constraints, grants,
+row-level security, insert-only guards and locks. Each opts in with `MIKE_TEST_POSTGRES_CONTAINER=<container name>`, creates a throwaway database in that
+container through `docker exec <container> psql`, and drops it afterwards. Without the variable they skip themselves.
+
+What runs where:
+
+| Where | What |
+| --- | --- |
+| `ci.yml` › `backend` | the whole backend suite with coverage; the `*.postgres.test.ts` files **skip** here (no container) |
+| `ci.yml` › `postgres` | ONE container of `public.ecr.aws/supabase/postgres:17.11.0.011` (Supabase's public ECR mirror: no Docker Hub pull limit; production runs `17.6.1.136`), `MIKE_TEST_POSTGRES_CONTAINER` set, and `vitest run postgres.test.ts --maxWorkers=2`. `backend/scripts/check-postgres-report.cjs` then decides the job: every file outside `POSTGRES_KNOWN_FAILING` must pass whole (none failed or skipped), and a file inside the list that now passes fails the job (remove it from the list). Both lists are printed in the log with their counts |
+| `e2e.yml` | Playwright against local Supabase (a different database, not this variable) |
+| `scripts/test-google-workspace-db.sh` | its own `postgres:16-alpine` container, in the `backend` job |
+
+**Known failing files** (`POSTGRES_KNOWN_FAILING` in `ci.yml`, with each exact error in a comment there; none is layer 6; they are fixed in a separate change, and a name leaves the list when its file passes, which the job enforces). They run and are allowed to fail:
+`memberRemovalAuth`, `markdownVersions`, `training`, `orgDepartureRetention`, `orgLifecycle`, `documents.textSearch`, `orgs.privateContent`.
+
+Cost (TD-024): one extra job per push or PR run (`npm ci` from cache, a container pull and start, the files, no coverage, no build). Keep the tag in `ci.yml` in step with the one these suites are developed against. To run them locally: start a disposable `supabase/postgres` container, export the variable
+with its name and `npx vitest run postgres.test.ts` in `backend/`; remove the container afterwards.
+
 ## Make it merge-blocking
 
 The workflow failing is not enough on its own — GitHub will still allow the merge

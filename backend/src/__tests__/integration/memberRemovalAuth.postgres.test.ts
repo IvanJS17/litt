@@ -46,7 +46,7 @@ describe.skipIf(!container)("removing an organization member on Supabase's grant
         if (created) execFileSync("docker", ["exec", container!, "dropdb", "-U", "postgres", "--force", database]);
     });
     beforeEach(() => {
-        sql(`truncate auth.users,public.organizations cascade;
+        sql(`set session_replication_role = replica; truncate auth.users,public.organizations cascade; set session_replication_role = origin;
             insert into auth.users(id,email) values (${q(1)},'owner@example.test'),(${q(2)},'member@example.test');
             insert into public.organizations(id,name,created_by,kind) values (${q(10)},'Test org',${q(1)},'team');
             insert into public.org_members(org_id,user_id,role) values (${q(10)},${q(1)},'owner'),(${q(10)},${q(2)},'member');`);
