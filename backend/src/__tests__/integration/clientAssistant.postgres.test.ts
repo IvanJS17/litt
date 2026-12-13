@@ -160,7 +160,9 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
         psql(row());
         expect(failure(`update public.client_assistant_events set urgent = true`)).toContain("insert-only; UPDATE is not allowed");
         expect(failure(`delete from public.client_assistant_events`)).toContain("insert-only; DELETE is not allowed");
-        expect(failure(`truncate public.client_assistant_events`)).toContain("insert-only; TRUNCATE is not allowed");
+        // The record of what became of a reply points at the events, so the two are truncated together to reach the guards (a lone TRUNCATE is refused by the foreign key).
+        expect(failure(`truncate public.client_assistant_events`)).toContain("cannot truncate a table referenced in a foreign key constraint");
+        expect(failure(`truncate public.client_assistant_events, public.client_assistant_deliveries`)).toContain("insert-only; TRUNCATE is not allowed");
         expect(psql("select count(*) from public.client_assistant_events")).toBe("1");
     });
 
@@ -183,12 +185,12 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
     });
     describe("the texts of Donna's record (20261213_07_litt_donna_conversations.sql)", () => {
         const WHATSAPP_HASH = "b".repeat(32);
-        const whatsapp = (result = "answered") => row({ door: "whatsapp", result, question: "¿Dónde se paga la renta?", answer: "En las oficinas del arrendador.", chars: 25 });
+        const whatsapp = (result = "answered") => row({ door: "whatsapp", result, question: "¿Dónde se paga la renta?", answer: "En las oficinas del arrendador.", chars: 24 });
         const delivery = (extra: { event?: string; matter?: number; status?: string; reason?: string | null; text?: string } = {}) =>
             `insert into public.client_assistant_deliveries(matter_id, event_id, status, reason, reply_text)
              values (${q(extra.matter ?? MATTER)}, '${extra.event ?? "00000000-0000-4000-8000-00000000d001"}', '${extra.status ?? "sent"}', ${extra.reason === undefined ? "null" : extra.reason === null ? "null" : `'${extra.reason}'`}, '${extra.text ?? "En las oficinas del arrendador."}')`;
         const withEvent = (door = "whatsapp", result = "answered") =>
-            psql(`${row({ door, result, question: "¿Dónde se paga la renta?", answer: "En las oficinas.", chars: 25 }).replace("insert into public.client_assistant_events(", "insert into public.client_assistant_events(id, ").replace("values (", "values ('00000000-0000-4000-8000-00000000d001', ")}`);
+            psql(`${row({ door, result, question: "¿Dónde se paga la renta?", answer: "En las oficinas.", chars: 24 }).replace("insert into public.client_assistant_events(", "insert into public.client_assistant_events(id, ").replace("values (", "values ('00000000-0000-4000-8000-00000000d001', ")}`);
 
         it("keeps the question and the answer on a new row, flagged as recorded, for the test door and for WhatsApp", () => {
             psql(row({ door: "prueba", question: "¿Dónde se paga?", answer: "En las oficinas.", chars: 15 }));
