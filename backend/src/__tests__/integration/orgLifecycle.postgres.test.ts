@@ -79,7 +79,7 @@ describe.skipIf(!container && !pgliteModule)(
                 created = true;
             }
             await execute(
-                "create schema auth; create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now());",
+                "create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$; create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now());",
             );
             await execute(readFileSync(resolve("schema.sql"), "utf8"));
             // Replay the complete chain: older migrations must not overwrite

@@ -17,7 +17,7 @@ describe.skipIf(!container)("private organization content in PostgreSQL", () => 
     beforeAll(() => {
         execFileSync("docker", ["exec", container!, "createdb", "-U", "postgres", database]);
         created = true;
-        sql("create schema auth; create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now());");
+        sql("create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$; create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now());");
         sql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
     }, 60_000);
     afterAll(() => {

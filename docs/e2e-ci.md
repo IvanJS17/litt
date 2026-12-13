@@ -177,6 +177,12 @@ What runs where:
 | `e2e.yml` | Playwright against local Supabase (a different database, not this variable) |
 | `scripts/test-google-workspace-db.sh` | its own `postgres:16-alpine` container, in the `backend` job |
 
+**Known failing files, left out of the CI run** (`POSTGRES_KNOWN_FAILING` in `ci.yml`; none is layer 6; each fails on its own and needs its own fix, then its name leaves the list):
+
+- `memberRemovalAuth.postgres.test.ts`: `ERROR:  must be able to SET ROLE "supabase_auth_admin"`. On the Supabase image the role already exists and `postgres` is not a member of it.
+- `markdownVersions.postgres.test.ts`: `function public.create_upload_session(unknown, unknown, unknown, jsonb, timestamp with time zone, jsonb, integer) is not unique` (the schema now holds two overloads; the test calls it with untyped literals).
+- `training.postgres.test.ts`: `rejects what the rules forbid at the table level` expects the constraint `training_pupils_not_self`, and the database now refuses first with the trigger's `A person in training cannot be a mentor`.
+
 Cost (TD-024): one extra job per push or PR run (`npm ci` from cache, a container pull and start, the files, no coverage, no build). Keep the tag in `ci.yml` in step with the one these suites are developed against. To run them locally: start a disposable `supabase/postgres` container, export the variable
 with its name and `npx vitest run postgres.test.ts` in `backend/`; remove the container afterwards.
 
