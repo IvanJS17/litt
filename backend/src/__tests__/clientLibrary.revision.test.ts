@@ -38,4 +38,13 @@ describe("what a mark of the client library rests on", () => {
         expect(reader).toContain("security definer");
         expect(reader).toContain("set search_path = public");
     });
+
+    it("the records of the library are insert-only against TRUNCATE too, in the schema as in the migration", () => {
+        const migration = readFileSync(resolve(process.cwd(), "migrations/20261212_05_litt_client_library_no_truncate.sql"), "utf8");
+        for (const table of ["client_library_events", "client_authorized_events"]) {
+            const trigger = new RegExp(`create trigger ${table}_no_truncate_trigger\\s+before truncate on public\\.${table}\\s+for each statement execute function public\\.${table}_guard\\(\\)`);
+            expect(schema).toMatch(trigger);
+            expect(migration).toMatch(trigger);
+        }
+    });
 });

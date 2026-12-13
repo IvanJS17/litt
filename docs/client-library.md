@@ -146,7 +146,7 @@ All routes are under `/projects/:projectId/client-library`.
 
 | Route | Does |
 | --- | --- |
-| `GET /` | The pieces the caller can open now, newest mark first: document, file name, state (`current` or `newer_version`), marked and current version, who marked it and when. |
+| `GET /` | The pieces the caller can open now, newest mark first: document, file name, state (`current`, `newer_version` or `edited`), marked and current version, who marked it and when. |
 | `PUT /documents/:documentId` | Marks a version. Body `{ "version_id": "<the document's current version>" }`. |
 | `DELETE /documents/:documentId` | Removes the mark. |
 | `GET /people` | The people not removed, oldest first, the expired ones included: name, position, last four digits, status (`active` or `expired`), who added them and when, who confirmed them last and when, and when it ends. |
@@ -165,8 +165,8 @@ The shapes are `ClientLibrary`, `ClientLibraryPiece`, `ClientLibraryMarkInput`,
   current version is marked, **«Quitar del cliente»**. The menu entry is shown
   only to an owner or editor who is not in training.
 - The matter's menu and section bar have **«Para el cliente»**: the list, with the
-  document, the version, who marked it and when, and its state («Vigente» or
-  «Versión nueva sin marcar», with **«Marcar la versión actual»**). Every member of
+  document, the version, who marked it and when, and its state («Vigente»,
+  «Versión nueva sin marcar» or «Versión editada sin marcar», with **«Marcar la versión actual»**). Every member of
   the matter may open it except people in training.
 
 - Under it, **«Quién puede preguntar»**: the people, each with name, position,

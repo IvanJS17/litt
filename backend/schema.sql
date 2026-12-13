@@ -27422,6 +27422,18 @@ alter table public.client_authorized_events enable row level security;
 revoke all on public.client_authorized_events from public, anon, authenticated;
 grant select, insert on public.client_authorized_events to service_role;
 
+-- 20261212_05_litt_client_library_no_truncate: the two insert-only records of the client library also refuse TRUNCATE.
+
+drop trigger if exists client_library_events_no_truncate_trigger on public.client_library_events;
+create trigger client_library_events_no_truncate_trigger
+  before truncate on public.client_library_events
+  for each statement execute function public.client_library_events_guard();
+
+drop trigger if exists client_authorized_events_no_truncate_trigger on public.client_authorized_events;
+create trigger client_authorized_events_no_truncate_trigger
+  before truncate on public.client_authorized_events
+  for each statement execute function public.client_authorized_events_guard();
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -27776,5 +27788,6 @@ insert into public.schema_migrations (filename) values
   ('20261212_01_litt_word_chat_departure.sql'),
   ('20261212_02_litt_client_library.sql'),
   ('20261212_03_litt_client_library_reserves.sql'),
-  ('20261212_04_litt_client_authorized_people.sql')
+  ('20261212_04_litt_client_authorized_people.sql'),
+  ('20261212_05_litt_client_library_no_truncate.sql')
 on conflict (filename) do nothing;
