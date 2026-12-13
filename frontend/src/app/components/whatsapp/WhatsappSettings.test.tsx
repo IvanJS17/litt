@@ -105,7 +105,7 @@ describe("WhatsappSettings", () => {
     expect(within(guide).getByText("Get a prepaid SIM in the firm's name.")).toBeInTheDocument();
     expect(within(guide).getByText(/According to WhatsApp, a linked device is closed if that phone is not used for more than 14 days/)).toBeInTheDocument();
     expect(within(guide).getByText(/^Only the groups you assign to a matter: their messages and files/)).toBeInTheDocument();
-    expect(within(guide).getByText(/writes in the group only if a lawyer turns on/)).toBeInTheDocument();
+    expect(within(guide).getByText(/writes in the group only if an owner or editor of the matter/)).toBeInTheDocument();
     expect(within(guide).getByText(/Your personal chats, status updates, broadcast lists/)).toBeInTheDocument();
     expect(within(guide).getByText(/Assigning a group accepts its content/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Link number" })).toHaveLength(1);

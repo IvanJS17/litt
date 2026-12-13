@@ -1606,7 +1606,7 @@
       },
       "reads": {
         "title": "What LiTT reads",
-        "body": "Only the groups you assign to a matter: their messages and files. What they write reaches that matter; images and voice notes are not processed yet."
+        "body": "Only the groups you assign to a matter: their messages and files. What they write reaches that matter. Images and voice notes are saved as documents and are read or transcribed only with a key the firm itself saved; without one, the conversation line says the image was not read or the voice note was not transcribed."
       },
       "never": {
         "title": "What it never reads",
@@ -1614,7 +1614,7 @@
       },
       "now": {
         "title": "What happens to what is read",
-        "body": "Assigning a group accepts its content. In an iguala (retainer), Donna reads each petition as a request and it counts toward the month's limit; in any other matter, files are saved as documents and each day's conversation becomes one document. LiTT writes in the group only if a lawyer turns on «Donna answers in this group» for the matter: then Donna answers an authorized person of the client who mentions her or replies to one of her messages, and sends the answer a lawyer approved in a «Client question» request. Nothing else."
+        "body": "Assigning a group accepts its content. In an iguala (retainer), Donna reads each petition as a request and it counts toward the month's limit; in any other matter, files are saved as documents and each day's conversation becomes one document. LiTT writes in the group only if an owner or editor of the matter (or a firm administrator who is a member of the matter with that seat, except people in training) turns on «Donna answers in this group»: then Donna answers an authorized person of the client who mentions her or replies to one of her messages, only from the documents and answers marked for the client, citing them, or with the fixed phrase «No tengo una respuesta aprobada para eso. Lo turno al abogado.» (in Spanish, as the group reads it); and it sends the answer one of those people approved in a «Client question» request. Nothing else."
       }
     },
     "status": {
