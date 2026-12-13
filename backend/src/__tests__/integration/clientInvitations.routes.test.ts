@@ -9,10 +9,14 @@ import type { Row } from "../helpers/memoryDb";
 // is judged by the firm's switch through the guard), and that removing the person closes the account. Constraints, triggers (the
 // «invited» event is written by the database) and privileges run against PostgreSQL in clientInvitations.postgres.test.ts; the
 // second factor in clientLibraryStepUp.routes.test.ts; the limiter in clientInvitations.rateLimit.test.ts.
-const h = vi.hoisted(() => ({
-    caller: { id: "" },
-    state: null as null | { db: unknown; tables: Record<string, Row[]> },
-}));
+const h = vi.hoisted(() => {
+    // The invite route has its own hourly limit (clientInvitations.inviteLimit.test.ts); this file sends dozens.
+    process.env.RATE_LIMIT_CLIENT_INVITE_MAX = "1000";
+    return {
+        caller: { id: "" },
+        state: null as null | { db: unknown; tables: Record<string, Row[]> },
+    };
+});
 vi.mock("../../lib/supabase", () => ({
     createServerSupabase: vi.fn(() => h.state!.db),
 }));

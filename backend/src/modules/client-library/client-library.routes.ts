@@ -21,6 +21,10 @@
 // parse, call the facade, map the ServiceResult. Nothing here touches the database.
 
 import { Router, type Request, type Response } from "express";
+import rateLimit from "express-rate-limit";
+import { rateLimitedBody } from "../../lib/httpError";
+import { hours } from "../../lib/limiterWindow";
+import { envInt } from "../../lib/runtimeConfig";
 import { failure, sendServiceFailure, type ServiceResult } from "../../lib/serviceResult";
 import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
@@ -93,7 +97,22 @@ clientLibraryRouter.post("/people/:personId/reconfirm", requireAuth, requireMfaI
 }));
 
 // Inviting a person gives them a way to reach the matter's content (a client account), so it asks for the second factor when the account has one.
-clientLibraryRouter.post("/people/:personId/invite", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+// Each invitation that goes out is an email from the firm's sender, so the lane is bounded per person asking AND per matter (a
+// team of lawyers cannot add up to a flood). Only the invitations that were sent count: a refusal sends nothing.
+const inviteLimiter = (key: (req: Request, res: Response) => string) =>
+  rateLimit({
+    windowMs: hours(envInt("RATE_LIMIT_CLIENT_INVITE_WINDOW_HOURS", 1)),
+    max: envInt("RATE_LIMIT_CLIENT_INVITE_MAX", 20),
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipFailedRequests: true,
+    keyGenerator: (req, res) => key(req, res),
+    message: rateLimitedBody("Too many invitations. Please try again later."),
+  });
+const inviteByActorLimiter = inviteLimiter((_req, res) => `actor:${String(res.locals.userId)}`);
+const inviteByMatterLimiter = inviteLimiter((req) => `project:${String(req.params.projectId)}`);
+
+clientLibraryRouter.post("/people/:personId/invite", requireAuth, requireMfaIfEnrolled, inviteByActorLimiter, inviteByMatterLimiter, asyncRoute(async (req, res) => {
   send(res, await inviteClientPerson(createServerSupabase(), { projectId: req.params.projectId as unknown, personId: req.params.personId as unknown, actor: { userId: res.locals.userId as string, userEmail: (res.locals.userEmail as string | undefined) ?? null } }));
 }));
 
