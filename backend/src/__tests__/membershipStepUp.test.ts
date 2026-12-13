@@ -209,6 +209,28 @@ describe("second factor on the client library", () => {
 });
 
 // ---------------------------------------------------------------------------
+// The firm's switch «Cuentas de cliente» (docs/client-accounts.md): it decides whether a client's account can be reached at
+// all, so changing it asks for the second factor. Its path names none of the words above, so it is listed here and judged
+// against the live router.
+// ---------------------------------------------------------------------------
+
+describe("second factor on the firm's switch «Cuentas de cliente»", () => {
+    it("PUT /:orgId/client-accounts carries requireMfaIfEnrolled ahead of its handler", async () => {
+        const matching = (await routers(["orgs/orgs.routes.ts"])).flatMap(({ stack }) => stack).filter(({ route }) => route && [route.path].flat().includes("/:orgId/client-accounts") && route.methods.put);
+        expect(matching, "exactly one such route is registered").toHaveLength(1);
+        const handlers = matching[0].route!.stack.map((s) => s.handle);
+        const guard = handlers.indexOf(requireMfaIfEnrolled);
+        expect(guard).toBeGreaterThan(-1);
+        expect(guard).toBeLessThan(handlers.length - 1);
+    });
+
+    it("no other write is registered on that path", async () => {
+        const writes = (await routers(["orgs/orgs.routes.ts"])).flatMap(({ stack }) => stack).flatMap(({ route }) => (route && [route.path].flat().includes("/:orgId/client-accounts") ? Object.keys(route.methods).filter((m) => m !== "get") : []));
+        expect(writes).toEqual(["put"]);
+    });
+});
+
+// ---------------------------------------------------------------------------
 // The lawyer's answer to a «Consulta del cliente» (docs/client-library.md, «The lawyer's answer»): approving an answer sends it to
 // the client's group, sending it again repeats that, and removing an answer saved as a piece takes it out of what the client can reach,
 // so each asks for the second factor. A draft reaches nobody and asks none. Judged against the live router.

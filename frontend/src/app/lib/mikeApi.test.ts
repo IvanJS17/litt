@@ -65,6 +65,8 @@ import {
     deleteAllMemories,
     setOrgMemberDataPolicy,
     setOrgManagedAccounts,
+    getOrgClientAccounts,
+    setOrgClientAccounts,
     getOrgModelDefaults,
     updateOrgModelDefaults,
     getOrgOfferedModels,
@@ -3019,6 +3021,18 @@ describe("thin endpoint wrappers", () => {
             url: "/orgs/org-1/managed-accounts",
             method: "PUT",
             body: { managed_accounts: true },
+        },
+        {
+            name: "getOrgClientAccounts",
+            call: () => getOrgClientAccounts("org-1"),
+            url: "/orgs/org-1/client-accounts",
+        },
+        {
+            name: "setOrgClientAccounts",
+            call: () => setOrgClientAccounts("org-1", true),
+            url: "/orgs/org-1/client-accounts",
+            method: "PUT",
+            body: { client_accounts: true },
         },
         {
             name: "getOrgModelDefaults",

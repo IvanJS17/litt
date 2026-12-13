@@ -52,6 +52,8 @@ import {
     saveOrgApiKey,
     setOrgApiKeyEnabled,
     setOrgManagedAccounts,
+    getOrgClientAccounts,
+    setOrgClientAccounts,
     setOrgMemberDataPolicy,
     setOrgPersonalApiKeysAllowed,
     setMemberFirmKeyLimit,
@@ -592,6 +594,36 @@ orgsRouter.put(
             body: req.body,
         });
         if (!result.ok) return sendOrgFailure(res, result);
+        res.json(result.settings);
+    }),
+);
+
+// GET /orgs/:orgId/client-accounts — the firm's switch «Cuentas de cliente»
+// (docs/client-accounts.md; owner or admin). OFF until someone turns it on.
+orgsRouter.get("/:orgId/client-accounts", requireOrgAuth, asyncRoute(async (req, res) => {
+    const result = await getOrgClientAccounts(createServerSupabase(), {
+        userId: res.locals.userId as string,
+        orgId: req.params.orgId,
+    });
+    if (!result.ok) return sendOrgFailure(res, result);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(result.settings);
+}));
+
+// PUT /orgs/:orgId/client-accounts — { client_accounts: boolean }: it decides whether
+// a client's account can be reached at all, so it asks for the second factor when the
+// acting account has one (owner or admin). Each change is an insert-only record.
+orgsRouter.put(
+    "/:orgId/client-accounts",
+    requireOrgMutation,
+    asyncRoute(async (req, res) => {
+        const result = await setOrgClientAccounts(createServerSupabase(), {
+            actorId: res.locals.userId as string,
+            orgId: req.params.orgId,
+            enabled: req.body?.client_accounts,
+        });
+        if (!result.ok) return sendOrgFailure(res, result);
+        res.setHeader("Cache-Control", "private, no-store");
         res.json(result.settings);
     }),
 );

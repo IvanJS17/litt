@@ -2574,6 +2574,24 @@ export async function setOrgManagedAccounts(
     });
 }
 
+export interface OrgClientAccounts {
+    client_accounts: boolean;
+}
+
+/** The firm's switch «Cuentas de cliente» (owners and admins; off until someone turns it on). */
+export async function getOrgClientAccounts(orgId: string): Promise<OrgClientAccounts> {
+    return apiRequest<OrgClientAccounts>("organizations.manage", `/orgs/${orgId}/client-accounts`);
+}
+
+/** Turn the firm's switch «Cuentas de cliente» on or off (owners and admins; asks the second factor when enrolled). */
+export async function setOrgClientAccounts(orgId: string, enabled: boolean): Promise<OrgClientAccounts> {
+    return apiRequest<OrgClientAccounts>("organizations.manage", `/orgs/${orgId}/client-accounts`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_accounts: enabled }),
+    });
+}
+
 export type OrgModelField =
     | "title_model"
     | "tabular_model"

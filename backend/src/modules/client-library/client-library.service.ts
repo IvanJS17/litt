@@ -9,6 +9,8 @@ export { getClientLibrary } from "./client-library.read";
 export { markClientLibraryDocument, unmarkClientLibraryDocument } from "./client-library.write";
 export { getClientAuthorizedPeople, isAuthorizedClientSender } from "./client-library.people.read";
 export { addClientAuthorizedPerson, reconfirmClientAuthorizedPerson, removeClientAuthorizedPerson } from "./client-library.people.write";
+export { closeClientAccount, createClientAccount, isClientAccountUsable, normalizeClientEmail } from "./client-library.accounts";
+export type { ClientAccount, ClientAccountClosed, ClientAccountUnusableReason, ClientAccountUsable } from "./client-library.accounts";
 export { getWhatsappDoorSwitch, isWhatsappDoorOn, setWhatsappDoorSwitch } from "./client-library.whatsapp";
 export { answerClientQuestion } from "./client-library.assistant";
 export { tryClientAssistant } from "./client-library.assistant.try";

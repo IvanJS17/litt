@@ -1614,7 +1614,7 @@
       },
       "now": {
         "title": "What happens to what is read",
-        "body": "Assigning a group accepts its content. In an iguala (retainer), Donna reads each petition as a request and it counts toward the month's limit; in any other matter, files are saved as documents and each day's conversation becomes one document. LiTT writes in the group only if an owner or editor of the matter (or a firm administrator who is a member of the matter with that seat, except people in training) turns on «Donna answers in this group»: then Donna answers an authorized person of the client who mentions her or replies to one of her messages, only from the documents and answers marked for the client, citing them, or with the fixed phrase «No tengo una respuesta aprobada para eso. Lo turno al abogado.» (in Spanish, as the group reads it); and it sends the answer one of those people approved in a «Client question» request. Nothing else."
+        "body": "Assigning a group accepts its content. In an iguala (retainer), Donna reads each petition as a request and it counts toward the month's limit; in any other matter, files are saved as documents and each day's conversation becomes one document. LiTT writes in the group only if an owner or editor of the matter (or a firm administrator who is a member of the matter with that seat, except people in training) turns on «Donna answers in this group», a switch that exists only in iguala (retainer) matters: then Donna answers an authorized person of the client who mentions her or replies to one of her messages, only from the documents and answers marked for the client, citing them, or with the fixed phrase «No tengo una respuesta aprobada para eso. Lo turno al abogado.» (in Spanish, as the group reads it); and it sends the answer one of those people approved in a «Client question» request. Nothing else."
       }
     },
     "status": {
@@ -4068,6 +4068,12 @@
     "managedAccounts": {
       "label": "Firm-managed accounts",
       "help": "Accounts created by invitation from {firm} won't have a personal workspace: they'll only use the firm's workspace and keys. People who already had an account before the invitation are not affected. Any personal content they had is not deleted, but its owner can't open it while in the firm. We'll notify those people. The firm is responsible for this setting."
+    },
+    "clientAccounts": {
+      "label": "Client accounts",
+      "help": "Lets the people of a client you have authorized have an account of their own, later. Off by default; for now, turning it on gives nobody access.",
+      "loadFailed": "Could not load the client accounts switch",
+      "saveFailed": "Could not change the client accounts switch"
     },
     "profile": {
       "title": "Firm profile",
