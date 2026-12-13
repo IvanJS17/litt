@@ -22,10 +22,15 @@ import { recordAudit } from "../../lib/audit";
 import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
 import { hashWhatsappSender } from "../../lib/whatsappSender";
-import { isWhatsappDoorOn } from "../client-library/client-library.whatsapp";
-import { answerClientQuestion } from "../client-library/client-library.assistant";
-import { DOOR_CLIENT_REPLIES, doorAnswerReply, escalationClientReply, type ReplyLocale } from "../client-library/client-library.assistant.shared";
-import { isAuthorizedClientSender } from "../client-library/client-library.people.read";
+import {
+  answerClientQuestion,
+  DOOR_CLIENT_REPLIES,
+  doorAnswerReply,
+  escalationClientReply,
+  isAuthorizedClientSender,
+  isWhatsappDoorOn,
+  type ReplyLocale,
+} from "../client-library/client-library.service";
 import { checkIntakeTarget } from "../requests/requests.service";
 import { unwrap, type ParsedMessage } from "./whatsapp.message";
 import { DOOR_SEND_ATTEMPTS, DOOR_SEND_BACKOFF_MS, type WaDoorTools, type WaIncoming } from "./whatsapp.shared";

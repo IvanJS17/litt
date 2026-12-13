@@ -14,5 +14,5 @@ export { answerClientQuestion } from "./client-library.assistant";
 export { tryClientAssistant } from "./client-library.assistant.try";
 export { escalateClientQuestion, escalationIntakeKey } from "./client-library.assistant.escalate";
 export type { EscalateClientQuestionInput, EscalationOutcome } from "./client-library.assistant.escalate";
-export { ESCALATION_CLIENT_REPLIES, escalationClientReply } from "./client-library.assistant.shared";
-export type { AssistantResult } from "./client-library.assistant.shared";
+export { DOOR_CLIENT_REPLIES, doorAnswerReply, ESCALATION_CLIENT_REPLIES, escalationClientReply } from "./client-library.assistant.shared";
+export type { AssistantResult, ReplyLocale } from "./client-library.assistant.shared";
