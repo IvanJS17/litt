@@ -166,7 +166,7 @@ describe.skipIf(!container)("client invitations in PostgreSQL", () => {
             expect(psql(`select string_agg(column_name, ',' order by column_name) from information_schema.columns
                 where table_schema = 'public' and table_name in ('client_account_invitations', 'client_account_invitation_events') and column_name ~* '(token|secret|password|session)'`)).toBe("token_hash");
             const account = psql(insertAccountId());
-            for (const bad of ["", "abc", hash64(1).toUpperCase(), "g".repeat(64), `${hash64(1)}0`])
+            for (const bad of ["", "abc", "A".repeat(64), "g".repeat(64), `${hash64(1)}0`])
                 expect(failure(invite(account, { hash: bad })), JSON.stringify(bad)).toContain("client_account_invitations_hash_shape");
             expect(failure(`${invite(account)}`.replace(`'${hash64(1)}'`, "null"))).toContain("null value");
             psql(invite(account));

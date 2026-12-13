@@ -115,12 +115,12 @@ describe("the client namespace", () => {
     });
 
     it("every route of the live app under a client prefix carries requireClientAccountsEnabled ahead of its handler", async () => {
-        const { app } = await import("../app");
+        const { app } = await import("../app.js");
         expect(findUnguarded(stackOf(app as never)), "register requireClientAccountsEnabled before the handler of each route listed").toEqual([]);
     });
 
     it("the walk sees the client routes the app has (a new one changes the list), and nothing under the MCP prefix", async () => {
-        const { app } = await import("../app");
+        const { app } = await import("../app.js");
         const found = clientRoutes(stackOf(app as never));
         expect(found).toEqual(EXPECTED_CLIENT_ROUTES);
         expect(found.filter((route) => route.includes(CLIENT_MCP_ROUTE_PREFIX))).toEqual([]);
