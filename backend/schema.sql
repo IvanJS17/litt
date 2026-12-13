@@ -28173,6 +28173,7 @@ grant execute on function public.enqueue_client_answer_reply(uuid, text, uuid, u
 grant execute on function public.matter_member_in_training(uuid, uuid) to service_role;
 
 -- 20261213_05_litt_client_accounts: Donna layer 7, C7-1 and C7-2: the firm's switch «Cuentas de cliente» (insert-only record) and the identity of a client's account tied to an authorized person (insert-only; no sign-in, no password, no session).
+-- Note: the header of that migration says the plan was not yet approved by the owner. It shipped and is in force: the behaviour it describes (the firm's switch, off by default; an account tied to one authorized person; insert-only records) is the intended one. The migration file is not edited because deployments have already run it.
 
 -- ---------------------------------------------------------------------------
 -- C7-1: the firm's switch
