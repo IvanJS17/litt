@@ -107,7 +107,7 @@ describe.skipIf(!container)("client library records in PostgreSQL", () => {
     });
 
     it("is created by the migration over the final schema without changing it (re-run twice in setup)", () => {
-        expect(psql(`select count(*) from pg_trigger where tgrelid = 'public.client_library_events'::regclass and not tgisinternal`)).toBe("1");
+        expect(psql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.client_library_events'::regclass and not tgisinternal`)).toBe("client_library_events_guard_trigger,client_library_events_no_truncate_trigger");
         expect(psql(`select count(*) from public.schema_migrations where filename = '20261212_02_litt_client_library.sql'`)).toBe("1");
     });
 

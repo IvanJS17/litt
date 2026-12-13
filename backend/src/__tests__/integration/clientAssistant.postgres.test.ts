@@ -74,7 +74,7 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
     });
 
     it("is created by the migration over the final schema without changing it (re-run twice in setup)", () => {
-        expect(psql(`select count(*) from pg_trigger where tgrelid = 'public.client_assistant_events'::regclass and not tgisinternal`)).toBe("2");
+        expect(psql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.client_assistant_events'::regclass and not tgisinternal`)).toBe("client_assistant_events_guard_trigger,client_assistant_events_no_truncate_trigger");
         expect(psql(`select count(*) from public.schema_migrations where filename = '20261212_06_litt_client_assistant_events.sql'`)).toBe("1");
     });
 
