@@ -193,7 +193,7 @@ export function ClientDonnaConversations({ projectId, matterId }: { projectId: s
                 ) : null}
                 {(delivery.state === "sent" || delivery.state === "not_sent") && delivery.text !== row.answer ? (
                   <div>
-                    <p className="text-xs font-medium text-gray-500">{t("sentTextLabel")}</p>
+                    <p className="text-xs font-medium text-gray-500">{t(delivery.state === "sent" ? "sentTextLabel" : "notSentTextLabel")}</p>
                     <p className="whitespace-pre-wrap text-sm text-gray-700 [overflow-wrap:anywhere]">{delivery.text}</p>
                   </div>
                 ) : null}

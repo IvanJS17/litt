@@ -6001,6 +6001,7 @@
     "citationAnswer": "Lawyer's answer of {date}",
     "citationAnswerUndated": "Lawyer's answer",
     "sentTextLabel": "Text sent",
+    "notSentTextLabel": "Text that was not sent",
     "delivery": {
       "sent": "Sent by WhatsApp on {when}.",
       "notSent": "Not sent: {reason}",

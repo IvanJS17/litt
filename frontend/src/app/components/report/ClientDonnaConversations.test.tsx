@@ -66,6 +66,23 @@ describe("ClientDonnaConversations", () => {
     expect(mocks.get).toHaveBeenCalledWith("project-1", { limit: 25 });
   });
 
+  it("an answer that was not sent never calls its text «sent», in either language", async () => {
+    for (const [locale, notSentLabel, sentLabel, notSentLine] of [
+      ["es-MX", "Texto que no se envió", "Texto enviado", /No enviada:/],
+      ["en-US", "Text that was not sent", "Text sent", /Not sent:/],
+    ] as const) {
+      mocks.get.mockResolvedValue(page([conversation({
+        delivery: { state: "not_sent", reason: "send_failed", at: "2026-12-12T18:00:05Z", text: "En las oficinas del arrendador.\n\nFuente: Contrato.docx" },
+      })]));
+      const { unmount } = renderSection(locale);
+      const row = await screen.findByTestId("conversation");
+      expect(row).toHaveTextContent(notSentLine);
+      expect(within(row).getByText(notSentLabel)).toBeInTheDocument();
+      expect(within(row).queryByText(sentLabel)).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it("is titled «Conversaciones con Donna» in both languages, never the cap's «Respuestas de Donna»", async () => {
     const view = renderSection("en-US");
     expect(await screen.findByRole("heading", { name: "Conversations with Donna" })).toBeInTheDocument();
