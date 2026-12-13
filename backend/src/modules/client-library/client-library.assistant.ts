@@ -23,7 +23,9 @@
  * (a mark removed, a version replaced or a document trashed while the model worked ends in the lawyer). Every piece the
  * model was given is checked again, not only the ones it cited, and an answer that states a deadline, an amount or a
  * date goes to the lawyer however the model worded it.
- * Every result is one insert-only row (`client_assistant_events`) written before it is returned.
+ * Every result is one insert-only row (`client_assistant_events`) written before it is returned: the question's text, the answer
+ * Donna composed (or the fixed phrase of a hand-over), who, which door, when and what it cited (docs/client-library.md, «Conversaciones
+ * con Donna»). The text is never logged. A door that sends the answer appends what became of the send (`recordDonnaDelivery`).
  *
  * An escalation from the client's own door also creates ONE request for the matter's lawyers
  * (`escalateClientQuestion`); an answer never does, and the lawyer's test door never does.
@@ -64,6 +66,7 @@ import {
   pieceRef,
   QUESTION_FENCE_TAG,
   questionSignals,
+  recordedText,
   scannedQuestion,
   TITLE_FENCE_TAG,
   TITLE_MAX_CHARS,
@@ -117,8 +120,12 @@ async function recordResult(
   question: string,
   result: AssistantResult,
   cited: readonly Cited[],
-): Promise<void> {
+  /** What the client is told: the answer Donna composed, or the fixed phrase of a hand-over. */
+  answerText: string,
+): Promise<string> {
+  const eventId = crypto.randomUUID();
   const { error } = await db.from("client_assistant_events").insert({
+    id: eventId,
     matter_id: scope.matterId,
     door: input.door,
     asked_by_user_id: input.askedBy.userId,
@@ -136,11 +143,16 @@ async function recordResult(
     request_id: result.kind === "escalated" ? (result.requestId ?? null) : null,
     question_sha256: crypto.createHash("sha256").update(question, "utf8").digest("hex"),
     question_chars: [...question].length,
+    // The texts themselves (owner decision of 2026-12-13): what was asked and what Donna answered, kept with the result.
+    recorded_texts: true,
+    question_text: recordedText(question),
+    answer_text: recordedText(answerText),
     ...(input.senderHash ? { sender_hash: input.senderHash } : {}),
     created_at: (input.now ?? new Date()).toISOString(),
   });
   // The record comes first: a result that cannot be recorded is not given.
   if (error) throw new Error("Client assistant record failed", { cause: error });
+  return eventId;
 }
 
 /**
@@ -176,8 +188,9 @@ async function escalate(
     ...(keyIssue ? { keyIssue } : {}),
     ...(handed.requestId ? { requestId: handed.requestId } : {}),
   };
-  await recordResult(db, scope, input, question, result, []);
-  return result;
+  // The fixed phrase the client is shown (or would be shown, from the lawyer's test) is the answer of a hand-over.
+  const eventId = await recordResult(db, scope, input, question, result, [], handed.reply);
+  return { ...result, eventId };
 }
 
 /**
@@ -401,13 +414,14 @@ export async function answerClientQuestion(call: AnswerClientQuestionInput, deps
         },
   );
   const result: AssistantResult = { kind: "answered", text: reply.answer, citations, urgent: signals.urgent };
-  await recordResult(
+  const eventId = await recordResult(
     db,
     scope,
     input,
     question,
     result,
     citations.map((one): Cited => (one.kind === "answer" ? { answerId: one.answerId } : { documentId: one.documentId, versionId: one.versionId, versionNumber: one.versionNumber })),
+    result.text,
   );
-  return result;
+  return { ...result, eventId };
 }

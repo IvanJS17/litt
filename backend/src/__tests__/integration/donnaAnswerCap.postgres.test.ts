@@ -41,8 +41,8 @@ const reserve = (when: string, reserveIt = true, matter = MATTER, door = "whatsa
   `select o_allowed, o_used, o_cap, o_reservation_id is not null from public.reserve_client_assistant_answer(${q(matter)}, '${door}', ${MONTH}, timestamptz '${when}', 50, 300, ${reserveIt})`;
 const capRow = (value: number) => `insert into public.client_assistant_cap_events(matter_id, monthly_cap, actor_user_id) values (${q(MATTER)}, ${value}, ${q(USER)})`;
 const event = (result: "answered" | "escalated", door: string, at: string, reservation: string | null = null) =>
-  `insert into public.client_assistant_events(matter_id, door, result, reason, cited, question_sha256, question_chars, created_at, reservation_id)
-   values (${q(MATTER)}, '${door}', '${result}', ${result === "answered" ? "null" : "'no_piece'"}, ${result === "answered" ? `'[{"document_id":"d","version_id":"v","version_number":1}]'::jsonb` : "'[]'::jsonb"}, '${"a".repeat(64)}', 3, timestamptz '${at}', ${reservation ? `'${reservation}'` : "null"})`;
+  `insert into public.client_assistant_events(matter_id, door, result, reason, cited, question_sha256, question_chars, question_text, answer_text, created_at, reservation_id)
+   values (${q(MATTER)}, '${door}', '${result}', ${result === "answered" ? "null" : "'no_piece'"}, ${result === "answered" ? `'[{"document_id":"d","version_id":"v","version_number":1}]'::jsonb` : "'[]'::jsonb"}, '${"a".repeat(64)}', 3, 'abc', 'Respuesta', timestamptz '${at}', ${reservation ? `'${reservation}'` : "null"})`;
 const TRIGGERS = (table: string) => `${table}_guard_trigger,${table}_no_truncate_trigger`;
 
 describe.skipIf(!container)("the assistant's answer cap and the door's hourly bound in PostgreSQL", () => {
@@ -176,9 +176,9 @@ describe.skipIf(!container)("the assistant's answer cap and the door's hourly bo
   });
 
   it("a request or an event may carry the reason cap_reached", () => {
-    psql(`insert into public.client_assistant_events(matter_id, door, result, reason, question_sha256, question_chars)
-          values (${q(MATTER)}, 'whatsapp', 'escalated', 'cap_reached', '${"a".repeat(64)}', 3)`);
-    expect(failure(`insert into public.client_assistant_events(matter_id, door, result, reason, question_sha256, question_chars)
-          values (${q(MATTER)}, 'whatsapp', 'escalated', 'surprise', '${"a".repeat(64)}', 3)`)).toContain("client_assistant_events_reason_check");
+    psql(`insert into public.client_assistant_events(matter_id, door, result, reason, question_sha256, question_chars, question_text, answer_text)
+          values (${q(MATTER)}, 'whatsapp', 'escalated', 'cap_reached', '${"a".repeat(64)}', 3, 'abc', 'Respuesta')`);
+    expect(failure(`insert into public.client_assistant_events(matter_id, door, result, reason, question_sha256, question_chars, question_text, answer_text)
+          values (${q(MATTER)}, 'whatsapp', 'escalated', 'surprise', '${"a".repeat(64)}', 3, 'abc', 'Respuesta')`)).toContain("client_assistant_events_reason_check");
   });
 });

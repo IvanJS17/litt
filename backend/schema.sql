@@ -27434,7 +27434,7 @@ create trigger client_authorized_events_no_truncate_trigger
   before truncate on public.client_authorized_events
   for each statement execute function public.client_authorized_events_guard();
 
--- 20261212_06_litt_client_assistant_events: what the client's assistant did with each question (insert-only; no question text).
+-- 20261212_06_litt_client_assistant_events: what the client's assistant did with each question (insert-only; its texts were added by 20261213_07, below).
 
 create table if not exists public.client_assistant_events (
   id uuid primary key default gen_random_uuid(),
@@ -28566,6 +28566,117 @@ revoke all on public.client_account_invitation_events from public, anon, authent
 grant select, insert on public.client_account_invitations to service_role;
 grant select, insert on public.client_account_invitation_events to service_role;
 
+-- 20261213_07_litt_donna_conversations: Donna's full record: the question's text and the answer Donna composed kept on each event (insert-only), and what became of a WhatsApp reply as a second insert-only row.
+
+alter table public.client_assistant_events
+  add column if not exists recorded_texts boolean not null default false,
+  add column if not exists question_text text,
+  add column if not exists answer_text text;
+-- The rows that exist now keep false (the column was added with it); every row from now on is true unless it says otherwise.
+alter table public.client_assistant_events alter column recorded_texts set default true;
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_texts_shape;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_texts_shape
+  check (recorded_texts = (question_text is not null and answer_text is not null));
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_texts_bounds;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_texts_bounds
+  check (
+    not recorded_texts
+    or (
+      char_length(question_text) <= 1500
+      and question_chars = char_length(question_text)
+      and char_length(answer_text) between 1 and 2000
+    )
+  );
+
+-- A new row always carries its texts (a row from before this migration is the only kind that does not).
+create or replace function public.client_assistant_events_texts_guard()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.recorded_texts is not true then
+    raise exception 'a client assistant event must carry its texts'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.client_assistant_events_texts_guard() from public, anon, authenticated;
+
+drop trigger if exists client_assistant_events_texts_trigger on public.client_assistant_events;
+create trigger client_assistant_events_texts_trigger
+  before insert on public.client_assistant_events
+  for each row execute function public.client_assistant_events_texts_guard();
+
+-- A delivery names its event and the event's matter together.
+create unique index if not exists client_assistant_events_id_matter_idx
+  on public.client_assistant_events (id, matter_id);
+
+create table if not exists public.client_assistant_deliveries (
+  id uuid primary key default gen_random_uuid(),
+  seq bigint generated always as identity,
+  matter_id uuid not null references public.matters(id) on delete restrict,
+  event_id uuid not null,
+  status text not null check (status in ('sent', 'not_sent')),
+  -- Why it was not sent: a code (the door's own: a check that no longer held, send_failed, ...). Null when it was sent.
+  reason text check (reason ~ '^[a-z_]{1,64}$'),
+  -- The exact text that was sent (or would have been, when it was not).
+  reply_text text not null check (char_length(reply_text) between 1 and 2000),
+  created_at timestamptz not null default now(),
+  constraint client_assistant_deliveries_shape check (
+    (status = 'sent' and reason is null) or (status = 'not_sent' and reason is not null)
+  )
+);
+alter table public.client_assistant_deliveries drop constraint if exists client_assistant_deliveries_event_fk;
+alter table public.client_assistant_deliveries
+  add constraint client_assistant_deliveries_event_fk
+  foreign key (event_id, matter_id) references public.client_assistant_events(id, matter_id) on delete restrict;
+create unique index if not exists client_assistant_deliveries_seq_idx
+  on public.client_assistant_deliveries (seq);
+create index if not exists client_assistant_deliveries_event_idx
+  on public.client_assistant_deliveries (event_id);
+
+-- Insert-only (also against TRUNCATE); and only an event of the WhatsApp door has one.
+create or replace function public.client_assistant_deliveries_guard()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if tg_op <> 'INSERT' then
+    raise exception 'client_assistant_deliveries is insert-only; % is not allowed', tg_op
+      using errcode = '55000';
+  end if;
+  if not exists (
+    select 1 from public.client_assistant_events e
+    where e.id = new.event_id and e.matter_id = new.matter_id and e.door = 'whatsapp'
+  ) then
+    raise exception 'a delivery belongs to an event of the WhatsApp door'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.client_assistant_deliveries_guard() from public, anon, authenticated;
+
+drop trigger if exists client_assistant_deliveries_guard_trigger on public.client_assistant_deliveries;
+create trigger client_assistant_deliveries_guard_trigger
+  before insert or update or delete on public.client_assistant_deliveries
+  for each row execute function public.client_assistant_deliveries_guard();
+drop trigger if exists client_assistant_deliveries_no_truncate_trigger on public.client_assistant_deliveries;
+create trigger client_assistant_deliveries_no_truncate_trigger
+  before truncate on public.client_assistant_deliveries
+  for each statement execute function public.client_assistant_deliveries_guard();
+
+alter table public.client_assistant_deliveries enable row level security;
+
+revoke all on public.client_assistant_deliveries from public, anon, authenticated;
+grant select, insert on public.client_assistant_deliveries to service_role;
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -28932,5 +29043,6 @@ insert into public.schema_migrations (filename) values
   ('20261213_03_litt_client_answers.sql'),
   ('20261213_04_litt_service_role_helper_grants.sql'),
   ('20261213_05_litt_client_accounts.sql'),
-  ('20261213_06_litt_client_invitations.sql')
+  ('20261213_06_litt_client_invitations.sql'),
+  ('20261213_07_litt_donna_conversations.sql')
 on conflict (filename) do nothing;

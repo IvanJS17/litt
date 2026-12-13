@@ -187,9 +187,10 @@ escalation from the client's own door creates one (see «Escalation» below), an
   are never computed or stated.
 - **The record.** Each question and its result is one row of `client_assistant_events` (insert-only, also against
   TRUNCATE; door, who asked, answered or handed over, reason, urgent, the document versions cited, the question's
-  SHA-256 and length, never its text or the answer; for `no_key`, which setting was missing (`key_issue`); for an escalation of
-  the client's door, the id of the request it created or of the one a retried message had already created), written before the result is returned; if it cannot be written
-  nothing is given. Nobody reads the table from the browser. Open for the client's door: how the sender is recorded.
+  SHA-256 and length; since C6-8 also **the question's text and the answer Donna composed**, see «Conversaciones con
+  Donna» below; for `no_key`, which setting was missing (`key_issue`); for an escalation of
+  the client's door, the id of the request it created or of the one a retried message had already created), recorded before the result is returned; a result whose record fails is withheld.
+  The browser has no access to the table; the matter's team reads it through the server (C6-8). The WhatsApp door records the asker as a W-3 hash (`sender_hash`), which stands for the number and keeps it nowhere.
 - **«Probar como cliente»** (`POST /projects/:projectId/client-library/try`, body `{ "question" }`): for an owner or
   editor of an open retainer matter who is not in training (the same access as marking a piece; a viewer, a trainee
   and a matter that is not a retainer are refused). A lane per person: `RATE_LIMIT_CLIENT_ASSISTANT_TRY_MAX` (20) per
@@ -295,6 +296,38 @@ escalation **is** a request (as before) and never counts toward this one. Nothin
   question is not answered (the door releases it to W-3; the test door says it could not).
 - **Panel.** In «Para el cliente», under the switch: «Respuestas de Donna este mes: N de M» (`ClientAnswerCap.tsx`, `GET/PUT /answer-cap`), the edit field for those who may, and the history (who, when, value). Hidden for a person in training and for a matter that is not a retainer.
 
+## Conversaciones con Donna (C6-8)
+
+Owner decision of 2026-12-13: LiTT keeps every question Donna receives and what she answered, for the firm's security and to know what
+Donna said. It covers the lawyer's test door and WhatsApp, and the same record will serve the portal and the connected apps later.
+
+- **What is stored** (`client_assistant_events`, insert-only; migration `20261213_07_litt_donna_conversations.sql`):
+  `question_text` (the question as Donna read it, at most 1,500 characters), `answer_text` (the answer Donna composed, or, for a hand-over, the
+  fixed phrase the client is told: `ESCALATION_CLIENT_REPLIES`), `recorded_texts`, plus what was already there: door (`prueba` is marked as such), who
+  (the acting member for the test, the sender's W-3 hash for WhatsApp), when, result, reason, urgent, the cited pieces with their version and,
+  for a hand-over, the request it made. The text is never written to a log. A character a text column cannot hold (NUL, a lone surrogate) is
+  replaced by U+FFFD so the question is still recorded.
+- **No holes.** `recorded_texts` is true on every new row and a row is true only if it carries both texts (`client_assistant_events_texts_shape`,
+  lengths in `_texts_bounds`); the trigger `client_assistant_events_texts_trigger` refuses a new row that is false. The rows from before the
+  migration cannot be updated (insert-only), so they stay false with no texts and the screen says «Se registró antes de que se guardara el texto».
+  A flag and not a `created_at` cutoff: the moment the migration runs on each database is not known when it is written, and the caller chooses `created_at`.
+- **What became of a WhatsApp reply** is a second insert-only row that points at the event (an append; the event itself is untouched): `client_assistant_deliveries` (migration above; triggers
+  `client_assistant_deliveries_guard_trigger` and `_no_truncate_trigger`; only for an event of the WhatsApp door). The door writes it after
+  it knows the outcome: `sent`, or `not_sent` with a reason code (a check that stopped holding: `matter_not_open`, `switch_off`, `group_unassigned`,
+  `sender_not_authorized`, `sender_unknown`, `check_failed`; `send_failed` after its tries; `reply_not_held`), and in both cases the exact text that was sent
+  (or would have been: the answer with its source lines, cut as the door cuts it). A reply with no such row (the process stopped before it was written) reads as «sin confirmar».
+  `whatsapp_donna_replies.reply_text` is still cleared when the send ends: it is the outbox, and this row is the record. The lawyer's approved answers keep their own record (`client_answer_events`).
+- **Reading.** `GET /projects/:projectId/client-library/conversations?limit=1..100&before=<seq>` (`listDonnaConversations`), newest first, with `next_before`
+  as the cursor. The same who-reads rule as the library list: an active member of the matter who is not in training; another matter's records never
+  show. It asks no second factor (a read). The question and the answer are shown as recorded; what is computed from documents is not: each cited
+  document passes `keepReadableDerived` at read time (rule 2) and a citation the reader cannot open now is left out. The person who asked is shown by the
+  name and role of the authorized person (a removed person is still named) or «Persona autorizada»; never a number.
+- **Screen.** «Para el cliente», below «Respuestas de Donna este mes» (the cap's counter; a different thing): the section **«Conversaciones con Donna»**
+  (`ClientDonnaConversations.tsx`): when, door, who, question, answer or «Turnada al abogado» with the reason and the fixed phrase and a link to the matter's requests,
+  the cited pieces with version, and for WhatsApp the outcome of the send (`sent` or `not_sent`) with its reason. A page of 25 with «Ver conversaciones anteriores».
+- **Not deleted.** Nothing deletes these rows or reads them for anything else; how long they are kept is the open decision TD-008.
+- **Open.** A question that arrives after the matter stopped being a private retainer (between the check and the read) has no event to be recorded on: its result goes to the audit log (`client_assistant.escalated`) with the text left out.
+
 ## Second factor
 
 Marking and removing a mark, authorizing, removing and reconfirming a person, and turning on «Donna responde en este grupo», change who can
@@ -318,6 +351,7 @@ All routes are under `/projects/:projectId/client-library`.
 | `POST /people/:personId/reconfirm` | Authorizes the person for 12 months from now. |
 | `GET /whatsapp-switch` | «Donna responde en este grupo»: `{ retainer, can_write, enabled, changed_at, changed_by }`. Off until a lawyer turns it on. |
 | `PUT /whatsapp-switch` | Turns it on or off. Body `{ "enabled": true | false }`. Owner or editor seat, never a person in training, asks the second factor; each change is one insert-only row. |
+| `GET /conversations` | «Conversaciones con Donna»: one page of the matter's questions and what Donna did with them, newest first (`?limit=1..100`, default 25; `?before=<next_before>`): texts, door, who, result, reason, cited pieces the reader can open now, delivery. Same readers as `GET /`; 400 `client_conversations_bad_page` for a bad cursor. |
 | `GET /answer-cap` | The assistant's monthly cap: `{ retainer, can_write, monthly_cap, is_default, default_cap, month, used, history[] }`. |
 | `PUT /answer-cap` | Sets it. Body `{ "monthly_cap": 0..2000 }`. Same people as the switch; no second factor (it decides how much, not who). One insert-only row and one audit row; the same value writes nothing. |
 | `POST /try` | «Probar como cliente»: body `{ "question" }`; answers with its citations (a document version, or «Respuesta del abogado del <fecha>»), or why it would hand the question to the lawyer. Nothing is sent. |

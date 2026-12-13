@@ -156,11 +156,6 @@
  },
  {
   "where": "docs/whatsapp.md",
-  "text": "The model call is recorded in `client_assistant_events` (door `whatsapp`, `sender_hash`, never the question or the number).",
-  "reason": "audit row; never the question or the number"
- },
- {
-  "where": "docs/whatsapp.md",
   "text": "The message is sent by `WaSocket.sendQuotedText`, **quoting the client's message by its id** (`client_wa_message_id`) with the question as the quote; the quote carries no sender number, because none is kept.",
   "reason": "true: quotes the client's message and carries no sender number"
  },
@@ -193,11 +188,6 @@
   "where": "docs/client-library.md",
   "text": "An answer never creates a request; an escalation from the client's own door creates one (see «Escalation» below), and the lawyer's test door never does.",
   "reason": "about requests, not about sending"
- },
- {
-  "where": "docs/client-library.md",
-  "text": "- **The record.** Each question and its result is one row of `client_assistant_events` (insert-only, also against TRUNCATE; door, who asked, answered or handed over, reason, urgent, the document versions cited, the question's SHA-256 and length, never its text or the answer; for `no_key`, which setting was missing (`key_issue`); for an escalation of the client's door, the id of the request it created or of the one a retried message had already created), written before the result is returned; if it cannot be written nothing is given.",
-  "reason": "an audit record description"
  },
  {
   "where": "docs/client-library.md",

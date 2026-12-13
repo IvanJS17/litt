@@ -29,6 +29,7 @@ const SCOPED_KEYS = [
     "whatsapp",
     "clientWhatsappSwitch",
     "clientAnswerCap",
+    "clientConversations",
     "clientAuthorized",
     "clientAnswer",
     "clientLibrary",

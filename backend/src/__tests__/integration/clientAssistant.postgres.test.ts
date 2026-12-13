@@ -31,13 +31,16 @@ const MATTER = 30;
 const PLAIN_MATTER = 31;
 const PUBLIC_MATTER = 32;
 const HASH = "a".repeat(64);
-const row = (extra: { matter?: number; door?: string; result?: string; reason?: string | null; cited?: string; hash?: string; chars?: number } = {}) => {
+const row = (extra: { matter?: number; door?: string; result?: string; reason?: string | null; cited?: string; hash?: string; chars?: number; question?: string | null; answer?: string | null; recorded?: boolean } = {}) => {
     const result = extra.result ?? "escalated";
     const reason = extra.reason === undefined ? (result === "answered" ? null : "no_piece") : extra.reason;
     const cited = extra.cited ?? (result === "answered" ? `[{"document_id":"${uid(40)}","version_id":"${uid(41)}","version_number":1}]` : "[]");
-    return `insert into public.client_assistant_events(matter_id, door, asked_by_user_id, result, reason, urgent, cited, question_sha256, question_chars)
+    const chars = extra.chars ?? 12;
+    const text = (value: string | null | undefined, fallback: string) => (value === undefined ? `'${fallback}'` : value === null ? "null" : `'${value}'`);
+    // Every new row carries its texts (C6-8): the question of exactly `chars` characters and the answer (or the fixed phrase).
+    return `insert into public.client_assistant_events(matter_id, door, asked_by_user_id, result, reason, urgent, cited, question_sha256, question_chars, question_text, answer_text${extra.recorded === undefined ? "" : ", recorded_texts"})
         values (${q(extra.matter ?? MATTER)}, '${extra.door ?? "prueba"}', ${q(USER)}, '${result}', ${reason === null ? "null" : `'${reason}'`}, false,
-                '${cited}'::jsonb, '${extra.hash ?? HASH}', ${extra.chars ?? 12})`;
+                '${cited}'::jsonb, '${extra.hash ?? HASH}', ${chars}, ${text(extra.question, "x".repeat(chars))}, ${text(extra.answer, "Respuesta")}${extra.recorded === undefined ? "" : `, ${extra.recorded}`})`;
 };
 
 describe.skipIf(!container)("the client assistant's record in PostgreSQL", () => {
@@ -55,7 +58,7 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
         psql(migration);
         psql(migration);
         // The later two (the key issue; the escalation request) re-run over the final shape the same way.
-        for (const name of ["20261212_07_litt_client_assistant_key_issue.sql", "20261212_08_litt_client_assistant_escalation.sql"]) {
+        for (const name of ["20261212_07_litt_client_assistant_key_issue.sql", "20261212_08_litt_client_assistant_escalation.sql", "20261213_07_litt_donna_conversations.sql"]) {
             const later = readFileSync(resolve(process.cwd(), "migrations", name), "utf8");
             psql(later);
             psql(later);
@@ -81,9 +84,9 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
     });
 
     it("is created by the migration over the final schema without changing it (re-run twice in setup)", () => {
-        expect(psql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.client_assistant_events'::regclass and not tgisinternal`)).toBe("client_assistant_events_guard_trigger,client_assistant_events_no_truncate_trigger");
+        expect(psql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.client_assistant_events'::regclass and not tgisinternal`)).toBe("client_assistant_events_guard_trigger,client_assistant_events_no_truncate_trigger,client_assistant_events_texts_trigger");
         expect(psql(`select count(*) from public.schema_migrations where filename = '20261212_06_litt_client_assistant_events.sql'`)).toBe("1");
-        expect(psql(`select count(*) from public.schema_migrations where filename in ('20261212_07_litt_client_assistant_key_issue.sql', '20261212_08_litt_client_assistant_escalation.sql')`)).toBe("2");
+        expect(psql(`select count(*) from public.schema_migrations where filename in ('20261212_07_litt_client_assistant_key_issue.sql', '20261212_08_litt_client_assistant_escalation.sql', '20261213_07_litt_donna_conversations.sql')`)).toBe("3");
     });
 
     const REQUEST = 50;
@@ -157,7 +160,9 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
         psql(row());
         expect(failure(`update public.client_assistant_events set urgent = true`)).toContain("insert-only; UPDATE is not allowed");
         expect(failure(`delete from public.client_assistant_events`)).toContain("insert-only; DELETE is not allowed");
-        expect(failure(`truncate public.client_assistant_events`)).toContain("insert-only; TRUNCATE is not allowed");
+        // The record of what became of a reply points at the events, so the two are truncated together to reach the guards (a lone TRUNCATE is refused by the foreign key).
+        expect(failure(`truncate public.client_assistant_events`)).toContain("cannot truncate a table referenced in a foreign key constraint");
+        expect(failure(`truncate public.client_assistant_events, public.client_assistant_deliveries`)).toContain("insert-only; TRUNCATE is not allowed");
         expect(psql("select count(*) from public.client_assistant_events")).toBe("1");
     });
 
@@ -177,5 +182,98 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
         psql(row({ result: "answered" }));
         psql(`set session_replication_role = replica; delete from auth.users where id = ${q(USER)};`);
         expect(psql("select count(*) from public.client_assistant_events")).toBe("1");
+    });
+    describe("the texts of Donna's record (20261213_07_litt_donna_conversations.sql)", () => {
+        const whatsapp = (result = "answered") => row({ door: "whatsapp", result, question: "¿Dónde se paga la renta?", answer: "En las oficinas del arrendador.", chars: 24 });
+        const delivery = (extra: { event?: string; matter?: number; status?: string; reason?: string | null; text?: string } = {}) =>
+            `insert into public.client_assistant_deliveries(matter_id, event_id, status, reason, reply_text)
+             values (${q(extra.matter ?? MATTER)}, '${extra.event ?? "00000000-0000-4000-8000-00000000d001"}', '${extra.status ?? "sent"}', ${extra.reason === undefined ? "null" : extra.reason === null ? "null" : `'${extra.reason}'`}, '${extra.text ?? "En las oficinas del arrendador."}')`;
+        const withEvent = (door = "whatsapp", result = "answered") =>
+            psql(`${row({ door, result, question: "¿Dónde se paga la renta?", answer: "En las oficinas.", chars: 24 }).replace("insert into public.client_assistant_events(", "insert into public.client_assistant_events(id, ").replace("values (", "values ('00000000-0000-4000-8000-00000000d001', ")}`);
+
+        it("keeps the question and the answer on a new row, flagged as recorded, for the test door and for WhatsApp", () => {
+            psql(row({ door: "prueba", question: "¿Dónde se paga?", answer: "En las oficinas.", chars: 15 }));
+            psql(whatsapp());
+            expect(psql("select string_agg(door || ':' || recorded_texts || ':' || question_text || ':' || answer_text, '|' order by seq) from public.client_assistant_events"))
+                .toBe("prueba:true:¿Dónde se paga?:En las oficinas.|whatsapp:true:¿Dónde se paga la renta?:En las oficinas del arrendador.");
+        });
+
+        it("has no holes: a new row with one text, none, a flag that lies, or a text of the wrong size is refused", () => {
+            expect(failure(row({ answer: null }))).toContain("client_assistant_events_texts_shape");
+            expect(failure(row({ question: null }))).toContain("client_assistant_events_texts_shape");
+            expect(failure(row({ question: null, answer: null }))).toContain("client_assistant_events_texts_shape");
+            // The flag says there are no texts: the trigger refuses a new row that does not carry them, whatever the check says.
+            expect(failure(row({ question: null, answer: null, recorded: false }))).toContain("must carry its texts");
+            expect(failure(row({ recorded: false }))).toContain("must carry its texts");
+            expect(failure(row({ question: "corta", chars: 12 }))).toContain("client_assistant_events_texts_bounds");
+            expect(failure(row({ answer: "" }))).toContain("client_assistant_events_texts_bounds");
+            expect(failure(row({ answer: "a".repeat(2001) }))).toContain("client_assistant_events_texts_bounds");
+            expect(psql("select count(*) from public.client_assistant_events")).toBe("0");
+        });
+
+        it("a row from before the migration holds no texts and says so; it stays as it is (insert-only)", () => {
+            // What a database that ran the first migration holds: written without the columns (replica mode skips the guards for the setup only).
+            psql(`set session_replication_role = replica;
+                insert into public.client_assistant_events(matter_id, door, result, reason, question_sha256, question_chars, recorded_texts)
+                values (${q(MATTER)}, 'prueba', 'escalated', 'no_piece', '${HASH}', 3, false);`);
+            expect(psql("select recorded_texts::text || ':' || (question_text is null)::text || ':' || (answer_text is null)::text from public.client_assistant_events")).toBe("false:true:true");
+            expect(failure(`update public.client_assistant_events set question_text = 'x', answer_text = 'y', recorded_texts = true`)).toContain("insert-only; UPDATE is not allowed");
+            expect(psql("select count(*) from public.client_assistant_events where recorded_texts")).toBe("0");
+            // And a row written after it, with the default, is recorded.
+            psql(row());
+            expect(psql("select recorded_texts from public.client_assistant_events order by seq desc limit 1")).toBe("t");
+        });
+
+        it("what became of a WhatsApp reply is a second row: sent, or not sent with a reason; never one without the other", () => {
+            withEvent();
+            psql(delivery());
+            psql(delivery({ status: "not_sent", reason: "switch_off" }));
+            expect(psql("select string_agg(status || ':' || coalesce(reason, '-'), ',' order by seq) from public.client_assistant_deliveries")).toBe("sent:-,not_sent:switch_off");
+            expect(failure(delivery({ status: "sent", reason: "switch_off" }))).toContain("client_assistant_deliveries_shape");
+            expect(failure(delivery({ status: "not_sent", reason: null }))).toContain("client_assistant_deliveries_shape");
+            expect(failure(delivery({ status: "maybe" }))).toContain("check");
+            expect(failure(delivery({ status: "not_sent", reason: "Switch Off!" }))).toContain("check");
+            expect(failure(delivery({ text: "" }))).toContain("check");
+            expect(psql("select count(*) from public.client_assistant_events")).toBe("1");
+            expect(psql("select count(*) from public.client_assistant_events where urgent")).toBe("0");
+        });
+
+        it("a delivery names an event of the same matter and of the WhatsApp door", () => {
+            // No such event; then an event of the test door; then another matter's name for it: the guard refuses each.
+            expect(failure(delivery())).toContain("belongs to an event of the WhatsApp door");
+            withEvent("prueba", "escalated");
+            expect(failure(delivery())).toContain("belongs to an event of the WhatsApp door");
+            expect(failure(delivery({ matter: PLAIN_MATTER }))).toContain("belongs to an event of the WhatsApp door");
+            expect(psql("select count(*) from public.client_assistant_deliveries")).toBe("0");
+        });
+
+        it("is insert-only: an UPDATE, a DELETE and a TRUNCATE of a delivery are refused, and so is deleting its event", () => {
+            withEvent();
+            psql(delivery());
+            expect(failure("update public.client_assistant_deliveries set reply_text = 'otro'")).toContain("client_assistant_deliveries is insert-only; UPDATE is not allowed");
+            expect(failure("delete from public.client_assistant_deliveries")).toContain("client_assistant_deliveries is insert-only; DELETE is not allowed");
+            expect(failure("truncate public.client_assistant_deliveries")).toContain("client_assistant_deliveries is insert-only; TRUNCATE is not allowed");
+            expect(failure("delete from public.client_assistant_events")).toContain("insert-only; DELETE is not allowed");
+            expect(psql("select count(*) from public.client_assistant_deliveries")).toBe("1");
+            expect(psql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.client_assistant_deliveries'::regclass and not tgisinternal`))
+                .toBe("client_assistant_deliveries_guard_trigger,client_assistant_deliveries_no_truncate_trigger");
+        });
+
+        it("keeps row-level security on and gives the browser nothing; the backend role inserts and reads only", () => {
+            withEvent();
+            psql(delivery());
+            expect(psql("select rowsecurity::text from pg_tables where schemaname = 'public' and tablename = 'client_assistant_deliveries'")).toBe("true");
+            expect(psql("select count(*) from pg_policies where schemaname = 'public' and tablename in ('client_assistant_events', 'client_assistant_deliveries')")).toBe("0");
+            const asBrowser = (statement: string) =>
+                failure(`begin; set local role authenticated; select set_config('request.jwt.claim.sub', ${q(USER)}, true) \\g /dev/null
+                    ${statement};`);
+            expect(asBrowser("select question_text from public.client_assistant_events")).toContain("permission denied");
+            expect(asBrowser("select reply_text from public.client_assistant_deliveries")).toContain("permission denied");
+            expect(asBrowser(delivery())).toContain("permission denied");
+            psql(`begin; set local role service_role; ${delivery()}; select count(*) from public.client_assistant_deliveries; commit;`);
+            expect(failure("begin; set local role service_role; update public.client_assistant_deliveries set reply_text = 'x';")).toContain("permission denied");
+            expect(failure("begin; set local role service_role; delete from public.client_assistant_deliveries;")).toContain("permission denied");
+            expect(psql("select count(*) from information_schema.role_table_grants where table_schema = 'public' and table_name = 'client_assistant_deliveries' and grantee in ('anon', 'authenticated', 'PUBLIC')")).toBe("0");
+        });
     });
 });

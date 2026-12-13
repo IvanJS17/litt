@@ -10,6 +10,8 @@ import type { Row } from "../helpers/memoryDb";
 const h = vi.hoisted(() => {
     // The per-person lane has its own suite (clientAssistant.rateLimit.test.ts); here it must not get in the way.
     process.env.RATE_LIMIT_CLIENT_ASSISTANT_TRY_MAX = "100000";
+    // This suite makes more requests than the general lane of one address allows in a window.
+    process.env.RATE_LIMIT_GENERAL_MAX = "1000000";
     return {
     caller: { id: "" },
     state: null as null | { db: unknown; tables: Record<string, Row[]> },
@@ -76,7 +78,9 @@ import {
     answerClientQuestion,
     ESCALATION_CLIENT_REPLIES,
     escalationClientReply,
+    doorAnswerReply,
     escalationIntakeKey,
+    recordDonnaDelivery,
 } from "../../modules/client-library/client-library.service";
 import { mexicoCityMonth, setAnswerCap } from "../../modules/client-library/client-library.assistant.cap";
 import { answerStatesRestrictedFact } from "../../modules/client-library/client-library.assistant.shared";
@@ -243,7 +247,12 @@ describe("an answer", () => {
             matter_id: MATTER, door: "prueba", asked_by_user_id: EDITOR, result: "answered", reason: null, urgent: false,
             cited: [{ document_id: DOC_2, version_id: D2_V1, version_number: 1 }], question_chars: 33,
         });
-        expect(JSON.stringify(events()[0])).not.toContain("notificaciones");
+        // Since C6-8 the texts are kept with the result: what was asked and exactly what Donna answered.
+        expect(events()[0]).toMatchObject({
+            recorded_texts: true,
+            question_text: "¿Quién recibe las notificaciones?",
+            answer_text: "El apoderado recibe las notificaciones.",
+        });
     });
 
     it("records the call like other Donna work: the egress before the text leaves, the usage after, on the firm's model", async () => {
@@ -531,8 +540,8 @@ describe("an escalation from the client's own door makes one request for the law
         expect(events()).toHaveLength(1);
         expect(events()[0]).toMatchObject({ door: "whatsapp", result: "escalated", reason: "excluded_topic", request_id: requests()[0].id });
         expect((res as { requestId?: string }).requestId).toBe(requests()[0].id);
-        // The question is for the lawyer's eyes only: the record keeps no text of it.
-        expect(JSON.stringify(events()[0])).not.toContain("plazo");
+        // The record keeps the question's text for the matter's team (C6-8), and the fixed phrase the client is told.
+        expect(events()[0]).toMatchObject({ recorded_texts: true, question_text: QUESTION, answer_text: NORMAL_REPLY });
     });
 
     it("the lawyer reads the question, why it was handed over and that it was urgent, in the request", async () => {
@@ -854,3 +863,170 @@ describe("the monthly cap of the assistant's answers", () => {
     });
 });
 const res403Code = (res: { body: { code?: string; error?: { code?: string } } }) => res.body.code ?? res.body.error?.code;
+
+describe("«Conversaciones con Donna»: the record keeps the texts and the team reads it", () => {
+    const conversations = (project = PROJECT, query = "") => request(app).get(`${base(project)}/conversations${query}`);
+    const HASH = "c".repeat(32);
+    const viaWhatsapp = (question: string, messageId: string, senderHash = HASH) =>
+        answerClientQuestion({
+            db: h.state!.db as never,
+            projectId: PROJECT,
+            question,
+            door: "whatsapp",
+            messageId,
+            senderHash,
+            askedBy: { userId: EDITOR, userEmail: `${EDITOR}@test.local` },
+            now: new Date("2026-12-12T18:00:00Z"),
+        });
+
+    it("an answer keeps the question, exactly what Donna answered, who, the door and the piece with its version", async () => {
+        h.llm.reply = () => reply("El apoderado recibe las notificaciones.", ["P1"]);
+        await ask("¿Quién recibe las notificaciones?");
+        const res = await conversations();
+        expect(res.status).toBe(200);
+        expect(res.headers["cache-control"]).toBe("no-store");
+        expect(res.body).toEqual({
+            retainer: true,
+            next_before: null,
+            conversations: [
+                {
+                    id: expect.any(String),
+                    seq: 1,
+                    at: expect.any(String),
+                    door: "prueba",
+                    asker: { kind: "member", name: "Elena Editora", role_title: null },
+                    recorded_texts: true,
+                    question: "¿Quién recibe las notificaciones?",
+                    answer: "El apoderado recibe las notificaciones.",
+                    result: "answered",
+                    reason: null,
+                    key_issue: null,
+                    urgent: false,
+                    request_id: null,
+                    citations: [{ kind: "document", document_id: DOC_2, version_id: D2_V1, version_number: 1, title: "poder.docx" }],
+                    delivery: { state: "not_applicable" },
+                },
+            ],
+        });
+    });
+
+    it("a hand-over keeps the question, the reason and the fixed phrase, from the test door and from WhatsApp (with its request)", async () => {
+        await ask("Quiero agendar una cita");
+        const second = await fromClient("¿Cuánto cuestan los honorarios?", "wamid.7");
+        expect(second).toMatchObject({ kind: "escalated", reason: "excluded_topic" });
+        const rows = (await conversations()).body.conversations;
+        expect(rows.map((row: { door: string }) => row.door)).toEqual(["whatsapp", "prueba"]);
+        expect(rows[1]).toMatchObject({ result: "escalated", reason: "action", question: "Quiero agendar una cita", answer: NORMAL_REPLY, request_id: null, citations: [] });
+        expect(rows[0]).toMatchObject({ result: "escalated", reason: "excluded_topic", question: "¿Cuánto cuestan los honorarios?", answer: NORMAL_REPLY, request_id: requests()[0].id, delivery: { state: "unconfirmed" } });
+    });
+
+    it("what became of a WhatsApp reply is a second row, never an update: sent with the exact text, or not sent with why", async () => {
+        const sent = await viaWhatsapp("¿Dónde se paga la renta?", "wamid.1");
+        const refused = await viaWhatsapp("Necesito agendar una llamada", "wamid.2");
+        const before = JSON.stringify(events());
+        const text = doorAnswerReply(sent.kind === "answered" ? sent.text : "", sent.kind === "answered" ? sent.citations : []);
+        expect(await recordDonnaDelivery(h.state!.db as never, { matterId: MATTER, eventId: sent.eventId!, outcome: { status: "sent" }, text })).toBe(true);
+        expect(await recordDonnaDelivery(h.state!.db as never, { matterId: MATTER, eventId: refused.eventId!, outcome: { status: "not_sent", reason: "switch_off" }, text: NORMAL_REPLY })).toBe(true);
+        expect(JSON.stringify(events())).toBe(before);
+        expect(tables().client_assistant_deliveries).toHaveLength(2);
+        const rows = (await conversations()).body.conversations;
+        expect(rows[0].delivery).toMatchObject({ state: "not_sent", reason: "switch_off", text: NORMAL_REPLY });
+        expect(rows[1].delivery).toMatchObject({ state: "sent", text });
+        expect(rows[1].delivery.text).toContain("Fuente:");
+    });
+
+    it("a delivery that cannot be written is never thrown: false, and the read says «unconfirmed»", async () => {
+        const result = await viaWhatsapp("¿Dónde se paga la renta?", "wamid.1");
+        (h.state as unknown as { failNext: (table: string, op: string, error: unknown) => void }).failNext("client_assistant_deliveries", "insert", { message: "down" });
+        expect(await recordDonnaDelivery(h.state!.db as never, { matterId: MATTER, eventId: result.eventId!, outcome: { status: "sent" }, text: "Hola" })).toBe(false);
+        expect(tables().client_assistant_deliveries ?? []).toHaveLength(0);
+        expect((await conversations()).body.conversations[0].delivery).toEqual({ state: "unconfirmed" });
+    });
+
+    it("names the client's person by the name and role the library shows (a person who left the list too), never a number", async () => {
+        (tables().client_authorized_events ??= []).push(
+            { id: id(901), seq: 1, matter_id: MATTER, person_id: id(950), action: "added", person_name: "Carlos Cliente", role_title: "Director", phone_hashes: [HASH], phone_last4: "1234", person_email: null, actor_user_id: EDITOR, created_at: "2026-12-01T00:00:00Z" },
+            { id: id(902), seq: 2, matter_id: MATTER, person_id: id(950), action: "removed", person_name: null, role_title: null, phone_hashes: null, phone_last4: null, person_email: null, actor_user_id: EDITOR, created_at: "2026-12-05T00:00:00Z" },
+        );
+        await viaWhatsapp("¿Dónde se paga la renta?", "wamid.1");
+        await viaWhatsapp("¿Dónde se paga la renta?", "wamid.2", "d".repeat(32));
+        const rows = (await conversations()).body.conversations;
+        expect(rows[1].asker).toEqual({ kind: "client_person", name: "Carlos Cliente", role_title: "Director" });
+        expect(rows[0].asker).toEqual({ kind: "client_person", name: null, role_title: null });
+        expect(JSON.stringify(rows)).not.toMatch(/1234|c{32}|d{32}|sender_hash/);
+    });
+
+    it("pages newest first with a cursor, and a bad page is refused", async () => {
+        for (let i = 1; i <= 5; i += 1) await direct(`¿Dónde se paga la renta? (${i})`);
+        const first = (await conversations(PROJECT, "?limit=2")).body;
+        expect(first.conversations.map((row: { question: string }) => row.question)).toEqual(["¿Dónde se paga la renta? (5)", "¿Dónde se paga la renta? (4)"]);
+        expect(first.next_before).toBe(4);
+        const second = (await conversations(PROJECT, `?limit=2&before=${first.next_before}`)).body;
+        expect(second.conversations.map((row: { seq: number }) => row.seq)).toEqual([3, 2]);
+        const last = (await conversations(PROJECT, `?limit=2&before=${second.next_before}`)).body;
+        expect(last).toMatchObject({ next_before: null });
+        expect(last.conversations.map((row: { seq: number }) => row.seq)).toEqual([1]);
+        for (const query of ["?before=abc", "?before=0", "?limit=-1", "?limit=1.5", "?before=1&before=2"]) {
+            const bad = await conversations(PROJECT, query);
+            expect(bad.status, query).toBe(400);
+            expect(bad.body).toMatchObject({ code: "client_conversations_bad_page" });
+        }
+    });
+
+    it("a row from before the texts were kept says so and shows neither text", async () => {
+        tables().client_assistant_events.push({ id: id(910), seq: 77, matter_id: MATTER, door: "prueba", asked_by_user_id: EDITOR, result: "escalated", reason: "no_piece", urgent: false, cited: [], question_sha256: "a".repeat(64), question_chars: 3, recorded_texts: false, question_text: null, answer_text: null, created_at: "2025-01-01T00:00:00Z" });
+        const [row] = (await conversations()).body.conversations;
+        expect(row).toMatchObject({ recorded_texts: false, question: null, answer: null, result: "escalated", reason: "no_piece" });
+    });
+
+    it("who reads it: the library's readers; a person in training, a stranger and another matter's team get nothing", async () => {
+        await ask("¿Dónde se paga la renta?");
+        for (const user of [OWNER, EDITOR, VIEWER, ADMIN]) {
+            as(user);
+            const res = await conversations();
+            expect(res.status, user).toBe(200);
+            expect(res.body.conversations).toHaveLength(1);
+        }
+        as(PASANTE);
+        const trainee = await conversations();
+        expect(trainee.status).toBe(403);
+        expect(trainee.body).toMatchObject({ code: "client_library_trainee" });
+        expect(JSON.stringify(trainee.body)).not.toContain("renta");
+        as(STRANGER);
+        expect((await conversations()).status).toBe(404);
+        expect((await conversations(PROJECT, "?limit=1")).body).not.toHaveProperty("conversations");
+    });
+
+    it("another matter's conversations never show, and a matter that is not a retainer has none", async () => {
+        as(OWNER);
+        tables().client_assistant_events.push({ id: id(911), seq: 900, matter_id: OTHER_MATTER, door: "whatsapp", result: "answered", reason: null, urgent: false, cited: [], recorded_texts: true, question_text: "SECRETO DE OTRA IGUALA", answer_text: "x", question_chars: 22, created_at: "2026-12-12T17:00:00Z" });
+        expect((await conversations()).body.conversations).toEqual([]);
+        expect(JSON.stringify((await conversations(OTHER_PROJECT)).body)).toContain("SECRETO DE OTRA IGUALA");
+        expect((await conversations(PLAIN_PROJECT)).body).toEqual({ retainer: false, conversations: [], next_before: null });
+        expect((await conversations("not-a-uuid")).status).toBe(404);
+    });
+
+    it("a cited piece the reader cannot open now is hidden (rule 2); the texts stay for the team", async () => {
+        h.llm.reply = () => reply("El apoderado recibe las notificaciones.", ["P1"]);
+        await ask("¿Quién recibe las notificaciones?");
+        expect((await conversations()).body.conversations[0].citations).toHaveLength(1);
+        doc(DOC_2).trashed_at = "2026-12-12T20:00:00Z";
+        const [row] = (await conversations()).body.conversations;
+        expect(row.citations).toEqual([]);
+        expect(row).toMatchObject({ question: "¿Quién recibe las notificaciones?", answer: "El apoderado recibe las notificaciones." });
+    });
+
+    it("does not write the texts to the log", async () => {
+        const lines: string[] = [];
+        const spies = (["log", "info", "warn", "error"] as const).map((name) => vi.spyOn(console, name).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(" "))));
+        try {
+            h.llm.reply = () => reply("El apoderado recibe las notificaciones.", ["P1"]);
+            const result = await viaWhatsapp("¿Quién recibe las notificaciones?", "wamid.1");
+            await recordDonnaDelivery(h.state!.db as never, { matterId: MATTER, eventId: result.eventId!, outcome: { status: "sent" }, text: "El apoderado recibe las notificaciones." });
+            await conversations();
+        } finally {
+            spies.forEach((spy) => spy.mockRestore());
+        }
+        expect(lines.join("\n")).not.toContain("notificaciones");
+    });
+});

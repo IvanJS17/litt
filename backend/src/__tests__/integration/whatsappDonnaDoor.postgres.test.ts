@@ -123,8 +123,8 @@ describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", (
 
     it("the audit row names the sender only as a hash, and only for the WhatsApp door", () => {
         const event = (door: string, hash: string | null) =>
-            `insert into public.client_assistant_events(matter_id, door, result, reason, question_sha256, question_chars, sender_hash)
-             values (${q(MATTER)}, '${door}', 'escalated', 'no_piece', '${"a".repeat(64)}', 3, ${hash === null ? "null" : `'${hash}'`})`;
+            `insert into public.client_assistant_events(matter_id, door, result, reason, question_sha256, question_chars, question_text, answer_text, sender_hash)
+             values (${q(MATTER)}, '${door}', 'escalated', 'no_piece', '${"a".repeat(64)}', 3, 'abc', 'Respuesta', ${hash === null ? "null" : `'${hash}'`})`;
         psql(event("whatsapp", "b".repeat(32)));
         psql(event("prueba", null));
         expect(failure(event("prueba", "b".repeat(32)))).toContain("client_assistant_events_sender_shape");
