@@ -10,6 +10,12 @@
  *     version without a mark does not count: the piece is listed as
  *     `newer_version`, and a lawyer marks the current version to bring it
  *     back. Editing never carries a mark forward;
+ *   - the bytes of that version must be the ones that were marked. A version's
+ *     file can be replaced in place (the id survives), so a mark also records
+ *     the version's `text_revision`, which the database changes whenever the
+ *     stored file, its hash or type, or the version's deletion changes. A
+ *     different revision (or none recorded: a mark from before the column)
+ *     lists the piece as `edited`, which does not count;
  *   - the matter must not be archived (an archived matter counts nothing).
  *
  * Nothing is copied: a removed mark, a trashed or deleted document, a new
@@ -30,12 +36,14 @@ export type LibraryEvent = {
   seq: number;
   document_id: string;
   version_id: string;
+  /** The version's `text_revision` when it was marked; null for an unmark or a mark from before the column. */
+  version_revision: string | null;
   action: "marked" | "unmarked";
   actor_user_id: string | null;
   created_at: string;
 };
 
-const EVENT_COLUMNS = "id, seq, document_id, version_id, action, actor_user_id, created_at";
+const EVENT_COLUMNS = "id, seq, document_id, version_id, version_revision, action, actor_user_id, created_at";
 
 /** The newest event of each document of a matter, ordered by when that event happened. */
 export async function latestEvents(db: Db, matterId: string): Promise<LibraryEvent[]> {
@@ -55,9 +63,9 @@ type DocRow = {
   archived_at: string | null;
   current_version_id: string | null;
 };
-type VersionRow = { id: string; version_number: number | null; filename: string | null };
+type VersionRow = { id: string; version_number: number | null; filename: string | null; text_revision: string | null };
 
-async function namesOf(db: Db, ids: readonly (string | null)[]): Promise<Map<string, string | null>> {
+export async function namesOf(db: Db, ids: readonly (string | null)[]): Promise<Map<string, string | null>> {
   const unique = [...new Set(ids.filter((id): id is string => !!id))];
   const names = new Map<string, string | null>();
   if (unique.length === 0) return names;
@@ -67,6 +75,16 @@ async function namesOf(db: Db, ids: readonly (string | null)[]): Promise<Map<str
     names.set(id, profile?.display_name ?? profile?.email ?? null);
   }
   return names;
+}
+
+/** What a mark says of the live document: the version, then the bytes of that version. */
+export function pieceState(
+  event: Pick<LibraryEvent, "version_id" | "version_revision">,
+  currentId: string,
+  current: Pick<VersionRow, "text_revision"> | undefined,
+): ClientLibraryPiece["state"] {
+  if (event.version_id !== currentId) return "newer_version";
+  return event.version_revision && current?.text_revision === event.version_revision ? "current" : "edited";
 }
 
 /** The pieces of the library the reader can open now, newest mark first. Throws on a failed read. */
@@ -97,7 +115,7 @@ export async function readPieces(
   const versions = new Map(
     (
       await selectInBatches<VersionRow>("client library versions", versionIds, (batch) =>
-        db.from("document_versions").select("id, version_number, filename").in("id", batch),
+        db.from("document_versions").select("id, version_number, filename, text_revision").in("id", batch),
       )
     ).map((version) => [version.id, version]),
   );
@@ -108,7 +126,7 @@ export async function readPieces(
       return {
         document_id: event.document_id,
         filename: versions.get(currentId)?.filename ?? null,
-        state: event.version_id === currentId ? "current" : "newer_version",
+        state: pieceState(event, currentId, versions.get(currentId)),
         marked_version_id: event.version_id,
         marked_version_number: versions.get(event.version_id)?.version_number ?? null,
         current_version_id: currentId,

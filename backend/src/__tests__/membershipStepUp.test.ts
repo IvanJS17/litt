@@ -172,15 +172,19 @@ describe("second factor on the WhatsApp link", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The client library (docs/client-library.md): marking a document version «para el cliente», and
-// removing the mark, decide what the client (later through Donna) can reach, so each write asks for
-// the second factor. Their paths name none of the words above, so they are listed here and judged
+// The client library (docs/client-library.md): marking a document version «para el cliente», removing
+// the mark, and authorizing, removing or reconfirming a person of the client decide what the client
+// (later through Donna) can reach and who may ask for it, so each write asks for the second factor. Their paths name none of the words above, so they are listed here and judged
 // against the live router.
 // ---------------------------------------------------------------------------
 
 const CLIENT_LIBRARY_WRITES: [string, string][] = [
     ["put", "/documents/:documentId"],
     ["delete", "/documents/:documentId"],
+    // The client's people authorized to ask the assistant: authorizing, removing and reconfirming decide who can reach the library.
+    ["post", "/people"],
+    ["delete", "/people/:personId"],
+    ["post", "/people/:personId/reconfirm"],
 ];
 
 describe("second factor on the client library", () => {

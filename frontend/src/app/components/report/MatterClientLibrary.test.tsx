@@ -8,6 +8,7 @@ import { MatterClientLibrary } from "./MatterClientLibrary";
 
 const mocks = vi.hoisted(() => ({
   getClientLibrary: vi.fn(),
+  getClientAuthorizedPeople: vi.fn(),
   markClientLibraryDocument: vi.fn(),
   unmarkClientLibraryDocument: vi.fn(),
   notifyError: vi.fn(),
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
   getClientLibrary: mocks.getClientLibrary,
+  getClientAuthorizedPeople: mocks.getClientAuthorizedPeople,
   markClientLibraryDocument: mocks.markClientLibraryDocument,
   unmarkClientLibraryDocument: mocks.unmarkClientLibraryDocument,
 }));
@@ -42,6 +44,7 @@ const renderPage = () => render(<MatterClientLibrary projectId="project-1" matte
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getClientLibrary.mockResolvedValue(library());
+  mocks.getClientAuthorizedPeople.mockResolvedValue({ retainer: true, can_write: true, people: [] });
   mocks.markClientLibraryDocument.mockResolvedValue({ document_id: "d1", version_id: "v3", marked: true, changed: true });
   mocks.unmarkClientLibraryDocument.mockResolvedValue({ document_id: "d1", version_id: null, marked: false, changed: true });
 });
@@ -69,6 +72,14 @@ describe("MatterClientLibrary", () => {
     renderPage();
     expect(await screen.findByText(/New version not marked · version 2 was marked and the current one is 3/)).toBeInTheDocument();
     expect(screen.queryByText(/^Current/)).not.toBeInTheDocument();
+  });
+
+  it("states a piece whose file was replaced in place as «Edited version not marked», with the action to mark it again", async () => {
+    mocks.getClientLibrary.mockResolvedValue(library({ pieces: [piece({ state: "edited" })] }));
+    renderPage();
+    expect(await screen.findByText(/Edited version not marked · the file of version 2 changed after it was marked/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Current/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark the current version" })).toBeInTheDocument();
   });
 
   it("marking the current version asks the one line first, then marks that version and says so once", async () => {
@@ -138,6 +149,17 @@ describe("MatterClientLibrary", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load \"For the client\".");
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Contrato.docx")).toBeInTheDocument();
+  });
+
+  it("shows «Who can ask» below the list for a lawyer, and nothing of it where the library is not available", async () => {
+    const first = renderPage();
+    expect(await screen.findByRole("heading", { name: "Who can ask", level: 2 })).toBeInTheDocument();
+    expect(mocks.getClientAuthorizedPeople).toHaveBeenCalledWith("project-1");
+    first.unmount();
+    mocks.getClientLibrary.mockRejectedValue(Object.assign(new Error("no"), { status: 403, code: "client_library_trainee" }));
+    renderPage();
+    expect(await screen.findByText("\"For the client\" is not available here")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Who can ask" })).not.toBeInTheDocument();
   });
 
   it("reads in Spanish", async () => {

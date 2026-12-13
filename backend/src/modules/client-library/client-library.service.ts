@@ -1,8 +1,11 @@
 /**
  * Facade of the client-library module: the document versions a lawyer of a
  * retainer matter marks as "for the client", listed and recorded
- * insert-only (docs/client-library.md).
+ * insert-only (docs/client-library.md), and the client's people authorized to
+ * ask the assistant about it.
  */
 
 export { getClientLibrary } from "./client-library.read";
 export { markClientLibraryDocument, unmarkClientLibraryDocument } from "./client-library.write";
+export { getClientAuthorizedPeople, isAuthorizedClientSender } from "./client-library.people.read";
+export { addClientAuthorizedPerson, reconfirmClientAuthorizedPerson, removeClientAuthorizedPerson } from "./client-library.people.write";

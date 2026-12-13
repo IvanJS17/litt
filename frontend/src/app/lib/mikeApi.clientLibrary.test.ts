@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getClientLibrary, markClientLibraryDocument, unmarkClientLibraryDocument } from "./mikeApi";
+import {
+    addClientAuthorizedPerson,
+    getClientAuthorizedPeople,
+    getClientLibrary,
+    markClientLibraryDocument,
+    reconfirmClientAuthorizedPerson,
+    removeClientAuthorizedPerson,
+    unmarkClientLibraryDocument,
+} from "./mikeApi";
 import { setStepUpRunner } from "./stepUpRunner";
 
 // The client library calls: route, method and body, identifiers encoded, the
@@ -69,3 +77,58 @@ describe("client library API", () => {
         await expect(call()).rejects.toThrow("Malformed client library response");
     });
 });
+
+describe("client authorized people API", () => {
+    const person = { person_id: "q 1", name: "Ana" };
+    const passThrough = () => {
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        return seen;
+    };
+
+    it("reads the list of a project", async () => {
+        reply({ retainer: true, can_write: false, people: [] });
+        expect(await getClientAuthorizedPeople("p 1")).toEqual({ retainer: true, can_write: false, people: [] });
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe(`${BASE}/people`);
+        expect(init.method ?? "GET").toBe("GET");
+    });
+
+    it("adds a person with a POST that carries what was typed, through the second-factor prompt", async () => {
+        reply(person);
+        const seen = passThrough();
+        await addClientAuthorizedPerson("p 1", { name: "Ana", role_title: null, whatsapp_number: "+52 55 1234 5678" });
+        expect(seen).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe(`${BASE}/people`);
+        expect(init.method).toBe("POST");
+        expect(JSON.parse(init.body as string)).toEqual({ name: "Ana", role_title: null, whatsapp_number: "+52 55 1234 5678" });
+    });
+
+    it("removes with a DELETE and reconfirms with a POST, the person's id encoded, each through the second-factor prompt", async () => {
+        const seen = passThrough();
+        reply({ person_id: "q 1", removed: true, changed: true });
+        await removeClientAuthorizedPerson("p 1", "q 1");
+        reply(person);
+        await reconfirmClientAuthorizedPerson("p 1", "q 1");
+        expect(seen).toHaveBeenCalledTimes(2);
+        const [removeUrl, removeInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect([removeUrl, removeInit.method]).toEqual([`${BASE}/people/q%201`, "DELETE"]);
+        const [reconfirmUrl, reconfirmInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+        expect([reconfirmUrl, reconfirmInit.method]).toEqual([`${BASE}/people/q%201/reconfirm`, "POST"]);
+    });
+
+    it.each([
+        ["a list that is not one", () => getClientAuthorizedPeople("p"), { retainer: true }],
+        ["an addition without a person", () => addClientAuthorizedPerson("p", { name: "A", whatsapp_number: "1" }), {}],
+        ["a removal that did not remove", () => removeClientAuthorizedPerson("p", "q"), { removed: false }],
+        ["a reconfirmation without a person", () => reconfirmClientAuthorizedPerson("p", "q"), {}],
+    ] as const)("rejects %s", async (_name, call, answer) => {
+        reply(answer);
+        await expect(call()).rejects.toThrow("Malformed authorized people response");
+    });
+});
+

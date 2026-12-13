@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import type { Row } from "../helpers/memoryDb";
 
-// Marking a document version «para el cliente» and removing the mark decide
-// what the client can reach, so each asks for the second factor: over HTTP,
+// Marking a document version «para el cliente», removing the mark, and authorizing, removing or
+// reconfirming a person of the client decide what the client can reach and who may ask for it, so each asks for the second factor: over HTTP,
 // through the REAL requireAuth and requireMfaIfEnrolled, a signed-in account
 // that has a second factor must have verified it in this session first; an
 // account with no factor is not asked for one. Listing never asks.
@@ -31,6 +31,8 @@ const DOC = id(200);
 const DOC_2 = id(201);
 const VERSION = id(210);
 const VERSION_2 = id(211);
+const PERSON = id(300);
+const PERSON_2 = id(301);
 const AUTH = ["Authorization", "Bearer test"] as const;
 const ORIGIN = "http://localhost:3000";
 
@@ -54,8 +56,13 @@ function world() {
         training_stages: [],
         // Document 2 is already marked, so a removal has something to remove.
         client_library_events: [{ id: id(900), seq: 1, matter_id: MATTER, document_id: DOC_2, version_id: VERSION_2, action: "marked", actor_user_id: "owner" }],
+        // Two people are already on the list, so a removal and a reconfirmation have someone to act on.
+        client_authorized_events: [PERSON, PERSON_2].map((person, n) => ({
+            id: id(910 + n), seq: n + 1, matter_id: MATTER, person_id: person, action: "added", person_name: `Persona ${n + 1}`,
+            role_title: null, phone_hashes: [`${n}`.repeat(32)], phone_last4: "1234", actor_user_id: "owner", created_at: new Date().toISOString(),
+        })),
     };
-    const mem = memoryDb(tables, { private_matter_denied_project_ids: () => [] }, { identity: { client_library_events: "seq" } });
+    const mem = memoryDb(tables, { private_matter_denied_project_ids: () => [] }, { identity: { client_library_events: "seq", client_authorized_events: "seq" }, defaults: { client_authorized_events: () => ({ created_at: new Date().toISOString() }) } });
     (mem.db as { auth?: unknown }).auth = {
         getUser: async () => ({
             data: { user: { id: "owner", email: "owner@firm.example", email_confirmed_at: "2026-01-01" } },
@@ -78,7 +85,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-const send = (method: "put" | "delete" | "get", path: string, body?: object) =>
+const send = (method: "put" | "delete" | "get" | "post", path: string, body?: object) =>
     request(app)[method](path).set(...AUTH).set("Origin", ORIGIN).send(body);
 
 type Tables = Record<string, Row[]>;
@@ -87,6 +94,9 @@ const library = `/projects/${PROJECT}/client-library`;
 const CHANGES: [string, () => request.Test, (t: Tables) => boolean][] = [
     ["mark a version", () => send("put", `${library}/documents/${DOC}`, { version_id: VERSION }), (t) => t.client_library_events.some((e) => e.document_id === DOC && e.action === "marked")],
     ["remove a mark", () => send("delete", `${library}/documents/${DOC_2}`), (t) => t.client_library_events.some((e) => e.document_id === DOC_2 && e.action === "unmarked")],
+    ["authorize a person", () => send("post", `${library}/people`, { name: "Ana Pérez", whatsapp_number: "+52 55 1234 5678" }), (t) => t.client_authorized_events.some((e) => e.action === "added" && e.person_name === "Ana Pérez")],
+    ["remove a person", () => send("delete", `${library}/people/${PERSON}`), (t) => t.client_authorized_events.some((e) => e.person_id === PERSON && e.action === "removed")],
+    ["reconfirm a person", () => send("post", `${library}/people/${PERSON_2}/reconfirm`), (t) => t.client_authorized_events.some((e) => e.person_id === PERSON_2 && e.action === "reconfirmed")],
 ];
 const snapshot = () => JSON.stringify(h.state!.tables);
 
@@ -120,5 +130,8 @@ describe("second factor on the client library", () => {
         const res = await send("get", library);
         expect(res.status).toBe(200);
         expect(res.body.pieces).toHaveLength(1);
+        const people = await send("get", `${library}/people`);
+        expect(people.status).toBe(200);
+        expect(people.body.people).toHaveLength(2);
     });
 });

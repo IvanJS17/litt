@@ -61,6 +61,8 @@ const D2_V1 = id(213);
 const PLAIN_V1 = id(214);
 const OTHER_V1 = id(215);
 
+/** What the database keeps in `text_revision`: it changes with the stored file (document_text_revision_changed). */
+const rev = (versionId: string) => `r${versionId.slice(1)}`;
 const as = (userId: string) => {
     h.caller.id = userId;
 };
@@ -105,12 +107,12 @@ beforeEach(() => {
                 { id: OTHER_DOC, project_id: OTHER_PROJECT, user_id: OWNER, org_id: ORG, trashed_at: null, archived_at: null, current_version_id: OTHER_V1 },
             ],
             document_versions: [
-                { id: V1, document_id: DOC, version_number: 1, filename: "contrato.docx", deleted_at: null },
-                { id: V2, document_id: DOC, version_number: 2, filename: "contrato.docx", deleted_at: null },
-                { id: V3, document_id: DOC, version_number: 3, filename: "contrato.docx", deleted_at: null },
-                { id: D2_V1, document_id: DOC_2, version_number: 1, filename: "poder.docx", deleted_at: null },
-                { id: PLAIN_V1, document_id: PLAIN_DOC, version_number: 1, filename: "demanda.docx", deleted_at: null },
-                { id: OTHER_V1, document_id: OTHER_DOC, version_number: 1, filename: "otra.docx", deleted_at: null },
+                { id: V1, document_id: DOC, version_number: 1, filename: "contrato.docx", deleted_at: null, text_revision: rev(V1) },
+                { id: V2, document_id: DOC, version_number: 2, filename: "contrato.docx", deleted_at: null, text_revision: rev(V2) },
+                { id: V3, document_id: DOC, version_number: 3, filename: "contrato.docx", deleted_at: null, text_revision: rev(V3) },
+                { id: D2_V1, document_id: DOC_2, version_number: 1, filename: "poder.docx", deleted_at: null, text_revision: rev(D2_V1) },
+                { id: PLAIN_V1, document_id: PLAIN_DOC, version_number: 1, filename: "demanda.docx", deleted_at: null, text_revision: rev(PLAIN_V1) },
+                { id: OTHER_V1, document_id: OTHER_DOC, version_number: 1, filename: "otra.docx", deleted_at: null, text_revision: rev(OTHER_V1) },
             ],
             user_profiles: [
                 { user_id: EDITOR, display_name: "Elena Editora", email: "elena@example.test" },
@@ -270,6 +272,54 @@ describe("a mark is for one version", () => {
         doc(DOC).current_version_id = V2;
         expect((await list()).body.pieces[0].state).toBe("current");
         expect(events()).toHaveLength(1);
+    });
+});
+
+describe("a mark is for the bytes it was given for (a file replaced in place keeps the version id)", () => {
+    // The database changes `text_revision` when a version's stored file, hash or type changes
+    // (document_text_revision_changed, covered against the schema in clientLibrary.revision.test.ts).
+    const replaceFileInPlace = (versionId: string) => {
+        const version = tables().document_versions.find((row) => row.id === versionId)!;
+        version.text_revision = `${version.text_revision}-replaced`;
+    };
+
+    it("replacing the file of the marked, current version stops the piece from counting until it is marked again", async () => {
+        as(EDITOR);
+        await mark(V2);
+        expect((await list()).body.pieces[0].state).toBe("current");
+        replaceFileInPlace(V2); // same document, same version id, other bytes
+        const edited = (await list()).body.pieces;
+        expect(edited).toHaveLength(1);
+        expect(edited[0]).toMatchObject({ state: "edited", marked_version_id: V2, current_version_id: V2 });
+        // Edited wrote nothing in the library; marking the version again brings it back.
+        expect(events()).toHaveLength(1);
+        const again = await mark(V2);
+        expect(again.body).toEqual({ document_id: DOC, version_id: V2, marked: true, changed: true });
+        expect((await list()).body.pieces[0].state).toBe("current");
+        expect(events().map((event) => event.version_revision)).toEqual([rev(V2), `${rev(V2)}-replaced`]);
+    });
+
+    it("a change that leaves the bytes alone (a rename) keeps the piece counting", async () => {
+        as(EDITOR);
+        await mark(V2);
+        tables().document_versions.find((row) => row.id === V2)!.filename = "contrato-final.docx";
+        expect((await list()).body.pieces[0]).toMatchObject({ state: "current", filename: "contrato-final.docx" });
+        expect((await mark(V2)).body.changed).toBe(false);
+    });
+
+    it("a mark from before the bytes were recorded cannot be proven to match, so it does not count", async () => {
+        as(EDITOR);
+        await mark(V2);
+        events()[0].version_revision = null;
+        expect((await list()).body.pieces[0].state).toBe("edited");
+        expect((await mark(V2)).body.changed).toBe(true);
+        expect((await list()).body.pieces[0].state).toBe("current");
+    });
+
+    it("the revision is read from the database, never taken from the request", async () => {
+        as(EDITOR);
+        await request(app).put(`${base()}/documents/${DOC}`).send({ version_id: V2, version_revision: "forged" });
+        expect(events()[0].version_revision).toBe(rev(V2));
     });
 });
 

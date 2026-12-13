@@ -3999,9 +3999,12 @@ export type RetainerReportSentInput = {
 /**
  * `current`: the marked version is the document's current version, so the piece
  * counts. `newer_version`: the document has a newer version without a mark; the
- * piece does not count until a lawyer marks the current version.
+ * piece does not count until a lawyer marks the current version. `edited`: the
+ * marked version is still the current one but its file was replaced in place (or
+ * the mark predates the record of its bytes), so the piece does not count until
+ * a lawyer marks the version again.
  */
-export type ClientLibraryPieceState = "current" | "newer_version";
+export type ClientLibraryPieceState = "current" | "newer_version" | "edited";
 
 export type ClientLibraryPiece = {
   document_id: string;
@@ -4036,6 +4039,56 @@ export type ClientLibraryMarkResult = {
   version_id: string | null;
   marked: boolean;
   /** False when the request found things as asked (nothing was recorded). */
+  changed: boolean;
+};
+
+// ---------------------------------------------------------------------------
+// The people of the client a lawyer authorized to ask the assistant, per retainer matter
+// (docs/client-library.md). Computed when read from insert-only decisions. The WhatsApp number is never
+// returned: only its last four digits.
+// ---------------------------------------------------------------------------
+
+/** `active`: counts now. `expired`: 12 months passed since it was added or last reconfirmed; counts as not authorized until reconfirmed. */
+export type ClientAuthorizedPersonStatus = "active" | "expired";
+
+export type ClientAuthorizedPerson = {
+  person_id: string;
+  name: string;
+  /** The person's position at the client, as the lawyer wrote it. */
+  role_title: string | null;
+  /** The last four digits of the WhatsApp number, for display. */
+  phone_last4: string;
+  status: ClientAuthorizedPersonStatus;
+  added_by: string | null;
+  added_by_name: string | null;
+  added_at: string;
+  /** The lawyer who added the person or reconfirmed them last, and when. */
+  confirmed_by: string | null;
+  confirmed_by_name: string | null;
+  confirmed_at: string;
+  /** When the authorization stops counting unless reconfirmed. */
+  expires_at: string;
+};
+
+export type ClientAuthorizedPeople = {
+  retainer: boolean;
+  /** An owner or editor of an open retainer matter who is not in training: may add, remove and reconfirm. */
+  can_write: boolean;
+  /** People not removed, oldest first, the expired ones included. */
+  people: ClientAuthorizedPerson[];
+};
+
+export type ClientAuthorizedPersonInput = {
+  name: string;
+  role_title?: string | null;
+  /** As typed: spaces, `+52`, a leading `1` and ten digits all reach the same number. */
+  whatsapp_number: string;
+};
+
+export type ClientAuthorizedRemoveResult = {
+  person_id: string;
+  removed: true;
+  /** False when the person was already removed. */
   changed: boolean;
 };
 
