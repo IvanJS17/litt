@@ -120,7 +120,7 @@ export async function inviteClientPerson(
 }
 
 /** The invitation a token names, or null. The stored hash is compared in constant time as well as looked up. THROWS on a failed read. */
-async function findInvitation(db: Db, token: unknown): Promise<InvitationBundle | null> {
+export async function findInvitation(db: Db, token: unknown): Promise<InvitationBundle | null> {
   if (!isInvitationTokenShape(token)) return null;
   const hash = hashInvitationToken(token);
   const { data, error } = await db

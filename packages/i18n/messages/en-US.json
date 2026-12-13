@@ -1055,6 +1055,8 @@
       "forgotPassword": "Recover your password",
       "resetPassword": "New password",
       "clientInvitation": "Client portal invitation",
+      "clientSignIn": "Client portal sign-in",
+      "clientTerms": "Client terms",
       "setPassword": "Create your password",
       "verifyMfa": "Two-step verification",
       "accountDeleted": "Account deleted",
@@ -4072,9 +4074,10 @@
     },
     "clientAccounts": {
       "label": "Client accounts",
-      "help": "Lets the people of a client you have authorized have an account of their own, later. Off by default; for now, turning it on gives nobody access.",
+      "help": "Lets the people of a client you have authorized have an account of their own, with a password and two-step verification, which they enter by invitation. Off by default. It cannot be turned on while the client terms are pending legal review.",
       "loadFailed": "Could not load the client accounts switch",
-      "saveFailed": "Could not change the client accounts switch"
+      "saveFailed": "Could not change the client accounts switch",
+      "termsPending": "It cannot be turned on yet: the client terms are pending legal review."
     },
     "profile": {
       "title": "Firm profile",
@@ -6131,6 +6134,74 @@
       "limit": "The list has reached 50 people. Remove someone before adding another person."
     }
   },
+  "clientAccess": {
+    "setup": {
+      "title": "Create your access",
+      "intro": "{firm} invited you to its client portal. Choose a password and turn on two-step verification.",
+      "passwordLabel": "Password",
+      "passwordHelp": "12 to 128 characters. Do not use your email.",
+      "twoStepTitle": "Two-step verification",
+      "twoStepHelp": "Scan this code with an authenticator app (for example Google Authenticator, Authy or 1Password) and type the 6-digit code it shows.",
+      "qrAlt": "QR code for your authenticator app",
+      "manualLabel": "Cannot scan? Type this key into your app:",
+      "codeLabel": "6-digit code",
+      "termsLabel": "I accept the client terms (version {version})",
+      "termsLink": "Read the terms",
+      "submit": "Create my access",
+      "submitting": "Creating your access",
+      "preparing": "Preparing two-step verification",
+      "couldNotPrepare": "Could not prepare two-step verification.",
+      "couldNotComplete": "Could not create your access.",
+      "retry": "Retry",
+      "errors": {
+        "too_short": "The password must be at least 12 characters.",
+        "too_long": "The password can be up to 128 characters.",
+        "same_as_email": "The password cannot be your email.",
+        "not_text": "Type a password.",
+        "code": "The code is not correct. Check that your phone has the right time and try again.",
+        "notOpen": "This invitation can no longer be used. Ask {firm} for a new invitation.",
+        "termsChanged": "The terms changed. Reload the page to read them.",
+        "termsRequired": "Accept the terms to continue."
+      },
+      "termsPending": {
+        "title": "The client terms are not available yet",
+        "body": "Your access cannot be created yet. Try again when {firm} tells you to."
+      }
+    },
+    "signIn": {
+      "title": "Sign in to the portal",
+      "email": "Email",
+      "password": "Password",
+      "code": "Verification code",
+      "codeHelp": "The 6 digits your authenticator app shows.",
+      "submit": "Sign in",
+      "submitting": "Signing in",
+      "failed": "The email, the password or the code is not correct.",
+      "couldNotSignIn": "Could not sign in to the portal.",
+      "recovery": "If you lost your password or your verification app, ask the firm to send you a new invitation.",
+      "retry": "Retry"
+    },
+    "landing": {
+      "tabTitle": "Client portal",
+      "loading": "Loading your portal",
+      "greeting": "Hello {name}. Your portal will be available soon.",
+      "firm": "Firm: {firm}",
+      "signOut": "Sign out",
+      "signingOut": "Signing out",
+      "couldNotLoad": "Could not load your portal.",
+      "couldNotSignOut": "Could not sign out.",
+      "retry": "Retry",
+      "termsTitle": "Accept the terms to continue",
+      "termsBody": "The client terms changed (version {version}). To keep signing in, accept them.",
+      "termsAccept": "Accept the terms",
+      "termsAccepting": "Saving",
+      "couldNotAccept": "Could not save your acceptance."
+    },
+    "terms": {
+      "title": "Client terms",
+      "pending": "The text of these terms is pending legal review."
+    }
+  },
   "clientInvitation": {
     "loading": "Checking your invitation",
     "notFound": {
@@ -6139,7 +6210,7 @@
     },
     "valid": {
       "title": "Your invitation is valid",
-      "body": "{firm} invited you to its client portal. Access will be enabled soon; for now you do not need to do anything."
+      "body": "{firm} invited you to its client portal. Create your access with a password and two-step verification."
     },
     "expired": {
       "title": "This invitation has expired",

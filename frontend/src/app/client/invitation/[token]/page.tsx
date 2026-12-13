@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { PillButtonUI, authGlassCardUIClassName } from "@mike/ui";
 import type { ClientInvitationCheck } from "@mike/contracts";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
+import { ClientSetupForm } from "@/app/components/client/ClientSetupForm";
 import { getClientInvitationCheck } from "@/app/lib/mikeApi";
 import { describeError, notifyError } from "@/app/lib/userFacingError";
 
@@ -17,9 +18,10 @@ type View =
     | { status: "ready"; check: ClientInvitationCheck };
 
 /**
- * What a client's invitation link shows (docs/client-accounts.md): only the state of the invitation (valid, expired,
- * used or closed) and the firm's name. There is no form and no sign-in here yet; opening the link does not use the
- * invitation up. A link that names nothing, or whose firm has the feature off, reads the same way: not found.
+ * What a client's invitation link shows (docs/client-accounts.md): the state of the invitation (valid, expired, used or closed)
+ * and the firm's name; when it is valid, the form that sets up the access (password, second factor, client terms). Reading the
+ * state does not use the invitation up; completing the form does. A link that names nothing, or whose firm has the feature
+ * off, reads the same way: not found.
  */
 export default function ClientInvitationPage() {
     const t = useTranslations("clientInvitation");
@@ -73,6 +75,8 @@ export default function ClientInvitationPage() {
                             <h1 className="font-serif text-2xl font-medium text-gray-950">{t("notFound.title")}</h1>
                             <p className="mt-3 break-words text-sm leading-relaxed text-gray-600">{t("notFound.body")}</p>
                         </div>
+                    ) : view.check.state === "valid" ? (
+                        <ClientSetupForm token={token} firmName={view.check.firm_name} />
                     ) : (
                         <div>
                             <h1 className="font-serif text-2xl font-medium text-gray-950">{t(`${view.check.state}.title`)}</h1>

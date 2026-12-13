@@ -3,6 +3,7 @@
 // the answer; the switch in force is the newest row. While it is OFF no client route answers (middleware/clientAccounts.ts).
 import { getOrgRole, isOrgAdmin } from "../../lib/access";
 import { isClientAccountsEnabled, recordClientAccountsSwitch } from "../../lib/clientAccountsSwitch";
+import { CLIENT_TERMS_PENDING_CODE, clientTermsArePending } from "../../lib/clientTerms";
 import type { OrgResult } from "../../lib/orgs";
 import type { Db } from "../../lib/supabase";
 
@@ -41,7 +42,16 @@ export async function setOrgClientAccounts(
     if (typeof params.enabled !== "boolean")
         return { ok: false, kind: "validation", detail: "client_accounts must be true or false" };
     try {
-        if ((await isClientAccountsEnabled(db, params.orgId)) !== params.enabled)
+        const inForce = await isClientAccountsEnabled(db, params.orgId);
+        // While legal has not delivered the client terms nobody can expose accounts: the switch cannot be turned ON.
+        if (params.enabled && !inForce && clientTermsArePending())
+            return {
+                ok: false,
+                kind: "conflict",
+                detail: "Client accounts cannot be turned on until the client terms are published.",
+                code: CLIENT_TERMS_PENDING_CODE,
+            };
+        if (inForce !== params.enabled)
             await recordClientAccountsSwitch(db, { orgId: params.orgId, enabled: params.enabled, actorId: params.actorId });
         return { ok: true, settings: { client_accounts: await isClientAccountsEnabled(db, params.orgId) } };
     } catch (error) {

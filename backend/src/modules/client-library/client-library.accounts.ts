@@ -277,3 +277,26 @@ export async function closeClientAccount(
     return internalFailure(error);
   }
 }
+
+/** The accounts that hold this (normalized) email, newest first, at most `limit`. THROWS on a failed read. */
+export async function accountsByEmail(db: Db, email: string, limit = 5): Promise<AccountRow[]> {
+  const { data, error } = await db
+    .from("client_accounts")
+    .select("id, matter_id, person_id, email, created_at")
+    .eq("email", email)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error("Client accounts read failed", { cause: error });
+  return (data as AccountRow[] | null) ?? [];
+}
+
+/** One account by id; null when none. THROWS on a failed read. */
+export const accountById = (db: Db, accountId: string) => readAccount(db, accountId);
+
+/** The display name of the person an account belongs to (what the person was added as), or null. THROWS on a failed read. */
+export async function personNameOfAccount(db: Db, accountId: string, now: Date = new Date()): Promise<string | null> {
+  const account = await readAccount(db, accountId);
+  if (!account) return null;
+  const person = derivePeople(await personEvents(db, account.matter_id), now).find((candidate) => candidate.personId === account.person_id);
+  return person?.name ?? null;
+}

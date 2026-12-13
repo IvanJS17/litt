@@ -8,6 +8,7 @@ import { SettingsHeading } from "@/app/components/settings/SettingsHeading";
 import { SettingsRow } from "@/app/components/settings/SettingsRow";
 import { SettingsDescription, SettingsLabel } from "@/app/components/settings/SettingsText";
 import {
+  MikeApiError,
   getOrgClientAccounts,
   isMfaRequiredError,
   setOrgClientAccounts,
@@ -25,6 +26,8 @@ export function ClientAccountsSetting({ orgId }: { orgId: string }) {
   const [saving, setSaving] = useState(false);
   // A change the server asked a second factor for, to send again after it.
   const [pendingMfa, setPendingMfa] = useState<boolean | null>(null);
+  // The client terms are not written yet (legal review): the server refuses to turn the switch ON, and this says why.
+  const [termsPending, setTermsPending] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -43,10 +46,12 @@ export function ClientAccountsSetting({ orgId }: { orgId: string }) {
 
   async function save(next: boolean) {
     setSaving(true);
+    setTermsPending(false);
     try {
       setEnabled((await setOrgClientAccounts(orgId, next)).client_accounts);
     } catch (error) {
       if (isMfaRequiredError(error)) setPendingMfa(next);
+      else if (error instanceof MikeApiError && error.code === "client_terms_pending") setTermsPending(true);
       else
         notifyError(error, {
           action: t("orgSettings.clientAccounts.saveFailed"),
@@ -67,6 +72,11 @@ export function ClientAccountsSetting({ orgId }: { orgId: string }) {
           <div className="min-w-0 space-y-2">
             <SettingsLabel>{t("orgSettings.clientAccounts.label")}</SettingsLabel>
             <SettingsDescription>{t("orgSettings.clientAccounts.help")}</SettingsDescription>
+            {termsPending && (
+              <p role="alert" className="text-sm font-medium text-gray-900">
+                {t("orgSettings.clientAccounts.termsPending")}
+              </p>
+            )}
           </div>
           {enabled === null ? (
             <div

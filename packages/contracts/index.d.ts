@@ -4333,6 +4333,21 @@ export type ClientInvitationCheck = {
   firm_name: string;
 };
 
+/** What the page of an invitation shows to set up the second factor: the secret (for typing it by hand), the otpauth URI, the QR code as an SVG data URI, and the version of the client terms to accept. */
+export type ClientTotpSetup = {
+  secret: string;
+  otpauth_uri: string;
+  qr_code: string;
+  terms_version: string;
+  firm_name: string;
+};
+
+/** What a signed-in client's landing shows: the firm and the person, nothing of the matter. */
+export type ClientSelf = {
+  firm_name: string;
+  name: string;
+};
+
 export type ClientAuthorizedRemoveResult = {
   person_id: string;
   removed: true;

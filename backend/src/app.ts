@@ -423,6 +423,45 @@ const clientInvitationLimiter = makeLimiter({
   message: "Too many requests. Please try again later.",
 });
 
+// Sign-in of a client (POST /client/session; rule 6): per (account, client address), and, much larger, per account across
+// addresses. The key is a digest of the email, so no address enters the limiter store. Only a refusal for a wrong credential counts.
+const clientSignInOnly = (req: express.Request) => req.method !== "POST" || req.path !== "/";
+const clientSignInWasNotRefusal = (_req: express.Request, res: express.Response) => res.locals.clientCredentialRejected !== true;
+const clientSignInAccountLimiter = makeLimiter({
+  windowMs: minutes(envInt("RATE_LIMIT_CLIENT_SIGNIN_WINDOW_MINUTES", 15)),
+  max: envInt("RATE_LIMIT_CLIENT_SIGNIN_ACCOUNT_MAX", 10),
+  message: "Too many sign-in attempts. Please try again later.",
+  skip: clientSignInOnly,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: clientSignInWasNotRefusal,
+  keyGenerator: (req) => {
+    const digest = loginAccountDigest(req);
+    return digest ? `client-email:${digest}:${loginClient(req)}` : `client-ip:${loginClient(req)}`;
+  },
+});
+const clientSignInGlobalLimiter = makeLimiter({
+  windowMs: minutes(envInt("RATE_LIMIT_CLIENT_SIGNIN_WINDOW_MINUTES", 15)),
+  max: envInt("RATE_LIMIT_CLIENT_SIGNIN_GLOBAL_MAX", 100),
+  message: "Too many sign-in attempts. Please try again later.",
+  skip: clientSignInOnly,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: clientSignInWasNotRefusal,
+  keyGenerator: (req) => {
+    const digest = loginAccountDigest(req);
+    return digest ? `client-email:${digest}` : `client-ip:${loginClient(req)}`;
+  },
+});
+// Completing an invitation (POST /client/invitations/:token/complete): the code of the second factor is six digits, so the
+// attempts are limited per invitation (a digest of the token) whatever the address; only refused attempts count.
+const clientCompleteLimiter = makeLimiter({
+  windowMs: minutes(envInt("RATE_LIMIT_CLIENT_COMPLETE_WINDOW_MINUTES", 15)),
+  max: envInt("RATE_LIMIT_CLIENT_COMPLETE_MAX", 10),
+  message: "Too many attempts. Please try again later.",
+  skip: (req) => req.method !== "POST" || !/^\/[^/]+\/complete\/?$/.test(req.path),
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `client-complete:${createHash("sha256").update(req.path.split("/")[1] ?? "").digest("hex")}`,
+});
+
 const mcpPublicLimiter = makeLimiter({
   windowMs: minutes(envInt("RATE_LIMIT_MCP_PUBLIC_WINDOW_MINUTES", 15)),
   max: envInt("RATE_LIMIT_MCP_PUBLIC_MAX", 3000),
@@ -603,6 +642,8 @@ app.use("/auth", authRouter);
 // (__tests__/clientRouteGuard.test.ts). Any other client surface (the client's MCP endpoint) goes under these prefixes too.
 app.use("/client", clientResponseHeaders);
 app.use("/client", clientInvitationLimiter);
+app.use("/client/session", clientSignInGlobalLimiter, clientSignInAccountLimiter);
+app.use("/client/invitations", clientCompleteLimiter);
 app.use("/client", clientPortalRouter);
 app.use("/mcp-connect", mcpConsentRouter);
 app.use("/chat", chatRouter);

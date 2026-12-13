@@ -1,13 +1,13 @@
-# Client accounts (Donna layer 7, slices C7-1, C7-2 and C7-3)
+# Client accounts (Donna layer 7, slices C7-1 to C7-4)
 
-**State: C7-3 in review. Nobody can sign in.** This page describes the firm's
-switch «Cuentas de cliente» (C7-1), the identity of a client's account (C7-2) and the
-invitation to it (C7-3). **No one can sign in with a client account yet**: there is no
-password, no sign-in and no session. The one client route that exists shows the
-state of an invitation and nothing else. An account comes to exist only by an
-invitation to a person already authorized to ask the assistant, and removing that
-person closes it; a client account will require a second factor. Setting up access
-(password, second factor, session) is the next slice (C7-4).
+**State: C7-4 in review. Nobody can reach it in production: the firm's switch cannot be
+turned on while the client terms are «pending».** This page describes the firm's
+switch «Cuentas de cliente» (C7-1), the identity of a client's account (C7-2), the
+invitation to it (C7-3) and how a person turns an invitation into access: password,
+mandatory second factor, acceptance of the **client** terms, sign-in and session (C7-4).
+An account comes to exist only by an invitation to a person already authorized to ask the
+assistant, and removing that person closes it. **A signed-in client sees only a greeting
+and a way out**: no matter content, no question to the assistant (that is C7-5).
 
 ## The firm's switch «Cuentas de cliente»
 
@@ -44,7 +44,9 @@ with one of them has no guard ahead of its handler. It catches a loose
 under the prefix from inside another router, each with a fixture that fails. A new
 client surface that is added without the guard fails CI.
 
-Today exactly one route is registered there: `GET /client/invitations/:token`.
+The routes registered there are listed in «The routes of the client's namespace» below. Every response of
+the namespace, a 404 and a 429 included, carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`
+(`clientResponseHeaders`, mounted ahead of the namespace and set again by the guard), because links in it carry credentials.
 
 ## The identity of a client's account
 
@@ -101,9 +103,8 @@ A person gets an account **only by invitation** from «Quién puede preguntar»
   expiry instant itself it is over.
 - **Single use, and one open invitation per account.** A new invitation revokes the
   previous one (and the database refuses a second open one: a trigger serializes the
-  writers of one account). The old link then says «closed». «Used» is written when the
-  person sets up their access (C7-4); nothing writes it yet, but the page already
-  reports it.
+  writers of one account). The old link then says «closed». «Used» is written by the
+  database in the same statement as the credentials the invitation set up (C7-4).
 - **Audit, append-only** (`client_account_invitation_events`, never the token or its
   hash): `invited` (written by the database in the same statement as the invitation),
   `revoked` (with its reason: `replaced`, `person_removed`, `account_closed`,
@@ -138,7 +139,7 @@ A person gets an account **only by invitation** from «Quién puede preguntar»
 "closed", "firm_name" }` and nothing else. It is public (the token is the credential),
 goes through the guard, and:
 
-- **does not use the invitation up** (that is C7-4), creates no session and sets no
+- **does not use the invitation up** (completing it does, C7-4), creates no session and sets no
   cookie, and says nothing about the email the invitation went to;
 - answers 404 `{ "detail": "Not found" }`, the same for a token that names nothing and
   for a firm whose switch is off;
@@ -148,8 +149,8 @@ goes through the guard, and:
   by default), the address coming only from the trusted proxies (rule 6);
 - sends `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 
-The frontend page `/client/invitation/[token]` shows that state in words and has no
-form.
+The frontend page `/client/invitation/[token]` shows that state in words and, when the invitation is valid,
+the form that sets up the access (below).
 
 ### Removing the person, expiry, the switch
 
@@ -160,13 +161,128 @@ form.
 - The expiry of the person's authorization, or turning the switch off, make an open
   invitation stop being valid **at the next read** (derived; nothing is written).
 
+## Setting up access, signing in and the session (C7-4)
+
+A client account is **not a firm user**: no identity-service (GoTrue/Supabase) user exists for it, it never
+passes `requireAuth`, and a firm's session never passes `requireClientSession`. Its credentials live with the
+account, in tables only the backend reads.
+
+### The routes of the client's namespace
+
+All of them go through the guard (§ «One guard») and, for a change of state, the Origin check. Each is listed
+in `CLIENT_PORTAL_ROUTE_LIST` (`backend/src/lib/termsGate.ts`) with how it is judged; `termsGate.test.ts` walks the
+live router and fails for a route that is not listed or a session route that does not pass `requireClientSession`.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /client/invitations/:token` | the token | `{ state, firm_name }`; uses nothing up |
+| `POST /client/invitations/:token/totp` | the token | the secret of the second factor for this invitation: `{ secret, otpauth_uri, qr_code, terms_version, firm_name }`. The same on every reload. Refused 409 `client_terms_pending` while the client terms are pending |
+| `POST /client/invitations/:token/complete` | the token | `{ password, totp_code, accepted_terms_version }`: sets the credentials, uses the invitation up, records the acceptance, starts a session (cookie) |
+| `POST /client/session` | email + password + code | signs in; ONE generic failure |
+| `DELETE /client/session` | session | signs out (works while the terms are outstanding) |
+| `GET /client/me` | session + current terms | `{ firm_name, name }` and nothing of the matter |
+| `POST /client/terms-acceptance` | session | `{ version }`: accepts the CURRENT client terms |
+
+### The second factor is required, from the first day
+
+Completing an invitation needs the code of the second factor: there is no account without it. TOTP of RFC 6238
+(HMAC-SHA-1, 6 digits, 30 s step), secret of 160 random bits in base32, accepted at the current step and one step
+before and after (±30 s; each candidate step is compared in constant time). The page shows a QR code (drawn by the
+server as an SVG image) and the key to type by hand. The secret is made on the first ask and **bound to the
+invitation** (`client_account_totp_setups`, one per invitation), so a reload shows the same code; it is not active
+until the invitation is completed. It is stored **encrypted** (AES-256-GCM, with the helper `encryptString` of
+`lib/mcp/client.ts`, keyed by `MCP_CONNECTORS_ENCRYPTION_SECRET` or `USER_API_KEYS_ENCRYPTION_SECRET`: the same
+secret the firm's provider keys and connectors use). A code is not remembered, so the same code can be used again
+within its window (a known limit; the limits below bound the guessing).
+
+### Password
+
+At least 12 and at most 128 characters (counted as characters, after NFKC normalization), not equal to the email;
+**no composition rules**. Stored with `scrypt` of `node:crypto` (N = 2^15, r = 8, p = 1, 64-byte key, 16-byte random
+salt), as the encoded value `scrypt$N$r$p$salt$hash` (base64url), so the cost can be raised later and old hashes
+still verify. Verification is asynchronous and compares in constant time; a stored value with parameters out of
+bounds never verifies. Nothing logs a password, a code, a secret, a token or an email.
+
+### Signing in
+
+`POST /client/session { email, password, totp_code }`. **Any wrong field, an email that names nothing, an account
+with no credentials yet, a person who was removed, a firm with the switch off: the same 401 `client_sign_in_failed`**,
+with the same work done (a hash that nobody holds the password of is verified when there is nothing to verify). A person
+who has accounts in more than one matter (same email) signs in to the one whose password and code match.
+Limits (rule 6; the address comes only from the trusted proxies, `TRUST_PROXY_HOPS`): **10 refused attempts per account and
+client address, and 100 per account across addresses, per 15 minutes** (`RATE_LIMIT_CLIENT_SIGNIN_ACCOUNT_MAX`,
+`RATE_LIMIT_CLIENT_SIGNIN_GLOBAL_MAX`, `RATE_LIMIT_CLIENT_SIGNIN_WINDOW_MINUTES`; the key is a digest of the email). Completing an
+invitation: **10 refused attempts per invitation** per 15 minutes whatever the address
+(`RATE_LIMIT_CLIENT_COMPLETE_MAX`), because the code is six digits. The routes also pass the invitation page's per-address limit.
+
+### Recovery is a new invitation
+
+There is no self-service reset and no recovery codes. A person who lost their password or their authenticator asks
+the firm, who sends the invitation again («Reenviar invitación»). **Completing the new invitation replaces the
+password and the second factor** (a new credentials row; the newest is in force) and, in the same database statement,
+**ends every open session of the account**. Nothing changes until it is completed: the old credentials keep working
+until then.
+
+### The session
+
+On signing in or completing an invitation the server sets the cookie `litt_client_session`: 32 random bytes
+(base64url), **only its SHA-256 is stored** (`client_sessions`). `HttpOnly`; `Secure` (except in tests and development,
+`NODE_ENV !== "production"`); `SameSite=Strict`; **`Path=/api/client`**, which is what the browser sees (the web app
+forwards `/api/*` to the backend, whose namespace is `/client`), so the cookie is sent to no page and to no firm route;
+`Expires` at the session's absolute end. **Absolute life 7 days, idle limit 12 hours.** `last_seen_at` moves forward
+at most once a minute.
+
+A session row is **operational, not audit**: the only column that ever changes is `last_seen_at` (the database refuses
+any other update, a move backwards, a delete and a truncate), because the idle limit needs it. Ending a session is an
+**insert-only revocation** (`client_session_revocations`: `signed_out`, `credentials_reset`, `account_unusable`); no
+audit row is ever updated.
+
+`requireClientSession` (`backend/src/middleware/clientSession.ts`) runs on every route after sign-in: it loads the
+session from the cookie, asks `isClientAccountUsable` **now** (removing the person, the end of their 12 months, an
+archived matter, a matter that is no longer a retainer, a closed account or the firm's switch off end access at the next
+request; the session is then revoked, so it does not come back if the switch is turned on again or the person is added
+again), and checks the account accepted the **current** client terms (403 `client_terms_acceptance_required`, with
+`params.terms_version`). It puts the firm in `res.locals.clientOrgId` for the guard. A read that fails fails closed.
+Only signing out and accepting the terms run before the current terms are accepted.
+
+**Origin check (CSRF, in depth):** every request of the namespace that is not a GET, HEAD or OPTIONS must carry the app's
+own origin (`FRONTEND_URL`) in `Origin`, or it is refused 403 `client_origin_refused` before anything is read
+(`middleware/clientOrigin.ts`).
+
+### The client terms and the «pending» gate
+
+The client has terms and a privacy notice of their own, separate from the firm users' Terms (`LEGAL_VERSION`). **Legal has
+not written them.** The mechanism ships with the version `CLIENT_TERMS_VERSION = "pending"` (`backend/src/lib/clientTerms.ts`):
+
+- the firm's switch **refuses to turn ON** while the version is `pending` (409 `client_terms_pending`; the settings say why);
+  a firm that had it on can always turn it off;
+- the second factor's secret and completing an invitation are refused (409 `client_terms_pending`), and the database
+  refuses to record an acceptance of `pending` (`client_terms_acceptances`, one per account and version, insert-only);
+- `/client/terms` shows its title and «El texto de estos términos está pendiente de revisión legal» only outside production;
+  in production the path does not exist. Nothing is reachable in production anyway, because the switch cannot be on.
+
+When legal delivers the text: set the version in `clientTerms.ts`, add the text next to it and the page; every account then
+accepts again on its next request (403, then the landing asks). Tests replace the version with `setClientTermsVersionForTests`.
+
+### Rule 12 and the Terms gate
+
+A client does not go through `requireAuth`, so the firm's Terms gate (`TERMS_GATE_ALLOW_LIST`) is not touched. The
+client router is **not exempt as a whole**: each of its routes is listed with the reason, and a session route must pass
+`requireClientSession`, which enforces the client terms.
+
+### The pages
+
+`/client/invitation/[token]` (the setup form: password, QR code with the key to type, code, checkbox with the terms version),
+`/client/sign-in` (no «forgot my password»: it says to ask the firm for a new invitation), `/client` (after signing in: only
+«Hola {name}. Tu portal estará disponible pronto.», the firm's name and «Cerrar sesión»; it also asks to accept new terms) and
+`/client/terms`. All in es-MX and en-US.
+
 ### What is still not possible
 
-No password, no second factor set-up, no sign-in, no session, no client page with
-content, no way to ask a question as a client, no client MCP. An invitation can be sent
-and its state read; that is all. The email goes out only when the SMTP settings are
-set (above). Nothing in the account or the invitation tables is deleted
-automatically: how long they are kept is an open decision (TD-008).
+No client page with content, no way to ask a question as a client, no client MCP (C7-5, C7-6). In production nothing here
+is reachable: the firm's switch cannot be turned on until legal delivers the client terms. The invitation email goes out only
+when the SMTP settings are set (above). Nothing in these tables is deleted automatically (retention is an open decision,
+TD-008). Password hashes of replaced credentials stay in the insert-only table.
 
 ## A note on the first migration
 
@@ -183,6 +299,11 @@ what an account hangs from, when it is usable),
 (the guard and its class test), `clientAccounts.migration.test.ts` and
 `clientAccounts.postgres.test.ts` (constraints, triggers, insert-only, privileges),
 and `membershipStepUp.test.ts` (the second factor on the switch and on the invitation).
+C7-4: `clientAccess.routes.test.ts` (set-up, sign-in, sessions, re-invitation, client terms, Origin),
+`clientAccess.rateLimit.test.ts`, `clientSessionIsNotAFirmSession.routes.test.ts` (real `requireAuth`), `clientCredentials.test.ts`
+(password policy, scrypt, TOTP with fixed times and the RFC 6238 vectors), `clientAccess.migration.test.ts`,
+`clientAccess.postgres.test.ts`, `clientInvitations.inviteLimit.test.ts` («Invitar al portal» is limited to 20 an hour per person asking
+and per matter, `RATE_LIMIT_CLIENT_INVITE_MAX`), and the client section of `termsGate.test.ts`.
 C7-3: `clientInvitations.routes.test.ts` (who invites, the hash, one open invitation, the
 page of an invitation, removal), `clientInvitations.rateLimit.test.ts`,
 `clientInvitationMail.test.ts` (the email, both languages), `smtpTransport.test.ts` (the SMTP adapter, mocked),
