@@ -30,12 +30,7 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
         created = true;
         sql(`create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
             create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now());`);
-        // On Supabase the database the product runs in has default privileges that give service_role EXECUTE on every function the
-        // owner creates in public; a database made by `createdb` from the template does not. Without them service_role cannot call
-        // matter_member_in_training (revoke ... from public, anon, authenticated in 20261209_09, no grant to service_role) from
-        // assign_org_departure_item, which is SECURITY INVOKER. Supabase's `postgres` database has exactly this default ACL (read in CI from
-        // pg_default_acl: postgres|public|f|{...service_role=X/postgres}); reproduce it so this suite runs as the product does.
-        sql("alter default privileges for role postgres in schema public grant all on functions to service_role;");
+        // The database gets exactly what schema.sql grants, no more: production's service_role has no default EXECUTE on functions.
         sql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
         // schema.sql is the FINAL shape and already holds 20261013_05 and _06. They are not replayed: replaying an old migration over
         // the final schema puts back the functions later migrations changed (request_account_deletion lost its parameter name in 20261024_51).
