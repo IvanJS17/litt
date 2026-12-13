@@ -9,13 +9,19 @@ import { LIQUID_SUBTLE_PANEL_SURFACE_CLASS } from "@/app/components/ui/liquid-su
 import { tryClientAssistant } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
 
-/** The most characters of a question the server reads (backend QUESTION_MAX_CHARS). */
+/** The most characters of a question the server reads (backend QUESTION_MAX_CHARS). The server counts code points, so does the form. */
 export const CLIENT_QUESTION_MAX_CHARS = 1500;
+
+/** The text cut to the most code points the server reads (never half of a surrogate pair). */
+export function limitQuestion(text: string): string {
+  const points = [...text];
+  return points.length > CLIENT_QUESTION_MAX_CHARS ? points.slice(0, CLIENT_QUESTION_MAX_CHARS).join("") : text;
+}
 
 /**
  * «Probar como cliente» (docs/client-library.md): a lawyer of the retainer matter asks the client's assistant a
  * question and sees what the client would get: the answer with the documents it rests on, or «Se turnaría al
- * abogado» and why. Nothing is sent to anyone and no request is created. Shown only to those who may ask (an
+ * abogado» and why, with the fixed phrase the client would receive. Nothing is sent to anyone and no request is created. Shown only to those who may ask (an
  * owner or editor who is not in training); the server decides again on every question.
  */
 export function ClientAssistantTry({ projectId }: { projectId: string }) {
@@ -74,14 +80,13 @@ export function ClientAssistantTry({ projectId }: { projectId: string }) {
             id="client-assistant-question"
             value={question}
             rows={3}
-            maxLength={CLIENT_QUESTION_MAX_CHARS}
             disabled={asking}
             placeholder={t("questionHint")}
             aria-invalid={fieldError ? true : undefined}
             aria-describedby={fieldError ? "client-assistant-error" : "client-assistant-help"}
             className={`min-h-20 resize-y py-2 ${FORM_CONTROL_GLASS_CLASS}`}
             onChange={(event) => {
-              setQuestion(event.target.value);
+              setQuestion(limitQuestion(event.target.value));
               setFieldError(null);
             }}
           />
@@ -130,6 +135,7 @@ export function ClientAssistantTry({ projectId }: { projectId: string }) {
                 {t("escalated", { reason: reasonText(result) })}
               </p>
             )}
+            {result.kind === "escalated" ? <p className="break-words text-gray-900">{t("clientWouldGet", { reply: result.client_reply })}</p> : null}
             {result.urgent ? <p className="text-xs text-gray-600">{t("urgentNote")}</p> : null}
           </div>
         ) : null}

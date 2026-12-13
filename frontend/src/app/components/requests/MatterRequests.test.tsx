@@ -135,6 +135,26 @@ describe("MatterRequests", () => {
     expect(await screen.findByTestId("request-source")).toHaveTextContent("Came in through WhatsApp · Iguala Acme: asuntos");
   });
 
+  it("shows the lawyer the question a client's assistant handed over, why, and that it was urgent", async () => {
+    const asked = row({
+      id: "req-q",
+      title: "Pregunta del cliente · ¿Cuándo vence el plazo?",
+      client_question: { text: "¿Cuándo vence el plazo para contestar?", reason: "excluded_topic", urgent: true },
+    });
+    mocks.listMatterRequests.mockResolvedValue(list({ requests: [asked, row({ id: "req-2", title: "Contrato a mano" })] }));
+    mocks.getMatterRequest.mockResolvedValue(detail({ ...asked }));
+    renderPage();
+    const first = await screen.findByRole("button", { name: /Pregunta del cliente/ });
+    expect(first).toHaveTextContent("Client question");
+    expect(screen.getByRole("button", { name: /Contrato a mano/ })).not.toHaveTextContent("Client question");
+    await userEvent.click(first);
+    const box = await screen.findByTestId("request-client-question");
+    expect(box).toHaveTextContent("Client question handed over by Donna");
+    expect(box).toHaveTextContent("¿Cuándo vence el plazo para contestar?");
+    expect(box).toHaveTextContent("Reason: it is a topic Donna does not answer");
+    expect(box).toHaveTextContent("Marked as urgent. No response time was promised.");
+  });
+
   it("lets a long title wrap instead of cutting it", async () => {
     const long = "Contrato marco de prestación de servicios profesionales ".repeat(6).trim() + "X".repeat(60);
     mocks.listMatterRequests.mockResolvedValue(list({ requests: [row({ title: long })] }));

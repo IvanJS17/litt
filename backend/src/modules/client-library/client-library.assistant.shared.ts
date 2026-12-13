@@ -29,10 +29,19 @@ export type AssistantCitation = {
 
 export type AssistantResult =
   | { kind: "answered"; text: string; citations: AssistantCitation[]; urgent: boolean }
-  | { kind: "escalated"; reason: EscalationReason; urgent: boolean; keyIssue?: KeyIssue };
+  | {
+      kind: "escalated";
+      reason: EscalationReason;
+      urgent: boolean;
+      keyIssue?: KeyIssue;
+      /** The request the escalation created for the matter's lawyers (or the one a retried message had already created). Never set for the lawyer's test door. */
+      requestId?: string;
+    };
 
-/** The most characters of a question (a WhatsApp message is shorter). A longer one is cut to this before anything reads it. */
+/** The most characters of a question (a WhatsApp message is shorter). The model and the request read at most this much. */
 export const QUESTION_MAX_CHARS = 1_500;
+/** The code looks for the topics Donna never answers in this many characters of a question, not only in what the model reads; a longer question goes to the lawyer. */
+export const QUESTION_SCAN_MAX_CHARS = 20_000;
 /** The most pieces one answer reads, and the most characters of piece text in one call. A piece that does not fit is left out whole. */
 export const MAX_PIECES = 20;
 export const PIECES_TEXT_BUDGET_CHARS = 100_000;
@@ -129,6 +138,75 @@ export function questionSignals(question: string): QuestionSignals {
 export function boundedQuestion(question: string): string {
   const trimmed = question.slice(0, 2 * QUESTION_MAX_CHARS + 2).trim();
   return [...trimmed].slice(0, QUESTION_MAX_CHARS).join("");
+}
+
+/**
+ * The question as the code scans it for signals: trimmed and cut to the scan maximum, so a topic written after the
+ * characters the model reads still counts. `tooLong` is true when even that is not the whole question.
+ */
+export function scannedQuestion(question: string): { text: string; tooLong: boolean } {
+  const trimmed = question.slice(0, 2 * QUESTION_SCAN_MAX_CHARS + 2).trim();
+  const points = [...trimmed];
+  return points.length > QUESTION_SCAN_MAX_CHARS
+    ? { text: points.slice(0, QUESTION_SCAN_MAX_CHARS).join(""), tooLong: true }
+    : { text: trimmed, tooLong: false };
+}
+
+// ─── What the code refuses to let an answer state ──────────────────────────
+
+/** Words that make an answer a statement about a deadline or term. Without accents, whole words. */
+const ANSWER_DEADLINE_PHRASES: readonly string[] = [
+  "plazo", "plazos", "fecha limite", "fechas limite", "vence", "vencen", "vencio", "vencimiento", "vencimientos", "prescribe",
+  "prescripcion", "caduca", "caducidad", "dias habiles", "dias naturales", "termino legal", "terminos legales", "deadline", "due date",
+];
+
+// Every quantifier is bounded and nothing nests: the cost is proportional to the length of the (bounded) answer.
+const ANSWER_FIGURE_SHAPES: readonly RegExp[] = [
+  // An amount of money: $15,000 · 15,000 pesos · 2 mil pesos · 300 USD.
+  /\$\s{0,2}\d/,
+  /\d[\d.,]{0,20}\s{0,2}(?:pesos|mxn|usd|dolares|euros|mdp|mdd)\b/,
+  /\b(?:mil|millon|millones)\s{1,3}(?:de\s{1,3})?(?:pesos|dolares|euros)\b/,
+  // A date: 05/01/2027 · 2027-01-05 · 5 de enero · enero 5.
+  /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/,
+  /\b\d{4}-\d{2}-\d{2}\b/,
+  /\b\d{1,2}\s{1,3}de\s{1,3}(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|january|february|march|april|june|august|september|october|november|december)\b/,
+  /\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|january|february|march|april|june|august|september|october|november|december)\s{1,3}\d{1,2}\b/,
+  // A length of time that reads as a term: 15 dias · 3 meses · 30 days.
+  /\b\d{1,4}\s{0,3}(?:dias|dia|semanas|semana|meses|mes|anos|ano|horas|hora|days|weeks|months|years)\b/,
+];
+
+/**
+ * Whether an answer states a deadline or term, an amount of money, or a date or a computation of one. The model is
+ * told never to (prompt rule 4), and the code does not rely on it: such an answer goes to the lawyer. Errs toward the
+ * lawyer. Deterministic, over the answer's already bounded text.
+ */
+export function answerStatesRestrictedFact(answer: string): boolean {
+  const folded = foldQuestion(answer);
+  return hasAny(folded, ANSWER_DEADLINE_PHRASES) || ANSWER_FIGURE_SHAPES.some((shape) => shape.test(folded));
+}
+
+// ─── What the client is told when a question is handed to the lawyer ──────
+
+export type ReplyLocale = "es-MX" | "en-US";
+
+/**
+ * The one fixed phrase the client gets for a question handed to the lawyer: no model, no time and no deadline promised,
+ * and the same phrase whatever the reason (a missing key or an unavailable model is never revealed). Written once here;
+ * the client's door (C6-5) and «Probar como cliente» both read it from this place.
+ */
+export const ESCALATION_CLIENT_REPLIES: Record<ReplyLocale, { normal: string; urgent: string }> = {
+  "es-MX": {
+    normal: "Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.",
+    urgent: "Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio. La marcamos como urgente.",
+  },
+  "en-US": {
+    normal: "Your lawyer at the firm already has your question and will reply to you here.",
+    urgent: "Your lawyer at the firm already has your question and will reply to you here. We marked it as urgent.",
+  },
+};
+
+export function escalationClientReply(urgent: boolean, locale: ReplyLocale = "es-MX"): string {
+  return ESCALATION_CLIENT_REPLIES[locale][urgent ? "urgent" : "normal"];
 }
 
 // ─── The prompt ────────────────────────────────────────────────────────────

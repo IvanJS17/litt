@@ -6002,11 +6002,11 @@
     "asking": "Donna is reading…",
     "couldNotAsk": "The question could not be tried.",
     "resultTitle": "What the client would see",
-    "answeredTitle": "Donna would answer",
     "citationsTitle": "Based on",
     "citation": "{title} · version {number}",
     "citationUnnamed": "Unnamed document",
     "escalated": "It would be handed to the lawyer: {reason}",
+    "clientWouldGet": "The client would receive: “{reply}”",
     "urgentNote": "The question looks urgent. Donna promises no response time.",
     "reason": {
       "no_piece": "the documents allowed for the client do not answer this question.",
@@ -6293,6 +6293,7 @@
       "emptyWrite": "Create the first request of this retainer.",
       "emptyRead": "Nobody has created a request in this matter yet.",
       "fromWhatsapp": "WhatsApp · {group}",
+      "fromClientDonna": "Client question",
       "assignedTo": "{name} ({level})"
     },
     "fields": {
@@ -6349,6 +6350,10 @@
       "saving": "Saving…",
       "save": "Save changes",
       "fromWhatsapp": "Came in through WhatsApp · {group}",
+      "fromClientDonna": "Client question handed over by Donna",
+      "clientQuestionTitle": "Client's question",
+      "clientQuestionReason": "Reason: {reason}",
+      "clientQuestionUrgent": "Marked as urgent. No response time was promised.",
       "datesOpen": "Received on {received}.",
       "datesClosed": "Received on {received} and closed on {closed}.",
       "assignTrainee": "People in training do not assign requests. A responsible lawyer does."
