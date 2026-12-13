@@ -265,7 +265,7 @@ describe("client assistant API («Probar como cliente»)", () => {
 });
 
 describe("the lawyer's answer API", () => {
-    const answers = { request_id: "r 1", can_write: true, can_send: true, draft: null, answers: [] };
+    const answers = { request_id: "r 1", can_write: true, will_send: true, draft: null, answers: [] };
 
     it("reads a request's answers, and a reply of another shape is a failure", async () => {
         reply(answers);

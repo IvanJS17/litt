@@ -102,7 +102,7 @@ beforeEach(() => {
     suggested_owner: null,
     not_run_reason: null,
   });
-  mocks.getClientRequestAnswers.mockResolvedValue({ request_id: "req-q", can_write: true, can_send: true, draft: null, answers: [] });
+  mocks.getClientRequestAnswers.mockResolvedValue({ request_id: "req-q", can_write: true, will_send: true, draft: null, answers: [] });
   mocks.getProject.mockResolvedValue({ documents: [{ id: "doc-1", filename: "Arrendamiento.docx", status: "ready" }] });
   mocks.listDocumentVersions.mockResolvedValue({
     current_version_id: "ver-2",

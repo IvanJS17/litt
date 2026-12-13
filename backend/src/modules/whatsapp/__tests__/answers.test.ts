@@ -193,7 +193,7 @@ describe("a question without a WhatsApp message", () => {
     db.tables.matter_requests![0]!.client_wa_group_jid = null;
     db.tables.matter_requests![0]!.client_wa_message_id = null;
     const { view } = await approved();
-    expect(view.can_send).toBe(false);
+    expect(view.will_send).toBe(false);
     expect(view.answers[0]!.delivery).toEqual({ state: "no_whatsapp" });
     expect(outbox()).toHaveLength(0);
     expect(await outboxOf().tick()).toBe(0);

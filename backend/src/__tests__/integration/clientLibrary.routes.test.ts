@@ -210,7 +210,7 @@ describe("who marks and unmarks", () => {
         expect(res.status).toBe(409);
         expect(res.body.code).toBe("client_library_not_retainer");
         expect((await unmark(PLAIN_DOC, PLAIN_PROJECT)).status).toBe(409);
-        expect((await list(PLAIN_PROJECT)).body).toEqual({ retainer: false, can_write: false, pieces: [] });
+        expect((await list(PLAIN_PROJECT)).body).toEqual({ retainer: false, can_write: false, pieces: [], answers: [] });
         // A public matter that carries the retainer flag is not a retainer either.
         expect((await mark(id(999), DOC, PUBLIC_PROJECT)).status).toBe(409);
         expect(events()).toHaveLength(0);

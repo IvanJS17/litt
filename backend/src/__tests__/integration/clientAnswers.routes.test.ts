@@ -196,7 +196,7 @@ describe("the draft", () => {
     it("is saved as one open draft per request, reaches nobody, and leaves a record", async () => {
         const first = await saveDraft("Primer texto");
         expect(first.status).toBe(200);
-        expect(first.body).toMatchObject({ request_id: REQ, can_write: true, can_send: true, draft: { body: "Primer texto" }, answers: [] });
+        expect(first.body).toMatchObject({ request_id: REQ, can_write: true, will_send: true, draft: { body: "Primer texto" }, answers: [] });
         const second = await saveDraft("Texto mejorado");
         expect(second.body.draft).toMatchObject({ id: first.body.draft.id, body: "Texto mejorado" });
         expect(answers()).toHaveLength(1);
@@ -323,7 +323,7 @@ describe("approving", () => {
 
     it("a draft written for a question that has no WhatsApp message is approved and sends nothing, and the page says so", async () => {
         const first = await view(REQ_NO_WHATSAPP);
-        expect(first.body.can_send).toBe(false);
+        expect(first.body.will_send).toBe(false);
         const { res } = await approved("Se lo comentamos en la reunión", {}, REQ_NO_WHATSAPP);
         expect(outbox()).toHaveLength(0);
         expect(res.body.answers[0].delivery).toEqual({ state: "no_whatsapp" });

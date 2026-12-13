@@ -4104,7 +4104,7 @@ export type ClientRequestAnswers = {
   /** An owner or editor of an open retainer matter who is not in training: may write, approve and send. */
   can_write: boolean;
   /** False when the question has no WhatsApp message to answer: approving sends nothing. */
-  can_send: boolean;
+  will_send: boolean;
   /** The open draft; only for those who may write. */
   draft: { id: string; body: string; updated_at: string } | null;
   /** Approved answers, newest first. */

@@ -8297,7 +8297,7 @@ const clientAnswerPath = (projectId: string, requestId: string) =>
 
 function checkRequestAnswers(value: unknown): import("@mike/contracts").ClientRequestAnswers {
     const answers = value as import("@mike/contracts").ClientRequestAnswers;
-    if (!isPlainObject(answers) || typeof answers.can_write !== "boolean" || typeof answers.can_send !== "boolean" || !Array.isArray(answers.answers))
+    if (!isPlainObject(answers) || typeof answers.can_write !== "boolean" || typeof answers.will_send !== "boolean" || !Array.isArray(answers.answers))
         throw new Error("Malformed client answer response");
     return answers;
 }

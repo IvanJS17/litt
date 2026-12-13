@@ -186,7 +186,7 @@ export function ClientAnswerCard({ projectId, requestId, canAnswer }: { projectI
         </span>
       </label>
       <p className="break-words text-sm text-gray-700" data-testid="client-answer-confirmation">
-        {value.can_send ? t("approveNote") : t("noWhatsapp")}
+        {value.will_send ? t("approveNote") : t("noWhatsapp")}
       </p>
       {notice ? (
         <p role="status" className="text-sm text-gray-900">

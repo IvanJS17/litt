@@ -28,7 +28,7 @@ vi.mock("@/app/lib/userFacingError", () => ({
 const view = (over: Partial<ClientRequestAnswers> = {}): ClientRequestAnswers => ({
   request_id: "req-1",
   can_write: true,
-  can_send: true,
+  will_send: true,
   draft: null,
   answers: [],
   ...over,
@@ -142,7 +142,7 @@ describe("ClientAnswerCard", () => {
   });
 
   it("says that a question with no WhatsApp message sends nothing", async () => {
-    mocks.getClientRequestAnswers.mockResolvedValue(view({ can_send: false, answers: [approvedAnswer({ delivery: { state: "no_whatsapp" } })] }));
+    mocks.getClientRequestAnswers.mockResolvedValue(view({ will_send: false, answers: [approvedAnswer({ delivery: { state: "no_whatsapp" } })] }));
     renderCard();
     expect(await screen.findByTestId("client-answer-confirmation")).toHaveTextContent("This question has no WhatsApp message to answer, so approving will not send anything to a group.");
     expect(screen.getByTestId("client-answer-delivery")).toHaveTextContent("Not sent: this question did not come from a WhatsApp message.");

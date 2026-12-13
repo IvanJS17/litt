@@ -132,7 +132,7 @@ async function viewOf(db: Db, access: LibraryAccess, request: AnswerRequest): Pr
     request_id: request.id,
     can_write: canWrite,
     // False when the question has no WhatsApp message to answer: approving then sends nothing, and the page says so.
-    can_send: hasMessage,
+    will_send: hasMessage,
     draft: draft ? { id: draft.id, body: draft.body, updated_at: draft.updated_at } : null,
     answers: approved.map(
       (row): ClientRequestAnswer => ({
