@@ -1614,7 +1614,7 @@
       },
       "now": {
         "title": "What happens to what is read",
-        "body": "Assigning a group accepts its content. In an iguala (retainer), Donna reads each petition as a request and it counts toward the month's limit; in any other matter, files are saved as documents and each day's conversation becomes one document. LiTT writes in the group only if a lawyer turns on «Donna responde en este grupo» for the matter: then Donna answers an authorized person of the client who mentions her or replies to one of her messages, and sends the answer a lawyer approved in a «Consulta del cliente» request. Nothing else."
+        "body": "Assigning a group accepts its content. In an iguala (retainer), Donna reads each petition as a request and it counts toward the month's limit; in any other matter, files are saved as documents and each day's conversation becomes one document. LiTT writes in the group only if a lawyer turns on «Donna answers in this group» for the matter: then Donna answers an authorized person of the client who mentions her or replies to one of her messages, and sends the answer a lawyer approved in a «Client question» request. Nothing else."
       }
     },
     "status": {
