@@ -422,9 +422,14 @@ describe("an answer saved as a «para el cliente» piece", () => {
         expect(sent).toContain("Reference: A1");
         expect(sent).toContain(text);
         expect(sent).toContain('client-piece');
-        // The record of the result names the answer, never its text.
-        expect(tables().client_assistant_events[0]).toMatchObject({ result: "answered", cited: [{ answer_id: answerId }] });
-        expect(JSON.stringify(tables().client_assistant_events[0])).not.toContain("renovación");
+        // The record of the result names the cited answer by id (never the lawyer's piece text) and keeps the question and what Donna answered.
+        expect(tables().client_assistant_events[0]).toMatchObject({
+            result: "answered",
+            cited: [{ answer_id: answerId }],
+            question_text: "¿La renovación del contrato es automática?",
+            answer_text: "Se renueva automáticamente.",
+        });
+        expect(JSON.stringify(tables().client_assistant_events[0])).not.toContain("salvo aviso con anticipación");
     });
 
     it("the group's reply cites it as «Respuesta del abogado del <fecha>»", () => {

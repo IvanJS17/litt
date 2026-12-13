@@ -29,12 +29,21 @@ export type AssistantCitation =
   | { kind: "answer"; answerId: string; title: string; approvedAt: string };
 
 export type AssistantResult =
-  | { kind: "answered"; text: string; citations: AssistantCitation[]; urgent: boolean }
+  | {
+      kind: "answered";
+      text: string;
+      citations: AssistantCitation[];
+      urgent: boolean;
+      /** The insert-only record of this result (`client_assistant_events`): a door that sends the answer appends what became of the send to it. */
+      eventId?: string;
+    }
   | {
       kind: "escalated";
       reason: EscalationReason;
       urgent: boolean;
       keyIssue?: KeyIssue;
+      /** The insert-only record of this result; unset when there was no matter to record it on (the audit log has it then). */
+      eventId?: string;
       /** The request the escalation created for the matter's lawyers (or the one a retried message had already created). Never set for the lawyer's test door. */
       requestId?: string;
     };
@@ -133,6 +142,24 @@ export function questionSignals(question: string): QuestionSignals {
     action: hasAny(folded, ACTION_PHRASES),
     urgent: hasAny(folded, URGENT_PHRASES),
   };
+}
+
+/**
+ * A text as the record keeps it (`client_assistant_events.question_text` / `answer_text`, `client_assistant_deliveries.reply_text`):
+ * the same characters, except those a text column cannot hold (the NUL character, a lone surrogate), each replaced by one U+FFFD so
+ * the length is unchanged and a message that carries one is still recorded.
+ */
+export function recordedText(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+    if (code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      out += text[i]! + text[i + 1]!; // a whole pair
+      i += 1;
+    } else out += code === 0 || (code >= 0xd800 && code <= 0xdfff) ? "\uFFFD" : text[i]!;
+  }
+  return out;
 }
 
 /** The question the assistant reads: trimmed and cut to the maximum (by code points, never half of a pair). */

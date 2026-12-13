@@ -9,6 +9,8 @@
 //     DELETE  /people/:personId       remove one (at once)
 //     POST    /people/:personId/reconfirm  authorize for another 12 months
 //     POST    /people/:personId/invite  invite the person to the portal by email (or send it again); no body
+//     GET     /conversations          «Conversaciones con Donna»: every question Donna received and what she did with it, newest first;
+//                                     ?limit=1..100 (25) &before=<next_before of the page before>; the matter's team reads it (not people in training)
 //     GET     /whatsapp-switch        «Donna responde en este grupo»: on or off (off by default)
 //     PUT     /whatsapp-switch        turn it on or off; body { enabled }
 //     GET     /answer-cap             the assistant's monthly cap of answers, this month's count and the history of changes
@@ -19,15 +21,17 @@
 // parse, call the facade, map the ServiceResult. Nothing here touches the database.
 
 import { Router, type Request, type Response } from "express";
-import { sendServiceFailure, type ServiceResult } from "../../lib/serviceResult";
+import { failure, sendServiceFailure, type ServiceResult } from "../../lib/serviceResult";
 import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import {
   addClientAuthorizedPerson,
+  CLIENT_CONVERSATIONS_BAD_PAGE_CODE,
   getClientAuthorizedPeople,
   getAnswerCap,
   getClientLibrary,
+  listDonnaConversations,
   getWhatsappDoorSwitch,
   inviteClientPerson,
   markClientLibraryDocument,
@@ -91,6 +95,25 @@ clientLibraryRouter.post("/people/:personId/reconfirm", requireAuth, requireMfaI
 // Inviting a person gives them a way to reach the matter's content (a client account), so it asks for the second factor when the account has one.
 clientLibraryRouter.post("/people/:personId/invite", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   send(res, await inviteClientPerson(createServerSupabase(), { projectId: req.params.projectId as unknown, personId: req.params.personId as unknown, actor: { userId: res.locals.userId as string, userEmail: (res.locals.userEmail as string | undefined) ?? null } }));
+}));
+
+// A read of the record of what Donna was asked and answered: it changes nobody's access to anything, so no second factor. The server
+// authorizes the caller on every request (the same seat as the library's own read) and checks that the reader can open each cited document now.
+clientLibraryRouter.get("/conversations", requireAuth, asyncRoute(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const number = (value: unknown): number | undefined | null => {
+    if (value === undefined) return undefined;
+    return typeof value === "string" && /^\d{1,15}$/.test(value) ? Number(value) : null;
+  };
+  const limit = number(req.query.limit);
+  const before = number(req.query.before);
+  if (limit === null || before === null) return void sendServiceFailure(res, failure("validation", "The page is not valid.", CLIENT_CONVERSATIONS_BAD_PAGE_CODE));
+  send(res, await listDonnaConversations(createServerSupabase(), {
+    projectId: req.params.projectId as unknown,
+    actor: { userId: res.locals.userId as string, userEmail: (res.locals.userEmail as string | undefined) ?? null },
+    ...(limit !== undefined ? { limit } : {}),
+    ...(before !== undefined ? { before } : {}),
+  }));
 }));
 
 clientLibraryRouter.get("/whatsapp-switch", requireAuth, asyncRoute(async (req, res) => {

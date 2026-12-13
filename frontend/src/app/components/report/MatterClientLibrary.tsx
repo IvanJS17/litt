@@ -14,6 +14,7 @@ import { useClientLibrary } from "@/app/hooks/useClientLibrary";
 import { ClientAssistantTry } from "./ClientAssistantTry";
 import { ClientAuthorizedPeople } from "./ClientAuthorizedPeople";
 import { ClientAnswerCap } from "./ClientAnswerCap";
+import { ClientDonnaConversations } from "./ClientDonnaConversations";
 import { ClientWhatsappSwitch } from "./ClientWhatsappSwitch";
 import { notifyError } from "@/app/lib/userFacingError";
 
@@ -234,6 +235,7 @@ export function MatterClientLibrary({ projectId, matterId }: { projectId: string
         {state.status === "ready" ? <ClientAuthorizedPeople projectId={projectId} /> : null}
         {state.status === "ready" ? <ClientWhatsappSwitch projectId={projectId} /> : null}
         {state.status === "ready" ? <ClientAnswerCap projectId={projectId} /> : null}
+        {state.status === "ready" ? <ClientDonnaConversations projectId={projectId} matterId={matterId} /> : null}
         {state.status === "ready" && state.library.can_write ? <ClientAssistantTry projectId={projectId} /> : null}
       </div>
       <ConfirmPopup

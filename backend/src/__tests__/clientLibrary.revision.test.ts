@@ -48,13 +48,20 @@ describe("what a mark of the client library rests on", () => {
         }
     });
 
-    it("the assistant's record is in the schema as in its migration: insert-only (also against TRUNCATE), no browser grant, no question text", () => {
+    it("the assistant's record is in the schema as in its migrations: insert-only (also against TRUNCATE), no browser grant; its texts come from the C6-8 migration", () => {
         const migration = readFileSync(resolve(process.cwd(), "migrations/20261212_06_litt_client_assistant_events.sql"), "utf8");
         const table = migration.slice(migration.indexOf("create table if not exists public.client_assistant_events"));
         expect(schema).toContain(table.trim());
         expect(table).toMatch(/before truncate on public\.client_assistant_events\s+for each statement execute function public\.client_assistant_events_guard\(\)/);
         expect(table).toMatch(/revoke all on public\.client_assistant_events from public, anon, authenticated/);
         expect(table).toMatch(/grant select, insert on public\.client_assistant_events to service_role/);
+        // The first migration made no column for the texts; C6-8 adds them (and the record of what became of a reply), also in the schema.
         expect(table).not.toMatch(/\b(question|answer|question_text)\s+text\b/);
+        const texts = readFileSync(resolve(process.cwd(), "migrations/20261213_07_litt_donna_conversations.sql"), "utf8");
+        const body = texts.slice(texts.indexOf("alter table public.client_assistant_events\n  add column"));
+        expect(schema).toContain(body.trim());
+        expect(texts).toMatch(/revoke all on public\.client_assistant_deliveries from public, anon, authenticated/);
+        expect(texts).toMatch(/grant select, insert on public\.client_assistant_deliveries to service_role/);
+        expect(texts).toMatch(/before truncate on public\.client_assistant_deliveries\s+for each statement execute function public\.client_assistant_deliveries_guard\(\)/);
     });
 });

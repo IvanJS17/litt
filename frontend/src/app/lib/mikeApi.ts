@@ -8336,6 +8336,24 @@ export async function setClientWhatsappSwitch(projectId: string, enabled: boolea
     return value;
 }
 
+/**
+ * «Conversaciones con Donna» of a retainer matter (docs/client-library.md): one page of every question Donna received and what she did with
+ * it, newest first. `before` is the `next_before` of the page before. A person in training is refused (403 `client_library_trainee`).
+ */
+export async function getClientDonnaConversations(
+    projectId: string,
+    page: { before?: number | null; limit?: number } = {},
+): Promise<import("@mike/contracts").ClientDonnaConversations> {
+    const query = new URLSearchParams();
+    if (page.limit !== undefined) query.set("limit", String(page.limit));
+    if (typeof page.before === "number") query.set("before", String(page.before));
+    const suffix = query.size > 0 ? `?${query.toString()}` : "";
+    const value = await apiRequest<import("@mike/contracts").ClientDonnaConversations>("matter.report", `${clientLibraryPath(projectId)}/conversations${suffix}`);
+    if (!isPlainObject(value) || typeof value.retainer !== "boolean" || !Array.isArray(value.conversations) || !(value.next_before === null || typeof value.next_before === "number"))
+        throw new Error("Malformed Donna conversations response");
+    return value;
+}
+
 /** The assistant's own monthly cap of answers for a retainer matter, with this month's count and the history of changes (docs/client-library.md). */
 export async function getClientAnswerCap(projectId: string): Promise<import("@mike/contracts").ClientAssistantCap> {
     const value = await apiRequest<import("@mike/contracts").ClientAssistantCap>("matter.report", `${clientLibraryPath(projectId)}/answer-cap`);

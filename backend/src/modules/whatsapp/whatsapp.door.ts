@@ -20,6 +20,8 @@
  * The send happens here, in the worker process (the API never loads the library), AFTER the result is recorded. The reply is
  * kept in `whatsapp_donna_replies` (one row per message: at most one reply per message), a failed send is tried a bounded
  * number of times and recorded, and the model is never asked again for a retry.
+ * What became of each reply of the assistant (sent, or not sent and why, with the exact text) is a second insert-only row of the
+ * question's record (`client_assistant_deliveries`, docs/client-library.md, «Conversaciones con Donna»); the outbox row above only holds the text while it is sent.
  *
  * The group's bound of replies an hour is exact: `plan` takes the reply's row ('reserved') in ONE database step that counts the
  * hour under a per-group lock (`reserve_whatsapp_donna_reply`), so a burst of messages cannot pass it; the row is filled in when
@@ -29,7 +31,7 @@
  * an audit row says so, and the message is W-3's if it had not been handed to the lawyer yet, or stays as that request.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { AppError } from "../../lib/appError";
 import { recordAudit } from "../../lib/audit";
 import { reportError } from "../../lib/observability/report";
@@ -44,6 +46,8 @@ import {
   escalateClientQuestion,
   isAuthorizedClientSender,
   isWhatsappDoorOn,
+  recordDonnaDelivery,
+  recordedText,
   type ReplyLocale,
 } from "../client-library/client-library.service";
 import { checkIntakeTarget } from "../requests/requests.service";
@@ -306,7 +310,22 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
    * `handedOver`: the message already became a request for the lawyers, so a reply that is not sent leaves it as that request;
    * otherwise it goes back to W-3.
    */
-  async function deliver(p: DoorPlan, tools: Pick<WaDoorTools, "reply">, kind: string, text: string, handedOver: boolean): Promise<DeliverOutcome> {
+  async function deliver(p: DoorPlan, tools: Pick<WaDoorTools, "reply">, kind: string, text: string, handedOver: boolean, eventId?: string): Promise<DeliverOutcome> {
+    const outcome = await attempt(p, tools, kind, text, handedOver);
+    // What became of the reply is the record's own second row (insert-only), written after the outcome is known: the exact text, and sent or not (and why).
+    // The reply of a lawyer's approved answer has its own record (client_answer_events) and no event of the assistant, so it writes none here.
+    if (eventId)
+      await recordDonnaDelivery(deps.db, {
+        matterId: p.matterId,
+        eventId,
+        outcome: outcome.status === "sent" ? { status: "sent" } : { status: "not_sent", reason: outcome.status === "blocked" ? outcome.reason : outcome.status === "failed" ? "send_failed" : "reply_not_held" },
+        text,
+        now: now(),
+      });
+    return outcome;
+  }
+
+  async function attempt(p: DoorPlan, tools: Pick<WaDoorTools, "reply">, kind: string, text: string, handedOver: boolean): Promise<DeliverOutcome> {
     const stop = async (reason: string, stage: string) => {
       await moveReply(p, "pending", { status: "failed", reply_text: null });
       await auditBlocked(p, kind, reason, stage);
@@ -432,7 +451,9 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
           now: now(),
         });
         // The record of the result, as the core writes it for a question: recorded before the client is told.
+        const eventId = randomUUID();
         const { error: eventError } = await deps.db.from("client_assistant_events").insert({
+          id: eventId,
           matter_id: p.matterId,
           door: "whatsapp",
           asked_by_user_id: p.askedBy,
@@ -443,12 +464,16 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
           request_id: handed.requestId,
           question_sha256: createHash("sha256").update(text, "utf8").digest("hex"),
           question_chars: [...text].length,
+          // The texts, as for any question: what the client wrote (a label for what is not text) and the fixed phrase.
+          recorded_texts: true,
+          question_text: recordedText(text),
+          answer_text: recordedText(handed.reply),
           sender_hash: p.senderHash,
           created_at: now().toISOString(),
         });
         if (eventError) throw new Error("Client assistant record failed", { cause: eventError });
         await setState(p, "handled");
-        await deliver(p, tools, "escalated_no_text", handed.reply, true);
+        await deliver(p, tools, "escalated_no_text", handed.reply, true, eventId);
         return;
       }
 
@@ -471,8 +496,8 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
       }
       // Handled from here: the answer is recorded (or the one request made), so the batch must not make a second one.
       await setState(p, "handled");
-      if (result.kind === "answered") await deliver(p, tools, "answered", doorAnswerReply(result.text, result.citations, locale), false);
-      else await deliver(p, tools, "escalated", escalationClientReply(locale), true);
+      if (result.kind === "answered") await deliver(p, tools, "answered", doorAnswerReply(result.text, result.citations, locale), false, result.eventId);
+      else await deliver(p, tools, "escalated", escalationClientReply(locale), true, result.eventId);
     } catch (error) {
       reportError(new AppError("whatsapp.door_failed", "[whatsapp] the group door failed on a message", { cause: error }), { tags: { operation: "whatsapp.door.run" } });
       // Not handled: the message keeps its W-3 course. (If the core already made the request, a failure here left it handled above.)

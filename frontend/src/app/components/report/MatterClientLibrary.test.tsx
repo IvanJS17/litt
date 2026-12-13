@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getClientLibrary: vi.fn(),
   getClientAuthorizedPeople: vi.fn(),
   getClientAnswerCap: vi.fn(),
+  getClientDonnaConversations: vi.fn(),
   markClientLibraryDocument: vi.fn(),
   unmarkClientLibraryDocument: vi.fn(),
   removeClientLibraryAnswer: vi.fn(),
@@ -20,12 +21,14 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   getClientLibrary: mocks.getClientLibrary,
   getClientAuthorizedPeople: mocks.getClientAuthorizedPeople,
   getClientAnswerCap: mocks.getClientAnswerCap,
+  getClientDonnaConversations: mocks.getClientDonnaConversations,
   markClientLibraryDocument: mocks.markClientLibraryDocument,
   unmarkClientLibraryDocument: mocks.unmarkClientLibraryDocument,
   removeClientLibraryAnswer: mocks.removeClientLibraryAnswer,
 }));
 vi.mock("@/app/lib/userFacingError", () => ({
   notifyError: mocks.notifyError,
+  describeError: () => ({ message: "x" }),
   errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null,
 }));
 
@@ -49,6 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getClientLibrary.mockResolvedValue(library());
   mocks.getClientAuthorizedPeople.mockResolvedValue({ retainer: true, can_write: true, people: [], client_accounts: { enabled: true, mail_available: true } });
+  mocks.getClientDonnaConversations.mockResolvedValue({ retainer: true, conversations: [], next_before: null });
   mocks.getClientAnswerCap.mockResolvedValue({ retainer: true, can_write: true, monthly_cap: 50, is_default: true, default_cap: 50, month: "2026-12", used: 0, history: [] });
   mocks.markClientLibraryDocument.mockResolvedValue({ document_id: "d1", version_id: "v3", marked: true, changed: true });
   mocks.unmarkClientLibraryDocument.mockResolvedValue({ document_id: "d1", version_id: null, marked: false, changed: true });

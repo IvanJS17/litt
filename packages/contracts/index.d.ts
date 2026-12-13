@@ -4251,6 +4251,54 @@ export type ClientAssistantCap = {
   }[];
 };
 
+/**
+ * What became of the reply a door sent for a question (docs/client-library.md, «Conversaciones con Donna»): `sent`, `not_sent`
+ * (with the reason code), or `unconfirmed` (a WhatsApp reply with no outcome recorded: the process stopped before it was written).
+ * `not_applicable` is the lawyer's test, which sends nothing.
+ */
+export type ClientDonnaDelivery =
+  | { state: "sent"; at: string; text: string }
+  | { state: "not_sent"; reason: string; at: string; text: string }
+  | { state: "unconfirmed" }
+  | { state: "not_applicable" };
+
+/** A piece an answer rests on, as the reader can open it now: a version of a document, or an answer a lawyer saved as a piece. */
+export type ClientDonnaCitation =
+  | { kind: "document"; document_id: string; version_id: string; version_number: number | null; title: string | null }
+  | { kind: "answer"; answer_id: string; title: string | null; approved_at: string | null };
+
+/** One question Donna received and what she did with it (one row of `client_assistant_events`, insert-only). */
+export type ClientDonnaConversation = {
+  id: string;
+  seq: number;
+  at: string;
+  /** `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's door. */
+  door: "prueba" | "whatsapp";
+  /** Who asked: a member of the firm (`prueba`) or the client's authorized person (`whatsapp`; never a phone number). */
+  asker: { kind: "member" | "client_person"; name: string | null; role_title: string | null };
+  /** False for a row written before the texts were kept: it has a result but neither text. */
+  recorded_texts: boolean;
+  question: string | null;
+  /** The answer Donna composed, or the fixed phrase of a hand-over. */
+  answer: string | null;
+  result: "answered" | "escalated";
+  reason: string | null;
+  key_issue: string | null;
+  urgent: boolean;
+  /** The request a hand-over made for the matter's lawyers (WhatsApp door only). */
+  request_id: string | null;
+  /** Only the pieces the reader can open now. */
+  citations: ClientDonnaCitation[];
+  delivery: ClientDonnaDelivery;
+};
+
+/** The record of Donna's conversations of a retainer matter, newest first. `next_before` is the cursor of the next page (null at the end). */
+export type ClientDonnaConversations = {
+  retainer: boolean;
+  conversations: ClientDonnaConversation[];
+  next_before: number | null;
+};
+
 /** The switch «Donna responde en este grupo» of a retainer matter (docs/client-library.md). Off until a lawyer turns it on. */
 export type ClientWhatsappDoorSwitch = {
   retainer: boolean;

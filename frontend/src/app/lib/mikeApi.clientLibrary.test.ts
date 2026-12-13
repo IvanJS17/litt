@@ -7,6 +7,7 @@ import {
     resendClientAnswer,
     saveClientAnswerDraft,
     getClientAnswerCap,
+    getClientDonnaConversations,
     getClientAuthorizedPeople,
     getClientInvitationCheck,
     getClientLibrary,
@@ -381,5 +382,33 @@ describe("the lawyer's answer API", () => {
         expect(seen).toHaveBeenCalledTimes(1);
         reply({ answer_id: "a 1" });
         await expect(removeClientLibraryAnswer("p 1", "a 1")).rejects.toThrow("Malformed client answer response");
+    });
+});
+
+describe("«Conversaciones con Donna»", () => {
+    const page = { retainer: true, conversations: [], next_before: 4 };
+
+    it("reads one page with its limit and cursor, and asks no second factor (a read)", async () => {
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        reply(page);
+        expect(await getClientDonnaConversations("p 1", { limit: 25, before: 9 })).toEqual(page);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe(`${BASE}/conversations?limit=25&before=9`);
+        expect(init.method ?? "GET").toBe("GET");
+        expect(seen).not.toHaveBeenCalled();
+        reply(page);
+        await getClientDonnaConversations("p 1");
+        expect((fetchMock.mock.calls[1] as [string])[0]).toBe(`${BASE}/conversations`);
+    });
+
+    it("rejects a malformed reading", async () => {
+        reply({ retainer: true, conversations: [] });
+        await expect(getClientDonnaConversations("p")).rejects.toThrow("Malformed Donna conversations response");
+        reply("nope");
+        await expect(getClientDonnaConversations("p")).rejects.toThrow("Malformed Donna conversations response");
     });
 });

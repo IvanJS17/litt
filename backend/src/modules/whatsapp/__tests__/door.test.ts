@@ -281,6 +281,16 @@ describe("a mention in a group whose switch is on", () => {
       { door: "whatsapp", result: "escalated", reason: "no_piece", request_id: requests()[1]!.id },
     ]);
     expect(Object.fromEntries(states())).toEqual({ I1: "handled", T1: "handled" });
+    // The record keeps what the client sent (a label for what is not text) and the fixed phrase, and what became of the send.
+    const phrase = ESCALATION_CLIENT_REPLIES["es-MX"];
+    expect(db.tables.client_assistant_events).toMatchObject([
+      { recorded_texts: true, question_text: "[imagen]", answer_text: phrase },
+      { recorded_texts: true, question_text: "[mención sin pregunta]", answer_text: phrase },
+    ]);
+    expect(db.tables.client_assistant_deliveries).toMatchObject([
+      { event_id: db.tables.client_assistant_events![0]!.id, matter_id: M.team, status: "sent", reason: null, reply_text: phrase },
+      { event_id: db.tables.client_assistant_events![1]!.id, matter_id: M.team, status: "sent", reason: null, reply_text: phrase },
+    ]);
   });
 
   it("nothing is ever enqueued or sent unless the sender is authorized and the door is on, open and in scope: no reply row, no send, no audit", async () => {
@@ -725,5 +735,68 @@ describe("the switch is not for everybody", () => {
   it("with no row at all the switch is off", async () => {
     await sinkOf(doorOf())(target(), incoming({ id: "Z1", mention: true, tools: toolsOf() }));
     expect(answer).not.toHaveBeenCalled();
+  });
+});
+
+describe("what became of a reply is a second row of the record (C6-8), never an update", () => {
+  const deliveries = () => db.tables.client_assistant_deliveries ?? [];
+  const recorded = { ...ANSWERED, eventId: "00000000-0000-4000-8000-0000000000e1" } as AssistantResult;
+  const SENT_TEXT = `${ANSWERED.kind === "answered" ? ANSWERED.text : ""}\n\nFuente: Contrato de iguala (versión 2)`;
+
+  it("a reply that was sent: the exact text that went to the group", async () => {
+    await switchOn();
+    answer.mockResolvedValue(recorded);
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "D1", mention: true, tools }));
+    expect(tools.replies).toEqual([SENT_TEXT]);
+    expect(deliveries()).toMatchObject([{ event_id: "00000000-0000-4000-8000-0000000000e1", matter_id: M.team, status: "sent", reason: null, reply_text: SENT_TEXT }]);
+    // The outbox still clears its copy; the record is what stays.
+    expect(outbox()).toMatchObject([{ status: "sent", reply_text: null }]);
+  });
+
+  it("a send that failed after its tries: not sent, send_failed, with the text that would have gone", async () => {
+    await switchOn();
+    answer.mockResolvedValue(recorded);
+    const tools = toolsOf();
+    tools.failures = 99;
+    await sinkOf(doorOf())(target(), incoming({ id: "D2", mention: true, tools }));
+    expect(deliveries()).toMatchObject([{ status: "not_sent", reason: "send_failed", reply_text: SENT_TEXT }]);
+  });
+
+  it("a reply the door discards because a check no longer held: not sent, with that reason, before the enqueue or before a send", async () => {
+    await switchOn();
+    answer.mockImplementation(async () => {
+      await switchOn(false);
+      return recorded;
+    });
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "D3", mention: true, tools }));
+    expect(tools.reply).not.toHaveBeenCalled();
+    expect(deliveries()).toMatchObject([{ status: "not_sent", reason: "switch_off", reply_text: SENT_TEXT }]);
+
+    await switchOn();
+    answer.mockResolvedValue({ ...recorded, eventId: "00000000-0000-4000-8000-0000000000e2" } as AssistantResult);
+    const retrying = toolsOf();
+    retrying.failures = 1;
+    await sinkOf(doorOf({ sleep: async () => void (await switchOn(false)) }))(target(), incoming({ id: "D4", mention: true, tools: retrying }));
+    expect(deliveries().at(-1)).toMatchObject({ event_id: "00000000-0000-4000-8000-0000000000e2", status: "not_sent", reason: "switch_off" });
+  });
+
+  it("the lawyer's approved answer and a result with no record write no delivery of the assistant's", async () => {
+    await switchOn();
+    answer.mockResolvedValue(ANSWERED);
+    await sinkOf(doorOf())(target(), incoming({ id: "D5", mention: true, tools: toolsOf() }));
+    expect(deliveries()).toEqual([]);
+  });
+
+  it("a delivery that cannot be written never stops the door or throws", async () => {
+    await switchOn();
+    answer.mockResolvedValue(recorded);
+    db.failNext("client_assistant_deliveries", "insert", { message: "down" });
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "D6", mention: true, tools }));
+    expect(tools.replies).toEqual([SENT_TEXT]);
+    expect(deliveries()).toEqual([]);
+    expect(h.reported.length).toBeGreaterThan(0);
   });
 });
