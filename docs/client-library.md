@@ -363,7 +363,7 @@ Copy is in es-MX and en-US.
 - The class rules together (C6-7): `clientLayer.e2e.routes.test.ts`, three retainer matters (A and B of one firm, C of another) with their pieces, people and switch set up
   through the routes, the client's message through the real group sink and door with a fake socket and a scripted model: a question never meets another matter's
   material (asserted on the fenced prompt), a revocation counts on the next question and between composing and sending, an edit un-marks, an archived matter is
-  silent, a citation is mandatory and must be of the matter's own pieces, a lawyer's answer saved as a piece is citable only in its matter, the cap and the hourly bound are per matter / per group.
+  silent (if the matter is archived while the model works, nothing is sent to the client; the question reaches the lawyer as a request), a citation is mandatory and must be of the matter's own pieces, a lawyer's answer saved as a piece is citable only in its matter, the cap and the hourly bound are per matter / per group.
 - The lawyer's answer: `clientAnswers.routes.test.ts` (draft → approve → queued once, frozen, who may, MFA by `membershipStepUp.test.ts`, each reason it is not sent, no WhatsApp message,
   saved as a piece → cited, removed → not cited, the request counted once, the assistant's cap untouched, the fixed phrase for every reason), `whatsapp/__tests__/answers.test.ts` (the worker: sent once, quoting the message,
   asked again before every send, retries) and `clientAnswers.migration.test.ts` (the migration as text, in CI). `clientAnswers.postgres.test.ts` (needs `MIKE_TEST_POSTGRES_CONTAINER`;

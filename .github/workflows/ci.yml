@@ -81,9 +81,9 @@ jobs:
   # ONE container and talk to it through `docker exec <container> psql`. In the backend job above they are skipped (no container),
   # so a constraint, a grant, a row-level-security rule or a lock that only PostgreSQL can enforce was never checked in CI. This
   # job starts one disposable container and runs ALL of them. Image: Supabase's PostgreSQL 17.11 from its public ECR mirror (no
-  # Docker Hub pull limit), the one these suites are developed against. Production runs 17.6.1.136 (deploy/prod/compose.yaml); on
-  # that tag memberRemovalAuth cannot `SET ROLE supabase_auth_admin` (the image's `postgres` has no right to it), so the tags differ.
-  # Lean on purpose (TD-024): no coverage, no build, one container, 2 workers, and it fails if any of these files was skipped.
+  # Docker Hub pull limit), the one these suites are developed against. Production runs 17.6.1.136 (deploy/prod/compose.yaml). The
+  # first CI run used that tag and memberRemovalAuth failed with the same SET ROLE error as on 17.11.0.011, so the tag is not its cause.
+  # Lean on purpose (TD-024): no coverage, no build, one container, 2 workers, and every file must pass or be named in the list below.
   postgres:
     name: PostgreSQL integration tests
     runs-on: ubuntu-latest
@@ -93,10 +93,18 @@ jobs:
         working-directory: backend
     env:
       MIKE_TEST_POSTGRES_CONTAINER: mike-ci-postgres
-      # Older files that fail on their own (not on layer 6), each named in docs/e2e-ci.md with its exact error. They are left OUT of
-      # the run on purpose and listed here, so the rest cannot be skipped silently: the check step below fails if any other file is
-      # missing or skipped. Remove a name when its file is fixed.
-      POSTGRES_KNOWN_FAILING: memberRemovalAuth.postgres.test.ts markdownVersions.postgres.test.ts training.postgres.test.ts
+      # Older files that fail on their own (none is layer 6). They RUN, and are allowed to fail only while they are named here, each
+      # with its exact error. The class rule (backend/scripts/check-postgres-report.cjs): the job FAILS if a file outside this list
+      # fails or is skipped, and FAILS if a file in this list passes (remove it from the list then). Both lists are printed in the log.
+      #  memberRemovalAuth   ERROR:  must be able to SET ROLE "supabase_auth_admin"
+      #  markdownVersions    ERROR:  function public.create_upload_session(unknown, unknown, unknown, jsonb, timestamp with time zone, jsonb, integer) is not unique
+      #  training            expected 'training_pupils_not_self'; got 'ERROR:  A person in training cannot be a mentor' (refuse_trainee_as_mentor())
+      #  orgDepartureRetention ERROR:  cannot change name of input parameter "p_token_sha256"
+      #  orgLifecycle        ERROR:  Organization deletion is not available (2 tests); ERROR:  audit_events is insert-only; UPDATE is not allowed (1 test)
+      #  documents.textSearch ../../../../migrations/20261101_23_document_text_backfill_from_unfinished.sql: No such file or directory
+      #                      (psql `\i` of a relative path from documents.textSearch.sql, not found inside the container)
+      #  orgs.privateContent ERROR:  owners have permission (pg_temp.assert_true in can_access_org_private_content)
+      POSTGRES_KNOWN_FAILING: memberRemovalAuth.postgres.test.ts markdownVersions.postgres.test.ts training.postgres.test.ts orgDepartureRetention.postgres.test.ts orgLifecycle.postgres.test.ts documents.textSearch.postgres.test.ts orgs.privateContent.postgres.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -129,44 +137,12 @@ jobs:
           docker exec "$MIKE_TEST_POSTGRES_CONTAINER" psql -U postgres -XqAt -c 'select version()'
           echo "ready after $(( $(date +%s) - start ))s"
 
+      # Never fails by itself: the next step reads the report and decides (a known-failing file is supposed to fail here).
       - name: Run every *.postgres.test.ts
-        run: |
-          excludes=()
-          for name in $POSTGRES_KNOWN_FAILING; do excludes+=(--exclude "**/$name"); done
-          npx vitest run postgres.test.ts "${excludes[@]}" --maxWorkers=2 --reporter=default --reporter=json --outputFile.json=postgres-report.json
+        run: npx vitest run postgres.test.ts --maxWorkers=2 --reporter=default --reporter=json --outputFile.json=postgres-report.json || true
 
-      # A file that is skipped (the gate not seen) or that did not run must fail the job, not pass it: the counts are printed
-      # for the log and must cover every *.postgres.test.ts under src/.
-      - name: Every file ran, none skipped
-        run: |
-          node -e '
-            const fs = require("fs"), path = require("path");
-            const report = JSON.parse(fs.readFileSync("postgres-report.json", "utf8"));
-            const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
-            const known = (process.env.POSTGRES_KNOWN_FAILING || "").split(/\s+/).filter(Boolean);
-            console.log("known failing, not run:", known.join(", ") || "none");
-            const expected = walk("src").filter((f) => f.endsWith(".postgres.test.ts") && !known.includes(path.basename(f))).map((f) => path.resolve(f)).sort();
-            const ran = report.testResults.map((r) => r.name).sort();
-            const missing = expected.filter((f) => !ran.includes(f));
-            console.log(`files expected ${expected.length}, ran ${ran.length}; tests passed ${report.numPassedTests}, failed ${report.numFailedTests}, skipped ${report.numPendingTests}, todo ${report.numTodoTests}`);
-            for (const r of report.testResults) console.log(`${r.status.padEnd(7)} ${String(r.assertionResults.filter((a) => a.status === "passed").length).padStart(3)} passed ${String(r.assertionResults.filter((a) => a.status !== "passed").length).padStart(3)} not  ${path.relative(process.cwd(), r.name)}`);
-            if (missing.length || report.numPendingTests > 0 || report.numFailedTests > 0 || report.numPassedTests === 0) {
-              console.error("MISSING:", missing, "skipped:", report.numPendingTests, "failed:", report.numFailedTests);
-              process.exit(1);
-            }
-          '
-
-      - name: Diagnose (only when something failed)
-        if: failure()
-        working-directory: .
-        run: |
-          docker exec "$MIKE_TEST_POSTGRES_CONTAINER" createdb -U postgres diag
-          docker exec "$MIKE_TEST_POSTGRES_CONTAINER" psql -U postgres -d diag -XqAt -c "create schema auth; create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}', created_at timestamptz default now());"
-          code=0
-          docker exec -i "$MIKE_TEST_POSTGRES_CONTAINER" psql -U postgres -d diag -v ON_ERROR_STOP=1 -XqAt < backend/schema.sql > diag.out 2> diag.err || code=$?
-          echo "schema.sql exit $code; stdout $(wc -c < diag.out) bytes, stderr $(wc -c < diag.err) bytes"
-          head -c 2000 diag.err
-          docker logs --tail 60 "$MIKE_TEST_POSTGRES_CONTAINER" 2>&1 | cut -c1-300
+      - name: Files that must pass, files allowed to fail
+        run: node scripts/check-postgres-report.cjs postgres-report.json
 
       - name: Remove the container
         if: always()

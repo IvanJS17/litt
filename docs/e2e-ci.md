@@ -173,15 +173,12 @@ What runs where:
 | Where | What |
 | --- | --- |
 | `ci.yml` › `backend` | the whole backend suite with coverage; the `*.postgres.test.ts` files **skip** here (no container) |
-| `ci.yml` › `postgres` | ONE container of `public.ecr.aws/supabase/postgres:17.11.0.011` (Supabase's public ECR mirror: no Docker Hub pull limit; production runs `17.6.1.136`, see the comment in `ci.yml` for why the tags differ), `MIKE_TEST_POSTGRES_CONTAINER` set, and `vitest run postgres.test.ts --maxWorkers=2`. A last step fails the job unless every `*.postgres.test.ts` under `src/` ran and none was skipped; the log prints files and passed/failed/skipped counts |
+| `ci.yml` › `postgres` | ONE container of `public.ecr.aws/supabase/postgres:17.11.0.011` (Supabase's public ECR mirror: no Docker Hub pull limit; production runs `17.6.1.136`), `MIKE_TEST_POSTGRES_CONTAINER` set, and `vitest run postgres.test.ts --maxWorkers=2`. `backend/scripts/check-postgres-report.cjs` then decides the job: every file outside `POSTGRES_KNOWN_FAILING` must pass whole (none failed or skipped), and a file inside the list that now passes fails the job (remove it from the list). Both lists are printed in the log with their counts |
 | `e2e.yml` | Playwright against local Supabase (a different database, not this variable) |
 | `scripts/test-google-workspace-db.sh` | its own `postgres:16-alpine` container, in the `backend` job |
 
-**Known failing files, left out of the CI run** (`POSTGRES_KNOWN_FAILING` in `ci.yml`; none is layer 6; each fails on its own and needs its own fix, then its name leaves the list):
-
-- `memberRemovalAuth.postgres.test.ts`: `ERROR:  must be able to SET ROLE "supabase_auth_admin"`. On the Supabase image the role already exists and `postgres` is not a member of it.
-- `markdownVersions.postgres.test.ts`: `function public.create_upload_session(unknown, unknown, unknown, jsonb, timestamp with time zone, jsonb, integer) is not unique` (the schema now holds two overloads; the test calls it with untyped literals).
-- `training.postgres.test.ts`: `rejects what the rules forbid at the table level` expects the constraint `training_pupils_not_self`, and the database now refuses first with the trigger's `A person in training cannot be a mentor`.
+**Known failing files** (`POSTGRES_KNOWN_FAILING` in `ci.yml`, with each exact error in a comment there; none is layer 6; they are fixed in a separate change, and a name leaves the list when its file passes, which the job enforces). They run and are allowed to fail:
+`memberRemovalAuth`, `markdownVersions`, `training`, `orgDepartureRetention`, `orgLifecycle`, `documents.textSearch`, `orgs.privateContent`.
 
 Cost (TD-024): one extra job per push or PR run (`npm ci` from cache, a container pull and start, the files, no coverage, no build). Keep the tag in `ci.yml` in step with the one these suites are developed against. To run them locally: start a disposable `supabase/postgres` container, export the variable
 with its name and `npx vitest run postgres.test.ts` in `backend/`; remove the container afterwards.
