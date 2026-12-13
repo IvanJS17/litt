@@ -59,7 +59,7 @@ describe.skipIf(!container)("member departures in PostgreSQL", () => {
     });
 
     beforeEach(() => {
-        sql(`truncate auth.users, public.organizations, public.db_jobs cascade;
+        sql(`set session_replication_role = replica; truncate auth.users, public.organizations, public.db_jobs cascade; set session_replication_role = origin;
             insert into auth.users(id,email) values
                 (${q(1)},'owner@example.test'), (${q(2)},'departing@example.test'),
                 (${q(3)},'remaining@example.test');

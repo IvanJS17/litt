@@ -80,8 +80,9 @@ jobs:
   # The opt-in `*.postgres.test.ts` suites (layer 6's five among them) need a real PostgreSQL: they create a throwaway database in
   # ONE container and talk to it through `docker exec <container> psql`. In the backend job above they are skipped (no container),
   # so a constraint, a grant, a row-level-security rule or a lock that only PostgreSQL can enforce was never checked in CI. This
-  # job starts one disposable container and runs ALL of them. Image: the production database's own tag (deploy/prod/compose.yaml,
-  # `db`), pulled from Supabase's public ECR mirror (no Docker Hub pull limit). When production moves to another tag, move this one.
+  # job starts one disposable container and runs ALL of them. Image: Supabase's PostgreSQL 17.11 from its public ECR mirror (no
+  # Docker Hub pull limit), the one these suites are developed against. Production runs 17.6.1.136 (deploy/prod/compose.yaml); on
+  # that tag memberRemovalAuth cannot `SET ROLE supabase_auth_admin` (the image's `postgres` has no right to it), so the tags differ.
   # Lean on purpose (TD-024): no coverage, no build, one container, 2 workers, and it fails if any of these files was skipped.
   postgres:
     name: PostgreSQL integration tests
@@ -107,7 +108,7 @@ jobs:
         working-directory: .
         run: |
           start=$(date +%s)
-          docker run --name "$MIKE_TEST_POSTGRES_CONTAINER" -d -e POSTGRES_PASSWORD=postgres public.ecr.aws/supabase/postgres:17.6.1.136 >/dev/null
+          docker run --name "$MIKE_TEST_POSTGRES_CONTAINER" -d -e POSTGRES_PASSWORD=postgres public.ecr.aws/supabase/postgres:17.11.0.011 >/dev/null
           echo "pull and start: $(( $(date +%s) - start ))s"
           # The image runs its own initialization (roles, extensions) and restarts the server once; ready is two answers in a row.
           ok=0
@@ -145,6 +146,16 @@ jobs:
               process.exit(1);
             }
           '
+
+      - name: Diagnose (only when something failed)
+        if: failure()
+        working-directory: .
+        run: |
+          docker exec "$MIKE_TEST_POSTGRES_CONTAINER" createdb -U postgres diag
+          docker exec "$MIKE_TEST_POSTGRES_CONTAINER" psql -U postgres -d diag -XqAt -c "create schema auth; create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}', created_at timestamptz default now());"
+          docker exec -i "$MIKE_TEST_POSTGRES_CONTAINER" psql -U postgres -d diag -v ON_ERROR_STOP=1 -XqAt < backend/schema.sql > diag.out 2> diag.err; echo "schema.sql exit $?; stdout $(wc -c < diag.out) bytes, stderr $(wc -c < diag.err) bytes"
+          head -c 2000 diag.err
+          docker logs --tail 60 "$MIKE_TEST_POSTGRES_CONTAINER" 2>&1 | cut -c1-300
 
       - name: Remove the container
         if: always()

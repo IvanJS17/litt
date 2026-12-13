@@ -173,12 +173,11 @@ What runs where:
 | Where | What |
 | --- | --- |
 | `ci.yml` › `backend` | the whole backend suite with coverage; the `*.postgres.test.ts` files **skip** here (no container) |
-| `ci.yml` › `postgres` | ONE container of `public.ecr.aws/supabase/postgres:17.6.1.136` (the tag of `db` in `deploy/prod/compose.yaml`, from Supabase's public ECR mirror: no Docker Hub pull limit), `MIKE_TEST_POSTGRES_CONTAINER` set, and `vitest run postgres.test.ts --maxWorkers=2`. A last step fails the job unless every `*.postgres.test.ts` under `src/` ran and none was skipped; the log prints files and passed/failed/skipped counts |
+| `ci.yml` › `postgres` | ONE container of `public.ecr.aws/supabase/postgres:17.11.0.011` (Supabase's public ECR mirror: no Docker Hub pull limit; production runs `17.6.1.136`, see the comment in `ci.yml` for why the tags differ), `MIKE_TEST_POSTGRES_CONTAINER` set, and `vitest run postgres.test.ts --maxWorkers=2`. A last step fails the job unless every `*.postgres.test.ts` under `src/` ran and none was skipped; the log prints files and passed/failed/skipped counts |
 | `e2e.yml` | Playwright against local Supabase (a different database, not this variable) |
 | `scripts/test-google-workspace-db.sh` | its own `postgres:16-alpine` container, in the `backend` job |
 
-Cost (TD-024): one extra job per push or PR run (`npm ci` from cache, a container pull and start, the files, no coverage, no build). When production moves to
-another `supabase/postgres` tag, change the one in `ci.yml` with it. To run them locally: start a disposable `supabase/postgres` container, export the variable
+Cost (TD-024): one extra job per push or PR run (`npm ci` from cache, a container pull and start, the files, no coverage, no build). Keep the tag in `ci.yml` in step with the one these suites are developed against. To run them locally: start a disposable `supabase/postgres` container, export the variable
 with its name and `npx vitest run postgres.test.ts` in `backend/`; remove the container afterwards.
 
 ## Make it merge-blocking

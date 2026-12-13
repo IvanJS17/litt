@@ -62,7 +62,7 @@ describe.skipIf(!container)("Markdown versions in PostgreSQL", () => {
     });
 
     beforeEach(() => {
-        psql(`truncate auth.users, public.documents cascade;
+        psql(`set session_replication_role = replica; truncate auth.users, public.documents cascade; set session_replication_role = origin;
             insert into auth.users(id,email) values (${q(USER)},'u@example.test');
             insert into public.documents(id,user_id,status) values (${q(DOC)},${q(USER)},'ready');`);
     });

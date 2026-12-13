@@ -40,7 +40,7 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
         if (created) execFileSync("docker", ["exec", container!, "dropdb", "-U", "postgres", "--force", database]);
     });
     beforeEach(() => {
-        sql(`truncate auth.users,public.organizations,public.db_jobs cascade;
+        sql(`set session_replication_role = replica; truncate auth.users,public.organizations,public.db_jobs cascade; set session_replication_role = origin;
             insert into auth.users(id,email) values (${q(1)},'owner@example.test'),(${q(2)},'departing@example.test'),
                 (${q(3)},'remaining@example.test'),(${q(4)},'admin@example.test');
             insert into public.organizations(id,name,created_by) values (${q(10)},'Test org',${q(1)});

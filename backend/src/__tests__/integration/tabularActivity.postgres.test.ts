@@ -41,7 +41,7 @@ describe.skipIf(!container).each(["fresh", "upgraded"])("review activity in Post
     });
 
     beforeEach(() => {
-        sql(`truncate auth.users, public.organizations, public.db_jobs cascade;
+        sql(`set session_replication_role = replica; truncate auth.users, public.organizations, public.db_jobs cascade; set session_replication_role = origin;
             insert into auth.users(id,email) values (${q(1)},'owner@example.test');
             insert into public.tabular_reviews(id,user_id,title,created_at,updated_at) values
                 (${q(10)},${q(1)},'Old review','2020-01-01','2020-01-01'),

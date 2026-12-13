@@ -109,7 +109,7 @@ describe.skipIf(!container && !pgliteModule)(
                 ]);
         });
         beforeEach(async () => {
-            await execute(`truncate auth.users,public.organizations,public.audit_events,public.db_jobs cascade;
+            await execute(`set session_replication_role = replica; truncate auth.users,public.organizations,public.audit_events,public.db_jobs cascade; set session_replication_role = origin;
           insert into auth.users(id,email) values (${q(1)},'owner@example.test'),(${q(2)},'member@example.test'),(${q(3)},'admin@example.test'),(${q(4)},'outsider@example.test');
           insert into public.organizations(id,name,created_by) values (${q(10)},'Synthetic Firm',${q(1)}),(${q(11)},'Other Firm',${q(4)});
           insert into public.org_members(org_id,user_id,role) values (${q(10)},${q(1)},'owner'),(${q(10)},${q(2)},'member'),(${q(10)},${q(3)},'admin'),(${q(11)},${q(4)},'owner');
