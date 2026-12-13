@@ -239,6 +239,7 @@ describe("requireClientAccountsEnabled", () => {
         const out: { status?: number; body?: unknown; next: boolean } = { next: false };
         const res = {
             locals,
+            setHeader: () => undefined,
             status(code: number) {
                 out.status = code;
                 return { json: (body: unknown) => void (out.body = body) };

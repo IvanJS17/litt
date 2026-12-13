@@ -69,6 +69,7 @@ import { clientAnswersRouter } from "./modules/client-library/client-library.ans
 import { clientAssistantRouter } from "./modules/client-library/client-library.assistant.routes";
 import { clientLibraryRouter } from "./modules/client-library/client-library.routes";
 import { clientPortalRouter } from "./modules/client-portal/client-portal.routes";
+import { clientResponseHeaders } from "./middleware/clientAccounts";
 import { emailIntakeRouter } from "./modules/email-intake/emailIntake.routes";
 import { whatsappRouter } from "./modules/whatsapp/whatsapp.routes";
 import { donnaUsageRouter, personCapacityRouter, requestCountsRouter, requestsRouter, requestTypesRouter } from "./modules/requests/requests.routes";
@@ -600,6 +601,7 @@ app.patch("/auth/password", (req, res, next) => {
 app.use("/auth", authRouter);
 // The client's namespace: the limiter first, then the routes, each of which carries requireClientAccountsEnabled
 // (__tests__/clientRouteGuard.test.ts). Any other client surface (the client's MCP endpoint) goes under these prefixes too.
+app.use("/client", clientResponseHeaders);
 app.use("/client", clientInvitationLimiter);
 app.use("/client", clientPortalRouter);
 app.use("/mcp-connect", mcpConsentRouter);

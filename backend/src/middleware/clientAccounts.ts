@@ -28,7 +28,18 @@ export async function clientAccountsOnFor(orgId: unknown, db?: Db): Promise<bool
   }
 }
 
-export async function requireClientAccountsEnabled(_req: Request, res: Response, next: NextFunction): Promise<void> {
+/**
+ * Every client response, a 404 included: nothing is cached and no page the person goes on to gets this address as a
+ * referrer (the links carry credentials). Mounted ahead of the whole namespace (app.ts), and set again by the guard.
+ */
+export function clientResponseHeaders(_req: Request, res: Response, next: NextFunction): void {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  next();
+}
+
+export async function requireClientAccountsEnabled(req: Request, res: Response, next: NextFunction): Promise<void> {
+  clientResponseHeaders(req, res, () => undefined);
   if (await clientAccountsOnFor(res.locals.clientOrgId)) return void next();
   res.status(404).json({ detail: "Not found" });
 }
