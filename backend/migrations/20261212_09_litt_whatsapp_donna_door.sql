@@ -51,9 +51,6 @@ begin
     raise exception 'client_whatsapp_door_events is insert-only; % is not allowed', tg_op
       using errcode = '55000';
   end if;
-  if new.matter_id is null then
-    return new;
-  end if;
   if not exists (
     select 1 from public.matters m
     where m.id = new.matter_id and m.is_retainer and m.visibility = 'private'
