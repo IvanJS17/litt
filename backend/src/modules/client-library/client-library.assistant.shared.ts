@@ -14,8 +14,8 @@ import { assertBoundedText, unwrapFencedJsonBlock } from "../../lib/modelJsonFen
 /** Where the question came from. `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's door (C6-5). */
 export type AssistantDoor = "prueba" | "whatsapp";
 
-/** Why the assistant would hand the question to the lawyer. `unavailable`: the model could not answer now. */
-export type EscalationReason = "no_piece" | "excluded_topic" | "action" | "urgent" | "no_key" | "unavailable";
+/** Why the assistant would hand the question to the lawyer. `unavailable`: the model could not answer now. `cap_reached`: the matter's monthly cap of answers is used (no model was asked). */
+export type EscalationReason = "no_piece" | "excluded_topic" | "action" | "urgent" | "no_key" | "unavailable" | "cap_reached";
 
 /** The firm's setting that is missing when the reason is `no_key`. */
 export type KeyIssue = "donna_model_missing" | "donna_key_missing";

@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     addClientAuthorizedPerson,
+    getClientAnswerCap,
     getClientAuthorizedPeople,
     getClientLibrary,
     getClientWhatsappSwitch,
     markClientLibraryDocument,
     reconfirmClientAuthorizedPerson,
     removeClientAuthorizedPerson,
+    setClientAnswerCap,
     setClientWhatsappSwitch,
     tryClientAssistant,
     unmarkClientLibraryDocument,
@@ -182,6 +184,45 @@ describe("«Donna responde en este grupo» API", () => {
     ] as const)("rejects a change answered with %s", async (_name, answer) => {
         reply(answer);
         await expect(setClientWhatsappSwitch("p", true)).rejects.toThrow("Malformed WhatsApp switch response");
+    });
+});
+
+describe("the assistant's monthly cap of answers", () => {
+    const cap = { retainer: true, can_write: true, monthly_cap: 50, is_default: true, default_cap: 50, month: "2026-12", used: 3, history: [] };
+
+    it("reads the cap of a project, with no second factor", async () => {
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        reply(cap);
+        expect(await getClientAnswerCap("p 1")).toEqual(cap);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe(`${BASE}/answer-cap`);
+        expect(init.method ?? "GET").toBe("GET");
+        expect(seen).not.toHaveBeenCalled();
+    });
+
+    it("sets it with a PUT that carries the number, and no second factor: it changes how much Donna says, not who can reach anything", async () => {
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        reply({ ...cap, monthly_cap: 0, changed: true });
+        expect((await setClientAnswerCap("p 1", 0)).monthly_cap).toBe(0);
+        expect(seen).not.toHaveBeenCalled();
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect([url, init.method]).toEqual([`${BASE}/answer-cap`, "PUT"]);
+        expect(JSON.parse(init.body as string)).toEqual({ monthly_cap: 0 });
+    });
+
+    it("rejects a malformed reading or answer", async () => {
+        reply({ retainer: true, can_write: true });
+        await expect(getClientAnswerCap("p")).rejects.toThrow("Malformed answer cap response");
+        reply({ ...cap });
+        await expect(setClientAnswerCap("p", 5)).rejects.toThrow("Malformed answer cap response");
     });
 });
 

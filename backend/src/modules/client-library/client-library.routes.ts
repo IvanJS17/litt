@@ -10,6 +10,8 @@
 //     POST    /people/:personId/reconfirm  authorize for another 12 months
 //     GET     /whatsapp-switch        «Donna responde en este grupo»: on or off (off by default)
 //     PUT     /whatsapp-switch        turn it on or off; body { enabled }
+//     GET     /answer-cap             the assistant's monthly cap of answers, this month's count and the history of changes
+//     PUT     /answer-cap             set it; body { monthly_cap } (0 to 2000; 0: the assistant never answers)
 //
 // Marking changes who can reach a document and authorizing changes who can ask for it, so every write asks for the second
 // factor when the account has one (requireMfaIfEnrolled). Thin handlers:
@@ -23,11 +25,13 @@ import { requireAuth, requireMfaIfEnrolled } from "../../middleware/auth";
 import {
   addClientAuthorizedPerson,
   getClientAuthorizedPeople,
+  getAnswerCap,
   getClientLibrary,
   getWhatsappDoorSwitch,
   markClientLibraryDocument,
   reconfirmClientAuthorizedPerson,
   removeClientAuthorizedPerson,
+  setAnswerCap,
   setWhatsappDoorSwitch,
   unmarkClientLibraryDocument,
 } from "./client-library.service";
@@ -90,6 +94,18 @@ clientLibraryRouter.get("/whatsapp-switch", requireAuth, asyncRoute(async (req, 
 // Changes who can reach the matter's pieces (everyone in the group reads what Donna writes), so it asks for the second factor.
 clientLibraryRouter.put("/whatsapp-switch", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   send(res, await setWhatsappDoorSwitch(createServerSupabase(), { ...libraryActor(req, res), body: req.body }));
+}));
+
+clientLibraryRouter.get("/answer-cap", requireAuth, asyncRoute(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  send(res, await getAnswerCap(createServerSupabase(), libraryActor(req, res)));
+}));
+
+// A cap on how many answers the assistant gives a month changes how much it says, not who can reach anything (the pieces, the
+// people and the switch are what decide that, and each of those asks for the second factor), so no second factor here. The
+// server still authorizes the caller on every request, and each change is one insert-only row and one audit record.
+clientLibraryRouter.put("/answer-cap", requireAuth, asyncRoute(async (req, res) => {
+  send(res, await setAnswerCap(createServerSupabase(), { ...libraryActor(req, res), body: req.body }));
 }));
 
 clientLibraryRouter.use(routerErrorHandler("[client-library]"));

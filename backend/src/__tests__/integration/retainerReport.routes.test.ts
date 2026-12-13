@@ -291,6 +291,19 @@ describe("the report content", () => {
         ]);
     });
 
+    it("does not count the client assistant's answers as requests: the same report with a month of answers on the matter (C6-6)", async () => {
+        as(OWNER);
+        const before = (await request(app).get(`${base}/90d`)).body;
+        const events = (h.state!.tables.client_assistant_events ??= []);
+        for (let i = 0; i < 12; i += 1)
+            events.push({ id: crypto.randomUUID(), seq: i + 1, matter_id: MATTER, door: i % 2 ? "whatsapp" : "prueba", result: "answered", reason: null, created_at: "2026-11-10T18:00:00Z" });
+        (h.state!.tables.client_assistant_cap_events ??= []).push({ id: crypto.randomUUID(), seq: 1, matter_id: MATTER, monthly_cap: 3, actor_user_id: OWNER, created_at: "2026-11-10T18:00:00Z" });
+        const after = (await request(app).get(`${base}/90d`)).body;
+        expect(after.requests.total).toBe(2);
+        expect(after).toEqual(before);
+        expect(after.requests.total).toBe(before.requests.total);
+    });
+
     it("never names hours, time worked or an estimate", async () => {
         as(OWNER);
         for (const locale of ["es-MX", "en-US"]) {

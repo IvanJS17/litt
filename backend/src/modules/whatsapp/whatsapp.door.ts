@@ -17,6 +17,13 @@
  * The send happens here, in the worker process (the API never loads the library), AFTER the result is recorded. The reply is
  * kept in `whatsapp_donna_replies` (one row per message: at most one reply per message), a failed send is tried a bounded
  * number of times and recorded, and the model is never asked again for a retry.
+ *
+ * The group's bound of replies an hour is exact: `plan` takes the reply's row ('reserved') in ONE database step that counts the
+ * hour under a per-group lock (`reserve_whatsapp_donna_reply`), so a burst of messages cannot pass it; the row is filled in when
+ * the reply is kept and given back ('released') when nothing is sent. And nothing is sent on what was true when `plan` decided:
+ * the model can take a minute, so right before the reply is kept and right before every send the door asks again whether the
+ * matter is still open, the switch still on and the sender still authorized (not removed, not expired). If not, nothing is sent,
+ * an audit row says so, and the message is W-3's if it had not been handed to the lawyer yet, or stays as that request.
  */
 
 import { createHash } from "node:crypto";
@@ -39,7 +46,6 @@ import { checkIntakeTarget } from "../requests/requests.service";
 import { unwrap, type ParsedMessage } from "./whatsapp.message";
 import { DOOR_SEND_ATTEMPTS, DOOR_SEND_BACKOFF_MS, type WaDoorTools, type WaIncoming } from "./whatsapp.shared";
 
-const UNIQUE_VIOLATION = "23505";
 const PN_SERVER = "@s.whatsapp.net";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -197,17 +203,21 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
       const senderHash = hashWhatsappSender(target.orgId, phone);
       if (!(await authorized(deps.db, target.projectId, senderHash, now()))) return null;
 
-      // A bound on what one group can be sent in an hour (failed ones count: they were tried). Over it, no reply: W-3 as today.
-      const since = new Date(now().getTime() - HOUR_MS).toISOString();
-      const { data: recent, error: recentError } = await deps.db
-        .from("whatsapp_donna_replies")
-        .select("id")
-        .eq("org_id", target.orgId)
-        .eq("group_jid", target.groupJid)
-        .gte("created_at", since)
-        .limit(envInt("WHATSAPP_DOOR_REPLIES_PER_HOUR", DEFAULT_DOOR_REPLIES_PER_HOUR));
-      if (recentError) throw recentError;
-      if (((recent ?? []) as unknown[]).length >= envInt("WHATSAPP_DOOR_REPLIES_PER_HOUR", DEFAULT_DOOR_REPLIES_PER_HOUR)) return null;
+      // A bound on what one group can be sent in an hour (failed ones count: they were tried). The count and the reply's row are ONE
+      // step under a per-group lock, so a burst cannot pass the bound. Over it, or a message that already has its row: no reply, W-3 as today.
+      const limit = envInt("WHATSAPP_DOOR_REPLIES_PER_HOUR", DEFAULT_DOOR_REPLIES_PER_HOUR);
+      const at = now();
+      const { data: reserved, error: reserveError } = await deps.db.rpc("reserve_whatsapp_donna_reply", {
+        p_org_id: target.orgId,
+        p_group_jid: target.groupJid,
+        p_project_id: target.projectId,
+        p_wa_message_id: message.waMessageId,
+        p_since: new Date(at.getTime() - HOUR_MS).toISOString(),
+        p_limit: limit,
+        p_now: at.toISOString(),
+      });
+      if (reserveError) throw reserveError;
+      if (reserved !== true) return null;
 
       return { ...target, matterId: matter.id, askedBy: group.assigned_by, senderHash, waMessageId: message.waMessageId };
     } catch (error) {
@@ -217,60 +227,111 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
     }
   }
 
-  const setState = async (p: DoorPlan, state: "handled" | null) => {
+  const setState = async (p: DoorPlan, state: "handled" | null, from: "processing" | "handled" = "processing") => {
     const { error } = await deps.db
       .from("whatsapp_messages")
       .update({ donna_state: state })
       .eq("org_id", p.orgId)
       .eq("group_jid", p.groupJid)
       .eq("wa_message_id", p.waMessageId)
-      .eq("donna_state", "processing");
+      .eq("donna_state", from);
     if (error) throw error;
   };
 
-  /** Keeps the reply, then sends it, a few times at most. Nothing here asks the model. Never throws. */
-  async function deliver(p: DoorPlan, tools: WaDoorTools, kind: string, text: string): Promise<void> {
-    let rowId: string | null = null;
+  /** The reply's own row, in the state given, moved to another one; the rows touched. Never throws. */
+  async function moveReply(p: DoorPlan, from: "reserved" | "pending", patch: Record<string, unknown>): Promise<number> {
     try {
       const { data, error } = await deps.db
         .from("whatsapp_donna_replies")
-        .insert({ org_id: p.orgId, group_jid: p.groupJid, project_id: p.projectId, wa_message_id: p.waMessageId, status: "pending", reply_text: text, attempts: 0, created_at: now().toISOString() })
-        .select("id")
-        .single();
-      // One reply per message: a message that already has one gets no second.
-      if (error) {
-        if ((error as { code?: string }).code === UNIQUE_VIOLATION) return;
-        throw error;
-      }
-      rowId = (data as { id: string }).id;
+        .update({ ...patch, updated_at: now().toISOString() })
+        .eq("org_id", p.orgId)
+        .eq("group_jid", p.groupJid)
+        .eq("wa_message_id", p.waMessageId)
+        .eq("status", from)
+        .select("id");
+      if (error) throw error;
+      return ((data ?? []) as unknown[]).length;
     } catch (error) {
-      reportError(new AppError("whatsapp.door_reply_not_kept", "[whatsapp] a reply could not be kept, so it was not sent", { cause: error }), { tags: { operation: "whatsapp.door.keep" } });
+      reportError(new AppError("whatsapp.door_reply_not_kept", "[whatsapp] a reply row could not be updated", { cause: error }), { tags: { operation: "whatsapp.door.keep" } });
+      return 0;
+    }
+  }
+
+  /** Why the door may NOT reply now, or null when it still may: the matter open, the switch on, the sender still authorized. A check that cannot be made says no. */
+  async function whyNot(p: DoorPlan): Promise<string | null> {
+    try {
+      const { data, error } = await deps.db.from("matters").select("id, is_retainer, visibility, status").eq("id", p.matterId).maybeSingle();
+      if (error) throw error;
+      const matter = data as { is_retainer: boolean | null; visibility: string | null; status: string | null } | null;
+      if (!matter || matter.is_retainer !== true || matter.visibility !== "private" || matter.status !== "open") return "matter_not_open";
+      if (!(await isWhatsappDoorOn(deps.db, p.matterId))) return "switch_off";
+      if (!(await authorized(deps.db, p.projectId, p.senderHash, now()))) return "sender_not_authorized";
+      return null;
+    } catch {
+      return "check_failed";
+    }
+  }
+
+  /** The audit row of a reply that was not sent because it was no longer allowed: ids and a code, never the text. */
+  async function auditBlocked(p: DoorPlan, kind: string, reason: string, stage: string): Promise<void> {
+    await recordAudit(deps.db, {
+      userId: p.askedBy,
+      orgId: p.orgId,
+      action: "whatsapp.donna_reply_blocked",
+      surface: "organization",
+      projectId: p.projectId,
+      detail: { org_id: p.orgId, project_id: p.projectId, matter_id: p.matterId, kind, reason, stage },
+    });
+  }
+
+  /**
+   * Keeps the reply in its reserved row, then sends it, a few times at most. Nothing here asks the model. Never throws.
+   * `handedOver`: the message already became a request for the lawyers, so a reply that is not sent leaves it as that request;
+   * otherwise it goes back to W-3.
+   */
+  async function deliver(p: DoorPlan, tools: WaDoorTools, kind: string, text: string, handedOver: boolean): Promise<void> {
+    const stop = async (reason: string, stage: string) => {
+      await moveReply(p, "pending", { status: "failed", reply_text: null });
+      await auditBlocked(p, kind, reason, stage);
+      if (!handedOver) await setState(p, null, "handled").catch(() => undefined);
+    };
+    // Right before the reply is kept: only the row this door reserved for the message can hold it (one reply per message).
+    const first = await whyNot(p);
+    if (first) {
+      await moveReply(p, "reserved", { status: "released" });
+      await auditBlocked(p, kind, first, "before_enqueue");
+      if (!handedOver) await setState(p, null, "handled").catch(() => undefined);
       return;
     }
+    if ((await moveReply(p, "reserved", { status: "pending", reply_text: text, attempts: 0 })) === 0) return;
 
     let sentId: string | null = null;
     let attempts = 0;
     let delivered = false;
     while (attempts < DOOR_SEND_ATTEMPTS && !delivered) {
+      // Right before every send, not only the first: a retry waits, and what was true then may not be now.
+      const why = await whyNot(p);
+      if (why) {
+        await stop(why, "before_send");
+        return;
+      }
       attempts += 1;
       try {
         sentId = await tools.reply(text);
         delivered = true;
       } catch {
-        await deps.db.from("whatsapp_donna_replies").update({ attempts, updated_at: now().toISOString() }).eq("id", rowId);
+        await moveReply(p, "pending", { attempts });
         if (attempts < DOOR_SEND_ATTEMPTS) await sleep(DOOR_SEND_BACKOFF_MS * attempts);
       }
     }
     try {
-      await deps.db
-        .from("whatsapp_donna_replies")
-        .update(
-          delivered
-            ? { status: "sent", reply_text: null, attempts, sent_wa_message_id: sentId ?? `sent:${rowId}`, updated_at: now().toISOString() }
-            : { status: "failed", reply_text: null, attempts, updated_at: now().toISOString() },
-        )
-        .eq("id", rowId)
-        .eq("status", "pending");
+      await moveReply(
+        p,
+        "pending",
+        delivered
+          ? { status: "sent", reply_text: null, attempts, sent_wa_message_id: sentId ?? `sent:${p.waMessageId}` }
+          : { status: "failed", reply_text: null, attempts },
+      );
       if (!delivered)
         reportError(new AppError("whatsapp.door_send_failed", "[whatsapp] a reply to the group could not be sent"), { tags: { operation: "whatsapp.door.send" } });
       await recordAudit(deps.db, {
@@ -290,8 +351,26 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
     const tools = incoming.door;
     if (!tools) return;
     const locale = localeOf(p);
+    // The door runs a message once: only the one that holds the reply's reserved row. A second run of the same message (a process
+    // that restarted) finds none and does nothing, so the model is not asked twice for it.
+    try {
+      const { data: held, error: heldError } = await deps.db
+        .from("whatsapp_donna_replies")
+        .select("id")
+        .eq("org_id", p.orgId)
+        .eq("group_jid", p.groupJid)
+        .eq("wa_message_id", p.waMessageId)
+        .eq("status", "reserved")
+        .limit(1);
+      if (heldError) throw heldError;
+      if (((held ?? []) as unknown[]).length === 0) return;
+    } catch (error) {
+      reportError(new AppError("whatsapp.door_failed", "[whatsapp] the group door failed on a message", { cause: error }), { tags: { operation: "whatsapp.door.run" } });
+      return;
+    }
     const release = async () => {
       try {
+        await moveReply(p, "reserved", { status: "released" });
         await setState(p, null);
       } catch (error) {
         reportError(new AppError("whatsapp.door_release_failed", "[whatsapp] a message of the group door could not be released", { cause: error }), { tags: { operation: "whatsapp.door.release" } });
@@ -310,6 +389,13 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
       //    question the pieces cannot answer: ONE request (a retried message makes no second), the fixed phrase, and no model.
       const question = message.kind === "text" ? questionOf(message.text, tools.ownIds) : "";
       if (question === "") {
+        // Still allowed? (Nothing is handed over for a sender removed, a switch turned off or a matter closed since the plan.)
+        const why = await whyNot(p);
+        if (why) {
+          await auditBlocked(p, "escalated_no_text", why, "before_request");
+          await release();
+          return;
+        }
         const noun = message.kind === "image" ? "imagen" : message.kind === "voice" ? "nota de voz" : message.kind === "file" ? "archivo" : "mención sin pregunta";
         const text = `[${noun}]${message.kind !== "text" && message.text ? ` ${message.text}` : ""}`.slice(0, 1_500);
         const handed = await escalateClientQuestion({
@@ -342,7 +428,7 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
         });
         if (eventError) throw new Error("Client assistant record failed", { cause: eventError });
         await setState(p, "handled");
-        await deliver(p, tools, "escalated_no_text", handed.reply);
+        await deliver(p, tools, "escalated_no_text", handed.reply, true);
         return;
       }
 
@@ -364,8 +450,8 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
       }
       // Handled from here: the answer is recorded (or the one request made), so the batch must not make a second one.
       await setState(p, "handled");
-      if (result.kind === "answered") await deliver(p, tools, "answered", doorAnswerReply(result.text, result.citations, locale));
-      else await deliver(p, tools, "escalated", escalationClientReply(result.urgent, locale));
+      if (result.kind === "answered") await deliver(p, tools, "answered", doorAnswerReply(result.text, result.citations, locale), false);
+      else await deliver(p, tools, "escalated", escalationClientReply(result.urgent, locale), true);
     } catch (error) {
       reportError(new AppError("whatsapp.door_failed", "[whatsapp] the group door failed on a message", { cause: error }), { tags: { operation: "whatsapp.door.run" } });
       // Not handled: the message keeps its W-3 course. (If the core already made the request, a failure here left it handled above.)

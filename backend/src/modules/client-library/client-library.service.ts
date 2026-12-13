@@ -16,3 +16,4 @@ export { escalateClientQuestion, escalationIntakeKey } from "./client-library.as
 export type { EscalateClientQuestionInput, EscalationOutcome } from "./client-library.assistant.escalate";
 export { DOOR_CLIENT_REPLIES, doorAnswerReply, ESCALATION_CLIENT_REPLIES, escalationClientReply } from "./client-library.assistant.shared";
 export type { AssistantResult, ReplyLocale } from "./client-library.assistant.shared";
+export { getAnswerCap, setAnswerCap, mexicoCityMonth, DEFAULT_MONTHLY_ANSWER_CAP } from "./client-library.assistant.cap";

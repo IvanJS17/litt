@@ -8273,6 +8273,21 @@ export async function setClientWhatsappSwitch(projectId: string, enabled: boolea
     return value;
 }
 
+/** The assistant's own monthly cap of answers for a retainer matter, with this month's count and the history of changes (docs/client-library.md). */
+export async function getClientAnswerCap(projectId: string): Promise<import("@mike/contracts").ClientAssistantCap> {
+    const value = await apiRequest<import("@mike/contracts").ClientAssistantCap>("matter.report", `${clientLibraryPath(projectId)}/answer-cap`);
+    if (!isPlainObject(value) || typeof value.retainer !== "boolean" || typeof value.can_write !== "boolean" || typeof value.monthly_cap !== "number" || !Array.isArray(value.history))
+        throw new Error("Malformed answer cap response");
+    return value;
+}
+
+/** Sets the cap (0 to 2000). It changes how much Donna answers, not who can reach anything, so the server asks no second factor. */
+export async function setClientAnswerCap(projectId: string, monthlyCap: number): Promise<import("@mike/contracts").ClientAssistantCap & { changed: boolean }> {
+    const value = await apiRequest<import("@mike/contracts").ClientAssistantCap & { changed: boolean }>("matter.report", `${clientLibraryPath(projectId)}/answer-cap`, jsonInit("PUT", { monthly_cap: monthlyCap }));
+    if (!isPlainObject(value) || typeof value.monthly_cap !== "number" || typeof value.changed !== "boolean") throw new Error("Malformed answer cap response");
+    return value;
+}
+
 // ---------------------------------------------------------------------------
 // The firm's linked WhatsApp number (docs/whatsapp.md): owners and admins only
 // ---------------------------------------------------------------------------

@@ -211,6 +211,31 @@ escalation from the client's own door creates one (see «Escalation» below), an
   (`client-library.assistant.shared.ts`, es-MX and en-US) and are read with `escalationClientReply(urgent, locale)`; the
   client's door sends them (`whatsapp.door.ts`).
 
+## The assistant's monthly cap of answers (C6-6)
+
+The assistant has its **own** cap per retainer matter: how many **answers** it gives a month. It is separate from the retainer's cap of requests
+(`matter_retainer_cap_events`, [`retainer-report.md`](retainer-report.md)): an answer is **not** a request and never counts toward that cap or the report; an
+escalation **is** a request (as before) and never counts toward this one. Nothing in `retainer-report/` reads the assistant's records (a test pins it).
+
+- **Value.** A whole number from 0 to 2000 per calendar month of **America/Mexico_City**. Nobody ever set one: **50**
+  (`DEFAULT_MONTHLY_ANSWER_CAP`). **0 = the assistant never answers**: every question that would reach the model is handed to the lawyer.
+- **Record.** One insert-only row per change (`client_assistant_cap_events`: matter, value, who, when); the cap in force is the latest row. Triggers
+  `client_assistant_cap_events_guard_trigger` and `…_no_truncate_trigger`. Each change also writes the audit row `client_assistant.cap_changed`.
+- **Who changes it.** The same people as the switch and the authorized list: an owner or editor seat of the open retainer matter who is not in training, or an
+  administrator member who has a seat; **never a person in training**, a viewer or a stranger (`authorizeLibrary(write)`). Every call is authorized on the server.
+  **No second factor**: the cap changes how much Donna says, not who can reach anything (the pieces, the people and the switch decide that, and each of them asks for it).
+- **Enforced in the core** (`answerClientQuestion`, `client-library.assistant.ts`, step 3b), for every door, **before anything leaves for the model**: when the month's answers
+  have reached the cap the question is handed to the lawyer with the new reason `cap_reached` (the same fixed phrase, one request from the client's door, none from the test door), no model call.
+  A question the code already hands over (an action, an excluded topic, nothing to read) keeps its own reason.
+- **What counts.** The `answered` results of real doors (`door <> 'prueba'`) in the month. «Probar como cliente» neither uses the cap nor ignores it: it **reads** it
+  (no place is taken) and shows «Se turnaría al abogado: …tope…» when the client would be handed over.
+- **Exact under a burst.** `reserve_client_assistant_answer` (migration `20261213_02`) takes `pg_advisory_xact_lock` per matter, counts the month's answers **plus the places
+  still held** by questions in flight, and inserts a reservation (`client_assistant_reservations`, insert-only) in the same step. The result row of the question
+  (`client_assistant_events.reservation_id`, unique) consumes its place, whether it was an answer or a hand-over, so a hand-over gives the place back by existing. A place whose
+  process died (no result after 300 s) stops counting. A burst can therefore never pass the cap, not even by the number of questions in flight. If the cap cannot be read the
+  question is not answered (the door releases it to W-3; the test door says it could not).
+- **Panel.** In «Para el cliente», under the switch: «Respuestas de Donna este mes: N de M» (`ClientAnswerCap.tsx`, `GET/PUT /answer-cap`), the edit field for those who may, and the history (who, when, value). Hidden for a person in training and for a matter that is not a retainer.
+
 ## Second factor
 
 Marking and removing a mark, authorizing, removing and reconfirming a person, and turning on «Donna responde en este grupo», change who can
@@ -233,11 +258,13 @@ All routes are under `/projects/:projectId/client-library`.
 | `POST /people/:personId/reconfirm` | Authorizes the person for 12 months from now. |
 | `GET /whatsapp-switch` | «Donna responde en este grupo»: `{ retainer, can_write, enabled, changed_at, changed_by }`. Off until a lawyer turns it on. |
 | `PUT /whatsapp-switch` | Turns it on or off. Body `{ "enabled": true | false }`. Owner or editor seat, never a person in training, asks the second factor; each change is one insert-only row. |
+| `GET /answer-cap` | The assistant's monthly cap: `{ retainer, can_write, monthly_cap, is_default, default_cap, month, used, history[] }`. |
+| `PUT /answer-cap` | Sets it. Body `{ "monthly_cap": 0..2000 }`. Same people as the switch; no second factor (it decides how much, not who). One insert-only row and one audit row; the same value writes nothing. |
 | `POST /try` | «Probar como cliente»: body `{ "question" }`; answers with its citations, or why it would hand the question to the lawyer. Nothing is sent. |
 
 The shapes are `ClientAssistantInput`, `ClientAssistantResult`, `ClientLibrary`, `ClientLibraryPiece`, `ClientLibraryMarkInput`,
 `ClientLibraryMarkResult`, `ClientAuthorizedPeople`, `ClientAuthorizedPerson`,
-`ClientAuthorizedPersonInput`, `ClientAuthorizedRemoveResult` and `ClientWhatsappDoorSwitch` in `packages/contracts`.
+`ClientAuthorizedPersonInput`, `ClientAuthorizedRemoveResult`, `ClientWhatsappDoorSwitch` and `ClientAssistantCap` in `packages/contracts`.
 
 ## In the app
 
@@ -276,7 +303,10 @@ Copy is in es-MX and en-US.
   and the report: `retainerCap.routes.test.ts`.
 - `clientLibrary.postgres.test.ts` and `clientAssistant.postgres.test.ts` need `MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>`
   and **skips itself everywhere else, CI included**: no workflow sets that variable. Run it by hand when
-  the table or its migrations change.
+  the table or its migrations change. `donnaAnswerCap.postgres.test.ts` is the same kind and the only one that races real database sessions on the
+  reservation functions (**not run by CI**); `donnaAnswerCap.migration.test.ts` reads the migration as text (re-runnable, indexes, triggers, grants, no deletion) and does run in CI.
+- The cap: `clientAssistant.routes.test.ts` («the monthly cap…»: cap reached, 0, the test door, the Mexico City month edges, a burst, who may set it) with an in-memory stand-in of the two
+  database functions (`helpers/donnaRpcs.ts`, written line by line like the SQL), and `door.test.ts` for the reserves of the group door.
 
 
 ## The WhatsApp group door (C6-5)

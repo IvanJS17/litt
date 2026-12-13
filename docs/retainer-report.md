@@ -38,6 +38,11 @@ language, under the title and again at the end:
    confirmó en los documentos revisados; puede haber vencimientos que no
    aparezcan."*), because an unconfirmed fact never appears.
 
+**The client assistant's answers are not requests.** The report and the retainer's cap count requests only. What Donna answers in the client's WhatsApp group
+is not one (owner decision O24): it has its own monthly cap per matter ([`client-library.md`](client-library.md), «The assistant's monthly cap of answers»), and
+nothing in `retainer-report/` reads the assistant's records (`retainerReport.noAssistantAnswers.test.ts`; `retainerReport.routes.test.ts` gives the same matter a month of
+answers and gets the same report). A question Donna hands to the lawyer **is** a request and counts as before.
+
 **Results, never effort.** The retainer is priced on the value it gives, so
 the client's document shows what was resolved and how fast, never the effort
 behind it: no level of who handled a request, no complexity, no negotiation

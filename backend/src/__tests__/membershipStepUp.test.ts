@@ -188,6 +188,9 @@ const CLIENT_LIBRARY_WRITES: [string, string][] = [
     // «Donna responde en este grupo»: turning it on lets everyone in the matter's WhatsApp group reach the pieces marked for the client.
     ["put", "/whatsapp-switch"],
 ];
+// Writes of the same router that deliberately do not ask for the second factor: the monthly cap of the assistant's answers changes
+// how much Donna says, not who can reach anything (the pieces, the people and the switch above decide that).
+const CLIENT_LIBRARY_NO_STEP_UP: [string, string][] = [["put", "/answer-cap"]];
 
 describe("second factor on the client library", () => {
     it.each(CLIENT_LIBRARY_WRITES)("%s %s carries requireMfaIfEnrolled ahead of its handler", async (method, path) => {
@@ -201,7 +204,7 @@ describe("second factor on the client library", () => {
 
     it("no other write is registered in that router without being listed here", async () => {
         const writes = (await routers(["client-library/client-library.routes.ts"])).flatMap(({ stack }) => stack).flatMap(({ route }) => (route ? Object.keys(route.methods).filter((m) => m !== "get").map((m) => [m, [route.path].flat()[0]]) : []));
-        expect(writes.sort()).toEqual([...CLIENT_LIBRARY_WRITES].sort());
+        expect(writes.sort()).toEqual([...CLIENT_LIBRARY_WRITES, ...CLIENT_LIBRARY_NO_STEP_UP].sort());
     });
 });
 

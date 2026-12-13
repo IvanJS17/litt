@@ -5963,6 +5963,28 @@
     "retry": "Reintentar",
     "loading": "Cargando"
   },
+  "clientAnswerCap": {
+    "title": "Respuestas de Donna este mes",
+    "usage": "Respuestas de Donna este mes: {used} de {cap}",
+    "subtitle": "Es el tope propio de Donna en este asunto, aparte del tope de solicitudes de la iguala: solo cuentan sus respuestas. Las preguntas que turna a ti son solicitudes y no cuentan aquí. Al llegar al tope, Donna turna cada pregunta a ti sin responderla. El mes es el del calendario de la Ciudad de México.",
+    "defaultNote": "Nadie ha fijado un tope: se usan {cap} respuestas al mes.",
+    "zeroNote": "Con 0, Donna no responde nunca: turna todas las preguntas a ti.",
+    "inputLabel": "Respuestas de Donna al mes",
+    "save": "Guardar tope",
+    "saving": "Guardando…",
+    "saved": "Tope guardado.",
+    "unchanged": "El tope ya era ese.",
+    "invalid": "Escribe un número entero de 0 a {max}.",
+    "readOnly": "Solo el abogado del asunto o un administrador puede cambiar el tope.",
+    "historyTitle": "Historial de cambios",
+    "historyEmpty": "Nadie ha cambiado el tope todavía.",
+    "historyRow": "{cap} al mes · {name} · {date}",
+    "unknownPerson": "una persona que ya no está",
+    "couldNotChange": "No se pudo guardar el tope",
+    "couldNotLoad": "No se pudo cargar el tope de respuestas.",
+    "retry": "Reintentar",
+    "loading": "Cargando el tope de respuestas"
+  },
   "clientAuthorized": {
     "title": "Quién puede preguntar",
     "subtitle": "Las personas del cliente que un abogado del asunto autorizó para hacerle preguntas a Donna. Cada autorización dura 12 meses y se reconfirma con un clic. Quien no está aquí no recibe respuesta.",
@@ -6032,7 +6054,8 @@
       "no_key": "el despacho no tiene listo el Modelo de Donna con una llave propia.",
       "no_key_model": "el despacho todavía no eligió el Modelo de Donna (Ajustes del despacho).",
       "no_key_key": "el despacho no tiene una llave propia guardada para el Modelo de Donna.",
-      "unavailable": "Donna no pudo responder en este momento. Inténtalo de nuevo."
+      "unavailable": "Donna no pudo responder en este momento. Inténtalo de nuevo.",
+      "cap_reached": "el tope de respuestas de Donna de este mes ya se usó."
     },
     "error": {
       "tooLong": "La pregunta es demasiado larga. Acórtala a {max} caracteres o menos."
