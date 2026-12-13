@@ -535,7 +535,7 @@ describe("an escalation from the client's own door makes one request for the law
         as(EDITOR);
         const res = await request(app).get(`/projects/${PROJECT}/matters/${MATTER}/requests/${requests()[0].id}`);
         expect(res.status).toBe(200);
-        expect(res.body.client_question).toEqual({ text: QUESTION, reason: "excluded_topic", urgent: true });
+        expect(res.body.client_question).toEqual({ text: QUESTION, reason: "excluded_topic", urgent: true, asked_by_last4: null });
     });
 
     it("the same message asked again, even after a failure, never makes a second request; another message makes its own", async () => {

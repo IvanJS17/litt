@@ -147,6 +147,7 @@ const es: ReportLabels = {
       intellectual_property: "Propiedad intelectual",
       shareholder_meetings: "Asambleas",
       corporate_books: "Libros corporativos",
+      client_query: "Consulta del cliente",
       other: "Otra",
     } as Record<string, string>)[seed ?? "other"] ??
     "Otra",
@@ -237,6 +238,7 @@ const en: ReportLabels = {
       intellectual_property: "Intellectual property",
       shareholder_meetings: "Shareholder meetings",
       corporate_books: "Corporate books",
+      client_query: "Client question",
       other: "Other",
     } as Record<string, string>)[seed ?? "other"] ??
     "Other",

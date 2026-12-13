@@ -2701,6 +2701,7 @@ export type MatterRequestTypeSeed =
   | "intellectual_property"
   | "shareholder_meetings"
   | "corporate_books"
+  | "client_query"
   | "other";
 
 /** One entry of the firm's catalog. A default entry has `seed_key` and, until
@@ -2775,7 +2776,13 @@ export type MatterRequest = {
   /** Set when a WhatsApp group made the request: the group's name. Null for any other origin. */
   source?: { kind: "whatsapp"; group: string } | null;
   /** Set when the client's assistant handed a question to the lawyer: the question, why, and whether it looked urgent. */
-  client_question?: { text: string; reason: ClientAssistantEscalationReason; urgent: boolean };
+  client_question?: {
+    text: string;
+    reason: ClientAssistantEscalationReason;
+    urgent: boolean;
+    /** The last four digits of the number of the authorized person who asked, when the question came through WhatsApp; null when they are no longer on the list. */
+    asked_by_last4?: string | null;
+  };
   version: number;
   created_at: string;
   updated_at: string;

@@ -35,6 +35,8 @@ export type EscalateClientQuestionInput = {
   sender: EscalationSender;
   /** The client's message, as its door names it. Required for the client's own door: it is what makes a retry harmless. */
   messageId?: string;
+  /** The W-3 hash of the person who asked (WhatsApp door); kept on the request so its detail can say who. */
+  senderHash?: string;
   locale?: ReplyLocale;
   now?: Date;
 };
@@ -84,7 +86,7 @@ export async function escalateClientQuestion(input: EscalateClientQuestionInput)
     receivedOn: (input.now ?? new Date()).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }),
     via: "client_donna",
     intakeKey: escalationIntakeKey(input.door, messageId),
-    clientQuestion: { text, reason: input.reason, urgent: input.urgent },
+    clientQuestion: { text, reason: input.reason, urgent: input.urgent, ...(input.senderHash ? { senderHash: input.senderHash } : {}) },
   });
   // A request that cannot be made is not hidden behind the phrase: the client must not be told the lawyer has it.
   if (!made.ok) throw new Error("Client escalation request failed", { cause: made });

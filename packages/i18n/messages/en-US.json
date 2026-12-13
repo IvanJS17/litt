@@ -6347,6 +6347,7 @@
       "intellectual_property": "Intellectual property",
       "shareholder_meetings": "Shareholder meetings",
       "corporate_books": "Corporate books",
+      "client_query": "Client question",
       "other": "Other"
     },
     "person": {
@@ -6367,7 +6368,7 @@
       "save": "Save changes",
       "fromWhatsapp": "Came in through WhatsApp · {group}",
       "fromClientDonna": "Client question handed over by Donna",
-      "clientQuestionTitle": "Client's question",
+      "clientQuestionAskedBy": "Asked by: •••• {digits}",
       "clientQuestionReason": "Reason: {reason}",
       "clientQuestionUrgent": "Marked as urgent. No response time was promised.",
       "datesOpen": "Received on {received}.",

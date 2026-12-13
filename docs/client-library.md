@@ -193,11 +193,11 @@ escalation from the client's own door creates one (see «Escalation» below), an
 (`client-library.assistant.escalate.ts`) is called by `answerClientQuestion` for every escalation.
 
 - **Door `whatsapp` (the client's own).** Creates ONE request of the matter, through the same path as the email and
-  WhatsApp intakes (`createIntakeRequest`, `requests.intake.ts`): type «Otro» (the firm's `other` type), received, nobody
+  WhatsApp intakes (`createIntakeRequest`, `requests.intake.ts`): type «Consulta del cliente» (the firm's `client_query` type, a default every firm has; a firm that archived it gets «Otro», its `other` type), received, nobody
   assigned, history event `created` with `channel: "client_donna"`. It belongs to the matter and counts toward the quarter's
   cap and the report exactly like any other request (those read `matter_requests`). It carries `origin = 'client_donna'`,
   the question (`client_question`, up to 1,500 characters; the title is «Pregunta del cliente · » plus its first words),
-  the reason (`escalation_reason`: the lawyer's request view says it in plain words) and `urgent`. The question is
+  the reason (`escalation_reason`: the lawyer's request view says it in plain words), `urgent` and, from WhatsApp, `client_sender_hash` (the W-3 hash of who asked: the request's detail shows «Pregunta de: •••• 1234», the last four digits of that person on the matter's authorized list, nothing when they are not on it). The request's creator (`created_by`) stays the member the work is done for. Jev never picks «Consulta del cliente» for another request (`jevTypes`). The question is
   internal content: the assistant never reads requests (see «What it reads»). Donna's triage is not started (there are no
   documents to read). It is made in the name of the member the work is done for (`sender`), who must still be able to write
   in the matter; if the request cannot be made, nothing is given and nothing is recorded.
@@ -286,3 +286,7 @@ mentions her or replies to her. The rules, the sending, the silence cases and th
 [`whatsapp.md`](whatsapp.md), «Donna answers in the group». Here: the page (`ClientWhatsappSwitch.tsx`, under «Quién puede preguntar») says that **everyone in the
 group reads what Donna writes**, authorized or not, so only pieces the lawyer accepts that the whole group reads should be marked. The door's rows in
 `client_assistant_events` carry `door = 'whatsapp'` and `sender_hash` (the W-3 hash, never the number).
+
+**Language of what the client is told.** The firm has no reply-language setting (the user's interface language does not apply to a group), so the
+group door writes es-MX. The en-US phrases exist and are tested (`DOOR_CLIENT_REPLIES`, `ESCALATION_CLIENT_REPLIES`); choosing one per firm or matter is a
+setting to add, and the door already takes the language from a single function (`DoorDeps.locale`).

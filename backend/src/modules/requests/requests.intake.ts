@@ -29,7 +29,16 @@ const INTAKE_ROUND = 1;
 export type IntakeChannel = "email" | "whatsapp" | "client_donna";
 
 /** The question of a client that the assistant handed to the lawyer (docs/client-library.md, "Escalation"). */
-export type ClientQuestionIntake = { text: string; reason: string; urgent: boolean };
+export type ClientQuestionIntake = {
+  text: string;
+  reason: string;
+  urgent: boolean;
+  /** The W-3 hash of the person who asked, when the question came through WhatsApp (never their number). */
+  senderHash?: string | null;
+};
+
+/** What a request's detail says of a client's question: the question itself, and who asked as the last digits of an authorized number. */
+export type ClientQuestionView = { text: string; reason: string; urgent: boolean; asked_by_last4: string | null };
 
 export type IntakeTarget = {
   matterId: string;
@@ -75,7 +84,8 @@ export async function createIntakeRequest(
     const types = await loadTypes(db, access.data.organizationId);
     if (!types.ok) return types;
     const open = types.data.filter((row) => !row.archived_at);
-    const type = open.find((row) => row.seed_key === "other") ?? open[0];
+    // A question of the client goes under «Consulta del cliente» when the firm has it open; otherwise «Otro» like the other intakes.
+    const type = (target.clientQuestion ? open.find((row) => row.seed_key === "client_query") : undefined) ?? open.find((row) => row.seed_key === "other") ?? open[0];
     if (!type) return failure("conflict", "The firm has no request type to file the email under.", "request_type_missing");
     const title = target.title.trim().slice(0, TITLE_MAX).trim();
     if (!title) return failure("validation", "The request needs a title.");
@@ -97,6 +107,7 @@ export async function createIntakeRequest(
               client_question: target.clientQuestion.text,
               escalation_reason: target.clientQuestion.reason,
               urgent: target.clientQuestion.urgent,
+              ...(target.clientQuestion.senderHash ? { client_sender_hash: target.clientQuestion.senderHash } : {}),
             }
           : {}),
       })
@@ -252,17 +263,36 @@ export async function loadRequestSources(db: Db, requestIds: string[]): Promise<
   return sources;
 }
 
-/** The question, the reason and the urgent flag of the requests a client's question made (none for any other request). */
-export async function loadClientQuestions(db: Db, requestIds: string[]): Promise<Map<string, ClientQuestionIntake>> {
-  const found = new Map<string, ClientQuestionIntake>();
+/**
+ * The question, the reason, the urgent flag and who asked of the requests a client's question made (none for any other
+ * request). Who asked is the last four digits of the number of the authorized person whose hash the request carries: it is
+ * found in the matter's authorized people (the record keeps every addition, so a person since removed still shows); null when
+ * the request has no hash or it matches nobody.
+ */
+export async function loadClientQuestions(db: Db, requestIds: string[]): Promise<Map<string, ClientQuestionView>> {
+  const found = new Map<string, ClientQuestionView>();
   if (requestIds.length === 0) return found;
   const { data } = await db
     .from("matter_requests")
-    .select("id, origin, client_question, escalation_reason, urgent")
+    .select("id, matter_id, origin, client_question, escalation_reason, urgent, client_sender_hash")
     .in("id", requestIds)
     .eq("origin", "client_donna")
     .limit(2_000);
-  for (const row of (data ?? []) as { id: string; client_question: string | null; escalation_reason: string | null; urgent: boolean | null }[])
-    if (row.client_question) found.set(row.id, { text: row.client_question, reason: row.escalation_reason ?? "no_piece", urgent: row.urgent === true });
+  const rows = (data ?? []) as { id: string; matter_id: string; client_question: string | null; escalation_reason: string | null; urgent: boolean | null; client_sender_hash: string | null }[];
+  const matters = [...new Set(rows.filter((row) => row.client_sender_hash).map((row) => row.matter_id))];
+  const last4 = new Map<string, string>();
+  if (matters.length > 0) {
+    const { data: added } = await db.from("client_authorized_events").select("matter_id, phone_hashes, phone_last4").in("matter_id", matters).eq("action", "added").limit(5_000);
+    for (const event of (added ?? []) as { matter_id: string; phone_hashes: string[] | null; phone_last4: string | null }[])
+      if (event.phone_last4) for (const hash of event.phone_hashes ?? []) last4.set(`${event.matter_id}|${hash}`, event.phone_last4);
+  }
+  for (const row of rows)
+    if (row.client_question)
+      found.set(row.id, {
+        text: row.client_question,
+        reason: row.escalation_reason ?? "no_piece",
+        urgent: row.urgent === true,
+        asked_by_last4: row.client_sender_hash ? (last4.get(`${row.matter_id}|${row.client_sender_hash}`) ?? null) : null,
+      });
   return found;
 }

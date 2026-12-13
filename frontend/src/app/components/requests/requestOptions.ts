@@ -35,6 +35,7 @@ export const REQUEST_TYPE_SEEDS: readonly MatterRequestTypeSeed[] = [
   "intellectual_property",
   "shareholder_meetings",
   "corporate_books",
+  "client_query",
   "other",
 ];
 export const REQUEST_EVENT_ACTIONS: readonly MatterRequestEvent["action"][] = [

@@ -50,6 +50,10 @@ describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", (
         const migration = readFileSync(resolve(process.cwd(), "migrations", "20261212_09_litt_whatsapp_donna_door.sql"), "utf8");
         psql(migration);
         psql(migration);
+        // The reserves of C6-4 (the «Consulta del cliente» type and who asked) re-run over the final shape the same way.
+        const reserves = readFileSync(resolve(process.cwd(), "migrations", "20261212_10_litt_client_query_type.sql"), "utf8");
+        psql(reserves);
+        psql(reserves);
     }, 180_000);
 
     afterAll(() => {
@@ -61,6 +65,7 @@ describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", (
         psql(`set session_replication_role = replica;
             truncate public.client_whatsapp_door_events, public.client_assistant_events cascade;
             delete from public.whatsapp_donna_replies;
+            delete from public.matter_requests; delete from public.matter_request_types;
             delete from public.matters; delete from public.workspaces; delete from public.org_members;
             delete from public.organizations; delete from auth.users;`);
         psql(`insert into auth.users(id, email) values (${q(USER)}, 'u@example.test');
@@ -124,5 +129,28 @@ describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", (
             expect(psql(`select rowsecurity::text from pg_tables where schemaname = 'public' and tablename = '${table}'`)).toBe("true");
             expect(psql(`select count(*) from information_schema.role_table_grants where table_schema = 'public' and table_name = '${table}' and grantee in ('anon', 'authenticated', 'public')`)).toBe("0");
         }
+    });
+
+    describe("the reserves of C6-4 (20261212_10_litt_client_query_type.sql)", () => {
+        const TYPE = 60;
+        const REQUEST = 61;
+        const type = (seed: string, n = TYPE) => `insert into public.matter_request_types(id, organization_id, seed_key, sort_order) values (${q(n)}, ${q(ORG)}, '${seed}', 10)`;
+        const request = (extra: string) => `insert into public.matter_requests(id, matter_id, type_id, title, complexity, ${extra.split("|")[0]})
+            values (${q(REQUEST)}, ${q(MATTER)}, ${q(TYPE)}, 'Pregunta', 'standard', ${extra.split("|")[1]})`;
+
+        it("allows the seed 'client_query' once per firm and refuses an unknown seed", () => {
+            psql(type("client_query"));
+            expect(failure(type("client_query", 62))).toContain("matter_request_types_seed_once");
+            expect(failure(type("surprise", 63))).toContain("matter_request_types_seed_key_check");
+        });
+
+        it("a request of the client carries the hash of who asked, or none; any other request carries none", () => {
+            psql(type("client_query"));
+            psql(request("origin, client_question, escalation_reason, client_sender_hash|'client_donna', 'La pregunta', 'no_piece', '" + "a".repeat(32) + "'"));
+            expect(psql("select client_sender_hash from public.matter_requests")).toBe("a".repeat(32));
+            psql(`delete from public.matter_requests`);
+            expect(failure(request("origin, client_question, escalation_reason, client_sender_hash|'client_donna', 'La pregunta', 'no_piece', '+525512345678'"))).toContain("matter_requests_client_donna_shape");
+            expect(failure(request("client_sender_hash|'" + "a".repeat(32) + "'"))).toContain("matter_requests_client_donna_shape");
+        });
     });
 });

@@ -27646,6 +27646,40 @@ alter table public.client_assistant_events
   add constraint client_assistant_events_sender_shape
   check (sender_hash is null or (door = 'whatsapp' and sender_hash ~ '^[0-9a-f]{32}$'));
 
+-- 20261212_10_litt_client_query_type: the default request type «Consulta del cliente» (client_query) for every firm, and who asked on a question of the client (client_sender_hash).
+
+alter table public.matter_request_types drop constraint if exists matter_request_types_seed_key_check;
+alter table public.matter_request_types
+  add constraint matter_request_types_seed_key_check check (
+    seed_key is null or seed_key in (
+      'contracts_clients', 'contracts_suppliers', 'intellectual_property',
+      'shareholder_meetings', 'corporate_books', 'client_query', 'other'
+    )
+  );
+
+insert into public.matter_request_types (organization_id, seed_key, sort_order)
+select t.organization_id, 'client_query', coalesce(max(t.sort_order), 0) + 10
+from public.matter_request_types t
+group by t.organization_id
+on conflict do nothing;
+
+alter table public.matter_requests
+  add column if not exists client_sender_hash text;
+
+alter table public.matter_requests drop constraint if exists matter_requests_client_donna_shape;
+alter table public.matter_requests
+  add constraint matter_requests_client_donna_shape check (
+    (origin is null and client_question is null and escalation_reason is null and urgent = false and client_sender_hash is null)
+    or (
+      origin is not distinct from 'client_donna'
+      and client_question is not null
+      and char_length(btrim(client_question)) between 1 and 1500
+      and escalation_reason is not null
+      and escalation_reason in ('no_piece', 'excluded_topic', 'action', 'urgent', 'no_key', 'unavailable')
+      and (client_sender_hash is null or client_sender_hash ~ '^[0-9a-f]{32}$')
+    )
+  );
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -28005,5 +28039,6 @@ insert into public.schema_migrations (filename) values
   ('20261212_06_litt_client_assistant_events.sql'),
   ('20261212_07_litt_client_assistant_key_issue.sql'),
   ('20261212_08_litt_client_assistant_escalation.sql'),
-  ('20261212_09_litt_whatsapp_donna_door.sql')
+  ('20261212_09_litt_whatsapp_donna_door.sql'),
+  ('20261212_10_litt_client_query_type.sql')
 on conflict (filename) do nothing;

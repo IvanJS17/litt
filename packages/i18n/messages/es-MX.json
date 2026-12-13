@@ -6347,6 +6347,7 @@
       "intellectual_property": "Propiedad intelectual",
       "shareholder_meetings": "Asambleas",
       "corporate_books": "Libros corporativos",
+      "client_query": "Consulta del cliente",
       "other": "Otra"
     },
     "person": {
@@ -6367,7 +6368,7 @@
       "save": "Guardar cambios",
       "fromWhatsapp": "Llegó por WhatsApp · {group}",
       "fromClientDonna": "Pregunta del cliente turnada por Donna",
-      "clientQuestionTitle": "Pregunta del cliente",
+      "clientQuestionAskedBy": "Pregunta de: •••• {digits}",
       "clientQuestionReason": "Motivo: {reason}",
       "clientQuestionUrgent": "Marcada como urgente. No se prometió ningún tiempo de respuesta.",
       "datesOpen": "Recibida el {received}.",

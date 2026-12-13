@@ -142,6 +142,7 @@ async function escalate(
     door: input.door,
     sender: input.askedBy,
     messageId: input.messageId,
+    ...(input.senderHash ? { senderHash: input.senderHash } : {}),
     now: input.now,
   });
   const result: AssistantResult = {

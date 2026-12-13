@@ -139,7 +139,7 @@ describe("MatterRequests", () => {
     const asked = row({
       id: "req-q",
       title: "Pregunta del cliente · ¿Cuándo vence el plazo?",
-      client_question: { text: "¿Cuándo vence el plazo para contestar?", reason: "excluded_topic", urgent: true },
+      client_question: { text: "¿Cuándo vence el plazo para contestar?", reason: "excluded_topic", urgent: true, asked_by_last4: "0001" },
     });
     mocks.listMatterRequests.mockResolvedValue(list({ requests: [asked, row({ id: "req-2", title: "Contrato a mano" })] }));
     mocks.getMatterRequest.mockResolvedValue(detail({ ...asked }));
@@ -153,6 +153,18 @@ describe("MatterRequests", () => {
     expect(box).toHaveTextContent("¿Cuándo vence el plazo para contestar?");
     expect(box).toHaveTextContent("Reason: it is a topic Donna does not answer");
     expect(box).toHaveTextContent("Marked as urgent. No response time was promised.");
+    // Who asked: the last four digits of the authorized person's number, never the number.
+    expect(screen.getByTestId("request-asked-by")).toHaveTextContent("Asked by: •••• 0001");
+  });
+
+  it("says nothing of who asked when the person is no longer on the list", async () => {
+    const asked = row({ id: "req-q2", title: "Pregunta del cliente · ¿Y el contrato?", client_question: { text: "¿Y el contrato?", reason: "no_piece", urgent: false, asked_by_last4: null } });
+    mocks.listMatterRequests.mockResolvedValue(list({ requests: [asked] }));
+    mocks.getMatterRequest.mockResolvedValue(detail({ ...asked }));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Pregunta del cliente/ }));
+    await screen.findByTestId("request-client-question");
+    expect(screen.queryByTestId("request-asked-by")).toBeNull();
   });
 
   it("lets a long title wrap instead of cutting it", async () => {

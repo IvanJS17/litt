@@ -12,6 +12,7 @@ vi.mock("../../../lib/observability/report", () => ({ reportError: (error: unkno
 vi.mock("../../../lib/aiCallUsage", () => ({ recordAiCallUsage: vi.fn(async () => {}), estimateCostUsd: () => null, meteredCompletion: vi.fn() }));
 
 import { hashWhatsappSender } from "../../../lib/whatsappSender";
+import { loadClientQuestions } from "../../requests/requests.intake";
 import { escalateClientQuestion } from "../../client-library/client-library.assistant.escalate";
 import { ESCALATION_CLIENT_REPLIES, DOOR_CLIENT_REPLIES } from "../../client-library/client-library.assistant.shared";
 import { setWhatsappDoorSwitch } from "../../client-library/client-library.whatsapp";
@@ -222,14 +223,17 @@ describe("a mention in a group whose switch is on", () => {
   it("an escalation makes exactly one request, the client gets the fixed phrase, and a redelivery makes no second request or reply", async () => {
     await switchOn();
     answer.mockImplementation(async (input) => {
-      const handed = await escalateClientQuestion({ db: input.db, projectId: input.projectId, question: input.question, reason: "no_piece", urgent: false, door: "whatsapp", sender: input.askedBy, messageId: input.messageId });
+      const handed = await escalateClientQuestion({ db: input.db, projectId: input.projectId, question: input.question, reason: "no_piece", urgent: false, door: "whatsapp", sender: input.askedBy, messageId: input.messageId, senderHash: input.senderHash });
       return { kind: "escalated", reason: "no_piece", urgent: false, requestId: handed.requestId! };
     });
     const tools = toolsOf();
     const sink = sinkOf(doorOf());
     await sink(target(), incoming({ id: "E1", mention: true, text: "@99887766 ¿Me conviene renovar?", tools }));
     expect(requests()).toHaveLength(1);
-    expect(requests()[0]).toMatchObject({ origin: "client_donna", client_question: "¿Me conviene renovar?", created_by: OWNER });
+    expect(requests()[0]).toMatchObject({ origin: "client_donna", client_question: "¿Me conviene renovar?", created_by: OWNER, client_sender_hash: hashWhatsappSender(ORG, CLIENT_PN) });
+    // Filed under «Consulta del cliente»; the member who assigned the group stays the creator; the detail says who asked, as the last digits.
+    expect(db.tables.matter_request_types!.find((type) => type.id === requests()[0]!.type_id)).toMatchObject({ seed_key: "client_query" });
+    expect((await loadClientQuestions(db.db, [String(requests()[0]!.id)])).get(String(requests()[0]!.id))).toEqual({ text: "¿Me conviene renovar?", reason: "no_piece", urgent: false, asked_by_last4: "0001" });
     expect(tools.replies).toEqual([ESCALATION_CLIENT_REPLIES["es-MX"].normal]);
     expect(states()).toEqual([["E1", "handled"]]);
     // The library delivers the same message again: stored once, nothing is run again.
@@ -243,6 +247,20 @@ describe("a mention in a group whose switch is on", () => {
     expect(requests()).toHaveLength(1);
     expect(tools.replies).toHaveLength(1);
     expect(outbox()).toHaveLength(1);
+  });
+
+  it("a firm that archived «Consulta del cliente» gets the request under «Otro», still one", async () => {
+    await switchOn();
+    answer.mockImplementation(async (input) => {
+      const handed = await escalateClientQuestion({ db: input.db, projectId: input.projectId, question: input.question, reason: "no_piece", urgent: false, door: "whatsapp", sender: input.askedBy, messageId: input.messageId });
+      return { kind: "escalated", reason: "no_piece", urgent: false, requestId: handed.requestId! };
+    });
+    await sinkOf(doorOf())(target(), incoming({ id: "E0", mention: true, text: "@99887766 ¿Algo?", tools: toolsOf() }));
+    await db.tables.matter_requests!.splice(0);
+    for (const type of db.tables.matter_request_types!) if (type.seed_key === "client_query") type.archived_at = "2026-12-01T00:00:00Z";
+    await sinkOf(doorOf())(target(), incoming({ id: "E00", mention: true, text: "@99887766 ¿Algo más?", tools: toolsOf() }));
+    expect(requests()).toHaveLength(1);
+    expect(db.tables.matter_request_types!.find((type) => type.id === requests()[0]!.type_id)).toMatchObject({ seed_key: "other" });
   });
 
   it("a picture, a voice note or an empty mention is asked for in writing: no model, no request, and the batch skips it", async () => {
