@@ -157,7 +157,7 @@ describe("MatterClientLibrary", () => {
     mocks.getClientLibrary.mockResolvedValue(library({ can_write: false }));
     renderPage();
     await screen.findByText("Contrato.docx");
-    expect(screen.getByText(/Only the matter's owners and editors mark documents for the client/)).toBeInTheDocument();
+    expect(screen.getByText(/Only the matter's owners and editors, or a firm administrator.*mark documents for the client/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove from the client" })).not.toBeInTheDocument();
   });
 

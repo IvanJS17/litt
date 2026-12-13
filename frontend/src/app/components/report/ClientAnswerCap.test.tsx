@@ -86,7 +86,7 @@ describe("ClientAnswerCap", () => {
   it("a person who may only read sees the number and no way to change it", async () => {
     mocks.get.mockResolvedValue(value({ can_write: false }));
     renderCap();
-    expect(await screen.findByText("Only the matter's lawyer or an administrator can change the cap.")).toBeInTheDocument();
+    expect(await screen.findByText(/Only the matter's owners and editors, or a firm administrator.*can change the cap/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save cap" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Donna's answers per month")).not.toBeInTheDocument();
   });

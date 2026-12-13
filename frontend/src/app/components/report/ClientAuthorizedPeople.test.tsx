@@ -169,7 +169,7 @@ describe("ClientAuthorizedPeople", () => {
     mocks.getClientAuthorizedPeople.mockResolvedValue(list({ can_write: false }));
     renderSection();
     await screen.findByText("Ana Pérez");
-    expect(screen.getByText(/Only the matter's owners and editors authorize people/)).toBeInTheDocument();
+    expect(screen.getByText(/Only the matter's owners and editors, or a firm administrator.*authorize people/)).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("WhatsApp number")).not.toBeInTheDocument();
   });

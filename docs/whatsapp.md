@@ -5,7 +5,7 @@ with the Compose profile `whatsapp`). Slice 1 links a number, shows its status a
 in, and lets an owner or admin assign each group to one matter. **Slice 3 (W-3, below): the messages
 and files of an ASSIGNED group reach LiTT**: in an iguala they feed Donna, in any other matter they
 become matter material. Images and voice notes are stored as documents and read or transcribed with the firm's own key ([`media.md`](media.md)). A real phone pairing has not been
-run; it is an owner test.
+run; it is an owner test. **Donna does write in a group in one case:** the group door (layer 6, «Donna answers in the group» below) replies only when the matter's switch «Donna responde en este grupo» is on, only to an authorized person of the client who mentions her or replies to her, and sends the answer a lawyer approved in a «Consulta del cliente» request; everything else from W-3 is unchanged (LiTT reads, stores and makes requests).
 
 A firm links **its own WhatsApp number** to LiTT the way WhatsApp Web is linked: it buys a prepaid
 SIM in the firm's name, installs WhatsApp on any phone, and scans a code shown in **Ajustes del
@@ -198,7 +198,7 @@ hammered. Nothing is deleted on a failed read.
 no «Por revisar» step. If the asunto is an **iguala** (a project whose `matters` row has `is_retainer`), each
 **petition** becomes a Donna request and counts toward the month's cap. In **any other asunto** files are saved as
 matter documents and the text is grouped into **one document per day per group** («WhatsApp – <grupo> – <fecha>», in
-the folder «WhatsApp»); **no requests** exist there (O7). Donna sends nothing to the group or the client from this pipeline. **One exception, decided by the owner on 2026-12-12 (O20), for the group door only:** *Donna replies in a retainer matter's assigned group only when a lawyer of the matter turned on «Donna responde en este grupo» for it (off by default) AND the message mentions the linked account or replies to a message Donna sent there AND its sender is an authorized person of the client; she then writes the answer with its sources, or the fixed hand-over phrase, quoting that message. She never writes anything else, to anyone else.* See «Donna answers in the group» below.
+the folder «WhatsApp»); **no requests** exist there (O7). Donna sends nothing to the group or the client from this pipeline. **One exception, decided by the owner on 2026-12-12 (O20), for the group door only:** *Donna replies in a retainer matter's assigned group only when an owner or editor of the matter (or a firm administrator who is a member with that seat) turned on «Donna responde en este grupo» for it (off by default) AND the message mentions the linked account or replies to a message Donna sent there AND its sender is an authorized person of the client; she then writes the answer with its sources, or the fixed hand-over phrase, quoting that message. She never writes anything else, to anyone else.* See «Donna answers in the group» below.
 Everything is done for the person who assigned the group (`whatsapp_groups.assigned_by`), who must still be able to
 write in the matter; if not, the batch waits (and is deleted if the group is unassigned meanwhile): reassign the group.
 
@@ -288,7 +288,7 @@ The worker runs with `mem_limit: 768m` and `EXTRACTION_MAX_MEMORY_MB=512` for th
 
 **Off by default, per matter.** In a retainer (iguala) matter, **«Donna responde en este grupo»** (page: *Para el cliente*, under the people
 authorized to ask; `GET/PUT /projects/:projectId/client-library/whatsapp-switch`, [`client-library.md`](client-library.md)) turns the door on.
-Only the matter's lawyer (owner or editor seat) or an administrator who has a seat can change it, never a person in training; it asks the
+Only an owner or editor of the matter, or a firm administrator who is a member of it with that seat, can change it; never a person in training; it asks the
 second factor when the account has one (`requireMfaIfEnrolled`, listed in `membershipStepUp.test.ts`); every change is one insert-only row
 (`client_whatsapp_door_events`: matter, on or off, who, when) and the switch is on only when the latest row says so. **While it is off nothing is sent, no model is asked, and a message is stored as W-3 stores it**: the test compares the stored `whatsapp_messages` row (every column except its id, timestamps and project id) of the same message delivered with and without the door, and asserts no send and no model call. The door is asked about a message only when it is addressed to Donna, and then only to read the switch.
 

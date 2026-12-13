@@ -85,8 +85,7 @@ inserts and reads.
 ## Who can ask
 
 For each retainer matter, a list of **the client's people a lawyer authorized to
-ask the assistant**. Nothing sends them anything: this is the list the assistant
-will check before it answers someone.
+ask the assistant**. This is the list the assistant (and the WhatsApp door) checks before it answers someone; Donna replies to a person on it only in the matter's group, only while the switch «Donna responde en este grupo» is on, and only when they mention her or reply to her.
 
 Each person has a name, a position (optional) and a WhatsApp number. The list shows
 who authorized them and when, and **«Vence el …»**.
@@ -97,7 +96,7 @@ who authorized them and when, and **«Vence el …»**.
   other member who may read the library reads the list; a person in training gets
   403 `client_library_trainee`; anyone else 404. A matter that is not a retainer has
   no list (`retainer: false`).
-- **The number is never stored.** It is turned into the same hash the WhatsApp
+- **The number is never stored in full.** It is turned into the same hash the WhatsApp
   module keeps of every sender of an assigned group (W-3, `docs/whatsapp.md`): the
   keyed hash of the firm's id and the sender's WhatsApp id, with the server's secret
   (`hashWhatsappSender`, `backend/src/lib/whatsappSender.ts`; the WhatsApp module
@@ -270,8 +269,7 @@ escalation **is** a request (as before) and never counts toward this one. Nothin
   (`DEFAULT_MONTHLY_ANSWER_CAP`). **0 = the assistant never answers**: every question that would reach the model is handed to the lawyer.
 - **Record.** One insert-only row per change (`client_assistant_cap_events`: matter, value, who, when); the cap in force is the latest row. Triggers
   `client_assistant_cap_events_guard_trigger` and `…_no_truncate_trigger`. Each change also writes the audit row `client_assistant.cap_changed`.
-- **Who changes it.** The same people as the switch and the authorized list: an owner or editor seat of the open retainer matter who is not in training, or an
-  administrator member who has a seat; **never a person in training**, a viewer or a stranger (`authorizeLibrary(write)`). Every call is authorized on the server.
+- **Who changes it.** The same people as the switch and the authorized list: an owner or editor seat of the open retainer matter who is not in training (a firm administrator only when they are a member of the matter with that seat); **never a person in training**, a viewer or a stranger (`authorizeLibrary(write)`). Every call is authorized on the server.
   **No second factor**: the cap changes how much Donna says, not who can reach anything (the pieces, the people and the switch decide that, and each of them asks for it).
 - **Enforced in the core** (`answerClientQuestion`, `client-library.assistant.ts`, step 3b), for every door, **before anything leaves for the model**: when the month's answers
   have reached the cap the question is handed to the lawyer with the new reason `cap_reached` (the same fixed phrase, one request from the client's door, none from the test door), no model call.

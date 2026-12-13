@@ -42,7 +42,7 @@ describe("ClientWhatsappSwitch", () => {
     mocks.get.mockResolvedValue(value({ can_write: false }));
     renderSwitch();
     expect(await screen.findByRole("switch")).toBeDisabled();
-    expect(screen.getByText(/Only the matter's lawyer or an administrator/)).toBeInTheDocument();
+    expect(screen.getByText(/Only the matter's owners and editors, or a firm administrator/)).toBeInTheDocument();
   });
 
   it("is hidden for a matter that is not a retainer and for a person in training; a failure shows a retry", async () => {
