@@ -17,6 +17,8 @@ import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serv
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 import { authorizeLibrary } from "./client-library.access";
+import { endOpenInvitations } from "./client-library.invitations.read";
+import type { InvitationRevokeReason } from "./client-library.invitations.shared";
 import { personEvents } from "./client-library.people.read";
 import { derivePeople } from "./client-library.people.shared";
 
@@ -74,7 +76,7 @@ export function normalizeClientEmail(value: unknown): string | null {
   return email.slice(at + 2, -1).includes(".") ? email : null;
 }
 
-type AccountRow = { id: string; matter_id: string; person_id: string; email: string; created_at: string };
+export type AccountRow = { id: string; matter_id: string; person_id: string; email: string; created_at: string };
 
 async function readAccount(db: Db, accountId: string): Promise<AccountRow | null> {
   const { data, error } = await db
@@ -184,6 +186,78 @@ export async function createClientAccount(
   }
 }
 
+/** The firm an account belongs to, through its matter's workspace. Null when any link is missing. THROWS on a failed read. */
+export async function organizationOfAccount(db: Db, accountId: string): Promise<{ organizationId: string; firmName: string } | null> {
+  const account = await readAccount(db, accountId);
+  if (!account) return null;
+  const { data: matter, error } = await db.from("matters").select("workspace_id").eq("id", account.matter_id).maybeSingle();
+  if (error) throw new Error("Client account matter read failed", { cause: error });
+  const workspaceId = (matter as { workspace_id?: string } | null)?.workspace_id;
+  if (!workspaceId) return null;
+  const { data: workspace, error: workspaceError } = await db.from("workspaces").select("organization_id").eq("id", workspaceId).maybeSingle();
+  if (workspaceError) throw new Error("Client account workspace read failed", { cause: workspaceError });
+  const organizationId = (workspace as { organization_id?: string } | null)?.organization_id;
+  if (!organizationId) return null;
+  const { data: organization, error: organizationError } = await db.from("organizations").select("name").eq("id", organizationId).maybeSingle();
+  if (organizationError) throw new Error("Client account firm read failed", { cause: organizationError });
+  const firmName = (organization as { name?: string } | null)?.name;
+  return firmName ? { organizationId, firmName } : null;
+}
+
+/** Whether the account is closed (a «closed» event exists). THROWS on a failed read. */
+export const isClientAccountClosed = (db: Db, accountId: string) => isClosed(db, accountId);
+
+/** The account of a person of a matter, closed or not; null when they have none. THROWS on a failed read. */
+export async function accountOfPerson(db: Db, matterId: string, personId: string): Promise<AccountRow | null> {
+  const { data, error } = await db
+    .from("client_accounts")
+    .select("id, matter_id, person_id, email, created_at")
+    .eq("matter_id", matterId)
+    .eq("person_id", personId)
+    .maybeSingle();
+  if (error) throw new Error("Client account read failed", { cause: error });
+  return (data as AccountRow | null) ?? null;
+}
+
+/** Writes the one «closed» event of an account, after ending its open invitation. Returns false when it was already closed. */
+async function closeAccountRecord(
+  db: Db,
+  account: AccountRow,
+  actorUserId: string,
+  invitationReason: InvitationRevokeReason,
+): Promise<boolean> {
+  if (await isClosed(db, account.id)) return false;
+  await endOpenInvitations(db, account.id, { reason: invitationReason, actorUserId }, new Date());
+  const { error } = await db
+    .from("client_account_events")
+    .insert({ account_id: account.id, matter_id: account.matter_id, action: "closed", reason: "lawyer", actor_user_id: actorUserId });
+  // A concurrent close wrote the one «closed» row first.
+  if (error) {
+    if ((error as { code?: string }).code === "23505") return false;
+    throw new Error("Client account close failed", { cause: error });
+  }
+  return true;
+}
+
+/**
+ * A person was removed from the matter's list (O25: removing them closes their account). Called by the removal itself, after
+ * its record is written, for a lawyer who was already authorized to remove: the account (if any) gets its explicit «closed»
+ * event and its open invitation is revoked, instead of only being unusable by derivation. Idempotent: no account, or one
+ * already closed, changes nothing.
+ */
+export async function closeAccountOfRemovedPerson(
+  db: Db,
+  input: { matterId: string; personId: string; actor: { userId: string } },
+): Promise<ServiceResult<{ closed: boolean }>> {
+  try {
+    const account = await accountOfPerson(db, input.matterId, input.personId);
+    if (!account) return ok({ closed: false });
+    return ok({ closed: await closeAccountRecord(db, account, input.actor.userId, "person_removed") });
+  } catch (error) {
+    return internalFailure(error);
+  }
+}
+
 /** Closes an account for good, for the same people who create it. Closing one already closed changes nothing. */
 export async function closeClientAccount(
   db: Db,
@@ -197,16 +271,8 @@ export async function closeClientAccount(
     const account = await readAccount(db, accountId);
     // An account of another matter is not found here: a matter's people never reach another matter's accounts.
     if (!account || account.matter_id !== access.data.matterId) return failure("not_found", NOT_FOUND);
-    if (await isClosed(db, accountId)) return ok({ account_id: accountId, closed: true, changed: false });
-    const { error } = await db
-      .from("client_account_events")
-      .insert({ account_id: accountId, matter_id: account.matter_id, action: "closed", reason: "lawyer", actor_user_id: input.actor.userId });
-    if (error) {
-      // A concurrent close wrote the one «closed» row first.
-      if ((error as { code?: string }).code === "23505") return ok({ account_id: accountId, closed: true, changed: false });
-      return internalFailure(error);
-    }
-    return ok({ account_id: accountId, closed: true, changed: true });
+    const changed = await closeAccountRecord(db, account, input.actor.userId, "account_closed");
+    return ok({ account_id: accountId, closed: true, changed });
   } catch (error) {
     return internalFailure(error);
   }

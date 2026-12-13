@@ -103,7 +103,7 @@ export function clientRoutes(stack: AnyLayer[], prefixes: readonly string[] = CL
 }
 
 /** The client routes the app registers today. A new one is a decision: it changes this list and carries the guard. */
-const EXPECTED_CLIENT_ROUTES: string[] = [];
+const EXPECTED_CLIENT_ROUTES: string[] = ["GET /client/invitations/:token"];
 
 const handler = () => {};
 const stackOf = (app: { router: { stack: unknown[] } }) => app.router.stack as AnyLayer[];

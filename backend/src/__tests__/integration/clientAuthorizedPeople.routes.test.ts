@@ -163,7 +163,7 @@ describe("who authorizes", () => {
         const refused = await add(ANA, PLAIN_PROJECT);
         expect(refused.status).toBe(409);
         expect(refused.body.code).toBe("client_library_not_retainer");
-        expect((await list(PLAIN_PROJECT)).body).toEqual({ retainer: false, can_write: false, people: [] });
+        expect((await list(PLAIN_PROJECT)).body).toEqual({ retainer: false, can_write: false, people: [], client_accounts: { enabled: false, mail_available: false } });
         expect(events()).toHaveLength(0);
     });
 
@@ -222,7 +222,7 @@ describe("what is kept of the number", () => {
         const bad = await add({ name: "Ana", whatsapp_number: "no es un número" });
         expect(bad.status).toBe(400);
         expect(bad.body.code).toBe("client_person_number_invalid");
-        expect((await add({ name: "Ana" })).body.code).toBe("client_person_number_invalid");
+        expect((await add({ name: "Ana" })).body.code).toBe("client_person_contact_required");
         for (const body of [
             {}, { whatsapp_number: "5511112222" }, { name: "  ", whatsapp_number: "5511112222" }, { name: "x".repeat(121), whatsapp_number: "5511112222" },
             { name: "Ana", role_title: "x".repeat(121), whatsapp_number: "5511112222" }, { name: "Ana", role_title: 7, whatsapp_number: "5511112222" },
@@ -327,6 +327,78 @@ describe("12 months", () => {
         await add(ANA);
         vi.setSystemTime(new Date("2027-06-01T00:00:00Z"));
         expect((await add(ANA)).body.code).toBe("client_person_duplicate");
+    });
+});
+
+describe("a number, an email, or both", () => {
+    const hashOf = (number: string) => w3Hash(`${number}@s.whatsapp.net`);
+
+    it("keeps an email only, normalized, with no number at all; the list says so", async () => {
+        as(EDITOR);
+        const added = await add({ name: "Beto", email: "  Beto@Cliente.Example " });
+        expect(added.status).toBe(200);
+        expect(added.body).toMatchObject({ name: "Beto", phone_last4: null, email: "beto@cliente.example", status: "active" });
+        expect(events()[0]).toMatchObject({ action: "added", person_email: "beto@cliente.example" });
+        expect(events()[0].phone_hashes).toBeUndefined();
+        expect(events()[0].phone_last4).toBeUndefined();
+        expect((await list()).body.people[0]).toMatchObject({ phone_last4: null, email: "beto@cliente.example" });
+    });
+
+    it("keeps a number and an email together, and a number only as before (no email in the answer)", async () => {
+        as(EDITOR);
+        expect((await add({ ...ANA, email: "ana@cliente.example" })).body).toMatchObject({ phone_last4: "5678", email: "ana@cliente.example" });
+        expect((await add({ name: "Carlos", whatsapp_number: "55 9999 0000" })).body).toMatchObject({ phone_last4: "0000", email: null });
+        expect(events()[1].person_email).toBeUndefined();
+    });
+
+    it("requires at least one of the two: neither, or only blanks, is refused with the code the web acts on and nothing is written", async () => {
+        as(EDITOR);
+        for (const body of [{ name: "Sin datos" }, { name: "X", whatsapp_number: "", email: "" }, { name: "X", whatsapp_number: "   ", email: null }, { name: "X", whatsapp_number: null }]) {
+            const res = await add(body);
+            expect([res.status, res.body.code]).toEqual([400, "client_person_contact_required"]);
+        }
+        expect(events()).toHaveLength(0);
+    });
+
+    it("refuses an email that is not one address, and a number that is not a number, whichever the other says", async () => {
+        as(EDITOR);
+        for (const email of ["ana", "ana@", "@x.example", "a b@x.example", "a@@x.example", "a@x", 5, ["a@x.example"]]) {
+            const res = await add({ name: "X", email, whatsapp_number: ANA.whatsapp_number });
+            expect([res.status, res.body.code], JSON.stringify(email)).toEqual([400, "client_person_email_invalid"]);
+        }
+        const number = await add({ name: "X", email: "x@cliente.example", whatsapp_number: "12" });
+        expect([number.status, number.body.code]).toEqual([400, "client_person_number_invalid"]);
+        expect(events()).toHaveLength(0);
+    });
+
+    it("an email is on the matter's list once: the same address in another case is refused, another matter and a removed person do not count", async () => {
+        as(EDITOR);
+        const first = await add({ name: "Ana", email: "ana@cliente.example" });
+        const dup = await add({ name: "Otra Ana", email: "ANA@Cliente.example", whatsapp_number: "55 9999 0000" });
+        expect([dup.status, dup.body.code]).toEqual([409, "client_person_email_duplicate"]);
+        expect((await add({ name: "Ana en otra iguala", email: "ana@cliente.example" }, OTHER_PROJECT)).status).toBe(200);
+        expect((await remove(first.body.person_id)).status).toBe(200);
+        expect((await add({ name: "Ana otra vez", email: "ana@cliente.example" })).status).toBe(200);
+        expect(events().filter((event) => event.action === "added")).toHaveLength(3);
+    });
+
+    it("the WhatsApp door still asks for a number match: a person with no number cannot ask by WhatsApp, one with a number can", async () => {
+        as(EDITOR);
+        await add({ name: "Solo correo", email: "solo@cliente.example" });
+        await add({ name: "Ana", whatsapp_number: "+52 1 55 1234 5678", email: "ana@cliente.example" });
+        expect(await isAuthorizedClientSender(db(), PROJECT, hashOf("5215512345678"))).toBe(true);
+        expect(await isAuthorizedClientSender(db(), PROJECT, hashOf("5215599990000"))).toBe(false);
+        // Nothing of the email-only person can match a sender hash: they have none.
+        expect(await isAuthorizedClientSender(db(), PROJECT, "0".repeat(32))).toBe(false);
+        expect(await isAuthorizedClientSender(db(), PROJECT, "")).toBe(false);
+    });
+
+    it("rows written before the email existed (a number, no email field) keep working", async () => {
+        const hash = hashOf("5215512345678");
+        events().push({ id: id(900), seq: 1, matter_id: MATTER, person_id: id(901), action: "added", person_name: "Antigua", role_title: null, phone_hashes: [hash], phone_last4: "5678", actor_user_id: EDITOR, created_at: new Date().toISOString() });
+        as(EDITOR);
+        expect((await list()).body.people[0]).toMatchObject({ name: "Antigua", phone_last4: "5678", email: null, status: "active" });
+        expect(await isAuthorizedClientSender(db(), PROJECT, hash)).toBe(true);
     });
 });
 

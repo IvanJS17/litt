@@ -237,6 +237,16 @@ describe("when an account is usable", () => {
         const account = await accountOf(person);
         expect((await isClientAccountUsable(db, account.account_id)).usable).toBe(true);
         expect((await removeClientAuthorizedPerson(db, { ...as(EDITOR), personId: person })).ok).toBe(true);
+        // The removal closes the account explicitly (an insert-only record naming who removed), not only by derivation.
+        expect(tables.client_account_events).toEqual([expect.objectContaining({ account_id: account.account_id, matter_id: MATTER, action: "closed", reason: "lawyer", actor_user_id: EDITOR })]);
+        expect(await isClientAccountUsable(db, account.account_id)).toEqual({ usable: false, reason: "closed" });
+    });
+
+    it("is unusable by derivation alone when the person's removal is recorded but the close is not (the explicit close is the record, not the guard)", async () => {
+        const person = await authorize();
+        const account = await accountOf(person);
+        tables.client_authorized_events.push({ seq: 99, matter_id: MATTER, person_id: person, action: "removed", actor_user_id: EDITOR, created_at: new Date().toISOString() });
+        expect(tables.client_account_events).toHaveLength(0);
         expect(await isClientAccountUsable(db, account.account_id)).toEqual({ usable: false, reason: "person_removed" });
     });
 

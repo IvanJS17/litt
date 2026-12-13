@@ -5,6 +5,7 @@ import type { ClientAuthorizedPeople, ClientAuthorizedPersonInput } from "@mike/
 import {
     addClientAuthorizedPerson,
     getClientAuthorizedPeople,
+    inviteClientAuthorizedPerson,
     reconfirmClientAuthorizedPerson,
     removeClientAuthorizedPerson,
 } from "@/app/lib/mikeApi";
@@ -23,8 +24,8 @@ const LOADING = { status: "loading" } as const;
 /**
  * The client's people a lawyer of the matter authorized to ask the assistant (docs/client-library.md). The
  * server decides what the caller may do: a refusal for a person in training hides the section, it is not
- * shown as a failure. `add`, `remove` and `reconfirm` reload the list and throw what the request threw, for
- * the caller to report once.
+ * shown as a failure. `add`, `remove`, `reconfirm` and `invite` reload the list and throw what the request
+ * threw, for the caller to report once.
  */
 export function useClientAuthorizedPeople(projectId: string, enabled: boolean) {
     const [loaded, setLoaded] = useState<{ projectId: string; state: Exclude<ClientAuthorizedPeopleState, { status: "loading" }> } | null>(null);
@@ -73,5 +74,13 @@ export function useClientAuthorizedPeople(projectId: string, enabled: boolean) {
         },
         [projectId, reload],
     );
-    return useMemo(() => ({ state, reload, add, remove, reconfirm }), [state, reload, add, remove, reconfirm]);
+    const invite = useCallback(
+        async (personId: string) => {
+            const sent = await inviteClientAuthorizedPerson(projectId, personId);
+            reload();
+            return sent;
+        },
+        [projectId, reload],
+    );
+    return useMemo(() => ({ state, reload, add, remove, reconfirm, invite }), [state, reload, add, remove, reconfirm, invite]);
 }

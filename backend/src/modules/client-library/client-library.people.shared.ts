@@ -1,9 +1,16 @@
 /**
  * Vocabulary of the client's authorized people (docs/client-library.md): the
  * people of the client a lawyer of a retainer matter allows to ask the
- * assistant, and the rule that an authorization lasts 12 months. Pure.
+ * assistant, and the rule that an authorization lasts 12 months. A person has
+ * a WhatsApp number, an email, or both (never neither). Pure.
  */
 
+/** A person has a number, an email, or both; one of them is required (400). */
+export const CLIENT_PERSON_CONTACT_REQUIRED_CODE = "client_person_contact_required";
+/** The email is not an address an invitation could be sent to (400). */
+export const CLIENT_PERSON_EMAIL_INVALID_CODE = "client_person_email_invalid";
+/** That email is already on the matter's list (409). */
+export const CLIENT_PERSON_EMAIL_DUPLICATE_CODE = "client_person_email_duplicate";
 /** The number is not one WhatsApp could deliver (400). */
 export const CLIENT_PERSON_NUMBER_INVALID_CODE = "client_person_number_invalid";
 /** That number is already on the matter's list (409); an expired person is reconfirmed, not added again. */
@@ -30,6 +37,7 @@ export type PersonEvent = {
   role_title: string | null;
   phone_hashes: string[] | null;
   phone_last4: string | null;
+  person_email: string | null;
   actor_user_id: string | null;
   created_at: string;
 };
@@ -49,8 +57,12 @@ export type DerivedPerson = {
   personId: string;
   name: string;
   roleTitle: string | null;
-  last4: string;
+  /** The last four digits of the number; null for a person with no number. */
+  last4: string | null;
+  /** The WhatsApp hashes of the number; empty for a person with no number (they cannot ask by WhatsApp). */
   hashes: string[];
+  /** The normalized email, when the person has one. */
+  email: string | null;
   addedBy: string | null;
   addedAt: Date;
   confirmedBy: string | null;
@@ -71,14 +83,16 @@ export function derivePeople(events: readonly PersonEvent[], now: Date): Derived
   for (const event of [...events].sort((a, b) => Number(a.seq) - Number(b.seq))) {
     const person = people.get(event.person_id);
     if (event.action === "added") {
-      if (person || !event.person_name || !event.phone_hashes || !event.phone_last4) continue;
+      const hasNumber = Boolean(event.phone_hashes && event.phone_hashes.length > 0 && event.phone_last4);
+      if (person || !event.person_name || (!hasNumber && !event.person_email)) continue;
       const at = new Date(event.created_at);
       people.set(event.person_id, {
         personId: event.person_id,
         name: event.person_name,
         roleTitle: event.role_title,
-        last4: event.phone_last4,
-        hashes: event.phone_hashes,
+        last4: hasNumber ? event.phone_last4 : null,
+        hashes: hasNumber ? event.phone_hashes! : [],
+        email: event.person_email ?? null,
         addedBy: event.actor_user_id,
         addedAt: at,
         confirmedBy: event.actor_user_id,

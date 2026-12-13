@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     addClientAuthorizedPerson,
     approveClientAnswer,
@@ -8,7 +8,9 @@ import {
     saveClientAnswerDraft,
     getClientAnswerCap,
     getClientAuthorizedPeople,
+    getClientInvitationCheck,
     getClientLibrary,
+    inviteClientAuthorizedPerson,
     getClientWhatsappSwitch,
     markClientLibraryDocument,
     reconfirmClientAuthorizedPerson,
@@ -139,6 +141,53 @@ describe("client authorized people API", () => {
     ] as const)("rejects %s", async (_name, call, answer) => {
         reply(answer);
         await expect(call()).rejects.toThrow("Malformed authorized people response");
+    });
+});
+
+describe("client invitation API", () => {
+    const sent = { person_id: "q 1", status: "sent", sent_at: "2026-12-13T18:00:00Z", expires_at: "2026-12-16T18:00:00Z" };
+
+    it("invites with a POST on the person's route, the id encoded, through the second-factor prompt", async () => {
+        reply(sent);
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        expect(await inviteClientAuthorizedPerson("p 1", "q 1")).toEqual(sent);
+        expect(seen).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect([url, init.method]).toEqual([`${BASE}/people/q%201/invite`, "POST"]);
+    });
+
+    it.each([["no state", {}], ["a state that is not «sent»", { ...sent, status: "none" }]])("rejects an invitation answer with %s", async (_name, answer) => {
+        reply(answer);
+        await expect(inviteClientAuthorizedPerson("p", "q")).rejects.toThrow("Malformed client invitation response");
+    });
+
+    describe("the public page's check", () => {
+        const publicFetch = vi.fn();
+        beforeEach(() => {
+            publicFetch.mockReset();
+            vi.stubGlobal("fetch", publicFetch);
+        });
+        afterEach(() => vi.unstubAllGlobals());
+
+        it("reads the state with no session: nothing cached, no cookie, no referrer, and the token encoded", async () => {
+            publicFetch.mockResolvedValue(new Response(JSON.stringify({ state: "valid", firm_name: "Despacho Aurora" }), { status: 200 }));
+            expect(await getClientInvitationCheck("tok/en")).toEqual({ state: "valid", firm_name: "Despacho Aurora" });
+            const [url, init] = publicFetch.mock.calls[0] as [string, RequestInit];
+            expect(url).toBe("/api/client/invitations/tok%2Fen");
+            expect(init).toMatchObject({ cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it("fails with the 404 of a token that names nothing, and with a malformed answer", async () => {
+            publicFetch.mockResolvedValue(new Response(JSON.stringify({ detail: "Not found" }), { status: 404 }));
+            await expect(getClientInvitationCheck("x")).rejects.toMatchObject({ status: 404 });
+            publicFetch.mockResolvedValue(new Response(JSON.stringify({ state: "open", firm_name: "A" }), { status: 200 }));
+            await expect(getClientInvitationCheck("x")).rejects.toThrow("Malformed client invitation response");
+        });
     });
 });
 

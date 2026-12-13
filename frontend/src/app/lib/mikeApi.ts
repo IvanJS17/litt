@@ -174,6 +174,25 @@ const apiFetch = async (input: RequestInfo | URL, init?: RequestInit, operation?
         release();
     }
 };
+/**
+ * For the few pages that are open to someone with no session (a client's invitation): no cookie travels, no referrer is sent, and
+ * a response that is not ours to read never raises the session-ended event.
+ */
+const apiFetchPublic = async (input: RequestInfo | URL, init?: RequestInit, operation?: Operation): Promise<Response> => {
+    try {
+        return await globalThis.fetch(input, {
+            cache: "no-store",
+            ...init,
+            credentials: "omit",
+            referrerPolicy: "no-referrer",
+            headers: { Accept: "application/json" },
+        });
+    } catch (error) {
+        if (init?.signal?.aborted) throw error;
+        reportNetworkFailure(error, { method: init?.method ?? "GET", url: String(input), operation });
+        throw error;
+    }
+};
 const isDev = process.env.NODE_ENV !== "production";
 const devLog = (...args: Parameters<typeof console.log>) => {
     if (isDev) console.log(...args);
@@ -8272,6 +8291,32 @@ export async function reconfirmClientAuthorizedPerson(projectId: string, personI
     );
     if (!isPlainObject(person) || typeof person.person_id !== "string") throw new Error("Malformed authorized people response");
     return person;
+}
+
+/**
+ * Invites an authorized person to the client portal by email, or sends the invitation again (the previous one stops working).
+ * The server asks the second factor when the person has one. The answer never carries the link: it is in the email only.
+ */
+export async function inviteClientAuthorizedPerson(projectId: string, personId: string): Promise<import("@mike/contracts").ClientInvitationSent> {
+    const sent = await withStepUp(() =>
+        apiRequest<import("@mike/contracts").ClientInvitationSent>("matter.report", `${clientLibraryPath(projectId)}/people/${encodeURIComponent(personId)}/invite`, { method: "POST" }),
+    );
+    if (!isPlainObject(sent) || sent.status !== "sent" || typeof sent.expires_at !== "string") throw new Error("Malformed client invitation response");
+    return sent;
+}
+
+/**
+ * The state of a client's invitation (docs/client-accounts.md), for the page its link opens. Public: no session is sent, nothing is
+ * cached, and the page the person came from is not passed on. A token that names nothing is a 404 `MikeApiError`.
+ */
+export async function getClientInvitationCheck(token: string, signal?: AbortSignal): Promise<import("@mike/contracts").ClientInvitationCheck> {
+    const path = `/client/invitations/${encodeURIComponent(token)}`;
+    const response = await apiFetchPublic(`${API_BASE}${path}`, { signal }, "client.invitation");
+    if (!response.ok) throw await toApiError(response, path, "GET", "client.invitation");
+    const check = (await response.json()) as import("@mike/contracts").ClientInvitationCheck;
+    if (!isPlainObject(check) || !["valid", "expired", "used", "closed"].includes(check.state) || typeof check.firm_name !== "string")
+        throw new Error("Malformed client invitation response");
+    return check;
 }
 
 /** «Donna responde en este grupo» of a retainer matter (docs/client-library.md): off by default. */

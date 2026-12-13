@@ -68,6 +68,7 @@ import { myRetainersRouter, retainerReportRouter } from "./modules/retainer-repo
 import { clientAnswersRouter } from "./modules/client-library/client-library.answers.routes";
 import { clientAssistantRouter } from "./modules/client-library/client-library.assistant.routes";
 import { clientLibraryRouter } from "./modules/client-library/client-library.routes";
+import { clientPortalRouter } from "./modules/client-portal/client-portal.routes";
 import { emailIntakeRouter } from "./modules/email-intake/emailIntake.routes";
 import { whatsappRouter } from "./modules/whatsapp/whatsapp.routes";
 import { donnaUsageRouter, personCapacityRouter, requestCountsRouter, requestsRouter, requestTypesRouter } from "./modules/requests/requests.routes";
@@ -413,6 +414,14 @@ const authMfaLimiter = makeLimiter({
 // client behind one vendor shares a few egress IPs, so the IP lanes are
 // generous; abuse is bounded by the registration lane below and by the
 // purge of unused clients, and per-grant limits come with the MCP gate.
+// The client's invitation page (/client/invitations/:token): public, so limited per visitor address (the trusted-proxy
+// chain, rule 6): a token is 256 random bits and cannot be guessed, but nothing public goes unmetered.
+const clientInvitationLimiter = makeLimiter({
+  windowMs: minutes(envInt("RATE_LIMIT_CLIENT_INVITATION_WINDOW_MINUTES", 15)),
+  max: envInt("RATE_LIMIT_CLIENT_INVITATION_MAX", 60),
+  message: "Too many requests. Please try again later.",
+});
+
 const mcpPublicLimiter = makeLimiter({
   windowMs: minutes(envInt("RATE_LIMIT_MCP_PUBLIC_WINDOW_MINUTES", 15)),
   max: envInt("RATE_LIMIT_MCP_PUBLIC_MAX", 3000),
@@ -589,6 +598,10 @@ app.patch("/auth/password", (req, res, next) => {
 });
 
 app.use("/auth", authRouter);
+// The client's namespace: the limiter first, then the routes, each of which carries requireClientAccountsEnabled
+// (__tests__/clientRouteGuard.test.ts). Any other client surface (the client's MCP endpoint) goes under these prefixes too.
+app.use("/client", clientInvitationLimiter);
+app.use("/client", clientPortalRouter);
 app.use("/mcp-connect", mcpConsentRouter);
 app.use("/chat", chatRouter);
 app.use("/word-chat", wordChatRouter);
