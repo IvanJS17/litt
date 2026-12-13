@@ -127,5 +127,7 @@ export {
 // Locating a quote in a document's text, for services that check a model's
 // quote against the source (the periodic full reading of the training layer).
 export { createQuoteVerifier, locateQuote, verifyQuoteAgainstSource } from "./engine/verifyCitations";
+// A reference (a file name, a title) shortened before it is fenced in a prompt (security rule 13).
+export { boundedReference } from "./engine/contextBuilders";
 export { tabularCitations } from "./engine/citeSources";
 export { readableTableRowIds } from "./engine/tools/tableCells";

@@ -11,6 +11,7 @@ import { MatterSectionNav } from "@/app/components/profile/MatterSectionNav";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { LIQUID_SUBTLE_PANEL_SURFACE_CLASS } from "@/app/components/ui/liquid-surface";
 import { useClientLibrary } from "@/app/hooks/useClientLibrary";
+import { ClientAssistantTry } from "./ClientAssistantTry";
 import { ClientAuthorizedPeople } from "./ClientAuthorizedPeople";
 import { notifyError } from "@/app/lib/userFacingError";
 
@@ -21,7 +22,8 @@ import { notifyError } from "@/app/lib/userFacingError";
  * one; when a newer version exists without a mark it is listed as «Versión nueva
  * sin marcar» and a lawyer marks the current version. Owners and editors who are
  * not in training change it; every other member reads it. Below it, «Quién puede preguntar»: the client's
- * people authorized to ask the assistant (ClientAuthorizedPeople).
+ * people authorized to ask the assistant (ClientAuthorizedPeople), and, for those who may change the library,
+ * «Probar como cliente» (ClientAssistantTry).
  */
 export function MatterClientLibrary({ projectId, matterId }: { projectId: string; matterId: string }) {
   const t = useTranslations();
@@ -186,6 +188,7 @@ export function MatterClientLibrary({ projectId, matterId }: { projectId: string
         {header}
         {body}
         {state.status === "ready" ? <ClientAuthorizedPeople projectId={projectId} /> : null}
+        {state.status === "ready" && state.library.can_write ? <ClientAssistantTry projectId={projectId} /> : null}
       </div>
       <ConfirmPopup
         open={!!confirming}

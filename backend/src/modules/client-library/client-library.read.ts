@@ -87,12 +87,18 @@ export function pieceState(
   return event.version_revision && current?.text_revision === event.version_revision ? "current" : "edited";
 }
 
-/** The pieces of the library the reader can open now, newest mark first. Throws on a failed read. */
-export async function readPieces(
+/** A piece and the revision of the bytes its mark was given for (null for a mark from before the column). */
+export type LivePiece = { piece: ClientLibraryPiece; markedRevision: string | null };
+
+/**
+ * The pieces of the library the reader can open now, newest mark first, each with the revision its mark names.
+ * Throws on a failed read.
+ */
+export async function readLivePieces(
   db: Db,
-  access: LibraryAccess,
+  access: Pick<LibraryAccess, "archived" | "matterId" | "projectId">,
   reader: { userId: string; userEmail?: string | null },
-): Promise<ClientLibraryPiece[]> {
+): Promise<LivePiece[]> {
   if (access.archived) return [];
   // Newest mark first.
   const marked = (await latestEvents(db, access.matterId)).filter((event) => event.action === "marked").reverse();
@@ -121,9 +127,11 @@ export async function readPieces(
   );
   const names = await namesOf(db, shown.map((event) => event.actor_user_id));
 
-  return shown.map((event): ClientLibraryPiece => {
-      const currentId = live.get(event.document_id)!.current_version_id!;
-      return {
+  return shown.map((event): LivePiece => {
+    const currentId = live.get(event.document_id)!.current_version_id!;
+    return {
+      markedRevision: event.version_revision,
+      piece: {
         document_id: event.document_id,
         filename: versions.get(currentId)?.filename ?? null,
         state: pieceState(event, currentId, versions.get(currentId)),
@@ -134,8 +142,18 @@ export async function readPieces(
         marked_by: event.actor_user_id,
         marked_by_name: event.actor_user_id ? (names.get(event.actor_user_id) ?? null) : null,
         marked_at: event.created_at,
-      };
+      },
+    };
   });
+}
+
+/** The pieces of the library the reader can open now, newest mark first. Throws on a failed read. */
+export async function readPieces(
+  db: Db,
+  access: LibraryAccess,
+  reader: { userId: string; userEmail?: string | null },
+): Promise<ClientLibraryPiece[]> {
+  return (await readLivePieces(db, access, reader)).map((live) => live.piece);
 }
 
 /**

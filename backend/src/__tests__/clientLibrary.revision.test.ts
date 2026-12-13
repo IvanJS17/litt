@@ -47,4 +47,14 @@ describe("what a mark of the client library rests on", () => {
             expect(migration).toMatch(trigger);
         }
     });
+
+    it("the assistant's record is in the schema as in its migration: insert-only (also against TRUNCATE), no browser grant, no question text", () => {
+        const migration = readFileSync(resolve(process.cwd(), "migrations/20261212_06_litt_client_assistant_events.sql"), "utf8");
+        const table = migration.slice(migration.indexOf("create table if not exists public.client_assistant_events"));
+        expect(schema).toContain(table.trim());
+        expect(table).toMatch(/before truncate on public\.client_assistant_events\s+for each statement execute function public\.client_assistant_events_guard\(\)/);
+        expect(table).toMatch(/revoke all on public\.client_assistant_events from public, anon, authenticated/);
+        expect(table).toMatch(/grant select, insert on public\.client_assistant_events to service_role/);
+        expect(table).not.toMatch(/\b(question|answer|question_text)\s+text\b/);
+    });
 });
