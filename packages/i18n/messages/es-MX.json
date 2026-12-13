@@ -1614,7 +1614,7 @@
       },
       "now": {
         "title": "Qué pasa con lo que se lee",
-        "body": "Asignar un grupo es aceptar su contenido. En una iguala, Donna lee cada petición como una solicitud y cuenta para el límite del mes; en cualquier otro asunto, los archivos se guardan como documentos y la conversación de cada día queda en un solo documento. LiTT nunca escribe en el grupo ni responde al cliente."
+        "body": "Asignar un grupo es aceptar su contenido. En una iguala, Donna lee cada petición como una solicitud y cuenta para el límite del mes; en cualquier otro asunto, los archivos se guardan como documentos y la conversación de cada día queda en un solo documento. LiTT solo escribe en el grupo si un abogado activa «Donna responde en este grupo» en el asunto: entonces Donna contesta a una persona autorizada del cliente que la mencione o responda a un mensaje suyo, y envía la respuesta que un abogado aprobó en una «Consulta del cliente». Nada más."
       }
     },
     "status": {
@@ -1872,7 +1872,7 @@
       "matter_team_trainee_owner": "Una persona en formación no puede ser Responsable de una iguala. Elige a otra persona o déjala como Edita.",
       "matter_team_project_owner_missing": "Quien lleva el asunto debe seguir en el equipo.",
       "matter_not_retainer": "Este asunto no es una iguala, así que no tiene ficha del cliente, solicitudes ni radar de vencimientos.",
-      "client_library_trainee": "Las personas en formación no administran lo que el cliente puede leer. Lo hace un abogado del asunto.",
+      "client_library_trainee": "Las personas en formación no administran lo que el cliente puede leer. Lo hace un propietario o editor del asunto.",
       "client_library_not_retainer": "Solo un asunto de iguala tiene documentos para el cliente.",
       "client_library_version_not_current": "El documento tiene una versión más nueva. Recarga y marca la actual.",
       "client_library_matter_archived": "El asunto está archivado, así que sus documentos para el cliente no pueden cambiar.",
@@ -5906,7 +5906,7 @@
   "clientLibrary": {
     "title": "Para el cliente",
     "nav": "Para el cliente",
-    "subtitle": "Las versiones de documentos que un abogado del asunto permitió que el cliente lea a través de Donna. Cada versión se marca por separado.",
+    "subtitle": "Las versiones de documentos que se permitió que el cliente lea a través de Donna. Cada versión se marca por separado.",
     "backToMatter": "Volver al asunto",
     "couldNotLoad": "No se pudo cargar «Para el cliente».",
     "retry": "Reintentar",
@@ -5916,7 +5916,7 @@
     "couldNotUnmark": "No se pudo quitar el documento del cliente.",
     "allowed": "La versión actual quedó permitida para el cliente.",
     "removed": "El documento ya no está para el cliente.",
-    "readOnly": "Solo propietarios y editores del asunto marcan documentos para el cliente. Aquí puedes ver lo marcado.",
+    "readOnly": "Solo propietarios y editores del asunto, o un administrador del despacho que sea miembro del asunto con ese lugar, marcan documentos para el cliente. Las personas en formación no. Aquí puedes ver lo marcado.",
     "unavailable": {
       "title": "«Para el cliente» no está disponible aquí",
       "description": "Vive en los asuntos de iguala y no lo administran las personas en formación."
@@ -5955,7 +5955,7 @@
     "on": "Activado",
     "off": "Apagado (por defecto)",
     "changedAt": "Último cambio: {date}",
-    "readOnly": "Solo el abogado del asunto o un administrador puede activarlo o apagarlo.",
+    "readOnly": "Solo propietarios y editores del asunto, o un administrador del despacho que sea miembro del asunto con ese lugar, lo activan o lo apagan. Las personas en formación no.",
     "turnedOn": "Donna responderá en el grupo.",
     "turnedOff": "Donna ya no responderá en el grupo.",
     "couldNotChange": "No se pudo cambiar el apagador",
@@ -5975,7 +5975,7 @@
     "saved": "Tope guardado.",
     "unchanged": "El tope ya era ese.",
     "invalid": "Escribe un número entero de 0 a {max}.",
-    "readOnly": "Solo el abogado del asunto o un administrador puede cambiar el tope.",
+    "readOnly": "Solo propietarios y editores del asunto, o un administrador del despacho que sea miembro del asunto con ese lugar, cambian el tope. Las personas en formación no.",
     "historyTitle": "Historial de cambios",
     "historyEmpty": "Nadie ha cambiado el tope todavía.",
     "historyRow": "{cap} al mes · {name} · {date}",
@@ -5987,8 +5987,8 @@
   },
   "clientAuthorized": {
     "title": "Quién puede preguntar",
-    "subtitle": "Las personas del cliente que un abogado del asunto autorizó para hacerle preguntas a Donna. Cada autorización dura 12 meses y se reconfirma con un clic. Quien no está aquí no recibe respuesta.",
-    "readOnly": "Solo propietarios y editores del asunto autorizan personas. Aquí puedes ver quiénes están autorizadas.",
+    "subtitle": "Las personas del cliente autorizadas para hacerle preguntas a Donna en este asunto. Cada autorización dura 12 meses y se reconfirma con un clic. Quien no está aquí no recibe respuesta.",
+    "readOnly": "Solo propietarios y editores del asunto, o un administrador del despacho que sea miembro del asunto con ese lugar, autorizan personas. Las personas en formación no. Aquí puedes ver quiénes están autorizadas.",
     "loading": "Cargando «Quién puede preguntar»",
     "couldNotLoad": "No se pudo cargar «Quién puede preguntar».",
     "retry": "Reintentar",
@@ -6021,7 +6021,7 @@
       "roleTitleHint": "Directora jurídica",
       "number": "Número de WhatsApp",
       "numberHint": "55 1234 5678",
-      "numberHelp": "Con lada de 10 dígitos o con + y el código del país. Solo se guardan los últimos 4 dígitos para mostrarlos; el número no se vuelve a mostrar.",
+      "numberHelp": "Con lada de 10 dígitos o con + y el código del país. El número se guarda solo como una huella protegida (hash); se muestran únicamente los últimos 4 dígitos y el número completo no se vuelve a mostrar.",
       "submit": "Autorizar"
     },
     "error": {

@@ -1614,7 +1614,7 @@
       },
       "now": {
         "title": "What happens to what is read",
-        "body": "Assigning a group accepts its content. In an iguala (retainer), Donna reads each petition as a request and it counts toward the month's limit; in any other matter, files are saved as documents and each day's conversation becomes one document. LiTT never writes to the group or answers the client."
+        "body": "Assigning a group accepts its content. In an iguala (retainer), Donna reads each petition as a request and it counts toward the month's limit; in any other matter, files are saved as documents and each day's conversation becomes one document. LiTT writes in the group only if a lawyer turns on «Donna answers in this group» for the matter: then Donna answers an authorized person of the client who mentions her or replies to one of her messages, and sends the answer a lawyer approved in a «Client question» request. Nothing else."
       }
     },
     "status": {
@@ -1872,7 +1872,7 @@
       "matter_team_trainee_owner": "A person in training cannot be in charge of a retainer. Choose someone else or leave them as Edits.",
       "matter_team_project_owner_missing": "Whoever runs the asunto must stay on the team.",
       "matter_not_retainer": "This matter is not a retainer matter, so it has no client profile, requests or deadline radar.",
-      "client_library_trainee": "People in training do not manage what the client can read. A lawyer of the matter does.",
+      "client_library_trainee": "People in training do not manage what the client can read. An owner or editor of the matter does.",
       "client_library_not_retainer": "Only a retainer matter has documents for the client.",
       "client_library_version_not_current": "The document has a newer version. Reload and mark the current one.",
       "client_library_matter_archived": "The matter is archived, so its documents for the client cannot change.",
@@ -5906,7 +5906,7 @@
   "clientLibrary": {
     "title": "For the client",
     "nav": "For the client",
-    "subtitle": "The document versions a lawyer of the matter allowed the client to read through Donna. Each version is marked on its own.",
+    "subtitle": "The document versions the client was allowed to read through Donna. Each version is marked on its own.",
     "backToMatter": "Back to matter",
     "couldNotLoad": "Couldn't load \"For the client\".",
     "retry": "Retry",
@@ -5916,7 +5916,7 @@
     "couldNotUnmark": "Couldn't remove the document from the client.",
     "allowed": "The current version is now allowed for the client.",
     "removed": "The document is no longer for the client.",
-    "readOnly": "Only the matter's owners and editors mark documents for the client. Here you can see what is marked.",
+    "readOnly": "Only the matter's owners and editors, or a firm administrator who is a member of the matter with that seat, mark documents for the client. People in training cannot. Here you can see what is marked.",
     "unavailable": {
       "title": "\"For the client\" is not available here",
       "description": "It lives in retainer matters and people in training do not manage it."
@@ -5955,7 +5955,7 @@
     "on": "On",
     "off": "Off (default)",
     "changedAt": "Last changed: {date}",
-    "readOnly": "Only the matter's lawyer or an administrator can turn it on or off.",
+    "readOnly": "Only the matter's owners and editors, or a firm administrator who is a member of the matter with that seat, can turn it on or off. People in training cannot.",
     "turnedOn": "Donna will answer in the group.",
     "turnedOff": "Donna will no longer answer in the group.",
     "couldNotChange": "Could not change the switch",
@@ -5975,7 +5975,7 @@
     "saved": "Cap saved.",
     "unchanged": "The cap was already that.",
     "invalid": "Enter a whole number from 0 to {max}.",
-    "readOnly": "Only the matter's lawyer or an administrator can change the cap.",
+    "readOnly": "Only the matter's owners and editors, or a firm administrator who is a member of the matter with that seat, can change the cap. People in training cannot.",
     "historyTitle": "History of changes",
     "historyEmpty": "Nobody has changed the cap yet.",
     "historyRow": "{cap} a month · {name} · {date}",
@@ -5987,8 +5987,8 @@
   },
   "clientAuthorized": {
     "title": "Who can ask",
-    "subtitle": "The client's people a lawyer of the matter authorized to ask Donna questions. Each authorization lasts 12 months and is reconfirmed with one click. Anyone not listed gets no answer.",
-    "readOnly": "Only the matter's owners and editors authorize people. Here you can see who is authorized.",
+    "subtitle": "The client's people authorized to ask Donna questions in this matter. Each authorization lasts 12 months and is reconfirmed with one click. Anyone not listed gets no answer.",
+    "readOnly": "Only the matter's owners and editors, or a firm administrator who is a member of the matter with that seat, authorize people. People in training cannot. Here you can see who is authorized.",
     "loading": "Loading \"Who can ask\"",
     "couldNotLoad": "Couldn't load \"Who can ask\".",
     "retry": "Retry",
@@ -6021,7 +6021,7 @@
       "roleTitleHint": "General counsel",
       "number": "WhatsApp number",
       "numberHint": "55 1234 5678",
-      "numberHelp": "With a 10-digit area code, or with + and the country code. Only the last 4 digits are kept for display; the number is never shown again.",
+      "numberHelp": "With a 10-digit area code, or with + and the country code. The number is kept only as a protected fingerprint (hash); only the last 4 digits are shown, and the full number is never shown again.",
       "submit": "Authorize"
     },
     "error": {

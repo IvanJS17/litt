@@ -1,0 +1,262 @@
+[
+ {
+  "where": "es-MX:whatsapp.status.stale",
+  "text": "El servicio de WhatsApp no responde.",
+  "reason": "about the WhatsApp service status, not about sending"
+ },
+ {
+  "where": "es-MX:clientWhatsappSwitch.warning",
+  "text": "Todas las personas del grupo, estén o no autorizadas, leen lo que Donna escriba ahí.",
+  "reason": "true: warns that the whole group reads Donna's reply"
+ },
+ {
+  "where": "es-MX:clientWhatsappSwitch.turnedOff",
+  "text": "Donna ya no responderá en el grupo.",
+  "reason": "true: the switch was turned off"
+ },
+ {
+  "where": "es-MX:clientAnswer.noWhatsapp",
+  "text": "Esta consulta no tiene un mensaje de WhatsApp al que responder; al aprobar no se enviará nada a ningún grupo.",
+  "reason": "true: a question without a WhatsApp message has no group to send to"
+ },
+ {
+  "where": "es-MX:clientAnswer.delivery.no_whatsapp",
+  "text": "No enviada: esta consulta no viene de un mensaje de WhatsApp.",
+  "reason": "true: delivery state of a question that did not come from WhatsApp"
+ },
+ {
+  "where": "en-US:whatsapp.status.stale",
+  "text": "The WhatsApp service is not responding.",
+  "reason": "about the WhatsApp service status, not about sending"
+ },
+ {
+  "where": "en-US:clientWhatsappSwitch.warning",
+  "text": "Everyone in the group, authorized or not, reads what Donna writes there.",
+  "reason": "true: warns that the whole group reads Donna's reply"
+ },
+ {
+  "where": "en-US:clientWhatsappSwitch.turnedOff",
+  "text": "Donna will no longer answer in the group.",
+  "reason": "true: the switch was turned off"
+ },
+ {
+  "where": "en-US:clientAnswer.noWhatsapp",
+  "text": "This question has no WhatsApp message to answer, so approving will not send anything to a group.",
+  "reason": "true: a question without a WhatsApp message has no group to send to"
+ },
+ {
+  "where": "en-US:clientAnswer.delivery.no_whatsapp",
+  "text": "Not sent: this question did not come from a WhatsApp message.",
+  "reason": "true: delivery state of a question that did not come from WhatsApp"
+ },
+ {
+  "where": "en-US:clientAnswer.notSent.no_message",
+  "text": "the question has no WhatsApp message to answer.",
+  "reason": "true: a reason an answer was not sent"
+ },
+ {
+  "where": "en-US:clientLibraryAnswers.none",
+  "text": "No answers for the client yet.",
+  "reason": "about the list of saved answers, not about sending"
+ },
+ {
+  "where": "en-US:clientLibraryAnswers.removed",
+  "text": "The answer is no longer for the client.",
+  "reason": "about a saved answer removed from the pieces, not about sending"
+ },
+ {
+  "where": "en-US:clientLibraryAnswers.couldNotRemove",
+  "text": "Couldn't remove the answer from the client.",
+  "reason": "about removing a saved answer, not about sending"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "- Nothing is sent, with ONE exception (the group door, «Donna answers in the group» below): no read receipts, `markOnlineOnConnect` off (the phone keeps its own notifications).",
+  "reason": "true: the library sends nothing else; the group door is the named exception"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "- The **ingestion boundary** (`createIngest`) is the only place a received message is judged, from the chat id alone, before anything is read: a chat that is not a group (personal chats, status updates, broadcast lists, channels) is dropped; a group that is not assigned is dropped; only a message of an **assigned** group reaches the **sink** (`whatsapp.sink.ts`, plugged in `workers/whatsappWorker.ts`).",
+  "reason": "about what is dropped on receipt, not about sending"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "They carry no number, group name, message or code.",
+  "reason": "log lines carry no data; not about sending"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "Donna sends nothing to the group or the client from this pipeline.",
+  "reason": "true: scoped to the W-3 pipeline; the door's exception follows in the same paragraph"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "She never writes anything else, to anyone else.* See «Donna answers in the group» below.",
+  "reason": "true: the limit of the door's exception"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "Everything is done for the person who assigned the group (`whatsapp_groups.assigned_by`), who must still be able to write in the matter; if not, the batch waits (and is deleted if the group is unassigned meanwhile): reassign the group.",
+  "reason": "about who may write in the matter, not about sending"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "Closing writes the lines (`**14:05 · Nombre**` and the text) to the day's conversation document as **its next version** (one version per batch, never per message; a new document if the day has none, the person moved it to the Papelera, replaced it with a file that is not text, or it holds more than 400,000 characters), then clears the text from `whatsapp_messages`.",
+  "reason": "documents written inside LiTT, nothing is sent"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "**Safety net:** if the worker starts with no file storage it writes one `[report]` line (`whatsapp.storage_unavailable`), sets `whatsapp_sessions.intake_problem = 'storage'` (Settings › WhatsApp then shows «El servidor no puede guardar lo que llega por WhatsApp; avisa a soporte»), records **no** message and closes no batch until storage is back (the mark clears itself).",
+  "reason": "a server log line, nothing is sent"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "**While it is off nothing is sent, no model is asked, and a message is stored as W-3 stores it**: the test compares the stored `whatsapp_messages` row (every column except its id, timestamps and project id) of the same message delivered with and without the door, and asserts no send and no model call.",
+  "reason": "true: switch off means nothing is sent"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "**mentions the linked account**: its phone-number id or its LID is in `contextInfo.mentionedJid` (`addressedTo`; the device part is ignored; the transport hands over both own ids, `whatsapp.baileys.ts`), **or replies to a message Donna sent** in that group (the quoted `stanzaId` is the id of a reply this door sent and recorded, `whatsapp_donna_replies.sent_wa_message_id`; a reply to a message the firm's phone wrote is not enough);",
+  "reason": "true: a message that is not for Donna or not authorized gets no reply; it states the door's conditions"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "is within the group's bound: at most `WHATSAPP_DOOR_REPLIES_PER_HOUR` replies (default 20, `litt-whatsapp` environment) to one group in an hour, failed ones included (a reply given back unsent does not count).",
+  "reason": "true: hourly bound on replies"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "**What runs.** For an authorized question the door runs `answerClientQuestion` (the same core as «Probar como cliente», nothing copied) with `door: 'whatsapp'`, the WhatsApp message id and the sender hash, as `whatsapp_groups.assigned_by` (the same person W-3 acts for), who must still be able to write in the matter; if not, nothing is answered and the message waits for W-3 as today.",
+  "reason": "about who may write in the matter, not about sending"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "Nothing internal is ever written to the group (no reason, no key problem).",
+  "reason": "true: only the answer or the fixed hand-over phrase is written"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "- **Language:** the firm has no reply-language setting yet, so everything is es-MX; the en-US phrases exist (`DOOR_CLIENT_REPLIES`, `ESCALATION_CLIENT_REPLIES`) and a language per firm is a later setting.",
+  "reason": "about the language of the replies"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "**Nothing is sent on what was true when `plan()` decided.** The model can take up to a minute, so right before the reply is kept (`deliver`) and right before **every** send attempt the door asks again (`whyNot`): the matter is still an open private retainer, the switch is still on, the group is still the matter's, the sender is still authorized (not removed, not expired); the one question is `answerSendBlocker` (`client-library.answers.send.ts`).",
+  "reason": "true: the door asks again before each send"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "If not: nothing is sent, the reply row is given back (`released`) or marked `failed`, and one audit row `whatsapp.donna_reply_blocked` records the reason (`matter_not_open`, `switch_off`, `group_unassigned`, `sender_not_authorized`, `check_failed`; a check that cannot be made says no) and the stage (`before_enqueue`, `before_send`, `before_request`), ids only.",
+  "reason": "true: a failed check sends nothing"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "A reply still waiting 10 minutes (its process died) is given up on, never sent late, and recorded as an audit row `whatsapp.donna_reply_expired`, **always**: under the member who assigned the group, else the matter's creator, else the project's owner, else a firm owner, with the firm and the matter in the row, even if the group was removed (`sweepReplies`, `expiredReplySubject`).",
+  "reason": "true: an expired reply is never sent late"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "The model call is recorded in `client_assistant_events` (door `whatsapp`, `sender_hash`, never the question or the number).",
+  "reason": "audit row; never the question or the number"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "The message is sent by `WaSocket.sendQuotedText`, **quoting the client's message by its id** (`client_wa_message_id`) with the question as the quote; the quote carries no sender number, because none is kept.",
+  "reason": "true: quotes the client's message and carries no sender number"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "- **When nothing is sent:** the question has no WhatsApp message to answer (a request from before the ids were kept), or any check fails (the person who asked is no longer authorized, the switch is off, the matter is not open, the group is no longer the matter's), or the group's hour is used up, or this worker is not connected for the firm (the row waits; after 10 minutes the sweep gives it up).",
+  "reason": "true: lists the cases where nothing is sent"
+ },
+ {
+  "where": "docs/whatsapp.md",
+  "text": "**Everyone in the group reads what Donna writes**, authorized or not; the page says so beside the switch.",
+  "reason": "true: warns that the whole group reads Donna's reply"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "In any other matter marking is refused (409 `client_library_not_retainer`), and the list answers `retainer: false` with nothing in it.",
+  "reason": "about a matter that is not a retainer, not about sending"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "- **The record.** Every addition, removal and reconfirmation is one row of `client_authorized_events` (who, when, matter, person); insert-only, written before the request answers success, with no foreign key to the person or the account.",
+  "reason": "an audit record description"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "It is the function both doors call: the lawyer's test screen (`door: \"prueba\"`, nothing is sent) and, since C6-5, Donna in the matter's WhatsApp group (`door: \"whatsapp\"`, [`whatsapp.md`](whatsapp.md), «Donna answers in the group»), which sends the result to the group.",
+  "reason": "true: the test door sends nothing; the group door is named"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "An answer never creates a request; an escalation from the client's own door creates one (see «Escalation» below), and the lawyer's test door never does.",
+  "reason": "about requests, not about sending"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "- **The record.** Each question and its result is one row of `client_assistant_events` (insert-only, also against TRUNCATE; door, who asked, answered or handed over, reason, urgent, the document versions cited, the question's SHA-256 and length, never its text or the answer; for `no_key`, which setting was missing (`key_issue`); for an escalation of the client's door, the id of the request it created or of the one a retried message had already created), written before the result is returned; if it cannot be written nothing is given.",
+  "reason": "an audit record description"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "- **Where the question came from.** From WhatsApp the request also keeps the id of the group and of the client's message (`client_wa_group_jid`, `client_wa_message_id`: ids only, never a number), so an approved answer can be sent back to that group quoting that message.",
+  "reason": "about stored ids; never a number"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "A request without them (made before this, or any other origin) has nothing to answer on WhatsApp.",
+  "reason": "true: no WhatsApp message to answer means nothing to send"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "The text is at most 1,800 characters (one reply to the group), kept as written (never edited, never passed through a model) and sent as text only.",
+  "reason": "true: a reply to the group, as text only"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "- **Sending.** Approving **queues** the answer in the door's own outbox (`whatsapp_donna_replies`, key `answer:<id>`) with `enqueue_client_answer_reply`; the API never loads the WhatsApp library.",
+  "reason": "true: describes the outbox; the API never loads the library"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "A question with no WhatsApp message (made before the ids were kept) is approved and **sends nothing**; the card says so.",
+  "reason": "true: a request without a WhatsApp message sends nothing"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "- **Counts.** An approved answer is the lawyer's, not the assistant's: it uses **no** place in the assistant's monthly cap and calls no model; it **does** count in the group's hourly bound of replies (`WHATSAPP_DOOR_REPLIES_PER_HOUR`, the same lock and count as the door's own replies, because that bound protects the number).",
+  "reason": "about caps and counts"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "- The class rules together (C6-7): `clientLayer.e2e.routes.test.ts`, three retainer matters (A and B of one firm, C of another) with their pieces, people and switch set up through the routes, the client's message through the real group sink and door with a fake socket and a scripted model: a question never meets another matter's material (asserted on the fenced prompt), a revocation counts on the next question and between composing and sending, an edit un-marks, an archived matter is silent (if the matter is archived while the model works, nothing is sent to the client; the question reaches the lawyer as a request), a citation is mandatory and must be of the matter's own pieces, a lawyer's answer saved as a piece is citable only in its matter, the cap and the hourly bound are per matter / per group.",
+  "reason": "a test description"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "- The lawyer's answer: `clientAnswers.routes.test.ts` (draft → approve → queued once, frozen, who may, MFA by `membershipStepUp.test.ts`, each reason it is not sent, no WhatsApp message, saved as a piece → cited, removed → not cited, the request counted once, the assistant's cap untouched, the fixed phrase for every reason), `whatsapp/__tests__/answers.test.ts` (the worker: sent once, quoting the message, asked again before every send, retries) and `clientAnswers.migration.test.ts` (the migration as text, in CI).",
+  "reason": "a test description"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "The rules, the sending, the silence cases and the no-double-handling mechanism are in [`whatsapp.md`](whatsapp.md), «Donna answers in the group».",
+  "reason": "a pointer to whatsapp.md"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "Here: the page (`ClientWhatsappSwitch.tsx`, under «Quién puede preguntar») says that **everyone in the group reads what Donna writes**, authorized or not, so only pieces the lawyer accepts that the whole group reads should be marked.",
+  "reason": "true: warns that the whole group reads Donna's reply"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "The door's rows in `client_assistant_events` carry `door = 'whatsapp'` and `sender_hash` (the W-3 hash, never the number).",
+  "reason": "about stored hashes; never the number"
+ },
+ {
+  "where": "docs/client-library.md",
+  "text": "**Language of what the client is told.** The firm has no reply-language setting (the user's interface language does not apply to a group), so the group door writes es-MX.",
+  "reason": "about the language of the replies"
+ }
+]
