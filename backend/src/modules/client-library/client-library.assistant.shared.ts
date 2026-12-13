@@ -209,6 +209,41 @@ export function escalationClientReply(urgent: boolean, locale: ReplyLocale = "es
   return ESCALATION_CLIENT_REPLIES[locale][urgent ? "urgent" : "normal"];
 }
 
+// ─── What the client is told at the WhatsApp group door (C6-5) ────────────
+
+/** Fixed phrases of the group door that no model writes. Both languages; the firm's reply language picks one. */
+export const DOOR_CLIENT_REPLIES: Record<ReplyLocale, { notAuthorized: string; writeQuestion: string; source: (title: string, version: number | null) => string }> = {
+  "es-MX": {
+    notAuthorized: "Pide a tu contacto en el despacho que te agregue.",
+    writeQuestion: "Escribe tu pregunta en texto, junto con la mención, para que pueda atenderla.",
+    source: (title, version) => `Fuente: ${title}${version === null ? "" : ` (versión ${version})`}`,
+  },
+  "en-US": {
+    notAuthorized: "Ask your contact at the firm to add you.",
+    writeQuestion: "Please write your question as text, together with the mention, so I can look at it.",
+    source: (title, version) => `Source: ${title}${version === null ? "" : ` (version ${version})`}`,
+  },
+};
+
+/** The most characters of one reply to the group (the answer is cut first, never the citations). */
+export const DOOR_REPLY_MAX_CHARS = 1_800;
+const DOOR_CITATIONS_MAX = 5;
+
+/** The group's reply to an answered question: the answer, then one line per piece it rests on. Single text, bounded, no model detail. */
+export function doorAnswerReply(answer: string, citations: readonly AssistantCitation[], locale: ReplyLocale = "es-MX"): string {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const one of citations) {
+    if (seen.has(one.versionId) || lines.length >= DOOR_CITATIONS_MAX) continue;
+    seen.add(one.versionId);
+    const title = one.title.replace(/\s+/g, " ").trim().slice(0, 80) || "—";
+    lines.push(DOOR_CLIENT_REPLIES[locale].source(title, one.versionNumber));
+  }
+  const tail = lines.length > 0 ? `\n\n${lines.join("\n")}` : "";
+  const room = Math.max(0, DOOR_REPLY_MAX_CHARS - [...tail].length);
+  return `${[...answer.trim()].slice(0, room).join("")}${tail}`;
+}
+
 // ─── The prompt ────────────────────────────────────────────────────────────
 
 export const ASSISTANT_SYSTEM_PROMPT = [

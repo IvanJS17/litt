@@ -96,7 +96,11 @@ export function world(extra: Record<string, Row[]> = {}) {
       ...extra,
     },
     { whatsapp_claim_session: claim, whatsapp_release_session: release, ...appFunctions },
-    { unique: { whatsapp_groups: ["org_id", "group_jid"], whatsapp_messages: ["org_id", "group_jid", "wa_message_id"] }, uniqueWhenSet: { matter_requests: ["matter_id", "intake_key"] } },
+    {
+      unique: { whatsapp_groups: ["org_id", "group_jid"], whatsapp_messages: ["org_id", "group_jid", "wa_message_id"], whatsapp_donna_replies: ["org_id", "group_jid", "wa_message_id"] },
+      uniqueWhenSet: { matter_requests: ["matter_id", "intake_key"] },
+      identity: { client_whatsapp_door_events: "seq", client_authorized_events: "seq" },
+    },
   );
 }
 

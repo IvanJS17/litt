@@ -11,3 +11,4 @@ export { createBaileysTransport } from "./whatsapp.baileys";
 export { whatsappEnabled, BATCH_TICK_MS, DEFAULT_MAX_SESSIONS, type WaTransport } from "./whatsapp.shared";
 export { createWhatsappSink } from "./whatsapp.sink";
 export { createBatchRunner, type BatchRunner } from "./whatsapp.batch";
+export { createDonnaDoor, type DonnaDoor } from "./whatsapp.door";

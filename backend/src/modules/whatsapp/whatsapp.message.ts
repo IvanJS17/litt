@@ -26,7 +26,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
 
 /** Messages the library wraps (ephemeral, view-once, with caption, edited) are read through their wrapper. */
-function unwrap(message: unknown): Record<string, unknown> | null {
+export function unwrap(message: unknown): Record<string, unknown> | null {
   let current = isRecord(message) ? message : null;
   for (let depth = 0; current && depth < 5; depth += 1) {
     const inner = ["ephemeralMessage", "viewOnceMessage", "viewOnceMessageV2", "documentWithCaptionMessage", "editedMessage"]

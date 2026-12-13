@@ -1,0 +1,128 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+// The records of Donna's WhatsApp group door (20261212_09_litt_whatsapp_donna_door.sql): the switch is insert-only and
+// belongs to a private retainer matter, a message can only be in a state the door knows, a reply is kept one per message
+// and its text is gone once the send ends, the audit row names the sender only as a hash and only for the WhatsApp door,
+// and the browser reads nothing. Opt in with MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>; all writes
+// target a disposable database dropped afterwards. Without it the whole file is skipped (CI included: no workflow sets that variable).
+const container = process.env.MIKE_TEST_POSTGRES_CONTAINER;
+const database = `mike_test_whatsapp_door_${process.pid}_${Date.now()}`;
+const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const q = (n: number) => `'${uid(n)}'`;
+const psql = (query: string) =>
+    execFileSync("docker", ["exec", "-i", container!, "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-XqAt"], {
+        input: query, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"],
+    }).trim();
+const failure = (query: string): string => {
+    try {
+        psql(query);
+    } catch (error) {
+        return String((error as { stderr?: unknown }).stderr ?? error);
+    }
+    throw new Error("expected the statement to fail");
+};
+
+const USER = 1;
+const ORG = 10;
+const WORKSPACE = 20;
+const MATTER = 30;
+const PLAIN_MATTER = 31;
+const SWITCH_TRIGGERS = "client_whatsapp_door_events_guard_trigger,client_whatsapp_door_events_no_truncate_trigger";
+const flip = (matter: number, enabled: boolean) =>
+    `insert into public.client_whatsapp_door_events(matter_id, enabled, actor_user_id) values (${q(matter)}, ${enabled}, ${q(USER)})`;
+const reply = (extra: string) =>
+    `insert into public.whatsapp_donna_replies(org_id, group_jid, project_id, wa_message_id, ${extra.split("|")[0]}) values (${q(ORG)}, '1@g.us', ${q(40)}, 'M1', ${extra.split("|")[1]})`;
+
+describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", () => {
+    let created = false;
+    beforeAll(() => {
+        execFileSync("docker", ["exec", container!, "createdb", "-U", "postgres", database]);
+        created = true;
+        psql(`create schema auth;
+            create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}', created_at timestamptz default now());
+            create function auth.uid() returns uuid language sql stable as
+                $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
+        psql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
+        // Re-running the migration over the final shape must be a no-op.
+        const migration = readFileSync(resolve(process.cwd(), "migrations", "20261212_09_litt_whatsapp_donna_door.sql"), "utf8");
+        psql(migration);
+        psql(migration);
+    }, 180_000);
+
+    afterAll(() => {
+        if (created) execFileSync("docker", ["exec", container!, "dropdb", "-U", "postgres", "--force", database]);
+    }, 60_000);
+
+    beforeEach(() => {
+        // Replica mode skips the guard triggers (insert-only) for the cleanup only.
+        psql(`set session_replication_role = replica;
+            truncate public.client_whatsapp_door_events, public.client_assistant_events cascade;
+            delete from public.whatsapp_donna_replies;
+            delete from public.matters; delete from public.workspaces; delete from public.org_members;
+            delete from public.organizations; delete from auth.users;`);
+        psql(`insert into auth.users(id, email) values (${q(USER)}, 'u@example.test');
+            insert into public.organizations(id, name, kind) values (${q(ORG)}, 'Firm', 'team');
+            insert into public.workspaces(id, organization_id, name) values (${q(WORKSPACE)}, ${q(ORG)}, 'W');
+            insert into public.matters(id, workspace_id, name, is_retainer) values (${q(MATTER)}, ${q(WORKSPACE)}, 'Iguala', true), (${q(PLAIN_MATTER)}, ${q(WORKSPACE)}, 'Juicio', false);`);
+    });
+
+    it("the switch's record has exactly its two triggers, and the migration is in the ledger once", () => {
+        expect(psql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.client_whatsapp_door_events'::regclass and not tgisinternal`)).toBe(SWITCH_TRIGGERS);
+        expect(psql(`select count(*) from public.schema_migrations where filename = '20261212_09_litt_whatsapp_donna_door.sql'`)).toBe("1");
+    });
+
+    it("takes a change of the switch for a private retainer matter, numbered in order, and nothing else", () => {
+        psql(flip(MATTER, true));
+        psql(flip(MATTER, false));
+        expect(psql("select string_agg(enabled::text, ',' order by seq) from public.client_whatsapp_door_events")).toBe("true,false");
+        expect(failure(flip(PLAIN_MATTER, true))).toContain("the WhatsApp door belongs to a private retainer matter");
+        expect(failure("insert into public.client_whatsapp_door_events(matter_id, enabled) values (null, true)")).toContain("null value");
+        expect(failure(`insert into public.client_whatsapp_door_events(matter_id) values (${q(MATTER)})`)).toContain("null value");
+    });
+
+    it("is insert-only: no update, no delete, no truncate (the guard says so)", () => {
+        psql(flip(MATTER, true));
+        expect(failure("update public.client_whatsapp_door_events set enabled = false")).toContain("insert-only");
+        expect(failure("delete from public.client_whatsapp_door_events")).toContain("insert-only");
+        expect(failure("truncate public.client_whatsapp_door_events")).toContain("insert-only");
+        expect(psql("select enabled::text from public.client_whatsapp_door_events")).toBe("true");
+    });
+
+    it("keeps one reply per message of a group, with its text until the send ends", () => {
+        psql(reply("status, reply_text|'pending', 'Respuesta'"));
+        expect(failure(reply("status, reply_text|'pending', 'Otra'"))).toContain("whatsapp_donna_replies_message_once");
+        expect(failure(reply("status|'pending'").replace("'M1'", "'M2'"))).toContain("whatsapp_donna_replies_text_shape");
+        expect(failure(reply("status, reply_text|'failed', 'aún con texto'").replace("'M1'", "'M3'"))).toContain("whatsapp_donna_replies_text_shape");
+        expect(failure(reply("status|'sent'").replace("'M1'", "'M4'"))).toContain("whatsapp_donna_replies_sent_shape");
+        psql(reply("status, sent_wa_message_id|'sent', 'SENT1'").replace("'M1'", "'M5'"));
+        expect(failure(reply("status|'sent'").replace("'M1'", "'M6'").replace("'sent'", "'weird'"))).toContain("whatsapp_donna_replies_status_check");
+        expect(failure(reply("status, reply_text, attempts|'pending', 'x', 11").replace("'M1'", "'M7'"))).toContain("attempts");
+    });
+
+    it("a message of the door is processing or handled, or nothing", () => {
+        const definition = psql(`select pg_get_constraintdef(oid) from pg_constraint where conname = 'whatsapp_messages_donna_state_check'`);
+        expect(definition).toContain("processing");
+        expect(definition).toContain("handled");
+        expect(psql(`select column_default is null and is_nullable = 'YES' from information_schema.columns where table_name = 'whatsapp_messages' and column_name = 'donna_state'`)).toBe("t");
+    });
+
+    it("the audit row names the sender only as a hash, and only for the WhatsApp door", () => {
+        const event = (door: string, hash: string | null) =>
+            `insert into public.client_assistant_events(matter_id, door, result, reason, question_sha256, question_chars, sender_hash)
+             values (${q(MATTER)}, '${door}', 'escalated', 'no_piece', '${"a".repeat(64)}', 3, ${hash === null ? "null" : `'${hash}'`})`;
+        psql(event("whatsapp", "b".repeat(32)));
+        psql(event("prueba", null));
+        expect(failure(event("prueba", "b".repeat(32)))).toContain("client_assistant_events_sender_shape");
+        expect(failure(event("whatsapp", "+525512345678"))).toContain("client_assistant_events_sender_shape");
+    });
+
+    it("the browser reads nothing of these tables", () => {
+        for (const table of ["client_whatsapp_door_events", "whatsapp_donna_replies"]) {
+            expect(psql(`select rowsecurity::text from pg_tables where schemaname = 'public' and tablename = '${table}'`)).toBe("true");
+            expect(psql(`select count(*) from information_schema.role_table_grants where table_schema = 'public' and table_name = '${table}' and grantee in ('anon', 'authenticated', 'public')`)).toBe("0");
+        }
+    });
+});

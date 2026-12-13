@@ -3,7 +3,7 @@ import request from "supertest";
 import type { Row } from "../helpers/memoryDb";
 
 // Marking a document version «para el cliente», removing the mark, and authorizing, removing or
-// reconfirming a person of the client decide what the client can reach and who may ask for it, so each asks for the second factor: over HTTP,
+// reconfirming a person of the client, and turning on Donna's answers in the group, decide what the client can reach and who may ask for it, so each asks for the second factor: over HTTP,
 // through the REAL requireAuth and requireMfaIfEnrolled, a signed-in account
 // that has a second factor must have verified it in this session first; an
 // account with no factor is not asked for one. Listing never asks.
@@ -62,7 +62,7 @@ function world() {
             role_title: null, phone_hashes: [`${n}`.repeat(32)], phone_last4: "1234", actor_user_id: "owner", created_at: new Date().toISOString(),
         })),
     };
-    const mem = memoryDb(tables, { private_matter_denied_project_ids: () => [] }, { identity: { client_library_events: "seq", client_authorized_events: "seq" }, defaults: { client_authorized_events: () => ({ created_at: new Date().toISOString() }) } });
+    const mem = memoryDb(tables, { private_matter_denied_project_ids: () => [] }, { identity: { client_library_events: "seq", client_authorized_events: "seq", client_whatsapp_door_events: "seq" }, defaults: { client_authorized_events: () => ({ created_at: new Date().toISOString() }) } });
     (mem.db as { auth?: unknown }).auth = {
         getUser: async () => ({
             data: { user: { id: "owner", email: "owner@firm.example", email_confirmed_at: "2026-01-01" } },
@@ -97,6 +97,8 @@ const CHANGES: [string, () => request.Test, (t: Tables) => boolean][] = [
     ["authorize a person", () => send("post", `${library}/people`, { name: "Ana Pérez", whatsapp_number: "+52 55 1234 5678" }), (t) => t.client_authorized_events.some((e) => e.action === "added" && e.person_name === "Ana Pérez")],
     ["remove a person", () => send("delete", `${library}/people/${PERSON}`), (t) => t.client_authorized_events.some((e) => e.person_id === PERSON && e.action === "removed")],
     ["reconfirm a person", () => send("post", `${library}/people/${PERSON_2}/reconfirm`), (t) => t.client_authorized_events.some((e) => e.person_id === PERSON_2 && e.action === "reconfirmed")],
+    // «Donna responde en este grupo»: turning it on lets everyone in the matter's group reach the pieces marked for the client.
+    ["turn on «Donna responde en este grupo»", () => send("put", `${library}/whatsapp-switch`, { enabled: true }), (t) => t.client_whatsapp_door_events.some((e) => e.enabled === true && e.actor_user_id === "owner")],
 ];
 const snapshot = () => JSON.stringify(h.state!.tables);
 

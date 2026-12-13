@@ -13,6 +13,7 @@ import { LIQUID_SUBTLE_PANEL_SURFACE_CLASS } from "@/app/components/ui/liquid-su
 import { useClientLibrary } from "@/app/hooks/useClientLibrary";
 import { ClientAssistantTry } from "./ClientAssistantTry";
 import { ClientAuthorizedPeople } from "./ClientAuthorizedPeople";
+import { ClientWhatsappSwitch } from "./ClientWhatsappSwitch";
 import { notifyError } from "@/app/lib/userFacingError";
 
 /**
@@ -188,6 +189,7 @@ export function MatterClientLibrary({ projectId, matterId }: { projectId: string
         {header}
         {body}
         {state.status === "ready" ? <ClientAuthorizedPeople projectId={projectId} /> : null}
+        {state.status === "ready" ? <ClientWhatsappSwitch projectId={projectId} /> : null}
         {state.status === "ready" && state.library.can_write ? <ClientAssistantTry projectId={projectId} /> : null}
       </div>
       <ConfirmPopup

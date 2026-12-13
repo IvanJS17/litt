@@ -4118,6 +4118,17 @@ export type ClientAuthorizedPeople = {
   people: ClientAuthorizedPerson[];
 };
 
+/** The switch «Donna responde en este grupo» of a retainer matter (docs/client-library.md). Off until a lawyer turns it on. */
+export type ClientWhatsappDoorSwitch = {
+  retainer: boolean;
+  /** An owner or editor of an open retainer matter who is not in training: may turn it on and off. */
+  can_write: boolean;
+  enabled: boolean;
+  /** When and by whom it last changed; null when it never did. */
+  changed_at: string | null;
+  changed_by: string | null;
+};
+
 export type ClientAuthorizedPersonInput = {
   name: string;
   role_title?: string | null;

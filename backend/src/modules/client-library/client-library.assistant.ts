@@ -79,6 +79,8 @@ export type AnswerClientQuestionInput = {
   askedBy: AssistantAsker;
   /** The client's message as its door names it. Required to escalate from the client's own door: a retried message makes one request. */
   messageId?: string;
+  /** The W-3 hash of the person who asked (lib/whatsappSender.ts), for the WhatsApp door's record. Never the number. */
+  senderHash?: string;
   now?: Date;
 };
 
@@ -111,6 +113,7 @@ async function recordResult(
     request_id: result.kind === "escalated" ? (result.requestId ?? null) : null,
     question_sha256: crypto.createHash("sha256").update(question, "utf8").digest("hex"),
     question_chars: [...question].length,
+    ...(input.senderHash ? { sender_hash: input.senderHash } : {}),
     created_at: (input.now ?? new Date()).toISOString(),
   });
   // The record comes first: a result that cannot be recorded is not given.

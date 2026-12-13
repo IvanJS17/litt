@@ -185,6 +185,8 @@ const CLIENT_LIBRARY_WRITES: [string, string][] = [
     ["post", "/people"],
     ["delete", "/people/:personId"],
     ["post", "/people/:personId/reconfirm"],
+    // «Donna responde en este grupo»: turning it on lets everyone in the matter's WhatsApp group reach the pieces marked for the client.
+    ["put", "/whatsapp-switch"],
 ];
 
 describe("second factor on the client library", () => {

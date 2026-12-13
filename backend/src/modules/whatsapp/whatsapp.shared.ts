@@ -39,6 +39,11 @@ export const GROUP_REQUEST_MIN_MS = 30_000;
 export const WORKER_STALE_MS = 2 * 60_000;
 /** The most firms one worker process keeps connected (each live socket is some memory). */
 export const DEFAULT_MAX_SESSIONS = 10;
+/** The door's replies: a send is tried this many times (waiting a little more each time) and then recorded as failed. */
+export const DOOR_SEND_ATTEMPTS = 3;
+export const DOOR_SEND_BACKOFF_MS = 2_000;
+/** A reply still waiting this long (its process died) is given up on and its text cleared. */
+export const DOOR_REPLY_STALE_MS = 10 * 60_000;
 /** How long the worker remembers which groups are assigned, so a message costs no query. */
 export const ASSIGNMENT_CACHE_MS = 5_000;
 /** The most groups listed or kept for one firm. */
@@ -99,6 +104,12 @@ export type WaGroupInfo = { jid: string; subject: string; participantCount: numb
  * is assigned (`whatsapp.ingest.ts`).
  */
 export type WaIncoming = {
+  /**
+   * What only the library's transport can do for the group door (docs/whatsapp.md, «Donna responde en este grupo»): the
+   * linked account's own ids, turning a LID into the phone-number id, and answering in the group quoting this message.
+   * Never set for a message the boundary drops.
+   */
+  door?: WaDoorTools;
   chatJid: string;
   fromMe: boolean;
   raw: unknown;
@@ -107,6 +118,15 @@ export type WaIncoming = {
    * cannot be had or is larger). Only the library's transport sets it.
    */
   download?: (maxBytes: number) => Promise<Buffer | null>;
+};
+
+export type WaDoorTools = {
+  /** The linked account's own ids (`<digits>@s.whatsapp.net` and `<digits>@lid`), without the device part. */
+  ownIds: string[];
+  /** The phone-number id WhatsApp knows for a LID id; null when it does not know it. */
+  resolvePn(lid: string): Promise<string | null>;
+  /** Sends text to the group, quoting the message. Returns the id of the sent message; throws when it could not be sent. */
+  reply(text: string): Promise<string | null>;
 };
 
 export type WaHandlers = {

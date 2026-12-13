@@ -8,6 +8,7 @@ import {
   createBaileysTransport,
   BATCH_TICK_MS,
   createBatchRunner,
+  createDonnaDoor,
   createIngest,
   createWhatsappSink,
   whatsappEnabled,
@@ -28,7 +29,7 @@ export function startWhatsappWorker(): WhatsappManager | null {
   manager = new WhatsappManager({
     db,
     transport: createBaileysTransport(),
-    ingest: createIngest({ db, sink: createWhatsappSink({ db }) }),
+    ingest: createIngest({ db, sink: createWhatsappSink({ db, door: createDonnaDoor({ db }) }) }),
     holder: `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`,
     maxSessions: envInt("WHATSAPP_MAX_SESSIONS", DEFAULT_MAX_SESSIONS),
   });

@@ -1,0 +1,443 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Donna's group door (docs/whatsapp.md, «Donna responde en este grupo»), with a fake socket and a fake core: when she is
+// mentioned or replied to, who she answers, what is sent, that a message she handles is not also a W-3 petition, and that
+// with the switch off or without a mention the messages are stored exactly as before.
+const h = vi.hoisted(() => ({ audits: [] as Record<string, unknown>[], reported: [] as unknown[] }));
+vi.mock("../../../lib/audit", () => ({
+  recordAudit: vi.fn(async (_db: unknown, event: Record<string, unknown>) => void h.audits.push(event)),
+  insertAuditEvent: vi.fn(async (_db: unknown, event: Record<string, unknown>) => void h.audits.push(event)),
+}));
+vi.mock("../../../lib/observability/report", () => ({ reportError: (error: unknown) => void h.reported.push(error) }));
+vi.mock("../../../lib/aiCallUsage", () => ({ recordAiCallUsage: vi.fn(async () => {}), estimateCostUsd: () => null, meteredCompletion: vi.fn() }));
+
+import { hashWhatsappSender } from "../../../lib/whatsappSender";
+import { escalateClientQuestion } from "../../client-library/client-library.assistant.escalate";
+import { ESCALATION_CLIENT_REPLIES, DOOR_CLIENT_REPLIES } from "../../client-library/client-library.assistant.shared";
+import { setWhatsappDoorSwitch } from "../../client-library/client-library.whatsapp";
+import type { AnswerClientQuestionInput } from "../../client-library/client-library.assistant";
+import type { AssistantResult } from "../../client-library/client-library.assistant.shared";
+import { addressedTo, createDonnaDoor, questionOf, senderPhoneJid } from "../whatsapp.door";
+import { createBatchRunner, isHandledAtDoor } from "../whatsapp.batch";
+import { createWhatsappSink } from "../whatsapp.sink";
+import { BATCH_QUIET_MS, DOOR_SEND_ATTEMPTS, type WaDoorTools, type WaIncoming } from "../whatsapp.shared";
+import { ADMIN, LAWYER, ORG, OWNER, seedProjects, world } from "./world";
+
+const GROUP = "120363111@g.us";
+const OWN = ["5215512345678@s.whatsapp.net", "99887766@lid"];
+const CLIENT_PN = "5215500000001@s.whatsapp.net";
+const CLIENT_LID = "7770001@lid";
+const NOW = Date.parse("2026-12-12T18:00:00Z");
+
+let db: ReturnType<typeof world>;
+let P: Awaited<ReturnType<typeof seedProjects>>["P"];
+let M: Awaited<ReturnType<typeof seedProjects>>["M"];
+let wallClock = NOW;
+
+const answer = vi.fn<(input: AnswerClientQuestionInput) => Promise<AssistantResult>>();
+const sleeps: number[] = [];
+const doorOf = (extra: Record<string, unknown> = {}) =>
+  createDonnaDoor({ db: db.db, answer: answer as never, sleep: async (ms) => void sleeps.push(ms), now: () => new Date(wallClock), ...extra });
+const sinkOf = (door?: ReturnType<typeof doorOf>) => createWhatsappSink({ db: db.db, now: () => wallClock, storage: () => true, ...(door ? { door } : {}) });
+const target = () => ({ orgId: ORG, groupJid: GROUP, projectId: P.team });
+
+type Tools = WaDoorTools & { replies: string[]; failures: number };
+const toolsOf = (map: Record<string, string> = {}): Tools => {
+  const tools: Tools = {
+    replies: [],
+    failures: 0,
+    ownIds: OWN,
+    resolvePn: vi.fn(async (lid: string) => map[lid] ?? null),
+    reply: vi.fn(async (text: string) => {
+      if (tools.failures > 0) {
+        tools.failures -= 1;
+        throw new Error("not sent");
+      }
+      tools.replies.push(text);
+      return `SENT${tools.replies.length}`;
+    }),
+  };
+  return tools;
+};
+
+type Opts = { id: string; text?: string; participant?: string; alt?: string; mention?: boolean | string[]; quoted?: string; kind?: "text" | "image"; tools?: Tools };
+function incoming(opts: Opts): WaIncoming {
+  const context = {
+    ...(opts.mention ? { mentionedJid: Array.isArray(opts.mention) ? opts.mention : [OWN[1]] } : {}),
+    ...(opts.quoted ? { stanzaId: opts.quoted, participant: OWN[0], quotedMessage: { conversation: "antes" } } : {}),
+  };
+  const message =
+    opts.kind === "image"
+      ? { imageMessage: { caption: "", contextInfo: context } }
+      : { extendedTextMessage: { text: opts.text ?? "@99887766 ¿Qué incluye mi iguala?", contextInfo: context } };
+  return {
+    chatJid: GROUP,
+    fromMe: false,
+    raw: {
+      key: { remoteJid: GROUP, id: opts.id, fromMe: false, participant: opts.participant ?? CLIENT_PN, ...(opts.alt ? { participantAlt: opts.alt } : {}) },
+      pushName: "Cliente",
+      messageTimestamp: Math.floor(wallClock / 1000),
+      message,
+    },
+    ...(opts.tools ? { door: opts.tools } : {}),
+  };
+}
+
+const states = () => (db.tables.whatsapp_messages ?? []).map((row) => [row.wa_message_id, row.donna_state ?? null]);
+const outbox = () => db.tables.whatsapp_donna_replies ?? [];
+const requests = () => db.tables.matter_requests ?? [];
+const authorize = (createdAt = new Date(NOW - 86_400_000).toISOString()) =>
+  (db.tables.client_authorized_events ??= []).push({
+    id: crypto.randomUUID(),
+    seq: (db.tables.client_authorized_events?.length ?? 0) + 1,
+    matter_id: M.team,
+    person_id: "00000000-0000-4000-8000-000000000999",
+    action: "added",
+    person_name: "Ana Cliente",
+    role_title: null,
+    phone_hashes: [hashWhatsappSender(ORG, CLIENT_PN)],
+    phone_last4: "0001",
+    actor_user_id: OWNER,
+    created_at: createdAt,
+  });
+const switchOn = async (enabled = true) => {
+  const done = await setWhatsappDoorSwitch(db.db, { userId: OWNER, userEmail: null, projectId: P.team, body: { enabled } });
+  expect(done.ok).toBe(true);
+};
+const ANSWERED: AssistantResult = {
+  kind: "answered",
+  text: "Tu iguala incluye la revisión de contratos con proveedores.",
+  citations: [{ documentId: "d1", versionId: "v1", title: "Contrato de iguala", versionNumber: 2 }],
+  urgent: false,
+};
+
+beforeEach(async () => {
+  process.env.USER_API_KEYS_ENCRYPTION_SECRET = "test-secret-for-the-door-suite";
+  h.audits = [];
+  h.reported = [];
+  sleeps.length = 0;
+  wallClock = NOW;
+  answer.mockReset().mockResolvedValue(ANSWERED);
+  db = world({ whatsapp_groups: [], whatsapp_messages: [], whatsapp_days: [], documents: [], client_authorized_events: [] });
+  ({ P, M } = await seedProjects(db));
+  db.tables.whatsapp_groups!.push({ org_id: ORG, group_jid: GROUP, subject: "Acme", project_id: P.team, matter_id: M.team, assigned_by: OWNER, assigned_at: "2026-12-01T00:00:00Z" });
+  authorize();
+});
+
+describe("is the message for Donna", () => {
+  it("a mention of the phone-number id or of the LID counts, whatever the device; a mention of someone else does not", () => {
+    expect(addressedTo(incoming({ id: "a", mention: ["5215512345678:9@s.whatsapp.net"] }).raw, OWN).mention).toBe(true);
+    expect(addressedTo(incoming({ id: "b", mention: ["99887766:2@lid"] }).raw, OWN).mention).toBe(true);
+    expect(addressedTo(incoming({ id: "c", mention: ["5215599999999@s.whatsapp.net"] }).raw, OWN)).toEqual({ mention: false, quotedId: null });
+    expect(addressedTo(incoming({ id: "d" }).raw, OWN)).toEqual({ mention: false, quotedId: null });
+  });
+
+  it("names the message a reply quotes", () => {
+    expect(addressedTo(incoming({ id: "e", quoted: "SENT1" }).raw, OWN)).toEqual({ mention: false, quotedId: "SENT1" });
+  });
+
+  it("the sender: a phone-number id as is; a LID through the message's alternate id or the library's mapping; otherwise nobody", async () => {
+    const tools = toolsOf({ [CLIENT_LID]: "5215500000001:7@s.whatsapp.net" });
+    expect(await senderPhoneJid(incoming({ id: "f", participant: "5215500000001:4@s.whatsapp.net" }).raw, tools)).toBe(CLIENT_PN);
+    expect(await senderPhoneJid(incoming({ id: "g", participant: CLIENT_LID, alt: CLIENT_PN }).raw, tools)).toBe(CLIENT_PN);
+    expect(await senderPhoneJid(incoming({ id: "h", participant: CLIENT_LID }).raw, tools)).toBe(CLIENT_PN);
+    expect(await senderPhoneJid(incoming({ id: "i", participant: "9999@lid" }).raw, tools)).toBeNull();
+    const failing = { resolvePn: async () => Promise.reject(new Error("mapping down")) };
+    expect(await senderPhoneJid(incoming({ id: "j", participant: CLIENT_LID }).raw, failing)).toBeNull();
+  });
+
+  it("the question is what was written without Donna's own mention", () => {
+    expect(questionOf("@99887766 ¿Qué incluye   mi iguala?", OWN)).toBe("¿Qué incluye mi iguala?");
+    expect(questionOf("@5215512345678 hola @99887766", OWN)).toBe("hola");
+  });
+});
+
+describe("a mention in a group whose switch is on", () => {
+  it("is answered in the group, with its citations, as the member who assigned the group; the message is handled, not a petition", async () => {
+    await switchOn();
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "M1", mention: true, tools }));
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(answer.mock.calls[0]![0]).toMatchObject({
+      projectId: P.team,
+      question: "¿Qué incluye mi iguala?",
+      door: "whatsapp",
+      messageId: "M1",
+      askedBy: { userId: OWNER },
+      senderHash: hashWhatsappSender(ORG, CLIENT_PN),
+    });
+    expect(tools.replies).toEqual([`${ANSWERED.kind === "answered" ? ANSWERED.text : ""}\n\nFuente: Contrato de iguala (versión 2)`]);
+    expect(states()).toEqual([["M1", "handled"]]);
+    expect(outbox()).toMatchObject([{ wa_message_id: "M1", status: "sent", sent_wa_message_id: "SENT1", reply_text: null, attempts: 1 }]);
+    expect(h.audits.find((event) => event.action === "whatsapp.donna_replied")).toMatchObject({ userId: OWNER, detail: { kind: "answered", outcome: "sent", attempts: 1 } });
+    // The audit row never carries the question, the answer or a number.
+    expect(JSON.stringify(h.audits)).not.toContain("iguala?");
+  });
+
+  it("a reply to a message Donna sent triggers her too; a reply to anyone else's message does not", async () => {
+    await switchOn();
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "M1", mention: true, tools }));
+    answer.mockClear();
+    await sinkOf(doorOf())(target(), incoming({ id: "M2", text: "¿Y el costo?", quoted: "SENT1", tools }));
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(answer.mock.calls[0]![0].question).toBe("¿Y el costo?");
+    answer.mockClear();
+    await sinkOf(doorOf())(target(), incoming({ id: "M3", text: "ok gracias", quoted: "SOMEONE-ELSES", tools }));
+    expect(answer).not.toHaveBeenCalled();
+    expect(Object.fromEntries(states())).toEqual({ M1: "handled", M2: "handled", M3: null });
+  });
+
+  it("a sender that is not authorized, is expired, or is a LID that cannot be turned into a number gets the fixed phrase, no model, and W-3 keeps the message", async () => {
+    await switchOn();
+    for (const [id, participant, map] of [
+      ["U1", "5215599990000@s.whatsapp.net", {}],
+      ["U3", "8888@lid", {}],
+    ] as const) {
+      const tools = toolsOf(map);
+      await sinkOf(doorOf())(target(), incoming({ id, participant, mention: true, tools }));
+      expect(tools.replies).toEqual([DOOR_CLIENT_REPLIES["es-MX"].notAuthorized]);
+    }
+    expect(DOOR_CLIENT_REPLIES["es-MX"].notAuthorized).toBe("Pide a tu contacto en el despacho que te agregue.");
+    // Expired: the authorization is over 12 months old.
+    db.tables.client_authorized_events!.length = 0;
+    authorize(new Date(NOW - 400 * 86_400_000).toISOString());
+    const expired = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "U2", mention: true, tools: expired }));
+    expect(expired.replies).toEqual([DOOR_CLIENT_REPLIES["es-MX"].notAuthorized]);
+    expect(answer).not.toHaveBeenCalled();
+    expect(requests()).toHaveLength(0);
+    expect(Object.fromEntries(states())).toEqual({ U1: null, U3: null, U2: null });
+  });
+
+  it("a LID sender that the library maps to an authorized number is answered", async () => {
+    await switchOn();
+    const tools = toolsOf({ [CLIENT_LID]: "5215500000001:7@s.whatsapp.net" });
+    await sinkOf(doorOf())(target(), incoming({ id: "L1", participant: CLIENT_LID, mention: true, tools }));
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(answer.mock.calls[0]![0].senderHash).toBe(hashWhatsappSender(ORG, CLIENT_PN));
+    expect(tools.replies).toHaveLength(1);
+  });
+
+  it("an escalation makes exactly one request, the client gets the fixed phrase, and a redelivery makes no second request or reply", async () => {
+    await switchOn();
+    answer.mockImplementation(async (input) => {
+      const handed = await escalateClientQuestion({ db: input.db, projectId: input.projectId, question: input.question, reason: "no_piece", urgent: false, door: "whatsapp", sender: input.askedBy, messageId: input.messageId });
+      return { kind: "escalated", reason: "no_piece", urgent: false, requestId: handed.requestId! };
+    });
+    const tools = toolsOf();
+    const sink = sinkOf(doorOf());
+    await sink(target(), incoming({ id: "E1", mention: true, text: "@99887766 ¿Me conviene renovar?", tools }));
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0]).toMatchObject({ origin: "client_donna", client_question: "¿Me conviene renovar?", created_by: OWNER });
+    expect(tools.replies).toEqual([ESCALATION_CLIENT_REPLIES["es-MX"].normal]);
+    expect(states()).toEqual([["E1", "handled"]]);
+    // The library delivers the same message again: stored once, nothing is run again.
+    await sink(target(), incoming({ id: "E1", mention: true, text: "@99887766 ¿Me conviene renovar?", tools }));
+    expect(requests()).toHaveLength(1);
+    expect(tools.replies).toHaveLength(1);
+    expect(answer).toHaveBeenCalledTimes(1);
+    // And even a second run of the door for the same message (a process that restarted) makes no second request or reply.
+    const plan = { orgId: ORG, groupJid: GROUP, projectId: P.team, matterId: M.team, askedBy: OWNER, waMessageId: "E1" };
+    await doorOf().run(plan, incoming({ id: "E1", mention: true, text: "@99887766 ¿Me conviene renovar?", tools }), { kind: "text", text: "@99887766 ¿Me conviene renovar?", waMessageId: "E1", fromMe: false } as never);
+    expect(requests()).toHaveLength(1);
+    expect(tools.replies).toHaveLength(1);
+    expect(outbox()).toHaveLength(1);
+  });
+
+  it("a picture, a voice note or an empty mention is asked for in writing: no model, no request, and the batch skips it", async () => {
+    await switchOn();
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "I1", kind: "image", mention: true, tools }));
+    await sinkOf(doorOf())(target(), incoming({ id: "T1", text: "@99887766", mention: true, tools }));
+    expect(tools.replies).toEqual([DOOR_CLIENT_REPLIES["es-MX"].writeQuestion, DOOR_CLIENT_REPLIES["es-MX"].writeQuestion]);
+    expect(answer).not.toHaveBeenCalled();
+    expect(requests()).toHaveLength(0);
+    expect(Object.fromEntries(states())).toEqual({ I1: "handled", T1: "handled" });
+  });
+
+  it("an archived matter is silent: no reply, no request, W-3 as today", async () => {
+    await switchOn();
+    db.tables.matters!.find((row) => row.id === M.team)!.status = "archived";
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "A1", mention: true, tools }));
+    expect(tools.replies).toEqual([]);
+    expect(answer).not.toHaveBeenCalled();
+    expect(requests()).toHaveLength(0);
+    expect(states()).toEqual([["A1", null]]);
+  });
+
+  it("when the scope is lost between the checks nothing is said and W-3 keeps the message", async () => {
+    await switchOn();
+    answer.mockResolvedValue({ kind: "escalated", reason: "unavailable", urgent: false });
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "S1", mention: true, tools }));
+    expect(tools.replies).toEqual([]);
+    expect(states()).toEqual([["S1", null]]);
+  });
+
+  it("if the member who assigned the group can no longer write in the matter, nothing is answered and W-3 waits as today", async () => {
+    await switchOn();
+    db.tables.matter_memberships!.find((row) => row.matter_id === M.team && row.user_id === OWNER)!.status = "removed";
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "N1", mention: true, tools }));
+    expect(tools.replies).toEqual([]);
+    expect(answer).not.toHaveBeenCalled();
+    expect(states()).toEqual([["N1", null]]);
+  });
+
+  it("a send that fails is tried a bounded number of times without asking the model again, then recorded as failed", async () => {
+    await switchOn();
+    const tools = toolsOf();
+    tools.failures = 99;
+    await sinkOf(doorOf())(target(), incoming({ id: "F1", mention: true, tools }));
+    expect(tools.reply).toHaveBeenCalledTimes(DOOR_SEND_ATTEMPTS);
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(sleeps).toHaveLength(DOOR_SEND_ATTEMPTS - 1);
+    expect(outbox()).toMatchObject([{ wa_message_id: "F1", status: "failed", attempts: DOOR_SEND_ATTEMPTS, reply_text: null }]);
+    expect(states()).toEqual([["F1", "handled"]]);
+    expect(h.audits.find((event) => event.action === "whatsapp.donna_replied")).toMatchObject({ detail: { outcome: "failed", attempts: DOOR_SEND_ATTEMPTS } });
+    expect(h.reported.length).toBeGreaterThan(0);
+  });
+
+  it("a send that fails once and then works is sent once, still with one model call", async () => {
+    await switchOn();
+    const tools = toolsOf();
+    tools.failures = 1;
+    await sinkOf(doorOf())(target(), incoming({ id: "F2", mention: true, tools }));
+    expect(tools.replies).toHaveLength(1);
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(outbox()).toMatchObject([{ status: "sent", attempts: 2 }]);
+  });
+});
+
+describe("what the door does not touch", () => {
+  const keep = (rows: Record<string, unknown>[]) => rows.map(({ id: _id, created_at: _c, claimed_at: _k, project_id: _p, ...rest }) => rest);
+
+  it("switch OFF: a mention is stored exactly as W-3 stores it, nothing is sent, the model is not asked", async () => {
+    const withDoor = world({ whatsapp_groups: [], whatsapp_messages: [] });
+    const without = world({ whatsapp_groups: [], whatsapp_messages: [] });
+    const results: unknown[][] = [];
+    for (const [w, door] of [[without, false], [withDoor, true]] as const) {
+      db = w;
+      ({ P, M } = await seedProjects(w));
+      w.tables.whatsapp_groups!.push({ org_id: ORG, group_jid: GROUP, subject: "Acme", project_id: P.team, matter_id: M.team, assigned_by: OWNER });
+      const tools = toolsOf();
+      await sinkOf(door ? doorOf() : undefined)(target(), incoming({ id: "O1", mention: true, tools }));
+      expect(tools.replies).toEqual([]);
+      results.push(keep(w.tables.whatsapp_messages!));
+    }
+    expect(results[1]).toEqual(results[0]);
+    expect(Object.keys(results[1]![0] as object)).not.toContain("donna_state");
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("switch ON but no mention and no reply to Donna: stored exactly as W-3 stores it, nothing is sent", async () => {
+    const withDoor = world({ whatsapp_groups: [], whatsapp_messages: [] });
+    const without = world({ whatsapp_groups: [], whatsapp_messages: [] });
+    const results: unknown[][] = [];
+    for (const [w, door] of [[without, false], [withDoor, true]] as const) {
+      db = w;
+      ({ P, M } = await seedProjects(w));
+      w.tables.whatsapp_groups!.push({ org_id: ORG, group_jid: GROUP, subject: "Acme", project_id: P.team, matter_id: M.team, assigned_by: OWNER });
+      await switchOn();
+      const tools = toolsOf();
+      await sinkOf(door ? doorOf() : undefined)(target(), incoming({ id: "O2", text: "buenos días a todos", tools }));
+      expect(tools.replies).toEqual([]);
+      results.push(keep(w.tables.whatsapp_messages!));
+    }
+    expect(results[1]).toEqual(results[0]);
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("a message Donna's own number sent is never the door's", async () => {
+    await switchOn();
+    const tools = toolsOf();
+    const mine = incoming({ id: "X1", mention: true, tools });
+    (mine.raw as { key: { fromMe: boolean } }).key.fromMe = true;
+    await sinkOf(doorOf())(target(), { ...mine, fromMe: true });
+    expect(answer).not.toHaveBeenCalled();
+    expect(tools.replies).toEqual([]);
+  });
+});
+
+describe("the batch and what the door handled", () => {
+  const append = async (_db: unknown, args: { documentId: string | null; title: string; addition: string; projectId: string }) => {
+    const documentId = args.documentId ?? crypto.randomUUID();
+    const versionId = crypto.randomUUID();
+    const existing = db.tables.documents!.find((row) => row.id === documentId);
+    if (existing) existing.current_version_id = versionId;
+    else db.tables.documents!.push({ id: documentId, project_id: args.projectId, filename: args.title, current_version_id: versionId });
+    return { ok: true as const, data: { document_id: documentId, version_id: versionId, filename: args.title, created: !args.documentId } };
+  };
+  const classify = vi.fn();
+  const triage = vi.fn();
+  const runner = () =>
+    createBatchRunner({
+      db: db.db,
+      now: () => wallClock,
+      append: append as never,
+      classify,
+      triage,
+      documentTriage: vi.fn(),
+      channelGate: vi.fn().mockResolvedValue({ ok: true }),
+      storage: () => true,
+    });
+  const donnaOn = () => void (db.tables.projects!.find((row) => row.id === P.team)!.donna_enabled = true);
+
+  it("tells what is the door's: handled, or still being handled and recent; a stale one is W-3's again", () => {
+    const at = (state: string | null, ago: number) => ({ donna_state: state, created_at: new Date(NOW - ago).toISOString() });
+    expect(isHandledAtDoor(at("handled", 99 * 86_400_000), NOW)).toBe(true);
+    expect(isHandledAtDoor(at("processing", 60_000), NOW)).toBe(true);
+    expect(isHandledAtDoor(at("processing", 16 * 60_000), NOW)).toBe(false);
+    expect(isHandledAtDoor(at(null, 0), NOW)).toBe(false);
+  });
+
+  it("a handled message is written to the day's document but is not read for a petition; its neighbours still are", async () => {
+    await switchOn();
+    donnaOn();
+    classify.mockResolvedValue({ kind: "conversation" });
+    const tools = toolsOf();
+    const sink = sinkOf(doorOf());
+    await sink(target(), incoming({ id: "B1", text: "Necesitamos revisar un contrato nuevo de proveedores", tools }));
+    await sink(target(), incoming({ id: "B2", mention: true, text: "@99887766 ¿Qué incluye mi iguala?", tools }));
+    wallClock += BATCH_QUIET_MS + 1_000;
+    await runner().tick();
+    expect(classify).toHaveBeenCalledTimes(1);
+    const { conversation } = classify.mock.calls[0]![2] as { conversation: string };
+    expect(conversation).toContain("revisar un contrato nuevo");
+    expect(conversation).not.toContain("Qué incluye mi iguala");
+    expect(requests()).toHaveLength(0);
+  });
+
+  it("when every message of the batch was the door's, nothing is classified and no request is made", async () => {
+    await switchOn();
+    donnaOn();
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "B3", mention: true, tools }));
+    wallClock += BATCH_QUIET_MS + 1_000;
+    await runner().tick();
+    expect(classify).not.toHaveBeenCalled();
+    expect(triage).not.toHaveBeenCalled();
+    expect(h.audits.find((event) => event.action === "whatsapp.batch_written")).toMatchObject({ detail: { donna: "handled_at_door" } });
+  });
+});
+
+describe("the switch is not for everybody", () => {
+  it("only a lawyer of the matter turns it on or off; every change is one more insert-only row; a repeat writes nothing", async () => {
+    const set = (userId: string, enabled: unknown) => setWhatsappDoorSwitch(db.db, { userId, userEmail: null, projectId: P.team, body: { enabled } });
+    expect(await set(OWNER, "yes")).toMatchObject({ ok: false, kind: "validation" });
+    expect(await set(OWNER, true)).toMatchObject({ ok: true, data: { enabled: true, changed: true } });
+    expect(await set(OWNER, true)).toMatchObject({ ok: true, data: { enabled: true, changed: false } });
+    expect(await set(ADMIN, false)).toMatchObject({ ok: true, data: { enabled: false, changed: true } });
+    expect(db.tables.client_whatsapp_door_events!.map((row) => [row.enabled, row.actor_user_id])).toEqual([[true, OWNER], [false, ADMIN]]);
+    // Someone with no seat in the matter is refused and nothing is written.
+    expect((await set(LAWYER, true)).ok).toBe(false);
+    expect(db.tables.client_whatsapp_door_events).toHaveLength(2);
+  });
+
+  it("with no row at all the switch is off", async () => {
+    await sinkOf(doorOf())(target(), incoming({ id: "Z1", mention: true, tools: toolsOf() }));
+    expect(answer).not.toHaveBeenCalled();
+  });
+});
