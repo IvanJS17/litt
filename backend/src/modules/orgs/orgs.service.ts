@@ -48,6 +48,8 @@ export { getOrgStorageUsage } from "./orgs.storageUsage";
 
 export { setOrgManagedAccounts, type OrgManagedAccounts } from "./orgs.managedAccounts";
 
+export { getOrgClientAccounts, setOrgClientAccounts, type OrgClientAccounts } from "./orgs.clientAccounts";
+
 export {
     getOrgFirmProfile,
     saveOrgFirmProfileBody,

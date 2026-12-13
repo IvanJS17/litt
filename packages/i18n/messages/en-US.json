@@ -4069,6 +4069,12 @@
       "label": "Firm-managed accounts",
       "help": "Accounts created by invitation from {firm} won't have a personal workspace: they'll only use the firm's workspace and keys. People who already had an account before the invitation are not affected. Any personal content they had is not deleted, but its owner can't open it while in the firm. We'll notify those people. The firm is responsible for this setting."
     },
+    "clientAccounts": {
+      "label": "Client accounts",
+      "help": "Lets the people of a client you have authorized have an account of their own, later. Off by default; for now, turning it on gives nobody access.",
+      "loadFailed": "Could not load the client accounts switch",
+      "saveFailed": "Could not change the client accounts switch"
+    },
     "profile": {
       "title": "Firm profile",
       "help": "The assistant reads this profile in every chat in the firm's workspace: LiTT sends it with each message to the AI providers that chat uses, which handle it under their own terms. All fields are optional, and the firm's members can see it.",
