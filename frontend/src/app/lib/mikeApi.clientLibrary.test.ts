@@ -182,6 +182,15 @@ describe("client invitation API", () => {
             expect(fetchMock).not.toHaveBeenCalled();
         });
 
+        it("throws what the network threw when the request got no answer, and the same when the person left the page", async () => {
+            publicFetch.mockRejectedValue(new TypeError("Failed to fetch"));
+            await expect(getClientInvitationCheck("x")).rejects.toThrow("Failed to fetch");
+            const controller = new AbortController();
+            controller.abort();
+            publicFetch.mockRejectedValue(new DOMException("aborted", "AbortError"));
+            await expect(getClientInvitationCheck("x", controller.signal)).rejects.toThrow("aborted");
+        });
+
         it("fails with the 404 of a token that names nothing, and with a malformed answer", async () => {
             publicFetch.mockResolvedValue(new Response(JSON.stringify({ detail: "Not found" }), { status: 404 }));
             await expect(getClientInvitationCheck("x")).rejects.toMatchObject({ status: 404 });
