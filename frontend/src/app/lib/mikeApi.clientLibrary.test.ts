@@ -6,6 +6,7 @@ import {
     markClientLibraryDocument,
     reconfirmClientAuthorizedPerson,
     removeClientAuthorizedPerson,
+    tryClientAssistant,
     unmarkClientLibraryDocument,
 } from "./mikeApi";
 import { setStepUpRunner } from "./stepUpRunner";
@@ -132,3 +133,35 @@ describe("client authorized people API", () => {
     });
 });
 
+describe("client assistant API («Probar como cliente»)", () => {
+    const answered = { kind: "answered", text: "Se paga en la oficina.", urgent: false, citations: [] };
+    const escalated = { kind: "escalated", reason: "no_piece", urgent: true };
+
+    it("asks with a POST that carries the question, no second factor, and returns what the server said", async () => {
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        reply(answered);
+        expect(await tryClientAssistant("p 1", "¿Dónde se paga?")).toEqual(answered);
+        reply(escalated);
+        expect(await tryClientAssistant("p 1", "¿Dónde se paga?")).toEqual(escalated);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect([url, init.method]).toEqual([`${BASE}/try`, "POST"]);
+        expect(JSON.parse(init.body as string)).toEqual({ question: "¿Dónde se paga?" });
+        expect(seen).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["no kind", {}],
+        ["an unknown kind", { kind: "maybe", urgent: false }],
+        ["no urgent flag", { kind: "escalated", reason: "no_piece" }],
+        ["an answer without text", { kind: "answered", urgent: false, citations: [] }],
+        ["an answer without citations", { kind: "answered", urgent: false, text: "x" }],
+        ["a hand-over without a reason", { kind: "escalated", urgent: false }],
+    ])("rejects %s", async (_name, answer) => {
+        reply(answer);
+        await expect(tryClientAssistant("p", "q")).rejects.toThrow("Malformed client assistant response");
+    });
+});
