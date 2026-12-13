@@ -30,7 +30,6 @@ export default function ClientInvitationPage() {
 
     useEffect(() => {
         const controller = new AbortController();
-        setView({ status: "loading" });
         getClientInvitationCheck(token, controller.signal).then(
             (check) => {
                 if (!controller.signal.aborted) setView({ status: "ready", check });
@@ -48,7 +47,10 @@ export default function ClientInvitationPage() {
         return () => controller.abort();
     }, [token, attempt, t]);
 
-    const retry = useCallback(() => setAttempt((count) => count + 1), []);
+    const retry = useCallback(() => {
+        setView({ status: "loading" });
+        setAttempt((count) => count + 1);
+    }, []);
 
     return (
         <AuthPageShell>
