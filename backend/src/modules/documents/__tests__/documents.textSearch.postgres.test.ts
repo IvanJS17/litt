@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, it } from "vitest";
 
 // Uses the same disposable-database convention as organization lifecycle tests.
@@ -23,7 +23,12 @@ describe.skipIf(!container)("document text lifecycle in PostgreSQL", () => {
     if (created) execFileSync("docker", ["exec", container!, "dropdb", "-U", "postgres", "--force", database]);
   });
   it("keeps backfill, revision publication, scopes, and permissions correct after migration replay", () => {
-    const assertions = readFileSync(resolve(process.cwd(), "src/modules/documents/__tests__/documents.textSearch.sql"), "utf8");
+    // psql reads the file from stdin inside the container, so its `\ir <relative path>` lines would resolve against the container's
+    // directory and not be found. Each one is replaced by the contents of that file, resolved from this repository whatever the cwd.
+    const assertionsPath = resolve(__dirname, "documents.textSearch.sql");
+    const assertions = readFileSync(assertionsPath, "utf8").replace(/^\\ir\s+(\S+)\s*$/gm, (_line, relative: string) =>
+      readFileSync(resolve(dirname(assertionsPath), relative), "utf8"));
+    if (/^\\i/m.test(assertions)) throw new Error("documents.textSearch.sql still has a psql include");
     const migration = readFileSync(resolve(process.cwd(), "migrations/20261015_01_document_text_search.sql"), "utf8");
     // The later migration redefines the same functions (bounded slices, piecewise search): replaying the
     // first one puts the old definitions back, so the later one is replayed after it, twice.

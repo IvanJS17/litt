@@ -28168,6 +28168,10 @@ $$;
 revoke all on function public.enqueue_client_answer_reply(uuid, text, uuid, uuid, timestamptz, integer, timestamptz) from public, anon, authenticated;
 grant execute on function public.enqueue_client_answer_reply(uuid, text, uuid, uuid, timestamptz, integer, timestamptz) to service_role;
 
+-- 20261213_04_litt_service_role_helper_grants: service_role may execute matter_member_in_training, which the invoker functions of the departure recovery call (see the migration).
+
+grant execute on function public.matter_member_in_training(uuid, uuid) to service_role;
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -28531,5 +28535,6 @@ insert into public.schema_migrations (filename) values
   ('20261212_10_litt_client_query_type.sql'),
   ('20261213_01_litt_whatsapp_donna_reply_reserve.sql'),
   ('20261213_02_litt_donna_answer_cap.sql'),
-  ('20261213_03_litt_client_answers.sql')
+  ('20261213_03_litt_client_answers.sql'),
+  ('20261213_04_litt_service_role_helper_grants.sql')
 on conflict (filename) do nothing;

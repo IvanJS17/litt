@@ -120,6 +120,10 @@ import { DONNA_DAILY_RUN_CAP_PER_PERSON } from "../../modules/requests/requests.
 import { memoryDb } from "../helpers/memoryDb";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+// Each prompt carries random hex: the fence delimiter of the documents (24 hex digits, requests.triage.run.ts) and, in Jev's input, a
+// nonce (16). A test that compares two prompts, or looks for a short number in one, must first replace them: a run of 24 random hex
+// digits contains "4242" about once in a thousand runs.
+const withoutRandom = (text: string) => text.replace(/<<<(END )?[0-9a-f]{24} /g, "<<<$1DELIM ").replace(/nonce=\\"[0-9a-f]{16}\\"/g, "nonce=\\\"N\\\"");
 const ORG = id(100);
 const WORKSPACE = id(110);
 const PROJECT = id(120);
@@ -420,8 +424,7 @@ describe("what leaves LiTT", () => {
 
     it("sends Jev and the firm's AI the same thing whatever capacity, practice areas and load the firm recorded", async () => {
         await createRequest();
-        const nonceless = (text: string) => text.replace(/nonce=\\"[0-9a-f]{16}\\"/g, "nonce=\\\"N\\\"");
-        const before = { jev: nonceless(JSON.stringify(h.jev.calls[0].request)), llm: JSON.stringify(h.llm.calls[0].messages ?? h.llm.calls[0]) };
+        const before = { jev: withoutRandom(JSON.stringify(h.jev.calls[0].request)), llm: withoutRandom(JSON.stringify(h.llm.calls[0].messages ?? h.llm.calls[0])) };
 
         const SECRET_AREA = "AREA-SECRETA-QW42";
         (tables().person_capacity ??= []).push(
@@ -434,10 +437,11 @@ describe("what leaves LiTT", () => {
         ];
         await createRequest();
         expect(h.jev.calls).toHaveLength(2);
-        const after = { jev: nonceless(JSON.stringify(h.jev.calls[1].request)), llm: JSON.stringify(h.llm.calls[1].messages ?? h.llm.calls[1]) };
+        const after = { jev: withoutRandom(JSON.stringify(h.jev.calls[1].request)), llm: withoutRandom(JSON.stringify(h.llm.calls[1].messages ?? h.llm.calls[1])) };
 
         // The very same question and state go to Jev; nothing of the load or the capacity is in either engine's input.
         expect(after.jev).toBe(before.jev);
+        expect(after.llm).toBe(before.llm);
         for (const text of [after.jev, after.llm])
             for (const secret of [SECRET_AREA, "4242", "4243", "4141", "open_cap", "open_count", "load_status", "practice_areas", "count_hidden"])
                 expect(text, secret).not.toContain(secret);
@@ -448,8 +452,7 @@ describe("what leaves LiTT", () => {
     it("sends the same to Jev and the firm's AI for the same request once the card carries a suggested owner", async () => {
         const requestId = await createRequest();
         // Each prompt fences the document with a fresh random delimiter; that is the only difference allowed.
-        const fixed = (text: string) => text.replace(/<<<(END )?[0-9a-f]{24} /g, "<<<$1DELIM ").replace(/nonce=\\"[0-9a-f]{16}\\"/g, "nonce=\\\"N\\\"");
-        const before = { jev: fixed(JSON.stringify(h.jev.calls[0].request)), llm: fixed(JSON.stringify(h.llm.calls[0].messages ?? h.llm.calls[0])) };
+        const before = { jev: withoutRandom(JSON.stringify(h.jev.calls[0].request)), llm: withoutRandom(JSON.stringify(h.llm.calls[0].messages ?? h.llm.calls[0])) };
         expect((await card(requestId)).body.suggested_owner.options.length).toBeGreaterThan(0);
 
         tables().projects[0].practice = "AREA-SECRETA-QW42";
@@ -461,7 +464,7 @@ describe("what leaves LiTT", () => {
         expect((await request(app).post(`${base}/${requestId}/triage`)).status).toBe(200);
         await settleTriageRuns();
         expect(h.jev.calls).toHaveLength(2);
-        const after = { jev: fixed(JSON.stringify(h.jev.calls[1].request)), llm: fixed(JSON.stringify(h.llm.calls[1].messages ?? h.llm.calls[1])) };
+        const after = { jev: withoutRandom(JSON.stringify(h.jev.calls[1].request)), llm: withoutRandom(JSON.stringify(h.llm.calls[1].messages ?? h.llm.calls[1])) };
         expect(after).toEqual(before);
         for (const text of [after.jev, after.llm, JSON.stringify(h.egress), JSON.stringify(h.audit)])
             for (const secret of ["AREA-SECRETA-QW42", "practice_match", "load_within", "suggested_owner", "Elena Editora", "elena@example.test"]) expect(text, secret).not.toContain(secret);
@@ -889,14 +892,13 @@ describe("the training route", () => {
 
     it("sends Jev and the firm's AI the same thing once a type is marked and the card carries a training route", async () => {
         const requestId = await createRequest();
-        const fixed = (text: string) => text.replace(/<<<(END )?[0-9a-f]{24} /g, "<<<$1DELIM ").replace(/nonce=\\"[0-9a-f]{16}\\"/g, "nonce=\\\"N\\\"");
-        const before = { jev: fixed(JSON.stringify(h.jev.calls[0].request)), llm: fixed(JSON.stringify(h.llm.calls[0].messages ?? h.llm.calls[0])) };
+        const before = { jev: withoutRandom(JSON.stringify(h.jev.calls[0].request)), llm: withoutRandom(JSON.stringify(h.llm.calls[0].messages ?? h.llm.calls[0])) };
         mark();
         expect((await routes(requestId))!.length).toBe(1);
         expect((await request(app).post(`${base}/${requestId}/triage`)).status).toBe(200);
         await settleTriageRuns();
         expect(h.jev.calls).toHaveLength(2);
-        const after = { jev: fixed(JSON.stringify(h.jev.calls[1].request)), llm: fixed(JSON.stringify(h.llm.calls[1].messages ?? h.llm.calls[1])) };
+        const after = { jev: withoutRandom(JSON.stringify(h.jev.calls[1].request)), llm: withoutRandom(JSON.stringify(h.llm.calls[1].messages ?? h.llm.calls[1])) };
         expect(after).toEqual(before);
         for (const text of [after.jev, after.llm, JSON.stringify(h.egress), JSON.stringify(h.audit)])
             for (const secret of ["Marta Mentora", "marta@example.test", "formative", "mentor", "training", "pasante"]) expect(text, secret).not.toContain(secret);

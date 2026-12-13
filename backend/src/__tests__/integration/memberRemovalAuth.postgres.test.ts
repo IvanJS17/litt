@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -12,11 +12,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 const container = process.env.MIKE_TEST_POSTGRES_CONTAINER;
 const database = `mike_test_member_removal_${process.pid}_${Date.now()}`;
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+// Supabase's auth service owns auth.users. The image's own supabase_auth_admin role cannot be used from the test's `postgres` login
+// (PostgreSQL 16+: "must be able to SET ROLE"), and a role named by the test is cluster-wide, so a per-process stand-in owns the table.
+const authOwner = `mike_test_auth_owner_${process.pid}`;
 const q = (n: number) => `'${uid(n)}'`;
-const sql = (query: string): string => execFileSync("docker", [
-    "exec", "-i", container!, "psql", "-U", "postgres", "-d", database,
-    "-v", "ON_ERROR_STOP=1", "-XqAt",
-], { input: `${query}\n\\q\n`, encoding: "utf8", timeout: 60_000, stdio: ["pipe", "pipe", "pipe"] }).trim();
+// spawnSync, not execFileSync: when psql stops at its first error while a long script is still being written to it, the writer
+// gets EPIPE and the error psql printed is lost. The error text is what a failing run needs to show.
+const sql = (query: string): string => {
+    const run = spawnSync("docker", [
+        "exec", "-i", container!, "psql", "-U", "postgres", "-d", database,
+        "-v", "ON_ERROR_STOP=1", "-XqAt",
+    ], { input: `${query}\n\\q\n`, encoding: "utf8", timeout: 60_000, stdio: ["pipe", "pipe", "pipe"] });
+    if (run.status !== 0) throw new Error(`psql failed (${run.status ?? run.error?.message}): ${run.stderr}`);
+    return run.stdout.trim();
+};
 const migration = () => readFileSync(
     resolve(process.cwd(), "migrations/20261207_03_litt_member_removal_auth_probe.sql"), "utf8");
 const removeMember = () => sql(`set role service_role;
@@ -26,17 +35,17 @@ const members = () => sql(`select string_agg(user_id::text, ',' order by user_id
 
 describe.skipIf(!container)("removing an organization member on Supabase's grants", () => {
     let created = false;
+    let roleCreated = false;
     beforeAll(() => {
         execFileSync("docker", ["exec", container!, "createdb", "-U", "postgres", database]);
         created = true;
-        sql(`do $$ begin
-                if not exists (select from pg_roles where rolname='supabase_auth_admin') then
-                    create role supabase_auth_admin;
-                end if;
-            end $$;
-            create schema auth authorization supabase_auth_admin;
+        roleCreated = true;
+        sql(`create role ${authOwner};
+            grant ${authOwner} to current_user with inherit true, set true;
+            create schema auth authorization ${authOwner};
             grant usage on schema auth to anon, authenticated, service_role;
-            set role supabase_auth_admin;
+            create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+            set role ${authOwner};
             create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now());
             reset role;
             grant all on auth.users to postgres;`);
@@ -44,6 +53,7 @@ describe.skipIf(!container)("removing an organization member on Supabase's grant
     }, 120_000);
     afterAll(() => {
         if (created) execFileSync("docker", ["exec", container!, "dropdb", "-U", "postgres", "--force", database]);
+        if (roleCreated) execFileSync("docker", ["exec", container!, "psql", "-U", "postgres", "-XqAt", "-c", `drop role if exists ${authOwner}`]);
     });
     beforeEach(() => {
         sql(`set session_replication_role = replica; truncate auth.users,public.organizations cascade; set session_replication_role = origin;
@@ -64,7 +74,7 @@ describe.skipIf(!container)("removing an organization member on Supabase's grant
     });
 
     it("still lets an account deletion take its memberships with it", () => {
-        sql(`set role supabase_auth_admin; delete from auth.users where id=${q(2)};`);
+        sql(`set role ${authOwner}; delete from auth.users where id=${q(2)};`);
         expect(members()).toBe(uid(1));
     });
 

@@ -1178,7 +1178,9 @@ directly and must grant nothing; parity with the per-item verdict is kept.
 store (account erasure, 2026-10-24). `performance.private.sql` no longer
 includes `orgs.privateContent.sql`, `orgs.auditPrivateContent.sql` and
 `orgs.auditPagination.sql`, which already failed on LiTT main for that
-reason and never ran in LiTT CI; it asserts the refusal instead.
+reason and never ran in LiTT CI; it asserts the refusal instead. The PostgreSQL CI job now runs `orgs.privateContent.postgres.test.ts`, whose
+`orgs.privateContent.sql` asserts that same refusal on the final schema;
+`orgs.auditPrivateContent.sql` and `orgs.auditPagination.sql` were deleted.
 
 ### 22.4 Also in this cycle
 

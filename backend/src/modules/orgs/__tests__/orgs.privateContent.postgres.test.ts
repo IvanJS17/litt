@@ -23,23 +23,11 @@ describe.skipIf(!container)("private organization content in PostgreSQL", () => 
     afterAll(() => {
         if (created) execFileSync("docker", ["exec", container!, "dropdb", "-U", "postgres", "--force", database]);
     });
-    it("preserves the permission, scope, revocation and atomic audit boundaries on fresh installs and migration replay", () => {
-        const migration = readFileSync(resolve(process.cwd(), "migrations/20261014_04_org_private_content_access.sql"), "utf8");
+    it("keeps owners and admins without standing access to private content, whatever flag is set", () => {
+        // Upstream's opening, listing and audit fixtures (orgs.auditPrivateContent.sql, orgs.auditPagination.sql) assert a feature LiTT
+        // removed on purpose (C2, 20261023_10) and were deleted; docs/UPSTREAM_COMPATIBILITY_LEDGER.md §22.3. The final schema.sql is
+        // checked as it is: no migration is replayed over it.
         const assertions = readFileSync(resolve(process.cwd(), "src/modules/orgs/__tests__/orgs.privateContent.sql"), "utf8");
-        const auditMigration = readFileSync(resolve(process.cwd(), "migrations/20261014_05_audit_private_content_access.sql"), "utf8");
-        const auditAssertions = readFileSync(resolve(process.cwd(), "src/modules/orgs/__tests__/orgs.auditPrivateContent.sql"), "utf8");
-        const paginationMigration = readFileSync(resolve(process.cwd(), "migrations/20261014_08_paginate_organization_audit.sql"), "utf8");
-        const paginationAssertions = readFileSync(resolve(process.cwd(), "src/modules/orgs/__tests__/orgs.auditPagination.sql"), "utf8");
         sql(assertions);
-        sql(auditAssertions);
-        sql(paginationAssertions);
-        sql(migration);
-        sql(auditMigration);
-        sql(auditMigration);
-        sql(paginationMigration);
-        sql(paginationMigration);
-        sql(assertions);
-        sql(auditAssertions);
-        sql(paginationAssertions);
     }, 60_000);
 });

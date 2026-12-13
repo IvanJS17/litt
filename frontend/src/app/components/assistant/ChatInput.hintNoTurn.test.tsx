@@ -166,7 +166,9 @@ describe("ChatInput — a hint without a turn", () => {
                 fireEvent.click(screen.getByRole("radio", { name: "Pretty sure…" }));
                 fireEvent.click(screen.getByRole("button", { name: "See the answer" }));
                 await waitFor(() => expect(screen.getByText("Position saved. Showing the answer…")).toBeInTheDocument());
-                expect(window.sessionStorage.length).toBe(0);
+                // The draft is removed by an effect that runs after the render that shows the message: wait for the storage itself
+                // (asserting at once passed or failed depending on when React flushed that effect: 1 failure in CI, rerun green).
+                await waitFor(() => expect(window.sessionStorage.length).toBe(0));
             });
 
             it("keeps the draft of one turn apart from another", () => {

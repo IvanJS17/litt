@@ -47,13 +47,9 @@ describe.skipIf(!container)("Markdown versions in PostgreSQL", () => {
             create function auth.uid() returns uuid language sql stable as
                 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
         psql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
-        // Re-running the migration over the final shape must be a no-op.
-        const migration = readFileSync(
-            resolve(process.cwd(), "migrations", "20261111_10_litt_markdown_versions.sql"),
-            "utf8",
-        );
-        psql(migration);
-        psql(migration);
+        // schema.sql is the FINAL shape and already contains this migration's changes. The migration itself is NOT replayed here:
+        // it recreates the old 7-argument create_upload_session, which a later migration (20261126_80) dropped for the 12-argument
+        // one, and two overloads make `create_upload_session(...)` ambiguous. Migrations only run in order, never over the final schema.
     }, 120_000);
 
     afterAll(() => {
@@ -81,6 +77,10 @@ describe.skipIf(!container)("Markdown versions in PostgreSQL", () => {
         expect(create(V3, "user_edit")).toBe("4");
         expect(psql(`select count(distinct version_number) from public.document_versions
             where document_id = ${q(DOC)}`)).toBe("3");
+    });
+
+    it("has ONE create_upload_session, so a call with the seven leading arguments is not ambiguous", () => {
+        expect(psql(`select count(*) from pg_proc where proname = 'create_upload_session' and pronamespace = 'public'::regnamespace`)).toBe("1");
     });
 
     it("accepts the md upload type in an upload session and still refuses others", () => {
