@@ -73,6 +73,7 @@ vi.mock("../../modules/client-profile/client-profile.service", async (importOrig
 
 import { app } from "../../app";
 import { answerClientQuestion } from "../../modules/client-library/client-library.service";
+import { answerStatesRestrictedFact } from "../../modules/client-library/client-library.assistant.shared";
 import { memoryDb } from "../helpers/memoryDb";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -476,5 +477,92 @@ describe("who may ask", () => {
             expect(res.body.code).toBe("client_question_required");
         }
         expect(h.llm.calls).toHaveLength(0);
+    });
+});
+
+describe("what the code checks of the model's answer: no deadline, amount or date", () => {
+    it.each([
+        ["an amount with the peso sign", "La renta mensual es de $15,000."],
+        ["an amount in words", "El depósito es de dos mil pesos."],
+        ["a date", "El pago se hace el 05/01/2027."],
+        ["a date in words", "La entrega es el 5 de enero."],
+        ["a length of time", "Tiene 15 días para pagar."],
+        ["a deadline word", "El plazo de pago está en la cláusula primera."],
+    ])("%s goes to the lawyer as a topic Donna does not answer", async (_name, answer) => {
+        h.llm.reply = () => reply(answer, ["P1"]);
+        const res = await ask("¿Dónde se paga la renta?");
+        expect(res.body).toMatchObject({ kind: "escalated", reason: "excluded_topic" });
+        expect(events().at(-1)).toMatchObject({ result: "escalated", reason: "excluded_topic", cited: [] });
+    });
+
+    it("an answer with no such statement is still given", async () => {
+        h.llm.reply = () => reply("La renta se paga en las oficinas del arrendador.", ["P1"]);
+        expect((await ask("¿Dónde se paga la renta?")).body).toMatchObject({ kind: "answered" });
+    });
+
+    it("scans a long answer in time proportional to its length", async () => {
+        const long = `${"1".repeat(1_900)} ${".".repeat(90)}`;
+        h.llm.reply = () => reply(long, ["P1"]);
+        const started = Date.now();
+        await ask("¿Dónde se paga la renta?");
+        expect(Date.now() - started).toBeLessThan(2_000);
+        expect(answerStatesRestrictedFact(`${"1".repeat(2_000)}${"a".repeat(2_000)}`)).toBe(false);
+    });
+});
+
+describe("what the code checks before it returns an answer", () => {
+    it("a piece that was given but not cited, and was revoked while the model worked, still ends in the lawyer", async () => {
+        h.llm.reply = async () => {
+            // P1 is the power of attorney; the model cites only P1, and the lawyer removes the OTHER piece (the contract, P2).
+            as(OWNER);
+            await request(app).delete(`${base()}/documents/${DOC}`);
+            return reply("El apoderado recibe las notificaciones.", ["P1"]);
+        };
+        const res = await ask("¿Quién recibe las notificaciones?");
+        expect(res.body).toMatchObject({ kind: "escalated", reason: "no_piece" });
+        expect(events().at(-1)).toMatchObject({ result: "escalated", cited: [] });
+    });
+
+    it("a topic written after the characters the model reads still sends the question to the lawyer", async () => {
+        const question = `¿Dónde se paga la renta? ${"a ".repeat(760)}¿Cuál es el plazo?`;
+        expect([...question].length).toBeGreaterThan(1_500);
+        const res = await direct(question);
+        expect(res).toMatchObject({ kind: "escalated", reason: "excluded_topic" });
+        expect(h.llm.calls).toHaveLength(0);
+        expect(events().at(-1)!.question_chars).toBe(1_500);
+        // An action written late is read too.
+        expect(await direct(`${"b ".repeat(800)}por favor agenda una llamada`)).toMatchObject({ kind: "escalated", reason: "action" });
+    });
+
+    it("a question longer than anything the code scans goes to the lawyer instead of being read half", async () => {
+        const res = await direct("c ".repeat(11_000));
+        expect(res).toMatchObject({ kind: "escalated", reason: "excluded_topic" });
+        expect(h.llm.calls).toHaveLength(0);
+    });
+
+    it("when the matter is no longer a retainer between the authorization and the read, the result is still recorded", async () => {
+        const res = await direct("¿Dónde se paga la renta?", PLAIN_PROJECT);
+        expect(res).toEqual({ kind: "escalated", reason: "unavailable", urgent: false });
+        expect(h.llm.calls).toHaveLength(0);
+        const audit = tables().audit_events.filter((row) => row.action === "client_assistant.escalated");
+        expect(audit).toHaveLength(1);
+        expect(audit[0]).toMatchObject({ surface: "client_assistant", user_id: EDITOR, project_id: PLAIN_PROJECT, detail: { door: "prueba", result: "escalated", reason: "unavailable" } });
+        expect(JSON.stringify(audit[0])).not.toContain("renta");
+    });
+
+    it("the same when the matter stops being a retainer while the model works", async () => {
+        h.llm.reply = () => {
+            tables().matters.find((row) => row.id === MATTER)!.is_retainer = false;
+            return reply("La renta se paga en las oficinas del arrendador.", ["P1"]);
+        };
+        const res = await ask("¿Dónde se paga la renta?");
+        expect(res.body).toMatchObject({ kind: "escalated", reason: "unavailable" });
+        expect(tables().audit_events.filter((row) => row.action === "client_assistant.escalated")).toHaveLength(1);
+    });
+
+    it("the record keeps which firm setting was missing", async () => {
+        h.route.missing = "donna_firm_key_required";
+        await ask("¿Dónde se paga la renta?");
+        expect(events().at(-1)).toMatchObject({ reason: "no_key", key_issue: "donna_key_missing" });
     });
 });

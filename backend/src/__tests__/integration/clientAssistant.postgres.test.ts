@@ -54,6 +54,12 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
         const migration = readFileSync(resolve(process.cwd(), "migrations", "20261212_06_litt_client_assistant_events.sql"), "utf8");
         psql(migration);
         psql(migration);
+        // The later one (the key issue) re-runs over the final shape the same way.
+        for (const name of ["20261212_07_litt_client_assistant_key_issue.sql"]) {
+            const later = readFileSync(resolve(process.cwd(), "migrations", name), "utf8");
+            psql(later);
+            psql(later);
+        }
     }, 180_000);
 
     afterAll(() => {
@@ -76,6 +82,14 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
     it("is created by the migration over the final schema without changing it (re-run twice in setup)", () => {
         expect(psql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.client_assistant_events'::regclass and not tgisinternal`)).toBe("client_assistant_events_guard_trigger,client_assistant_events_no_truncate_trigger");
         expect(psql(`select count(*) from public.schema_migrations where filename = '20261212_06_litt_client_assistant_events.sql'`)).toBe("1");
+        expect(psql(`select count(*) from public.schema_migrations where filename = '20261212_07_litt_client_assistant_key_issue.sql'`)).toBe("1");
+    });
+
+    it("keeps which firm setting was missing, only for a hand-over for lack of a key", () => {
+        psql(row({ reason: "no_key" }).replace("urgent, cited", "urgent, key_issue, cited").replace("false,\n", "false, 'donna_model_missing',\n"));
+        expect(psql("select key_issue from public.client_assistant_events")).toBe("donna_model_missing");
+        const other = row({ reason: "no_piece" }).replace("urgent, cited", "urgent, key_issue, cited").replace("false,\n", "false, 'donna_model_missing',\n");
+        expect(failure(other)).toContain("client_assistant_events_key_issue_check");
     });
 
     it("takes an answer with its citations and a hand-over with its reason, numbered in order, dated by the database", () => {

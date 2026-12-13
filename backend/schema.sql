@@ -27499,6 +27499,18 @@ alter table public.client_assistant_events enable row level security;
 revoke all on public.client_assistant_events from public, anon, authenticated;
 grant select, insert on public.client_assistant_events to service_role;
 
+-- 20261212_07_litt_client_assistant_key_issue: the record keeps which firm setting was missing (key_issue).
+
+alter table public.client_assistant_events
+  add column if not exists key_issue text;
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_key_issue_check;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_key_issue_check check (
+    key_issue is null or (reason = 'no_key' and key_issue in ('donna_model_missing', 'donna_key_missing'))
+  );
+
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -27855,5 +27867,6 @@ insert into public.schema_migrations (filename) values
   ('20261212_03_litt_client_library_reserves.sql'),
   ('20261212_04_litt_client_authorized_people.sql'),
   ('20261212_05_litt_client_library_no_truncate.sql'),
-  ('20261212_06_litt_client_assistant_events.sql')
+  ('20261212_06_litt_client_assistant_events.sql'),
+  ('20261212_07_litt_client_assistant_key_issue.sql')
 on conflict (filename) do nothing;

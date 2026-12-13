@@ -1,10 +1,13 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ClientAssistantResult } from "@mike/contracts";
+import enUS from "../../../../../packages/i18n/messages/en-US.json";
 import esMX from "../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
-import { ClientAssistantTry } from "./ClientAssistantTry";
+import { CLIENT_QUESTION_MAX_CHARS, ClientAssistantTry } from "./ClientAssistantTry";
 
 const mocks = vi.hoisted(() => ({ tryClientAssistant: vi.fn(), notifyError: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
@@ -128,5 +131,35 @@ describe("ClientAssistantTry", () => {
     await user.type(screen.getByLabelText("Pregunta del cliente"), "Agenda una llamada");
     await user.click(screen.getByRole("button", { name: "Preguntar" }));
     expect(await screen.findByText(/Se turnaría al abogado: pide que se haga algo/)).toBeInTheDocument();
+  });
+
+  it("counts the limit in characters as the server does, not in UTF-16 units: the maximum fits in emoji", async () => {
+    render(<ClientAssistantTry projectId="project-1" />);
+    const field = screen.getByLabelText("Client's question") as HTMLTextAreaElement;
+    const user = userEvent.setup();
+    await user.click(field);
+    await user.paste("😀".repeat(CLIENT_QUESTION_MAX_CHARS));
+    expect([...field.value]).toHaveLength(CLIENT_QUESTION_MAX_CHARS);
+    // One more character is cut, and never half of a pair.
+    await user.paste("😀");
+    expect([...field.value]).toHaveLength(CLIENT_QUESTION_MAX_CHARS);
+    expect(field.value.includes("\ud83d") && !field.value.endsWith("😀")).toBe(false);
+  });
+});
+
+describe("the texts of the client assistant", () => {
+  const leaves = (value: unknown, prefix = ""): string[] =>
+    typeof value === "object" && value !== null
+      ? Object.entries(value).flatMap(([key, one]) => leaves(one, prefix ? `${prefix}.${key}` : key))
+      : [prefix];
+  const source = readFileSync(resolve(process.cwd(), "src/app/components/report/ClientAssistantTry.tsx"), "utf8");
+
+  it("has no key that nothing reads, in either language, and both have the same keys", () => {
+    const es = leaves((esMX as { clientAssistant: unknown }).clientAssistant).sort();
+    const en = leaves((enUS as { clientAssistant: unknown }).clientAssistant).sort();
+    expect(es).toEqual(en);
+    // `reason.*` is read through a computed key.
+    const unused = es.filter((key) => !key.startsWith("reason.") && !source.includes(`"${key}"`));
+    expect(unused).toEqual([]);
   });
 });

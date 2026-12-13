@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+    answerStatesRestrictedFact,
     boundedQuestion,
+    QUESTION_SCAN_MAX_CHARS,
+    scannedQuestion,
     foldQuestion,
     parseModelReply,
     pieceRef,
@@ -83,5 +86,53 @@ describe("the model's reply", () => {
 
     it("refuses a reply over its size before reading a character of it", () => {
         expect(parseModelReply(`{"answer":"${"a".repeat(REPLY_MAX_CHARS)}","cited":["P1"]}`)).toBeNull();
+    });
+});
+
+describe("what an answer may not state", () => {
+    it.each([
+        "La renta es de $15,000 al mes.",
+        "El depósito es de 2,000 pesos.",
+        "El monto: 300 USD.",
+        "Son dos mil pesos.",
+        "El contrato es del 05/01/2027.",
+        "Firmado el 2027-01-05.",
+        "Vence el 5 de enero.",
+        "Pagar antes de January 5.",
+        "Tiene 15 días.",
+        "Son 3 meses.",
+        "Within 30 days.",
+        "Hay un plazo de pago.",
+        "La fecha límite está en la cláusula.",
+        "The deadline is in the contract.",
+    ])("%s", (answer) => {
+        expect(answerStatesRestrictedFact(answer)).toBe(true);
+    });
+
+    it.each([
+        "La renta se paga en las oficinas del arrendador.",
+        "El apoderado puede recibir notificaciones.",
+        "La cláusula primera habla de la renta mensual.",
+        "El arrendatario paga el consumo de agua.",
+    ])("%s is not one", (answer) => {
+        expect(answerStatesRestrictedFact(answer)).toBe(false);
+    });
+
+    it("costs in proportion to the length of what it reads", () => {
+        for (const filler of ["1", "1 ", "1,", "$", "de ", "a1"]) {
+            const started = performance.now();
+            answerStatesRestrictedFact(filler.repeat(1_000_000));
+            expect(performance.now() - started).toBeLessThan(2_000);
+        }
+    });
+});
+
+describe("the question the code scans", () => {
+    it("holds more than the model reads, and says when even that is not all of it", () => {
+        expect(scannedQuestion(` ${"a".repeat(3_000)} `)).toEqual({ text: "a".repeat(3_000), tooLong: false });
+        const long = scannedQuestion("b".repeat(QUESTION_SCAN_MAX_CHARS + 5));
+        expect(long.tooLong).toBe(true);
+        expect([...long.text]).toHaveLength(QUESTION_SCAN_MAX_CHARS);
+        expect(boundedQuestion("a".repeat(3_000))).toHaveLength(QUESTION_MAX_CHARS);
     });
 });

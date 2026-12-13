@@ -16,7 +16,9 @@
  * The model gets the question and the pieces inside fences it cannot close (rule 13) and answers a closed JSON
  * (rule 4). The CODE then checks the answer: every reference it cites must be a piece it was given and at least one
  * must be cited; and, right before returning, that each cited piece still counts and the asker can still open it
- * (a mark removed, a version replaced or a document trashed while the model worked ends in the lawyer).
+ * (a mark removed, a version replaced or a document trashed while the model worked ends in the lawyer). Every piece the
+ * model was given is checked again, not only the ones it cited, and an answer that states a deadline, an amount or a
+ * date goes to the lawyer however the model worded it.
  * Every result is one insert-only row (`client_assistant_events`) written before it is returned.
  */
 
@@ -27,12 +29,14 @@ import { meteredCompletion } from "../../lib/aiCallUsage";
 import { loadVersionTextState } from "../../lib/documentTextCache";
 import { DONNA_MODEL_REQUIRED_CODE } from "../../lib/firmModelDefaults";
 import { completeText } from "../../lib/llm";
+import { recordAudit } from "../../lib/audit";
 import { reportError } from "../../lib/observability/report";
 import { fencedAsync, promptNonce } from "../../lib/promptFence";
 import type { Db } from "../../lib/supabase";
 import { boundedReference } from "../chat/chat.service";
 import { resolveDonnaChannelRoute } from "../client-profile/client-profile.service";
 import { recordChatEgressOrThrow } from "../user/user.service";
+import { loadAssistantScope, type AssistantScope } from "./client-library.assistant.scope";
 import { readLivePieces, type LivePiece } from "./client-library.read";
 import {
   ASSISTANT_FENCE_TAGS,
@@ -40,6 +44,7 @@ import {
   ASSISTANT_SURFACE,
   ASSISTANT_SYSTEM_PROMPT,
   ASSISTANT_TIMEOUT_MS,
+  answerStatesRestrictedFact,
   boundedQuestion,
   MAX_PIECES,
   parseModelReply,
@@ -48,6 +53,7 @@ import {
   pieceRef,
   QUESTION_FENCE_TAG,
   questionSignals,
+  scannedQuestion,
   TITLE_FENCE_TAG,
   TITLE_MAX_CHARS,
   type AssistantCitation,
@@ -75,28 +81,7 @@ export type AssistantDeps = {
   resolveRoute?: typeof resolveDonnaChannelRoute;
 };
 
-type Scope = { matterId: string; orgId: string; archived: boolean };
-
-/** The matter of a project when it is a private retainer matter (the only kind with a library), else null. */
-async function loadScope(db: Db, projectId: string): Promise<Scope | null> {
-  const { data, error } = await db
-    .from("matters")
-    .select("id, status, is_retainer, visibility, workspace_id")
-    .eq("project_id", projectId)
-    .maybeSingle();
-  if (error) throw new Error("Client assistant read failed", { cause: error });
-  const matter = data as { id?: string; status?: string; is_retainer?: boolean; visibility?: string; workspace_id?: string } | null;
-  if (!matter?.id || matter.is_retainer !== true || matter.visibility !== "private" || !matter.workspace_id) return null;
-  const { data: workspace, error: workspaceError } = await db
-    .from("workspaces")
-    .select("organization_id")
-    .eq("id", matter.workspace_id)
-    .maybeSingle();
-  if (workspaceError) throw new Error("Client assistant read failed", { cause: workspaceError });
-  const orgId = (workspace as { organization_id?: string } | null)?.organization_id;
-  if (!orgId) return null;
-  return { matterId: matter.id, orgId, archived: matter.status === "archived" };
-}
+type Scope = AssistantScope;
 
 type Cited = { documentId: string; versionId: string; versionNumber: number | null };
 
@@ -116,6 +101,7 @@ async function recordResult(
     reason: result.kind === "escalated" ? result.reason : null,
     urgent: result.urgent,
     cited: cited.map((one) => ({ document_id: one.documentId, version_id: one.versionId, version_number: one.versionNumber })),
+    key_issue: result.kind === "escalated" ? (result.keyIssue ?? null) : null,
     question_sha256: crypto.createHash("sha256").update(question, "utf8").digest("hex"),
     question_chars: [...question].length,
     created_at: (input.now ?? new Date()).toISOString(),
@@ -139,6 +125,23 @@ async function escalate(
   return result;
 }
 
+/**
+ * The matter stopped being a private retainer (or went away) between the caller's authorization and this read. There is
+ * no matter to write the question's own record on (its table belongs to a private retainer), so the result is written to
+ * the audit log instead: escalated, unavailable. Nothing is made for the lawyers and nothing is read.
+ */
+async function escalateLostScope(input: AnswerClientQuestionInput, urgent: boolean): Promise<AssistantResult> {
+  await recordAudit(input.db, {
+    userId: input.askedBy.userId,
+    userEmail: input.askedBy.userEmail ?? null,
+    action: "client_assistant.escalated",
+    surface: ASSISTANT_SURFACE,
+    projectId: input.projectId,
+    detail: { door: input.door, result: "escalated", reason: "unavailable", urgent },
+  });
+  return { kind: "escalated", reason: "unavailable", urgent };
+}
+
 const sameBytes = (a: LivePiece, b: LivePiece) =>
   a.piece.state === "current" &&
   b.piece.state === "current" &&
@@ -148,16 +151,21 @@ const sameBytes = (a: LivePiece, b: LivePiece) =>
 
 export async function answerClientQuestion(input: AnswerClientQuestionInput, deps: AssistantDeps = {}): Promise<AssistantResult> {
   const { db, projectId, askedBy } = input;
-  const question = boundedQuestion(String(input.question ?? ""));
-  const signals = questionSignals(question);
+  const asked = String(input.question ?? "");
+  const question = boundedQuestion(asked);
+  // The topics are looked for in the whole question (up to the scan maximum), not only in what the model reads.
+  const scanned = scannedQuestion(asked);
+  const signals = questionSignals(scanned.text);
 
-  const scope = await loadScope(db, projectId);
-  // No library: nothing to read and no matter to record it on.
-  if (!scope) return { kind: "escalated", reason: signals.urgent ? "urgent" : "no_piece", urgent: signals.urgent };
+  const scope = await loadAssistantScope(db, projectId);
+  // No library any more: nothing to read and no matter to record it on, but the result is still recorded.
+  if (!scope) return escalateLostScope(input, signals.urgent);
   // What the piece cannot support goes to the lawyer; when the question is also urgent, as urgent.
   const unsupported: EscalationReason = signals.urgent ? "urgent" : "no_piece";
 
   if (question === "" || scope.archived) return escalate(db, scope, input, question, unsupported, signals.urgent);
+  // A question longer than anything the code scans is not read half: the lawyer reads it.
+  if (scanned.tooLong) return escalate(db, scope, input, question, "excluded_topic", signals.urgent);
   if (signals.action) return escalate(db, scope, input, question, "action", signals.urgent);
   if (signals.excludedTopic) return escalate(db, scope, input, question, "excluded_topic", signals.urgent);
 
@@ -271,22 +279,26 @@ export async function answerClientQuestion(input: AnswerClientQuestionInput, dep
     return escalate(db, scope, input, question, reply.escalate, signals.urgent);
   const byRef = new Map(given.map((one) => [one.prompt.ref, one]));
   const citedRefs = [...new Set(reply.cited)];
+  // The model was told never to state a deadline, an amount or a date; the code does not rely on it.
+  if (reply.escalate === null && answerStatesRestrictedFact(reply.answer))
+    return escalate(db, scope, input, question, "excluded_topic", signals.urgent);
   if (reply.escalate !== null || reply.answer === "" || citedRefs.length === 0 || !citedRefs.every((ref) => byRef.has(ref)))
     return escalate(db, scope, input, question, unsupported, signals.urgent);
   const cited = citedRefs.map((ref) => byRef.get(ref)!);
 
-  // Right before returning: every piece the answer rests on still counts, for the same bytes, and the asker can
-  // still open it (a mark removed, a file replaced or a document trashed while the model worked).
+  // Right before returning: every piece the model was given (not only the ones it cited) still counts, for the same
+  // bytes, and the asker can still open it (a mark removed, a file replaced or a document trashed while the model worked).
   const after = await readLivePieces(db, { archived: false, matterId: scope.matterId, projectId }, askedBy);
-  const stillCounts = cited.every(({ live: before }) =>
+  const stillCounts = given.every(({ live: before }) =>
     after.some((now) => now.piece.document_id === before.piece.document_id && sameBytes(before, now)),
   );
   const stillReadable =
     stillCounts &&
     (
-      await keepReadableDerived(db, { userId: askedBy.userId, userEmail: askedBy.userEmail ?? null }, cited, (one) => [one.live.piece.document_id])
-    ).length === cited.length;
-  const scopeNow = stillReadable ? await loadScope(db, projectId) : null;
+      await keepReadableDerived(db, { userId: askedBy.userId, userEmail: askedBy.userEmail ?? null }, given, (one) => [one.live.piece.document_id])
+    ).length === given.length;
+  const scopeNow = stillReadable ? await loadAssistantScope(db, projectId) : null;
+  if (stillReadable && !scopeNow) return escalateLostScope(input, signals.urgent);
   if (!scopeNow || scopeNow.archived) return escalate(db, scope, input, question, unsupported, signals.urgent);
 
   const citations: AssistantCitation[] = cited.map(({ live: one, prompt }) => ({
