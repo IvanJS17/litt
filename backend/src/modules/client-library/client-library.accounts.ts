@@ -67,8 +67,11 @@ export function normalizeClientEmail(value: unknown): string | null {
   const email = value.normalize("NFKC").trim().toLowerCase();
   if (email.length < 3 || email.length > CLIENT_ACCOUNT_EMAIL_MAX_CHARS) return null;
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(email)) return null;
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+  if (/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069\s]/.test(email)) return null;
+  // One «@», something before it, and a dot inside the domain with something on each side (what the table's check asks).
+  const at = email.indexOf("@");
+  if (at < 1 || at !== email.lastIndexOf("@")) return null;
+  return email.slice(at + 2, -1).includes(".") ? email : null;
 }
 
 type AccountRow = { id: string; matter_id: string; person_id: string; email: string; created_at: string };
