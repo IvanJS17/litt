@@ -12,6 +12,7 @@ import { resolve } from "node:path";
 import { Router, type Response } from "express";
 import { describe, expect, it } from "vitest";
 import { CLIENT_ROUTE_PREFIX, clientAccountsOnFor, requireClientAccountsEnabled } from "../middleware/clientAccounts";
+import { memoryDb } from "./helpers/memoryDb";
 import { type Found, type Layer, routers } from "./helpers/routeRegistry";
 
 const APP = resolve(__dirname, "../app.ts");
@@ -115,7 +116,6 @@ describe("requireClientAccountsEnabled", () => {
 
     it("answers 404 when the firm's switch is off or cannot be read, and goes on only when it is on", async () => {
         const org = "00000000-0000-4000-8000-000000000100";
-        const { memoryDb } = await import("./helpers/memoryDb");
         const off = memoryDb({ org_client_accounts_events: [{ organization_id: org, enabled: false, seq: 1 }] });
         const on = memoryDb({ org_client_accounts_events: [{ organization_id: org, enabled: false, seq: 1 }, { organization_id: org, enabled: true, seq: 2 }] });
         expect(await clientAccountsOnFor(org, off.db as never)).toBe(false);
