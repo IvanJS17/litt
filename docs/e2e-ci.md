@@ -161,6 +161,26 @@ the backend and Playwright. Local runs can instead use a live Anthropic key with
 no endpoint override. Local runs without either configuration skip the chat
 flows; CI rejects that incomplete configuration.
 
+## PostgreSQL integration tests
+
+The backend's `*.postgres.test.ts` files (54 at the time of writing: layer 6's `clientLibrary`, `clientAssistant`, `donnaAnswerCap`, `whatsappDonnaDoor` and
+`clientAnswers`, and the older ones: `aiCallUsage`, `radar*`, `retainer*`, `training*`, …) check what only a real database can enforce: constraints, grants,
+row-level security, insert-only guards and locks. Each opts in with `MIKE_TEST_POSTGRES_CONTAINER=<container name>`, creates a throwaway database in that
+container through `docker exec <container> psql`, and drops it afterwards. Without the variable they skip themselves.
+
+What runs where:
+
+| Where | What |
+| --- | --- |
+| `ci.yml` › `backend` | the whole backend suite with coverage; the `*.postgres.test.ts` files **skip** here (no container) |
+| `ci.yml` › `postgres` | ONE container of `public.ecr.aws/supabase/postgres:17.6.1.136` (the tag of `db` in `deploy/prod/compose.yaml`, from Supabase's public ECR mirror: no Docker Hub pull limit), `MIKE_TEST_POSTGRES_CONTAINER` set, and `vitest run postgres.test.ts --maxWorkers=2`. A last step fails the job unless every `*.postgres.test.ts` under `src/` ran and none was skipped; the log prints files and passed/failed/skipped counts |
+| `e2e.yml` | Playwright against local Supabase (a different database, not this variable) |
+| `scripts/test-google-workspace-db.sh` | its own `postgres:16-alpine` container, in the `backend` job |
+
+Cost (TD-024): one extra job per push or PR run (`npm ci` from cache, a container pull and start, the files, no coverage, no build). When production moves to
+another `supabase/postgres` tag, change the one in `ci.yml` with it. To run them locally: start a disposable `supabase/postgres` container, export the variable
+with its name and `npx vitest run postgres.test.ts` in `backend/`; remove the container afterwards.
+
 ## Make it merge-blocking
 
 The workflow failing is not enough on its own — GitHub will still allow the merge

@@ -77,6 +77,80 @@ jobs:
       - name: Google Workspace approval database guarantees
         run: bash scripts/test-google-workspace-db.sh
 
+  # The opt-in `*.postgres.test.ts` suites (layer 6's five among them) need a real PostgreSQL: they create a throwaway database in
+  # ONE container and talk to it through `docker exec <container> psql`. In the backend job above they are skipped (no container),
+  # so a constraint, a grant, a row-level-security rule or a lock that only PostgreSQL can enforce was never checked in CI. This
+  # job starts one disposable container and runs ALL of them. Image: the production database's own tag (deploy/prod/compose.yaml,
+  # `db`), pulled from Supabase's public ECR mirror (no Docker Hub pull limit). When production moves to another tag, move this one.
+  # Lean on purpose (TD-024): no coverage, no build, one container, 2 workers, and it fails if any of these files was skipped.
+  postgres:
+    name: PostgreSQL integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      MIKE_TEST_POSTGRES_CONTAINER: mike-ci-postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+
+      - name: Start PostgreSQL (the production image)
+        working-directory: .
+        run: |
+          start=$(date +%s)
+          docker run --name "$MIKE_TEST_POSTGRES_CONTAINER" -d -e POSTGRES_PASSWORD=postgres public.ecr.aws/supabase/postgres:17.6.1.136 >/dev/null
+          echo "pull and start: $(( $(date +%s) - start ))s"
+          # The image runs its own initialization (roles, extensions) and restarts the server once; ready is two answers in a row.
+          ok=0
+          for _ in $(seq 1 90); do
+            if docker exec "$MIKE_TEST_POSTGRES_CONTAINER" psql -U postgres -XqAt -c 'select 1' >/dev/null 2>&1; then
+              ok=$((ok + 1))
+              [ "$ok" -ge 3 ] && break
+            else
+              ok=0
+            fi
+            sleep 2
+          done
+          if [ "$ok" -lt 3 ]; then docker logs "$MIKE_TEST_POSTGRES_CONTAINER" >&2; exit 1; fi
+          docker exec "$MIKE_TEST_POSTGRES_CONTAINER" psql -U postgres -XqAt -c 'select version()'
+          echo "ready after $(( $(date +%s) - start ))s"
+
+      - name: Run every *.postgres.test.ts
+        run: npx vitest run postgres.test.ts --maxWorkers=2 --reporter=default --reporter=json --outputFile.json=postgres-report.json
+
+      # A file that is skipped (the gate not seen) or that did not run must fail the job, not pass it: the counts are printed
+      # for the log and must cover every *.postgres.test.ts under src/.
+      - name: Every file ran, none skipped
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const report = JSON.parse(fs.readFileSync("postgres-report.json", "utf8"));
+            const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+            const expected = walk("src").filter((f) => f.endsWith(".postgres.test.ts")).map((f) => path.resolve(f)).sort();
+            const ran = report.testResults.map((r) => r.name).sort();
+            const missing = expected.filter((f) => !ran.includes(f));
+            console.log(`files expected ${expected.length}, ran ${ran.length}; tests passed ${report.numPassedTests}, failed ${report.numFailedTests}, skipped ${report.numPendingTests}, todo ${report.numTodoTests}`);
+            for (const r of report.testResults) console.log(`${r.status.padEnd(7)} ${String(r.assertionResults.filter((a) => a.status === "passed").length).padStart(3)} passed ${String(r.assertionResults.filter((a) => a.status !== "passed").length).padStart(3)} not  ${path.relative(process.cwd(), r.name)}`);
+            if (missing.length || report.numPendingTests > 0 || report.numFailedTests > 0 || report.numPassedTests === 0) {
+              console.error("MISSING:", missing, "skipped:", report.numPendingTests, "failed:", report.numFailedTests);
+              process.exit(1);
+            }
+          '
+
+      - name: Remove the container
+        if: always()
+        working-directory: .
+        run: docker rm -f "$MIKE_TEST_POSTGRES_CONTAINER" >/dev/null 2>&1 || true
+
   deploy-scripts:
     name: Deployment script tests
     runs-on: ubuntu-latest

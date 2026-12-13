@@ -355,14 +355,19 @@ Copy is in es-MX and en-US.
   while the model works, who may ask, the record, and the escalation: one request per message, none for an answer or for the
   test door), `clientAssistant.shared.test.ts`, `clientAssistant.rateLimit.test.ts`; that the request counts toward the cap
   and the report: `retainerCap.routes.test.ts`.
-- `clientLibrary.postgres.test.ts` and `clientAssistant.postgres.test.ts` need `MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>`
-  and **skips itself everywhere else, CI included**: no workflow sets that variable. Run it by hand when
-  the table or its migrations change. `donnaAnswerCap.postgres.test.ts` is the same kind and the only one that races real database sessions on the
-  reservation functions (**not run by CI**); `donnaAnswerCap.migration.test.ts` reads the migration as text (re-runnable, indexes, triggers, grants, no deletion) and does run in CI.
+- `clientLibrary.postgres.test.ts`, `clientAssistant.postgres.test.ts`, `donnaAnswerCap.postgres.test.ts` (the only one that races real database sessions on the
+  reservation functions), `whatsappDonnaDoor.postgres.test.ts` and `clientAnswers.postgres.test.ts` need `MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>` and
+  skip themselves without it. **CI sets it**: the `PostgreSQL integration tests` job of `ci.yml` starts one disposable container and runs every `*.postgres.test.ts`
+  (see [e2e-ci.md](e2e-ci.md#postgresql-integration-tests)). Locally, run them by hand when a table or its migrations change.
+  `donnaAnswerCap.migration.test.ts` and `clientAnswers.migration.test.ts` read the migrations as text and run in the ordinary backend job.
+- The class rules together (C6-7): `clientLayer.e2e.routes.test.ts`, three retainer matters (A and B of one firm, C of another) with their pieces, people and switch set up
+  through the routes, the client's message through the real group sink and door with a fake socket and a scripted model: a question never meets another matter's
+  material (asserted on the fenced prompt), a revocation counts on the next question and between composing and sending, an edit un-marks, an archived matter is
+  silent, a citation is mandatory and must be of the matter's own pieces, a lawyer's answer saved as a piece is citable only in its matter, the cap and the hourly bound are per matter / per group.
 - The lawyer's answer: `clientAnswers.routes.test.ts` (draft → approve → queued once, frozen, who may, MFA by `membershipStepUp.test.ts`, each reason it is not sent, no WhatsApp message,
   saved as a piece → cited, removed → not cited, the request counted once, the assistant's cap untouched, the fixed phrase for every reason), `whatsapp/__tests__/answers.test.ts` (the worker: sent once, quoting the message,
-  asked again before every send, retries) and `clientAnswers.migration.test.ts` (the migration as text, in CI). `clientAnswers.postgres.test.ts` needs `MIKE_TEST_POSTGRES_CONTAINER`
-  and **is skipped in CI**: it is the one that proves the frozen rows, the insert-only record and the outbox function against a real database.
+  asked again before every send, retries) and `clientAnswers.migration.test.ts` (the migration as text, in CI). `clientAnswers.postgres.test.ts` (needs `MIKE_TEST_POSTGRES_CONTAINER`;
+  CI's PostgreSQL job runs it) is the one that proves the frozen rows, the insert-only record and the outbox function against a real database.
 - The cap: `clientAssistant.routes.test.ts` («the monthly cap…»: cap reached, 0, the test door, the Mexico City month edges, a burst, who may set it) with an in-memory stand-in of the two
   database functions (`helpers/donnaRpcs.ts`, written line by line like the SQL), and `door.test.ts` for the reserves of the group door.
 

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // What the migration of the lawyer's answers (20261213_03) must be, read as text (the database itself, with its triggers and its
-// outbox function, is clientAnswers.postgres.test.ts, which only runs where a disposable PostgreSQL is given and is skipped in CI, so
+// outbox function, is clientAnswers.postgres.test.ts, which only runs where a disposable PostgreSQL is given (CI’s `postgres` job does), so
 // this file is what CI checks): re-runnable, in the ledger of schema.sql once, folded into schema.sql, the answer rows frozen and
 // the record insert-only with their triggers named (also against TRUNCATE), RLS on, minimal grants, a fixed search_path on every
 // function, no automatic deletion, and no check that compares a nullable column without `is [not] null`.
