@@ -72,7 +72,12 @@ vi.mock("../../modules/client-profile/client-profile.service", async (importOrig
 }));
 
 import { app } from "../../app";
-import { answerClientQuestion } from "../../modules/client-library/client-library.service";
+import {
+    answerClientQuestion,
+    ESCALATION_CLIENT_REPLIES,
+    escalationClientReply,
+    escalationIntakeKey,
+} from "../../modules/client-library/client-library.service";
 import { answerStatesRestrictedFact } from "../../modules/client-library/client-library.assistant.shared";
 import { memoryDb } from "../helpers/memoryDb";
 
@@ -100,6 +105,9 @@ const D2_V1 = id(213);
 const OTHER_V1 = id(215);
 const UNMARKED_V1 = id(216);
 
+const NORMAL_REPLY = "Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.";
+const URGENT_REPLY = `${NORMAL_REPLY} La marcamos como urgente.`;
+const TYPE_OTHER = id(400);
 const rev = (versionId: string) => `r${versionId.slice(1)}`;
 const CONTRACT = "CLÁUSULA PRIMERA. El arrendatario pagará la renta mensual en las oficinas del arrendador.";
 const POWER = "PODER GENERAL. El apoderado puede recibir notificaciones del cliente.";
@@ -120,15 +128,20 @@ const version = (versionId: string) => tables().document_versions.find((row) => 
 const prompt = () => String(h.llm.calls.at(-1)!.user);
 const reply = (answer: string, cited: string[], escalate: string | null = null) =>
     JSON.stringify({ answer, cited, escalate });
-const direct = (question: string, project = PROJECT, userId = EDITOR) =>
+const direct = (question: string, project = PROJECT, userId = EDITOR, extra: { door?: "prueba" | "whatsapp"; messageId?: string } = {}) =>
     answerClientQuestion({
         db: h.state!.db as never,
         projectId: project,
         question,
-        door: "prueba",
+        door: extra.door ?? "prueba",
+        messageId: extra.messageId,
         askedBy: { userId, userEmail: `${userId}@test.local` },
         now: new Date("2026-12-12T18:00:00Z"),
     });
+// The client's own door (C6-5 wires it): the same function, with the message it answers.
+const fromClient = (question: string, messageId = "wamid.1", project = PROJECT) =>
+    direct(question, project, EDITOR, { door: "whatsapp", messageId });
+const requests = () => tables().matter_requests;
 
 beforeEach(async () => {
     const team = (matter: string, project: string, members: [string, string][]) =>
@@ -170,6 +183,12 @@ beforeEach(async () => {
             ],
             user_profiles: [{ user_id: EDITOR, display_name: "Elena Editora", email: "elena@example.test" }],
             training_stages: [{ org_id: ORG, trainee_user_id: PASANTE, practice: null, stage: "pasante" }],
+            matter_request_types: [{ id: TYPE_OTHER, organization_id: ORG, seed_key: "other", name: null, sort_order: 10, archived_at: null }],
+            matter_requests: [],
+            matter_request_events: [],
+            matter_request_rounds: [],
+            whatsapp_messages: [],
+            whatsapp_groups: [],
             client_library_events: [],
             client_assistant_events: [],
             audit_events: [],
@@ -185,7 +204,12 @@ beforeEach(async () => {
                 });
             },
         },
-        { maxRows: 1000, identity: { client_library_events: "seq", client_assistant_events: "seq" } },
+        {
+            maxRows: 1000,
+            identity: { client_library_events: "seq", client_assistant_events: "seq" },
+            // The partial unique index (matter_id, intake_key) where intake_key is not null.
+            uniqueWhenSet: { matter_requests: ["matter_id", "intake_key"] },
+        },
     );
     // The library: the contract and the power of attorney are for the client; the draft and the other matter's file are not.
     as(EDITOR);
@@ -268,7 +292,7 @@ describe("what goes to the lawyer without asking a model", () => {
         await request(app).delete(`${base()}/documents/${DOC}`);
         await request(app).delete(`${base()}/documents/${DOC_2}`);
         const res = await ask("¿Dónde se paga la renta?");
-        expect(res.body).toEqual({ kind: "escalated", reason: "no_piece", urgent: false });
+        expect(res.body).toEqual({ kind: "escalated", reason: "no_piece", urgent: false, client_reply: NORMAL_REPLY });
         expect(h.llm.calls).toHaveLength(0);
         expect(h.route.asked).toBe(0);
         expect(events().at(-1)).toMatchObject({ result: "escalated", reason: "no_piece", cited: [] });
@@ -276,9 +300,9 @@ describe("what goes to the lawyer without asking a model", () => {
 
     it("no Donna model or no firm key: no_key with what is missing, and nothing is sent", async () => {
         h.route.missing = "donna_model_required";
-        expect((await ask("¿Dónde se paga la renta?")).body).toEqual({ kind: "escalated", reason: "no_key", urgent: false, key_issue: "donna_model_missing" });
+        expect((await ask("¿Dónde se paga la renta?")).body).toEqual({ kind: "escalated", reason: "no_key", urgent: false, key_issue: "donna_model_missing", client_reply: NORMAL_REPLY });
         h.route.missing = "donna_firm_key_required";
-        expect((await ask("¿Dónde se paga la renta?")).body).toEqual({ kind: "escalated", reason: "no_key", urgent: false, key_issue: "donna_key_missing" });
+        expect((await ask("¿Dónde se paga la renta?")).body).toEqual({ kind: "escalated", reason: "no_key", urgent: false, key_issue: "donna_key_missing", client_reply: NORMAL_REPLY });
         expect(h.llm.calls).toHaveLength(0);
         expect(tables().audit_events.filter((row) => row.action === "llm.egress")).toHaveLength(0);
         expect(events().map((row) => row.reason)).toEqual(["no_key", "no_key"]);
@@ -301,16 +325,16 @@ describe("what goes to the lawyer without asking a model", () => {
     it("an urgent word raises the flag and still hands over what the pieces do not support, as urgent", async () => {
         h.llm.reply = () => reply("", [], "no_piece");
         const res = await ask("Es urgente, ¿qué dice la cláusula de arbitraje?");
-        expect(res.body).toEqual({ kind: "escalated", reason: "urgent", urgent: true });
+        expect(res.body).toEqual({ kind: "escalated", reason: "urgent", urgent: true, client_reply: URGENT_REPLY });
         const deadline = await ask("¿Cuándo vence el contrato?");
-        expect(deadline.body).toEqual({ kind: "escalated", reason: "excluded_topic", urgent: true });
+        expect(deadline.body).toEqual({ kind: "escalated", reason: "excluded_topic", urgent: true, client_reply: URGENT_REPLY });
     });
 });
 
 describe("what the code checks of the model's answer", () => {
     it("a citation to a piece that was not given sends the question to the lawyer", async () => {
         h.llm.reply = () => reply("La renta se paga en las oficinas.", ["P1", "P7"]);
-        expect((await ask("¿Dónde se paga la renta?")).body).toEqual({ kind: "escalated", reason: "no_piece", urgent: false });
+        expect((await ask("¿Dónde se paga la renta?")).body).toEqual({ kind: "escalated", reason: "no_piece", urgent: false, client_reply: NORMAL_REPLY });
         expect(events().at(-1)).toMatchObject({ result: "escalated", reason: "no_piece", cited: [] });
     });
 
@@ -339,7 +363,7 @@ describe("what the code checks of the model's answer", () => {
     it("a model that fails is not retried elsewhere: unavailable, and the answer is never invented", async () => {
         h.llm.error = new Error("provider down with a secret in it");
         const res = await ask("¿Dónde se paga la renta?");
-        expect(res.body).toEqual({ kind: "escalated", reason: "unavailable", urgent: false });
+        expect(res.body).toEqual({ kind: "escalated", reason: "unavailable", urgent: false, client_reply: NORMAL_REPLY });
         expect(JSON.stringify(res.body)).not.toContain("secret");
         expect(h.llm.calls).toHaveLength(1);
     });
@@ -352,7 +376,7 @@ describe("what the code checks of the model's answer", () => {
             return reply("El apoderado recibe las notificaciones.", ["P1"]);
         };
         const res = await ask("¿Quién recibe las notificaciones?");
-        expect(res.body).toEqual({ kind: "escalated", reason: "no_piece", urgent: false });
+        expect(res.body).toEqual({ kind: "escalated", reason: "no_piece", urgent: false, client_reply: NORMAL_REPLY });
         expect(events().at(-1)).toMatchObject({ result: "escalated", cited: [] });
     });
 
@@ -477,6 +501,109 @@ describe("who may ask", () => {
             expect(res.body.code).toBe("client_question_required");
         }
         expect(h.llm.calls).toHaveLength(0);
+    });
+});
+
+describe("an escalation from the client's own door makes one request for the lawyers", () => {
+    const QUESTION = "¿Cuándo vence el plazo para contestar?";
+
+    it("creates exactly one request of the matter, with its origin, the question, the reason and the urgent flag", async () => {
+        const res = await fromClient(QUESTION, "wamid.A");
+        expect(res).toMatchObject({ kind: "escalated", reason: "excluded_topic", urgent: true });
+        expect(requests()).toHaveLength(1);
+        expect(requests()[0]).toMatchObject({
+            matter_id: MATTER, origin: "client_donna", client_question: QUESTION, escalation_reason: "excluded_topic", urgent: true,
+            status: "received", complexity: "standard", created_by: EDITOR, received_on: "2026-12-12",
+        });
+        expect(String(requests()[0].title)).toBe(`Pregunta del cliente · ${QUESTION}`);
+        expect(requests()[0].intake_key).toBe(escalationIntakeKey("whatsapp", "wamid.A"));
+        expect(requests()[0].intake_key).toMatch(/^client_donna:whatsapp:[0-9a-f]{64}$/);
+        // The request's history says where it came from, and the record names the request.
+        expect(tables().matter_request_events).toHaveLength(1);
+        expect(tables().matter_request_events[0]).toMatchObject({
+            request_id: requests()[0].id, action: "created", detail: { channel: "client_donna", urgent: true, reason: "excluded_topic" },
+        });
+        expect(events()).toHaveLength(1);
+        expect(events()[0]).toMatchObject({ door: "whatsapp", result: "escalated", reason: "excluded_topic", request_id: requests()[0].id });
+        expect((res as { requestId?: string }).requestId).toBe(requests()[0].id);
+        // The question is for the lawyer's eyes only: the record keeps no text of it.
+        expect(JSON.stringify(events()[0])).not.toContain("plazo");
+    });
+
+    it("the lawyer reads the question, why it was handed over and that it was urgent, in the request", async () => {
+        await fromClient(QUESTION, "wamid.A");
+        as(EDITOR);
+        const res = await request(app).get(`/projects/${PROJECT}/matters/${MATTER}/requests/${requests()[0].id}`);
+        expect(res.status).toBe(200);
+        expect(res.body.client_question).toEqual({ text: QUESTION, reason: "excluded_topic", urgent: true });
+    });
+
+    it("the same message asked again, even after a failure, never makes a second request; another message makes its own", async () => {
+        const first = await fromClient(QUESTION, "wamid.A");
+        const again = await fromClient(QUESTION, "wamid.A");
+        expect(requests()).toHaveLength(1);
+        expect(events()).toHaveLength(2);
+        expect(events().map((row) => row.request_id)).toEqual([requests()[0].id, requests()[0].id]);
+        expect(again).toMatchObject({ requestId: (first as { requestId?: string }).requestId });
+        expect(tables().matter_request_events).toHaveLength(1);
+        await fromClient(QUESTION, "wamid.B");
+        expect(requests()).toHaveLength(2);
+        // The same message id from the other door is another key.
+        expect(escalationIntakeKey("prueba", "wamid.A")).not.toBe(escalationIntakeKey("whatsapp", "wamid.A"));
+    });
+
+    it("an escalation without the message it answers is refused, and nothing is made or recorded", async () => {
+        await expect(direct(QUESTION, PROJECT, EDITOR, { door: "whatsapp" })).rejects.toThrow();
+        expect(requests()).toHaveLength(0);
+        expect(events()).toHaveLength(0);
+    });
+
+    it("an answered question creates no request", async () => {
+        const res = await fromClient("¿Dónde se paga la renta?", "wamid.A");
+        expect(res.kind).toBe("answered");
+        expect(requests()).toHaveLength(0);
+        expect(events()[0]).toMatchObject({ result: "answered", request_id: null });
+    });
+
+    it("every reason makes its own request with the reason, and a normal one is not urgent", async () => {
+        h.route.missing = "donna_model_required";
+        await fromClient("¿Dónde se paga la renta?", "m1");
+        h.route.missing = null;
+        await fromClient("Por favor agenda una llamada", "m2");
+        expect(requests().map((row) => [row.escalation_reason, row.urgent])).toEqual([["no_key", false], ["action", false]]);
+        expect(events().map((row) => row.key_issue)).toEqual(["donna_model_missing", null]);
+    });
+
+    it("the lawyer's test door («Probar como cliente») makes no request and says what the client would receive", async () => {
+        const urgent = await ask(QUESTION);
+        expect(urgent.body).toMatchObject({ kind: "escalated", reason: "excluded_topic", urgent: true, client_reply: URGENT_REPLY });
+        const normal = await ask("Por favor agenda una llamada con el licenciado");
+        expect(normal.body).toMatchObject({ kind: "escalated", reason: "action", urgent: false, client_reply: NORMAL_REPLY });
+        expect(requests()).toHaveLength(0);
+        expect(tables().matter_request_events).toHaveLength(0);
+        expect(events().every((row) => row.request_id === null)).toBe(true);
+    });
+
+    it("the client is told one phrase whatever the reason, with no time promised and nothing of the firm's setup", () => {
+        expect(escalationClientReply(false)).toBe(NORMAL_REPLY);
+        expect(escalationClientReply(true)).toBe(URGENT_REPLY);
+        for (const locale of ["es-MX", "en-US"] as const)
+            for (const text of Object.values(ESCALATION_CLIENT_REPLIES[locale])) {
+                expect(text).not.toMatch(/\d|hora|minuto|dia|día|hour|minute|day|llave|modelo|key|model/i);
+            }
+        expect(Object.keys(ESCALATION_CLIENT_REPLIES["es-MX"])).toEqual(Object.keys(ESCALATION_CLIENT_REPLIES["en-US"]));
+    });
+
+    it("a request that cannot be made is not hidden behind the phrase: the result is not given", async () => {
+        // Nobody who may write in the matter: the sender is a viewer.
+        await expect(
+            answerClientQuestion({
+                db: h.state!.db as never, projectId: PROJECT, question: QUESTION, door: "whatsapp", messageId: "wamid.V",
+                askedBy: { userId: VIEWER, userEmail: `${VIEWER}@test.local` },
+            }),
+        ).rejects.toThrow();
+        expect(requests()).toHaveLength(0);
+        expect(events()).toHaveLength(0);
     });
 });
 

@@ -117,6 +117,16 @@ export function RequestDetail({ projectId, matterId, request, types, assignees, 
             {t("requests.detail.fromWhatsapp", { group: request.source.group || "—" })}
           </p>
         ) : null}
+        {request.client_question ? (
+          <div className="space-y-1 rounded-md border border-gray-200 p-3 text-sm" data-testid="request-client-question">
+            <p className="text-xs font-medium text-gray-700">{t("requests.detail.fromClientDonna")}</p>
+            <p className="whitespace-pre-wrap break-words text-gray-900">{request.client_question.text}</p>
+            <p className="break-words text-gray-600">
+              {t("requests.detail.clientQuestionReason", { reason: t(`clientAssistant.reason.${request.client_question.reason}`) })}
+            </p>
+            {request.client_question.urgent ? <p className="text-gray-700">{t("requests.detail.clientQuestionUrgent")}</p> : null}
+          </div>
+        ) : null}
         <Field id={`${id}-title`} label={t("requests.fields.title")}>
           <FormTextInput
             id={`${id}-title`}

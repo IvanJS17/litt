@@ -34,6 +34,8 @@ export type AssistantResult =
       reason: EscalationReason;
       urgent: boolean;
       keyIssue?: KeyIssue;
+      /** The request the escalation created for the matter's lawyers (or the one a retried message had already created). Never set for the lawyer's test door. */
+      requestId?: string;
     };
 
 /** The most characters of a question (a WhatsApp message is shorter). The model and the request read at most this much. */
@@ -181,6 +183,30 @@ const ANSWER_FIGURE_SHAPES: readonly RegExp[] = [
 export function answerStatesRestrictedFact(answer: string): boolean {
   const folded = foldQuestion(answer);
   return hasAny(folded, ANSWER_DEADLINE_PHRASES) || ANSWER_FIGURE_SHAPES.some((shape) => shape.test(folded));
+}
+
+// ─── What the client is told when a question is handed to the lawyer ──────
+
+export type ReplyLocale = "es-MX" | "en-US";
+
+/**
+ * The one fixed phrase the client gets for a question handed to the lawyer: no model, no time and no deadline promised,
+ * and the same phrase whatever the reason (a missing key or an unavailable model is never revealed). Written once here;
+ * the client's door (C6-5) and «Probar como cliente» both read it from this place.
+ */
+export const ESCALATION_CLIENT_REPLIES: Record<ReplyLocale, { normal: string; urgent: string }> = {
+  "es-MX": {
+    normal: "Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.",
+    urgent: "Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio. La marcamos como urgente.",
+  },
+  "en-US": {
+    normal: "Your lawyer at the firm already has your question and will reply to you here.",
+    urgent: "Your lawyer at the firm already has your question and will reply to you here. We marked it as urgent.",
+  },
+};
+
+export function escalationClientReply(urgent: boolean, locale: ReplyLocale = "es-MX"): string {
+  return ESCALATION_CLIENT_REPLIES[locale][urgent ? "urgent" : "normal"];
 }
 
 // ─── The prompt ────────────────────────────────────────────────────────────

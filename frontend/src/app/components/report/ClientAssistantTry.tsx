@@ -21,7 +21,7 @@ export function limitQuestion(text: string): string {
 /**
  * «Probar como cliente» (docs/client-library.md): a lawyer of the retainer matter asks the client's assistant a
  * question and sees what the client would get: the answer with the documents it rests on, or «Se turnaría al
- * abogado» and why. Nothing is sent to anyone and no request is created. Shown only to those who may ask (an
+ * abogado» and why, with the fixed phrase the client would receive. Nothing is sent to anyone and no request is created. Shown only to those who may ask (an
  * owner or editor who is not in training); the server decides again on every question.
  */
 export function ClientAssistantTry({ projectId }: { projectId: string }) {
@@ -135,6 +135,7 @@ export function ClientAssistantTry({ projectId }: { projectId: string }) {
                 {t("escalated", { reason: reasonText(result) })}
               </p>
             )}
+            {result.kind === "escalated" ? <p className="break-words text-gray-900">{t("clientWouldGet", { reply: result.client_reply })}</p> : null}
             {result.urgent ? <p className="text-xs text-gray-600">{t("urgentNote")}</p> : null}
           </div>
         ) : null}

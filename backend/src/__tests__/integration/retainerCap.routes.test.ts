@@ -42,6 +42,7 @@ vi.mock("../../lib/access", async (importOriginal) => ({
 }));
 
 import { app } from "../../app";
+import { escalateClientQuestion } from "../../modules/client-library/client-library.service";
 import { docxToMarkdown } from "../../lib/docxMarkdown";
 import { memoryDb } from "../helpers/memoryDb";
 
@@ -104,6 +105,7 @@ beforeEach(() => {
             training_stages: [{ org_id: ORG, trainee_user_id: PASANTE, practice: null, stage: "pasante" }],
             matter_request_types: [{ id: TYPE_A, organization_id: ORG, seed_key: "contracts_clients", name: null, sort_order: 10, archived_at: null }],
             matter_requests: [],
+            matter_request_events: [],
             matter_request_rounds: [],
             matter_retainer_cap_events: [],
             matter_profile_facts: [],
@@ -115,7 +117,14 @@ beforeEach(() => {
             audit_events: [],
         },
         {},
-        { maxRows: 1000, identity: { matter_retainer_cap_events: "seq" } },
+        {
+            maxRows: 1000,
+            identity: { matter_retainer_cap_events: "seq" },
+            uniqueWhenSet: { matter_requests: ["matter_id", "intake_key"] },
+            defaults: {
+                matter_requests: () => ({ created_at: new Date().toISOString(), updated_at: new Date().toISOString(), closed_on: null, assignee_user_id: null, assignee_level: null }),
+            },
+        },
     );
     many(6, "2026-08-10"); // 2026-Q3: 6 received
 });
@@ -282,5 +291,27 @@ describe("the report the client receives", () => {
         await request(app).post(`${base}/quarter/sent`).send({});
         as(VIEWER);
         expect(JSON.stringify((await request(app).get(`${base}/sent`)).body)).not.toContain(String(CAP));
+    });
+});
+
+describe("a question the client's assistant handed to the lawyer", () => {
+    const handOver = (messageId: string) =>
+        escalateClientQuestion({
+            db: h.state!.db as never, projectId: PROJECT, question: "¿Me pueden mandar el contrato firmado?", reason: "action", urgent: false,
+            door: "whatsapp", messageId, sender: { userId: EDITOR, userEmail: `${EDITOR}@test.local` }, now: new Date(),
+        });
+    const used = async (quarter = "current") => (await request(app).get(`${base}/panel?quarter=${quarter}`)).body.cap.used_requests;
+
+    it("counts toward the quarter's requests exactly as a request made any other way, and a retried message adds none", async () => {
+        as(OWNER);
+        expect(await used()).toBe(0);
+        many(1, "2026-11-10"); // a request made by hand
+        expect(await used()).toBe(1);
+        const made = await handOver("wamid.1");
+        expect(made.created).toBe(true);
+        expect(await used()).toBe(2);
+        expect((await handOver("wamid.1")).created).toBe(false);
+        expect(await used()).toBe(2);
+        expect(tables().matter_requests.filter((row) => row.origin === "client_donna")).toHaveLength(1);
     });
 });

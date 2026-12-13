@@ -27510,6 +27510,38 @@ alter table public.client_assistant_events
     key_issue is null or (reason = 'no_key' and key_issue in ('donna_model_missing', 'donna_key_missing'))
   );
 
+-- 20261212_08_litt_client_assistant_escalation: a question the client's assistant hands over is one request of the retainer (origin, question, reason, urgent); the record names it (request_id).
+
+alter table public.matter_requests
+  add column if not exists origin text,
+  add column if not exists urgent boolean not null default false,
+  add column if not exists client_question text,
+  add column if not exists escalation_reason text;
+
+alter table public.matter_requests drop constraint if exists matter_requests_client_donna_shape;
+alter table public.matter_requests
+  add constraint matter_requests_client_donna_shape check (
+    (origin is null and client_question is null and escalation_reason is null and urgent = false)
+    or (
+      origin = 'client_donna'
+      and client_question is not null
+      and char_length(btrim(client_question)) between 1 and 1500
+      and escalation_reason in ('no_piece', 'excluded_topic', 'action', 'urgent', 'no_key', 'unavailable')
+    )
+  );
+
+alter table public.client_assistant_events
+  add column if not exists request_id uuid;
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_request_fk;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_request_fk
+  foreign key (request_id, matter_id) references public.matter_requests(id, matter_id) on delete restrict;
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_request_shape;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_request_shape check (request_id is null or (result = 'escalated' and door = 'whatsapp'));
+create index if not exists client_assistant_events_request_idx
+  on public.client_assistant_events (request_id) where request_id is not null;
 
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
@@ -27868,5 +27900,6 @@ insert into public.schema_migrations (filename) values
   ('20261212_04_litt_client_authorized_people.sql'),
   ('20261212_05_litt_client_library_no_truncate.sql'),
   ('20261212_06_litt_client_assistant_events.sql'),
-  ('20261212_07_litt_client_assistant_key_issue.sql')
+  ('20261212_07_litt_client_assistant_key_issue.sql'),
+  ('20261212_08_litt_client_assistant_escalation.sql')
 on conflict (filename) do nothing;

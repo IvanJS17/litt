@@ -29,6 +29,7 @@ const escalated = (over: Partial<Extract<ClientAssistantResult, { kind: "escalat
   kind: "escalated",
   reason: "no_piece",
   urgent: false,
+  client_reply: "Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.",
   ...over,
 });
 const ask = async (question = "Where is the rent paid?") => {
@@ -131,6 +132,36 @@ describe("ClientAssistantTry", () => {
     await user.type(screen.getByLabelText("Pregunta del cliente"), "Agenda una llamada");
     await user.click(screen.getByRole("button", { name: "Preguntar" }));
     expect(await screen.findByText(/Se turnaría al abogado: pide que se haga algo/)).toBeInTheDocument();
+  });
+
+  it("shows the fixed phrase the client would receive when the question goes to the lawyer, and says no request is made", async () => {
+    mocks.tryClientAssistant.mockResolvedValue(escalated({ reason: "action" }));
+    render(<ClientAssistantTry projectId="project-1" />);
+    await ask();
+    expect(await screen.findByText(/It would be handed to the lawyer: it asks for something to be done/)).toBeInTheDocument();
+    expect(screen.getByText("The client would receive: “Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.”")).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is sent and no request is created/)).toBeInTheDocument();
+  });
+
+  it("shows the urgent phrase in Spanish for an urgent question", async () => {
+    const reply = "Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio. La marcamos como urgente.";
+    mocks.tryClientAssistant.mockResolvedValue(escalated({ reason: "excluded_topic", urgent: true, client_reply: reply }));
+    render(
+      <IntlClientProvider locale="es-MX" messages={esMX as never}>
+        <ClientAssistantTry projectId="project-1" />
+      </IntlClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Pregunta del cliente"), "¿Cuándo vence?");
+    await user.click(screen.getByRole("button", { name: "Preguntar" }));
+    expect(await screen.findByText(`El cliente recibiría: “${reply}”`)).toBeInTheDocument();
+  });
+
+  it("does not show a phrase for an answer", async () => {
+    render(<ClientAssistantTry projectId="project-1" />);
+    await ask();
+    await screen.findByText("La renta se paga en las oficinas del arrendador.");
+    expect(screen.queryByText(/The client would receive/)).not.toBeInTheDocument();
   });
 
   it("counts the limit in characters as the server does, not in UTF-16 units: the maximum fits in emoji", async () => {

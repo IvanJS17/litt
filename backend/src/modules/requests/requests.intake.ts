@@ -26,7 +26,10 @@ const UNIQUE_VIOLATION = "23505";
 const INTAKE_ROUND = 1;
 
 /** Where an intake request came from; the request's history says so. */
-export type IntakeChannel = "email" | "whatsapp";
+export type IntakeChannel = "email" | "whatsapp" | "client_donna";
+
+/** The question of a client that the assistant handed to the lawyer (docs/client-library.md, "Escalation"). */
+export type ClientQuestionIntake = { text: string; reason: string; urgent: boolean };
 
 export type IntakeTarget = {
   matterId: string;
@@ -64,7 +67,7 @@ export async function findIntakeRequest(db: Db, matterId: string, intakeKey: str
 /** The draft request of one received email. The title is its subject, shortened. */
 export async function createIntakeRequest(
   db: Db,
-  target: IntakeTarget & { title: string; receivedOn?: string; via?: IntakeChannel; /** One request per key and matter: asking again returns the one that exists (`existing`). */ intakeKey?: string },
+  target: IntakeTarget & { title: string; receivedOn?: string; via?: IntakeChannel; /** One request per key and matter: asking again returns the one that exists (`existing`). */ intakeKey?: string; /** Set when the request is a question of the client handed over by Donna: it carries the question, the reason and the urgent flag. */ clientQuestion?: ClientQuestionIntake },
 ): Promise<ServiceResult<{ requestId: string; organizationId: string; existing?: boolean }>> {
   try {
     const access = await writable(db, target);
@@ -88,6 +91,14 @@ export async function createIntakeRequest(
         received_on: target.receivedOn ?? today(),
         created_by: target.userId,
         ...(target.intakeKey ? { intake_key: target.intakeKey } : {}),
+        ...(target.clientQuestion
+          ? {
+              origin: "client_donna",
+              client_question: target.clientQuestion.text,
+              escalation_reason: target.clientQuestion.reason,
+              urgent: target.clientQuestion.urgent,
+            }
+          : {}),
       })
       .select("id")
       .single();
@@ -103,7 +114,13 @@ export async function createIntakeRequest(
       matterId: access.data.matterId,
       actorUserId: target.userId,
       action: "created",
-      detail: { type_id: type.id, complexity: "standard", status: "received", channel: target.via ?? "email" },
+      detail: {
+        type_id: type.id,
+        complexity: "standard",
+        status: "received",
+        channel: target.via ?? "email",
+        ...(target.clientQuestion ? { urgent: target.clientQuestion.urgent, reason: target.clientQuestion.reason } : {}),
+      },
     });
     return ok({ requestId, organizationId: access.data.organizationId });
   } catch (error) {
@@ -233,4 +250,19 @@ export async function loadRequestSources(db: Db, requestIds: string[]): Promise<
   const names = new Map(((groups ?? []) as { org_id: string; group_jid: string; subject: string }[]).map((row) => [`${row.org_id}|${row.group_jid}`, row.subject]));
   for (const row of made) if (!sources.has(row.request_id)) sources.set(row.request_id, { kind: "whatsapp", group: (names.get(`${row.org_id}|${row.group_jid}`) ?? "").slice(0, 200) });
   return sources;
+}
+
+/** The question, the reason and the urgent flag of the requests a client's question made (none for any other request). */
+export async function loadClientQuestions(db: Db, requestIds: string[]): Promise<Map<string, ClientQuestionIntake>> {
+  const found = new Map<string, ClientQuestionIntake>();
+  if (requestIds.length === 0) return found;
+  const { data } = await db
+    .from("matter_requests")
+    .select("id, origin, client_question, escalation_reason, urgent")
+    .in("id", requestIds)
+    .eq("origin", "client_donna")
+    .limit(2_000);
+  for (const row of (data ?? []) as { id: string; client_question: string | null; escalation_reason: string | null; urgent: boolean | null }[])
+    if (row.client_question) found.set(row.id, { text: row.client_question, reason: row.escalation_reason ?? "no_piece", urgent: row.urgent === true });
+  return found;
 }

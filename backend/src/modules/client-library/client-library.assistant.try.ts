@@ -13,6 +13,7 @@ import { answerClientQuestion, type AssistantDeps } from "./client-library.assis
 import {
   CLIENT_QUESTION_REQUIRED_CODE,
   CLIENT_QUESTION_TOO_LONG_CODE,
+  escalationClientReply,
   QUESTION_MAX_CHARS,
   type AssistantResult,
 } from "./client-library.assistant.shared";
@@ -31,7 +32,14 @@ const toWire = (result: AssistantResult): ClientAssistantResult =>
           version_number: one.versionNumber,
         })),
       }
-    : { kind: "escalated", reason: result.reason, urgent: result.urgent, ...(result.keyIssue ? { key_issue: result.keyIssue } : {}) };
+    : {
+        kind: "escalated",
+        reason: result.reason,
+        urgent: result.urgent,
+        ...(result.keyIssue ? { key_issue: result.keyIssue } : {}),
+        // What the client would be told. «Probar como cliente» only shows it: no request is made.
+        client_reply: escalationClientReply(result.urgent),
+      };
 
 export async function tryClientAssistant(
   db: Db,

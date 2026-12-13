@@ -83,8 +83,13 @@ export type RequestRow = {
   updated_at: string;
 };
 
-export function toRequest(row: RequestRow, roundCount: number, source: MatterRequest["source"] = null): MatterRequest {
-  return { ...row, round_count: roundCount, source };
+export function toRequest(
+  row: RequestRow,
+  roundCount: number,
+  source: MatterRequest["source"] = null,
+  clientQuestion: { text: string; reason: string; urgent: boolean } | null = null,
+): MatterRequest {
+  return { ...row, round_count: roundCount, source, ...(clientQuestion ? { client_question: clientQuestion as NonNullable<MatterRequest["client_question"]> } : {}) };
 }
 
 export type EventRow = {

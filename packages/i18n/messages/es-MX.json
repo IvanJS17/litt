@@ -6006,6 +6006,7 @@
     "citation": "{title} · versión {number}",
     "citationUnnamed": "Documento sin nombre",
     "escalated": "Se turnaría al abogado: {reason}",
+    "clientWouldGet": "El cliente recibiría: “{reply}”",
     "urgentNote": "La pregunta parece urgente. Donna no promete ningún tiempo de respuesta.",
     "reason": {
       "no_piece": "los documentos permitidos para el cliente no responden esta pregunta.",
@@ -6292,6 +6293,7 @@
       "emptyWrite": "Crea la primera solicitud de esta iguala.",
       "emptyRead": "Todavía nadie ha creado una solicitud en este asunto.",
       "fromWhatsapp": "WhatsApp · {group}",
+      "fromClientDonna": "Pregunta del cliente",
       "assignedTo": "{name} ({level})"
     },
     "fields": {
@@ -6348,6 +6350,10 @@
       "saving": "Guardando…",
       "save": "Guardar cambios",
       "fromWhatsapp": "Llegó por WhatsApp · {group}",
+      "fromClientDonna": "Pregunta del cliente turnada por Donna",
+      "clientQuestionTitle": "Pregunta del cliente",
+      "clientQuestionReason": "Motivo: {reason}",
+      "clientQuestionUrgent": "Marcada como urgente. No se prometió ningún tiempo de respuesta.",
       "datesOpen": "Recibida el {received}.",
       "datesClosed": "Recibida el {received} y cerrada el {closed}.",
       "assignTrainee": "Las personas en formación no asignan solicitudes. Lo hace un abogado responsable."

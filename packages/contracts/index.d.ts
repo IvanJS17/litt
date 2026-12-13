@@ -2774,6 +2774,8 @@ export type MatterRequest = {
   round_count: number;
   /** Set when a WhatsApp group made the request: the group's name. Null for any other origin. */
   source?: { kind: "whatsapp"; group: string } | null;
+  /** Set when the client's assistant handed a question to the lawyer: the question, why, and whether it looked urgent. */
+  client_question?: { text: string; reason: ClientAssistantEscalationReason; urgent: boolean };
   version: number;
   created_at: string;
   updated_at: string;
@@ -4076,6 +4078,8 @@ export type ClientAssistantResult =
       urgent: boolean;
       /** Present when `reason` is `no_key`: what the firm has not set. */
       key_issue?: "donna_model_missing" | "donna_key_missing";
+      /** The fixed phrase the client would receive (es-MX). «Probar como cliente» creates no request. */
+      client_reply: string;
     };
 
 // ---------------------------------------------------------------------------

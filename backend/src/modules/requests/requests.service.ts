@@ -19,6 +19,7 @@ export {
   nextIntakeRound,
   startIntakeDocumentTriage,
   startIntakeTriage,
+  type ClientQuestionIntake,
   type IntakeChannel,
 } from "./requests.intake";
 export { channelGap } from "./requests.triage.channel";

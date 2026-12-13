@@ -135,14 +135,15 @@ who authorized them and when, and **«Vence el …»**.
 
 ## The assistant and «Probar como cliente»
 
-`answerClientQuestion({ db, projectId, question, door, askedBy, now })`
+`answerClientQuestion({ db, projectId, question, door, askedBy, messageId?, now })`
 (`backend/src/modules/client-library/client-library.assistant.ts`) answers ONE question of a client
 **only from the matter's pieces that count now**, citing each piece it rests on, or says it would hand the
 question to the lawyer and why. It is the function the client's own door (WhatsApp, a later slice) will call;
-today only the lawyer's test screen does (`door: "prueba"`). Nothing is sent anywhere and **no request is created**.
+today only the lawyer's test screen does (`door: "prueba"`). Nothing is sent anywhere. An answer never creates a request; an
+escalation from the client's own door creates one (see «Escalation» below), and the lawyer's test door never does.
 
 - **Result.** `{ kind: "answered", text, citations: [{ documentId, versionId, title, versionNumber }], urgent }` or
-  `{ kind: "escalated", reason, urgent, keyIssue? }`. Reasons: `no_piece` (the pieces do not answer, or none counts),
+  `{ kind: "escalated", reason, urgent, keyIssue?, requestId? }`. Reasons: `no_piece` (the pieces do not answer, or none counts),
   `excluded_topic`, `action`, `urgent`, `no_key` (with `keyIssue`: `donna_model_missing` / `donna_key_missing`) and
   `unavailable` (the model could not answer now).
 - **What it reads.** Only this matter's pieces whose state is `current` (current version, the bytes the mark was
@@ -162,7 +163,13 @@ today only the lawyer's test screen does (`door: "prueba"`). Nothing is sent any
 - **The code decides, not the model.** Every cited reference must be one of the pieces it was given and at
   least one must be cited, else `no_piece`. Right before returning, the pieces are read again: a mark removed, a file
   replaced or a document trashed while the model worked, or an asker who can no longer open the document, sends the
-  question to the lawyer instead of the answer.
+  question to the lawyer instead of the answer; **every** piece the model was given is checked again, not only the cited
+  ones. An answer that states a deadline or term, an amount of money, or a date (`answerStatesRestrictedFact`, plain
+  bounded patterns over the already bounded reply) is handed over as `excluded_topic` however the model worded it. The
+  topics are looked for in the question up to 20,000 characters, not only in the 1,500 the model reads; a longer one goes
+  to the lawyer. If the matter stops being a private retainer between the caller's check and the read, the result
+  (`escalated`, `unavailable`) is written to the audit log (`client_assistant.escalated`), since the question's own table
+  belongs to a private retainer.
 - **What never reaches a model.** A request to do something (schedule, sign, change a contract) is `action`; a
   deadline or legal term, an amount or fee, strategy or new advice is `excluded_topic` (a fixed default list of words,
   `client-library.assistant.shared.ts`; it errs toward the lawyer). An urgent word («urgente», «hoy», «vence»…) only
@@ -170,7 +177,8 @@ today only the lawyer's test screen does (`door: "prueba"`). Nothing is sent any
   are never computed or stated.
 - **The record.** Each question and its result is one row of `client_assistant_events` (insert-only, also against
   TRUNCATE; door, who asked, answered or handed over, reason, urgent, the document versions cited, the question's
-  SHA-256 and length, never its text or the answer), written before the result is returned; if it cannot be written
+  SHA-256 and length, never its text or the answer; for `no_key`, which setting was missing (`key_issue`); for an escalation of
+  the client's door, the id of the request it created or of the one a retried message had already created), written before the result is returned; if it cannot be written
   nothing is given. Nobody reads the table from the browser. Open for the client's door: how the sender is recorded.
 - **«Probar como cliente»** (`POST /projects/:projectId/client-library/try`, body `{ "question" }`): for an owner or
   editor of an open retainer matter who is not in training (the same access as marking a piece; a viewer, a trainee
@@ -179,6 +187,30 @@ today only the lawyer's test screen does (`door: "prueba"`). Nothing is sent any
   second factor. In «Para el cliente», below «Quién puede preguntar», the section **«Probar como cliente»** has a
   box and **«Preguntar»**; it shows the answer with the document and version it cites, or **«Se turnaría al
   abogado: …»** with the reason in plain words. It is hidden from people who may not use it.
+
+## Escalation (what the lawyer and the client get)
+
+`escalateClientQuestion({ db, projectId, question, reason, urgent, door, sender, messageId, now })`
+(`client-library.assistant.escalate.ts`) is called by `answerClientQuestion` for every escalation.
+
+- **Door `whatsapp` (the client's own).** Creates ONE request of the matter, through the same path as the email and
+  WhatsApp intakes (`createIntakeRequest`, `requests.intake.ts`): type «Otro» (the firm's `other` type), received, nobody
+  assigned, history event `created` with `channel: "client_donna"`. It belongs to the matter and counts toward the quarter's
+  cap and the report exactly like any other request (those read `matter_requests`). It carries `origin = 'client_donna'`,
+  the question (`client_question`, up to 1,500 characters; the title is «Pregunta del cliente · » plus its first words),
+  the reason (`escalation_reason`: the lawyer's request view says it in plain words) and `urgent`. The question is
+  internal content: the assistant never reads requests (see «What it reads»). Donna's triage is not started (there are no
+  documents to read). It is made in the name of the member the work is done for (`sender`), who must still be able to write
+  in the matter; if the request cannot be made, nothing is given and nothing is recorded.
+- **Once per message.** The request's `intake_key` is `client_donna:<door>:<sha256 of the message id>` (unique per matter),
+  so a retried message finds the request it made. `messageId` is required for this door.
+- **Door `prueba` («Probar como cliente»).** Creates nothing. The result shows «Se turnaría al abogado: <motivo>» and
+  «El cliente recibiría: “<frase>”».
+- **What the client is told.** One fixed phrase, no model, no time promised, the same for every reason (a missing key or an
+  unavailable model is never revealed): «Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.»,
+  and for an urgent question the same plus «La marcamos como urgente.». They live in `ESCALATION_CLIENT_REPLIES`
+  (`client-library.assistant.shared.ts`, es-MX and en-US) and are read with `escalationClientReply(urgent, locale)`; the
+  client's door (C6-5) sends them.
 
 ## Second factor
 
@@ -238,7 +270,9 @@ Copy is in es-MX and en-US.
   record).
 - The assistant: `clientAssistant.routes.test.ts` (a scripted model, in-memory database, the real access checks: what it
   reads, no model call without a piece or without the firm's model and key, the fences, the citation checks, a piece revoked
-  while the model works, who may ask, the record), `clientAssistant.shared.test.ts`, `clientAssistant.rateLimit.test.ts`.
+  while the model works, who may ask, the record, and the escalation: one request per message, none for an answer or for the
+  test door), `clientAssistant.shared.test.ts`, `clientAssistant.rateLimit.test.ts`; that the request counts toward the cap
+  and the report: `retainerCap.routes.test.ts`.
 - `clientLibrary.postgres.test.ts` and `clientAssistant.postgres.test.ts` need `MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>`
   and **skips itself everywhere else, CI included**: no workflow sets that variable. Run it by hand when
   the table or its migrations change.

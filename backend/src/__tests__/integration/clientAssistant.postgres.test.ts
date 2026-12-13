@@ -54,8 +54,8 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
         const migration = readFileSync(resolve(process.cwd(), "migrations", "20261212_06_litt_client_assistant_events.sql"), "utf8");
         psql(migration);
         psql(migration);
-        // The later one (the key issue) re-runs over the final shape the same way.
-        for (const name of ["20261212_07_litt_client_assistant_key_issue.sql"]) {
+        // The later two (the key issue; the escalation request) re-run over the final shape the same way.
+        for (const name of ["20261212_07_litt_client_assistant_key_issue.sql", "20261212_08_litt_client_assistant_escalation.sql"]) {
             const later = readFileSync(resolve(process.cwd(), "migrations", name), "utf8");
             psql(later);
             psql(later);
@@ -70,6 +70,7 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
         // Replica mode skips the guard triggers (insert-only) for the cleanup only.
         psql(`set session_replication_role = replica;
             truncate public.client_assistant_events cascade;
+            delete from public.matter_requests; delete from public.matter_request_types;
             delete from public.matters; delete from public.workspaces; delete from public.org_members;
             delete from public.organizations; delete from auth.users;`);
         psql(`insert into auth.users(id, email) values (${q(USER)}, 'u@example.test');
@@ -82,14 +83,43 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
     it("is created by the migration over the final schema without changing it (re-run twice in setup)", () => {
         expect(psql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.client_assistant_events'::regclass and not tgisinternal`)).toBe("client_assistant_events_guard_trigger,client_assistant_events_no_truncate_trigger");
         expect(psql(`select count(*) from public.schema_migrations where filename = '20261212_06_litt_client_assistant_events.sql'`)).toBe("1");
-        expect(psql(`select count(*) from public.schema_migrations where filename = '20261212_07_litt_client_assistant_key_issue.sql'`)).toBe("1");
+        expect(psql(`select count(*) from public.schema_migrations where filename in ('20261212_07_litt_client_assistant_key_issue.sql', '20261212_08_litt_client_assistant_escalation.sql')`)).toBe("2");
     });
+
+    const REQUEST = 50;
+    const TYPE = 51;
+    const request = (extra: string) => `insert into public.matter_requests(id, matter_id, type_id, title, complexity, ${extra.split("|")[0]})
+        values (${q(REQUEST)}, ${q(MATTER)}, ${q(TYPE)}, 'Pregunta del cliente', 'standard', ${extra.split("|")[1]})`;
+    const withType = () => psql(`insert into public.matter_request_types(id, organization_id, seed_key, sort_order) values (${q(TYPE)}, ${q(ORG)}, 'other', 10)`);
 
     it("keeps which firm setting was missing, only for a hand-over for lack of a key", () => {
         psql(row({ reason: "no_key" }).replace("urgent, cited", "urgent, key_issue, cited").replace("false,\n", "false, 'donna_model_missing',\n"));
         expect(psql("select key_issue from public.client_assistant_events")).toBe("donna_model_missing");
         const other = row({ reason: "no_piece" }).replace("urgent, cited", "urgent, key_issue, cited").replace("false,\n", "false, 'donna_model_missing',\n");
         expect(failure(other)).toContain("client_assistant_events_key_issue_check");
+    });
+
+    it("names the request an escalation of the client's own door created, and only that kind of row", () => {
+        withType();
+        psql(request("origin, client_question, escalation_reason, urgent|'client_donna', 'La pregunta', 'no_piece', true"));
+        const named = (door: string, result: string, id: number) =>
+            row({ door, result, reason: result === "answered" ? null : "no_piece" }).replace("urgent, cited", "urgent, request_id, cited").replace("false,\n", `false, ${q(id)},\n`);
+        psql(named("whatsapp", "escalated", REQUEST));
+        expect(psql("select request_id from public.client_assistant_events")).toBe(uid(REQUEST));
+        expect(failure(named("prueba", "escalated", REQUEST))).toContain("client_assistant_events_request_shape");
+        expect(failure(named("whatsapp", "escalated", 99))).toContain("client_assistant_events_request_fk");
+        expect(failure(`delete from public.matter_requests where id = ${q(REQUEST)}`)).toContain("client_assistant_events_request_fk");
+    });
+
+    it("a request either has the whole origin (client, question, reason) or none of it", () => {
+        withType();
+        expect(failure(request("origin|'client_donna'"))).toContain("matter_requests_client_donna_shape");
+        expect(failure(request("origin, client_question, escalation_reason|'client_donna', '  ', 'no_piece'"))).toContain("matter_requests_client_donna_shape");
+        expect(failure(request("origin, client_question, escalation_reason|'client_donna', 'x', 'because'"))).toContain("matter_requests_client_donna_shape");
+        expect(failure(request("client_question|'x'"))).toContain("matter_requests_client_donna_shape");
+        expect(failure(request("urgent|true"))).toContain("matter_requests_client_donna_shape");
+        psql(`insert into public.matter_requests(matter_id, type_id, title, complexity) values (${q(MATTER)}, ${q(TYPE)}, 'Otra', 'standard')`);
+        expect(psql("select origin is null and urgent = false from public.matter_requests")).toBe("t");
     });
 
     it("takes an answer with its citations and a hand-over with its reason, numbered in order, dated by the database", () => {

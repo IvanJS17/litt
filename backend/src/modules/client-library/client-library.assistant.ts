@@ -2,7 +2,7 @@
  * The client's assistant (docs/client-library.md, «Probar como cliente»): answers ONE question of a client of a
  * retainer matter ONLY from the matter's pieces that count now, with a citation of each piece it rests on, or says
  * it would hand the question to the lawyer and why. The same function is the one the client's own door (WhatsApp,
- * C6-5) will call; nothing here sends anything anywhere and no request is created.
+ * C6-5) will call; nothing here sends anything anywhere.
  *
  * What it reads, in this order, each step ending the work (without a model) when it finds nothing:
  *   1. the code's own reading of the question: a request to do something, or a topic never answered (deadlines,
@@ -20,6 +20,9 @@
  * model was given is checked again, not only the ones it cited, and an answer that states a deadline, an amount or a
  * date goes to the lawyer however the model worded it.
  * Every result is one insert-only row (`client_assistant_events`) written before it is returned.
+ *
+ * An escalation from the client's own door also creates ONE request for the matter's lawyers
+ * (`escalateClientQuestion`); an answer never does, and the lawyer's test door never does.
  */
 
 import crypto from "node:crypto";
@@ -36,6 +39,7 @@ import type { Db } from "../../lib/supabase";
 import { boundedReference } from "../chat/chat.service";
 import { resolveDonnaChannelRoute } from "../client-profile/client-profile.service";
 import { recordChatEgressOrThrow } from "../user/user.service";
+import { escalateClientQuestion } from "./client-library.assistant.escalate";
 import { loadAssistantScope, type AssistantScope } from "./client-library.assistant.scope";
 import { readLivePieces, type LivePiece } from "./client-library.read";
 import {
@@ -73,6 +77,8 @@ export type AnswerClientQuestionInput = {
   door: AssistantDoor;
   /** The acting identity: a member of the firm whose access gates the pieces and whose firm the work is charged to. */
   askedBy: AssistantAsker;
+  /** The client's message as its door names it. Required to escalate from the client's own door: a retried message makes one request. */
+  messageId?: string;
   now?: Date;
 };
 
@@ -102,6 +108,7 @@ async function recordResult(
     urgent: result.urgent,
     cited: cited.map((one) => ({ document_id: one.documentId, version_id: one.versionId, version_number: one.versionNumber })),
     key_issue: result.kind === "escalated" ? (result.keyIssue ?? null) : null,
+    request_id: result.kind === "escalated" ? (result.requestId ?? null) : null,
     question_sha256: crypto.createHash("sha256").update(question, "utf8").digest("hex"),
     question_chars: [...question].length,
     created_at: (input.now ?? new Date()).toISOString(),
@@ -110,7 +117,10 @@ async function recordResult(
   if (error) throw new Error("Client assistant record failed", { cause: error });
 }
 
-/** Records an escalation and returns it. */
+/**
+ * Records an escalation and returns it. From the client's own door it first makes the request for the lawyers (one per
+ * message), and the record names it; from the test door nothing is made.
+ */
 async function escalate(
   db: Db,
   scope: Scope,
@@ -120,7 +130,24 @@ async function escalate(
   urgent: boolean,
   keyIssue?: KeyIssue,
 ): Promise<AssistantResult> {
-  const result: AssistantResult = { kind: "escalated", reason, urgent, ...(keyIssue ? { keyIssue } : {}) };
+  const handed = await escalateClientQuestion({
+    db,
+    projectId: input.projectId,
+    question,
+    reason,
+    urgent,
+    door: input.door,
+    sender: input.askedBy,
+    messageId: input.messageId,
+    now: input.now,
+  });
+  const result: AssistantResult = {
+    kind: "escalated",
+    reason,
+    urgent,
+    ...(keyIssue ? { keyIssue } : {}),
+    ...(handed.requestId ? { requestId: handed.requestId } : {}),
+  };
   await recordResult(db, scope, input, question, result, []);
   return result;
 }

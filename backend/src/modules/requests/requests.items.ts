@@ -22,7 +22,7 @@ import { isTrainingMember } from "../../lib/training";
 import { isUuid } from "../../lib/uuid";
 import { listAssignees } from "./requests.assignees";
 import { getAssigneeStatuses } from "./requests.load";
-import { loadRequestSources } from "./requests.intake";
+import { loadClientQuestions, loadRequestSources } from "./requests.intake";
 import { loadRequestEvents, recordRequestEvent } from "./requests.events";
 import { loadRounds } from "./requests.rounds";
 import {
@@ -101,6 +101,7 @@ export async function listMatterRequests(
     const counts = await roundCounts(db, rows.map((row) => row.id));
     if (!counts.ok) return counts;
     const sources = await loadRequestSources(db, rows.map((row) => row.id));
+    const questions = await loadClientQuestions(db, rows.map((row) => row.id));
     const assignees = canWrite
       ? await listAssignees(db, { matterId, organizationId })
       : ok([]);
@@ -115,7 +116,7 @@ export async function listMatterRequests(
       canWrite && !(await isTrainingMember(db, actor.userId, organizationId));
     return ok({
       ...base,
-      requests: rows.map((row) => toRequest(row, counts.data.get(row.id) ?? 0, sources.get(row.id) ?? null)),
+      requests: rows.map((row) => toRequest(row, counts.data.get(row.id) ?? 0, sources.get(row.id) ?? null, questions.get(row.id) ?? null)),
       types: types.data.map(toType),
       assignees: loads?.ok
         ? assignees.data.map((person) => ({ ...person, load_status: loads.data.get(person.user_id) ?? null }))
@@ -150,7 +151,7 @@ async function detail(db: Db, row: RequestRow): Promise<ServiceResult<MatterRequ
   if (!rounds.ok) return rounds;
   if (!events.ok) return events;
   const distinct = new Set(rounds.data.map((round) => round.round_number)).size;
-  return ok({ ...toRequest(row, distinct, (await loadRequestSources(db, [row.id])).get(row.id) ?? null), rounds: rounds.data, events: events.data });
+  return ok({ ...toRequest(row, distinct, (await loadRequestSources(db, [row.id])).get(row.id) ?? null, (await loadClientQuestions(db, [row.id])).get(row.id) ?? null), rounds: rounds.data, events: events.data });
 }
 
 export async function getMatterRequest(
