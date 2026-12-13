@@ -14,7 +14,7 @@ vi.mock("../../../lib/aiCallUsage", () => ({ recordAiCallUsage: vi.fn(async () =
 import { hashWhatsappSender } from "../../../lib/whatsappSender";
 import { loadClientQuestions } from "../../requests/requests.intake";
 import { escalateClientQuestion } from "../../client-library/client-library.assistant.escalate";
-import { ESCALATION_CLIENT_REPLIES, DOOR_CLIENT_REPLIES } from "../../client-library/client-library.assistant.shared";
+import { ESCALATION_CLIENT_REPLIES } from "../../client-library/client-library.assistant.shared";
 import { setWhatsappDoorSwitch } from "../../client-library/client-library.whatsapp";
 import type { AnswerClientQuestionInput } from "../../client-library/client-library.assistant";
 import type { AssistantResult } from "../../client-library/client-library.assistant.shared";
@@ -189,7 +189,7 @@ describe("a mention in a group whose switch is on", () => {
     expect(Object.fromEntries(states())).toEqual({ M1: "handled", M2: "handled", M3: null });
   });
 
-  it("a sender that is not authorized, is expired, or is a LID that cannot be turned into a number gets the fixed phrase, no model, and W-3 keeps the message", async () => {
+  it("a sender that is not authorized, is expired, or is a LID that cannot be turned into a number gets no reply, no model, and W-3 keeps the message", async () => {
     await switchOn();
     for (const [id, participant, map] of [
       ["U1", "5215599990000@s.whatsapp.net", {}],
@@ -197,18 +197,18 @@ describe("a mention in a group whose switch is on", () => {
     ] as const) {
       const tools = toolsOf(map);
       await sinkOf(doorOf())(target(), incoming({ id, participant, mention: true, tools }));
-      expect(tools.replies).toEqual([DOOR_CLIENT_REPLIES["es-MX"].notAuthorized]);
+      expect(tools.replies).toEqual([]);
     }
-    expect(DOOR_CLIENT_REPLIES["es-MX"].notAuthorized).toBe("Pide a tu contacto en el despacho que te agregue.");
     // Expired: the authorization is over 12 months old.
     db.tables.client_authorized_events!.length = 0;
     authorize(new Date(NOW - 400 * 86_400_000).toISOString());
     const expired = toolsOf();
     await sinkOf(doorOf())(target(), incoming({ id: "U2", mention: true, tools: expired }));
-    expect(expired.replies).toEqual([DOOR_CLIENT_REPLIES["es-MX"].notAuthorized]);
+    expect(expired.replies).toEqual([]);
     expect(answer).not.toHaveBeenCalled();
     expect(requests()).toHaveLength(0);
     expect(Object.fromEntries(states())).toEqual({ U1: null, U3: null, U2: null });
+    expect(outbox()).toHaveLength(0);
   });
 
   it("a LID sender that the library maps to an authorized number is answered", async () => {
@@ -242,7 +242,7 @@ describe("a mention in a group whose switch is on", () => {
     expect(tools.replies).toHaveLength(1);
     expect(answer).toHaveBeenCalledTimes(1);
     // And even a second run of the door for the same message (a process that restarted) makes no second request or reply.
-    const plan = { orgId: ORG, groupJid: GROUP, projectId: P.team, matterId: M.team, askedBy: OWNER, waMessageId: "E1" };
+    const plan = { orgId: ORG, groupJid: GROUP, projectId: P.team, matterId: M.team, askedBy: OWNER, senderHash: hashWhatsappSender(ORG, CLIENT_PN), waMessageId: "E1" };
     await doorOf().run(plan, incoming({ id: "E1", mention: true, text: "@99887766 ¿Me conviene renovar?", tools }), { kind: "text", text: "@99887766 ¿Me conviene renovar?", waMessageId: "E1", fromMe: false } as never);
     expect(requests()).toHaveLength(1);
     expect(tools.replies).toHaveLength(1);
@@ -263,15 +263,72 @@ describe("a mention in a group whose switch is on", () => {
     expect(db.tables.matter_request_types!.find((type) => type.id === requests()[0]!.type_id)).toMatchObject({ seed_key: "other" });
   });
 
-  it("a picture, a voice note or an empty mention is asked for in writing: no model, no request, and the batch skips it", async () => {
+  it("an authorized picture, voice note or empty mention ESCALATES: one request, the fixed hand-over phrase, no model, and a retry makes no second", async () => {
     await switchOn();
     const tools = toolsOf();
-    await sinkOf(doorOf())(target(), incoming({ id: "I1", kind: "image", mention: true, tools }));
-    await sinkOf(doorOf())(target(), incoming({ id: "T1", text: "@99887766", mention: true, tools }));
-    expect(tools.replies).toEqual([DOOR_CLIENT_REPLIES["es-MX"].writeQuestion, DOOR_CLIENT_REPLIES["es-MX"].writeQuestion]);
+    const sink = sinkOf(doorOf());
+    await sink(target(), incoming({ id: "I1", kind: "image", mention: true, tools }));
+    await sink(target(), incoming({ id: "T1", text: "@99887766", mention: true, tools }));
+    await sink(target(), incoming({ id: "T1", text: "@99887766", mention: true, tools }));
+    expect(tools.replies).toEqual([ESCALATION_CLIENT_REPLIES["es-MX"].normal, ESCALATION_CLIENT_REPLIES["es-MX"].normal]);
     expect(answer).not.toHaveBeenCalled();
-    expect(requests()).toHaveLength(0);
+    expect(requests().map((row) => [row.origin, row.client_question, row.escalation_reason, row.client_sender_hash])).toEqual([
+      ["client_donna", "[imagen]", "no_piece", hashWhatsappSender(ORG, CLIENT_PN)],
+      ["client_donna", "[mención sin pregunta]", "no_piece", hashWhatsappSender(ORG, CLIENT_PN)],
+    ]);
+    expect(db.tables.client_assistant_events).toMatchObject([
+      { door: "whatsapp", result: "escalated", reason: "no_piece", request_id: requests()[0]!.id, sender_hash: hashWhatsappSender(ORG, CLIENT_PN) },
+      { door: "whatsapp", result: "escalated", reason: "no_piece", request_id: requests()[1]!.id },
+    ]);
     expect(Object.fromEntries(states())).toEqual({ I1: "handled", T1: "handled" });
+  });
+
+  it("nothing is ever enqueued or sent unless the sender is authorized and the door is on, open and in scope: no reply row, no send, no audit", async () => {
+    // Switch off.
+    const off = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "Z0", mention: true, tools: off }));
+    await switchOn();
+    // Not listed, an unresolved LID, expired.
+    const stranger = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "Z1", participant: "5215599990000@s.whatsapp.net", mention: true, tools: stranger }));
+    await sinkOf(doorOf())(target(), incoming({ id: "Z2", participant: "8888@lid", mention: true, tools: stranger }));
+    await sinkOf(doorOf())(target(), incoming({ id: "Z3", participant: "8888@lid", text: "@99887766", mention: true, tools: stranger }));
+    db.tables.client_authorized_events!.length = 0;
+    authorize(new Date(NOW - 400 * 86_400_000).toISOString());
+    await sinkOf(doorOf())(target(), incoming({ id: "Z4", mention: true, tools: stranger }));
+    // Archived.
+    db.tables.client_authorized_events!.length = 0;
+    authorize();
+    db.tables.matters!.find((row) => row.id === M.team)!.status = "archived";
+    await sinkOf(doorOf())(target(), incoming({ id: "Z5", mention: true, tools: stranger }));
+    db.tables.matters!.find((row) => row.id === M.team)!.status = "open";
+    // Scope lost between the checks.
+    answer.mockResolvedValue({ kind: "escalated", reason: "unavailable", urgent: false });
+    await sinkOf(doorOf())(target(), incoming({ id: "Z6", mention: true, tools: stranger }));
+    expect(outbox()).toHaveLength(0);
+    expect(off.reply).not.toHaveBeenCalled();
+    expect(stranger.reply).not.toHaveBeenCalled();
+    expect(h.audits.filter((event) => String(event.action).startsWith("whatsapp.donna_"))).toEqual([]);
+    expect(requests()).toHaveLength(0);
+    expect(Object.fromEntries(states())).toEqual({ Z0: null, Z1: null, Z2: null, Z3: null, Z4: null, Z5: null, Z6: null });
+  });
+
+  it("a group is sent at most the bound an hour; over it nothing is sent and the message is W-3's; the hour passing frees it", async () => {
+    vi.stubEnv("WHATSAPP_DOOR_REPLIES_PER_HOUR", "2");
+    try {
+      await switchOn();
+      const tools = toolsOf();
+      for (const id of ["R1", "R2", "R3"]) await sinkOf(doorOf())(target(), incoming({ id, mention: true, tools }));
+      expect(tools.replies).toHaveLength(2);
+      expect(answer).toHaveBeenCalledTimes(2);
+      expect(Object.fromEntries(states())).toEqual({ R1: "handled", R2: "handled", R3: null });
+      wallClock += 3_600_000 + 1_000;
+      await sinkOf(doorOf())(target(), incoming({ id: "R4", mention: true, tools }));
+      expect(tools.replies).toHaveLength(3);
+    } finally {
+      vi.unstubAllEnvs();
+      process.env.USER_API_KEYS_ENCRYPTION_SECRET = "test-secret-for-the-door-suite";
+    }
   });
 
   it("an archived matter is silent: no reply, no request, W-3 as today", async () => {
@@ -426,6 +483,35 @@ describe("the batch and what the door handled", () => {
     expect(conversation).toContain("revisar un contrato nuevo");
     expect(conversation).not.toContain("Qué incluye mi iguala");
     expect(requests()).toHaveLength(0);
+  });
+
+  it("a message the door already made its request for is not read for a second one, even if the process died before marking it", async () => {
+    await switchOn();
+    donnaOn();
+    classify.mockResolvedValue({ kind: "new" });
+    const tools = toolsOf();
+    answer.mockImplementation(async (input) => {
+      const handed = await escalateClientQuestion({ db: input.db, projectId: input.projectId, question: input.question, reason: "no_piece", urgent: false, door: "whatsapp", sender: input.askedBy, messageId: input.messageId });
+      return { kind: "escalated", reason: "no_piece", urgent: false, requestId: handed.requestId! };
+    });
+    await sinkOf(doorOf())(target(), incoming({ id: "C1", mention: true, text: "@99887766 ¿Me conviene renovar?", tools }));
+    expect(requests()).toHaveLength(1);
+    // The crash window: the request exists, the message was never marked.
+    for (const row of db.tables.whatsapp_messages!) row.donna_state = null;
+    wallClock += BATCH_QUIET_MS + 1_000;
+    await runner().tick();
+    expect(classify).not.toHaveBeenCalled();
+    expect(triage).not.toHaveBeenCalled();
+    expect(requests()).toHaveLength(1);
+  });
+
+  it("a reply given up on after 10 minutes is an audit row, not silence", async () => {
+    await switchOn();
+    (db.tables.whatsapp_donna_replies ??= []).push({ id: "r1", org_id: ORG, group_jid: GROUP, project_id: P.team, wa_message_id: "W1", status: "pending", reply_text: "Respuesta", created_at: new Date(NOW).toISOString() });
+    wallClock += 11 * 60_000;
+    await runner().tick();
+    expect(db.tables.whatsapp_donna_replies![0]).toMatchObject({ status: "failed", reply_text: null });
+    expect(h.audits.find((event) => event.action === "whatsapp.donna_reply_expired")).toMatchObject({ userId: OWNER, detail: { reply_id: "r1", project_id: P.team } });
   });
 
   it("when every message of the batch was the door's, nothing is classified and no request is made", async () => {

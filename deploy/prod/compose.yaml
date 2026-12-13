@@ -514,6 +514,8 @@ services:
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
       # Despachos que un proceso mantiene conectados a la vez. Vacío o inválido: 10.
       WHATSAPP_MAX_SESSIONS: ${WHATSAPP_MAX_SESSIONS:-}
+      # Lo más que Donna responde a un grupo por hora (docs/whatsapp.md, «Donna answers in the group»). Vacío o inválido: 20.
+      WHATSAPP_DOOR_REPLIES_PER_HOUR: ${WHATSAPP_DOOR_REPLIES_PER_HOUR:-}
       # El tope de memoria del proceso que convierte las fotos HEIC de un grupo a JPEG (docs/media.md).
       EXTRACTION_MAX_MEMORY_MB: '512'
       # Lo que el lote de un grupo necesita en este proceso (docs/whatsapp.md): guardar archivos y el documento

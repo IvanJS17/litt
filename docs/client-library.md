@@ -5,8 +5,8 @@ A lawyer of a retainer (iguala) matter marks one version of a document as
 read later, through the assistant. A second list, **who can ask**, holds the
 people of the client a lawyer authorized to ask the assistant (see «Who can
 ask» below). This page describes what exists today: marking, the list, removing a
-mark, the people authorized, and their record. Nothing reaches the client yet: no
-bot reads either list, and LiTT sends nothing.
+mark, the people authorized, and their record. The assistant reads both lists. The only thing that reaches the
+client is Donna's reply in the matter's WhatsApp group, off by default per matter and only to authorized people (see «The WhatsApp group door» below).
 
 ## Who may do what
 

@@ -211,18 +211,14 @@ export function escalationClientReply(urgent: boolean, locale: ReplyLocale = "es
 
 // ─── What the client is told at the WhatsApp group door (C6-5) ────────────
 
-/** Fixed phrases of the group door that no model writes. Both languages; the firm's reply language picks one. */
-export const DOOR_CLIENT_REPLIES: Record<ReplyLocale, { notAuthorized: string; writeQuestion: string; source: (title: string, version: number | null) => string }> = {
-  "es-MX": {
-    notAuthorized: "Pide a tu contacto en el despacho que te agregue.",
-    writeQuestion: "Escribe tu pregunta en texto, junto con la mención, para que pueda atenderla.",
-    source: (title, version) => `Fuente: ${title}${version === null ? "" : ` (versión ${version})`}`,
-  },
-  "en-US": {
-    notAuthorized: "Ask your contact at the firm to add you.",
-    writeQuestion: "Please write your question as text, together with the mention, so I can look at it.",
-    source: (title, version) => `Source: ${title}${version === null ? "" : ` (version ${version})`}`,
-  },
+/**
+ * What the group door writes besides the fixed hand-over phrase: the label of a citation line. Both languages; the firm's
+ * reply language picks one. A sender who is not authorized gets NO reply at all (W-3 keeps the message), and a message
+ * with no text is handed to the lawyer like any question the pieces cannot answer: neither has a phrase of its own.
+ */
+export const DOOR_CLIENT_REPLIES: Record<ReplyLocale, { source: (title: string, version: number | null) => string }> = {
+  "es-MX": { source: (title, version) => `Fuente: ${title}${version === null ? "" : ` (versión ${version})`}` },
+  "en-US": { source: (title, version) => `Source: ${title}${version === null ? "" : ` (version ${version})`}` },
 };
 
 /** The most characters of one reply to the group (the answer is cut first, never the citations). */

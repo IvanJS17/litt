@@ -51,6 +51,9 @@ begin
     raise exception 'client_whatsapp_door_events is insert-only; % is not allowed', tg_op
       using errcode = '55000';
   end if;
+  if new.matter_id is null then
+    return new;
+  end if;
   if not exists (
     select 1 from public.matters m
     where m.id = new.matter_id and m.is_retainer and m.visibility = 'private'
@@ -89,7 +92,7 @@ create table if not exists public.whatsapp_donna_replies (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references public.organizations(id) on delete cascade,
   group_jid text not null check (char_length(group_jid) between 1 and 128),
-  project_id uuid not null,
+  project_id uuid not null references public.projects(id) on delete cascade,
   wa_message_id text not null check (char_length(wa_message_id) between 1 and 128),
   status text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
   reply_text text check (reply_text is null or char_length(reply_text) <= 2000),

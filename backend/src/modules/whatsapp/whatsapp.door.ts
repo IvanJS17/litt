@@ -6,7 +6,9 @@
  *   - the message MENTIONS the linked account (its phone-number id or its LID, `contextInfo.mentionedJid`) or REPLIES to a
  *     message Donna sent in that group (the quoted id is one this door sent). Any other message follows W-3 as today;
  *   - the sender is a person the lawyers authorized (a LID is turned into the phone number through WhatsApp's own mapping;
- *     one that cannot be turned is not authorized).
+ *     one that cannot be turned is not authorized), and the group is under its bound of replies for the hour.
+ * Everything that decides whether the door may SEND is decided in `plan`, before anything is stored for it or queued: a sender who
+ * is not authorized (or expired, or an unresolved LID) gets no reply of any kind and the message is W-3's exactly as before.
  * An authorized question runs `answerClientQuestion`, the very core of «Probar como cliente», as the person who assigned the
  * group. What goes back to the group is the answer with its citations, or the fixed phrase of a hand-over: never an
  * internal detail. A message the door handles is marked `donna_state = 'handled'`, so the batch does not also turn it into
@@ -17,16 +19,18 @@
  * number of times and recorded, and the model is never asked again for a retry.
  */
 
+import { createHash } from "node:crypto";
 import { AppError } from "../../lib/appError";
 import { recordAudit } from "../../lib/audit";
 import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
+import { envInt } from "../../lib/runtimeConfig";
 import { hashWhatsappSender } from "../../lib/whatsappSender";
 import {
   answerClientQuestion,
-  DOOR_CLIENT_REPLIES,
   doorAnswerReply,
   escalationClientReply,
+  escalateClientQuestion,
   isAuthorizedClientSender,
   isWhatsappDoorOn,
   type ReplyLocale,
@@ -116,8 +120,14 @@ export type DoorPlan = {
   matterId: string;
   /** The member everything runs for: the one who assigned the group (the same person W-3 acts for). */
   askedBy: string;
+  /** The W-3 hash of the authorized person who wrote (the phone number's hash, never the number). */
+  senderHash: string;
   waMessageId: string;
 };
+
+/** The most replies the door sends to one group in an hour: an authorized person cannot drive unbounded sends. Over it, the message is W-3's. */
+export const DEFAULT_DOOR_REPLIES_PER_HOUR = 20;
+const HOUR_MS = 3_600_000;
 
 export type DoorDeps = {
   db: Db;
@@ -179,7 +189,27 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
         if (sentError) throw sentError;
         if (((sent ?? []) as unknown[]).length === 0) return null;
       }
-      return { ...target, matterId: matter.id, askedBy: group.assigned_by, waMessageId: message.waMessageId };
+
+      // Who wrote: only a person the lawyers authorized (not removed, not expired) is ever answered. Not listed, expired or a LID
+      // that cannot be turned into a number: the door does nothing at all (no reply, no row, no state) and W-3 keeps the message.
+      const phone = await senderPhoneJid(incoming.raw, incoming.door);
+      if (!phone) return null;
+      const senderHash = hashWhatsappSender(target.orgId, phone);
+      if (!(await authorized(deps.db, target.projectId, senderHash, now()))) return null;
+
+      // A bound on what one group can be sent in an hour (failed ones count: they were tried). Over it, no reply: W-3 as today.
+      const since = new Date(now().getTime() - HOUR_MS).toISOString();
+      const { data: recent, error: recentError } = await deps.db
+        .from("whatsapp_donna_replies")
+        .select("id")
+        .eq("org_id", target.orgId)
+        .eq("group_jid", target.groupJid)
+        .gte("created_at", since)
+        .limit(envInt("WHATSAPP_DOOR_REPLIES_PER_HOUR", DEFAULT_DOOR_REPLIES_PER_HOUR));
+      if (recentError) throw recentError;
+      if (((recent ?? []) as unknown[]).length >= envInt("WHATSAPP_DOOR_REPLIES_PER_HOUR", DEFAULT_DOOR_REPLIES_PER_HOUR)) return null;
+
+      return { ...target, matterId: matter.id, askedBy: group.assigned_by, senderHash, waMessageId: message.waMessageId };
     } catch (error) {
       // Fails closed: the door does nothing, W-3 goes on as before.
       reportError(new AppError("whatsapp.door_plan_failed", "[whatsapp] the group door could not decide", { cause: error }), { tags: { operation: "whatsapp.door.plan" } });
@@ -204,7 +234,7 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
     try {
       const { data, error } = await deps.db
         .from("whatsapp_donna_replies")
-        .insert({ org_id: p.orgId, group_jid: p.groupJid, project_id: p.projectId, wa_message_id: p.waMessageId, status: "pending", reply_text: text, attempts: 0 })
+        .insert({ org_id: p.orgId, group_jid: p.groupJid, project_id: p.projectId, wa_message_id: p.waMessageId, status: "pending", reply_text: text, attempts: 0, created_at: now().toISOString() })
         .select("id")
         .single();
       // One reply per message: a message that already has one gets no second.
@@ -268,17 +298,7 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
       }
     };
     try {
-      // 1. Who wrote. Not listed, expired or a LID that cannot be turned into a number: the fixed phrase, no model, and W-3 keeps the message.
-      const phone = await senderPhoneJid(incoming.raw, tools);
-      const senderHash = phone ? hashWhatsappSender(p.orgId, phone) : null;
-      const allowed = senderHash ? await authorized(deps.db, p.projectId, senderHash, now()) : false;
-      if (!allowed) {
-        await release();
-        await deliver(p, tools, "not_authorized", DOOR_CLIENT_REPLIES[locale].notAuthorized);
-        return;
-      }
-
-      // 2. The member the work is done for must still be able to write in the matter: if not, nothing is answered and W-3 waits as today.
+      // 1. The member the work is done for must still be able to write in the matter: if not, nothing is answered and W-3 waits as today.
       const access = await checkIntakeTarget(deps.db, { matterId: p.matterId, projectId: p.projectId, userId: p.askedBy });
       if (!access.ok) {
         if (access.kind === "error") throw access.error;
@@ -286,11 +306,43 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
         return;
       }
 
-      // 3. Only text is read: a picture, a voice note or a file (or an empty mention) is asked for in writing. No model, no request.
+      // 2. Only text is read. A picture, a voice note, a file, or a mention with no question is handed to the lawyer like any
+      //    question the pieces cannot answer: ONE request (a retried message makes no second), the fixed phrase, and no model.
       const question = message.kind === "text" ? questionOf(message.text, tools.ownIds) : "";
       if (question === "") {
+        const noun = message.kind === "image" ? "imagen" : message.kind === "voice" ? "nota de voz" : message.kind === "file" ? "archivo" : "mención sin pregunta";
+        const text = `[${noun}]${message.kind !== "text" && message.text ? ` ${message.text}` : ""}`.slice(0, 1_500);
+        const handed = await escalateClientQuestion({
+          db: deps.db,
+          projectId: p.projectId,
+          question: text,
+          reason: "no_piece",
+          urgent: false,
+          door: "whatsapp",
+          sender: { userId: p.askedBy },
+          messageId: p.waMessageId,
+          senderHash: p.senderHash,
+          locale,
+          now: now(),
+        });
+        // The record of the result, as the core writes it for a question: recorded before the client is told.
+        const { error: eventError } = await deps.db.from("client_assistant_events").insert({
+          matter_id: p.matterId,
+          door: "whatsapp",
+          asked_by_user_id: p.askedBy,
+          result: "escalated",
+          reason: "no_piece",
+          urgent: false,
+          cited: [],
+          request_id: handed.requestId,
+          question_sha256: createHash("sha256").update(text, "utf8").digest("hex"),
+          question_chars: [...text].length,
+          sender_hash: p.senderHash,
+          created_at: now().toISOString(),
+        });
+        if (eventError) throw new Error("Client assistant record failed", { cause: eventError });
         await setState(p, "handled");
-        await deliver(p, tools, "ask_text", DOOR_CLIENT_REPLIES[locale].writeQuestion);
+        await deliver(p, tools, "escalated_no_text", handed.reply);
         return;
       }
 
@@ -302,7 +354,7 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
         door: "whatsapp",
         askedBy: { userId: p.askedBy },
         messageId: p.waMessageId,
-        senderHash: senderHash!,
+        senderHash: p.senderHash,
         now: now(),
       });
       // The scope was lost between the checks: nothing was made and nothing is said. W-3 goes on as it would have.

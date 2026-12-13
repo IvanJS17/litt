@@ -30,11 +30,12 @@ const ORG = 10;
 const WORKSPACE = 20;
 const MATTER = 30;
 const PLAIN_MATTER = 31;
+const PROJECT = 40;
 const SWITCH_TRIGGERS = "client_whatsapp_door_events_guard_trigger,client_whatsapp_door_events_no_truncate_trigger";
 const flip = (matter: number, enabled: boolean) =>
     `insert into public.client_whatsapp_door_events(matter_id, enabled, actor_user_id) values (${q(matter)}, ${enabled}, ${q(USER)})`;
 const reply = (extra: string) =>
-    `insert into public.whatsapp_donna_replies(org_id, group_jid, project_id, wa_message_id, ${extra.split("|")[0]}) values (${q(ORG)}, '1@g.us', ${q(40)}, 'M1', ${extra.split("|")[1]})`;
+    `insert into public.whatsapp_donna_replies(org_id, group_jid, project_id, wa_message_id, ${extra.split("|")[0]}) values (${q(ORG)}, '1@g.us', ${q(PROJECT)}, 'M1', ${extra.split("|")[1]})`;
 
 describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", () => {
     let created = false;
@@ -66,10 +67,12 @@ describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", (
             truncate public.client_whatsapp_door_events, public.client_assistant_events cascade;
             delete from public.whatsapp_donna_replies;
             delete from public.matter_requests; delete from public.matter_request_types;
+            delete from public.projects;
             delete from public.matters; delete from public.workspaces; delete from public.org_members;
             delete from public.organizations; delete from auth.users;`);
         psql(`insert into auth.users(id, email) values (${q(USER)}, 'u@example.test');
             insert into public.organizations(id, name, kind) values (${q(ORG)}, 'Firm', 'team');
+            insert into public.projects(id, name, org_id) values (${q(PROJECT)}, 'P', ${q(ORG)});
             insert into public.workspaces(id, organization_id, name) values (${q(WORKSPACE)}, ${q(ORG)}, 'W');
             insert into public.matters(id, workspace_id, name, is_retainer) values (${q(MATTER)}, ${q(WORKSPACE)}, 'Iguala', true), (${q(PLAIN_MATTER)}, ${q(WORKSPACE)}, 'Juicio', false);`);
     });
@@ -84,8 +87,10 @@ describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", (
         psql(flip(MATTER, false));
         expect(psql("select string_agg(enabled::text, ',' order by seq) from public.client_whatsapp_door_events")).toBe("true,false");
         expect(failure(flip(PLAIN_MATTER, true))).toContain("the WhatsApp door belongs to a private retainer matter");
-        expect(failure("insert into public.client_whatsapp_door_events(matter_id, enabled) values (null, true)")).toContain("null value");
-        expect(failure(`insert into public.client_whatsapp_door_events(matter_id) values (${q(MATTER)})`)).toContain("null value");
+        // A BEFORE INSERT row trigger runs before the NOT NULL check: a row with no matter is stopped by the guard (no matter is no private retainer),
+        // and only a row that passes the guard reaches the NOT NULL of `enabled`.
+        expect(failure("insert into public.client_whatsapp_door_events(matter_id, enabled) values (null, true)")).toContain("the WhatsApp door belongs to a private retainer matter");
+        expect(failure(`insert into public.client_whatsapp_door_events(matter_id) values (${q(MATTER)})`)).toContain('null value in column "enabled"');
     });
 
     it("is insert-only: no update, no delete, no truncate (the guard says so)", () => {
@@ -105,6 +110,8 @@ describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", (
         psql(reply("status, sent_wa_message_id|'sent', 'SENT1'").replace("'M1'", "'M5'"));
         expect(failure(reply("status|'sent'").replace("'M1'", "'M6'").replace("'sent'", "'weird'"))).toContain("whatsapp_donna_replies_status_check");
         expect(failure(reply("status, reply_text, attempts|'pending', 'x', 11").replace("'M1'", "'M7'"))).toContain("attempts");
+        // The reply belongs to a project that exists (the foreign key; it is checked after the row, so only a row that passes everything else reaches it).
+        expect(failure(reply("status, reply_text|'pending', 'x'").replace("'M1'", "'M8'").replace(q(PROJECT), q(99)))).toContain("whatsapp_donna_replies_project_id_fkey");
     });
 
     it("a message of the door is processing or handled, or nothing", () => {
@@ -127,7 +134,7 @@ describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", (
     it("the browser reads nothing of these tables", () => {
         for (const table of ["client_whatsapp_door_events", "whatsapp_donna_replies"]) {
             expect(psql(`select rowsecurity::text from pg_tables where schemaname = 'public' and tablename = '${table}'`)).toBe("true");
-            expect(psql(`select count(*) from information_schema.role_table_grants where table_schema = 'public' and table_name = '${table}' and grantee in ('anon', 'authenticated', 'public')`)).toBe("0");
+            expect(psql(`select count(*) from information_schema.role_table_grants where table_schema = 'public' and table_name = '${table}' and grantee in ('anon', 'authenticated', 'PUBLIC')`)).toBe("0");
         }
     });
 
@@ -148,7 +155,6 @@ describe.skipIf(!container)("the WhatsApp group door's records in PostgreSQL", (
             psql(type("client_query"));
             psql(request("origin, client_question, escalation_reason, client_sender_hash|'client_donna', 'La pregunta', 'no_piece', '" + "a".repeat(32) + "'"));
             expect(psql("select client_sender_hash from public.matter_requests")).toBe("a".repeat(32));
-            psql(`delete from public.matter_requests`);
             expect(failure(request("origin, client_question, escalation_reason, client_sender_hash|'client_donna', 'La pregunta', 'no_piece', '+525512345678'"))).toContain("matter_requests_client_donna_shape");
             expect(failure(request("client_sender_hash|'" + "a".repeat(32) + "'"))).toContain("matter_requests_client_donna_shape");
         });
