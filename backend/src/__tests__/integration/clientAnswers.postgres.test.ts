@@ -109,7 +109,8 @@ describe.skipIf(!container)("the lawyer's answers in PostgreSQL", () => {
     expect(failure(`update public.client_answers set body = 'Cambiado' where id = ${q(ANSWER)}`)).toContain("frozen");
     expect(failure(`update public.client_answers set as_piece = false where id = ${q(ANSWER)}`)).toContain("frozen");
     expect(failure(`delete from public.client_answers where id = ${q(ANSWER)}`)).toContain("never deleted");
-    expect(failure("truncate public.client_answers")).toContain("never truncated");
+    // A plain TRUNCATE stops first at the foreign key from the outbox; CASCADE reaches the guard itself.
+    expect(failure("truncate public.client_answers cascade")).toContain("never truncated");
     expect(psql(`select body, as_piece from public.client_answers where id = ${q(ANSWER)}`)).toBe("Otro texto|t");
     expect(psql(`select text_sha256 = ${hashOf("Otro texto")} from public.client_answers where id = ${q(ANSWER)}`)).toBe("t");
   });
@@ -138,9 +139,10 @@ describe.skipIf(!container)("the lawyer's answers in PostgreSQL", () => {
   });
 
   it("answers belong to a private retainer matter, and to a request of that matter", () => {
-    expect(failure(draft(ANSWER, TEXT, REQUEST, PLAIN_MATTER))).toContain("client_answers_request_fk");
-    psql(`insert into public.matter_requests(id, matter_id, type_id, title, complexity) values (${q(REQUEST + 1)}, ${q(PLAIN_MATTER)}, ${q(TYPE)}, 'Otra', 'standard')`);
-    expect(failure(draft(ANSWER, TEXT, REQUEST + 1, PLAIN_MATTER))).toContain("private retainer matter");
+    // The matter guard fires before the foreign key: a matter that is not a private retainer is refused first.
+    expect(failure(draft(ANSWER, TEXT, REQUEST, PLAIN_MATTER))).toContain("private retainer matter");
+    // In a retainer matter, a request that does not exist there is refused by the composite foreign key.
+    expect(failure(draft(ANSWER, TEXT, REQUEST + 1, MATTER))).toContain("client_answers_request_fk");
   });
 
   it("the record is insert-only, each action has its shape, and an answer is sent once and its piece removed once", () => {
