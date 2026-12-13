@@ -261,7 +261,7 @@
  },
  {
   "where": "es-MX:whatsapp.guide.now.body",
-  "text": "LiTT solo escribe en el grupo si un propietario o editor del asunto (o un administrador del despacho que sea miembro del asunto con ese lugar, excepto las personas en formación) activa «Donna responde en este grupo»: entonces Donna contesta a una persona autorizada del cliente que la mencione o responda a un mensaje suyo, solo con los documentos y respuestas marcados para el cliente, citándolos, o con la frase fija «No tengo una respuesta aprobada para eso.",
+  "text": "LiTT solo escribe en el grupo si un propietario o editor del asunto (o un administrador del despacho que sea miembro del asunto con ese lugar, excepto las personas en formación) activa «Donna responde en este grupo», un interruptor que existe solo en los asuntos de iguala: entonces Donna contesta a una persona autorizada del cliente que la mencione o responda a un mensaje suyo, solo con los documentos y respuestas marcados para el cliente, citándolos, o con la frase fija «No tengo una respuesta aprobada para eso.",
   "reason": "true: this fragment only quotes the fixed hand-over phrase the group door writes (ESCALATION_CLIENT_REPLIES); the sentence as a whole states what Donna writes"
  },
  {
@@ -296,7 +296,7 @@
  },
  {
   "where": "en-US:whatsapp.guide.now.body",
-  "text": "LiTT writes in the group only if an owner or editor of the matter (or a firm administrator who is a member of the matter with that seat, except people in training) turns on «Donna answers in this group»: then Donna answers an authorized person of the client who mentions her or replies to one of her messages, only from the documents and answers marked for the client, citing them, or with the fixed phrase «No tengo una respuesta aprobada para eso.",
+  "text": "LiTT writes in the group only if an owner or editor of the matter (or a firm administrator who is a member of the matter with that seat, except people in training) turns on «Donna answers in this group», a switch that exists only in iguala (retainer) matters: then Donna answers an authorized person of the client who mentions her or replies to one of her messages, only from the documents and answers marked for the client, citing them, or with the fixed phrase «No tengo una respuesta aprobada para eso.",
   "reason": "true: this fragment only quotes the fixed hand-over phrase the group door writes (ESCALATION_CLIENT_REPLIES); the sentence as a whole states what Donna writes"
  },
  {
