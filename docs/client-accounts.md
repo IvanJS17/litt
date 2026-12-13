@@ -3,11 +3,10 @@
 **State: in review, nothing reachable.** This page describes what the two first
 slices put in place: the firm's switch «Cuentas de cliente» and the identity of a
 client's account. **No one can sign in with a client account yet**: there is no
-password, no sign-in, no session and no client route. The slices are built on a
-working assumption (an account will be created from an invitation to a person
-already authorized to ask the assistant, and removing that person will close it)
-that the owner has not yet approved; nothing here depends on how the invitation is
-sent.
+password, no sign-in, no session and no client route. The owner decided how an
+account comes to exist: only by an invitation to a person already authorized to ask
+the assistant, and removing that person closes it; a client account will require a
+second factor. The invitation and sign-in come in later slices.
 
 ## The firm's switch «Cuentas de cliente»
 
