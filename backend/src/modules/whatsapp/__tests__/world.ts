@@ -1,3 +1,4 @@
+import { donnaRpcs } from "../../../__tests__/helpers/donnaRpcs";
 import { memoryDb, type Row } from "../../../__tests__/helpers/memoryDb";
 import { createRetainerMatter } from "../../matters/matters.create";
 import { createProject } from "../../projects/projects.crud";
@@ -95,11 +96,11 @@ export function world(extra: Record<string, Row[]> = {}) {
       matter_memberships: [],
       ...extra,
     },
-    { whatsapp_claim_session: claim, whatsapp_release_session: release, ...appFunctions },
+    { whatsapp_claim_session: claim, whatsapp_release_session: release, ...appFunctions, ...donnaRpcs },
     {
       unique: { whatsapp_groups: ["org_id", "group_jid"], whatsapp_messages: ["org_id", "group_jid", "wa_message_id"], whatsapp_donna_replies: ["org_id", "group_jid", "wa_message_id"] },
       uniqueWhenSet: { matter_requests: ["matter_id", "intake_key"] },
-      identity: { client_whatsapp_door_events: "seq", client_authorized_events: "seq" },
+      identity: { client_whatsapp_door_events: "seq", client_authorized_events: "seq", client_assistant_cap_events: "seq", client_assistant_events: "seq" },
     },
   );
 }

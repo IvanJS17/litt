@@ -305,7 +305,8 @@ describe("a mention in a group whose switch is on", () => {
     // Scope lost between the checks.
     answer.mockResolvedValue({ kind: "escalated", reason: "unavailable", urgent: false });
     await sinkOf(doorOf())(target(), incoming({ id: "Z6", mention: true, tools: stranger }));
-    expect(outbox()).toHaveLength(0);
+    // Only the scope-lost message got as far as a reserved row, and it was given back unsent; nothing else made one.
+    expect(outbox().map((row) => [row.wa_message_id, row.status, row.reply_text])).toEqual([["Z6", "released", null]]);
     expect(off.reply).not.toHaveBeenCalled();
     expect(stranger.reply).not.toHaveBeenCalled();
     expect(h.audits.filter((event) => String(event.action).startsWith("whatsapp.donna_"))).toEqual([]);
@@ -524,6 +525,187 @@ describe("the batch and what the door handled", () => {
     expect(classify).not.toHaveBeenCalled();
     expect(triage).not.toHaveBeenCalled();
     expect(h.audits.find((event) => event.action === "whatsapp.batch_written")).toMatchObject({ detail: { donna: "handled_at_door" } });
+  });
+});
+
+describe("reserve R1: the hourly bound of a group is exact under a burst", () => {
+  it("five messages at once to a group bounded to two: two are answered and sent, three are W-3's, the model is asked twice", async () => {
+    vi.stubEnv("WHATSAPP_DOOR_REPLIES_PER_HOUR", "2");
+    try {
+      await switchOn();
+      const tools = toolsOf();
+      const ids = ["B1", "B2", "B3", "B4", "B5"];
+      await Promise.all(ids.map((id) => sinkOf(doorOf())(target(), incoming({ id, mention: true, tools }))));
+      expect(tools.replies).toHaveLength(2);
+      expect(answer).toHaveBeenCalledTimes(2);
+      expect(outbox().filter((row) => row.status === "sent")).toHaveLength(2);
+      expect(outbox()).toHaveLength(2);
+      expect(Object.values(Object.fromEntries(states())).filter((state) => state === "handled")).toHaveLength(2);
+      expect(Object.values(Object.fromEntries(states())).filter((state) => state === null)).toHaveLength(3);
+    } finally {
+      vi.unstubAllEnvs();
+      process.env.USER_API_KEYS_ENCRYPTION_SECRET = "test-secret-for-the-door-suite";
+    }
+  });
+
+  it("a message that already holds its row is not planned twice (a redelivery in flight)", async () => {
+    await switchOn();
+    const tools = toolsOf();
+    await Promise.all([1, 2, 3].map(() => sinkOf(doorOf())(target(), incoming({ id: "D1", mention: true, tools }))));
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(tools.replies).toHaveLength(1);
+    expect(outbox()).toHaveLength(1);
+  });
+
+  it("a reply given back unsent does not use the group's hour", async () => {
+    vi.stubEnv("WHATSAPP_DOOR_REPLIES_PER_HOUR", "1");
+    try {
+      await switchOn();
+      answer.mockResolvedValueOnce({ kind: "escalated", reason: "unavailable", urgent: false });
+      const tools = toolsOf();
+      await sinkOf(doorOf())(target(), incoming({ id: "G1", mention: true, tools }));
+      expect(outbox().map((row) => row.status)).toEqual(["released"]);
+      await sinkOf(doorOf())(target(), incoming({ id: "G2", mention: true, tools }));
+      expect(tools.replies).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+      process.env.USER_API_KEYS_ENCRYPTION_SECRET = "test-secret-for-the-door-suite";
+    }
+  });
+});
+
+describe("reserve R2: nothing is sent on what was true when the door decided", () => {
+  const blocked = () => h.audits.filter((event) => event.action === "whatsapp.donna_reply_blocked");
+  const escalating = () =>
+    answer.mockImplementation(async (input) => {
+      const handed = await escalateClientQuestion({ db: input.db, projectId: input.projectId, question: input.question, reason: "no_piece", urgent: false, door: "whatsapp", sender: input.askedBy, messageId: input.messageId, senderHash: input.senderHash });
+      return { kind: "escalated", reason: "no_piece", urgent: false, requestId: handed.requestId! };
+    });
+
+  it.each([
+    ["the person was removed", () => void (db.tables.client_authorized_events!.length = 0), "sender_not_authorized"],
+    ["the authorization expired", () => void (db.tables.client_authorized_events!.length = 0, authorize(new Date(NOW - 400 * 86_400_000).toISOString())), "sender_not_authorized"],
+    ["the switch was turned off", () => switchOn(false), "switch_off"],
+    ["the matter was archived", () => void (db.tables.matters!.find((row) => row.id === M.team)!.status = "archived"), "matter_not_open"],
+  ])("an answer is not sent when %s while the model worked: no send, an audit row, the message is W-3's", async (_label, change, reason) => {
+    await switchOn();
+    answer.mockImplementation(async () => {
+      await change();
+      return ANSWERED;
+    });
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "T1", mention: true, tools }));
+    expect(tools.reply).not.toHaveBeenCalled();
+    expect(outbox().map((row) => [row.status, row.reply_text])).toEqual([["released", null]]);
+    expect(blocked()).toMatchObject([{ userId: OWNER, orgId: ORG, detail: { reason, stage: "before_enqueue", kind: "answered", matter_id: M.team } }]);
+    expect(JSON.stringify(h.audits)).not.toContain("iguala");
+    // Not handed to the lawyer yet: the message follows W-3 as before.
+    expect(states()).toEqual([["T1", null]]);
+    expect(requests()).toHaveLength(0);
+  });
+
+  it("an escalation that was already made stays as its request when the door may no longer reply: nothing is sent", async () => {
+    await switchOn();
+    escalating();
+    const inner = answer.getMockImplementation()!;
+    answer.mockImplementation(async (input) => {
+      const result = await inner(input);
+      await switchOn(false);
+      return result;
+    });
+    const tools = toolsOf();
+    await sinkOf(doorOf())(target(), incoming({ id: "T2", mention: true, text: "@99887766 ¿Me conviene renovar?", tools }));
+    expect(tools.reply).not.toHaveBeenCalled();
+    expect(requests()).toHaveLength(1);
+    expect(states()).toEqual([["T2", "handled"]]);
+    expect(blocked()).toMatchObject([{ detail: { reason: "switch_off", kind: "escalated" } }]);
+  });
+
+  it("between two attempts of a send the door asks again: a switch turned off during the back-off stops the retries", async () => {
+    await switchOn();
+    const tools = toolsOf();
+    tools.failures = 1;
+    await sinkOf(doorOf({ sleep: async () => void (await switchOn(false)) }))(target(), incoming({ id: "T3", mention: true, tools }));
+    expect(tools.reply).toHaveBeenCalledTimes(1);
+    expect(tools.replies).toEqual([]);
+    expect(outbox().map((row) => [row.status, row.reply_text])).toEqual([["failed", null]]);
+    expect(blocked()).toMatchObject([{ detail: { reason: "switch_off", stage: "before_send" } }]);
+    // The answer was recorded but never delivered and no request exists: the message goes back to W-3.
+    expect(states()).toEqual([["T3", null]]);
+  });
+
+  it("a mention with no question is not handed over for a sender removed since the plan", async () => {
+    await switchOn();
+    const tools = toolsOf();
+    const door = doorOf();
+    const message = { kind: "text", text: "@99887766", waMessageId: "T4", fromMe: false } as never;
+    const mine = incoming({ id: "T4", text: "@99887766", mention: true, tools });
+    const plan = await door.plan(target(), mine, message);
+    expect(plan).not.toBeNull();
+    db.tables.client_authorized_events!.length = 0;
+    await door.run(plan!, mine, message);
+    expect(requests()).toHaveLength(0);
+    expect(tools.reply).not.toHaveBeenCalled();
+    expect(blocked()).toMatchObject([{ detail: { reason: "sender_not_authorized", stage: "before_request" } }]);
+  });
+
+  it("a second run of the same message does not ask the model again", async () => {
+    await switchOn();
+    const tools = toolsOf();
+    const door = doorOf();
+    const message = { kind: "text", text: "@99887766 ¿Qué incluye mi iguala?", waMessageId: "T5", fromMe: false } as never;
+    const mine = incoming({ id: "T5", mention: true, tools });
+    const plan = await door.plan(target(), mine, message);
+    await door.run(plan!, mine, message);
+    await door.run(plan!, mine, message);
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(tools.replies).toHaveLength(1);
+  });
+});
+
+describe("reserve R4: a reply given up on is always recorded, under its firm and matter", () => {
+  const pending = (at = NOW) =>
+    (db.tables.whatsapp_donna_replies ??= []).push({ id: "r9", org_id: ORG, group_jid: GROUP, project_id: P.team, wa_message_id: "W9", status: "pending", reply_text: "Respuesta", created_at: new Date(at).toISOString() });
+  const run = async () => {
+    wallClock += 11 * 60_000;
+    await createBatchRunner({ db: db.db, now: () => wallClock, append: vi.fn() as never, classify: vi.fn(), triage: vi.fn(), documentTriage: vi.fn(), channelGate: vi.fn().mockResolvedValue({ ok: true }), storage: () => true }).tick();
+  };
+  const expired = () => h.audits.filter((event) => event.action === "whatsapp.donna_reply_expired");
+
+  it("the group was removed: the audit row is under the matter's creator, with the firm and the matter", async () => {
+    pending();
+    db.tables.whatsapp_groups!.length = 0;
+    await run();
+    expect(db.tables.whatsapp_donna_replies![0]).toMatchObject({ status: "failed", reply_text: null });
+    expect(expired()).toMatchObject([{ userId: OWNER, orgId: ORG, projectId: P.team, detail: { reply_id: "r9", matter_id: M.team, org_id: ORG } }]);
+  });
+
+  it("the group has nobody assigned: the same", async () => {
+    pending();
+    db.tables.whatsapp_groups![0]!.assigned_by = null;
+    await run();
+    expect(expired()).toMatchObject([{ userId: OWNER, orgId: ORG, detail: { matter_id: M.team } }]);
+  });
+
+  it("with no group and no creator on the matter it is recorded under the project's owner, then a firm owner; an audit that cannot be made is reported", async () => {
+    pending();
+    db.tables.whatsapp_groups!.length = 0;
+    db.tables.matters!.find((row) => row.id === M.team)!.created_by = null;
+    await run();
+    expect(expired()).toMatchObject([{ userId: OWNER, orgId: ORG }]);
+    h.audits = [];
+    db.tables.whatsapp_donna_replies!.length = 0;
+    pending(wallClock);
+    db.tables.projects!.find((row) => row.id === P.team)!.user_id = null;
+    await run();
+    expect(expired()).toMatchObject([{ userId: OWNER, orgId: ORG }]);
+  });
+
+  it("a reply only reserved that nobody finished is given back, not audited", async () => {
+    (db.tables.whatsapp_donna_replies ??= []).push({ id: "r8", org_id: ORG, group_jid: GROUP, project_id: P.team, wa_message_id: "W8", status: "reserved", reply_text: null, created_at: new Date(NOW).toISOString() });
+    await run();
+    expect(db.tables.whatsapp_donna_replies![0]).toMatchObject({ status: "released" });
+    expect(expired()).toHaveLength(0);
   });
 });
 

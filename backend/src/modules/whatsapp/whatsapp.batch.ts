@@ -338,23 +338,57 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     return count;
   }
 
-  /** A reply of the group door that was still waiting to be sent when its process died is given up on: its text is cleared, never sent late. */
+  /**
+   * A reply of the group door that was still waiting to be sent when its process died is given up on: its text is cleared, never
+   * sent late. A row only reserved (the door decided but never kept a reply) is given back. Each reply given up on is an audit
+   * row; it is recorded under the firm and matter it belongs to even when the group or the person who assigned it is gone.
+   */
   async function sweepReplies(): Promise<void> {
     const before = new Date(now() - DOOR_REPLY_STALE_MS).toISOString();
-    const { data, error } = await deps.db.from("whatsapp_donna_replies").update({ status: "failed", reply_text: null }).eq("status", "pending").lt("created_at", before).select("id, org_id, project_id");
+    const { error: releaseError } = await deps.db.from("whatsapp_donna_replies").update({ status: "released", updated_at: new Date(now()).toISOString() }).eq("status", "reserved").lt("created_at", before);
+    if (releaseError) throw releaseError;
+    const { data, error } = await deps.db.from("whatsapp_donna_replies").update({ status: "failed", reply_text: null }).eq("status", "pending").lt("created_at", before).select("id, org_id, project_id, group_jid");
     if (error) throw error;
     // Visible, not silent: each reply given up on is an audit row (ids only), so a lawyer can see a client was never answered.
-    for (const row of (data ?? []) as { id: string; org_id: string; project_id: string }[]) {
-      const { data: group } = await deps.db.from("whatsapp_groups").select("assigned_by").eq("org_id", row.org_id).eq("project_id", row.project_id).limit(1);
-      await recordAudit(deps.db, {
-        userId: ((group ?? []) as { assigned_by: string | null }[])[0]?.assigned_by ?? "",
-        orgId: row.org_id,
-        action: "whatsapp.donna_reply_expired",
-        surface: "organization",
-        projectId: row.project_id,
-        detail: { org_id: row.org_id, project_id: row.project_id, reply_id: row.id },
-      });
+    for (const row of (data ?? []) as { id: string; org_id: string; project_id: string; group_jid: string }[]) {
+      try {
+        const subject = await expiredReplySubject(row);
+        if (!subject.userId) {
+          reportError(new AppError("whatsapp.reply_expired_unrecorded", "[whatsapp] an expired reply has no person to record it under"), { tags: { operation: "whatsapp.sweep_replies" } });
+          continue;
+        }
+        await recordAudit(deps.db, {
+          userId: subject.userId,
+          orgId: row.org_id,
+          action: "whatsapp.donna_reply_expired",
+          surface: "organization",
+          projectId: row.project_id,
+          detail: { org_id: row.org_id, project_id: row.project_id, ...(subject.matterId ? { matter_id: subject.matterId } : {}), reply_id: row.id },
+        });
+      } catch (error) {
+        reportError(new AppError("whatsapp.reply_expired_unrecorded", "[whatsapp] an expired reply could not be recorded", { cause: error }), { tags: { operation: "whatsapp.sweep_replies" } });
+      }
     }
+  }
+
+  /**
+   * Who an expired reply's audit row is under, in order: the member who assigned the group, else the matter's creator, else the
+   * project's owner, else an owner of the firm. The audit log needs a person; the firm and matter come from the reply itself.
+   */
+  async function expiredReplySubject(row: { org_id: string; project_id: string; group_jid: string }): Promise<{ userId: string | null; matterId: string | null }> {
+    const { data: groups } = await deps.db.from("whatsapp_groups").select("assigned_by").eq("org_id", row.org_id).eq("group_jid", row.group_jid).limit(1);
+    const { data: matters } = await deps.db.from("matters").select("id, created_by").eq("project_id", row.project_id).limit(1);
+    const matter = ((matters ?? []) as { id: string; created_by: string | null }[])[0];
+    let userId = ((groups ?? []) as { assigned_by: string | null }[])[0]?.assigned_by ?? matter?.created_by ?? null;
+    if (!userId) {
+      const { data: projects } = await deps.db.from("projects").select("user_id").eq("id", row.project_id).limit(1);
+      userId = ((projects ?? []) as { user_id: string | null }[])[0]?.user_id ?? null;
+    }
+    if (!userId) {
+      const { data: owners } = await deps.db.from("org_members").select("user_id").eq("org_id", row.org_id).eq("role", "owner").limit(1);
+      userId = ((owners ?? []) as { user_id: string | null }[])[0]?.user_id ?? null;
+    }
+    return { userId, matterId: matter?.id ?? null };
   }
 
   function reportOnce(key: string, error: AppError, operation: string): void {
