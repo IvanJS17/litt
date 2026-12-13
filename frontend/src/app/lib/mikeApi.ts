@@ -8202,6 +8202,24 @@ export async function unmarkClientLibraryDocument(
     return result;
 }
 
+/**
+ * «Probar como cliente»: asks the client's assistant a question as the client would and returns what it would answer
+ * (with the pieces it cites) or why it would hand the question to the lawyer. Nothing is sent and no request is created.
+ */
+export async function tryClientAssistant(projectId: string, question: string): Promise<import("@mike/contracts").ClientAssistantResult> {
+    const result = await apiRequest<import("@mike/contracts").ClientAssistantResult>(
+        "matter.report",
+        `${clientLibraryPath(projectId)}/try`,
+        jsonInit("POST", { question } satisfies import("@mike/contracts").ClientAssistantInput),
+    );
+    if (!isPlainObject(result) || (result.kind !== "answered" && result.kind !== "escalated") || typeof result.urgent !== "boolean")
+        throw new Error("Malformed client assistant response");
+    if (result.kind === "answered" && (typeof result.text !== "string" || !Array.isArray(result.citations)))
+        throw new Error("Malformed client assistant response");
+    if (result.kind === "escalated" && typeof result.reason !== "string") throw new Error("Malformed client assistant response");
+    return result;
+}
+
 /** The client's people a lawyer authorized to ask the assistant (docs/client-library.md); numbers come back as the last four digits. */
 export async function getClientAuthorizedPeople(projectId: string): Promise<import("@mike/contracts").ClientAuthorizedPeople> {
     const people = await apiRequest<import("@mike/contracts").ClientAuthorizedPeople>("matter.report", `${clientLibraryPath(projectId)}/people`);

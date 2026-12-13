@@ -162,6 +162,22 @@ describe("MatterClientLibrary", () => {
     expect(screen.queryByRole("heading", { name: "Who can ask" })).not.toBeInTheDocument();
   });
 
+  it("shows «Try as the client» to a lawyer who may change the library, and to nobody else", async () => {
+    const first = renderPage();
+    expect(await screen.findByRole("heading", { name: "Try as the client", level: 2 })).toBeInTheDocument();
+    first.unmount();
+    mocks.getClientLibrary.mockResolvedValue(library({ can_write: false }));
+    const viewer = renderPage();
+    await screen.findByText("Contrato.docx");
+    expect(screen.queryByRole("heading", { name: "Try as the client" })).not.toBeInTheDocument();
+    viewer.unmount();
+    mocks.getClientLibrary.mockRejectedValue(Object.assign(new Error("no"), { status: 403, code: "client_library_trainee" }));
+    renderPage();
+    expect(await screen.findByText("\"For the client\" is not available here")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Try as the client" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Client's question")).not.toBeInTheDocument();
+  });
+
   it("reads in Spanish", async () => {
     mocks.getClientLibrary.mockResolvedValue(library({ pieces: [piece({ state: "newer_version", current_version_id: "v3", current_version_number: 3 })] }));
     render(

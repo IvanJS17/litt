@@ -4043,6 +4043,42 @@ export type ClientLibraryMarkResult = {
 };
 
 // ---------------------------------------------------------------------------
+// «Probar como cliente» (docs/client-library.md): the lawyer asks the client's assistant a question and
+// sees what the client would get: an answer from the matter's pieces with the pieces it cites, or why Donna
+// would hand the question to the lawyer. Nothing is sent and no request is created.
+// ---------------------------------------------------------------------------
+
+export type ClientAssistantInput = {
+  question: string;
+};
+
+/**
+ * Why Donna would hand the question to the lawyer. `no_piece`: the pieces do not answer it (or there are none that
+ * count); `excluded_topic`: deadlines, terms, amounts, fees, strategy or new advice; `action`: a request to do something;
+ * `urgent`: urgent and not answered from the pieces; `no_key`: the firm has no Donna model or no key of its own for it;
+ * `unavailable`: the model could not answer now.
+ */
+export type ClientAssistantEscalationReason = "no_piece" | "excluded_topic" | "action" | "urgent" | "no_key" | "unavailable";
+
+export type ClientAssistantCitation = {
+  document_id: string;
+  version_id: string;
+  /** The file name of the cited version. */
+  title: string;
+  version_number: number | null;
+};
+
+export type ClientAssistantResult =
+  | { kind: "answered"; text: string; citations: ClientAssistantCitation[]; urgent: boolean }
+  | {
+      kind: "escalated";
+      reason: ClientAssistantEscalationReason;
+      urgent: boolean;
+      /** Present when `reason` is `no_key`: what the firm has not set. */
+      key_issue?: "donna_model_missing" | "donna_key_missing";
+    };
+
+// ---------------------------------------------------------------------------
 // The people of the client a lawyer authorized to ask the assistant, per retainer matter
 // (docs/client-library.md). Computed when read from insert-only decisions. The WhatsApp number is never
 // returned: only its last four digits.

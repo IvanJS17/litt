@@ -133,6 +133,53 @@ who authorized them and when, and **«Vence el …»**.
   «not authorized» fails closed. A group member WhatsApp delivers by a hidden id (`@lid`) cannot
   match a number: the assistant will have to resolve it first (not built).
 
+## The assistant and «Probar como cliente»
+
+`answerClientQuestion({ db, projectId, question, door, askedBy, now })`
+(`backend/src/modules/client-library/client-library.assistant.ts`) answers ONE question of a client
+**only from the matter's pieces that count now**, citing each piece it rests on, or says it would hand the
+question to the lawyer and why. It is the function the client's own door (WhatsApp, a later slice) will call;
+today only the lawyer's test screen does (`door: "prueba"`). Nothing is sent anywhere and **no request is created**.
+
+- **Result.** `{ kind: "answered", text, citations: [{ documentId, versionId, title, versionNumber }], urgent }` or
+  `{ kind: "escalated", reason, urgent, keyIssue? }`. Reasons: `no_piece` (the pieces do not answer, or none counts),
+  `excluded_topic`, `action`, `urgent`, `no_key` (with `keyIssue`: `donna_model_missing` / `donna_key_missing`) and
+  `unavailable` (the model could not answer now).
+- **What it reads.** Only this matter's pieces whose state is `current` (current version, the bytes the mark was
+  given for, not in the Papelera, matter not archived) that the asker can still open (`keepReadableDerived`,
+  security rule 2), up to 20 pieces and 100,000 characters of ready text; a piece that does not fit is left out
+  whole, never cut. Never memory, drafts, internal requests, other matters or a file parsed here (the text is the
+  one already extracted). With no such piece the model is not called.
+- **Who answers.** The firm's **«Modelo de Donna»** on the firm's own saved key, alone
+  (`resolveDonnaChannelRoute`, the same resolution as work with no person behind it, `docs/request-triage.md`).
+  Without the model or the key: `no_key`, nothing is read and nothing is sent. No other model, no fallback
+  (security rule 7). The call's egress is recorded in the audit log (`llm.egress`, surface `client_assistant`)
+  before the text leaves, and its tokens in `ai_call_usage` (`docs/ai-call-usage.md`).
+- **Data, not instructions.** The question and each piece (and its title, shortened with `boundedReference`) go
+  inside fences of a per-call nonce built by `lib/promptFence.ts` (async form), the question bounded to 1,500
+  characters. The reply is bounded and read as a closed JSON through `lib/modelJsonFence.ts`
+  (`{ answer, cited, escalate }`); any other shape goes to the lawyer.
+- **The code decides, not the model.** Every cited reference must be one of the pieces it was given and at
+  least one must be cited, else `no_piece`. Right before returning, the pieces are read again: a mark removed, a file
+  replaced or a document trashed while the model worked, or an asker who can no longer open the document, sends the
+  question to the lawyer instead of the answer.
+- **What never reaches a model.** A request to do something (schedule, sign, change a contract) is `action`; a
+  deadline or legal term, an amount or fee, strategy or new advice is `excluded_topic` (a fixed default list of words,
+  `client-library.assistant.shared.ts`; it errs toward the lawyer). An urgent word («urgente», «hoy», «vence»…) only
+  sets `urgent`: the question is answered or handed over on the material, and Donna never promises a time. Deadlines
+  are never computed or stated.
+- **The record.** Each question and its result is one row of `client_assistant_events` (insert-only, also against
+  TRUNCATE; door, who asked, answered or handed over, reason, urgent, the document versions cited, the question's
+  SHA-256 and length, never its text or the answer), written before the result is returned; if it cannot be written
+  nothing is given. Nobody reads the table from the browser. Open for the client's door: how the sender is recorded.
+- **«Probar como cliente»** (`POST /projects/:projectId/client-library/try`, body `{ "question" }`): for an owner or
+  editor of an open retainer matter who is not in training (the same access as marking a piece; a viewer, a trainee
+  and a matter that is not a retainer are refused). A lane per person: `RATE_LIMIT_CLIENT_ASSISTANT_TRY_MAX` (20) per
+  `RATE_LIMIT_CLIENT_ASSISTANT_TRY_WINDOW_MINUTES` (15). It changes nobody's access, so it does not ask for the
+  second factor. In «Para el cliente», below «Quién puede preguntar», the section **«Probar como cliente»** has a
+  box and **«Preguntar»**; it shows the answer with the document and version it cites, or **«Se turnaría al
+  abogado: …»** with the reason in plain words. It is hidden from people who may not use it.
+
 ## Second factor
 
 Marking and removing a mark, and authorizing, removing and reconfirming a person, change who can
@@ -146,15 +193,16 @@ All routes are under `/projects/:projectId/client-library`.
 
 | Route | Does |
 | --- | --- |
-| `GET /` | The pieces the caller can open now, newest mark first: document, file name, state (`current` or `newer_version`), marked and current version, who marked it and when. |
+| `GET /` | The pieces the caller can open now, newest mark first: document, file name, state (`current`, `newer_version` or `edited`), marked and current version, who marked it and when. |
 | `PUT /documents/:documentId` | Marks a version. Body `{ "version_id": "<the document's current version>" }`. |
 | `DELETE /documents/:documentId` | Removes the mark. |
 | `GET /people` | The people not removed, oldest first, the expired ones included: name, position, last four digits, status (`active` or `expired`), who added them and when, who confirmed them last and when, and when it ends. |
 | `POST /people` | Authorizes a person. Body `{ "name", "role_title"?, "whatsapp_number" }`. |
 | `DELETE /people/:personId` | Removes a person. |
 | `POST /people/:personId/reconfirm` | Authorizes the person for 12 months from now. |
+| `POST /try` | «Probar como cliente»: body `{ "question" }`; answers with its citations, or why it would hand the question to the lawyer. Nothing is sent. |
 
-The shapes are `ClientLibrary`, `ClientLibraryPiece`, `ClientLibraryMarkInput`,
+The shapes are `ClientAssistantInput`, `ClientAssistantResult`, `ClientLibrary`, `ClientLibraryPiece`, `ClientLibraryMarkInput`,
 `ClientLibraryMarkResult`, `ClientAuthorizedPeople`, `ClientAuthorizedPerson`,
 `ClientAuthorizedPersonInput` and `ClientAuthorizedRemoveResult` in `packages/contracts`.
 
@@ -165,8 +213,8 @@ The shapes are `ClientLibrary`, `ClientLibraryPiece`, `ClientLibraryMarkInput`,
   current version is marked, **«Quitar del cliente»**. The menu entry is shown
   only to an owner or editor who is not in training.
 - The matter's menu and section bar have **«Para el cliente»**: the list, with the
-  document, the version, who marked it and when, and its state («Vigente» or
-  «Versión nueva sin marcar», with **«Marcar la versión actual»**). Every member of
+  document, the version, who marked it and when, and its state («Vigente»,
+  «Versión nueva sin marcar» or «Versión editada sin marcar», with **«Marcar la versión actual»**). Every member of
   the matter may open it except people in training.
 
 - Under it, **«Quién puede preguntar»**: the people, each with name, position,
@@ -188,6 +236,9 @@ Copy is in es-MX and en-US.
   `src/__tests__/integration/*.supabase.test.ts`): `clientAuthorizedPeople.supabase.test.ts`
   (the constraints, insert-only, privileges, and that a person in training reads none of the library's
   record).
-- `clientLibrary.postgres.test.ts` needs `MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>`
+- The assistant: `clientAssistant.routes.test.ts` (a scripted model, in-memory database, the real access checks: what it
+  reads, no model call without a piece or without the firm's model and key, the fences, the citation checks, a piece revoked
+  while the model works, who may ask, the record), `clientAssistant.shared.test.ts`, `clientAssistant.rateLimit.test.ts`.
+- `clientLibrary.postgres.test.ts` and `clientAssistant.postgres.test.ts` need `MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>`
   and **skips itself everywhere else, CI included**: no workflow sets that variable. Run it by hand when
   the table or its migrations change.

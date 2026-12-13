@@ -132,6 +132,7 @@ describe("every reader of a matter's documents names the Papelera", () => {
     const REFUSES_PAPELERA = /trashed_at|trashedAmong\(|findLiveVersion|ensureDocAccess|ensureDocumentAccess|createDocumentAccessChecker|filterAccessibleDocumentIds|document_text_access/;
     const TRUSTED_READ_ALLOWED: Record<string, string> = {
         "modules/email-intake/emailIntake.deliver.ts": "waits for the text of the email body the intake itself has just stored as a new document of the matter: it cannot be in the Papelera yet, and the text read here goes nowhere",
+        "modules/client-library/client-library.assistant.ts": "reads the text only of the pieces readLivePieces returned (client-library.read.ts refuses a Papelera document, a replaced file and an archived matter), and asks readLivePieces again right before an answer is returned",
         "modules/chat/engine/tools/documentOps.ts": "read_document reads only the files the turn's context named, which contextBuilders built through ensureDocAccess and the trashed_at filter",
     };
     const trustedReaders = walkSources(root)

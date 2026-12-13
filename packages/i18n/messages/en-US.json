@@ -5992,6 +5992,36 @@
       "limit": "The list has reached 50 people. Remove someone before adding another person."
     }
   },
+  "clientAssistant": {
+    "title": "Try as the client",
+    "subtitle": "Ask a question the way the client would and see what Donna would answer. She reads only the documents above that count today and always says which one. Nothing is sent and no request is created.",
+    "questionLabel": "Client's question",
+    "questionHint": "Where is the rent paid?",
+    "questionHelp": "Up to {max} characters.",
+    "ask": "Ask",
+    "asking": "Donna is reading…",
+    "couldNotAsk": "The question could not be tried.",
+    "resultTitle": "What the client would see",
+    "answeredTitle": "Donna would answer",
+    "citationsTitle": "Based on",
+    "citation": "{title} · version {number}",
+    "citationUnnamed": "Unnamed document",
+    "escalated": "It would be handed to the lawyer: {reason}",
+    "urgentNote": "The question looks urgent. Donna promises no response time.",
+    "reason": {
+      "no_piece": "the documents allowed for the client do not answer this question.",
+      "excluded_topic": "it is a topic Donna does not answer (deadlines or legal terms, amounts or fees, strategy or new advice).",
+      "action": "it asks for something to be done (scheduling, signing or changing a contract).",
+      "urgent": "it is urgent and the allowed documents do not answer it.",
+      "no_key": "the firm does not have Donna's model ready with a key of its own.",
+      "no_key_model": "the firm has not chosen Donna's model yet (Firm settings).",
+      "no_key_key": "the firm has no key of its own saved for Donna's model.",
+      "unavailable": "Donna could not answer right now. Try again."
+    },
+    "error": {
+      "tooLong": "The question is too long. Shorten it to {max} characters or fewer."
+    }
+  },
   "retainerReport": {
     "title": "Retainer report",
     "nav": "Report",

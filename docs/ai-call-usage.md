@@ -24,6 +24,7 @@ All through `meteredCompletion` (`lib/aiCallUsage.ts`), which passes `onUsage` t
 | S8a catalog suggestions (one document) | `rule_suggestion_catalog` | `modules/radar/radar.suggest.ts` |
 | S8c catalog suggestions (all documents) | `rule_suggestion_catalog_all` | `modules/radar/radar.suggest.all.ts` |
 | S8b rule proposals from a law text | `rule_suggestion_law` | `modules/radar/radar.proposals.ts` |
+| C6-3 the client's assistant («Probar como cliente») | `client_assistant` | `modules/client-library/client-library.assistant.ts` |
 
 ## What already existed
 

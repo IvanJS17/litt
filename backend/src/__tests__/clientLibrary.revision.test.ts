@@ -38,4 +38,23 @@ describe("what a mark of the client library rests on", () => {
         expect(reader).toContain("security definer");
         expect(reader).toContain("set search_path = public");
     });
+
+    it("the records of the library are insert-only against TRUNCATE too, in the schema as in the migration", () => {
+        const migration = readFileSync(resolve(process.cwd(), "migrations/20261212_05_litt_client_library_no_truncate.sql"), "utf8");
+        for (const table of ["client_library_events", "client_authorized_events"]) {
+            const trigger = new RegExp(`create trigger ${table}_no_truncate_trigger\\s+before truncate on public\\.${table}\\s+for each statement execute function public\\.${table}_guard\\(\\)`);
+            expect(schema).toMatch(trigger);
+            expect(migration).toMatch(trigger);
+        }
+    });
+
+    it("the assistant's record is in the schema as in its migration: insert-only (also against TRUNCATE), no browser grant, no question text", () => {
+        const migration = readFileSync(resolve(process.cwd(), "migrations/20261212_06_litt_client_assistant_events.sql"), "utf8");
+        const table = migration.slice(migration.indexOf("create table if not exists public.client_assistant_events"));
+        expect(schema).toContain(table.trim());
+        expect(table).toMatch(/before truncate on public\.client_assistant_events\s+for each statement execute function public\.client_assistant_events_guard\(\)/);
+        expect(table).toMatch(/revoke all on public\.client_assistant_events from public, anon, authenticated/);
+        expect(table).toMatch(/grant select, insert on public\.client_assistant_events to service_role/);
+        expect(table).not.toMatch(/\b(question|answer|question_text)\s+text\b/);
+    });
 });

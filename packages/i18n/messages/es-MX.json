@@ -5992,6 +5992,36 @@
       "limit": "La lista llegó a 50 personas. Quita a alguien antes de agregar a otra persona."
     }
   },
+  "clientAssistant": {
+    "title": "Probar como cliente",
+    "subtitle": "Haz una pregunta como la haría el cliente y mira qué respondería Donna. Solo lee los documentos de arriba que cuentan hoy y siempre dice de cuál. No se envía nada ni se crea ninguna solicitud.",
+    "questionLabel": "Pregunta del cliente",
+    "questionHint": "¿Dónde se paga la renta?",
+    "questionHelp": "Hasta {max} caracteres.",
+    "ask": "Preguntar",
+    "asking": "Donna está leyendo…",
+    "couldNotAsk": "No se pudo probar la pregunta.",
+    "resultTitle": "Lo que vería el cliente",
+    "answeredTitle": "Donna respondería",
+    "citationsTitle": "Se basa en",
+    "citation": "{title} · versión {number}",
+    "citationUnnamed": "Documento sin nombre",
+    "escalated": "Se turnaría al abogado: {reason}",
+    "urgentNote": "La pregunta parece urgente. Donna no promete ningún tiempo de respuesta.",
+    "reason": {
+      "no_piece": "los documentos permitidos para el cliente no responden esta pregunta.",
+      "excluded_topic": "es un tema que Donna no responde (plazos o términos, montos u honorarios, estrategia o consejo nuevo).",
+      "action": "pide que se haga algo (agendar, firmar o cambiar un contrato).",
+      "urgent": "es urgente y los documentos permitidos no la responden.",
+      "no_key": "el despacho no tiene listo el Modelo de Donna con una llave propia.",
+      "no_key_model": "el despacho todavía no eligió el Modelo de Donna (Ajustes del despacho).",
+      "no_key_key": "el despacho no tiene una llave propia guardada para el Modelo de Donna.",
+      "unavailable": "Donna no pudo responder en este momento. Inténtalo de nuevo."
+    },
+    "error": {
+      "tooLong": "La pregunta es demasiado larga. Acórtala a {max} caracteres o menos."
+    }
+  },
   "retainerReport": {
     "title": "Reporte de la iguala",
     "nav": "Reporte",

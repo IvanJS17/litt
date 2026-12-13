@@ -66,7 +66,7 @@ describe.skipIf(!container)("client library records in PostgreSQL", () => {
                 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
         psql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
         // Re-running the migration over the final shape must be a no-op.
-        for (const file of ["20261212_02_litt_client_library.sql", "20261212_03_litt_client_library_reserves.sql"]) {
+        for (const file of ["20261212_02_litt_client_library.sql", "20261212_03_litt_client_library_reserves.sql", "20261212_05_litt_client_library_no_truncate.sql"]) {
             const migration = readFileSync(resolve(process.cwd(), "migrations", file), "utf8");
             psql(migration);
             psql(migration);
@@ -81,8 +81,9 @@ describe.skipIf(!container)("client library records in PostgreSQL", () => {
     beforeEach(() => {
         // Replica mode skips the guard triggers (insert-only) for the cleanup only.
         psql(`set session_replication_role = replica;
-            truncate public.client_library_events cascade;
+            truncate public.client_library_events, public.client_authorized_events cascade;
             delete from public.training_stages; delete from public.training_pupils; delete from public.training_mentors;
+            delete from public.document_versions; delete from public.documents; delete from public.projects;
             delete from public.matter_memberships; delete from public.matters;
             delete from public.workspaces; delete from public.org_members;
             delete from public.organizations; delete from auth.users;`);
@@ -106,7 +107,7 @@ describe.skipIf(!container)("client library records in PostgreSQL", () => {
     });
 
     it("is created by the migration over the final schema without changing it (re-run twice in setup)", () => {
-        expect(psql(`select count(*) from pg_trigger where tgrelid = 'public.client_library_events'::regclass and not tgisinternal`)).toBe("1");
+        expect(psql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.client_library_events'::regclass and not tgisinternal`)).toBe("client_library_events_guard_trigger,client_library_events_no_truncate_trigger");
         expect(psql(`select count(*) from public.schema_migrations where filename = '20261212_02_litt_client_library.sql'`)).toBe("1");
     });
 
@@ -152,8 +153,40 @@ describe.skipIf(!container)("client library records in PostgreSQL", () => {
         psql(`insert into public.client_library_events(matter_id, document_id, version_id, version_revision, action, actor_user_id)
               values (${q(MATTER)}, ${q(DOCUMENT)}, ${q(VERSION)}, ${q(77)}, 'marked', ${q(EDITOR)})`);
         expect(psql("select version_revision from public.client_library_events")).toBe(uid(77));
-        // The trigger the library relies on: a replaced file renews text_revision, a rename does not.
-        expect(psql(`select pg_get_functiondef('public.document_text_revision_changed'::regproc) like '%new.storage_path is distinct from old.storage_path%'`)).toBe("t");
+    });
+
+    it("renews a version's text_revision when its file is replaced, and not when it is only renamed (the UPDATE runs)", () => {
+        psql(`insert into public.projects(id, name, org_id) values (${q(60)}, 'P', ${q(ORG)});
+              insert into public.documents(id, project_id) values (${q(DOCUMENT)}, ${q(60)});
+              insert into public.document_versions(id, document_id, version_number, storage_path, content_sha256, file_type, filename)
+                values (${q(VERSION)}, ${q(DOCUMENT)}, 1, 'p/a-1.docx', 'aa', 'docx', 'a.docx')`);
+        const revision = () => psql(`select text_revision from public.document_versions where id = ${q(VERSION)}`);
+        const first = revision();
+        expect(first).toMatch(/^[0-9a-f-]{36}$/);
+        psql(`update public.document_versions set filename = 'renamed.docx' where id = ${q(VERSION)}`);
+        expect(revision()).toBe(first);
+        psql(`update public.document_versions set storage_path = 'p/a-1-replaced.docx' where id = ${q(VERSION)}`);
+        const second = revision();
+        expect(second).not.toBe(first);
+        psql(`update public.document_versions set content_sha256 = 'bb' where id = ${q(VERSION)}`);
+        expect(revision()).not.toBe(second);
+    });
+
+    it("refuses an UPDATE, a DELETE and a TRUNCATE of the record, with the guard's own message", () => {
+        psql(insertEvent());
+        expect(failure(`update public.client_library_events set action = 'unmarked'`)).toContain("insert-only; UPDATE is not allowed");
+        expect(failure(`delete from public.client_library_events`)).toContain("insert-only; DELETE is not allowed");
+        expect(failure(`truncate public.client_library_events`)).toContain("insert-only; TRUNCATE is not allowed");
+        expect(psql("select count(*) from public.client_library_events")).toBe("1");
+    });
+
+    it("does the same for the authorized people's record", () => {
+        psql(`insert into public.client_authorized_events(matter_id, person_id, action, person_name, phone_hashes, phone_last4, actor_user_id)
+              values (${q(MATTER)}, ${q(70)}, 'added', 'Ana', array['${"a".repeat(32)}'], '5678', ${q(EDITOR)})`);
+        expect(failure(`update public.client_authorized_events set person_name = 'X'`)).toContain("insert-only; UPDATE is not allowed");
+        expect(failure(`delete from public.client_authorized_events`)).toContain("insert-only; DELETE is not allowed");
+        expect(failure(`truncate public.client_authorized_events`)).toContain("insert-only; TRUNCATE is not allowed");
+        expect(psql("select count(*) from public.client_authorized_events")).toBe("1");
     });
 
     it("gives the browser no write at all, and the backend role insert and read only", () => {
