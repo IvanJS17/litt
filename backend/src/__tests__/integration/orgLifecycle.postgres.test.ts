@@ -188,9 +188,9 @@ describe.skipIf(!container && !pgliteModule)(
                     ),
                 ).toMatch(/^(true|t)$/);
             }
-            // Owners can discover private content, but must explicitly open
-            // it before receiving read-only resource access.
-            expect(await value(`select count(*) from ${feed(1)} where title ilike '%Secret%'`)).toBe("1");
+            // LiTT (C2): no standing owner access to private content, so an owner's feed redacts the private title like an admin's
+            // (upstream's owners could discover it and open it; that feature was removed on purpose).
+            expect(await value(`select count(*) from ${feed(1)} where title ilike '%Secret%'`)).toBe("0");
             expect(await value(`select public.org_private_access_role(${q(10)},'project',${q(20)},'${uid(1)}') is null`)).toMatch(/^(true|t)$/);
             for (const actor of [2, 4])
                 expect(await value(`select count(*) from ${feed(actor)}`)).toBe(

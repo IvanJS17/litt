@@ -15,6 +15,8 @@ const sql = (query: string): string => execFileSync("docker", [
     "exec", "-i", container!, "psql", "-U", "postgres", "-d", database,
     "-v", "ON_ERROR_STOP=1", "-XqAt",
 ], { input: `${query}\n\\q\n`, encoding: "utf8", timeout: 30_000, stdio: ["pipe", "pipe", "pipe"] }).trim();
+// Since 20261024_51 request_account_deletion takes the SHA-256 (64 hex digits) of the receipt token, not the address.
+const RECEIPT = `'${"a".repeat(64)}'`;
 const count = (table: string) => Number(sql(`select count(*) from public.${table}`));
 const preview = (members: number[] = [2]) => JSON.parse(sql(`
     select coalesce(json_agg(x order by kind, item_id), '[]')
@@ -28,6 +30,13 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
         created = true;
         sql(`create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
             create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now());`);
+        // On Supabase the database the product runs in has default privileges that give service_role EXECUTE on every function the
+        // owner creates in public; a database made by `createdb` from the template does not. Without them service_role cannot call
+        // matter_member_in_training (revoke ... from public, anon, authenticated in 20261209_09, no grant to service_role) from
+        // assign_org_departure_item, which is SECURITY INVOKER. Reproduce Supabase's setting so this suite runs as the product does.
+        console.log("pg_default_acl of the container's postgres database:", execFileSync("docker", ["exec", container!, "psql", "-U", "postgres", "-d", "postgres", "-XqAt", "-c",
+            "select defaclrole::regrole, defaclnamespace::regnamespace, defaclobjtype, defaclacl from pg_default_acl"], { encoding: "utf8" }).trim());
+        sql("alter default privileges for role postgres in schema public grant all on functions to service_role;");
         sql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
         // schema.sql is the FINAL shape and already holds 20261013_05 and _06. They are not replayed: replaying an old migration over
         // the final schema puts back the functions later migrations changed (request_account_deletion lost its parameter name in 20261024_51).
@@ -98,9 +107,11 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
             insert into public.tabular_review_chats(id,review_id,user_id,title)
                 values (${q(40)},${q(50)},${q(2)},'Team transcript'),(${q(41)},${q(51)},${q(2)},'Personal transcript');`);
         depart();
-        sql(`insert into public.tabular_review_chat_messages(id,chat_id,author_user_id,role,content)
-                values (${q(70)},${q(40)},${q(1)},'user','"Written after removal"'),
-                    (${q(71)},${q(41)},${q(2)},'user','"Personal message"');`);
+        sql(`insert into public.tabular_review_chat_messages(id,chat_id,author_user_id,role,content,source_document_ids)
+                values (${q(70)},${q(40)},${q(1)},'user','"Written after removal"','{}'),
+                    (${q(71)},${q(41)},${q(2)},'user','"Personal message"','{}');`);
+        // source_document_ids = '{}' says the message drew on no document. NULL means unknown provenance (20261023_07, TD-023): every
+        // reader and export withholds such a message, so a row without it was never going to be exported whatever the departure did.
         expect(sql(`select count(*) from public.org_members where org_id=${q(10)} and user_id=${q(2)}`)).toBe("0");
         expect(sql(`select public.review_access_role(${q(50)},${q(20)},null,${q(10)},${q(2)},'departing@example.test') is null`)).toBe("t");
         // Creator provenance remains on the transcript, despite loss of access.
@@ -191,7 +202,7 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
         sql(`insert into public.organizations(id,name,created_by) values (${q(11)},'Last owner org',${q(2)});
             insert into public.org_members(org_id,user_id,role) values (${q(11)},${q(2)},'owner');
             insert into public.projects(id,org_id,user_id,name) values (${q(20)},${q(10)},${q(2)},'Private');`);
-        expect(() => sql(`select public.request_account_deletion(${q(2)},'departing@example.test')`)).toThrow();
+        expect(() => sql(`select public.request_account_deletion(${q(2)},${RECEIPT})`)).toThrow(/at least one owner/);
         expect(sql(`select count(*) from public.org_members where org_id in (${q(10)},${q(11)}) and user_id=${q(2)}`)).toBe("2");
         expect(count("org_departure_archives")).toBe(0);
         expect(count("org_departure_events")).toBe(0);
@@ -210,19 +221,19 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
     it("account deletion uses the same rules and commits its authentication fence with its job", () => {
         sql(`insert into public.projects(id,org_id,user_id,name,visibility) values
             (${q(20)},${q(10)},${q(2)},'Shared','organization'),(${q(21)},${q(10)},${q(2)},'Private','private');
-            select public.request_account_deletion(${q(2)},'departing@example.test');`);
+            select public.request_account_deletion(${q(2)},${RECEIPT});`);
         expect(count("org_departure_archives")).toBe(1);
         expect(sql(`select count(*) from public.org_members where org_id=${q(10)} and user_id=${q(2)}`)).toBe("0");
         expect(sql(`select account_deletion_requested_at is not null from public.user_profiles where user_id=${q(2)}`)).toBe("t");
         expect(sql(`select count(*) from public.db_jobs where kind='account.delete'`)).toBe("1");
-        sql(`select public.request_account_deletion(${q(2)},'departing@example.test'); delete from auth.users where id=${q(2)};`);
+        sql(`select public.request_account_deletion(${q(2)},${RECEIPT}); delete from auth.users where id=${q(2)};`);
         expect(count("projects")).toBe(2);
         expect(count("org_departure_archives")).toBe(1);
         expect(count("org_departure_events")).toBe(3);
     });
 
     it("refuses a last owner even for an empty team, with no partial offboarding or job", () => {
-        expect(() => sql(`select public.request_account_deletion(${q(1)},'owner@example.test')`)).toThrow();
+        expect(() => sql(`select public.request_account_deletion(${q(1)},${RECEIPT})`)).toThrow(/at least one owner/);
         expect(sql(`select count(*) from public.org_members where org_id=${q(10)} and user_id=${q(1)}`)).toBe("1");
         expect(sql(`select account_deletion_requested_at is null from public.user_profiles where user_id=${q(1)}`)).toBe("t");
         expect(sql(`select count(*) from public.db_jobs where kind='account.delete'`)).toBe("0");

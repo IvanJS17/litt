@@ -260,6 +260,9 @@ describe("the cap in the panel", () => {
 
 describe("the report the client receives", () => {
     const CAP = 387;
+    // The cap is a number, and the bodies carry random UUIDs (the sent events get one each): "387" is inside a UUID's hex digits in
+    // about 1 body in 120. The cap is looked for as a whole token, not as a substring of an id.
+    const mentionsCap = (text: string) => new RegExp(`(?<![0-9A-Za-z])${CAP}(?![0-9A-Za-z])`).test(text);
     const keys = (value: unknown): string[] =>
         Array.isArray(value) ? value.flatMap(keys) : value && typeof value === "object" ? Object.entries(value).flatMap(([key, inner]) => [key, ...keys(inner)]) : [];
 
@@ -270,7 +273,7 @@ describe("the report the client receives", () => {
             for (const locale of ["es-MX", "en-US"]) {
                 const res = await request(app).get(`${base}/${period}?locale=${locale}`);
                 expect(res.status).toBe(200);
-                expect(JSON.stringify(res.body)).not.toContain(String(CAP));
+                expect(mentionsCap(JSON.stringify(res.body))).toBe(false);
                 expect(keys(res.body).filter((key) => /cap|included|tope|incluid/i.test(key))).toEqual([]);
                 const docx = await request(app).post(`${base}/${period}/docx?locale=${locale}`).send({}).buffer(true).parse((r, done) => {
                     const chunks: Buffer[] = [];
@@ -279,7 +282,7 @@ describe("the report the client receives", () => {
                 });
                 expect(docx.status).toBe(200);
                 const text = await docxToMarkdown(docx.body as Buffer);
-                expect(text).not.toContain(String(CAP));
+                expect(mentionsCap(text)).toBe(false);
                 expect(text).not.toMatch(/tope|incluid|included|cap of/i);
             }
         }
@@ -290,7 +293,9 @@ describe("the report the client receives", () => {
         await put(CAP);
         await request(app).post(`${base}/quarter/sent`).send({});
         as(VIEWER);
-        expect(JSON.stringify((await request(app).get(`${base}/sent`)).body)).not.toContain(String(CAP));
+        const sent = (await request(app).get(`${base}/sent`)).body;
+        expect(mentionsCap(JSON.stringify(sent))).toBe(false);
+        expect(keys(sent).filter((key) => /cap|included|tope|incluid/i.test(key))).toEqual([]);
     });
 });
 

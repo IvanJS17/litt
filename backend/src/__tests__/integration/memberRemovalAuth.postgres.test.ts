@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -16,10 +16,16 @@ const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0"
 // (PostgreSQL 16+: "must be able to SET ROLE"), and a role named by the test is cluster-wide, so a per-process stand-in owns the table.
 const authOwner = `mike_test_auth_owner_${process.pid}`;
 const q = (n: number) => `'${uid(n)}'`;
-const sql = (query: string): string => execFileSync("docker", [
-    "exec", "-i", container!, "psql", "-U", "postgres", "-d", database,
-    "-v", "ON_ERROR_STOP=1", "-XqAt",
-], { input: `${query}\n\\q\n`, encoding: "utf8", timeout: 60_000, stdio: ["pipe", "pipe", "pipe"] }).trim();
+// spawnSync, not execFileSync: when psql stops at its first error while a long script is still being written to it, the writer
+// gets EPIPE and the error psql printed is lost. The error text is what a failing run needs to show.
+const sql = (query: string): string => {
+    const run = spawnSync("docker", [
+        "exec", "-i", container!, "psql", "-U", "postgres", "-d", database,
+        "-v", "ON_ERROR_STOP=1", "-XqAt",
+    ], { input: `${query}\n\\q\n`, encoding: "utf8", timeout: 60_000, stdio: ["pipe", "pipe", "pipe"] });
+    if (run.status !== 0) throw new Error(`psql failed (${run.status ?? run.error?.message}): ${run.stderr}`);
+    return run.stdout.trim();
+};
 const migration = () => readFileSync(
     resolve(process.cwd(), "migrations/20261207_03_litt_member_removal_auth_probe.sql"), "utf8");
 const removeMember = () => sql(`set role service_role;
