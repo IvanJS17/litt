@@ -29,9 +29,10 @@ alter table public.matter_requests
   add constraint matter_requests_client_donna_shape check (
     (origin is null and client_question is null and escalation_reason is null and urgent = false)
     or (
-      origin = 'client_donna'
+      origin is not distinct from 'client_donna'
       and client_question is not null
       and char_length(btrim(client_question)) between 1 and 1500
+      and escalation_reason is not null
       and escalation_reason in ('no_piece', 'excluded_topic', 'action', 'urgent', 'no_key', 'unavailable')
     )
   );

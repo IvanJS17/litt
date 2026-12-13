@@ -27507,7 +27507,7 @@ alter table public.client_assistant_events
 alter table public.client_assistant_events drop constraint if exists client_assistant_events_key_issue_check;
 alter table public.client_assistant_events
   add constraint client_assistant_events_key_issue_check check (
-    key_issue is null or (reason = 'no_key' and key_issue in ('donna_model_missing', 'donna_key_missing'))
+    key_issue is null or (reason is not distinct from 'no_key' and key_issue in ('donna_model_missing', 'donna_key_missing'))
   );
 
 -- 20261212_08_litt_client_assistant_escalation: a question the client's assistant hands over is one request of the retainer (origin, question, reason, urgent); the record names it (request_id).
@@ -27523,9 +27523,10 @@ alter table public.matter_requests
   add constraint matter_requests_client_donna_shape check (
     (origin is null and client_question is null and escalation_reason is null and urgent = false)
     or (
-      origin = 'client_donna'
+      origin is not distinct from 'client_donna'
       and client_question is not null
       and char_length(btrim(client_question)) between 1 and 1500
+      and escalation_reason is not null
       and escalation_reason in ('no_piece', 'excluded_topic', 'action', 'urgent', 'no_key', 'unavailable')
     )
   );

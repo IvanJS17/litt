@@ -97,6 +97,8 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
         expect(psql("select key_issue from public.client_assistant_events")).toBe("donna_model_missing");
         const other = row({ reason: "no_piece" }).replace("urgent, cited", "urgent, key_issue, cited").replace("false,\n", "false, 'donna_model_missing',\n");
         expect(failure(other)).toContain("client_assistant_events_key_issue_check");
+        const answered = row({ result: "answered" }).replace("urgent, cited", "urgent, key_issue, cited").replace("false,\n", "false, 'donna_model_missing',\n");
+        expect(failure(answered)).toContain("client_assistant_events_key_issue_check");
     });
 
     it("names the request an escalation of the client's own door created, and only that kind of row", () => {
@@ -117,6 +119,8 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
         expect(failure(request("origin, client_question, escalation_reason|'client_donna', '  ', 'no_piece'"))).toContain("matter_requests_client_donna_shape");
         expect(failure(request("origin, client_question, escalation_reason|'client_donna', 'x', 'because'"))).toContain("matter_requests_client_donna_shape");
         expect(failure(request("client_question|'x'"))).toContain("matter_requests_client_donna_shape");
+        expect(failure(request("client_question, escalation_reason|'x', 'no_piece'"))).toContain("matter_requests_client_donna_shape");
+        expect(failure(request("origin, client_question|'client_donna', 'x'"))).toContain("matter_requests_client_donna_shape");
         expect(failure(request("urgent|true"))).toContain("matter_requests_client_donna_shape");
         psql(`insert into public.matter_requests(matter_id, type_id, title, complexity) values (${q(MATTER)}, ${q(TYPE)}, 'Otra', 'standard')`);
         expect(psql("select origin is null and urgent = false from public.matter_requests")).toBe("t");

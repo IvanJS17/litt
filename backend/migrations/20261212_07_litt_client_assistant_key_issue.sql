@@ -15,5 +15,5 @@ alter table public.client_assistant_events
 alter table public.client_assistant_events drop constraint if exists client_assistant_events_key_issue_check;
 alter table public.client_assistant_events
   add constraint client_assistant_events_key_issue_check check (
-    key_issue is null or (reason = 'no_key' and key_issue in ('donna_model_missing', 'donna_key_missing'))
+    key_issue is null or (reason is not distinct from 'no_key' and key_issue in ('donna_model_missing', 'donna_key_missing'))
   );
