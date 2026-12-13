@@ -4065,9 +4065,9 @@ export type ClientAssistantInput = {
  * Why Donna would hand the question to the lawyer. `no_piece`: the pieces do not answer it (or there are none that
  * count); `excluded_topic`: deadlines, terms, amounts, fees, strategy or new advice; `action`: a request to do something;
  * `urgent`: urgent and not answered from the pieces; `no_key`: the firm has no Donna model or no key of its own for it;
- * `unavailable`: the model could not answer now.
+ * `unavailable`: the model could not answer now; `cap_reached`: the matter's monthly cap of answers was used.
  */
-export type ClientAssistantEscalationReason = "no_piece" | "excluded_topic" | "action" | "urgent" | "no_key" | "unavailable";
+export type ClientAssistantEscalationReason = "no_piece" | "excluded_topic" | "action" | "urgent" | "no_key" | "unavailable" | "cap_reached";
 
 export type ClientAssistantCitation = {
   document_id: string;
@@ -4123,6 +4123,28 @@ export type ClientAuthorizedPeople = {
   can_write: boolean;
   /** People not removed, oldest first, the expired ones included. */
   people: ClientAuthorizedPerson[];
+};
+
+/** The monthly cap of answers of the client's assistant of a retainer matter (docs/client-library.md). Its own cap, apart from the retainer's cap of requests. */
+export type ClientAssistantCap = {
+  retainer: boolean;
+  /** An owner or editor of an open retainer matter who is not in training, or an administrator member: may change it. */
+  can_write: boolean;
+  /** The cap in force this month (the default when nobody ever set one). 0: the assistant never answers. */
+  monthly_cap: number;
+  is_default: boolean;
+  default_cap: number;
+  /** The calendar month of Mexico City, `YYYY-MM`. */
+  month: string;
+  /** Answers given this month plus the ones in flight. Escalations (requests) are not counted. */
+  used: number;
+  /** Every change, newest first. */
+  history: {
+    monthly_cap: number;
+    changed_at: string;
+    changed_by: string | null;
+    changed_by_name: string | null;
+  }[];
 };
 
 /** The switch «Donna responde en este grupo» of a retainer matter (docs/client-library.md). Off until a lawyer turns it on. */

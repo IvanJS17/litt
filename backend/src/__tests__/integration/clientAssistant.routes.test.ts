@@ -78,7 +78,9 @@ import {
     escalationClientReply,
     escalationIntakeKey,
 } from "../../modules/client-library/client-library.service";
+import { mexicoCityMonth, setAnswerCap } from "../../modules/client-library/client-library.assistant.cap";
 import { answerStatesRestrictedFact } from "../../modules/client-library/client-library.assistant.shared";
+import { donnaRpcs } from "../helpers/donnaRpcs";
 import { memoryDb } from "../helpers/memoryDb";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -195,6 +197,7 @@ beforeEach(async () => {
             ai_call_usage: [],
         },
         {
+            ...donnaRpcs,
             private_matter_denied_project_ids: (args, rows) => {
                 const user = args.p_user_id as string;
                 return (args.p_project_ids as string[]).filter((projectId) => {
@@ -206,7 +209,8 @@ beforeEach(async () => {
         },
         {
             maxRows: 1000,
-            identity: { client_library_events: "seq", client_assistant_events: "seq" },
+            identity: { client_library_events: "seq", client_assistant_events: "seq", client_assistant_cap_events: "seq" },
+            defaults: { client_assistant_cap_events: () => ({ created_at: new Date().toISOString() }) },
             // The partial unique index (matter_id, intake_key) where intake_key is not null.
             uniqueWhenSet: { matter_requests: ["matter_id", "intake_key"] },
         },
@@ -693,3 +697,160 @@ describe("what the code checks before it returns an answer", () => {
         expect(events().at(-1)).toMatchObject({ reason: "no_key", key_issue: "donna_key_missing" });
     });
 });
+
+// ─── C6-6: the assistant's own monthly cap of answers ────────────────────────────────────────────────────────────────────
+describe("the monthly cap of the assistant's answers", () => {
+    const capUrl = (project = PROJECT) => `${base(project)}/answer-cap`;
+    const setCap = (value: unknown, project = PROJECT) => request(app).put(capUrl(project)).send({ monthly_cap: value });
+    const getCap = (project = PROJECT) => request(app).get(capUrl(project));
+    const at = (iso: string, question: string, messageId: string, door: "prueba" | "whatsapp" = "whatsapp") =>
+        answerClientQuestion({
+            db: h.state!.db as never, projectId: PROJECT, question, door, messageId, askedBy: { userId: EDITOR, userEmail: `${EDITOR}@test.local` }, now: new Date(iso),
+        });
+    const Q = "¿Dónde se paga la renta?";
+    const answered = () => events().filter((row) => row.result === "answered");
+
+    it("a matter that never set one has the documented default, and the panel says how many answers were given this month", async () => {
+        const res = await getCap();
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ retainer: true, can_write: true, monthly_cap: 50, default_cap: 50, is_default: true, used: 0, history: [] });
+        expect(res.body.month).toMatch(/^\d{4}-\d{2}$/);
+    });
+
+    it("once the month's answers reach the cap the question goes to the lawyer without a model: reason cap_reached, the fixed phrase, one request", async () => {
+        expect((await setCap(2)).status).toBe(200);
+        await fromClient(Q, "wamid.1");
+        await fromClient(Q, "wamid.2");
+        expect(h.llm.calls).toHaveLength(2);
+        const third = await fromClient(Q, "wamid.3");
+        expect(third).toMatchObject({ kind: "escalated", reason: "cap_reached" });
+        expect(h.llm.calls).toHaveLength(2);
+        expect(requests()).toHaveLength(1);
+        expect(requests()[0]).toMatchObject({ origin: "client_donna", escalation_reason: "cap_reached", client_question: Q });
+        expect(events().at(-1)).toMatchObject({ door: "whatsapp", result: "escalated", reason: "cap_reached", request_id: requests()[0]!.id });
+        expect(escalationClientReply(false)).toBe(NORMAL_REPLY);
+        // The panel counts answers only: the escalation (a request) is not one.
+        expect((await getCap()).body).toMatchObject({ monthly_cap: 2, used: 2 });
+    });
+
+    it("0 means the assistant never answers: every question that would reach the model is handed over, and none reaches it", async () => {
+        await setCap(0);
+        expect(await fromClient(Q, "wamid.1")).toMatchObject({ kind: "escalated", reason: "cap_reached" });
+        expect(await fromClient(Q, "wamid.2")).toMatchObject({ kind: "escalated", reason: "cap_reached" });
+        expect(h.llm.calls).toHaveLength(0);
+        expect(requests()).toHaveLength(2);
+        // A question the code already hands over keeps its own reason.
+        expect(await fromClient("Necesito que agenden una cita", "wamid.3")).toMatchObject({ kind: "escalated", reason: "action" });
+    });
+
+    it("the lawyer's test door neither uses the cap nor creates a request, and shows what the client would get once it is used", async () => {
+        await setCap(1);
+        for (let n = 0; n < 3; n += 1) expect((await direct(Q)).kind).toBe("answered");
+        expect(answered()).toHaveLength(3);
+        expect(tables().client_assistant_reservations ?? []).toHaveLength(0);
+        // The cap is still whole for the client's door.
+        expect((await fromClient(Q, "wamid.1")).kind).toBe("answered");
+        expect(await direct(Q)).toMatchObject({ kind: "escalated", reason: "cap_reached" });
+        expect(await fromClient(Q, "wamid.2")).toMatchObject({ kind: "escalated", reason: "cap_reached" });
+        expect(requests()).toHaveLength(1);
+        expect((await getCap()).body.used).toBe(1);
+    });
+
+    it("the month is the calendar month of Mexico City: the last second of November is not December's", async () => {
+        expect(mexicoCityMonth(new Date("2026-12-01T05:59:59Z"))).toMatchObject({ label: "2026-11", start: new Date("2026-11-01T06:00:00Z"), end: new Date("2026-12-01T06:00:00Z") });
+        expect(mexicoCityMonth(new Date("2026-12-01T06:00:00Z"))).toMatchObject({ label: "2026-12", start: new Date("2026-12-01T06:00:00Z"), end: new Date("2027-01-01T06:00:00Z") });
+        expect(mexicoCityMonth(new Date("2026-12-31T23:59:59-06:00")).label).toBe("2026-12");
+        expect(mexicoCityMonth(new Date("2027-01-01T05:59:59Z")).label).toBe("2026-12");
+        await setCap(1);
+        expect((await at("2026-12-01T05:59:58Z", Q, "wamid.1")).kind).toBe("answered");
+        // Still November in Mexico City: used.
+        expect(await at("2026-12-01T05:59:59Z", Q, "wamid.2")).toMatchObject({ kind: "escalated", reason: "cap_reached" });
+        // December 1st, 00:00 in Mexico City: a new month, a whole cap.
+        expect((await at("2026-12-01T06:00:00Z", Q, "wamid.3")).kind).toBe("answered");
+        expect(await at("2026-12-01T06:00:01Z", Q, "wamid.4")).toMatchObject({ kind: "escalated", reason: "cap_reached" });
+    });
+
+    it("only this matter's own answers count", async () => {
+        await setCap(1);
+        tables().client_assistant_events.push({ id: id(900), seq: 900, matter_id: OTHER_MATTER, door: "whatsapp", result: "answered", created_at: "2026-12-12T17:00:00Z" });
+        expect((await fromClient(Q, "wamid.1")).kind).toBe("answered");
+    });
+
+    it("a burst cannot pass the cap: eight at once with a cap of three are answered three times, and the model is asked three times", async () => {
+        await setCap(3);
+        h.llm.reply = () => new Promise<string>((resolve) => setTimeout(() => resolve(reply("La renta se paga en las oficinas del arrendador.", ["P1"])), 5));
+        const results = await Promise.all(Array.from({ length: 8 }, (_, i) => fromClient(Q, `wamid.burst${i}`)));
+        expect(results.filter((one) => one.kind === "answered")).toHaveLength(3);
+        expect(results.filter((one) => one.kind === "escalated" && one.reason === "cap_reached")).toHaveLength(5);
+        expect(h.llm.calls).toHaveLength(3);
+        expect(answered()).toHaveLength(3);
+        expect(requests()).toHaveLength(5);
+        expect(tables().client_assistant_reservations).toHaveLength(3);
+    });
+
+    it("a question that ends in a hand-over gives its place back: only answers use the cap", async () => {
+        await setCap(1);
+        h.llm.error = new Error("provider down");
+        expect(await fromClient(Q, "wamid.1")).toMatchObject({ kind: "escalated", reason: "unavailable" });
+        h.llm.error = null;
+        expect((await fromClient(Q, "wamid.2")).kind).toBe("answered");
+        expect(events().map((row) => row.reservation_id).every((value) => typeof value === "string")).toBe(true);
+    });
+
+    it("a place held by a question in flight counts; one whose process died (older than the hold) does not", async () => {
+        await setCap(1);
+        const reservations = (tables().client_assistant_reservations ??= []);
+        reservations.push({ id: id(901), matter_id: MATTER, door: "whatsapp", created_at: "2026-12-12T17:58:00Z" });
+        expect(await at("2026-12-12T18:00:00Z", Q, "wamid.1")).toMatchObject({ kind: "escalated", reason: "cap_reached" });
+        expect((await at("2026-12-12T18:10:00Z", Q, "wamid.2")).kind).toBe("answered");
+    });
+
+    it("a cap that cannot be read stops the question: no model, nothing sent", async () => {
+        const failing = h.state!.db as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
+        const original = failing.rpc;
+        failing.rpc = async (fn, args) => (fn === "reserve_client_assistant_answer" ? { data: null, error: { message: "down" } } : original(fn, args));
+        await expect(fromClient(Q, "wamid.1")).rejects.toThrow("cap read failed");
+        expect(h.llm.calls).toHaveLength(0);
+        failing.rpc = original;
+    });
+
+    it("who may set it: an owner, an editor or an administrator member of the matter; never a person in training, a viewer or a stranger", async () => {
+        for (const [who, status] of [[OWNER, 200], [EDITOR, 200], [ADMIN, 200], [PASANTE, 403], [VIEWER, 403], [STRANGER, 404]] as const) {
+            as(who);
+            const res = await setCap(7);
+            expect([who, res.status]).toEqual([who, status]);
+        }
+        expect(res403Code(await (async () => (as(PASANTE), setCap(8)))())).toBe("client_library_trainee");
+        // Only the three allowed people wrote, as one insert-only row each (the same value as now writes nothing).
+        expect(tables().client_assistant_cap_events.map((row) => [row.monthly_cap, row.actor_user_id])).toEqual([[7, OWNER]]);
+        as(EDITOR);
+        expect((await setCap(9)).body).toMatchObject({ monthly_cap: 9, changed: true });
+        as(ADMIN);
+        await setCap(10);
+        expect(tables().client_assistant_cap_events.map((row) => [row.monthly_cap, row.actor_user_id])).toEqual([[7, OWNER], [9, EDITOR], [10, ADMIN]]);
+        // The panel shows the history, newest first, with who; a person in training sees nothing of it.
+        const panel = await getCap();
+        expect(panel.body.history.map((row: { monthly_cap: number; changed_by: string }) => [row.monthly_cap, row.changed_by])).toEqual([[10, ADMIN], [9, EDITOR], [7, OWNER]]);
+        expect(panel.body).toMatchObject({ monthly_cap: 10, is_default: false });
+        as(PASANTE);
+        expect((await getCap()).status).toBe(403);
+        as(VIEWER);
+        expect(await getCap()).toMatchObject({ status: 200, body: { can_write: false, monthly_cap: 10 } });
+        expect(tables().audit_events.filter((row) => row.action === "client_assistant.cap_changed")).toHaveLength(3);
+    });
+
+    it("only a whole number from 0 to 2000 is taken, and the matter must be an open retainer", async () => {
+        for (const bad of [-1, 2001, 1.5, "5", null, undefined, true])
+            expect([bad, await setAnswerCap(h.state!.db as never, { userId: OWNER, userEmail: null, projectId: PROJECT, body: { monthly_cap: bad } })]).toEqual([bad, expect.objectContaining({ ok: false, kind: "validation", code: "client_assistant_cap_invalid" })]);
+        expect((await request(app).put(capUrl()).send({})).status).toBe(400);
+        expect((await setCap(2000)).status).toBe(200);
+        expect((await setCap(0)).status).toBe(200);
+        expect(tables().client_assistant_cap_events).toHaveLength(2);
+        expect((await setCap(5, PLAIN_PROJECT)).status).toBe(409);
+        expect(await getCap(PLAIN_PROJECT)).toMatchObject({ status: 200, body: { retainer: false, can_write: false } });
+        tables().matters.find((row) => row.id === MATTER)!.status = "archived";
+        expect((await setCap(6)).status).toBe(409);
+        expect(await getCap()).toMatchObject({ status: 200, body: { can_write: false } });
+    });
+});
+const res403Code = (res: { body: { code?: string; error?: { code?: string } } }) => res.body.code ?? res.body.error?.code;

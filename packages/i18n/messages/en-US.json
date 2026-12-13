@@ -5963,6 +5963,28 @@
     "retry": "Try again",
     "loading": "Loading"
   },
+  "clientAnswerCap": {
+    "title": "Donna's answers this month",
+    "usage": "Donna's answers this month: {used} of {cap}",
+    "subtitle": "This is Donna's own cap on this matter, apart from the retainer's cap of requests: only her answers count. Questions she hands to you are requests and do not count here. Once the cap is reached, Donna hands every question to you without answering it. The month is the calendar month in Mexico City.",
+    "defaultNote": "Nobody has set a cap: {cap} answers a month are used.",
+    "zeroNote": "With 0, Donna never answers: she hands every question to you.",
+    "inputLabel": "Donna's answers per month",
+    "save": "Save cap",
+    "saving": "Saving…",
+    "saved": "Cap saved.",
+    "unchanged": "The cap was already that.",
+    "invalid": "Enter a whole number from 0 to {max}.",
+    "readOnly": "Only the matter's lawyer or an administrator can change the cap.",
+    "historyTitle": "History of changes",
+    "historyEmpty": "Nobody has changed the cap yet.",
+    "historyRow": "{cap} a month · {name} · {date}",
+    "unknownPerson": "someone who is no longer here",
+    "couldNotChange": "The cap could not be saved",
+    "couldNotLoad": "The answers cap could not be loaded.",
+    "retry": "Retry",
+    "loading": "Loading the answers cap"
+  },
   "clientAuthorized": {
     "title": "Who can ask",
     "subtitle": "The client's people a lawyer of the matter authorized to ask Donna questions. Each authorization lasts 12 months and is reconfirmed with one click. Anyone not listed gets no answer.",
@@ -6032,7 +6054,8 @@
       "no_key": "the firm does not have Donna's model ready with a key of its own.",
       "no_key_model": "the firm has not chosen Donna's model yet (Firm settings).",
       "no_key_key": "the firm has no key of its own saved for Donna's model.",
-      "unavailable": "Donna could not answer right now. Try again."
+      "unavailable": "Donna could not answer right now. Try again.",
+      "cap_reached": "this month's cap of Donna's answers has been used."
     },
     "error": {
       "tooLong": "The question is too long. Shorten it to {max} characters or fewer."

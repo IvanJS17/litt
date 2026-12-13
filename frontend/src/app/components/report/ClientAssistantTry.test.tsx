@@ -81,6 +81,7 @@ describe("ClientAssistantTry", () => {
     ["action", undefined, /It would be handed to the lawyer: it asks for something to be done/],
     ["urgent", undefined, /It would be handed to the lawyer: it is urgent/],
     ["unavailable", undefined, /It would be handed to the lawyer: Donna could not answer right now/],
+    ["cap_reached", undefined, "It would be handed to the lawyer: this month's cap of Donna's answers has been used."],
     ["no_key", "donna_model_missing", /the firm has not chosen Donna's model yet/],
     ["no_key", "donna_key_missing", /the firm has no key of its own saved for Donna's model/],
     ["no_key", undefined, /the firm does not have Donna's model ready/],

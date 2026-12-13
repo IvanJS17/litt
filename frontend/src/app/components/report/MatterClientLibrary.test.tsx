@@ -9,6 +9,7 @@ import { MatterClientLibrary } from "./MatterClientLibrary";
 const mocks = vi.hoisted(() => ({
   getClientLibrary: vi.fn(),
   getClientAuthorizedPeople: vi.fn(),
+  getClientAnswerCap: vi.fn(),
   markClientLibraryDocument: vi.fn(),
   unmarkClientLibraryDocument: vi.fn(),
   notifyError: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
   getClientLibrary: mocks.getClientLibrary,
   getClientAuthorizedPeople: mocks.getClientAuthorizedPeople,
+  getClientAnswerCap: mocks.getClientAnswerCap,
   markClientLibraryDocument: mocks.markClientLibraryDocument,
   unmarkClientLibraryDocument: mocks.unmarkClientLibraryDocument,
 }));
@@ -45,6 +47,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getClientLibrary.mockResolvedValue(library());
   mocks.getClientAuthorizedPeople.mockResolvedValue({ retainer: true, can_write: true, people: [] });
+  mocks.getClientAnswerCap.mockResolvedValue({ retainer: true, can_write: true, monthly_cap: 50, is_default: true, default_cap: 50, month: "2026-12", used: 0, history: [] });
   mocks.markClientLibraryDocument.mockResolvedValue({ document_id: "d1", version_id: "v3", marked: true, changed: true });
   mocks.unmarkClientLibraryDocument.mockResolvedValue({ document_id: "d1", version_id: null, marked: false, changed: true });
 });

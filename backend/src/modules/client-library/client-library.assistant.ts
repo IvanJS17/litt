@@ -10,6 +10,8 @@
  *   2. the matter's pieces that count NOW (`readLivePieces`: current version, the same bytes the mark was given
  *      for, not in the Papelera, not archived, and the asker can still open the document, rule 2), nothing else:
  *      no memory, no drafts, no requests, no other matter;
+ *   2b. the matter's own monthly cap of answers (`client-library.assistant.cap.ts`): when it is used, the question goes to the
+ *      lawyer (`cap_reached`) without a model; a real door takes its place atomically, so a burst cannot pass it;
  *   3. the firm's «Modelo de Donna» on the firm's own key, alone (`resolveDonnaChannelRoute`; there is no other
  *      model and no fallback, rule 7);
  *   4. the ready text of each piece (already extracted; no file is parsed here, rule 5).
@@ -39,6 +41,7 @@ import type { Db } from "../../lib/supabase";
 import { boundedReference } from "../chat/chat.service";
 import { resolveDonnaChannelRoute } from "../client-profile/client-profile.service";
 import { recordChatEgressOrThrow } from "../user/user.service";
+import { reserveAnswer } from "./client-library.assistant.cap";
 import { escalateClientQuestion } from "./client-library.assistant.escalate";
 import { loadAssistantScope, type AssistantScope } from "./client-library.assistant.scope";
 import { readLivePieces, type LivePiece } from "./client-library.read";
@@ -91,12 +94,15 @@ export type AssistantDeps = {
 
 type Scope = AssistantScope;
 
+/** The input as the core carries it inside: with the place of the monthly cap this question holds, when it holds one. */
+type Ctx = AnswerClientQuestionInput & { reservationId?: string };
+
 type Cited = { documentId: string; versionId: string; versionNumber: number | null };
 
 async function recordResult(
   db: Db,
   scope: Scope,
-  input: AnswerClientQuestionInput,
+  input: Ctx,
   question: string,
   result: AssistantResult,
   cited: readonly Cited[],
@@ -110,6 +116,8 @@ async function recordResult(
     urgent: result.urgent,
     cited: cited.map((one) => ({ document_id: one.documentId, version_id: one.versionId, version_number: one.versionNumber })),
     key_issue: result.kind === "escalated" ? (result.keyIssue ?? null) : null,
+    // The result consumes the place of the cap this question held (every result does, answered or not).
+    ...(input.reservationId ? { reservation_id: input.reservationId } : {}),
     request_id: result.kind === "escalated" ? (result.requestId ?? null) : null,
     question_sha256: crypto.createHash("sha256").update(question, "utf8").digest("hex"),
     question_chars: [...question].length,
@@ -127,7 +135,7 @@ async function recordResult(
 async function escalate(
   db: Db,
   scope: Scope,
-  input: AnswerClientQuestionInput,
+  input: Ctx,
   question: string,
   reason: EscalationReason,
   urgent: boolean,
@@ -180,7 +188,8 @@ const sameBytes = (a: LivePiece, b: LivePiece) =>
   a.markedRevision !== null &&
   a.markedRevision === b.markedRevision;
 
-export async function answerClientQuestion(input: AnswerClientQuestionInput, deps: AssistantDeps = {}): Promise<AssistantResult> {
+export async function answerClientQuestion(call: AnswerClientQuestionInput, deps: AssistantDeps = {}): Promise<AssistantResult> {
+  let input: Ctx = call;
   const { db, projectId, askedBy } = input;
   const asked = String(input.question ?? "");
   const question = boundedQuestion(asked);
@@ -236,6 +245,13 @@ export async function answerClientQuestion(input: AnswerClientQuestionInput, dep
     });
   }
   if (given.length === 0) return escalate(db, scope, input, question, unsupported, signals.urgent);
+
+  // 3b. The matter's own monthly cap of answers (C6-6), before anything leaves for the model. A real door takes its place in one
+  //     atomic step (so a burst cannot pass the cap); the lawyer's test only reads it, to show what the client would get.
+  //     A cap that cannot be read stops the question: nothing is asked of the model, and the caller fails closed.
+  const place = await reserveAnswer(db, { matterId: scope.matterId, door: input.door, now: input.now ?? new Date(), reserve: input.door !== "prueba" });
+  if (!place.allowed) return escalate(db, scope, input, question, "cap_reached", signals.urgent);
+  if (place.reservationId) input = { ...input, reservationId: place.reservationId };
 
   // Both the client's words and the pieces are data, in fences of this call's nonce.
   const nonce = promptNonce();
