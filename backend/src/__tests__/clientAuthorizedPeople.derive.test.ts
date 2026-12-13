@@ -18,6 +18,7 @@ const event = (person: string, action: PersonEvent["action"], created_at: string
   role_title: action === "added" ? "Directora" : null,
   phone_hashes: action === "added" ? ["a".repeat(32)] : null,
   phone_last4: action === "added" ? "5678" : null,
+  person_email: null,
   actor_user_id: by,
   created_at,
 });

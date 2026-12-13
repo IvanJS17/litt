@@ -48,7 +48,7 @@ const renderPage = () => render(<MatterClientLibrary projectId="project-1" matte
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getClientLibrary.mockResolvedValue(library());
-  mocks.getClientAuthorizedPeople.mockResolvedValue({ retainer: true, can_write: true, people: [] });
+  mocks.getClientAuthorizedPeople.mockResolvedValue({ retainer: true, can_write: true, people: [], client_accounts: { enabled: true, mail_available: true } });
   mocks.getClientAnswerCap.mockResolvedValue({ retainer: true, can_write: true, monthly_cap: 50, is_default: true, default_cap: 50, month: "2026-12", used: 0, history: [] });
   mocks.markClientLibraryDocument.mockResolvedValue({ document_id: "d1", version_id: "v3", marked: true, changed: true });
   mocks.unmarkClientLibraryDocument.mockResolvedValue({ document_id: "d1", version_id: null, marked: false, changed: true });

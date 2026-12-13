@@ -10,6 +10,7 @@ import { removeStaleExportDirectories } from "./application/exports/exportTempFi
 import { enforceDocumentLifecycleMigration } from "./lib/dbq/lifecycleGuard";
 import { removeLeftoverReaderScratch } from "./lib/extraction/readerUser";
 import { manifestPublicKey } from "./lib/manifestSigning";
+import { registerSmtpInvitationTransport } from "./lib/smtpTransport";
 import {
   extractionLauncherWarnings,
   storagePublicEndpointWarnings,
@@ -57,6 +58,13 @@ async function validateBootConfiguration(): Promise<void> {
     if (signingKey) {
       console.log(`Export manifests signed with key ${signingKey.key_id}`);
     }
+    stage = "invitation-mail";
+    // Invitations of a client's person go out from the system email account when its settings are all present.
+    console.log(
+      registerSmtpInvitationTransport()
+        ? "[client-invitations] invitation email is on"
+        : "[client-invitations] invitation email is off (LITT_SMTP_* not all set)",
+    );
   } catch (err) {
     await failBoot(err, stage);
   }

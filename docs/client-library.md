@@ -87,8 +87,9 @@ inserts and reads.
 For each retainer matter, a list of **the client's people a lawyer authorized to
 ask the assistant**. This is the list the assistant (and the WhatsApp door) checks before it answers someone; Donna replies to a person on it only in the matter's group, only while the switch «Donna responde en este grupo» is on, and only when they mention her or reply to her.
 
-Each person has a name, a position (optional) and a WhatsApp number. The list shows
-who authorized them and when, and **«Vence el …»**.
+Each person has a name, a position (optional), and a **WhatsApp number, an email, or both**
+(at least one). The list shows who authorized them and when, and **«Vence el …»**, and
+the state of their invitation to the portal ([Client accounts](client-accounts.md)).
 
 - **Who may change it.** The same rule as marking: an owner or editor of the matter
   who is not in training, in a private retainer matter that is not archived. A firm
@@ -108,10 +109,21 @@ who authorized them and when, and **«Vence el …»**.
   country is typed with `+` or `00`. WhatsApp may deliver a Mexican mobile as `52<10>`
   or as `521<10>`, so the person is kept under **both** hashes. Anything else is
   refused (400 `client_person_number_invalid`).
+- **Number or email.** The WhatsApp number is optional when the person has an email, and the
+  email optional when they have a number; neither is refused (400
+  `client_person_contact_required`; blank counts as absent). The email is kept normalized
+  (trimmed, lower case; 400 `client_person_email_invalid`) and appears once per matter
+  among the people not removed (409 `client_person_email_duplicate`; a removed person's
+  email, and the same email in another matter, do not count). The database checks the
+  same: a number (hashes and last four digits together), an email, or both, never neither.
+  **A person with no number cannot ask by WhatsApp**: the group door and
+  `isAuthorizedClientSender` still require a number match. A person with no email cannot
+  be invited to the portal. People added before this keep working unchanged.
 - **A person is added once** per matter: the same number again is refused (409
   `client_person_duplicate`; reconfirm instead if it expired). A matter's list holds up to
   50 people (409 `client_people_limit`).
-- **Removing takes effect at once.** The next question finds no such person. A removed
+- **Removing takes effect at once.** The next question finds no such person, and the person's
+  client account (if they were invited) is closed with a record of its own. A removed
   person is not reconfirmed (409 `client_person_removed`); they are added again.
 - **It expires.** An authorization counts for **12 months** from when the person was
   added or last reconfirmed (`authorizationExpiresAt`,
@@ -300,7 +312,8 @@ All routes are under `/projects/:projectId/client-library`.
 | `PUT /documents/:documentId` | Marks a version. Body `{ "version_id": "<the document's current version>" }`. |
 | `DELETE /documents/:documentId` | Removes the mark. |
 | `GET /people` | The people not removed, oldest first, the expired ones included: name, position, last four digits, status (`active` or `expired`), who added them and when, who confirmed them last and when, and when it ends. |
-| `POST /people` | Authorizes a person. Body `{ "name", "role_title"?, "whatsapp_number" }`. |
+| `POST /people` | Authorizes a person. Body `{ "name", "role_title"?, "whatsapp_number"?, "email"? }` (at least one of the two). The list also says `client_accounts: { enabled, mail_available }` and each person's `email` and `invitation` (`none`, `sent`, `expired`, `used`, `closed`). |
+| `POST /people/:personId/invite` | Invites the person to the portal by email, or sends it again (revokes the previous invitation). No body. Second factor if the account has one. [`client-accounts.md`](client-accounts.md) |
 | `DELETE /people/:personId` | Removes a person. |
 | `POST /people/:personId/reconfirm` | Authorizes the person for 12 months from now. |
 | `GET /whatsapp-switch` | «Donna responde en este grupo»: `{ retainer, can_write, enabled, changed_at, changed_by }`. Off until a lawyer turns it on. |
@@ -332,7 +345,7 @@ The shapes are `ClientAssistantInput`, `ClientAssistantResult`, `ClientLibrary`,
 - Under it, **«Quién puede preguntar»**: the people, each with name, position,
   «•••• 1234», who authorized them and when, and «Vence el …» (or «Venció el …» in red when
   expired); **«Reconfirmar»** and **«Quitar»** for an owner or editor, and a form to
-  authorize someone (name, cargo, número de WhatsApp). It is hidden where the library is.
+  authorize someone (name, cargo, número de WhatsApp y/o correo). Each person shows their email and the state of their invitation, with **«Invitar al portal»** / **«Reenviar invitación»** (disabled, with its reason, while the firm's switch «Cuentas de cliente» is off or invitation emails are not configured). It is hidden where the library is.
 
 Copy is in es-MX and en-US.
 

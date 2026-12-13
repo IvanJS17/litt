@@ -17,6 +17,12 @@ describe("safeRequestPath", () => {
     );
   });
 
+  it("masks the token of a client's invitation", () => {
+    const token = "A".repeat(43);
+    expect(safeRequestPath(`/client/invitations/${token}`)).toBe("/client/invitations/[redacted]");
+    expect(safeRequestPath(`/client/invitations/${token}?x=1`)).toBe("/client/invitations/[redacted]");
+  });
+
   it("leaves ordinary paths alone", () => {
     expect(safeRequestPath("/projects/p-1/documents/d-2")).toBe(
       "/projects/p-1/documents/d-2",

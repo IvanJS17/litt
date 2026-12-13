@@ -4183,13 +4183,30 @@ export type ClientAssistantResult =
 /** `active`: counts now. `expired`: 12 months passed since it was added or last reconfirmed; counts as not authorized until reconfirmed. */
 export type ClientAuthorizedPersonStatus = "active" | "expired";
 
+/**
+ * An invitation to a client account as the list of people shows it (docs/client-accounts.md). `none`: no account yet, or the last
+ * invitation was withdrawn. `sent`: open now. `expired`: the last one ran out. `used`: the person set up their access. `closed`: the
+ * account was closed (the person was removed).
+ */
+export type ClientInvitationStatus = "none" | "sent" | "expired" | "used" | "closed";
+
+export type ClientInvitationView = {
+  status: ClientInvitationStatus;
+  /** When the newest invitation was sent, and when it stops being valid. Null with no invitation. */
+  sent_at: string | null;
+  expires_at: string | null;
+};
+
 export type ClientAuthorizedPerson = {
   person_id: string;
   name: string;
   /** The person's position at the client, as the lawyer wrote it. */
   role_title: string | null;
-  /** The last four digits of the WhatsApp number, for display. */
-  phone_last4: string;
+  /** The last four digits of the WhatsApp number, for display. Null for a person with no number (they cannot ask by WhatsApp). */
+  phone_last4: string | null;
+  /** The person's email (normalized), when they have one: the invitation to the portal goes there. */
+  email: string | null;
+  invitation: ClientInvitationView;
   status: ClientAuthorizedPersonStatus;
   added_by: string | null;
   added_by_name: string | null;
@@ -4208,6 +4225,8 @@ export type ClientAuthorizedPeople = {
   can_write: boolean;
   /** People not removed, oldest first, the expired ones included. */
   people: ClientAuthorizedPerson[];
+  /** What the invitation to the portal needs: the firm's switch «Cuentas de cliente» on, and a way to send the email configured. */
+  client_accounts: { enabled: boolean; mail_available: boolean };
 };
 
 /** The monthly cap of answers of the client's assistant of a retainer matter (docs/client-library.md). Its own cap, apart from the retainer's cap of requests. */
@@ -4246,8 +4265,24 @@ export type ClientWhatsappDoorSwitch = {
 export type ClientAuthorizedPersonInput = {
   name: string;
   role_title?: string | null;
-  /** As typed: spaces, `+52`, a leading `1` and ten digits all reach the same number. */
-  whatsapp_number: string;
+  /** As typed: spaces, `+52`, a leading `1` and ten digits all reach the same number. Optional when the person has an email. */
+  whatsapp_number?: string | null;
+  /** The person's email. Optional when the person has a WhatsApp number; one of the two is required. */
+  email?: string | null;
+};
+
+/** The invitation just sent to a person's email (the token is never returned: it is in the email only). */
+export type ClientInvitationSent = {
+  person_id: string;
+  status: "sent";
+  sent_at: string;
+  expires_at: string;
+};
+
+/** What the public page of an invitation may know: its state and the firm's name. Reading it never uses the invitation up. */
+export type ClientInvitationCheck = {
+  state: "valid" | "expired" | "used" | "closed";
+  firm_name: string;
 };
 
 export type ClientAuthorizedRemoveResult = {

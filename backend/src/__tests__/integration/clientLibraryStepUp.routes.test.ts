@@ -20,6 +20,7 @@ vi.mock("../../lib/userLookup", async (importOriginal) => ({
 }));
 import { app } from "../../app";
 import { memoryDb } from "../helpers/memoryDb";
+import { registerClientInvitationTransport } from "../../lib/clientInvitationMail";
 import { LEGAL_VERSION } from "../../modules/user/user.service";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -33,6 +34,8 @@ const VERSION = id(210);
 const VERSION_2 = id(211);
 const PERSON = id(300);
 const PERSON_2 = id(301);
+// A person with an email only: the one the invitation to the portal goes to.
+const PERSON_3 = id(302);
 const AUTH = ["Authorization", "Bearer test"] as const;
 const ORIGIN = "http://localhost:3000";
 
@@ -60,9 +63,15 @@ function world() {
         client_authorized_events: [PERSON, PERSON_2].map((person, n) => ({
             id: id(910 + n), seq: n + 1, matter_id: MATTER, person_id: person, action: "added", person_name: `Persona ${n + 1}`,
             role_title: null, phone_hashes: [`${n}`.repeat(32)], phone_last4: "1234", actor_user_id: "owner", created_at: new Date().toISOString(),
-        })),
+        })).concat([{
+            id: id(912), seq: 3, matter_id: MATTER, person_id: PERSON_3, action: "added", person_name: "Persona 3",
+            role_title: null, phone_hashes: null as never, phone_last4: null as never, person_email: "persona3@cliente.example", actor_user_id: "owner", created_at: new Date().toISOString(),
+        } as never]),
+        // The invitation needs the firm's switch on.
+        org_client_accounts_events: [{ seq: 1, organization_id: FIRM, enabled: true, actor_user_id: "owner" }],
+        client_accounts: [], client_account_events: [], client_account_invitations: [], client_account_invitation_events: [],
     };
-    const mem = memoryDb(tables, { private_matter_denied_project_ids: () => [] }, { identity: { client_library_events: "seq", client_authorized_events: "seq", client_whatsapp_door_events: "seq" }, defaults: { client_authorized_events: () => ({ created_at: new Date().toISOString() }) } });
+    const mem = memoryDb(tables, { private_matter_denied_project_ids: () => [] }, { identity: { client_library_events: "seq", client_authorized_events: "seq", client_whatsapp_door_events: "seq", client_account_invitation_events: "seq" }, defaults: { client_authorized_events: () => ({ created_at: new Date().toISOString() }), client_accounts: () => ({ created_at: new Date().toISOString() }), client_account_invitations: () => ({ created_at: new Date().toISOString() }) } });
     (mem.db as { auth?: unknown }).auth = {
         getUser: async () => ({
             data: { user: { id: "owner", email: "owner@firm.example", email_confirmed_at: "2026-01-01" } },
@@ -75,12 +84,14 @@ function world() {
 
 beforeEach(() => {
     h.state = world();
+    registerClientInvitationTransport(async () => {});
     h.assurance = { currentLevel: "aal1", nextLevel: "aal1" };
     vi.stubEnv("SUPABASE_URL", "http://identity.test");
     vi.stubEnv("SUPABASE_SECRET_KEY", "service-key");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ users: [] })));
 });
 afterEach(() => {
+    registerClientInvitationTransport(null);
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
 });
@@ -97,6 +108,8 @@ const CHANGES: [string, () => request.Test, (t: Tables) => boolean][] = [
     ["authorize a person", () => send("post", `${library}/people`, { name: "Ana Pérez", whatsapp_number: "+52 55 1234 5678" }), (t) => t.client_authorized_events.some((e) => e.action === "added" && e.person_name === "Ana Pérez")],
     ["remove a person", () => send("delete", `${library}/people/${PERSON}`), (t) => t.client_authorized_events.some((e) => e.person_id === PERSON && e.action === "removed")],
     ["reconfirm a person", () => send("post", `${library}/people/${PERSON_2}/reconfirm`), (t) => t.client_authorized_events.some((e) => e.person_id === PERSON_2 && e.action === "reconfirmed")],
+    // Inviting a person to the portal gives them a way to reach the matter's content: a client account.
+    ["invite a person to the portal", () => send("post", `${library}/people/${PERSON_3}/invite`), (t) => t.client_account_invitations.some((e) => e.created_by === "owner")],
     // «Donna responde en este grupo»: turning it on lets everyone in the matter's group reach the pieces marked for the client.
     ["turn on «Donna responde en este grupo»", () => send("put", `${library}/whatsapp-switch`, { enabled: true }), (t) => t.client_whatsapp_door_events.some((e) => e.enabled === true && e.actor_user_id === "owner")],
 ];
@@ -134,6 +147,6 @@ describe("second factor on the client library", () => {
         expect(res.body.pieces).toHaveLength(1);
         const people = await send("get", `${library}/people`);
         expect(people.status).toBe(200);
-        expect(people.body.people).toHaveLength(2);
+        expect(people.body.people).toHaveLength(3);
     });
 });

@@ -5,9 +5,10 @@
 //     PUT     /documents/:documentId  mark one version; body { version_id } = the document's current version
 //     DELETE  /documents/:documentId  remove the mark
 //     GET     /people                 the client's people authorized to ask the assistant (numbers as last four digits)
-//     POST    /people                 authorize one; body { name, role_title?, whatsapp_number }
+//     POST    /people                 authorize one; body { name, role_title?, whatsapp_number?, email? } (one of the two)
 //     DELETE  /people/:personId       remove one (at once)
 //     POST    /people/:personId/reconfirm  authorize for another 12 months
+//     POST    /people/:personId/invite  invite the person to the portal by email (or send it again); no body
 //     GET     /whatsapp-switch        «Donna responde en este grupo»: on or off (off by default)
 //     PUT     /whatsapp-switch        turn it on or off; body { enabled }
 //     GET     /answer-cap             the assistant's monthly cap of answers, this month's count and the history of changes
@@ -28,6 +29,7 @@ import {
   getAnswerCap,
   getClientLibrary,
   getWhatsappDoorSwitch,
+  inviteClientPerson,
   markClientLibraryDocument,
   reconfirmClientAuthorizedPerson,
   removeClientAuthorizedPerson,
@@ -84,6 +86,11 @@ clientLibraryRouter.delete("/people/:personId", requireAuth, requireMfaIfEnrolle
 
 clientLibraryRouter.post("/people/:personId/reconfirm", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   send(res, await reconfirmClientAuthorizedPerson(createServerSupabase(), { ...libraryActor(req, res), personId: req.params.personId as unknown }));
+}));
+
+// Inviting a person gives them a way to reach the matter's content (a client account), so it asks for the second factor when the account has one.
+clientLibraryRouter.post("/people/:personId/invite", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await inviteClientPerson(createServerSupabase(), { projectId: req.params.projectId as unknown, personId: req.params.personId as unknown, actor: { userId: res.locals.userId as string, userEmail: (res.locals.userEmail as string | undefined) ?? null } }));
 }));
 
 clientLibraryRouter.get("/whatsapp-switch", requireAuth, asyncRoute(async (req, res) => {

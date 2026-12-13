@@ -14,10 +14,14 @@ import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 import { whatsappNumberKeys } from "../../lib/whatsappSender";
 import { authorizeLibrary, type LibraryAccess } from "./client-library.access";
+import { closeAccountOfRemovedPerson, normalizeClientEmail } from "./client-library.accounts";
 import {
   CLIENT_PEOPLE_LIMIT,
   CLIENT_PEOPLE_LIMIT_CODE,
+  CLIENT_PERSON_CONTACT_REQUIRED_CODE,
   CLIENT_PERSON_DUPLICATE_CODE,
+  CLIENT_PERSON_EMAIL_DUPLICATE_CODE,
+  CLIENT_PERSON_EMAIL_INVALID_CODE,
   CLIENT_PERSON_NUMBER_INVALID_CODE,
   CLIENT_PERSON_REMOVED_CODE,
   CLIENT_PERSON_TEXT_MAX_CHARS,
@@ -44,6 +48,7 @@ type Row = {
   role_title?: string | null;
   phone_hashes?: string[];
   phone_last4?: string;
+  person_email?: string;
 };
 
 async function record(db: Db, access: LibraryAccess, actor: ClientLibraryActor, row: Row) {
@@ -55,10 +60,17 @@ async function record(db: Db, access: LibraryAccess, actor: ClientLibraryActor, 
 async function viewOf(db: Db, access: LibraryAccess, personId: string): Promise<ClientAuthorizedPerson> {
   const person = derivePeople(await personEvents(db, access.matterId), new Date()).find((candidate) => candidate.personId === personId);
   if (!person) throw new Error("Client authorized people write was not found afterwards");
-  return (await viewPeople(db, [person]))[0]!;
+  return (await viewPeople(db, access.matterId, [person]))[0]!;
 }
 
-/** Authorizes a person of the client. Their number is hashed here; only its last four digits are kept in the clear. */
+/** A field the lawyer may leave empty: absent, null, or only spaces. */
+const isBlank = (value: unknown) => value === undefined || value === null || (typeof value === "string" && value.trim() === "");
+
+/**
+ * Authorizes a person of the client, with a WhatsApp number, an email, or both (one is required). The number is hashed
+ * here; only its last four digits are kept in the clear. The email is kept normalized. A person with no number cannot ask
+ * by WhatsApp (isAuthorizedClientSender needs a number match); a person with no email cannot be invited to the portal.
+ */
 export async function addClientAuthorizedPerson(
   db: Db,
   actor: ClientLibraryActor & { body: unknown },
@@ -75,12 +87,20 @@ export async function addClientAuthorizedPerson(
       return failure("validation", `role_title is up to ${CLIENT_PERSON_TEXT_MAX_CHARS} characters.`);
     if (body.role_title !== undefined && body.role_title !== null && typeof body.role_title !== "string")
       return failure("validation", "role_title must be text.");
-    const keys = whatsappNumberKeys(access.data.organizationId, body.whatsapp_number);
-    if (!keys) return failure("validation", "whatsapp_number is not a valid number.", CLIENT_PERSON_NUMBER_INVALID_CODE);
+    const withNumber = !isBlank(body.whatsapp_number);
+    const withEmail = !isBlank(body.email);
+    if (!withNumber && !withEmail)
+      return failure("validation", "A WhatsApp number or an email is required.", CLIENT_PERSON_CONTACT_REQUIRED_CODE);
+    const keys = withNumber ? whatsappNumberKeys(access.data.organizationId, body.whatsapp_number) : null;
+    if (withNumber && !keys) return failure("validation", "whatsapp_number is not a valid number.", CLIENT_PERSON_NUMBER_INVALID_CODE);
+    const email = withEmail ? normalizeClientEmail(body.email) : null;
+    if (withEmail && !email) return failure("validation", "email is not a valid address.", CLIENT_PERSON_EMAIL_INVALID_CODE);
 
     const people = derivePeople(await personEvents(db, access.data.matterId), new Date());
-    if (people.some((person) => person.hashes.some((hash) => keys.hashes.includes(hash))))
+    if (keys && people.some((person) => person.hashes.some((hash) => keys.hashes.includes(hash))))
       return failure("conflict", "That number is already on the list.", CLIENT_PERSON_DUPLICATE_CODE);
+    if (email && people.some((person) => person.email === email))
+      return failure("conflict", "That email is already on the list.", CLIENT_PERSON_EMAIL_DUPLICATE_CODE);
     if (people.length >= CLIENT_PEOPLE_LIMIT)
       return failure("conflict", `A matter's list holds up to ${CLIENT_PEOPLE_LIMIT} people.`, CLIENT_PEOPLE_LIMIT_CODE);
 
@@ -90,8 +110,8 @@ export async function addClientAuthorizedPerson(
       action: "added",
       person_name: name,
       role_title: roleTitle,
-      phone_hashes: keys.hashes,
-      phone_last4: keys.last4,
+      ...(keys ? { phone_hashes: keys.hashes, phone_last4: keys.last4 } : {}),
+      ...(email ? { person_email: email } : {}),
     });
     return ok(await viewOf(db, access.data, personId));
   } catch (error) {
@@ -99,7 +119,11 @@ export async function addClientAuthorizedPerson(
   }
 }
 
-/** Removes a person. It takes effect at once. Removing someone already removed changes nothing. */
+/**
+ * Removes a person. It takes effect at once. Removing someone already removed changes nothing in the list. The person's
+ * client account, if any, is closed explicitly (an insert-only record) together with its open invitation, and asking again
+ * to remove someone already removed finishes that if an earlier attempt stopped half way.
+ */
 export async function removeClientAuthorizedPerson(
   db: Db,
   actor: ClientLibraryActor & { personId: unknown },
@@ -111,10 +135,11 @@ export async function removeClientAuthorizedPerson(
     if (typeof personId !== "string" || !isUuid(personId)) return failure("not_found", NOT_FOUND);
     const events = await personEvents(db, access.data.matterId);
     if (!events.some((event) => event.person_id === personId && event.action === "added")) return failure("not_found", NOT_FOUND);
-    if (!derivePeople(events, new Date()).some((person) => person.personId === personId))
-      return ok({ person_id: personId, removed: true, changed: false });
-    await record(db, access.data, actor, { person_id: personId, action: "removed" });
-    return ok({ person_id: personId, removed: true, changed: true });
+    const present = derivePeople(events, new Date()).some((person) => person.personId === personId);
+    if (present) await record(db, access.data, actor, { person_id: personId, action: "removed" });
+    const closed = await closeAccountOfRemovedPerson(db, { matterId: access.data.matterId, personId, actor: { userId: actor.userId } });
+    if (!closed.ok) return closed;
+    return ok({ person_id: personId, removed: true, changed: present });
   } catch (error) {
     return internalFailure(error);
   }

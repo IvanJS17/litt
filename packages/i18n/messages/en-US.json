@@ -1054,6 +1054,7 @@
       "checkEmail": "Check your email",
       "forgotPassword": "Recover your password",
       "resetPassword": "New password",
+      "clientInvitation": "Client portal invitation",
       "setPassword": "Create your password",
       "verifyMfa": "Two-step verification",
       "accountDeleted": "Account deleted",
@@ -6011,6 +6012,30 @@
     },
     "numberMasked": "WhatsApp •••• {digits}",
     "numberEnding": "WhatsApp ending in {digits}",
+    "numberNone": "No WhatsApp number: this person cannot ask by WhatsApp",
+    "emailLine": "Email: {email}",
+    "invited": "Invitation sent to {email}.",
+    "couldNotInvite": "Could not send the invitation.",
+    "invitation": {
+      "none": "Not invited to the portal",
+      "sent": "Invitation sent on {sent}; expires on {expires}",
+      "expired": "The invitation expired on {date}",
+      "used": "The invitation was already used",
+      "closed": "Account closed",
+      "noEmail": "No email: cannot be invited to the portal"
+    },
+    "inviteAction": {
+      "invite": "Invite to the portal",
+      "resend": "Resend invitation",
+      "inviteNamed": "Invite {name} to the portal",
+      "resendNamed": "Resend the invitation to {name}"
+    },
+    "inviteBlocked": {
+      "switchOff": "Client accounts are off for this firm. An owner or administrator turns them on in the firm's settings.",
+      "mail": "This server cannot send invitation emails yet.",
+      "expired": "Reconfirm the person to be able to invite them.",
+      "closed": "This person's account is closed. Add them again to invite them."
+    },
     "authorizedBy": "Authorized by {name} on {date}",
     "unknownPerson": "a person who is no longer here",
     "expiresOn": "Expires on {date}",
@@ -6028,13 +6053,44 @@
       "number": "WhatsApp number",
       "numberHint": "55 1234 5678",
       "numberHelp": "With a 10-digit area code, or with + and the country code. The number is kept only as a protected fingerprint (hash); only the last 4 digits are shown, and the full number is never shown again.",
+      "email": "Email",
+      "emailHint": "ana@company.com",
+      "contactHelp": "Type a WhatsApp number, an email, or both. With a number the person can ask by WhatsApp; with an email you can invite them to the portal.",
       "submit": "Authorize"
     },
     "error": {
+      "contact": "Type a WhatsApp number, an email, or both.",
+      "email": "That email is not valid. Check that it looks like name@domain.com.",
+      "emailDuplicate": "That email is already on the list. If it expired, use \"Reconfirm\".",
       "number": "That number is not valid. Type it with a 10-digit area code, or with + and the country code.",
       "duplicate": "That number is already on the list. If it expired, use \"Reconfirm\".",
       "limit": "The list has reached 50 people. Remove someone before adding another person."
     }
+  },
+  "clientInvitation": {
+    "loading": "Checking your invitation",
+    "notFound": {
+      "title": "We could not find this invitation",
+      "body": "Check that you opened the whole link from the email, or ask the firm to send you a new invitation."
+    },
+    "valid": {
+      "title": "Your invitation is valid",
+      "body": "{firm} invited you to its client portal. Access will be enabled soon; for now you do not need to do anything."
+    },
+    "expired": {
+      "title": "This invitation has expired",
+      "body": "Ask {firm} to send you a new invitation."
+    },
+    "used": {
+      "title": "This invitation was already used",
+      "body": "If you need help with your access, talk to {firm}."
+    },
+    "closed": {
+      "title": "This invitation is no longer available",
+      "body": "If you think this is a mistake, talk to {firm}."
+    },
+    "couldNotCheck": "Could not check the invitation.",
+    "retry": "Retry"
   },
   "clientAnswer": {
     "title": "Answer for the client",

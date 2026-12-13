@@ -39,6 +39,7 @@ describe("the Terms gate allow-list", () => {
 // gate covers it), or is named here with the reason it does not.
 const OTHER_AUTH: Record<string, string> = {
     mcpPublicRouter: "discovery and token endpoints; connected applications use their own bearer token, judged in mcp.endpoint.ts",
+    clientPortalRouter: "the client's namespace has no signed-in person (no sign-in exists yet): every route passes requireClientAccountsEnabled, and the invitation page is judged by the one-use token in its own path",
     authRouter: "sign-in, sign-up and recovery are public; its signed-in routes use requireAuth (and are allow-listed where needed)",
 };
 

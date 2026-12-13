@@ -1054,6 +1054,7 @@
       "checkEmail": "Revisa tu correo",
       "forgotPassword": "Recuperar contraseña",
       "resetPassword": "Nueva contraseña",
+      "clientInvitation": "Invitación al portal de clientes",
       "setPassword": "Crea tu contraseña",
       "verifyMfa": "Verificación en dos pasos",
       "accountDeleted": "Cuenta eliminada",
@@ -6011,6 +6012,30 @@
     },
     "numberMasked": "WhatsApp •••• {digits}",
     "numberEnding": "WhatsApp terminado en {digits}",
+    "numberNone": "Sin número de WhatsApp: no puede preguntar por WhatsApp",
+    "emailLine": "Correo: {email}",
+    "invited": "Invitación enviada a {email}.",
+    "couldNotInvite": "No se pudo enviar la invitación.",
+    "invitation": {
+      "none": "Sin invitar al portal",
+      "sent": "Invitación enviada el {sent}; vence el {expires}",
+      "expired": "La invitación venció el {date}",
+      "used": "La invitación ya se usó",
+      "closed": "Cuenta cerrada",
+      "noEmail": "Sin correo: no se puede invitar al portal"
+    },
+    "inviteAction": {
+      "invite": "Invitar al portal",
+      "resend": "Reenviar invitación",
+      "inviteNamed": "Invitar a {name} al portal",
+      "resendNamed": "Reenviar invitación a {name}"
+    },
+    "inviteBlocked": {
+      "switchOff": "Las cuentas de cliente están apagadas en este despacho. Un propietario o administrador las enciende en los ajustes del despacho.",
+      "mail": "Este servidor aún no puede enviar correos de invitación.",
+      "expired": "Reconfirma a la persona para poder invitarla.",
+      "closed": "La cuenta de esta persona está cerrada. Agrégala de nuevo para invitarla."
+    },
     "authorizedBy": "Autorizada por {name} el {date}",
     "unknownPerson": "una persona que ya no está",
     "expiresOn": "Vence el {date}",
@@ -6028,13 +6053,44 @@
       "number": "Número de WhatsApp",
       "numberHint": "55 1234 5678",
       "numberHelp": "Con lada de 10 dígitos o con + y el código del país. El número se guarda solo como una huella protegida (hash); se muestran únicamente los últimos 4 dígitos y el número completo no se vuelve a mostrar.",
+      "email": "Correo electrónico",
+      "emailHint": "ana@empresa.com",
+      "contactHelp": "Escribe un número de WhatsApp, un correo o ambos. Con número, la persona puede preguntar por WhatsApp; con correo, puedes invitarla al portal.",
       "submit": "Autorizar"
     },
     "error": {
+      "contact": "Escribe un número de WhatsApp, un correo o ambos.",
+      "email": "Ese correo no es válido. Revisa que tenga la forma nombre@dominio.com.",
+      "emailDuplicate": "Ese correo ya está en la lista. Si venció, usa «Reconfirmar».",
       "number": "Ese número no es válido. Escríbelo con lada de 10 dígitos o con + y el código del país.",
       "duplicate": "Ese número ya está en la lista. Si venció, usa «Reconfirmar».",
       "limit": "La lista llegó a 50 personas. Quita a alguien antes de agregar a otra persona."
     }
+  },
+  "clientInvitation": {
+    "loading": "Revisando tu invitación",
+    "notFound": {
+      "title": "No encontramos esta invitación",
+      "body": "Revisa que abriste el enlace completo del correo, o pide al despacho que te envíe una invitación nueva."
+    },
+    "valid": {
+      "title": "Tu invitación es válida",
+      "body": "{firm} te invitó a su portal de clientes. El acceso se habilitará pronto; por ahora no necesitas hacer nada."
+    },
+    "expired": {
+      "title": "Esta invitación venció",
+      "body": "Pide a {firm} que te envíe una invitación nueva."
+    },
+    "used": {
+      "title": "Esta invitación ya se usó",
+      "body": "Si necesitas ayuda con tu acceso, habla con {firm}."
+    },
+    "closed": {
+      "title": "Esta invitación ya no está disponible",
+      "body": "Si crees que es un error, habla con {firm}."
+    },
+    "couldNotCheck": "No se pudo revisar la invitación.",
+    "retry": "Reintentar"
   },
   "clientAnswer": {
     "title": "Respuesta para el cliente",

@@ -931,6 +931,17 @@ el administrador lo actualiza desde «Aplicaciones integradas» (ver la guía).
   invitaciones se abren horas después. Los enlaces enviados antes del cambio
   siguen sirviendo hasta que venzan; basta recrear `auth`
   (`docker compose up -d auth`).
+- **Invitación a una cuenta de cliente**: la envía el **backend** (no GoTrue, cuyas
+  plantillas crean una identidad de despacho) con la misma cuenta SMTP del correo
+  del sistema, desde `LiTT <no-reply@asteroitt.com>`. Usa las mismas variables del
+  `.env` (`GOTRUE_SMTP_*`), que `compose.yaml` pasa al `backend` como
+  `LITT_SMTP_HOST`, `LITT_SMTP_PORT`, `LITT_SMTP_USER`, `LITT_SMTP_PASS`,
+  `LITT_SMTP_FROM` y `LITT_SMTP_SENDER_NAME`: ningún secreto nuevo. El 587 exige
+  STARTTLS (a diferencia de GoTrue, el backend no envía sin cifrar) y el 465 usa
+  TLS implícito; cada espera está acotada a 15 s. Si falta alguna de las cinco
+  primeras, el backend arranca con «invitation email is off» y rechaza invitar
+  (409). Con el correo encendido, nadie recibe nada mientras el interruptor
+  «Cuentas de cliente» del despacho siga apagado.
 - **Correo del sistema (SMTP)**: lo envía GoTrue desde `LiTT
   <no-reply@asteroitt.com>`, por el puerto 587 de
   `svgs440.serverneubox.com.mx`, el nombre del servidor Neubox, que es para el

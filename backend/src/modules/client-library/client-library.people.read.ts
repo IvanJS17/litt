@@ -9,15 +9,18 @@
 
 import type { ClientAuthorizedPeople, ClientAuthorizedPerson } from "@mike/contracts";
 import { selectAllByKey } from "../../lib/batchedQuery";
+import { isClientAccountsEnabled } from "../../lib/clientAccountsSwitch";
+import { clientInvitationMailAvailable } from "../../lib/clientInvitationMail";
 import { internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 import { authorizeLibrary } from "./client-library.access";
+import { viewInvitations } from "./client-library.invitations.read";
 import { namesOf } from "./client-library.read";
 import { derivePeople, type DerivedPerson, type PersonEvent } from "./client-library.people.shared";
 import type { ClientLibraryActor } from "./client-library.shared";
 
-const EVENT_COLUMNS = "id, seq, matter_id, person_id, action, person_name, role_title, phone_hashes, phone_last4, actor_user_id, created_at";
+const EVENT_COLUMNS = "id, seq, matter_id, person_id, action, person_name, role_title, phone_hashes, phone_last4, person_email, actor_user_id, created_at";
 
 /** Every event of the matter's authorized people. Throws on a failed read, so a failed read never reads as an empty list. */
 export async function personEvents(db: Db, matterId: string): Promise<PersonEvent[]> {
@@ -26,7 +29,13 @@ export async function personEvents(db: Db, matterId: string): Promise<PersonEven
   );
 }
 
-export async function viewPeople(db: Db, people: readonly DerivedPerson[]): Promise<ClientAuthorizedPerson[]> {
+export async function viewPeople(
+  db: Db,
+  matterId: string,
+  people: readonly DerivedPerson[],
+  now: Date = new Date(),
+): Promise<ClientAuthorizedPerson[]> {
+  const invitations = await viewInvitations(db, matterId, people.map((person) => person.personId), now);
   const names = await namesOf(db, people.flatMap((person) => [person.addedBy, person.confirmedBy]));
   const name = (id: string | null) => (id ? (names.get(id) ?? null) : null);
   return people.map((person) => ({
@@ -34,6 +43,8 @@ export async function viewPeople(db: Db, people: readonly DerivedPerson[]): Prom
     name: person.name,
     role_title: person.roleTitle,
     phone_last4: person.last4,
+    email: person.email,
+    invitation: invitations.get(person.personId)!,
     status: person.active ? "active" : "expired",
     added_by: person.addedBy,
     added_by_name: name(person.addedBy),
@@ -58,12 +69,17 @@ export async function getClientAuthorizedPeople(
   try {
     const access = await authorizeLibrary(db, actor, { write: false });
     if (!access.ok) return access;
-    if (!access.data.isRetainer) return ok({ retainer: false, can_write: false, people: [] });
+    const closedOff = { enabled: false, mail_available: false };
+    if (!access.data.isRetainer) return ok({ retainer: false, can_write: false, people: [], client_accounts: closedOff });
     const people = derivePeople(await personEvents(db, access.data.matterId), now);
     return ok({
       retainer: true,
       can_write: access.data.canWrite && !access.data.archived,
-      people: await viewPeople(db, people),
+      people: await viewPeople(db, access.data.matterId, people, now),
+      client_accounts: {
+        enabled: await isClientAccountsEnabled(db, access.data.organizationId),
+        mail_available: clientInvitationMailAvailable(),
+      },
     });
   } catch (error) {
     return internalFailure(error);

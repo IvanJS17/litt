@@ -9,7 +9,7 @@ export { getClientLibrary } from "./client-library.read";
 export { markClientLibraryDocument, unmarkClientLibraryDocument } from "./client-library.write";
 export { getClientAuthorizedPeople, isAuthorizedClientSender } from "./client-library.people.read";
 export { addClientAuthorizedPerson, reconfirmClientAuthorizedPerson, removeClientAuthorizedPerson } from "./client-library.people.write";
-export { closeClientAccount, createClientAccount, isClientAccountUsable, normalizeClientEmail } from "./client-library.accounts";
+export { closeClientAccount, closeAccountOfRemovedPerson, createClientAccount, isClientAccountUsable, normalizeClientEmail } from "./client-library.accounts";
 export type { ClientAccount, ClientAccountClosed, ClientAccountUnusableReason, ClientAccountUsable } from "./client-library.accounts";
 export { getWhatsappDoorSwitch, isWhatsappDoorOn, setWhatsappDoorSwitch } from "./client-library.whatsapp";
 export { answerClientQuestion } from "./client-library.assistant";
@@ -24,3 +24,5 @@ export type { EscalateClientQuestionInput, EscalationOutcome } from "./client-li
 export { DOOR_CLIENT_REPLIES, doorAnswerReply, ESCALATION_CLIENT_REPLIES, escalationClientReply } from "./client-library.assistant.shared";
 export type { AssistantResult, ReplyLocale } from "./client-library.assistant.shared";
 export { getAnswerCap, setAnswerCap, mexicoCityMonth, DEFAULT_MONTHLY_ANSWER_CAP } from "./client-library.assistant.cap";
+export { inviteClientPerson, findClientInvitationFirm, getClientInvitationCheck } from "./client-library.invitations";
+export { CLIENT_INVITATION_TTL_HOURS } from "./client-library.invitations.shared";
