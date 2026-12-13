@@ -205,11 +205,60 @@ escalation from the client's own door creates one (see «Escalation» below), an
   so a retried message finds the request it made. `messageId` is required for this door.
 - **Door `prueba` («Probar como cliente»).** Creates nothing. The result shows «Se turnaría al abogado: <motivo>» and
   «El cliente recibiría: “<frase>”».
-- **What the client is told.** One fixed phrase, no model, no time promised, the same for every reason (a missing key or an
-  unavailable model is never revealed): «Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.»,
-  and for an urgent question the same plus «La marcamos como urgente.». They live in `ESCALATION_CLIENT_REPLIES`
-  (`client-library.assistant.shared.ts`, es-MX and en-US) and are read with `escalationClientReply(urgent, locale)`; the
-  client's door sends them (`whatsapp.door.ts`).
+- **What the client is told.** One fixed phrase, no model, never saying when, the same for **every** reason and however urgent
+  the question looked (a missing key or an unavailable model is never revealed; urgency is only a flag on the request):
+  «No tengo una respuesta aprobada para eso. Lo turno al abogado.» (en-US: «I don't have an approved answer for that. I'm
+  handing it to the lawyer.»). It lives in `ESCALATION_CLIENT_REPLIES` (`client-library.assistant.shared.ts`, es-MX and en-US)
+  and is read with `escalationClientReply(locale)`; the client's door sends it (`whatsapp.door.ts`) and «Probar como cliente»
+  shows it. What the client gets afterwards, if anything, is the answer a lawyer writes in the request and approves (next section).
+- **Where the question came from.** From WhatsApp the request also keeps the id of the group and of the client's message
+  (`client_wa_group_jid`, `client_wa_message_id`: ids only, never a number), so an approved answer can be sent back to that group
+  quoting that message. A request without them (made before this, or any other origin) has nothing to answer on WhatsApp.
+
+## The lawyer's answer (C6-4)
+
+A question the assistant handed over is a request like any other, and **the lawyer answers inside it**. Nothing goes to the
+client's group until a lawyer **approves** that answer; then Donna sends it, and the lawyer decides whether to keep it as a
+«para el cliente» piece (default: no). In the request's detail, for a question of the client, **«Respuesta para el cliente»**
+(`ClientAnswerCard.tsx`) shows the box, **«Guardar borrador»**, **«Aprobar y enviar»** (with the line «Se enviará al grupo de WhatsApp del
+cliente tal como está.») and the checkbox **«Guardar también como respuesta para el cliente»**. Hidden for a person in training; the
+server decides again on every call.
+
+- **Who.** The same people as marking a piece (`authorizeLibrary(write)`): an owner or editor seat of an open retainer matter who is
+  not in training. Never a trainee, a viewer or a stranger. Only for a request with `origin = 'client_donna'` (any other: 409
+  `client_answer_not_client_request`).
+- **Draft, approve, freeze.** `client_answers`: one row per answer. While it is a **draft** (one per request) the text can change and
+  it reaches nobody: not the group, not the assistant. **Approving** takes the exact text on the screen (`body`), stores who, when and
+  its SHA-256 (the database checks the hash against the text), and **freezes** the row for good: no update, no delete, no truncate
+  (`client_answers_guard_trigger`, `client_answers_no_truncate_trigger`). A different text for an approved answer is refused
+  (409 `client_answer_already_approved`); a new answer is a new row. The text is at most 1,800 characters (one reply to the group), kept
+  as written (never edited, never passed through a model) and sent as text only.
+- **The record** (`client_answer_events`, insert-only, also against TRUNCATE): `draft_saved`, `approved` (who, hash, whether it was saved as a
+  piece), `sent` (the WhatsApp message id; one per answer), `not_sent` (why) and `piece_removed` (who; one per answer). Never the text,
+  never a number. Nothing here is deleted automatically: how long it is kept is an open decision (TD-008).
+- **Sending.** Approving **queues** the answer in the door's own outbox (`whatsapp_donna_replies`, key `answer:<id>`) with
+  `enqueue_client_answer_reply`; the API never loads the WhatsApp library. The WhatsApp worker (`whatsapp.answers.ts`) sends it through the
+  door's `deliver` path, quoting the client's message, as text, once ([`whatsapp.md`](whatsapp.md), «The lawyer's answer to the group»).
+  A question with no WhatsApp message (made before the ids were kept) is approved and **sends nothing**; the card says so.
+- **Checked again before it goes** (when approving, and in the worker right before the reply is kept and before every send): the matter
+  is still an open private retainer, «Donna responde en este grupo» is on, the group is still assigned to the matter, and the person
+  who asked is still authorized (not removed, not expired). If any fails nothing is sent and the card says why («No enviada: …») with
+  **«Enviar de nuevo»**; the answer stays approved.
+- **Counts.** An approved answer is the lawyer's, not the assistant's: it uses **no** place in the assistant's monthly cap and calls no
+  model; it **does** count in the group's hourly bound of replies (`WHATSAPP_DOOR_REPLIES_PER_HOUR`, the same lock and count as the door's own
+  replies, because that bound protects the number). When the hour is used up it is not sent and the card says so; **«Enviar de nuevo»** queues it again
+  later. The request counts once toward the retainer's cap and report; approving or sending adds nothing.
+- **As a piece.** With the checkbox, the approved answer is also a piece of the library: its frozen text, its title (the client's question,
+  one line, up to 200 characters), who approved it and when. «Para el cliente» lists it under **«Respuestas para el cliente»** with
+  **«Quitar del cliente»** (one insert-only `piece_removed` row; the answer and what was sent stay). The assistant reads it with the
+  documents (`readAnswerPieces`, same maximum of pieces and characters), as data inside the same fences, under the reference `A1`, `A2`…
+  (oldest approval first) and cites it as **«Respuesta del abogado del <fecha>»** (the group's line: `Fuente: Respuesta del abogado del 13 de diciembre
+  de 2026`). The code checks again, right before returning, that each answer it was given still counts.
+- **Access (security rule 2).** An answer is not computed from documents, so `keepReadableDerived` has nothing to check; what takes its place
+  is the asker's seat in the matter, read every time the pieces are read (`readAnswerPieces`: an active member of the matter; an archived matter reads none).
+  A person who is not on the matter gets no answer piece, and a removed piece is never read.
+- **Second factor.** Approving, sending again and removing a piece change what the client can reach, so they ask for it
+  (`requireMfaIfEnrolled`, listed in `membershipStepUp.test.ts`). Saving a draft reaches nobody and asks none.
 
 ## The assistant's monthly cap of answers (C6-6)
 
@@ -240,7 +289,7 @@ escalation **is** a request (as before) and never counts toward this one. Nothin
 
 Marking and removing a mark, authorizing, removing and reconfirming a person, and turning on «Donna responde en este grupo», change who can
 reach a document or ask for it, so all six routes ask for the second factor when the account has
-one (`requireMfaIfEnrolled`, listed in `backend/src/__tests__/membershipStepUp.test.ts`). Reading
+one (and so do approving a lawyer's answer, sending it again and removing it as a piece, below) (`requireMfaIfEnrolled`, listed in `backend/src/__tests__/membershipStepUp.test.ts`). Reading
 the lists never asks.
 
 ## API
@@ -260,7 +309,12 @@ All routes are under `/projects/:projectId/client-library`.
 | `PUT /whatsapp-switch` | Turns it on or off. Body `{ "enabled": true | false }`. Owner or editor seat, never a person in training, asks the second factor; each change is one insert-only row. |
 | `GET /answer-cap` | The assistant's monthly cap: `{ retainer, can_write, monthly_cap, is_default, default_cap, month, used, history[] }`. |
 | `PUT /answer-cap` | Sets it. Body `{ "monthly_cap": 0..2000 }`. Same people as the switch; no second factor (it decides how much, not who). One insert-only row and one audit row; the same value writes nothing. |
-| `POST /try` | «Probar como cliente»: body `{ "question" }`; answers with its citations, or why it would hand the question to the lawyer. Nothing is sent. |
+| `POST /try` | «Probar como cliente»: body `{ "question" }`; answers with its citations (a document version, or «Respuesta del abogado del <fecha>»), or why it would hand the question to the lawyer. Nothing is sent. |
+| `GET /requests/:requestId/answer` | The request's open draft (only for those who may write) and its approved answers, each with what became of it (`queued`, `sent`, `no_whatsapp`, `not_sent` and why). |
+| `PUT /requests/:requestId/answer/draft` | Saves the open draft. Body `{ "body" }`. Reaches nobody; no second factor. |
+| `POST /requests/:requestId/answer/:answerId/approve` | Approves the exact text and queues it for the group. Body `{ "body", "save_as_piece"? }`. Asks the second factor. |
+| `POST /requests/:requestId/answer/:answerId/send` | Queues an approved answer that was not sent, again (never twice). Asks the second factor. |
+| `DELETE /answers/:answerId` | Removes an answer saved as a piece from the library. Asks the second factor. |
 
 The shapes are `ClientAssistantInput`, `ClientAssistantResult`, `ClientLibrary`, `ClientLibraryPiece`, `ClientLibraryMarkInput`,
 `ClientLibraryMarkResult`, `ClientAuthorizedPeople`, `ClientAuthorizedPerson`,
@@ -305,6 +359,10 @@ Copy is in es-MX and en-US.
   and **skips itself everywhere else, CI included**: no workflow sets that variable. Run it by hand when
   the table or its migrations change. `donnaAnswerCap.postgres.test.ts` is the same kind and the only one that races real database sessions on the
   reservation functions (**not run by CI**); `donnaAnswerCap.migration.test.ts` reads the migration as text (re-runnable, indexes, triggers, grants, no deletion) and does run in CI.
+- The lawyer's answer: `clientAnswers.routes.test.ts` (draft → approve → queued once, frozen, who may, MFA by `membershipStepUp.test.ts`, each reason it is not sent, no WhatsApp message,
+  saved as a piece → cited, removed → not cited, the request counted once, the assistant's cap untouched, the fixed phrase for every reason), `whatsapp/__tests__/answers.test.ts` (the worker: sent once, quoting the message,
+  asked again before every send, retries) and `clientAnswers.migration.test.ts` (the migration as text, in CI). `clientAnswers.postgres.test.ts` needs `MIKE_TEST_POSTGRES_CONTAINER`
+  and **is skipped in CI**: it is the one that proves the frozen rows, the insert-only record and the outbox function against a real database.
 - The cap: `clientAssistant.routes.test.ts` («the monthly cap…»: cap reached, 0, the test door, the Mexico City month edges, a burst, who may set it) with an in-memory stand-in of the two
   database functions (`helpers/donnaRpcs.ts`, written line by line like the SQL), and `door.test.ts` for the reserves of the group door.
 

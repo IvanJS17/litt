@@ -5,7 +5,7 @@ import Link from "next/link";
 import { UserCheck } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { PillButtonUI } from "@mike/ui";
-import type { ClientLibraryPiece } from "@mike/contracts";
+import type { ClientLibraryAnswer, ClientLibraryPiece } from "@mike/contracts";
 import { ConfirmPopup } from "@/app/components/popups/ConfirmPopup";
 import { MatterSectionNav } from "@/app/components/profile/MatterSectionNav";
 import { EmptyState } from "@/app/components/ui/empty-state";
@@ -30,7 +30,7 @@ import { notifyError } from "@/app/lib/userFacingError";
 export function MatterClientLibrary({ projectId, matterId }: { projectId: string; matterId: string }) {
   const t = useTranslations();
   const format = useFormatter();
-  const { state, reload, mark, unmark } = useClientLibrary(projectId, true);
+  const { state, reload, mark, unmark, removeAnswer } = useClientLibrary(projectId, true);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<ClientLibraryPiece | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -56,6 +56,19 @@ export function MatterClientLibrary({ projectId, matterId }: { projectId: string
       settled(t("clientLibrary.removed"));
     } catch (error) {
       notifyError(error, { action: t("clientLibrary.couldNotUnmark"), onRetry: () => void remove(piece) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function removeLawyerAnswer(answer: ClientLibraryAnswer) {
+    setBusy(answer.answer_id);
+    setNotice(null);
+    try {
+      await removeAnswer(answer.answer_id);
+      settled(t("clientLibraryAnswers.removed"));
+    } catch (error) {
+      notifyError(error, { action: t("clientLibraryAnswers.couldNotRemove"), onRetry: () => void removeLawyerAnswer(answer) });
     } finally {
       setBusy(null);
     }
@@ -180,6 +193,35 @@ export function MatterClientLibrary({ projectId, matterId }: { projectId: string
             })}
           </ul>
         )}
+        {library.answers.length > 0 || library.can_write ? (
+          <div className="space-y-3 border-t border-gray-200 pt-4" data-testid="client-library-answers">
+            <h3 className="text-sm font-medium text-gray-900">{t("clientLibraryAnswers.title")}</h3>
+            {library.answers.length === 0 ? (
+              <p className="text-sm text-gray-600">{t("clientLibraryAnswers.none")}</p>
+            ) : (
+              <ul className="space-y-4">
+                {library.answers.map((answer) => (
+                  <li key={answer.answer_id} className="min-w-0 space-y-1 text-sm text-gray-800">
+                    <p className="break-words font-medium text-gray-900">{t("clientLibraryAnswers.row", { title: answer.title })}</p>
+                    <p className="break-words text-xs text-gray-500">
+                      {t("clientLibraryAnswers.approvedBy", {
+                        name: answer.approved_by_name ?? t("clientLibrary.list.unknownPerson"),
+                        date: format.dateTime(new Date(answer.approved_at), { dateStyle: "medium", timeStyle: "short" }),
+                      })}
+                    </p>
+                    {library.can_write ? (
+                      <div className="pt-1">
+                        <PillButtonUI type="button" tone="white" size="sm" disabled={busy !== null} onClick={() => void removeLawyerAnswer(answer)}>
+                          {busy === answer.answer_id ? t("clientLibraryAnswers.removing") : t("clientLibraryAnswers.remove")}
+                        </PillButtonUI>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
       </section>
     );
   }

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   listDocumentVersions: vi.fn(),
   notifyError: vi.fn(),
   getTriageCard: vi.fn(),
+  getClientRequestAnswers: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
@@ -31,6 +32,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   getProject: mocks.getProject,
   listDocumentVersions: mocks.listDocumentVersions,
   getTriageCard: mocks.getTriageCard,
+  getClientRequestAnswers: mocks.getClientRequestAnswers,
 }));
 vi.mock("@/app/lib/userFacingError", () => ({
   notifyError: mocks.notifyError,
@@ -100,6 +102,7 @@ beforeEach(() => {
     suggested_owner: null,
     not_run_reason: null,
   });
+  mocks.getClientRequestAnswers.mockResolvedValue({ request_id: "req-q", can_write: true, will_send: true, draft: null, answers: [] });
   mocks.getProject.mockResolvedValue({ documents: [{ id: "doc-1", filename: "Arrendamiento.docx", status: "ready" }] });
   mocks.listDocumentVersions.mockResolvedValue({
     current_version_id: "ver-2",
@@ -155,6 +158,19 @@ describe("MatterRequests", () => {
     expect(box).toHaveTextContent("Marked as urgent. No response time was promised.");
     // Who asked: the last four digits of the authorized person's number, never the number.
     expect(screen.getByTestId("request-asked-by")).toHaveTextContent("Asked by: •••• 0001");
+  });
+
+  it("puts the lawyer's answer box inside a question of the client, and nowhere else", async () => {
+    const asked = row({ id: "req-q", title: "Pregunta del cliente · ¿Y el contrato?", client_question: { text: "¿Y el contrato?", reason: "no_piece", urgent: false, asked_by_last4: null } });
+    mocks.listMatterRequests.mockResolvedValue(list({ requests: [asked, row({ id: "req-2", title: "Contrato a mano" })] }));
+    mocks.getMatterRequest.mockImplementation(async (_p: string, _m: string, id: string) => detail(id === "req-q" ? { ...asked } : { id, title: "Contrato a mano" }));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Pregunta del cliente/ }));
+    expect(await screen.findByTestId("client-answer-card")).toBeInTheDocument();
+    expect(mocks.getClientRequestAnswers).toHaveBeenCalledWith("project-1", "req-q");
+    await userEvent.click(screen.getByRole("button", { name: /Contrato a mano/ }));
+    await screen.findByDisplayValue("Contrato a mano");
+    expect(screen.queryByTestId("client-answer-card")).not.toBeInTheDocument();
   });
 
   it("says nothing of who asked when the person is no longer on the list", async () => {

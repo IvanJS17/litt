@@ -8,6 +8,11 @@
  * looked urgent. The lawyer's test door («Probar como cliente») creates nothing and only says what would happen.
  *
  * A retried message creates no second request: the request is keyed by the door and the message.
+ *
+ * The client is always told the SAME fixed phrase, whatever the reason and however urgent the question looked (urgency is only a
+ * flag on the request): «No tengo una respuesta aprobada para eso. Lo turno al abogado.» It never says when. What the client gets
+ * afterwards is the answer a lawyer writes in the request and APPROVES (client-library.answers.*). To make that possible the
+ * request keeps the id of the WhatsApp group and of the message of the client (ids only, never a number).
  */
 
 import crypto from "node:crypto";
@@ -37,6 +42,8 @@ export type EscalateClientQuestionInput = {
   messageId?: string;
   /** The W-3 hash of the person who asked (WhatsApp door); kept on the request so its detail can say who. */
   senderHash?: string;
+  /** The WhatsApp group the message came from (its id), kept with the message id so a lawyer's approved answer can quote it. */
+  groupJid?: string;
   locale?: ReplyLocale;
   now?: Date;
 };
@@ -66,7 +73,7 @@ function titleOf(question: string): string {
 }
 
 export async function escalateClientQuestion(input: EscalateClientQuestionInput): Promise<EscalationOutcome> {
-  const reply = escalationClientReply(input.urgent, input.locale);
+  const reply = escalationClientReply(input.locale);
   // The lawyer's test creates nothing: the client would be told the phrase and a request would be made.
   if (input.door === "prueba") return { requestId: null, created: false, reply };
 
@@ -86,7 +93,16 @@ export async function escalateClientQuestion(input: EscalateClientQuestionInput)
     receivedOn: (input.now ?? new Date()).toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" }),
     via: "client_donna",
     intakeKey: escalationIntakeKey(input.door, messageId),
-    clientQuestion: { text, reason: input.reason, urgent: input.urgent, ...(input.senderHash ? { senderHash: input.senderHash } : {}) },
+    clientQuestion: {
+      text,
+      reason: input.reason,
+      urgent: input.urgent,
+      ...(input.senderHash ? { senderHash: input.senderHash } : {}),
+      // The ids go together or not at all (a column check says so); a longer id than the column holds is not kept.
+      ...(input.door === "whatsapp" && input.groupJid && input.groupJid.length <= 128 && messageId.length <= 128
+        ? { waGroupJid: input.groupJid, waMessageId: messageId }
+        : {}),
+    },
   });
   // A request that cannot be made is not hidden behind the phrase: the client must not be told the lawyer has it.
   if (!made.ok) throw new Error("Client escalation request failed", { cause: made });

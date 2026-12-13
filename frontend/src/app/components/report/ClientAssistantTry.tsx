@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { PillButtonUI } from "@mike/ui";
 import type { ClientAssistantResult } from "@mike/contracts";
 import { FieldLabel, FORM_CONTROL_GLASS_CLASS } from "@/app/components/ui/form-field";
@@ -26,6 +26,7 @@ export function limitQuestion(text: string): string {
  */
 export function ClientAssistantTry({ projectId }: { projectId: string }) {
   const t = useTranslations("clientAssistant");
+  const format = useFormatter();
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [result, setResult] = useState<ClientAssistantResult | null>(null);
@@ -122,11 +123,17 @@ export function ClientAssistantTry({ projectId }: { projectId: string }) {
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-gray-700">{t("citationsTitle")}</p>
                   <ul className="space-y-1">
-                    {result.citations.map((citation) => (
-                      <li key={`${citation.document_id}-${citation.version_id}`} className="break-words text-xs text-gray-700">
-                        {t("citation", { title: citation.title || t("citationUnnamed"), number: citation.version_number ?? "?" })}
-                      </li>
-                    ))}
+                    {result.citations.map((citation) =>
+                      "kind" in citation ? (
+                        <li key={`answer-${citation.answer_id}`} className="break-words text-xs text-gray-700">
+                          {t("citationAnswer", { date: format.dateTime(new Date(citation.approved_at), { dateStyle: "long" }) })}
+                        </li>
+                      ) : (
+                        <li key={`${citation.document_id}-${citation.version_id}`} className="break-words text-xs text-gray-700">
+                          {t("citation", { title: citation.title || t("citationUnnamed"), number: citation.version_number ?? "?" })}
+                        </li>
+                      ),
+                    )}
                   </ul>
                 </div>
               </>

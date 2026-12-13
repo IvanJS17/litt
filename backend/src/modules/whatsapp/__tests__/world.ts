@@ -114,6 +114,8 @@ export type FakeSocket = WaSocket & {
   closeCalls: number;
   groups: WaGroupInfo[];
   groupsError: Error | null;
+  /** What was sent to a group through `sendQuotedText`. */
+  sent: { groupJid: string; text: string; quoted: { id: string; text: string } }[];
 };
 
 export function fakeTransport() {
@@ -137,6 +139,11 @@ export function fakeTransport() {
         closeCalls: 0,
         groups: [],
         groupsError: null,
+        sent: [],
+        async sendQuotedText(groupJid, text, quoted) {
+          socket.sent.push({ groupJid, text, quoted });
+          return `QSENT${socket.sent.length}`;
+        },
         async fetchGroups() {
           if (socket.groupsError) throw socket.groupsError;
           return socket.groups;

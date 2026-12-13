@@ -9,7 +9,9 @@
  *      amounts and fees, strategy, new advice), goes to the lawyer; an urgent word only raises a flag;
  *   2. the matter's pieces that count NOW (`readLivePieces`: current version, the same bytes the mark was given
  *      for, not in the Papelera, not archived, and the asker can still open the document, rule 2), nothing else:
- *      no memory, no drafts, no requests, no other matter;
+ *      no memory, no drafts, no requests, no other matter. With them, the answers a lawyer wrote for the client and saved
+ *      as pieces (`readAnswerPieces`: approved, frozen text, not removed; not derived from documents, so their access check
+ *      is the asker's seat in the matter, read every time), cited as «Respuesta del abogado del <fecha>»;
  *   2b. the matter's own monthly cap of answers (`client-library.assistant.cap.ts`): when it is used, the question goes to the
  *      lawyer (`cap_reached`) without a model; a real door takes its place atomically, so a burst cannot pass it;
  *   3. the firm's «Modelo de Donna» on the firm's own key, alone (`resolveDonnaChannelRoute`; there is no other
@@ -44,6 +46,7 @@ import { recordChatEgressOrThrow } from "../user/user.service";
 import { reserveAnswer } from "./client-library.assistant.cap";
 import { escalateClientQuestion } from "./client-library.assistant.escalate";
 import { loadAssistantScope, type AssistantScope } from "./client-library.assistant.scope";
+import { readAnswerPieces, type AnswerPiece } from "./client-library.answers.read";
 import { readLivePieces, type LivePiece } from "./client-library.read";
 import {
   ASSISTANT_FENCE_TAGS,
@@ -51,6 +54,7 @@ import {
   ASSISTANT_SURFACE,
   ASSISTANT_SYSTEM_PROMPT,
   ASSISTANT_TIMEOUT_MS,
+  answerRef,
   answerStatesRestrictedFact,
   boundedQuestion,
   MAX_PIECES,
@@ -84,6 +88,8 @@ export type AnswerClientQuestionInput = {
   messageId?: string;
   /** The W-3 hash of the person who asked (lib/whatsappSender.ts), for the WhatsApp door's record. Never the number. */
   senderHash?: string;
+  /** The WhatsApp group the client's message came from (an id, never a number), kept on the request so a lawyer's answer can go back to it. */
+  groupJid?: string;
   now?: Date;
 };
 
@@ -97,7 +103,12 @@ type Scope = AssistantScope;
 /** The input as the core carries it inside: with the place of the monthly cap this question holds, when it holds one. */
 type Ctx = AnswerClientQuestionInput & { reservationId?: string };
 
-type Cited = { documentId: string; versionId: string; versionNumber: number | null };
+type Cited = { documentId: string; versionId: string; versionNumber: number | null } | { answerId: string };
+
+/** A piece the model was given: a marked document, or an answer a lawyer saved as a piece. */
+type Given =
+  | { kind: "document"; live: LivePiece; prompt: PromptPiece }
+  | { kind: "answer"; answer: AnswerPiece; prompt: PromptPiece };
 
 async function recordResult(
   db: Db,
@@ -114,7 +125,11 @@ async function recordResult(
     result: result.kind,
     reason: result.kind === "escalated" ? result.reason : null,
     urgent: result.urgent,
-    cited: cited.map((one) => ({ document_id: one.documentId, version_id: one.versionId, version_number: one.versionNumber })),
+    cited: cited.map((one) =>
+      "answerId" in one
+        ? { answer_id: one.answerId }
+        : { document_id: one.documentId, version_id: one.versionId, version_number: one.versionNumber },
+    ),
     key_issue: result.kind === "escalated" ? (result.keyIssue ?? null) : null,
     // The result consumes the place of the cap this question held (every result does, answered or not).
     ...(input.reservationId ? { reservation_id: input.reservationId } : {}),
@@ -151,6 +166,7 @@ async function escalate(
     sender: input.askedBy,
     messageId: input.messageId,
     ...(input.senderHash ? { senderHash: input.senderHash } : {}),
+    ...(input.groupJid ? { groupJid: input.groupJid } : {}),
     now: input.now,
   });
   const result: AssistantResult = {
@@ -218,7 +234,14 @@ export async function answerClientQuestion(call: AnswerClientQuestionInput, deps
     counting,
     (one) => [one.piece.document_id],
   );
-  const chosen = readable.slice(0, MAX_PIECES);
+  // The lawyer's answers saved as pieces join the documents, newest first, within the same maximum.
+  const answerPieces = await readAnswerPieces(db, { archived: false, matterId: scope.matterId, projectId }, askedBy);
+  const chosen: ({ kind: "document"; live: LivePiece; at: number } | { kind: "answer"; answer: AnswerPiece; at: number })[] = [
+    ...readable.map((live) => ({ kind: "document" as const, live, at: Date.parse(live.piece.marked_at) })),
+    ...answerPieces.map((answer) => ({ kind: "answer" as const, answer, at: Date.parse(answer.approvedAt) })),
+  ]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, MAX_PIECES);
   if (chosen.length === 0) return escalate(db, scope, input, question, unsupported, signals.urgent);
 
   // 3. The firm's own model and key, alone. Without them nothing is read and nothing is sent.
@@ -231,19 +254,33 @@ export async function answerClientQuestion(call: AnswerClientQuestionInput, deps
   const { resolved } = routed.data;
 
   // 4. The ready text of each piece, of the very bytes that were marked. A piece whose text is not ready, or does
-  //    not fit the budget whole, is left out: never half a piece.
-  const given: { live: LivePiece; prompt: PromptPiece }[] = [];
+  //    not fit the budget whole, is left out: never half a piece. An answer's text is the frozen text the lawyer approved.
+  const given: Given[] = [];
   let budget = PIECES_TEXT_BUDGET_CHARS;
+  let documents = 0;
   for (const one of chosen) {
-    const state = await loadVersionTextState(db, one.piece.document_id, one.piece.current_version_id);
+    if (one.kind === "answer") {
+      const text = one.answer.text;
+      if (text.trim() === "" || text.length > budget) continue;
+      budget -= text.length;
+      given.push({ kind: "answer", answer: one.answer, prompt: { ref: "", title: boundedReference(one.answer.title).slice(0, TITLE_MAX_CHARS), text } });
+      continue;
+    }
+    const state = await loadVersionTextState(db, one.live.piece.document_id, one.live.piece.current_version_id);
     const text = state?.text ?? null;
-    if (!state || state.revision !== one.markedRevision || text === null || text.trim() === "" || text.length > budget) continue;
+    if (!state || state.revision !== one.live.markedRevision || text === null || text.trim() === "" || text.length > budget) continue;
     budget -= text.length;
     given.push({
-      live: one,
-      prompt: { ref: pieceRef(given.length), title: boundedReference(one.piece.filename ?? "").slice(0, TITLE_MAX_CHARS), text },
+      kind: "document",
+      live: one.live,
+      prompt: { ref: pieceRef(documents++), title: boundedReference(one.live.piece.filename ?? "").slice(0, TITLE_MAX_CHARS), text },
     });
   }
+  // The answers' references follow the order they were approved in (A1 is the oldest), so they do not move when a newer one is added.
+  given
+    .filter((one): one is Extract<Given, { kind: "answer" }> => one.kind === "answer")
+    .sort((a, b) => Date.parse(a.answer.approvedAt) - Date.parse(b.answer.approvedAt))
+    .forEach((one, index) => (one.prompt.ref = answerRef(index)));
   if (given.length === 0) return escalate(db, scope, input, question, unsupported, signals.urgent);
 
   // 3b. The matter's own monthly cap of answers (C6-6), before anything leaves for the model. A real door takes its place in one
@@ -334,27 +371,43 @@ export async function answerClientQuestion(call: AnswerClientQuestionInput, deps
   const cited = citedRefs.map((ref) => byRef.get(ref)!);
 
   // Right before returning: every piece the model was given (not only the ones it cited) still counts, for the same
-  // bytes, and the asker can still open it (a mark removed, a file replaced or a document trashed while the model worked).
+  // bytes, and the asker can still open it (a mark removed, a file replaced or a document trashed while the model worked;
+  // an answer taken out of the library, or the asker's seat in the matter gone).
+  const givenDocuments = given.filter((one): one is Extract<Given, { kind: "document" }> => one.kind === "document");
+  const givenAnswers = given.filter((one): one is Extract<Given, { kind: "answer" }> => one.kind === "answer");
   const after = await readLivePieces(db, { archived: false, matterId: scope.matterId, projectId }, askedBy);
-  const stillCounts = given.every(({ live: before }) =>
-    after.some((now) => now.piece.document_id === before.piece.document_id && sameBytes(before, now)),
-  );
+  const afterAnswers = givenAnswers.length > 0 ? await readAnswerPieces(db, { archived: false, matterId: scope.matterId, projectId }, askedBy) : [];
+  const stillCounts =
+    givenDocuments.every(({ live: before }) =>
+      after.some((now) => now.piece.document_id === before.piece.document_id && sameBytes(before, now)),
+    ) && givenAnswers.every(({ answer }) => afterAnswers.some((now) => now.answerId === answer.answerId));
   const stillReadable =
     stillCounts &&
     (
-      await keepReadableDerived(db, { userId: askedBy.userId, userEmail: askedBy.userEmail ?? null }, given, (one) => [one.live.piece.document_id])
-    ).length === given.length;
+      await keepReadableDerived(db, { userId: askedBy.userId, userEmail: askedBy.userEmail ?? null }, givenDocuments, (one) => [one.live.piece.document_id])
+    ).length === givenDocuments.length;
   const scopeNow = stillReadable ? await loadAssistantScope(db, projectId) : null;
   if (stillReadable && !scopeNow) return escalateLostScope(input, signals.urgent);
   if (!scopeNow || scopeNow.archived) return escalate(db, scope, input, question, unsupported, signals.urgent);
 
-  const citations: AssistantCitation[] = cited.map(({ live: one, prompt }) => ({
-    documentId: one.piece.document_id,
-    versionId: one.piece.current_version_id,
-    title: prompt.title,
-    versionNumber: one.piece.current_version_number,
-  }));
+  const citations: AssistantCitation[] = cited.map((one) =>
+    one.kind === "answer"
+      ? { kind: "answer", answerId: one.answer.answerId, title: one.prompt.title, approvedAt: one.answer.approvedAt }
+      : {
+          documentId: one.live.piece.document_id,
+          versionId: one.live.piece.current_version_id,
+          title: one.prompt.title,
+          versionNumber: one.live.piece.current_version_number,
+        },
+  );
   const result: AssistantResult = { kind: "answered", text: reply.answer, citations, urgent: signals.urgent };
-  await recordResult(db, scope, input, question, result, citations);
+  await recordResult(
+    db,
+    scope,
+    input,
+    question,
+    result,
+    citations.map((one): Cited => (one.kind === "answer" ? { answerId: one.answerId } : { documentId: one.documentId, versionId: one.versionId, versionNumber: one.versionNumber })),
+  );
   return result;
 }

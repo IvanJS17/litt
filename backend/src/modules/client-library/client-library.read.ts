@@ -27,9 +27,12 @@ import { filterAccessibleDocumentIds } from "../../lib/access";
 import { selectAllByKey, selectInBatches } from "../../lib/batchedQuery";
 import { internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
-import { loadCreatorProfiles } from "../../lib/userLookup";
 import { authorizeLibrary, type LibraryAccess } from "./client-library.access";
+import { readLibraryAnswers } from "./client-library.answers.read";
+import { namesOf } from "./client-library.names";
 import type { ClientLibraryActor } from "./client-library.shared";
+
+export { namesOf };
 
 export type LibraryEvent = {
   id: string;
@@ -64,18 +67,6 @@ type DocRow = {
   current_version_id: string | null;
 };
 type VersionRow = { id: string; version_number: number | null; filename: string | null; text_revision: string | null };
-
-export async function namesOf(db: Db, ids: readonly (string | null)[]): Promise<Map<string, string | null>> {
-  const unique = [...new Set(ids.filter((id): id is string => !!id))];
-  const names = new Map<string, string | null>();
-  if (unique.length === 0) return names;
-  const profiles = await loadCreatorProfiles(db, unique.map((user_id) => ({ user_id })));
-  for (const id of unique) {
-    const profile = profiles.get(id);
-    names.set(id, profile?.display_name ?? profile?.email ?? null);
-  }
-  return names;
-}
 
 /** What a mark says of the live document: the version, then the bytes of that version. */
 export function pieceState(
@@ -164,9 +155,11 @@ export async function getClientLibrary(db: Db, actor: ClientLibraryActor): Promi
   try {
     const access = await authorizeLibrary(db, actor, { write: false });
     if (!access.ok) return access;
-    if (!access.data.isRetainer) return ok({ retainer: false, can_write: false, pieces: [] });
+    if (!access.data.isRetainer) return ok({ retainer: false, can_write: false, pieces: [], answers: [] });
     const pieces = await readPieces(db, access.data, actor);
-    return ok({ retainer: true, can_write: access.data.canWrite && !access.data.archived, pieces });
+    // The answers a lawyer saved as pieces: not derived from documents, so they are read for a member of the matter (see answers.read).
+    const answers = await readLibraryAnswers(db, access.data, actor);
+    return ok({ retainer: true, can_write: access.data.canWrite && !access.data.archived, pieces, answers });
   } catch (error) {
     return internalFailure(error);
   }

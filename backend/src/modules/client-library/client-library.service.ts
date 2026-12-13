@@ -12,6 +12,11 @@ export { addClientAuthorizedPerson, reconfirmClientAuthorizedPerson, removeClien
 export { getWhatsappDoorSwitch, isWhatsappDoorOn, setWhatsappDoorSwitch } from "./client-library.whatsapp";
 export { answerClientQuestion } from "./client-library.assistant";
 export { tryClientAssistant } from "./client-library.assistant.try";
+export { getClientRequestAnswers, readAnswerPieces } from "./client-library.answers.read";
+export type { AnswerPiece } from "./client-library.answers.read";
+export { approveClientAnswer, removeClientAnswerPiece, retryClientAnswerSend, saveClientAnswerDraft } from "./client-library.answers.write";
+export { answerSendBlocker, recordAnswerEvent } from "./client-library.answers.send";
+export type { AnswerNotSentReason } from "./client-library.answers.shared";
 export { escalateClientQuestion, escalationIntakeKey } from "./client-library.assistant.escalate";
 export type { EscalateClientQuestionInput, EscalationOutcome } from "./client-library.assistant.escalate";
 export { DOOR_CLIENT_REPLIES, doorAnswerReply, ESCALATION_CLIENT_REPLIES, escalationClientReply } from "./client-library.assistant.shared";

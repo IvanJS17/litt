@@ -4035,6 +4035,88 @@ export type ClientLibrary = {
   can_write: boolean;
   /** Only what the caller can open now, newest mark first. */
   pieces: ClientLibraryPiece[];
+  /** The answers a lawyer wrote for the client and saved as pieces («Respuesta del abogado»), newest approval first. */
+  answers: ClientLibraryAnswer[];
+};
+
+/** An answer a lawyer approved and saved as a piece of the library: its text is frozen and the assistant may cite it. */
+export type ClientLibraryAnswer = {
+  answer_id: string;
+  /** The request (the client's question) the answer belongs to. */
+  request_id: string;
+  /** The client's question, as one line. */
+  title: string;
+  approved_by: string | null;
+  approved_by_name: string | null;
+  approved_at: string;
+};
+
+export type ClientLibraryAnswerRemoveResult = {
+  answer_id: string;
+  removed: true;
+  /** False when the piece was already removed. */
+  changed: boolean;
+};
+
+// ---------------------------------------------------------------------------
+// The lawyer's answer to a «Consulta del cliente» (docs/client-library.md, «The lawyer's answer»): written inside the request,
+// a draft until a lawyer approves it; only then is it queued for the client's WhatsApp group, as written.
+// ---------------------------------------------------------------------------
+
+/** Why an approved answer was not sent to the group. */
+export type ClientAnswerNotSentReason =
+  | "no_message"
+  | "matter_not_open"
+  | "switch_off"
+  | "group_unassigned"
+  | "sender_not_authorized"
+  | "sender_unknown"
+  | "hourly_bound"
+  | "send_failed"
+  | "check_failed";
+
+/**
+ * What became of an approved answer. `queued`: waiting for the WhatsApp worker. `sent`: delivered to the group. `no_whatsapp`: the
+ * question has no WhatsApp message to answer (nothing is sent). `not_sent`: not sent, and why.
+ */
+export type ClientRequestAnswerDelivery =
+  | { state: "queued" }
+  | { state: "sent"; at: string }
+  | { state: "no_whatsapp" }
+  | { state: "not_sent"; reason: ClientAnswerNotSentReason; at?: string };
+
+export type ClientRequestAnswer = {
+  id: string;
+  /** The text exactly as approved (and as sent). */
+  body: string;
+  approved_at: string;
+  approved_by: string | null;
+  approved_by_name: string | null;
+  /** Saved as a «para el cliente» piece when it was approved. */
+  as_piece: boolean;
+  /** The piece was removed from the library afterwards. */
+  piece_removed: boolean;
+  delivery: ClientRequestAnswerDelivery;
+};
+
+export type ClientRequestAnswers = {
+  request_id: string;
+  /** An owner or editor of an open retainer matter who is not in training: may write, approve and send. */
+  can_write: boolean;
+  /** False when the question has no WhatsApp message to answer: approving sends nothing. */
+  will_send: boolean;
+  /** The open draft; only for those who may write. */
+  draft: { id: string; body: string; updated_at: string } | null;
+  /** Approved answers, newest first. */
+  answers: ClientRequestAnswer[];
+};
+
+export type ClientAnswerDraftInput = { body: string };
+export type ClientAnswerApproveInput = {
+  /** The text the lawyer is approving: it is what is frozen and sent. */
+  body: string;
+  /** Also save it as a «para el cliente» piece. Default: no. */
+  save_as_piece?: boolean;
 };
 
 export type ClientLibraryMarkInput = {
@@ -4069,13 +4151,16 @@ export type ClientAssistantInput = {
  */
 export type ClientAssistantEscalationReason = "no_piece" | "excluded_topic" | "action" | "urgent" | "no_key" | "unavailable" | "cap_reached";
 
-export type ClientAssistantCitation = {
-  document_id: string;
-  version_id: string;
-  /** The file name of the cited version. */
-  title: string;
-  version_number: number | null;
-};
+export type ClientAssistantCitation =
+  | {
+      document_id: string;
+      version_id: string;
+      /** The file name of the cited version. */
+      title: string;
+      version_number: number | null;
+    }
+  /** An answer a lawyer wrote for the client and saved as a piece: shown as «Respuesta del abogado del <fecha>». */
+  | { kind: "answer"; answer_id: string; title: string; approved_at: string };
 
 export type ClientAssistantResult =
   | { kind: "answered"; text: string; citations: ClientAssistantCitation[]; urgent: boolean }
@@ -4085,7 +4170,7 @@ export type ClientAssistantResult =
       urgent: boolean;
       /** Present when `reason` is `no_key`: what the firm has not set. */
       key_issue?: "donna_model_missing" | "donna_key_missing";
-      /** The fixed phrase the client would receive (es-MX). «Probar como cliente» creates no request. */
+      /** The fixed phrase the client would receive (es-MX), the same for every reason. «Probar como cliente» creates no request. */
       client_reply: string;
     };
 

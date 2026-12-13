@@ -8289,6 +8289,60 @@ export async function setClientAnswerCap(projectId: string, monthlyCap: number):
 }
 
 // ---------------------------------------------------------------------------
+// The lawyer's answer to a «Consulta del cliente» (docs/client-library.md, «The lawyer's answer»)
+// ---------------------------------------------------------------------------
+
+const clientAnswerPath = (projectId: string, requestId: string) =>
+    `${clientLibraryPath(projectId)}/requests/${encodeURIComponent(requestId)}/answer`;
+
+function checkRequestAnswers(value: unknown): import("@mike/contracts").ClientRequestAnswers {
+    const answers = value as import("@mike/contracts").ClientRequestAnswers;
+    if (!isPlainObject(answers) || typeof answers.can_write !== "boolean" || typeof answers.will_send !== "boolean" || !Array.isArray(answers.answers))
+        throw new Error("Malformed client answer response");
+    return answers;
+}
+
+/** The draft and the approved answers of a question of the client, and what became of each. A person in training is refused (`client_library_trainee`). */
+export async function getClientRequestAnswers(projectId: string, requestId: string): Promise<import("@mike/contracts").ClientRequestAnswers> {
+    return checkRequestAnswers(await apiRequest("matter.report", clientAnswerPath(projectId, requestId)));
+}
+
+/** Saves the open draft. Nothing is sent to anyone. */
+export async function saveClientAnswerDraft(projectId: string, requestId: string, body: string): Promise<import("@mike/contracts").ClientRequestAnswers> {
+    return checkRequestAnswers(
+        await apiRequest("matter.report", `${clientAnswerPath(projectId, requestId)}/draft`, jsonInit("PUT", { body } satisfies import("@mike/contracts").ClientAnswerDraftInput)),
+    );
+}
+
+/** Approves the exact text and queues it for the client's WhatsApp group. The server asks the second factor when the person has one. */
+export async function approveClientAnswer(
+    projectId: string,
+    requestId: string,
+    answerId: string,
+    input: import("@mike/contracts").ClientAnswerApproveInput,
+): Promise<import("@mike/contracts").ClientRequestAnswers> {
+    return checkRequestAnswers(
+        await withStepUp(() => apiRequest("matter.report", `${clientAnswerPath(projectId, requestId)}/${encodeURIComponent(answerId)}/approve`, jsonInit("POST", input))),
+    );
+}
+
+/** Queues an approved answer that was not sent, again. The server asks the second factor when the person has one. */
+export async function resendClientAnswer(projectId: string, requestId: string, answerId: string): Promise<import("@mike/contracts").ClientRequestAnswers> {
+    return checkRequestAnswers(
+        await withStepUp(() => apiRequest("matter.report", `${clientAnswerPath(projectId, requestId)}/${encodeURIComponent(answerId)}/send`, { method: "POST" })),
+    );
+}
+
+/** Removes an answer saved as a piece from what the client can reach. The server asks the second factor when the person has one. */
+export async function removeClientLibraryAnswer(projectId: string, answerId: string): Promise<import("@mike/contracts").ClientLibraryAnswerRemoveResult> {
+    const result = await withStepUp(() =>
+        apiRequest<import("@mike/contracts").ClientLibraryAnswerRemoveResult>("matter.report", `${clientLibraryPath(projectId)}/answers/${encodeURIComponent(answerId)}`, { method: "DELETE" }),
+    );
+    if (!isPlainObject(result) || result.removed !== true) throw new Error("Malformed client answer response");
+    return result;
+}
+
+// ---------------------------------------------------------------------------
 // The firm's linked WhatsApp number (docs/whatsapp.md): owners and admins only
 // ---------------------------------------------------------------------------
 
