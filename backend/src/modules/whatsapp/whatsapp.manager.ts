@@ -62,6 +62,8 @@ type Live = {
   linkedBy: string;
   /** The number has been linked before (the first connection is what is audited). */
   linked: boolean;
+  /** The connection is open now (the library says so); a socket that is still pairing or reconnecting sends nothing. */
+  connected: boolean;
   seenAt: number;
   /** When the groups were last read, when they are due again, how many reads in a row failed, and the last request from the page that was served. */
   groupsAt: number;
@@ -103,6 +105,19 @@ export class WhatsappManager {
   private random = () => (this.deps.random ?? Math.random)();
   private get db() {
     return this.deps.db;
+  }
+
+  /** Whether this process holds a connected socket for the firm now: the only place an approved answer can be sent from. */
+  canSend(orgId: string): boolean {
+    const live = this.live.get(orgId);
+    return !!live && !!live.socket && live.connected;
+  }
+
+  /** Sends text to a group of the firm through its connected socket, quoting a message of the group. Throws when it is not connected. */
+  async sendToGroup(orgId: string, groupJid: string, text: string, quoted: { id: string; text: string }): Promise<string | null> {
+    const live = this.live.get(orgId);
+    if (!live?.socket || !live.connected) throw new Error("The firm's WhatsApp is not connected in this process");
+    return live.socket.sendQuotedText(groupJid, text, quoted);
   }
 
   /** The firms this process has a socket (or a pending reconnect) for. */
@@ -224,6 +239,7 @@ export class WhatsappManager {
       retryAt: 0,
       linkedBy: row.linked_by,
       linked: row.linked_at !== null,
+      connected: false,
       seenAt: 0,
       groupsAt: 0,
       groupsDue: 0,
@@ -297,6 +313,7 @@ export class WhatsappManager {
     const now = new Date(this.now()).toISOString();
     const firstLink = !live.linked;
     live.linked = true;
+    live.connected = true;
     live.attempts = 0;
     live.qrRounds = 0;
     live.seenAt = this.now();
@@ -326,6 +343,7 @@ export class WhatsappManager {
 
   private async onClose(orgId: string, live: Live, code: number | null): Promise<void> {
     live.socket = null;
+    live.connected = false;
     if (code === LOGGED_OUT) return this.closeSession(orgId, live, "logged_out");
     if (code === FORBIDDEN) return this.closeSession(orgId, live, "banned");
     if (code === BAD_SESSION || code === MULTIDEVICE_MISMATCH) return this.closeSession(orgId, live, "other");

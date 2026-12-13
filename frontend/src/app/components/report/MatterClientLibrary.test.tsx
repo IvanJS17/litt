@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getClientAnswerCap: vi.fn(),
   markClientLibraryDocument: vi.fn(),
   unmarkClientLibraryDocument: vi.fn(),
+  removeClientLibraryAnswer: vi.fn(),
   notifyError: vi.fn(),
 }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
@@ -21,6 +22,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
   getClientAnswerCap: mocks.getClientAnswerCap,
   markClientLibraryDocument: mocks.markClientLibraryDocument,
   unmarkClientLibraryDocument: mocks.unmarkClientLibraryDocument,
+  removeClientLibraryAnswer: mocks.removeClientLibraryAnswer,
 }));
 vi.mock("@/app/lib/userFacingError", () => ({
   notifyError: mocks.notifyError,
@@ -40,7 +42,7 @@ const piece = (over: Partial<ClientLibraryPiece> = {}): ClientLibraryPiece => ({
   marked_at: "2026-12-12T18:00:00Z",
   ...over,
 });
-const library = (over: Partial<ClientLibrary> = {}): ClientLibrary => ({ retainer: true, can_write: true, pieces: [piece()], ...over });
+const library = (over: Partial<ClientLibrary> = {}): ClientLibrary => ({ retainer: true, can_write: true, pieces: [piece()], answers: [], ...over });
 const renderPage = () => render(<MatterClientLibrary projectId="project-1" matterId="matter-1" />);
 
 beforeEach(() => {
@@ -52,7 +54,32 @@ beforeEach(() => {
   mocks.unmarkClientLibraryDocument.mockResolvedValue({ document_id: "d1", version_id: null, marked: false, changed: true });
 });
 
+const lawyerAnswer = { answer_id: "ans-1", request_id: "req-1", title: "¿Me conviene renovar el contrato?", approved_by: "u1", approved_by_name: "Elena Editora", approved_at: "2026-12-13T18:00:00Z" };
+
 describe("MatterClientLibrary", () => {
+  it("lists the answers a lawyer saved for the client, with who approved them, and removes one", async () => {
+    const user = userEvent.setup();
+    mocks.removeClientLibraryAnswer.mockResolvedValue({ answer_id: "ans-1", removed: true, changed: true });
+    mocks.getClientLibrary.mockResolvedValue(library({ answers: [lawyerAnswer] }));
+    renderPage();
+    const section = await screen.findByTestId("client-library-answers");
+    expect(within(section).getByRole("heading", { name: "Answers for the client" })).toBeInTheDocument();
+    expect(within(section).getByText("Lawyer's answer · ¿Me conviene renovar el contrato?")).toBeInTheDocument();
+    expect(within(section).getByText(/Approved by Elena Editora on Dec 13, 2026/)).toBeInTheDocument();
+    mocks.getClientLibrary.mockResolvedValue(library({ answers: [] }));
+    await user.click(within(section).getByRole("button", { name: "Remove from the client" }));
+    await waitFor(() => expect(mocks.removeClientLibraryAnswer).toHaveBeenCalledWith("project-1", "ans-1"));
+    expect(await screen.findByText(/No answers for the client yet/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("The answer is no longer for the client.");
+  });
+
+  it("a reader who may not change the library sees the answers and no action on them", async () => {
+    mocks.getClientLibrary.mockResolvedValue(library({ can_write: false, answers: [lawyerAnswer] }));
+    renderPage();
+    const section = await screen.findByTestId("client-library-answers");
+    expect(within(section).queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("shows a loading state shaped like the list, then each piece with its version, who and when", async () => {
     let resolve!: (value: ClientLibrary) => void;
     mocks.getClientLibrary.mockReturnValue(new Promise((done) => (resolve = done)));
@@ -140,7 +167,7 @@ describe("MatterClientLibrary", () => {
     expect(await screen.findByText("\"For the client\" is not available here")).toBeInTheDocument();
     expect(mocks.notifyError).not.toHaveBeenCalled();
     first.unmount();
-    mocks.getClientLibrary.mockResolvedValue({ retainer: false, can_write: false, pieces: [] });
+    mocks.getClientLibrary.mockResolvedValue({ retainer: false, can_write: false, pieces: [], answers: [] });
     renderPage();
     expect(await screen.findByText("\"For the client\" is not available here")).toBeInTheDocument();
   });

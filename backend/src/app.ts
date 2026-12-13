@@ -65,6 +65,7 @@ import { clientProfileRouter } from "./modules/client-profile/client-profile.rou
 import { lawAlertsTodayRouter, matterLawAlertsRouter } from "./modules/law-alerts/lawAlerts.routes";
 import { matterRadarRouter, radarTodayRouter, ruleProposalsRouter } from "./modules/radar/radar.routes";
 import { myRetainersRouter, retainerReportRouter } from "./modules/retainer-report/retainer-report.routes";
+import { clientAnswersRouter } from "./modules/client-library/client-library.answers.routes";
 import { clientAssistantRouter } from "./modules/client-library/client-library.assistant.routes";
 import { clientLibraryRouter } from "./modules/client-library/client-library.routes";
 import { emailIntakeRouter } from "./modules/email-intake/emailIntake.routes";
@@ -601,6 +602,7 @@ app.use("/projects/:projectId/rule-proposals", ruleProposalsRouter);
 app.use("/projects/:projectId/matters/:matterId/report", retainerReportRouter);
 app.use("/projects/:projectId/client-library", clientLibraryRouter);
 app.use("/projects/:projectId/client-library", clientAssistantRouter);
+app.use("/projects/:projectId/client-library", clientAnswersRouter);
 app.use("/orgs/:orgId/my-retainers", myRetainersRouter);
 app.use("/projects/:projectId/matters", matterSettingsRouter);
 app.use("/matters", mattersRouter);

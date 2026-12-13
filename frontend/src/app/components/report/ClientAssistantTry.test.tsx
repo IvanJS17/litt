@@ -29,7 +29,7 @@ const escalated = (over: Partial<Extract<ClientAssistantResult, { kind: "escalat
   kind: "escalated",
   reason: "no_piece",
   urgent: false,
-  client_reply: "Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.",
+  client_reply: "No tengo una respuesta aprobada para eso. Lo turno al abogado.",
   ...over,
 });
 const ask = async (question = "Where is the rent paid?") => {
@@ -140,12 +140,28 @@ describe("ClientAssistantTry", () => {
     render(<ClientAssistantTry projectId="project-1" />);
     await ask();
     expect(await screen.findByText(/It would be handed to the lawyer: it asks for something to be done/)).toBeInTheDocument();
-    expect(screen.getByText("The client would receive: “Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.”")).toBeInTheDocument();
+    expect(screen.getByText("The client would receive: “No tengo una respuesta aprobada para eso. Lo turno al abogado.”")).toBeInTheDocument();
     expect(screen.getByText(/Nothing is sent and no request is created/)).toBeInTheDocument();
   });
 
-  it("shows the urgent phrase in Spanish for an urgent question", async () => {
-    const reply = "Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio. La marcamos como urgente.";
+  it("cites an answer a lawyer saved as «Lawyer's answer of <date>», not as a document", async () => {
+    mocks.tryClientAssistant.mockResolvedValue({
+      kind: "answered",
+      text: "Se renueva automáticamente.",
+      urgent: false,
+      citations: [
+        { kind: "answer", answer_id: "ans-1", title: "¿Se renueva?", approved_at: "2026-12-13T18:00:00Z" },
+        { document_id: "d1", version_id: "v2", title: "Contrato.docx", version_number: 2 },
+      ],
+    });
+    render(<ClientAssistantTry projectId="project-1" />);
+    await ask();
+    expect(await screen.findByText("Lawyer's answer of December 13, 2026")).toBeInTheDocument();
+    expect(screen.getByText("Contrato.docx · version 2")).toBeInTheDocument();
+  });
+
+  it("shows the same fixed phrase in Spanish for an urgent question", async () => {
+    const reply = "No tengo una respuesta aprobada para eso. Lo turno al abogado.";
     mocks.tryClientAssistant.mockResolvedValue(escalated({ reason: "excluded_topic", urgent: true, client_reply: reply }));
     render(
       <IntlClientProvider locale="es-MX" messages={esMX as never}>

@@ -14,6 +14,9 @@
  * internal detail. A message the door handles is marked `donna_state = 'handled'`, so the batch does not also turn it into
  * a W-3 petition; one the door does not handle (not authorized, no access, nothing to do) is released and waits for W-3.
  *
+ * The one other thing sent through this path is the answer a lawyer approved in a «Consulta del cliente» request
+ * (`deliverApproved`, driven by `whatsapp.answers.ts`): the API only queues it, and `deliver` does the rest, with the same re-checks.
+ *
  * The send happens here, in the worker process (the API never loads the library), AFTER the result is recorded. The reply is
  * kept in `whatsapp_donna_replies` (one row per message: at most one reply per message), a failed send is tried a bounded
  * number of times and recorded, and the model is never asked again for a retry.
@@ -35,6 +38,7 @@ import { envInt } from "../../lib/runtimeConfig";
 import { hashWhatsappSender } from "../../lib/whatsappSender";
 import {
   answerClientQuestion,
+  answerSendBlocker,
   doorAnswerReply,
   escalationClientReply,
   escalateClientQuestion,
@@ -145,11 +149,25 @@ export type DoorDeps = {
   now?: () => Date;
 };
 
+/** What became of one reply `deliver` was given. `blocked`: a check no longer held, so nothing was sent. `lost`: the reply's row was not this door's to send. */
+export type DeliverOutcome =
+  | { status: "sent"; sentId: string }
+  | { status: "blocked"; reason: string; stage: "before_enqueue" | "before_send" }
+  | { status: "failed" }
+  | { status: "lost" };
+
 export type DonnaDoor = {
   /** Null when the message is not the door's (not addressed, switch off, matter not open…): W-3 handles it exactly as before. */
   plan(target: { orgId: string; groupJid: string; projectId: string }, incoming: WaIncoming, message: ParsedMessage): Promise<DoorPlan | null>;
   /** Handles a planned message after the sink stored it. Never throws. */
   run(plan: DoorPlan, incoming: WaIncoming, message: ParsedMessage): Promise<void>;
+  /**
+   * Sends the text a lawyer approved, through the very same path as the door's own replies (`deliver`): the reply's reserved row
+   * is filled in, every check is asked again right before it is kept and right before every send, a failed send is tried a
+   * bounded number of times, and the outcome is recorded on the row. The plan names the outbox key (`answer:<id>`) as its message
+   * id. Nothing here asks a model. Never throws.
+   */
+  deliverApproved(plan: DoorPlan, tools: Pick<WaDoorTools, "reply">, text: string): Promise<DeliverOutcome>;
 };
 
 export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
@@ -257,19 +275,18 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
     }
   }
 
-  /** Why the door may NOT reply now, or null when it still may: the matter open, the switch on, the sender still authorized. A check that cannot be made says no. */
+  /**
+   * Why the door may NOT reply now, or null when it still may: the matter open, the switch on, the group still the matter's, the
+   * sender still authorized (not removed, not expired). A check that cannot be made says no. The question is the library's own
+   * (`answerSendBlocker`), the same one asked when a lawyer approves an answer.
+   */
   async function whyNot(p: DoorPlan): Promise<string | null> {
-    try {
-      const { data, error } = await deps.db.from("matters").select("id, is_retainer, visibility, status").eq("id", p.matterId).maybeSingle();
-      if (error) throw error;
-      const matter = data as { is_retainer: boolean | null; visibility: string | null; status: string | null } | null;
-      if (!matter || matter.is_retainer !== true || matter.visibility !== "private" || matter.status !== "open") return "matter_not_open";
-      if (!(await isWhatsappDoorOn(deps.db, p.matterId))) return "switch_off";
-      if (!(await authorized(deps.db, p.projectId, p.senderHash, now()))) return "sender_not_authorized";
-      return null;
-    } catch {
-      return "check_failed";
-    }
+    return answerSendBlocker(
+      deps.db,
+      { matterId: p.matterId, projectId: p.projectId, orgId: p.orgId, groupJid: p.groupJid, senderHash: p.senderHash },
+      now(),
+      authorized,
+    );
   }
 
   /** The audit row of a reply that was not sent because it was no longer allowed: ids and a code, never the text. */
@@ -289,7 +306,7 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
    * `handedOver`: the message already became a request for the lawyers, so a reply that is not sent leaves it as that request;
    * otherwise it goes back to W-3.
    */
-  async function deliver(p: DoorPlan, tools: WaDoorTools, kind: string, text: string, handedOver: boolean): Promise<void> {
+  async function deliver(p: DoorPlan, tools: Pick<WaDoorTools, "reply">, kind: string, text: string, handedOver: boolean): Promise<DeliverOutcome> {
     const stop = async (reason: string, stage: string) => {
       await moveReply(p, "pending", { status: "failed", reply_text: null });
       await auditBlocked(p, kind, reason, stage);
@@ -301,9 +318,9 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
       await moveReply(p, "reserved", { status: "released" });
       await auditBlocked(p, kind, first, "before_enqueue");
       if (!handedOver) await setState(p, null, "handled").catch(() => undefined);
-      return;
+      return { status: "blocked", reason: first, stage: "before_enqueue" };
     }
-    if ((await moveReply(p, "reserved", { status: "pending", reply_text: text, attempts: 0 })) === 0) return;
+    if ((await moveReply(p, "reserved", { status: "pending", reply_text: text, attempts: 0 })) === 0) return { status: "lost" };
 
     let sentId: string | null = null;
     let attempts = 0;
@@ -313,7 +330,7 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
       const why = await whyNot(p);
       if (why) {
         await stop(why, "before_send");
-        return;
+        return { status: "blocked", reason: why, stage: "before_send" };
       }
       attempts += 1;
       try {
@@ -324,12 +341,13 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
         if (attempts < DOOR_SEND_ATTEMPTS) await sleep(DOOR_SEND_BACKOFF_MS * attempts);
       }
     }
+    const sentWaId = sentId ?? `sent:${p.waMessageId}`;
     try {
       await moveReply(
         p,
         "pending",
         delivered
-          ? { status: "sent", reply_text: null, attempts, sent_wa_message_id: sentId ?? `sent:${p.waMessageId}` }
+          ? { status: "sent", reply_text: null, attempts, sent_wa_message_id: sentWaId }
           : { status: "failed", reply_text: null, attempts },
       );
       if (!delivered)
@@ -345,6 +363,7 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
     } catch (error) {
       reportError(new AppError("whatsapp.door_reply_not_recorded", "[whatsapp] the outcome of a reply could not be recorded", { cause: error }), { tags: { operation: "whatsapp.door.record" } });
     }
+    return delivered ? { status: "sent", sentId: sentWaId } : { status: "failed" };
   }
 
   async function run(p: DoorPlan, incoming: WaIncoming, message: ParsedMessage): Promise<void> {
@@ -408,6 +427,7 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
           sender: { userId: p.askedBy },
           messageId: p.waMessageId,
           senderHash: p.senderHash,
+          groupJid: p.groupJid,
           locale,
           now: now(),
         });
@@ -441,6 +461,7 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
         askedBy: { userId: p.askedBy },
         messageId: p.waMessageId,
         senderHash: p.senderHash,
+        groupJid: p.groupJid,
         now: now(),
       });
       // The scope was lost between the checks: nothing was made and nothing is said. W-3 goes on as it would have.
@@ -451,7 +472,7 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
       // Handled from here: the answer is recorded (or the one request made), so the batch must not make a second one.
       await setState(p, "handled");
       if (result.kind === "answered") await deliver(p, tools, "answered", doorAnswerReply(result.text, result.citations, locale), false);
-      else await deliver(p, tools, "escalated", escalationClientReply(result.urgent, locale), true);
+      else await deliver(p, tools, "escalated", escalationClientReply(locale), true);
     } catch (error) {
       reportError(new AppError("whatsapp.door_failed", "[whatsapp] the group door failed on a message", { cause: error }), { tags: { operation: "whatsapp.door.run" } });
       // Not handled: the message keeps its W-3 course. (If the core already made the request, a failure here left it handled above.)
@@ -459,5 +480,5 @@ export function createDonnaDoor(deps: DoorDeps): DonnaDoor {
     }
   }
 
-  return { plan, run };
+  return { plan, run, deliverApproved: (p, tools, text) => deliver(p, tools, "lawyer_answer", text, true) };
 }

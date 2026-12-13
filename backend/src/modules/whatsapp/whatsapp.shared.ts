@@ -57,6 +57,8 @@ export const BATCH_QUIET_MS = 10 * 60_000;
 export const BATCH_MAX_MESSAGES = 30;
 /** How often the worker looks for batches that can close. */
 export const BATCH_TICK_MS = 30_000;
+/** How often the worker looks for answers a lawyer approved that wait to be sent to a group. */
+export const ANSWER_TICK_MS = 3_000;
 /** A batch written to the matter whose hand-over to Donna did not finish is finished by another pass after this long. */
 export const BATCH_WRITTEN_STALE_MS = 5 * 60_000;
 /**
@@ -145,6 +147,11 @@ export interface WaSocket {
   logout(): Promise<void>;
   /** Ends the connection and stops sending anything, leaving the device linked. */
   close(): Promise<void>;
+  /**
+   * Sends text to a group, quoting a message of it by its id (and showing `quoted.text` as the quote). It is how an answer a lawyer
+   * approved reaches the client's group: text only, nobody is tagged. Returns the id of the sent message; throws when it could not be sent.
+   */
+  sendQuotedText(groupJid: string, text: string, quoted: { id: string; text: string }): Promise<string | null>;
 }
 
 /**

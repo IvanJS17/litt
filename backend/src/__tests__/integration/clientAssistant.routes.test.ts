@@ -107,8 +107,9 @@ const D2_V1 = id(213);
 const OTHER_V1 = id(215);
 const UNMARKED_V1 = id(216);
 
-const NORMAL_REPLY = "Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.";
-const URGENT_REPLY = `${NORMAL_REPLY} La marcamos como urgente.`;
+// The one fixed phrase of the approved plan, for every reason and however urgent (urgency is only a flag on the request).
+const NORMAL_REPLY = "No tengo una respuesta aprobada para eso. Lo turno al abogado.";
+const URGENT_REPLY = NORMAL_REPLY;
 const TYPE_OTHER = id(400);
 const rev = (versionId: string) => `r${versionId.slice(1)}`;
 const CONTRACT = "CLÁUSULA PRIMERA. El arrendatario pagará la renta mensual en las oficinas del arrendador.";
@@ -589,13 +590,12 @@ describe("an escalation from the client's own door makes one request for the law
     });
 
     it("the client is told one phrase whatever the reason, with no time promised and nothing of the firm's setup", () => {
-        expect(escalationClientReply(false)).toBe(NORMAL_REPLY);
-        expect(escalationClientReply(true)).toBe(URGENT_REPLY);
+        expect(escalationClientReply()).toBe(NORMAL_REPLY);
+        expect(escalationClientReply("es-MX")).toBe("No tengo una respuesta aprobada para eso. Lo turno al abogado.");
+        expect(escalationClientReply("en-US")).toBe("I don't have an approved answer for that. I'm handing it to the lawyer.");
         for (const locale of ["es-MX", "en-US"] as const)
-            for (const text of Object.values(ESCALATION_CLIENT_REPLIES[locale])) {
-                expect(text).not.toMatch(/\d|hora|minuto|dia|día|hour|minute|day|llave|modelo|key|model/i);
-            }
-        expect(Object.keys(ESCALATION_CLIENT_REPLIES["es-MX"])).toEqual(Object.keys(ESCALATION_CLIENT_REPLIES["en-US"]));
+            expect(ESCALATION_CLIENT_REPLIES[locale]).not.toMatch(/\d|hora|minuto|dia|día|hour|minute|day|llave|modelo|key|model|urgen/i);
+        expect(Object.keys(ESCALATION_CLIENT_REPLIES)).toEqual(["es-MX", "en-US"]);
     });
 
     it("a request that cannot be made is not hidden behind the phrase: the result is not given", async () => {
@@ -728,7 +728,7 @@ describe("the monthly cap of the assistant's answers", () => {
         expect(requests()).toHaveLength(1);
         expect(requests()[0]).toMatchObject({ origin: "client_donna", escalation_reason: "cap_reached", client_question: Q });
         expect(events().at(-1)).toMatchObject({ door: "whatsapp", result: "escalated", reason: "cap_reached", request_id: requests()[0]!.id });
-        expect(escalationClientReply(false)).toBe(NORMAL_REPLY);
+        expect(escalationClientReply()).toBe(NORMAL_REPLY);
         // The panel counts answers only: the escalation (a request) is not one.
         expect((await getCap()).body).toMatchObject({ monthly_cap: 2, used: 2 });
     });

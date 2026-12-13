@@ -17,7 +17,7 @@ vi.mock("@/app/lib/userFacingError", () => ({
     errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null,
 }));
 
-const library = (over: Partial<ClientLibrary> = {}): ClientLibrary => ({ retainer: true, can_write: true, pieces: [], ...over });
+const library = (over: Partial<ClientLibrary> = {}): ClientLibrary => ({ retainer: true, can_write: true, pieces: [], answers: [], ...over });
 
 beforeEach(() => {
     vi.clearAllMocks();

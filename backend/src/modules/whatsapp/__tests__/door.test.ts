@@ -234,7 +234,7 @@ describe("a mention in a group whose switch is on", () => {
     // Filed under «Consulta del cliente»; the member who assigned the group stays the creator; the detail says who asked, as the last digits.
     expect(db.tables.matter_request_types!.find((type) => type.id === requests()[0]!.type_id)).toMatchObject({ seed_key: "client_query" });
     expect((await loadClientQuestions(db.db, [String(requests()[0]!.id)])).get(String(requests()[0]!.id))).toEqual({ text: "¿Me conviene renovar?", reason: "no_piece", urgent: false, asked_by_last4: "0001" });
-    expect(tools.replies).toEqual([ESCALATION_CLIENT_REPLIES["es-MX"].normal]);
+    expect(tools.replies).toEqual([ESCALATION_CLIENT_REPLIES["es-MX"]]);
     expect(states()).toEqual([["E1", "handled"]]);
     // The library delivers the same message again: stored once, nothing is run again.
     await sink(target(), incoming({ id: "E1", mention: true, text: "@99887766 ¿Me conviene renovar?", tools }));
@@ -270,7 +270,7 @@ describe("a mention in a group whose switch is on", () => {
     await sink(target(), incoming({ id: "I1", kind: "image", mention: true, tools }));
     await sink(target(), incoming({ id: "T1", text: "@99887766", mention: true, tools }));
     await sink(target(), incoming({ id: "T1", text: "@99887766", mention: true, tools }));
-    expect(tools.replies).toEqual([ESCALATION_CLIENT_REPLIES["es-MX"].normal, ESCALATION_CLIENT_REPLIES["es-MX"].normal]);
+    expect(tools.replies).toEqual([ESCALATION_CLIENT_REPLIES["es-MX"], ESCALATION_CLIENT_REPLIES["es-MX"]]);
     expect(answer).not.toHaveBeenCalled();
     expect(requests().map((row) => [row.origin, row.client_question, row.escalation_reason, row.client_sender_hash])).toEqual([
       ["client_donna", "[imagen]", "no_piece", hashWhatsappSender(ORG, CLIENT_PN)],

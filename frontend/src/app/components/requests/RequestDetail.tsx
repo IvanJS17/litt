@@ -30,6 +30,7 @@ import {
   StatusSelect,
   TypeSelect,
 } from "./requestFields";
+import { ClientAnswerCard } from "./ClientAnswerCard";
 import { TITLE_MAX } from "./requestOptions";
 import { TriageCard } from "./TriageCard";
 
@@ -202,6 +203,8 @@ export function RequestDetail({ projectId, matterId, request, types, assignees, 
           </div>
         ) : null}
       </section>
+
+      {request.client_question ? <ClientAnswerCard projectId={projectId} requestId={request.id} canAnswer={canAssign} /> : null}
 
       <TriageCard
         projectId={projectId}

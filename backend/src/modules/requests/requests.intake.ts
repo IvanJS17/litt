@@ -35,6 +35,9 @@ export type ClientQuestionIntake = {
   urgent: boolean;
   /** The W-3 hash of the person who asked, when the question came through WhatsApp (never their number). */
   senderHash?: string | null;
+  /** The WhatsApp group and message of the client (ids, never a number), so an answer a lawyer approves can be sent back quoting it. */
+  waGroupJid?: string;
+  waMessageId?: string;
 };
 
 /** What a request's detail says of a client's question: the question itself, and who asked as the last digits of an authorized number. */
@@ -108,6 +111,9 @@ export async function createIntakeRequest(
               escalation_reason: target.clientQuestion.reason,
               urgent: target.clientQuestion.urgent,
               ...(target.clientQuestion.senderHash ? { client_sender_hash: target.clientQuestion.senderHash } : {}),
+              ...(target.clientQuestion.waGroupJid && target.clientQuestion.waMessageId
+                ? { client_wa_group_jid: target.clientQuestion.waGroupJid, client_wa_message_id: target.clientQuestion.waMessageId }
+                : {}),
             }
           : {}),
       })

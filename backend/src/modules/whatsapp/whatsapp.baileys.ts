@@ -7,8 +7,9 @@
  *  - no history is asked for or kept: `syncFullHistory` is off, every history
  *    notification is refused, and the history events are not subscribed to;
  *  - the library's own log is silent (it can carry message text and the code);
- *  - nothing is sent but the one thing the group door asks for: Donna's reply to a message that
- *    mentions her or replies to her, in a group whose matter has turned that on (whatsapp.door.ts).
+ *  - nothing is sent but the two things the group door asks for: Donna's reply to a message that
+ *    mentions her or replies to her, in a group whose matter has turned that on (whatsapp.door.ts), and the answer a lawyer
+ *    approved, to the group the question came from (whatsapp.answers.ts).
  *    No read receipts, `markOnlineOnConnect` off so the phone keeps its own notifications.
  *
  * The saved session (credentials and signal keys, the account itself) is one JSON
@@ -213,6 +214,15 @@ async function connect(
 
   return {
     fetchGroups: readGroups,
+    // The client's message is quoted by its id and its words (never by a number): text only, nobody is tagged.
+    async sendQuotedText(groupJid, text, quoted) {
+      const sent = await sock.sendMessage(
+        groupJid,
+        { text },
+        { quoted: { key: { remoteJid: groupJid, id: quoted.id, fromMe: false }, message: { conversation: quoted.text } } as never },
+      );
+      return sent?.key?.id ?? null;
+    },
     async logout() {
       await finish();
       await sock.logout();

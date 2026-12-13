@@ -209,6 +209,36 @@ describe("second factor on the client library", () => {
 });
 
 // ---------------------------------------------------------------------------
+// The lawyer's answer to a «Consulta del cliente» (docs/client-library.md, «The lawyer's answer»): approving an answer sends it to
+// the client's group, sending it again repeats that, and removing an answer saved as a piece takes it out of what the client can reach,
+// so each asks for the second factor. A draft reaches nobody and asks none. Judged against the live router.
+// ---------------------------------------------------------------------------
+
+const CLIENT_ANSWER_ROUTER = "client-library/client-library.answers.routes.ts";
+const CLIENT_ANSWER_WRITES: [string, string][] = [
+    ["post", "/requests/:requestId/answer/:answerId/approve"],
+    ["post", "/requests/:requestId/answer/:answerId/send"],
+    ["delete", "/answers/:answerId"],
+];
+const CLIENT_ANSWER_NO_STEP_UP: [string, string][] = [["put", "/requests/:requestId/answer/draft"]];
+
+describe("second factor on the lawyer's answer to the client", () => {
+    it.each(CLIENT_ANSWER_WRITES)("%s %s carries requireMfaIfEnrolled ahead of its handler", async (method, path) => {
+        const matching = (await routers([CLIENT_ANSWER_ROUTER])).flatMap(({ stack }) => stack).filter(({ route }) => route && [route.path].flat().includes(path) && route.methods[method]);
+        expect(matching, "exactly one such route is registered").toHaveLength(1);
+        const handlers = matching[0].route!.stack.map((s) => s.handle);
+        const guard = handlers.indexOf(requireMfaIfEnrolled);
+        expect(guard).toBeGreaterThan(-1);
+        expect(guard).toBeLessThan(handlers.length - 1);
+    });
+
+    it("no other write is registered in that router without being listed here", async () => {
+        const writes = (await routers([CLIENT_ANSWER_ROUTER])).flatMap(({ stack }) => stack).flatMap(({ route }) => (route ? Object.keys(route.methods).filter((m) => m !== "get").map((m) => [m, [route.path].flat()[0]]) : []));
+        expect(writes.sort()).toEqual([...CLIENT_ANSWER_WRITES, ...CLIENT_ANSWER_NO_STEP_UP].sort());
+    });
+});
+
+// ---------------------------------------------------------------------------
 // The class «permanent destruction of document bytes» (AGENTS.md security rule 1
 // and docs/matter-papelera.md): a route that ends with a document, one of its
 // versions, or a container of documents gone for good asks the second factor.

@@ -25,12 +25,11 @@ const toWire = (result: AssistantResult): ClientAssistantResult =>
         kind: "answered",
         text: result.text,
         urgent: result.urgent,
-        citations: result.citations.map((one) => ({
-          document_id: one.documentId,
-          version_id: one.versionId,
-          title: one.title,
-          version_number: one.versionNumber,
-        })),
+        citations: result.citations.map((one) =>
+          one.kind === "answer"
+            ? { kind: "answer" as const, answer_id: one.answerId, title: one.title, approved_at: one.approvedAt }
+            : { document_id: one.documentId, version_id: one.versionId, title: one.title, version_number: one.versionNumber },
+        ),
       }
     : {
         kind: "escalated",
@@ -38,7 +37,7 @@ const toWire = (result: AssistantResult): ClientAssistantResult =>
         urgent: result.urgent,
         ...(result.keyIssue ? { key_issue: result.keyIssue } : {}),
         // What the client would be told. «Probar como cliente» only shows it: no request is made.
-        client_reply: escalationClientReply(result.urgent),
+        client_reply: escalationClientReply(),
       };
 
 export async function tryClientAssistant(

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     addClientAuthorizedPerson,
+    approveClientAnswer,
+    getClientRequestAnswers,
+    removeClientLibraryAnswer,
+    resendClientAnswer,
+    saveClientAnswerDraft,
     getClientAnswerCap,
     getClientAuthorizedPeople,
     getClientLibrary,
@@ -256,5 +261,67 @@ describe("client assistant API («Probar como cliente»)", () => {
     ])("rejects %s", async (_name, answer) => {
         reply(answer);
         await expect(tryClientAssistant("p", "q")).rejects.toThrow("Malformed client assistant response");
+    });
+});
+
+describe("the lawyer's answer API", () => {
+    const answers = { request_id: "r 1", can_write: true, can_send: true, draft: null, answers: [] };
+
+    it("reads a request's answers, and a reply of another shape is a failure", async () => {
+        reply(answers);
+        expect(await getClientRequestAnswers("p 1", "r 1")).toEqual(answers);
+        expect((fetchMock.mock.calls[0] as [string])[0]).toBe(`${BASE}/requests/r%201/answer`);
+        reply({ can_write: true });
+        await expect(getClientRequestAnswers("p 1", "r 1")).rejects.toThrow("Malformed client answer response");
+    });
+
+    it("saves the draft with a PUT and asks no second factor", async () => {
+        reply(answers);
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        await saveClientAnswerDraft("p 1", "r 1", "Texto");
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe(`${BASE}/requests/r%201/answer/draft`);
+        expect(init.method).toBe("PUT");
+        expect(JSON.parse(init.body as string)).toEqual({ body: "Texto" });
+        expect(seen).not.toHaveBeenCalled();
+    });
+
+    it("approves and sends again through the second-factor prompt, naming the answer", async () => {
+        reply(answers);
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        await approveClientAnswer("p 1", "r 1", "a 1", { body: "Texto", save_as_piece: true });
+        let [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe(`${BASE}/requests/r%201/answer/a%201/approve`);
+        expect(init.method).toBe("POST");
+        expect(JSON.parse(init.body as string)).toEqual({ body: "Texto", save_as_piece: true });
+        await resendClientAnswer("p 1", "r 1", "a 1");
+        [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+        expect(url).toBe(`${BASE}/requests/r%201/answer/a%201/send`);
+        expect(init.method).toBe("POST");
+        expect(seen).toHaveBeenCalledTimes(2);
+    });
+
+    it("removes a piece with a DELETE through the second-factor prompt", async () => {
+        reply({ answer_id: "a 1", removed: true, changed: true });
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        expect(await removeClientLibraryAnswer("p 1", "a 1")).toEqual({ answer_id: "a 1", removed: true, changed: true });
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe(`${BASE}/answers/a%201`);
+        expect(init.method).toBe("DELETE");
+        expect(seen).toHaveBeenCalledTimes(1);
+        reply({ answer_id: "a 1" });
+        await expect(removeClientLibraryAnswer("p 1", "a 1")).rejects.toThrow("Malformed client answer response");
     });
 });

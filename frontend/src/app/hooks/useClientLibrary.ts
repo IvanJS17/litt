@@ -5,6 +5,7 @@ import type { ClientLibrary } from "@mike/contracts";
 import {
     getClientLibrary,
     markClientLibraryDocument,
+    removeClientLibraryAnswer,
     unmarkClientLibraryDocument,
 } from "@/app/lib/mikeApi";
 import { errorCode } from "@/app/lib/userFacingError";
@@ -69,7 +70,14 @@ export function useClientLibrary(projectId: string, enabled: boolean) {
         },
         [projectId, reload],
     );
-    return useMemo(() => ({ state, reload, mark, unmark }), [state, reload, mark, unmark]);
+    const removeAnswer = useCallback(
+        async (answerId: string) => {
+            await removeClientLibraryAnswer(projectId, answerId);
+            reload();
+        },
+        [projectId, reload],
+    );
+    return useMemo(() => ({ state, reload, mark, unmark, removeAnswer }), [state, reload, mark, unmark, removeAnswer]);
 }
 
 export type ClientLibraryHandle = ReturnType<typeof useClientLibrary>;
