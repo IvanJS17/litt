@@ -94,8 +94,14 @@ describe.skipIf(!container)("LiTT training rows in PostgreSQL", () => {
             values (${q(ORG)},${q(PUPIL)},'Fiscal','junior');`)).toContain("training_stages_practice_check");
         expect(failure(`insert into public.training_stages(org_id,trainee_user_id,practice,stage)
             values (${q(ORG)},${q(PUPIL)},'fiscal','socio');`)).toContain("training_stages_stage_check");
-        expect(failure(`insert into public.training_mentors(org_id,user_id) values (${q(ORG)},${q(PUPIL)});
-            update public.training_pupils set mentor_user_id=${q(PUPIL)};`)).toContain("training_pupils_not_self");
+        // Two guards, in the order PostgreSQL runs them. A person in training cannot become a mentor at all (trigger on training_mentors):
+        expect(failure(`insert into public.training_mentors(org_id,user_id) values (${q(ORG)},${q(PUPIL)});`))
+            .toContain("A person in training cannot be a mentor");
+        // and, with that trigger out of the way (replica role disables triggers; CHECK constraints still apply), the row itself still
+        // cannot name its own trainee as mentor:
+        expect(failure(`set session_replication_role = replica;
+            insert into public.training_mentors(org_id,user_id) values (${q(ORG)},${q(PUPIL)});
+            update public.training_pupils set mentor_user_id=trainee_user_id where trainee_user_id=${q(PUPIL)};`)).toContain("training_pupils_not_self");
         expect(failure(`delete from public.training_mentors where user_id=${q(MENTOR)};`))
             .toContain("training_pupils_mentor_fkey");
     });

@@ -29,12 +29,8 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
         sql(`create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
             create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now());`);
         sql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
-        const migration = readFileSync(resolve(process.cwd(), "migrations/20261013_05_org_departure_retention.sql"), "utf8");
-        sql(migration);
-        sql(migration);
-        const listing = readFileSync(resolve(process.cwd(), "migrations/20261013_06_org_departure_listing.sql"), "utf8");
-        sql(listing);
-        sql(listing);
+        // schema.sql is the FINAL shape and already holds 20261013_05 and _06. They are not replayed: replaying an old migration over
+        // the final schema puts back the functions later migrations changed (request_account_deletion lost its parameter name in 20261024_51).
     }, 60_000);
     afterAll(() => {
         if (created) execFileSync("docker", ["exec", container!, "dropdb", "-U", "postgres", "--force", database]);

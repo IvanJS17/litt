@@ -1,42 +1,79 @@
 // Reads the vitest JSON report of the CI `postgres` job and decides the job (see .github/workflows/ci.yml).
-//   - every *.postgres.test.ts under src/ must be in the report;
-//   - a file NOT in POSTGRES_KNOWN_FAILING must pass whole: no failed test, none skipped;
-//   - a file IN the list must still fail: if it passes, the job fails and tells the reader to remove it from the list.
-// Both lists are printed with the counts of each file, so the log shows what ran, what failed and why it is allowed to.
+// Run from backend/:  node scripts/check-postgres-report.cjs postgres-report.json
+//
+// The rule has no exceptions and no list: EVERY `*.postgres.test.ts` under src/ must have run and passed whole.
+//   - it must be in the report, keyed by its full path relative to backend/ (never the basename, so two files with the
+//     same name in different folders cannot stand in for one another);
+//   - it must have at least one test that PASSED (a file that ran 0 tests, or only skipped ones, did not run);
+//   - none of its tests may be failed, pending, skipped, todo or disabled;
+//   - the file itself must have status "passed" (a suite that failed before its tests is a failure);
+//   - a file the report names twice, or a report entry for a postgres file that is not on disk, is a problem too.
+// Every file and its counts are printed, so the log shows what ran, what passed and what did not.
 const fs = require("fs");
 const path = require("path");
 
-const report = JSON.parse(fs.readFileSync(process.argv[2] || "postgres-report.json", "utf8"));
-const known = (process.env.POSTGRES_KNOWN_FAILING || "").split(/\s+/).filter(Boolean);
+const STATUSES = ["passed", "failed", "pending", "skipped", "todo", "disabled"];
+const rel = (cwd, f) => path.relative(cwd, path.resolve(cwd, f)).split(path.sep).join("/");
 const walk = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
-const files = walk("src").filter((f) => f.endsWith(".postgres.test.ts")).map((f) => path.resolve(f));
-const byFile = new Map(report.testResults.map((r) => [r.name, r]));
-const count = (r, status) => r.assertionResults.filter((a) => a.status === status).length;
-const passesWhole = (r) => r.status === "passed" && r.assertionResults.length > 0 && r.assertionResults.every((a) => a.status === "passed");
 
-const problems = [];
-const line = (f, r) =>
-  `${path.relative(process.cwd(), f)}  passed ${r ? count(r, "passed") : 0}, failed ${r ? count(r, "failed") : 0}, skipped ${r ? count(r, "pending") : 0}${r && r.status !== "passed" && r.assertionResults.length === 0 ? " (suite failed before its tests)" : ""}`;
-const mustPass = [];
-const allowed = [];
-for (const f of files) {
-  const r = byFile.get(f);
-  const isKnown = known.includes(path.basename(f));
-  (isKnown ? allowed : mustPass).push([f, r]);
-  if (!r) problems.push(`${path.relative(process.cwd(), f)} did not run`);
-  else if (isKnown && passesWhole(r)) problems.push(`${path.basename(f)} is in POSTGRES_KNOWN_FAILING but now PASSES: remove it from the list in .github/workflows/ci.yml`);
-  else if (!isKnown && !passesWhole(r)) problems.push(`${path.relative(process.cwd(), f)} failed or was skipped and is not in POSTGRES_KNOWN_FAILING`);
-}
-for (const name of known) if (!files.some((f) => path.basename(f) === name)) problems.push(`${name} is in POSTGRES_KNOWN_FAILING but no such file exists: remove it from the list`);
+const counts = (r) => {
+  const out = Object.fromEntries(STATUSES.map((s) => [s, 0]));
+  for (const a of r.assertionResults || []) out[STATUSES.includes(a.status) ? a.status : "failed"]++;
+  return out;
+};
+const notRun = (c) => c.pending + c.skipped + c.todo + c.disabled;
 
-console.log(`\nMUST PASS (${mustPass.length} files):`);
-for (const [f, r] of mustPass) console.log(`  ${passesWhole(r || { status: "", assertionResults: [] }) ? "PASS" : "NOT "} ${line(f, r)}`);
-console.log(`\nKNOWN FAILING, allowed to fail (${allowed.length} files):`);
-for (const [f, r] of allowed) console.log(`  ${r && passesWhole(r) ? "PASS" : "fail"} ${line(f, r)}`);
-console.log(`\ntotals: ${report.numPassedTests} passed, ${report.numFailedTests} failed, ${report.numPendingTests} skipped, ${files.length} files`);
-if (problems.length) {
-  console.error("\nPROBLEMS:\n- " + problems.join("\n- "));
-  process.exit(1);
+// Why the file does not count as passed, or null when it does.
+function verdict(r) {
+  if (!r) return "did not run (not in the report)";
+  const c = counts(r);
+  const total = STATUSES.reduce((n, s) => n + c[s], 0);
+  if (r.status !== "passed" && total === 0) return "suite failed before its tests ran";
+  if (c.failed > 0) return `${c.failed} test(s) failed`;
+  if (notRun(c) > 0) return `${notRun(c)} test(s) skipped or todo: every test must run and pass`;
+  if (c.passed === 0) return "ran 0 tests: a file with no passing test did not run";
+  if (r.status !== "passed") return `file status is "${r.status}"`;
+  return null;
 }
-console.log("\nOK: every file outside the list passed whole, every file in the list still fails.");
+
+function check(report, files, cwd = process.cwd()) {
+  const byFile = new Map();
+  const problems = [];
+  for (const r of report.testResults || []) {
+    const key = rel(cwd, r.name);
+    if (byFile.has(key)) problems.push(`${key} appears twice in the report`);
+    byFile.set(key, r);
+  }
+  const expected = files.map((f) => rel(cwd, f));
+  const lines = [];
+  for (const f of expected) {
+    const r = byFile.get(f);
+    const c = r ? counts(r) : counts({});
+    const why = verdict(r);
+    lines.push(`  ${why ? "NOT " : "PASS"} ${f}  passed ${c.passed}, failed ${c.failed}, skipped ${notRun(c)}${why ? `  <- ${why}` : ""}`);
+    if (why) problems.push(`${f}: ${why}`);
+  }
+  for (const key of byFile.keys()) {
+    if (/\.postgres\.test\.ts$/.test(key) && !expected.includes(key)) problems.push(`${key} is in the report but is not a file under src/`);
+  }
+  return { problems, lines, expected };
+}
+
+function main() {
+  const report = JSON.parse(fs.readFileSync(process.argv[2] || "postgres-report.json", "utf8"));
+  const files = walk("src").filter((f) => f.endsWith(".postgres.test.ts"));
+  const { problems, lines, expected } = check(report, files);
+  if (expected.length === 0) problems.push("no *.postgres.test.ts file found under src/ (run this from backend/)");
+  console.log(`\nMUST PASS, no exceptions (${expected.length} files):`);
+  for (const l of lines) console.log(l);
+  console.log(`\ntotals: ${report.numPassedTests} passed, ${report.numFailedTests} failed, ${(report.numPendingTests || 0) + (report.numTodoTests || 0)} skipped or todo, ${expected.length} files`);
+  if (problems.length) {
+    console.error("\nPROBLEMS:\n- " + problems.join("\n- "));
+    process.exit(1);
+  }
+  console.log("\nOK: every *.postgres.test.ts ran and passed whole.");
+}
+
+if (require.main === module) main();
+module.exports = { check, verdict, counts };
