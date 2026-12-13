@@ -302,6 +302,18 @@ services:
       PORT: '3001'
       FRONTEND_URL: ${PUBLIC_URL:?required}
       API_PUBLIC_URL: ${PUBLIC_URL:?required}/api
+      # Correo de la invitación a una cuenta de cliente (docs/client-accounts.md):
+      # sale del backend con la MISMA cuenta SMTP del correo del sistema que usa
+      # `auth` (no-reply@asteroitt.com; mismas variables del .env). Host = nombre
+      # del servidor Neubox, no mail.asteroitt.com (proxy de Cloudflare, no deja
+      # pasar SMTP). 587 = STARTTLS obligatorio; 465 = TLS implícito. El backend
+      # está en la red `egress`.
+      LITT_SMTP_HOST: ${GOTRUE_SMTP_HOST:?required}
+      LITT_SMTP_PORT: ${GOTRUE_SMTP_PORT:-587}
+      LITT_SMTP_USER: ${GOTRUE_SMTP_USER:?required}
+      LITT_SMTP_PASS: ${GOTRUE_SMTP_PASS:?required}
+      LITT_SMTP_FROM: ${GOTRUE_SMTP_ADMIN_EMAIL:?required}
+      LITT_SMTP_SENDER_NAME: ${GOTRUE_SMTP_SENDER_NAME:-LiTT}
       SUPABASE_URL: http://gateway:8000
       SUPABASE_SECRET_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?required}
       DOWNLOAD_SIGNING_SECRET: ${DOWNLOAD_SIGNING_SECRET:?required}

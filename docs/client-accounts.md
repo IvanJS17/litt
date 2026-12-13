@@ -116,13 +116,21 @@ A person gets an account **only by invitation** from «Quién puede preguntar»
   (`backend/src/lib/clientInvitationMail.ts`). It says the firm's name, that the link
   is for one use, the expiry and the link `<app origin>/client/invitation/<token>`
   (`FRONTEND_URL`). **It carries no matter, no person, no document.**
-- **How the email is sent.** LiTT's backend holds no mail credentials: the only sender
-  today is the identity service's own SMTP with its invite and recovery templates, and
-  those create a sign-in identity (a firm user), which a client's person is not. The
-  invitation therefore goes through ONE transport a deployment registers
-  (`registerClientInvitationTransport`); with none registered, **inviting is refused
-  (409 `client_invitation_mail_unavailable`), nothing is created and the interface says
-  so**. No provider was added. Which sender to use is an open decision.
+- **How the email is sent.** From the backend, with the **same SMTP account LiTT already
+  uses for system email** (`no-reply@asteroitt.com`): no new provider and no new secret.
+  The identity service's own templates are not used because they create a sign-in
+  identity (a firm user), which a client's person is not. At startup the backend
+  registers one transport (`backend/src/lib/smtpTransport.ts`, nodemailer) when all of
+  `LITT_SMTP_HOST`, `LITT_SMTP_PORT`, `LITT_SMTP_USER`, `LITT_SMTP_PASS` and
+  `LITT_SMTP_FROM` are set (`LITT_SMTP_SENDER_NAME` is optional, «LiTT» by default);
+  `deploy/prod/compose.yaml` fills them from the `GOTRUE_SMTP_*` values of the server's
+  `.env`. Port 587 requires STARTTLS, 465 is implicit TLS, every wait is bounded to 15
+  s, and the address, link, token and password are never logged. With any of them
+  missing, **inviting is refused (409 `client_invitation_mail_unavailable`), nothing is
+  created and the interface says so**, and the startup log says invitations by email
+  are off. A refusal by the mail server revokes the invitation (`send_failed`). The
+  firm's switch «Cuentas de cliente» still keeps all of this unreachable until a firm
+  turns it on.
 
 ### The page of an invitation
 
@@ -156,8 +164,8 @@ form.
 
 No password, no second factor set-up, no sign-in, no session, no client page with
 content, no way to ask a question as a client, no client MCP. An invitation can be sent
-and its state read; that is all. The email can be sent only once a transport is
-registered (above). Nothing in the account or the invitation tables is deleted
+and its state read; that is all. The email goes out only when the SMTP settings are
+set (above). Nothing in the account or the invitation tables is deleted
 automatically: how long they are kept is an open decision (TD-008).
 
 ## A note on the first migration
@@ -177,6 +185,6 @@ what an account hangs from, when it is usable),
 and `membershipStepUp.test.ts` (the second factor on the switch and on the invitation).
 C7-3: `clientInvitations.routes.test.ts` (who invites, the hash, one open invitation, the
 page of an invitation, removal), `clientInvitations.rateLimit.test.ts`,
-`clientInvitationMail.test.ts` (the email, both languages),
+`clientInvitationMail.test.ts` (the email, both languages), `smtpTransport.test.ts` (the SMTP adapter, mocked),
 `clientInvitations.postgres.test.ts` (constraints, triggers, insert-only, privileges) and
 `clientLibraryStepUp.routes.test.ts` (the second factor on «Invitar al portal»).
