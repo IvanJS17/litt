@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { PillButtonUI } from "@mike/ui";
 import type { ClientAssistantCap } from "@mike/contracts";
+import { FieldLabel, FormTextInput } from "@/app/components/ui/form-field";
 import { LIQUID_SUBTLE_PANEL_SURFACE_CLASS } from "@/app/components/ui/liquid-surface";
 import { getClientAnswerCap, setClientAnswerCap } from "@/app/lib/mikeApi";
 import { errorCode, notifyError } from "@/app/lib/userFacingError";
@@ -92,9 +93,10 @@ export function ClientAnswerCap({ projectId }: { projectId: string }) {
       {value.monthly_cap === 0 ? <p className="text-sm font-medium text-gray-900">{t("zeroNote")}</p> : null}
       {value.can_write ? (
         <form onSubmit={save} noValidate className="flex flex-wrap items-end gap-3">
-          <label className="space-y-1 text-sm text-gray-900">
-            <span>{t("inputLabel")}</span>
-            <input
+          <div className="w-32">
+            <FieldLabel htmlFor="client-answer-cap-input">{t("inputLabel")}</FieldLabel>
+            <FormTextInput
+              id="client-answer-cap-input"
               type="number"
               inputMode="numeric"
               min={0}
@@ -102,14 +104,13 @@ export function ClientAnswerCap({ projectId }: { projectId: string }) {
               step={1}
               value={draft}
               disabled={busy}
-              aria-invalid={invalid}
+              aria-invalid={invalid ? true : undefined}
               onChange={(event) => {
                 setDraft(event.target.value);
                 setInvalid(false);
               }}
-              className="block w-28 rounded-md border border-gray-300 bg-white px-2 py-1 text-sm"
             />
-          </label>
+          </div>
           <PillButtonUI type="submit" tone="black" size="sm" disabled={busy}>
             {busy ? t("saving") : t("save")}
           </PillButtonUI>
