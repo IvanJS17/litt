@@ -44,6 +44,7 @@ describe.skipIf(!container)("removing an organization member on Supabase's grant
             grant ${authOwner} to current_user with inherit true, set true;
             create schema auth authorization ${authOwner};
             grant usage on schema auth to anon, authenticated, service_role;
+            create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
             set role ${authOwner};
             create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now());
             reset role;

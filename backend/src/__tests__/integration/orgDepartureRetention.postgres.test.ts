@@ -33,9 +33,8 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
         // On Supabase the database the product runs in has default privileges that give service_role EXECUTE on every function the
         // owner creates in public; a database made by `createdb` from the template does not. Without them service_role cannot call
         // matter_member_in_training (revoke ... from public, anon, authenticated in 20261209_09, no grant to service_role) from
-        // assign_org_departure_item, which is SECURITY INVOKER. Reproduce Supabase's setting so this suite runs as the product does.
-        console.log("pg_default_acl of the container's postgres database:", execFileSync("docker", ["exec", container!, "psql", "-U", "postgres", "-d", "postgres", "-XqAt", "-c",
-            "select defaclrole::regrole, defaclnamespace::regnamespace, defaclobjtype, defaclacl from pg_default_acl"], { encoding: "utf8" }).trim());
+        // assign_org_departure_item, which is SECURITY INVOKER. Supabase's `postgres` database has exactly this default ACL (read in CI from
+        // pg_default_acl: postgres|public|f|{...service_role=X/postgres}); reproduce it so this suite runs as the product does.
         sql("alter default privileges for role postgres in schema public grant all on functions to service_role;");
         sql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
         // schema.sql is the FINAL shape and already holds 20261013_05 and _06. They are not replayed: replaying an old migration over
