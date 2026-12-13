@@ -5,8 +5,8 @@ A lawyer of a retainer (iguala) matter marks one version of a document as
 read later, through the assistant. A second list, **who can ask**, holds the
 people of the client a lawyer authorized to ask the assistant (see «Who can
 ask» below). This page describes what exists today: marking, the list, removing a
-mark, the people authorized, and their record. Nothing reaches the client yet: no
-bot reads either list, and LiTT sends nothing.
+mark, the people authorized, and their record. The assistant reads both lists. The only thing that reaches the
+client is Donna's reply in the matter's WhatsApp group, off by default per matter and only to authorized people (see «The WhatsApp group door» below).
 
 ## Who may do what
 
@@ -131,15 +131,14 @@ who authorized them and when, and **«Vence el …»**.
   not removed, authorized less than 12 months ago. It checks nothing about who asks (it is for the
   server, never a route) and it throws if it cannot read, so a caller that treats an exception as
   «not authorized» fails closed. A group member WhatsApp delivers by a hidden id (`@lid`) cannot
-  match a number: the assistant will have to resolve it first (not built).
+  match a number: the group door turns it into the phone number first (`senderPhoneJid`, `whatsapp.door.ts`); one it cannot turn is not authorized.
 
 ## The assistant and «Probar como cliente»
 
 `answerClientQuestion({ db, projectId, question, door, askedBy, messageId?, now })`
 (`backend/src/modules/client-library/client-library.assistant.ts`) answers ONE question of a client
 **only from the matter's pieces that count now**, citing each piece it rests on, or says it would hand the
-question to the lawyer and why. It is the function the client's own door (WhatsApp, a later slice) will call;
-today only the lawyer's test screen does (`door: "prueba"`). Nothing is sent anywhere. An answer never creates a request; an
+question to the lawyer and why. It is the function both doors call: the lawyer's test screen (`door: "prueba"`, nothing is sent) and, since C6-5, Donna in the matter's WhatsApp group (`door: "whatsapp"`, [`whatsapp.md`](whatsapp.md), «Donna answers in the group»), which sends the result to the group. An answer never creates a request; an
 escalation from the client's own door creates one (see «Escalation» below), and the lawyer's test door never does.
 
 - **Result.** `{ kind: "answered", text, citations: [{ documentId, versionId, title, versionNumber }], urgent }` or
@@ -194,11 +193,11 @@ escalation from the client's own door creates one (see «Escalation» below), an
 (`client-library.assistant.escalate.ts`) is called by `answerClientQuestion` for every escalation.
 
 - **Door `whatsapp` (the client's own).** Creates ONE request of the matter, through the same path as the email and
-  WhatsApp intakes (`createIntakeRequest`, `requests.intake.ts`): type «Otro» (the firm's `other` type), received, nobody
+  WhatsApp intakes (`createIntakeRequest`, `requests.intake.ts`): type «Consulta del cliente» (the firm's `client_query` type, a default every firm has; a firm that archived it gets «Otro», its `other` type), received, nobody
   assigned, history event `created` with `channel: "client_donna"`. It belongs to the matter and counts toward the quarter's
   cap and the report exactly like any other request (those read `matter_requests`). It carries `origin = 'client_donna'`,
   the question (`client_question`, up to 1,500 characters; the title is «Pregunta del cliente · » plus its first words),
-  the reason (`escalation_reason`: the lawyer's request view says it in plain words) and `urgent`. The question is
+  the reason (`escalation_reason`: the lawyer's request view says it in plain words), `urgent` and, from WhatsApp, `client_sender_hash` (the W-3 hash of who asked: the request's detail shows «Pregunta de: •••• 1234», the last four digits of that person on the matter's authorized list, nothing when they are not on it). The request's creator (`created_by`) stays the member the work is done for. Jev never picks «Consulta del cliente» for another request (`jevTypes`). The question is
   internal content: the assistant never reads requests (see «What it reads»). Donna's triage is not started (there are no
   documents to read). It is made in the name of the member the work is done for (`sender`), who must still be able to write
   in the matter; if the request cannot be made, nothing is given and nothing is recorded.
@@ -210,12 +209,12 @@ escalation from the client's own door creates one (see «Escalation» below), an
   unavailable model is never revealed): «Tu pregunta ya la tiene tu abogado en el despacho; te responderá por este medio.»,
   and for an urgent question the same plus «La marcamos como urgente.». They live in `ESCALATION_CLIENT_REPLIES`
   (`client-library.assistant.shared.ts`, es-MX and en-US) and are read with `escalationClientReply(urgent, locale)`; the
-  client's door (C6-5) sends them.
+  client's door sends them (`whatsapp.door.ts`).
 
 ## Second factor
 
-Marking and removing a mark, and authorizing, removing and reconfirming a person, change who can
-reach a document or ask for it, so all five routes ask for the second factor when the account has
+Marking and removing a mark, authorizing, removing and reconfirming a person, and turning on «Donna responde en este grupo», change who can
+reach a document or ask for it, so all six routes ask for the second factor when the account has
 one (`requireMfaIfEnrolled`, listed in `backend/src/__tests__/membershipStepUp.test.ts`). Reading
 the lists never asks.
 
@@ -232,11 +231,13 @@ All routes are under `/projects/:projectId/client-library`.
 | `POST /people` | Authorizes a person. Body `{ "name", "role_title"?, "whatsapp_number" }`. |
 | `DELETE /people/:personId` | Removes a person. |
 | `POST /people/:personId/reconfirm` | Authorizes the person for 12 months from now. |
+| `GET /whatsapp-switch` | «Donna responde en este grupo»: `{ retainer, can_write, enabled, changed_at, changed_by }`. Off until a lawyer turns it on. |
+| `PUT /whatsapp-switch` | Turns it on or off. Body `{ "enabled": true | false }`. Owner or editor seat, never a person in training, asks the second factor; each change is one insert-only row. |
 | `POST /try` | «Probar como cliente»: body `{ "question" }`; answers with its citations, or why it would hand the question to the lawyer. Nothing is sent. |
 
 The shapes are `ClientAssistantInput`, `ClientAssistantResult`, `ClientLibrary`, `ClientLibraryPiece`, `ClientLibraryMarkInput`,
 `ClientLibraryMarkResult`, `ClientAuthorizedPeople`, `ClientAuthorizedPerson`,
-`ClientAuthorizedPersonInput` and `ClientAuthorizedRemoveResult` in `packages/contracts`.
+`ClientAuthorizedPersonInput`, `ClientAuthorizedRemoveResult` and `ClientWhatsappDoorSwitch` in `packages/contracts`.
 
 ## In the app
 
@@ -276,3 +277,16 @@ Copy is in es-MX and en-US.
 - `clientLibrary.postgres.test.ts` and `clientAssistant.postgres.test.ts` need `MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>`
   and **skips itself everywhere else, CI included**: no workflow sets that variable. Run it by hand when
   the table or its migrations change.
+
+
+## The WhatsApp group door (C6-5)
+
+The switch **«Donna responde en este grupo»** (off by default) lets Donna answer in the matter's assigned WhatsApp group when an authorized person
+mentions her or replies to her. The rules, the sending, the silence cases and the no-double-handling mechanism are in
+[`whatsapp.md`](whatsapp.md), «Donna answers in the group». Here: the page (`ClientWhatsappSwitch.tsx`, under «Quién puede preguntar») says that **everyone in the
+group reads what Donna writes**, authorized or not, so only pieces the lawyer accepts that the whole group reads should be marked. The door's rows in
+`client_assistant_events` carry `door = 'whatsapp'` and `sender_hash` (the W-3 hash, never the number).
+
+**Language of what the client is told.** The firm has no reply-language setting (the user's interface language does not apply to a group), so the
+group door writes es-MX. The en-US phrases exist and are tested (`DOOR_CLIENT_REPLIES`, `ESCALATION_CLIENT_REPLIES`); choosing one per firm or matter is a
+setting to add, and the door already takes the language from a single function (`DoorDeps.locale`).

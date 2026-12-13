@@ -120,6 +120,7 @@ const SEED_NAMES: Record<MatterRequestTypeSeed, string> = {
   intellectual_property: "Propiedad intelectual",
   shareholder_meetings: "Asambleas de accionistas",
   corporate_books: "Libros corporativos",
+  client_query: "Consulta del cliente",
   other: "Otro",
 };
 
@@ -180,8 +181,13 @@ export type JevPlan = {
   candidateKeys: string[];
 };
 
+/** The types Jev may pick for a request: the firm's open ones, but never «Consulta del cliente», which only the client's assistant files a request under. */
+export function jevTypes<T extends Pick<CatalogType, "seed_key" | "archived_at">>(types: readonly T[]): T[] {
+  return types.filter((type) => !type.archived_at && type.seed_key !== "client_query");
+}
+
 export function buildJevQuestions(types: readonly CatalogType[], candidates: readonly Candidate[]): JevPlan {
-  const active = types.filter((type) => !type.archived_at);
+  const active = jevTypes(types);
   const typeKeys = optionKeys("tipo", active.length);
   const candidateKeys = optionKeys("abogado", candidates.length);
   const questions: Record<string, JevQuestion> = {
@@ -226,7 +232,7 @@ export function readClassification(
 ): Classification {
   const out: Classification = { type: null, complexity: null, urgency: null, candidate: null, schemaFailures: 0 };
   const answers = response.answers;
-  const active = types.filter((type) => !type.archived_at);
+  const active = jevTypes(types);
 
   if (plan.questions.tipo) {
     const pick = readChoice(answers, "tipo", plan.typeKeys);

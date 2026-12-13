@@ -5947,6 +5947,22 @@
       "editedDetail": "the file of version {number} changed after it was marked, and the client cannot read it yet"
     }
   },
+  "clientWhatsappSwitch": {
+    "title": "Donna answers in this group",
+    "subtitle": "When this is on, if an authorized person of your client mentions Donna in this matter's WhatsApp group, or replies to one of her messages, Donna answers there from the pieces marked «for the client» and names the source. What she cannot answer she hands to you as a request.",
+    "warning": "Everyone in the group, authorized or not, reads what Donna writes there.",
+    "label": "Donna answers in this group",
+    "on": "On",
+    "off": "Off (default)",
+    "changedAt": "Last changed: {date}",
+    "readOnly": "Only the matter's lawyer or an administrator can turn it on or off.",
+    "turnedOn": "Donna will answer in the group.",
+    "turnedOff": "Donna will no longer answer in the group.",
+    "couldNotChange": "Could not change the switch",
+    "couldNotLoad": "Could not load the switch.",
+    "retry": "Try again",
+    "loading": "Loading"
+  },
   "clientAuthorized": {
     "title": "Who can ask",
     "subtitle": "The client's people a lawyer of the matter authorized to ask Donna questions. Each authorization lasts 12 months and is reconfirmed with one click. Anyone not listed gets no answer.",
@@ -6331,6 +6347,7 @@
       "intellectual_property": "Intellectual property",
       "shareholder_meetings": "Shareholder meetings",
       "corporate_books": "Corporate books",
+      "client_query": "Client question",
       "other": "Other"
     },
     "person": {
@@ -6351,7 +6368,7 @@
       "save": "Save changes",
       "fromWhatsapp": "Came in through WhatsApp · {group}",
       "fromClientDonna": "Client question handed over by Donna",
-      "clientQuestionTitle": "Client's question",
+      "clientQuestionAskedBy": "Asked by: •••• {digits}",
       "clientQuestionReason": "Reason: {reason}",
       "clientQuestionUrgent": "Marked as urgent. No response time was promised.",
       "datesOpen": "Received on {received}.",

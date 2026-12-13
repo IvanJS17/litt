@@ -7,8 +7,9 @@
  *  - no history is asked for or kept: `syncFullHistory` is off, every history
  *    notification is refused, and the history events are not subscribed to;
  *  - the library's own log is silent (it can carry message text and the code);
- *  - nothing is sent: no read receipts, no replies, `markOnlineOnConnect` off so
- *    the phone keeps its own notifications.
+ *  - nothing is sent but the one thing the group door asks for: Donna's reply to a message that
+ *    mentions her or replies to her, in a group whose matter has turned that on (whatsapp.door.ts).
+ *    No read receipts, `markOnlineOnConnect` off so the phone keeps its own notifications.
  *
  * The saved session (credentials and signal keys, the account itself) is one JSON
  * text; it goes to the caller through `persist` and is stored encrypted there.
@@ -175,7 +176,22 @@ async function connect(
     for (const message of messages) {
       const chatJid = message.key?.remoteJid;
       if (!chatJid) continue;
-      handlers.onMessage({ chatJid, fromMe: message.key.fromMe === true, raw: message, download: (maxBytes) => downloadDocument(baileys, sock, message, maxBytes) });
+      handlers.onMessage({
+        chatJid,
+        fromMe: message.key.fromMe === true,
+        raw: message,
+        download: (maxBytes) => downloadDocument(baileys, sock, message, maxBytes),
+        door: {
+          // Read when the message arrives: the account's own ids (a phone-number id and a LID id) are known once it is connected.
+          ownIds: [userOf(sock.user?.id), userOf((sock.user as { lid?: string } | undefined)?.lid)].filter((id) => id !== ""),
+          resolvePn: async (lid) => {
+            const pn = await sock.signalRepository.lidMapping.getPNForLID(lid);
+            return pn ?? null;
+          },
+          // Text only, quoting the client's message; nobody is tagged.
+          reply: async (text) => (await sock.sendMessage(chatJid, { text }, { quoted: message }))?.key?.id ?? null,
+        },
+      });
     }
   });
 

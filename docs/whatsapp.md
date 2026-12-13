@@ -1,4 +1,4 @@
-# WhatsApp link (Donna, layer 5, WhatsApp slices 1 to 3)
+# WhatsApp link (Donna, layer 5, WhatsApp slices 1 to 3; the group door, layer 6 C6-5)
 
 **Status:** Built, **off** by default (`WHATSAPP_ENABLED=false`, and the worker service only exists
 with the Compose profile `whatsapp`). Slice 1 links a number, shows its status and the groups it is
@@ -39,8 +39,9 @@ linking the same number again does not lose them.
 
 - No history: `syncFullHistory` is off, every history notification is refused, and the history events
   are not subscribed to. LiTT never reads a message from before the link.
-- Nothing is sent: no replies, no read receipts, `markOnlineOnConnect` off (the phone keeps its own
-  notifications). The library's own log is silent (it can carry message text and the code).
+- Nothing is sent, with ONE exception (the group door, «Donna answers in the group» below): no read receipts,
+  `markOnlineOnConnect` off (the phone keeps its own notifications). Only that door sends, only text, only to the group a
+  message came from, only after a lawyer turned it on for that matter. The library's own log is silent (it can carry message text and the code).
 - The **ingestion boundary** (`createIngest`) is the only place a received message is judged, from the
   chat id alone, before anything is read: a chat that is not a group (personal chats, status
   updates, broadcast lists, channels) is dropped; a group that is not assigned is dropped; only a
@@ -197,7 +198,7 @@ hammered. Nothing is deleted on a failed read.
 no «Por revisar» step. If the asunto is an **iguala** (a project whose `matters` row has `is_retainer`), each
 **petition** becomes a Donna request and counts toward the month's cap. In **any other asunto** files are saved as
 matter documents and the text is grouped into **one document per day per group** («WhatsApp – <grupo> – <fecha>», in
-the folder «WhatsApp»); **no requests** exist there (O7). Donna **never sends anything** to the group or the client.
+the folder «WhatsApp»); **no requests** exist there (O7). Donna sends nothing to the group or the client from this pipeline. **One exception, decided by the owner on 2026-12-12 (O20), for the group door only:** *Donna replies in a retainer matter's assigned group only when a lawyer of the matter turned on «Donna responde en este grupo» for it (off by default) AND the message mentions the linked account or replies to a message Donna sent there AND its sender is an authorized person of the client; she then writes the answer with its sources, or the fixed hand-over phrase, quoting that message. She never writes anything else, to anyone else.* See «Donna answers in the group» below.
 Everything is done for the person who assigned the group (`whatsapp_groups.assigned_by`), who must still be able to
 write in the matter; if not, the batch waits (and is deleted if the group is unassigned meanwhile): reassign the group.
 
@@ -281,3 +282,47 @@ model the conversation says so («imagen sin leer», «nota de voz sin transcrib
 The worker runs with `mem_limit: 768m` and `EXTRACTION_MAX_MEMORY_MB=512` for the HEIC conversion.
 
 **Left.** The antivirus decision. Known small gap: a batch whose writer lost access waits until retention clears it, with no notice yet in Settings.
+
+
+## Donna answers in the group (layer 6, C6-5)
+
+**Off by default, per matter.** In a retainer (iguala) matter, **«Donna responde en este grupo»** (page: *Para el cliente*, under the people
+authorized to ask; `GET/PUT /projects/:projectId/client-library/whatsapp-switch`, [`client-library.md`](client-library.md)) turns the door on.
+Only the matter's lawyer (owner or editor seat) or an administrator who has a seat can change it, never a person in training; it asks the
+second factor when the account has one (`requireMfaIfEnrolled`, listed in `membershipStepUp.test.ts`); every change is one insert-only row
+(`client_whatsapp_door_events`: matter, on or off, who, when) and the switch is on only when the latest row says so. **While it is off nothing is sent, no model is asked, and a message is stored as W-3 stores it**: the test compares the stored `whatsapp_messages` row (every column except its id, timestamps and project id) of the same message delivered with and without the door, and asserts no send and no model call. The door is asked about a message only when it is addressed to Donna, and then only to read the switch.
+
+**When Donna acts** (`whatsapp.door.ts`, called by the sink in `whatsapp.sink.ts`): only for a message that
+1. **mentions the linked account**: its phone-number id or its LID is in `contextInfo.mentionedJid` (`addressedTo`; the device part is ignored; the
+   transport hands over both own ids, `whatsapp.baileys.ts`), **or replies to a message Donna sent** in that group (the quoted `stanzaId` is
+   the id of a reply this door sent and recorded, `whatsapp_donna_replies.sent_wa_message_id`; a reply to a message the firm's phone wrote is not enough);
+2. is in a group assigned to an **open private retainer** matter whose switch is on (an archived or closed matter is silent: W-3 as today);
+3. comes from an **authorized person**: the sender is hashed with `hashWhatsappSender` after a LID is turned into the phone number (the message's own
+   `participantAlt`, else `sock.signalRepository.lidMapping.getPNForLID`); one that cannot be turned is not authorized. Not authorized, expired or
+   unresolvable: **no message of any kind goes out**, no model call, no row of the door, and the message is W-3's as today (a petition creates a request, O7). This is decided in `plan()` before anything is queued, so nothing can be sent to someone who is not authorized.
+4. is within the group's bound: at most `WHATSAPP_DOOR_REPLIES_PER_HOUR` replies (default 20, `litt-whatsapp` environment) to one group in an hour, failed ones included. Over it: no reply, and the message follows W-3 as today.
+Every other message follows W-3 as before. Donna never replies to a message of the number itself.
+
+**What runs.** For an authorized question the door runs `answerClientQuestion` (the same core as «Probar como cliente», nothing copied) with
+`door: 'whatsapp'`, the WhatsApp message id and the sender hash, as `whatsapp_groups.assigned_by` (the same person W-3 acts for), who must still be
+able to write in the matter; if not, nothing is answered and the message waits for W-3 as today. The `llm.egress`, citation and audit rules of the core are unchanged.
+- **Answered:** the answer plus one line per cited piece (`Fuente: <título> (versión N)`), quoting the client's message, up to 1,800 characters (the answer is cut first).
+  **No request is made.**
+- **Handed to the lawyer:** the fixed phrase `escalationClientReply(reason, urgent)`; `escalateClientQuestion` makes exactly ONE request (idempotent on the WhatsApp message id).
+  Nothing internal is ever written to the group (no reason, no key problem).
+- **Only text is read; media escalates.** An authorized picture, voice note or file, or a mention with no question, is handed to the lawyer: ONE request (a placeholder question such as `[imagen]`, reason `no_piece`, idempotent on the message id), a `client_assistant_events` row, and the same fixed hand-over phrase. No model is asked.
+- **Silence:** archived matter; scope lost between the checks (`escalateLostScope`); the assigning member cannot write; any failure of the door (reported, then W-3 as today).
+- **Language:** the firm has no reply-language setting yet, so everything is es-MX; the en-US phrases exist (`DOOR_CLIENT_REPLIES`, `ESCALATION_CLIENT_REPLIES`) and a language per firm is a later setting.
+
+**No double handling.** The sink stores the message as always, marked `whatsapp_messages.donna_state = 'processing'` from the insert when the door took it,
+then `'handled'` once the answer is recorded or the request made. The batch (`whatsapp.batch.ts`, `isHandledAtDoor`) still writes it into the day's document
+as material but leaves it out of what the classifier reads: it never becomes a W-3 petition as well. A message the door releases (no access, scope
+lost, failure) goes back to `null` and W-3 treats it as always. A `processing` row older than 15 minutes (a process that died) counts as W-3's again, **except** that the batch also skips any message whose WhatsApp id already has the door's request (`intake_key` `client_donna:whatsapp:<hash of the id>`), so a crash between making the request and marking the message cannot make a second request.
+
+**Sending** happens in the worker process (the API never loads the library), after the result is recorded: the reply is kept in `whatsapp_donna_replies` (one row per
+message, so at most **one reply per incoming message**), sent with `sock.sendMessage(group, { text }, { quoted })`, nobody tagged, tried up to 3 times (waiting 2 s, then 4 s), and
+marked `sent` (with the sent message id, which is how a reply to Donna is recognised) or `failed`; the text is cleared when the send ends. A retry **never asks the model again**.
+A reply still waiting 10 minutes (its process died) is given up on, never sent late, and recorded as an audit row `whatsapp.donna_reply_expired`. Each reply writes an `audit_events` row `whatsapp.donna_replied` (kind, outcome, attempts, ids only).
+The model call is recorded in `client_assistant_events` (door `whatsapp`, `sender_hash`, never the question or the number).
+
+**Everyone in the group reads what Donna writes**, authorized or not; the page says so beside the switch. Legal texts (L1 to L6, W2) are adjusted before the owner turns it on in production.

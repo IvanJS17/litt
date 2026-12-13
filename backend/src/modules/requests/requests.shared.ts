@@ -42,6 +42,7 @@ export const TYPE_SEEDS: readonly MatterRequestTypeSeed[] = [
   "intellectual_property",
   "shareholder_meetings",
   "corporate_books",
+  "client_query",
   "other",
 ];
 export const TERMINAL_STATUSES: ReadonlySet<MatterRequestStatus> = new Set(["closed", "cancelled"]);
@@ -87,7 +88,7 @@ export function toRequest(
   row: RequestRow,
   roundCount: number,
   source: MatterRequest["source"] = null,
-  clientQuestion: { text: string; reason: string; urgent: boolean } | null = null,
+  clientQuestion: { text: string; reason: string; urgent: boolean; asked_by_last4?: string | null } | null = null,
 ): MatterRequest {
   return { ...row, round_count: roundCount, source, ...(clientQuestion ? { client_question: clientQuestion as NonNullable<MatterRequest["client_question"]> } : {}) };
 }

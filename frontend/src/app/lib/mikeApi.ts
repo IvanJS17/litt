@@ -8256,6 +8256,23 @@ export async function reconfirmClientAuthorizedPerson(projectId: string, personI
     return person;
 }
 
+/** «Donna responde en este grupo» of a retainer matter (docs/client-library.md): off by default. */
+export async function getClientWhatsappSwitch(projectId: string): Promise<import("@mike/contracts").ClientWhatsappDoorSwitch> {
+    const value = await apiRequest<import("@mike/contracts").ClientWhatsappDoorSwitch>("matter.report", `${clientLibraryPath(projectId)}/whatsapp-switch`);
+    if (!isPlainObject(value) || typeof value.retainer !== "boolean" || typeof value.can_write !== "boolean" || typeof value.enabled !== "boolean")
+        throw new Error("Malformed WhatsApp switch response");
+    return value;
+}
+
+/** Turns «Donna responde en este grupo» on or off. The server asks the second factor when the person has one. */
+export async function setClientWhatsappSwitch(projectId: string, enabled: boolean): Promise<import("@mike/contracts").ClientWhatsappDoorSwitch> {
+    const value = await withStepUp(() =>
+        apiRequest<import("@mike/contracts").ClientWhatsappDoorSwitch>("matter.report", `${clientLibraryPath(projectId)}/whatsapp-switch`, jsonInit("PUT", { enabled })),
+    );
+    if (!isPlainObject(value) || typeof value.enabled !== "boolean") throw new Error("Malformed WhatsApp switch response");
+    return value;
+}
+
 // ---------------------------------------------------------------------------
 // The firm's linked WhatsApp number (docs/whatsapp.md): owners and admins only
 // ---------------------------------------------------------------------------

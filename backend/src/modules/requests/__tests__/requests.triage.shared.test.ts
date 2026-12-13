@@ -13,6 +13,7 @@ import {
     dayWindow,
     hasAlarmWord,
     jevState,
+    jevTypes,
     parseGenerative,
     readClassification,
     selectDocuments,
@@ -80,6 +81,28 @@ describe("the cap", () => {
         // 02:00 UTC on the 1st is still the last evening of October in Mexico City.
         expect(monthWindow(new Date("2026-12-01T02:00:00Z")).label).toBe("2026-11");
         expect(monthWindow(new Date("2026-12-31T20:00:00Z"))).toMatchObject({ label: "2026-12", end: "2027-01-01T06:00:00.000Z" });
+    });
+});
+
+describe("«Consulta del cliente» is never a type Jev may pick", () => {
+    const WITH_QUERY: CatalogType[] = [
+        { id: "44444444-4444-4444-8444-444444444444", seed_key: "client_query", name: null, archived_at: null },
+        ...TYPES,
+    ];
+
+    it("is left out of what Jev is asked and of what its answer is read against, so the choices line up", () => {
+        expect(jevTypes(WITH_QUERY).map((type) => type.id)).toEqual([TYPES[0]!.id, TYPES[1]!.id]);
+        const plan = buildJevQuestions(WITH_QUERY, []);
+        expect(plan.typeKeys).toHaveLength(2);
+        expect(JSON.stringify(plan.questions.tipo)).not.toContain("Consulta del cliente");
+        const response: JevResponse = {
+            model: JEV_MODEL,
+            answers: { tipo: { type: "choice", choice: plan.typeKeys[1], confidence: 0.9, probabilities: { [plan.typeKeys[1]!]: 0.9 } }, tipo_aplica: { type: "noul", noul: 0.9 } },
+            inputTokens: 1,
+            outputTokens: 1,
+            latencyMs: 1,
+        };
+        expect(readClassification(response, plan, WITH_QUERY, []).type?.typeId).toBe(TYPES[1]!.id);
     });
 });
 

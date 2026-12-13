@@ -8,6 +8,8 @@
 //     POST    /people                 authorize one; body { name, role_title?, whatsapp_number }
 //     DELETE  /people/:personId       remove one (at once)
 //     POST    /people/:personId/reconfirm  authorize for another 12 months
+//     GET     /whatsapp-switch        «Donna responde en este grupo»: on or off (off by default)
+//     PUT     /whatsapp-switch        turn it on or off; body { enabled }
 //
 // Marking changes who can reach a document and authorizing changes who can ask for it, so every write asks for the second
 // factor when the account has one (requireMfaIfEnrolled). Thin handlers:
@@ -22,9 +24,11 @@ import {
   addClientAuthorizedPerson,
   getClientAuthorizedPeople,
   getClientLibrary,
+  getWhatsappDoorSwitch,
   markClientLibraryDocument,
   reconfirmClientAuthorizedPerson,
   removeClientAuthorizedPerson,
+  setWhatsappDoorSwitch,
   unmarkClientLibraryDocument,
 } from "./client-library.service";
 
@@ -76,6 +80,16 @@ clientLibraryRouter.delete("/people/:personId", requireAuth, requireMfaIfEnrolle
 
 clientLibraryRouter.post("/people/:personId/reconfirm", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
   send(res, await reconfirmClientAuthorizedPerson(createServerSupabase(), { ...libraryActor(req, res), personId: req.params.personId as unknown }));
+}));
+
+clientLibraryRouter.get("/whatsapp-switch", requireAuth, asyncRoute(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  send(res, await getWhatsappDoorSwitch(createServerSupabase(), libraryActor(req, res)));
+}));
+
+// Changes who can reach the matter's pieces (everyone in the group reads what Donna writes), so it asks for the second factor.
+clientLibraryRouter.put("/whatsapp-switch", requireAuth, requireMfaIfEnrolled, asyncRoute(async (req, res) => {
+  send(res, await setWhatsappDoorSwitch(createServerSupabase(), { ...libraryActor(req, res), body: req.body }));
 }));
 
 clientLibraryRouter.use(routerErrorHandler("[client-library]"));

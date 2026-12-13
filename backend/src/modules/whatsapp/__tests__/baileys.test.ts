@@ -15,6 +15,16 @@ vi.mock("baileys", () => {
       user: { id: "5215512345678:3@s.whatsapp.net", lid: "99887766:3@lid" },
       ended: 0,
       loggedOut: 0,
+      sent: [] as { jid: string; content: unknown; options: unknown }[],
+      sendFails: false,
+      async sendMessage(jid: string, content: unknown, options: unknown) {
+        if (sock.sendFails) throw new Error("not sent");
+        sock.sent.push({ jid, content, options });
+        return { key: { id: "SENT1" } };
+      },
+      signalRepository: {
+        lidMapping: { getPNForLID: async (lid: string) => (lid === "555@lid" ? "5215500000001:7@s.whatsapp.net" : null) },
+      },
       end() {
         sock.ended += 1;
       },
@@ -41,7 +51,8 @@ vi.mock("baileys", () => {
 import { PRIVACY_SETTINGS, createBaileysTransport } from "../whatsapp.baileys";
 import type { WaHandlers } from "../whatsapp.shared";
 
-const sock = () => h.sock as unknown as EventEmitter & { ev: EventEmitter; ended: number; loggedOut: number; config: Record<string, unknown> };
+const sock = () =>
+  h.sock as unknown as EventEmitter & { ev: EventEmitter; ended: number; loggedOut: number; config: Record<string, unknown>; sent: { jid: string; content: unknown; options: unknown }[]; sendFails: boolean };
 const handlers = () => ({
   onConnection: vi.fn(),
   onMessage: vi.fn(),
@@ -98,7 +109,24 @@ describe("the WhatsApp library, as LiTT uses it", () => {
     sock().ev.emit("messages.upsert", { type: "notify", messages: [live, { key: {} }] });
     sock().ev.emit("messages.upsert", { type: "append", messages: [live] });
     expect(seen.onMessage).toHaveBeenCalledTimes(1);
-    expect(seen.onMessage).toHaveBeenCalledWith({ chatJid: "1@g.us", fromMe: false, raw: live, download: expect.any(Function) });
+    expect(seen.onMessage).toHaveBeenCalledWith({ chatJid: "1@g.us", fromMe: false, raw: live, download: expect.any(Function), door: expect.any(Object) });
+  });
+
+  it("gives the group door only what it needs: the account's own ids, the LID mapping, and a text reply that quotes the message", async () => {
+    const seen = handlers();
+    await createBaileysTransport().open({ auth: null, persist: async () => {}, handlers: seen });
+    const live = { key: { remoteJid: "1@g.us", id: "Q1", fromMe: false, participant: "555@lid" }, message: { conversation: "hola" } };
+    sock().ev.emit("messages.upsert", { type: "notify", messages: [live] });
+    const { door } = seen.onMessage.mock.calls[0]![0] as { door: import("../whatsapp.shared").WaDoorTools };
+    // The device part is gone: a mention of the account matches whichever device it names.
+    expect(door.ownIds).toEqual(["5215512345678@s.whatsapp.net", "99887766@lid"]);
+    expect(await door.resolvePn("555@lid")).toBe("5215500000001:7@s.whatsapp.net");
+    expect(await door.resolvePn("unknown@lid")).toBeNull();
+    expect(await door.reply("Respuesta")).toBe("SENT1");
+    // Text only, quoting the very message, tagging nobody.
+    expect(sock().sent).toEqual([{ jid: "1@g.us", content: { text: "Respuesta" }, options: { quoted: live } }]);
+    sock().sendFails = true;
+    await expect(door.reply("otra")).rejects.toThrow();
   });
 
   it("saves the session as one text: the credentials at once, the keys a moment after the last change; and restores it", async () => {

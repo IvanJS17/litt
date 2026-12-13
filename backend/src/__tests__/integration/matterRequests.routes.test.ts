@@ -653,7 +653,7 @@ describe("negotiation rounds", () => {
 describe("/orgs/:orgId/request-types", () => {
     const url = `/orgs/${ORG}/request-types`;
 
-    it("gives a firm that has none the six default types, once", async () => {
+    it("gives a firm that has none the seven default types, once", async () => {
         h.state!.tables.matter_request_types.length = 0;
         as(EDITOR);
         const listed = await request(app).get(url);
@@ -665,11 +665,12 @@ describe("/orgs/:orgId/request-types", () => {
             "intellectual_property",
             "shareholder_meetings",
             "corporate_books",
+            "client_query",
             "other",
         ]);
         expect(listed.body.types.every((t: { name: unknown; archived: boolean }) => t.name === null && !t.archived)).toBe(true);
         await request(app).get(url);
-        expect(tables().matter_request_types).toHaveLength(6);
+        expect(tables().matter_request_types).toHaveLength(7);
     });
 
     it("lets an owner or admin add, rename and archive; others only read", async () => {

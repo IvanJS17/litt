@@ -27544,6 +27544,142 @@ alter table public.client_assistant_events
 create index if not exists client_assistant_events_request_idx
   on public.client_assistant_events (request_id) where request_id is not null;
 
+-- 20261212_09_litt_whatsapp_donna_door: the switch «Donna responde en este grupo» (insert-only), the message state Donna handles, the reply outbox and the sender hash of the door's audit row.
+
+create table if not exists public.client_whatsapp_door_events (
+  id uuid primary key default gen_random_uuid(),
+  seq bigint generated always as identity,
+  matter_id uuid not null references public.matters(id) on delete restrict,
+  enabled boolean not null,
+  actor_user_id uuid,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists client_whatsapp_door_events_seq_idx
+  on public.client_whatsapp_door_events (seq);
+create index if not exists client_whatsapp_door_events_matter_idx
+  on public.client_whatsapp_door_events (matter_id, seq desc);
+
+-- Insert-only (also against TRUNCATE); and the record belongs to a private retainer matter.
+create or replace function public.client_whatsapp_door_events_guard()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if tg_op <> 'INSERT' then
+    raise exception 'client_whatsapp_door_events is insert-only; % is not allowed', tg_op
+      using errcode = '55000';
+  end if;
+  if not exists (
+    select 1 from public.matters m
+    where m.id = new.matter_id and m.is_retainer and m.visibility = 'private'
+  ) then
+    raise exception 'the WhatsApp door belongs to a private retainer matter'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.client_whatsapp_door_events_guard() from public, anon, authenticated;
+
+drop trigger if exists client_whatsapp_door_events_guard_trigger on public.client_whatsapp_door_events;
+create trigger client_whatsapp_door_events_guard_trigger
+  before insert or update or delete on public.client_whatsapp_door_events
+  for each row execute function public.client_whatsapp_door_events_guard();
+drop trigger if exists client_whatsapp_door_events_no_truncate_trigger on public.client_whatsapp_door_events;
+create trigger client_whatsapp_door_events_no_truncate_trigger
+  before truncate on public.client_whatsapp_door_events
+  for each statement execute function public.client_whatsapp_door_events_guard();
+
+alter table public.client_whatsapp_door_events enable row level security;
+revoke all on public.client_whatsapp_door_events from public, anon, authenticated;
+grant select, insert on public.client_whatsapp_door_events to service_role;
+
+-- The message Donna handles at the door.
+alter table public.whatsapp_messages
+  add column if not exists donna_state text;
+alter table public.whatsapp_messages drop constraint if exists whatsapp_messages_donna_state_check;
+alter table public.whatsapp_messages
+  add constraint whatsapp_messages_donna_state_check
+  check (donna_state is null or donna_state in ('processing', 'handled'));
+
+-- The reply to send, kept until the send ends.
+create table if not exists public.whatsapp_donna_replies (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organizations(id) on delete cascade,
+  group_jid text not null check (char_length(group_jid) between 1 and 128),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  wa_message_id text not null check (char_length(wa_message_id) between 1 and 128),
+  status text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  reply_text text check (reply_text is null or char_length(reply_text) <= 2000),
+  attempts integer not null default 0 check (attempts between 0 and 10),
+  sent_wa_message_id text check (sent_wa_message_id is null or char_length(sent_wa_message_id) <= 128),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  -- A reply waiting to be sent has its text; a finished one keeps none.
+  constraint whatsapp_donna_replies_text_shape check (
+    (status = 'pending' and reply_text is not null)
+    or (status <> 'pending' and reply_text is null)
+  ),
+  constraint whatsapp_donna_replies_sent_shape check (
+    (status = 'sent') = (sent_wa_message_id is not null)
+  )
+);
+create unique index if not exists whatsapp_donna_replies_message_once
+  on public.whatsapp_donna_replies (org_id, group_jid, wa_message_id);
+create index if not exists whatsapp_donna_replies_sent_idx
+  on public.whatsapp_donna_replies (org_id, group_jid, sent_wa_message_id)
+  where sent_wa_message_id is not null;
+create index if not exists whatsapp_donna_replies_pending_idx
+  on public.whatsapp_donna_replies (created_at)
+  where status = 'pending';
+
+alter table public.whatsapp_donna_replies enable row level security;
+revoke all on public.whatsapp_donna_replies from public, anon, authenticated;
+grant select, insert, update on public.whatsapp_donna_replies to service_role;
+
+-- Who asked, for the audit row of the WhatsApp door.
+alter table public.client_assistant_events
+  add column if not exists sender_hash text;
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_sender_shape;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_sender_shape
+  check (sender_hash is null or (door = 'whatsapp' and sender_hash ~ '^[0-9a-f]{32}$'));
+
+-- 20261212_10_litt_client_query_type: the default request type «Consulta del cliente» (client_query) for every firm, and who asked on a question of the client (client_sender_hash).
+
+alter table public.matter_request_types drop constraint if exists matter_request_types_seed_key_check;
+alter table public.matter_request_types
+  add constraint matter_request_types_seed_key_check check (
+    seed_key is null or seed_key in (
+      'contracts_clients', 'contracts_suppliers', 'intellectual_property',
+      'shareholder_meetings', 'corporate_books', 'client_query', 'other'
+    )
+  );
+
+insert into public.matter_request_types (organization_id, seed_key, sort_order)
+select t.organization_id, 'client_query', coalesce(max(t.sort_order), 0) + 10
+from public.matter_request_types t
+group by t.organization_id
+on conflict do nothing;
+
+alter table public.matter_requests
+  add column if not exists client_sender_hash text;
+
+alter table public.matter_requests drop constraint if exists matter_requests_client_donna_shape;
+alter table public.matter_requests
+  add constraint matter_requests_client_donna_shape check (
+    (origin is null and client_question is null and escalation_reason is null and urgent = false and client_sender_hash is null)
+    or (
+      origin is not distinct from 'client_donna'
+      and client_question is not null
+      and char_length(btrim(client_question)) between 1 and 1500
+      and escalation_reason is not null
+      and escalation_reason in ('no_piece', 'excluded_topic', 'action', 'urgent', 'no_key', 'unavailable')
+      and (client_sender_hash is null or client_sender_hash ~ '^[0-9a-f]{32}$')
+    )
+  );
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -27902,5 +28038,7 @@ insert into public.schema_migrations (filename) values
   ('20261212_05_litt_client_library_no_truncate.sql'),
   ('20261212_06_litt_client_assistant_events.sql'),
   ('20261212_07_litt_client_assistant_key_issue.sql'),
-  ('20261212_08_litt_client_assistant_escalation.sql')
+  ('20261212_08_litt_client_assistant_escalation.sql'),
+  ('20261212_09_litt_whatsapp_donna_door.sql'),
+  ('20261212_10_litt_client_query_type.sql')
 on conflict (filename) do nothing;

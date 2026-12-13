@@ -2,7 +2,8 @@
  * What happens to a message of an ASSIGNED group (docs/whatsapp.md): the sink the ingestion boundary hands it to.
  * It keeps a minimal record (who as WhatsApp shows the name, what, when) until the message's batch closes
  * (`whatsapp.batch.ts`), and a file of an allowed type is stored at once in the matter's folder «WhatsApp»,
- * because WhatsApp's copy of it does not wait. Nothing is ever sent to the group.
+ * because WhatsApp's copy of it does not wait. Nothing is sent to the group, except by the group door
+ * (`whatsapp.door.ts`) for a message that mentions Donna or replies to her in a matter that turned that on.
  *
  * A file that is not stored is NOT silently lost: the conversation says «archivo no guardado» and why. Images and
  * voice notes are files too (docs/media.md): downloaded within their limits, checked by their first bytes (a phone's
@@ -19,6 +20,7 @@ import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
 import { AppError } from "../../lib/appError";
 import { storeWhatsappFile } from "../documents/documents.service";
+import type { DonnaDoor } from "./whatsapp.door";
 import type { AssignedMessageSink } from "./whatsapp.ingest";
 import { fitsItsType, parseMessage, type ParsedMessage } from "./whatsapp.message";
 import { MAX_FILES_PER_GROUP_DAY, MAX_FILE_BYTES, type WaIncoming } from "./whatsapp.shared";
@@ -33,6 +35,11 @@ export type SinkDeps = {
   convertHeic?: HeicConversion;
   /** Whether the server can keep what arrives; without storage a message is not recorded (the page says so). */
   storage?: () => boolean;
+  /**
+   * Donna's group door (`whatsapp.door.ts`). Without it nothing is ever sent. With it, only a message that mentions the
+   * linked account or replies to Donna, in a matter whose switch is on, is anything but W-3.
+   */
+  door?: DonnaDoor;
 };
 
 type GroupRow = { assigned_by: string | null; project_id: string | null };
@@ -154,6 +161,10 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
     const group = groupData as GroupRow | null;
     if (!group || group.project_id !== target.projectId) return;
 
+    // The group door decides only for a message addressed to Donna (a mention or a reply to her); null for every other one, which then
+    // follows W-3 exactly as before.
+    const doorPlan = deps.door ? await deps.door.plan(target, incoming, message) : null;
+
     // The record first: a message the library delivers twice is stored once, and its file is fetched once.
     const { error: insertError } = await deps.db.from("whatsapp_messages").insert({
       org_id: target.orgId,
@@ -169,6 +180,8 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
       status: "batching",
       claimed_at: new Date(now()).toISOString(),
       created_at: new Date(now()).toISOString(),
+      // Held for the door from the start, so a batch that closes while the door works does not also make a petition of it.
+      ...(doorPlan ? { donna_state: "processing" } : {}),
     });
     if (insertError) {
       if ((insertError as { code?: string }).code === UNIQUE_VIOLATION) return;
@@ -209,5 +222,7 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
         projectId: target.projectId,
         detail: { org_id: target.orgId, project_id: target.projectId, document_id: document.document_id, version_id: document.version_id },
       });
+    // The message is stored as W-3 stores it; now the door answers it (it never throws).
+    if (doorPlan && deps.door) await deps.door.run(doorPlan, incoming, message);
   };
 }

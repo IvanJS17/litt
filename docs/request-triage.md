@@ -7,7 +7,7 @@ reads it and proposes: its **type**, **complexity** and **urgency**, the **candi
 lawyer**, and a starting **strategy**, **follow-up questions** and **documents to draft**
 with the playbooks linked to the type. Everything is a proposal. The lawyer accepts,
 edits or discards each item; Donna never assigns anybody, never writes a request field
-by itself and never sends anything to the client.
+by itself and this triage never sends anything to the client. The only thing Donna ever sends to a client is the client assistant's reply in the matter's WhatsApp group, which is not this triage: only when a lawyer turned on «Donna responde en este grupo» for that matter (off by default), and only to an authorized person who mentions her or replies to her ([`whatsapp.md`](whatsapp.md), «Donna answers in the group»).
 
 ## Who does what
 

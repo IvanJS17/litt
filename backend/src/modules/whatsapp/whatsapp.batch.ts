@@ -11,8 +11,9 @@
  *     no request is made;
  *  3. in any other matter: nothing more. No request exists there.
  *
- * Everything is done for the person who assigned the group, who must still be able to write in the matter. Nothing
- * is sent to the group or the client. A batch is taken by one process (`status` pending → batching, conditionally).
+ * Everything is done for the person who assigned the group, who must still be able to write in the matter. A message
+ * Donna's group door handled (`donna_state`, whatsapp.door.ts) is still written to the day's document as material, but it
+ * is NOT read for a petition: the door already answered it or made its one request. Nothing is sent from here. A batch is taken by one process (`status` pending → batching, conditionally).
  */
 
 import { randomUUID } from "node:crypto";
@@ -21,6 +22,7 @@ import { recordAudit } from "../../lib/audit";
 import { storageEnabled } from "../../lib/storage";
 import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
+import { escalationIntakeKey } from "../client-library/client-library.service";
 import { appendConversation, conversationFilename } from "../documents/documents.service";
 import {
   checkChannelRoute,
@@ -39,6 +41,7 @@ import { hasWords, titleText, withMediaLines } from "./whatsapp.media";
 import {
   BATCH_CLAIM_STALE_MS,
   BATCH_WRITTEN_STALE_MS,
+  DOOR_REPLY_STALE_MS,
   MESSAGE_RETENTION_MS,
   BATCH_MAX_MESSAGES,
   BATCH_QUIET_MS,
@@ -73,6 +76,10 @@ type Row = {
   created_at?: string;
   document_id: string | null;
   version_id: string | null;
+  /** WhatsApp's id of the message: the client's door keys its one request by it. */
+  wa_message_id?: string;
+  /** Set by the group door: 'processing' while it works on the message, 'handled' once it answered or handed it to the lawyer. */
+  donna_state?: string | null;
 };
 
 const dayOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
@@ -83,6 +90,15 @@ export function conversationLines(rows: readonly Pick<Row, "sender_name" | "body
   return rows
     .map((row) => `**${clockOf(row.sent_at)} · ${row.sender_name ?? "Participante"}**\n${(row.body ?? "").split("\n").join("  \n")}\n`)
     .join("\n");
+}
+
+/**
+ * Whether the group door has this message: it answered it or made its request ('handled'), or is working on it ('processing',
+ * which a process that died leaves behind: after BATCH_CLAIM_STALE_MS it is W-3's again).
+ */
+export function isHandledAtDoor(row: Pick<Row, "donna_state" | "created_at">, nowMs: number): boolean {
+  if (row.donna_state === "handled") return true;
+  return row.donna_state === "processing" && nowMs - Date.parse(row.created_at ?? "") < BATCH_CLAIM_STALE_MS;
 }
 
 export type BatchRunner = {
@@ -250,7 +266,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
   async function conclude(batchId: string): Promise<void> {
     const { data: rowData, error: rowError } = await deps.db
       .from("whatsapp_messages")
-      .select("id, org_id, group_jid, project_id, sender_name, body, kind, sent_at, document_id, version_id, request_id")
+      .select("id, org_id, group_jid, project_id, sender_name, body, kind, sent_at, created_at, document_id, version_id, request_id, donna_state, wa_message_id")
       .eq("batch_id", batchId)
       .eq("status", "written")
       .order("sent_at", { ascending: true });
@@ -322,6 +338,25 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     return count;
   }
 
+  /** A reply of the group door that was still waiting to be sent when its process died is given up on: its text is cleared, never sent late. */
+  async function sweepReplies(): Promise<void> {
+    const before = new Date(now() - DOOR_REPLY_STALE_MS).toISOString();
+    const { data, error } = await deps.db.from("whatsapp_donna_replies").update({ status: "failed", reply_text: null }).eq("status", "pending").lt("created_at", before).select("id, org_id, project_id");
+    if (error) throw error;
+    // Visible, not silent: each reply given up on is an audit row (ids only), so a lawyer can see a client was never answered.
+    for (const row of (data ?? []) as { id: string; org_id: string; project_id: string }[]) {
+      const { data: group } = await deps.db.from("whatsapp_groups").select("assigned_by").eq("org_id", row.org_id).eq("project_id", row.project_id).limit(1);
+      await recordAudit(deps.db, {
+        userId: ((group ?? []) as { assigned_by: string | null }[])[0]?.assigned_by ?? "",
+        orgId: row.org_id,
+        action: "whatsapp.donna_reply_expired",
+        surface: "organization",
+        projectId: row.project_id,
+        detail: { org_id: row.org_id, project_id: row.project_id, reply_id: row.id },
+      });
+    }
+  }
+
   function reportOnce(key: string, error: AppError, operation: string): void {
     if (now() - (lastReported.get(key) ?? 0) < REPORT_EVERY_MS) return;
     lastReported.set(key, now());
@@ -360,9 +395,21 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     const gate = await channelGate(deps.db, { orgId: batch.orgId, userId: batch.userId, projectId: batch.projectId });
     if (!gate.ok) return { donna: "not_run", donna_not_run: gate.code };
 
-    const texts = batch.rows.filter(hasWords);
+    // What the group door handled is not read for a petition (it answered it or made its one request).
+    // A message the door already made its request for (the process died after making it, before marking the message) is the door's too:
+    // the request is keyed by the WhatsApp message id, so the batch finds it and never makes a second one for the same message.
+    const keyed = new Set<string>();
+    const keys = batch.rows.filter((row) => row.wa_message_id).map((row) => escalationIntakeKey("whatsapp", row.wa_message_id!));
+    if (keys.length > 0) {
+      const { data: made, error: madeError } = await deps.db.from("matter_requests").select("intake_key").eq("matter_id", matter.id).in("intake_key", keys);
+      if (madeError) throw madeError;
+      for (const row of (made ?? []) as { intake_key: string }[]) keyed.add(row.intake_key);
+    }
+    const live = batch.rows.filter((row) => !isHandledAtDoor(row, now()) && !(row.wa_message_id && keyed.has(escalationIntakeKey("whatsapp", row.wa_message_id))));
+    if (live.length === 0) return { donna: "handled_at_door" };
+    const texts = live.filter(hasWords);
     if (texts.length === 0) return { donna: "nothing_to_read" };
-    const conversation = batch.conversation;
+    const conversation = live.length === batch.rows.length ? batch.conversation : conversationLines(live);
     // A request this batch already made (the process died before the rest was done): finish it, do not classify again.
     const resumed = await findIntakeRequest(deps.db, matter.id, `whatsapp:${batch.batchId}`);
     const open = resumed ? ({ ok: true, data: [] } as const) : await listOpenIntakeRequests(deps.db, matter.id, MAX_OPEN_REQUESTS_SHOWN);
@@ -415,6 +462,7 @@ export function createBatchRunner(deps: BatchDeps): BatchRunner {
     async tick() {
       const on = await checkChannel();
       const expired = await expire();
+      await sweepReplies();
       if (!on) return { closed: 0, concluded: 0, expired };
       await releaseStale();
       const concluded = await reconcile();

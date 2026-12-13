@@ -5947,6 +5947,22 @@
       "editedDetail": "el archivo de la versión {number} cambió después de marcarla y el cliente aún no puede leerlo"
     }
   },
+  "clientWhatsappSwitch": {
+    "title": "Donna responde en este grupo",
+    "subtitle": "Si lo activas, cuando alguien de tu cliente que está en la lista de autorizados mencione a Donna en el grupo de WhatsApp de este asunto, o responda a un mensaje suyo, Donna contesta ahí con piezas «para el cliente» y su fuente. Lo que no puede contestar lo turna a ti con una solicitud.",
+    "warning": "Todas las personas del grupo, estén o no autorizadas, leen lo que Donna escriba ahí.",
+    "label": "Donna responde en este grupo",
+    "on": "Activado",
+    "off": "Apagado (por defecto)",
+    "changedAt": "Último cambio: {date}",
+    "readOnly": "Solo el abogado del asunto o un administrador puede activarlo o apagarlo.",
+    "turnedOn": "Donna responderá en el grupo.",
+    "turnedOff": "Donna ya no responderá en el grupo.",
+    "couldNotChange": "No se pudo cambiar el apagador",
+    "couldNotLoad": "No se pudo cargar el apagador.",
+    "retry": "Reintentar",
+    "loading": "Cargando"
+  },
   "clientAuthorized": {
     "title": "Quién puede preguntar",
     "subtitle": "Las personas del cliente que un abogado del asunto autorizó para hacerle preguntas a Donna. Cada autorización dura 12 meses y se reconfirma con un clic. Quien no está aquí no recibe respuesta.",
@@ -6331,6 +6347,7 @@
       "intellectual_property": "Propiedad intelectual",
       "shareholder_meetings": "Asambleas",
       "corporate_books": "Libros corporativos",
+      "client_query": "Consulta del cliente",
       "other": "Otra"
     },
     "person": {
@@ -6351,7 +6368,7 @@
       "save": "Guardar cambios",
       "fromWhatsapp": "Llegó por WhatsApp · {group}",
       "fromClientDonna": "Pregunta del cliente turnada por Donna",
-      "clientQuestionTitle": "Pregunta del cliente",
+      "clientQuestionAskedBy": "Pregunta de: •••• {digits}",
       "clientQuestionReason": "Motivo: {reason}",
       "clientQuestionUrgent": "Marcada como urgente. No se prometió ningún tiempo de respuesta.",
       "datesOpen": "Recibida el {received}.",

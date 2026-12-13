@@ -3,9 +3,11 @@ import {
     addClientAuthorizedPerson,
     getClientAuthorizedPeople,
     getClientLibrary,
+    getClientWhatsappSwitch,
     markClientLibraryDocument,
     reconfirmClientAuthorizedPerson,
     removeClientAuthorizedPerson,
+    setClientWhatsappSwitch,
     tryClientAssistant,
     unmarkClientLibraryDocument,
 } from "./mikeApi";
@@ -130,6 +132,56 @@ describe("client authorized people API", () => {
     ] as const)("rejects %s", async (_name, call, answer) => {
         reply(answer);
         await expect(call()).rejects.toThrow("Malformed authorized people response");
+    });
+});
+
+describe("«Donna responde en este grupo» API", () => {
+    const off = { retainer: true, can_write: true, enabled: false, changed_at: null, changed_by: null };
+
+    it("reads the switch of a project, with no second factor", async () => {
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        reply(off);
+        expect(await getClientWhatsappSwitch("p 1")).toEqual(off);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe(`${BASE}/whatsapp-switch`);
+        expect(init.method ?? "GET").toBe("GET");
+        expect(seen).not.toHaveBeenCalled();
+    });
+
+    it("turns it on with a PUT that carries the choice, through the second-factor prompt", async () => {
+        const seen = vi.fn();
+        setStepUpRunner((action) => {
+            seen();
+            return action();
+        });
+        reply({ ...off, enabled: true, changed: true });
+        expect((await setClientWhatsappSwitch("p 1", true)).enabled).toBe(true);
+        expect(seen).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect([url, init.method]).toEqual([`${BASE}/whatsapp-switch`, "PUT"]);
+        expect(JSON.parse(init.body as string)).toEqual({ enabled: true });
+    });
+
+    it.each([
+        ["not an object", "off"],
+        ["no retainer flag", { can_write: true, enabled: false }],
+        ["no write flag", { retainer: true, enabled: false }],
+        ["no state", { retainer: true, can_write: true }],
+    ] as const)("rejects a reading with %s", async (_name, answer) => {
+        reply(answer);
+        await expect(getClientWhatsappSwitch("p")).rejects.toThrow("Malformed WhatsApp switch response");
+    });
+
+    it.each([
+        ["not an object", "on"],
+        ["no state", { changed: true }],
+    ] as const)("rejects a change answered with %s", async (_name, answer) => {
+        reply(answer);
+        await expect(setClientWhatsappSwitch("p", true)).rejects.toThrow("Malformed WhatsApp switch response");
     });
 });
 
