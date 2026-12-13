@@ -184,7 +184,6 @@ describe.skipIf(!container)("the client assistant's record in PostgreSQL", () =>
         expect(psql("select count(*) from public.client_assistant_events")).toBe("1");
     });
     describe("the texts of Donna's record (20261213_07_litt_donna_conversations.sql)", () => {
-        const WHATSAPP_HASH = "b".repeat(32);
         const whatsapp = (result = "answered") => row({ door: "whatsapp", result, question: "¿Dónde se paga la renta?", answer: "En las oficinas del arrendador.", chars: 24 });
         const delivery = (extra: { event?: string; matter?: number; status?: string; reason?: string | null; text?: string } = {}) =>
             `insert into public.client_assistant_deliveries(matter_id, event_id, status, reason, reply_text)
