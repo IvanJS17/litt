@@ -98,6 +98,10 @@ describe.skipIf(!container)("the assistant's answer cap and the door's hourly bo
     expect(failure("update public.client_assistant_cap_events set monthly_cap = 1")).toContain("insert-only");
     expect(failure("delete from public.client_assistant_cap_events")).toContain("insert-only");
     expect(failure("truncate public.client_assistant_cap_events")).toContain("insert-only");
+    // A row-level guard fires only on a row: hold one seat first, then try to change it.
+    psql(reserve("2026-12-12 18:00:00+00"));
+    expect(psql("select count(*) from public.client_assistant_reservations")).toBe("1");
+    expect(failure("update public.client_assistant_reservations set created_at = now()")).toContain("insert-only");
     expect(failure("delete from public.client_assistant_reservations")).toContain("insert-only");
   });
 
