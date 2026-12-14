@@ -471,7 +471,7 @@ describe("the connection ends when the account does", () => {
         expect((await request(app).delete(`/client/connections/${listed.body.connections[0].id}`).set("Cookie", cookie(ANA_SESSION))).status).toBe(403);
         expect((await request(app).delete(`/client/connections/not-an-id`).set("Origin", ORIGIN).set("Cookie", cookie(ANA_SESSION))).status).toBe(404);
         const revoked = await request(app).delete(`/client/connections/${listed.body.connections[0].id}`).set("Origin", ORIGIN).set("Cookie", cookie(ANA_SESSION));
-        expect(revoked.status).toBe(204);
+        expect([revoked.status, revoked.body]).toEqual([200, { revoked: true }]);
         expect((await rpc(bearer, "tools/list")).status).toBe(401);
         expect((await request(app).get("/client/connections").set("Cookie", cookie(ANA_SESSION))).body.connections).toEqual([]);
         // Beto's is untouched.

@@ -3,6 +3,9 @@ import {
     MikeApiError,
     acceptClientTerms,
     askClientDonna,
+    decideClientConnect,
+    getClientConnectRequest,
+    getClientConnections,
     getClientPieceText,
     getClientPieces,
     getClientRequests,
@@ -11,6 +14,7 @@ import {
     getClientSelf,
     getClientTotpSetup,
     signInClient,
+    revokeClientConnection,
     signOutClient,
 } from "./mikeApi";
 
@@ -206,5 +210,74 @@ describe("the client's questions, history and pieces (C7-5)", () => {
         await expect(getClientPieceText("d1")).rejects.toMatchObject({ status: 404 });
         reply({ code: "rate_limited", detail: "x" }, 429);
         await expect(askClientDonna({ question: "x", clientMessageId: "y", locale: "es-MX" })).rejects.toMatchObject({ status: 429, code: "rate_limited" });
+    });
+});
+
+describe("the client's own AI app (C7-6)", () => {
+    const CONSENT = {
+        client: { id: "c", name: "Claude", kind: "dcr", app: null, uri: null, redirect_uri: "https://claude.ai/cb", redirect_host: "claude.ai", loopback_only: false },
+        scopes: ["litt.client.read", "litt.client.send"],
+    };
+    const CONNECTIONS = {
+        connections: [{ id: "g1", client_id: "c", client_name: "Claude", app: "claude", scopes: ["litt.client.read"], created_at: "2026-12-10T12:00:00Z", last_used_at: null, expires_at: "2027-03-10T12:00:00Z" }],
+        server_url: "https://mcp.litt.example/client-mcp",
+    };
+
+    it("reads the request of the consent page, the id encoded, under the client's cookie", async () => {
+        reply(CONSENT);
+        const controller = new AbortController();
+        expect(await getClientConnectRequest("a/b", controller.signal)).toEqual(CONSENT);
+        const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe("/api/client/connect/authorizations/a%2Fb");
+        expect(init).toMatchObject({ method: "GET", credentials: "same-origin", cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal });
+    });
+
+    it("refuses a malformed consent request, and an expired one is the server's 404 with its code", async () => {
+        for (const bad of [null, { ...CONSENT, client: null }, { ...CONSENT, client: { ...CONSENT.client, name: 1 } }, { ...CONSENT, client: { ...CONSENT.client, redirect_host: null } }, { ...CONSENT, client: { ...CONSENT.client, loopback_only: "no" } }, { client: CONSENT.client, scopes: "x" }]) {
+            reply(bad);
+            await expect(getClientConnectRequest("x")).rejects.toThrow("Malformed client connect response");
+        }
+        reply({ code: "mcp_request_expired", detail: "x" }, 404);
+        await expect(getClientConnectRequest("x")).rejects.toMatchObject({ status: 404, code: "mcp_request_expired" });
+    });
+
+    it("approves with the permissions chosen or denies, each a POST to the decision of that request", async () => {
+        reply({ redirect_url: "https://claude.ai/cb?code=c" });
+        expect(await decideClientConnect("r/1", { decision: "approve", scopes: ["litt.client.read"] })).toEqual({ redirect_url: "https://claude.ai/cb?code=c" });
+        await decideClientConnect("r1", { decision: "deny" });
+        const calls = (fetchSpy.mock.calls as [string, RequestInit][]).map(([url, init]) => [init.method, url, init.body]);
+        expect(calls).toEqual([
+            ["POST", "/api/client/connect/authorizations/r%2F1/decision", JSON.stringify({ decision: "approve", scopes: ["litt.client.read"] })],
+            ["POST", "/api/client/connect/authorizations/r1/decision", JSON.stringify({ decision: "deny" })],
+        ]);
+        reply({ redirect_url: 3 });
+        await expect(decideClientConnect("r1", { decision: "deny" })).rejects.toThrow("Malformed client connect response");
+        reply(null);
+        await expect(decideClientConnect("r1", { decision: "deny" })).rejects.toThrow("Malformed client connect response");
+    });
+
+    it("reads the connections with the address to connect another, and refuses a malformed list", async () => {
+        reply(CONNECTIONS);
+        expect(await getClientConnections()).toEqual(CONNECTIONS);
+        expect((fetchSpy.mock.calls[0] as [string, RequestInit])[0]).toBe("/api/client/connections");
+        for (const bad of [null, { ...CONNECTIONS, server_url: 1 }, { ...CONNECTIONS, connections: "x" }, { ...CONNECTIONS, connections: [{ id: "g1" }] }, { ...CONNECTIONS, connections: [null] }]) {
+            reply(bad);
+            await expect(getClientConnections()).rejects.toThrow("Malformed client connections response");
+        }
+        reply({ detail: "Not found" }, 404);
+        await expect(getClientConnections()).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("removes a connection with a DELETE of its id encoded, and fails with the server's code when it is not theirs", async () => {
+        reply({ revoked: true });
+        await revokeClientConnection("g/1");
+        const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+        expect([init.method, url]).toEqual(["DELETE", "/api/client/connections/g%2F1"]);
+        reply({ revoked: false });
+        await expect(revokeClientConnection("g1")).rejects.toThrow("Malformed client connections response");
+        reply(null);
+        await expect(revokeClientConnection("g1")).rejects.toThrow("Malformed client connections response");
+        reply({ code: "connection_not_found", detail: "x" }, 404);
+        await expect(revokeClientConnection("g1")).rejects.toMatchObject({ status: 404, code: "connection_not_found" });
     });
 });

@@ -11,13 +11,14 @@ import { ClientPortalAsk } from "./ClientPortalAsk";
 // What a signed-in client does in the portal (docs/client-accounts.md, C7-5): asks Donna (one id per send, the same one on a retry),
 // reads their own questions and what they were told, opens a piece as text, and what each failure looks like. The calls are mocked; the
 // server's own checks are in the backend suites.
-const mocks = vi.hoisted(() => ({ ask: vi.fn(), questions: vi.fn(), pieces: vi.fn(), piece: vi.fn(), requests: vi.fn(), notifyError: vi.fn(), end: vi.fn(), signOut: vi.fn() }));
+const mocks = vi.hoisted(() => ({ ask: vi.fn(), questions: vi.fn(), pieces: vi.fn(), piece: vi.fn(), requests: vi.fn(), connections: vi.fn(), notifyError: vi.fn(), end: vi.fn(), signOut: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     askClientDonna: mocks.ask,
     getClientQuestions: mocks.questions,
     getClientPieces: mocks.pieces,
     getClientRequests: mocks.requests,
+    getClientConnections: mocks.connections,
     getClientPieceText: mocks.piece,
 }));
 vi.mock("@/app/lib/userFacingError", async (importOriginal) => ({
@@ -45,6 +46,7 @@ beforeEach(() => {
     mocks.questions.mockResolvedValue({ questions: [], next_before: null });
     mocks.pieces.mockResolvedValue({ pieces: [PIECE] });
     mocks.requests.mockResolvedValue({ requests: [], next_before: null });
+    mocks.connections.mockResolvedValue({ connections: [], server_url: "https://mcp.litt.example/client-mcp" });
     mocks.ask.mockResolvedValue(ANSWER);
     mocks.piece.mockResolvedValue({ ...PIECE, text: "PODER GENERAL. El apoderado puede recibir notificaciones." });
 });

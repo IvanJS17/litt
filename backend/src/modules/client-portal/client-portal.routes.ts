@@ -339,7 +339,7 @@ clientPortalRouter.delete(
       ? await revokeClientConnection(createServerSupabase(), { accountId: res.locals.clientAccountId as string, grantId })
       : false;
     if (!revoked) return void res.status(404).json({ code: "connection_not_found", detail: "Connection not found." });
-    res.status(204).end();
+    res.status(200).json({ revoked: true });
   }),
 );
 

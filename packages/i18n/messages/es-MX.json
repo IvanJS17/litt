@@ -1075,6 +1075,7 @@
       "tabularReviews": "Revisiones tabulares",
       "workflows": "Flujos de trabajo",
       "connectAuthorize": "Conectar una app",
+      "clientConnectAuthorize": "Conectar tu app",
       "help": "Ayuda"
     },
     "pageDescription": {
@@ -1884,6 +1885,8 @@
       "client_message_id_invalid": "No se pudo enviar la pregunta. Recarga la página e inténtalo de nuevo.",
       "client_questions_bad_page": "No se pudieron paginar tus preguntas. Recarga la página.",
       "client_requests_bad_page": "No se pudieron paginar tus solicitudes. Recarga la página.",
+      "mcp_invalid_scopes": "Elige los permisos que le das a la app; leer es indispensable.",
+      "connection_not_found": "Esa conexión ya no existe.",
       "matter_owner_required": "Solo quien lleva el asunto puede hacer esto.",
       "matter_owner_target_invalid": "Elige a un miembro actual del despacho.",
       "matter_write_required": "Solo quien lleva el asunto y los editores pueden cambiar sus solicitudes.",
@@ -5991,7 +5994,8 @@
     "door": {
       "whatsapp": "WhatsApp",
       "prueba": "Probar como cliente",
-      "portal": "Portal"
+      "portal": "Portal",
+      "mcp": "Claude/ChatGPT"
     },
     "askerClient": "Persona autorizada",
     "askerClientNamed": "{name} (persona autorizada)",
@@ -6206,6 +6210,25 @@
       "termsAccepting": "Guardando",
       "couldNotAccept": "No se pudo guardar tu aceptación."
     },
+    "connect": {
+      "loading": "Cargando la solicitud…",
+      "expired": "Esta solicitud de conexión venció. Vuelve a la app e intenta conectarla otra vez.",
+      "heading": "Conecta {client} con tu portal",
+      "intro": "{client} pide acceso a tu portal de cliente en LiTT. Elige qué puede hacer y luego permite o rechaza.",
+      "returnTo": "Al decidir, regresas a {host}. Permítela solo si reconoces esa dirección.",
+      "localApp": "Esta app corre en tu propia computadora. Permítela solo si la iniciaste tú.",
+      "providerNotice": "{client} es un servicio de su proveedor, no de LiTT ni de tu despacho. Todo lo que la app lea de tu portal se envía a ese proveedor, que lo trata según sus propias condiciones.",
+      "scopes": {
+        "title": "Qué puede hacer",
+        "read": "Hacerle preguntas a Donna y ver las piezas que tu despacho compartió contigo y el estado de tus solicitudes.",
+        "send": "Enviar a tu abogado un borrador que prepares con la app, como una solicitud nueva.",
+        "sendNote": "Lo que redactes con la app llega a tu abogado como borrador sin revisar, hasta que él lo revise."
+      },
+      "allow": "Permitir",
+      "allowAction": "permitir esta conexión",
+      "deny": "Rechazar",
+      "loadAction": "cargar esta solicitud de conexión"
+    },
     "portal": {
       "ask": {
         "title": "Pregúntale a Donna",
@@ -6237,6 +6260,31 @@
         "sourceUnnamed": "Pieza sin nombre",
         "sourceAnswer": "Respuesta del abogado del {date}",
         "sourceAnswerUndated": "Respuesta del abogado"
+      },
+      "connections": {
+        "title": "Apps conectadas",
+        "subtitle": "Las apps de IA, como Claude o ChatGPT, que conectaste a tu portal. Puedes quitar el acceso de cualquiera cuando quieras: su siguiente consulta será rechazada.",
+        "signOutNote": "Cerrar sesión en el portal no desconecta tus apps. Quita su acceso aquí.",
+        "providerNote": "Estas apps son servicios de sus proveedores, no de LiTT ni de tu despacho.",
+        "loading": "Cargando tus apps conectadas",
+        "empty": "No tienes apps conectadas.",
+        "couldNotLoad": "No se pudieron cargar tus apps conectadas.",
+        "retry": "Reintentar",
+        "serverUrl": "Para conectar una app, dale esta dirección:",
+        "connectedOn": "Conectada el {date}",
+        "lastUsed": "Última vez que se usó: {date}",
+        "neverUsed": "Todavía no se usa",
+        "expiresOn": "Vence el {date}",
+        "scopes": {
+          "read": "Preguntar a Donna y leer tus piezas y solicitudes",
+          "send": "Enviar borradores a tu abogado"
+        },
+        "revoke": "Quitar acceso",
+        "revoking": "Quitando…",
+        "revokeAction": "quitar el acceso de esta app",
+        "confirm": "¿Quitar el acceso de {client}? Su siguiente consulta será rechazada.",
+        "confirmYes": "Sí, quitar acceso",
+        "confirmNo": "Cancelar"
       },
       "requests": {
         "title": "Tus solicitudes",

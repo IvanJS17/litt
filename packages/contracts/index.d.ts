@@ -4416,6 +4416,41 @@ export type ClientPortalRequests = {
   next_before: string | null;
 };
 
+/**
+ * What the portal's consent page shows of the AI app that asks to connect to the client's matter (C7-6, `GET /client/connect/authorizations/:id`):
+ * the app, where it sends the person back to and the permissions it asks for. `app` is Claude or ChatGPT when the host of the client id says so
+ * (never the name the app gives itself).
+ */
+export type ClientConnectConsent = {
+  client: {
+    id: string;
+    name: string;
+    kind: "dcr" | "cimd" | "preregistered";
+    app: "claude" | "chatgpt" | null;
+    uri: string | null;
+    redirect_uri: string;
+    redirect_host: string;
+    /** Every registered return address is on the person's own computer. */
+    loopback_only: boolean;
+  };
+  scopes: string[];
+};
+
+/** One AI app connected to the client's matter («Apps conectadas»): what it may do and when. Never what it did. */
+export type ClientConnection = {
+  id: string;
+  client_id: string;
+  client_name: string;
+  app: "claude" | "chatgpt" | null;
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string;
+};
+
+/** The client's live connections, and the address they paste into their AI app to connect. */
+export type ClientConnections = { connections: ClientConnection[]; server_url: string };
+
 /** A piece Donna answers from, as the client's list shows it. The file is not offered, only its text (`GET /client/pieces/:pieceId`). */
 export type ClientPortalPiece = {
   piece_id: string;
