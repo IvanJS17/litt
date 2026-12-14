@@ -1,6 +1,6 @@
-# Client accounts (Donna layer 7, slices C7-1 to C7-6)
+# Client accounts (Donna layer 7, slices C7-1 to C7-7)
 
-**State: C7-5b in review (C7-5 is in production, behind the switch). Nobody can reach it in production: the firm's switch cannot be
+**State: layer 7 is built and closed (C7-1 to C7-6 are in production, `prod-20261214c`; C7-7 is the closing proof, see «Closing the layer»). Nobody can reach it in production: the firm's switch cannot be
 turned on while the client terms are «pending».** This page describes the firm's
 switch «Cuentas de cliente» (C7-1), the identity of a client's account (C7-2), the
 invitation to it (C7-3) and how a person turns an invitation into access: password,
@@ -432,6 +432,12 @@ Per connection: 60 reads a minute and 20 writes (a question to Donna or a draft)
 `…_WRITE_MAX`, `…_WRITE_WINDOW_MINUTES`); new drafts to the lawyer: 10 a day per account and 30 per matter (`RATE_LIMIT_CLIENT_MCP_SEND_MAX`, `…_SEND_MATTER_MAX`; in memory, per
 process, like the MCP's own budgets). A file already sent costs nothing.
 
+**These ceilings are per process.** The per-connection budgets (`takeGrantBudget`), the daily limits of new drafts and the limiters of sign-in, invitation and question are tables in the memory of
+the backend, not rows in the database: production runs **one backend replica** (as [`mcp-server.md`](mcp-server.md) already assumes for the MCP slots), so each is exactly the number above.
+With two replicas each would count on its own and the real ceiling would be that number times the replicas; moving them to a table is the day that changes (no table exists for it today, on purpose).
+A restart empties them. What does NOT depend on the process, and holds with any number of replicas, is the monthly cap of answers (a database count shared by WhatsApp, the portal and the MCP)
+and «one request per send» (a unique key of the database).
+
 ### Texts new for the client (for legal), C7-6
 
 `clientAccess.connect.*` (the consent page: «Conecta {client} con tu portal», the return address, the notice for an app on their own computer, what each permission
@@ -441,6 +447,22 @@ ni de tu despacho. Todo lo que la app lea de tu portal se envía a ese proveedor
 and, for the client's own AI, the **server instructions** and the tool descriptions of `/client-mcp` (English, in `mcp.client.endpoint.ts` and `mcp.client.tools.ts`), which tell the
 AI that answers come only from what the firm marked, that what the client writes with it is an unreviewed draft, and how to hand it to the lawyer. The title the lawyers see on a draft starts with
 «Borrador del cliente (sin revisar): ». All in es-MX and en-US, tú.
+
+## Closing the layer (C7-7)
+
+**What exists.** The firm's switch (C7-1), the account of a person already authorized (C7-2), the invitation by email (C7-3), password + mandatory TOTP + client terms + session (C7-4), the portal where the client asks Donna,
+reads their own history and the pieces as text, and sees the state of their requests (C7-5, C7-5b), and the client's own AI app (`/client-mcp`, «Apps conectadas», `send_draft_to_lawyer`, C7-6). All of it is
+behind the switch, which refuses to turn on while the client terms are `pending`.
+
+**What the closing proof shows** (`clientMcp.routes.test.ts`, «C7-7»; the same invariants over WhatsApp are in `clientLayer.e2e.routes.test.ts`): with two retainers of one firm, each with its own person and account,
+(1) the one never reaches the other, by portal and by MCP: pieces, text, what the model is given, history, requests and drafts; (2) a revocation counts on the very next call of a session or a token already
+open (removing the person, closing the account, archiving the matter, the firm's switch), touches nobody else, and revoking one connection in «Apps conectadas» cuts only that one; a portal session that met an
+account not usable is revoked for good (the person signs in again), a connection is judged anew at every call; (3) one monthly cap per matter is shared by WhatsApp, the portal and the MCP: the next question of
+any door is handed over as `cap_reached` with no model call, the lawyer's own test spends none and the other matter does not feel it.
+
+**What is missing to turn it on** (nothing in code): (1) legal writes the client terms and the notice to the client (account privacy notice; that the client's AI app is a service of its provider) and
+(2) `CLIENT_TERMS_VERSION` is set to the version of those terms, which lifts the `pending` gate; then the owner turns the switch on for one test firm and tries it with a real Claude and a real ChatGPT.
+Until then no firm can turn the switch on, no invitation can be accepted and nothing here is reachable.
 
 ## A note on the first migration
 
@@ -456,7 +478,7 @@ what an account hangs from, when it is usable),
 `clientAccountsSwitch.routes.test.ts` (the switch), `clientRouteGuard.test.ts`
 (the guard and its class test), `clientAccounts.migration.test.ts` and
 `clientAccounts.postgres.test.ts` (constraints, triggers, insert-only, privileges),
-and `membershipStepUp.test.ts` (the second factor on the switch and on the invitation).
+and `membershipStepUp.test.ts` (the second factor on the switch and on the invitation). `clientAccess.routes.test.ts` pins its clock (Date only) in the middle of a 30-second step: the second factor is a function of the step, and a test that computed its codes and its expected steps across a boundary failed once in a while.
 C7-5: `clientPortalQuestions.routes.test.ts` (asking, the own history, the pieces and their text, the lawyer who lost the matter, the shared cap, one
 request per send), `clientPortalQuestions.rateLimit.test.ts`, `clientPortalDoor.migration.test.ts` and `clientPortalDoor.postgres.test.ts` (the record's checks),
 `clientSessions.slots.test.ts`, and the frontend suites `client-portal/ClientPortal.test.tsx` and `app/client/page.test.tsx`.
