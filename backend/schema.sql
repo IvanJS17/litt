@@ -29092,6 +29092,18 @@ alter table public.client_assistant_reservations drop constraint if exists clien
 alter table public.client_assistant_reservations
   add constraint client_assistant_reservations_door_check check (door in ('whatsapp', 'portal'));
 
+-- 20261214_01_litt_portal_send_id: Donna layer 7, C7-5b: a portal send is named by the browser's message id, kept on the record of the question (one record per account and id), so a repeated send is answered from the record.
+
+alter table public.client_assistant_events
+  add column if not exists client_message_id uuid;
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_message_shape;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_message_shape check (client_message_id is null or door = 'portal');
+
+create unique index if not exists client_assistant_events_send_once
+  on public.client_assistant_events (client_account_id, client_message_id) where client_message_id is not null;
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -29461,5 +29473,6 @@ insert into public.schema_migrations (filename) values
   ('20261213_06_litt_client_invitations.sql'),
   ('20261213_07_litt_donna_conversations.sql'),
   ('20261213_08_litt_client_access.sql'),
-  ('20261213_09_litt_client_portal_door.sql')
+  ('20261213_09_litt_client_portal_door.sql'),
+  ('20261214_01_litt_portal_send_id.sql')
 on conflict (filename) do nothing;

@@ -27,6 +27,18 @@ import {
   type ReplyLocale,
 } from "./client-library.assistant.shared";
 
+/**
+ * The request for the lawyers was refused for a reason of the matter, not of the system: the person the work is done for can no longer
+ * write in it (or it stopped being a private retainer) between the door's check and this write. A door that has a way to tell the client
+ * (the portal) catches this and answers «unavailable»; a failure of the system is not this error.
+ */
+export class EscalationRefusedError extends Error {
+  constructor(readonly refusal: string) {
+    super("Client escalation request refused");
+    this.name = "EscalationRefusedError";
+  }
+}
+
 export type EscalationSender = { userId: string; userEmail?: string | null };
 
 export type EscalateClientQuestionInput = {
@@ -105,6 +117,9 @@ export async function escalateClientQuestion(input: EscalateClientQuestionInput)
     },
   });
   // A request that cannot be made is not hidden behind the phrase: the client must not be told the lawyer has it.
-  if (!made.ok) throw new Error("Client escalation request failed", { cause: made });
+  if (!made.ok) {
+    if (made.kind !== "error") throw new EscalationRefusedError(made.kind);
+    throw new Error("Client escalation request failed", { cause: made });
+  }
   return { requestId: made.data.requestId, created: made.data.existing !== true, reply };
 }

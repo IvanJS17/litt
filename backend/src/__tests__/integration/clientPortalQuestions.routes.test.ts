@@ -19,6 +19,8 @@ const h = vi.hoisted(() => {
         caller: { id: "" },
         state: null as null | { db: unknown; tables: Record<string, Row[]> },
         texts: {} as Record<string, string | null>,
+        /** Runs right after the portal's check that the person Donna acts for can still write (the window of the W2 race). */
+        afterWriteCheck: null as null | (() => void),
         llm: { calls: [] as Record<string, unknown>[], reply: (_params: Record<string, unknown>): string | Promise<string> => "" },
     };
 });
@@ -52,6 +54,17 @@ vi.mock("../../lib/llm", async (importOriginal) => ({
         return h.llm.reply(params);
     }),
 }));
+vi.mock("../../modules/requests/requests.service", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../../modules/requests/requests.service")>();
+    return {
+        ...original,
+        checkIntakeTarget: vi.fn(async (...args: Parameters<typeof original.checkIntakeTarget>) => {
+            const checked = await original.checkIntakeTarget(...args);
+            h.afterWriteCheck?.();
+            return checked;
+        }),
+    };
+});
 vi.mock("../../modules/client-profile/client-profile.service", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../modules/client-profile/client-profile.service")>()),
     resolveDonnaChannelRoute: vi.fn(async () => ({
@@ -146,6 +159,7 @@ beforeEach(async () => {
     const team = (matter: string, project: string, members: [string, string][]) =>
         members.map(([user_id, role]) => ({ matter_id: matter, project_id: project, user_id, role, status: "active" }));
     h.texts = { [V1]: CONTRACT, [D2_V1]: POWER, [OTHER_V1]: OTHER_TEXT, [UNMARKED_V1]: UNMARKED_TEXT };
+    h.afterWriteCheck = null;
     h.llm = { calls: [], reply: () => reply("El apoderado recibe las notificaciones.", ["P1"]) };
     const person = (account: string, matter: string, personId: string, email: string, createdBy: string) => ({
         id: account, matter_id: matter, person_id: personId, email, created_by: createdBy, created_at: "2026-12-13T10:00:00Z",
@@ -224,7 +238,7 @@ beforeEach(async () => {
                 client_assistant_cap_events: () => ({ created_at: new Date().toISOString() }),
                 client_library_events: () => ({ created_at: new Date().toISOString() }),
             },
-            uniqueWhenSet: { matter_requests: ["matter_id", "intake_key"] },
+            uniqueWhenSet: { matter_requests: ["matter_id", "intake_key"], client_assistant_events: ["client_account_id", "client_message_id"] },
         },
     );
     tables().client_authorized_events.push(authorized(MATTER, ANA, "Ana"), authorized(MATTER, BETO, "Beto"), authorized(OTHER_MATTER, OTRA, "Otra"));
@@ -366,6 +380,58 @@ describe("when the person Donna acts for can no longer reach the matter", () => 
             reason: "unavailable", request_id: null, delivery: { state: "not_applicable" },
         });
         expect(JSON.stringify(seen.body)).not.toContain("@cliente.example");
+    });
+});
+
+describe("the lawyer Donna acts for loses the write between the check and the request (C7-5 W2)", () => {
+    it("is the same recorded «unavailable» as a person who could not reach the matter at the check: 200, no 500, no request, one record, the fixed phrase", async () => {
+        h.llm.reply = () => reply("", [], "no_piece");
+        // The seat is still there to read the pieces, but no longer to write: the request for the lawyers is refused after the check passed.
+        h.afterWriteCheck = () => {
+            for (const row of tables().matter_memberships.filter((m) => m.user_id === EDITOR && m.matter_id === MATTER)) row.role = "viewer";
+        };
+        const res = await ask(ANA_SESSION, Q);
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ result: "unavailable", text: UNAVAILABLE, citations: [] });
+        expect(requests()).toHaveLength(0);
+        expect(events()).toHaveLength(1);
+        expect(events()[0]).toMatchObject({
+            door: "portal", client_account_id: ANA_ACCOUNT, client_message_id: MSG_1, result: "escalated", reason: "unavailable", request_id: null,
+            question_text: Q, answer_text: UNAVAILABLE,
+        });
+        expect((await history(ANA_SESSION)).body.questions[0].answer).toMatchObject({ result: "unavailable", text: UNAVAILABLE });
+    });
+});
+
+describe("a send that was already answered (C7-5 reservation)", () => {
+    it("returns the SAME text and pieces from the record: the model is called ONCE, one record, one place of the cap", async () => {
+        const first = await ask(ANA_SESSION, "¿Quién recibe las notificaciones?", MSG_1);
+        expect(first.body.result).toBe("answered");
+        // The model would now say something else: a repeated send must not ask it again.
+        h.llm.reply = () => reply("OTRA RESPUESTA", ["P1"]);
+        const again = await ask(ANA_SESSION, "¿Quién recibe las notificaciones?", MSG_1.toUpperCase());
+        expect(again.status).toBe(200);
+        expect(again.body).toEqual(first.body);
+        expect(h.llm.calls).toHaveLength(1);
+        expect(events()).toHaveLength(1);
+        expect(events()[0]).toMatchObject({ client_message_id: MSG_1 });
+        expect(tables().client_assistant_reservations).toHaveLength(1);
+    });
+
+    it("an escalated send and an unavailable send are also returned as recorded, without a second request or record; another person's same id is another send", async () => {
+        h.llm.reply = () => reply("", [], "no_piece");
+        const handed = await ask(ANA_SESSION, "¿Hay algo sobre el seguro?", MSG_1);
+        expect((await ask(ANA_SESSION, "¿Hay algo sobre el seguro?", MSG_1)).body).toEqual(handed.body);
+        expect(requests()).toHaveLength(1);
+        expect(events()).toHaveLength(1);
+        for (const row of tables().matter_memberships.filter((m) => m.user_id === EDITOR && m.matter_id === MATTER)) row.status = "removed";
+        const unavailable = await ask(ANA_SESSION, Q, MSG_2);
+        expect(unavailable.body.result).toBe("unavailable");
+        expect((await ask(ANA_SESSION, Q, MSG_2)).body).toEqual(unavailable.body);
+        expect(events()).toHaveLength(2);
+        const beto = await ask(BETO_SESSION, Q, MSG_2);
+        expect(beto.body.result).toBe("unavailable");
+        expect(events()).toHaveLength(3);
     });
 });
 

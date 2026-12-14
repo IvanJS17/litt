@@ -21,6 +21,7 @@ import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serv
 import type { Db } from "../../lib/supabase";
 import { checkIntakeTarget } from "../requests/requests.service";
 import { answerClientQuestion, type AssistantDeps } from "./client-library.assistant";
+import { EscalationRefusedError } from "./client-library.assistant.escalate";
 import {
   boundedQuestion,
   CLIENT_QUESTION_REQUIRED_CODE,
@@ -32,9 +33,12 @@ import {
   type AssistantCitation,
   type ReplyLocale,
 } from "./client-library.assistant.shared";
+import { findRecordedSend } from "./client-library.portal.read";
 import { CLIENT_MESSAGE_ID_INVALID_CODE, loadPortalContext, type PortalContext } from "./client-library.portal.shared";
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const UNIQUE_VIOLATION = "23505";
 
 const localeOf = (value: unknown): ReplyLocale => (value === "en-US" ? "en-US" : "es-MX");
 
@@ -48,12 +52,13 @@ export function citationOfPortal(one: AssistantCitation): ClientPortalCitation {
  * The question's record when the person Donna acts for can no longer reach the matter: the same insert-only row any result has, with no
  * request and no reservation (so it never counts toward the cap). Written before the client is told. THROWS when it cannot be written.
  */
-async function recordUnavailable(db: Db, context: PortalContext, question: string, answerText: string, now: Date): Promise<void> {
+async function recordUnavailable(db: Db, context: PortalContext, question: string, answerText: string, clientMessageId: string, now: Date): Promise<void> {
   const { error } = await db.from("client_assistant_events").insert({
     id: crypto.randomUUID(),
     matter_id: context.matterId,
     door: "portal",
     client_account_id: context.accountId,
+    client_message_id: clientMessageId,
     asked_by_user_id: context.actorUserId,
     result: "escalated",
     reason: "unavailable",
@@ -69,6 +74,12 @@ async function recordUnavailable(db: Db, context: PortalContext, question: strin
   });
   if (error) throw new Error("Client assistant record failed", { cause: error });
 }
+
+/** The record of this send was refused as a second one: a send of the same message finished first (the account's unique message id). */
+const isRepeatedSend = (error: unknown): boolean => {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return typeof cause === "object" && cause !== null && (cause as { code?: unknown }).code === UNIQUE_VIOLATION;
+};
 
 export async function askDonnaAsClient(
   db: Db,
@@ -89,29 +100,53 @@ export async function askDonnaAsClient(
     const context = await loadPortalContext(db, input.accountId, now);
     if (!context) return failure("not_found", "Not found");
 
+    // A send that already has its record (the browser's message id is the account's own) is answered from it: the same text and pieces,
+    // no model, no place of the cap, no second record.
+    const clientMessageId = input.clientMessageId.toLowerCase();
+    const recorded = await findRecordedSend(db, context, clientMessageId);
+    if (recorded) return ok(recorded);
+
+    const unavailable = async (): Promise<ServiceResult<ClientPortalAnswer>> => {
+      const text = portalUnavailableReply(locale);
+      await recordUnavailable(db, context, question, text, clientMessageId, now);
+      return ok({ result: "unavailable", text, citations: [] });
+    };
+
     const access = await checkIntakeTarget(db, { matterId: context.matterId, projectId: context.projectId, userId: context.actorUserId });
     if (!access.ok) {
       if (access.kind === "error") throw access.error;
-      const text = portalUnavailableReply(locale);
-      await recordUnavailable(db, context, question, text, now);
-      return ok({ result: "unavailable", text, citations: [] });
+      return unavailable();
     }
 
-    const result = await answerClientQuestion(
-      {
-        db,
-        projectId: context.projectId,
-        question,
-        door: "portal",
-        askedBy: { userId: context.actorUserId },
-        // One request per send, scoped to the account: the same browser message id of another person never meets this one.
-        messageId: `${context.accountId}:${input.clientMessageId.toLowerCase()}`,
-        clientAccountId: context.accountId,
-        locale,
-        now,
-      },
-      deps,
-    );
+    let result: Awaited<ReturnType<typeof answerClientQuestion>>;
+    try {
+      result = await answerClientQuestion(
+        {
+          db,
+          projectId: context.projectId,
+          question,
+          door: "portal",
+          askedBy: { userId: context.actorUserId },
+          // One request per send, scoped to the account: the same browser message id of another person never meets this one.
+          messageId: `${context.accountId}:${clientMessageId}`,
+          clientAccountId: context.accountId,
+          clientMessageId,
+          locale,
+          now,
+        },
+        deps,
+      );
+    } catch (error) {
+      // The person Donna acts for lost the matter's write between the check above and the request for the lawyers: the same way out as a
+      // person who cannot reach it at the check (a record and the fixed phrase), never a 500.
+      if (error instanceof EscalationRefusedError) return unavailable();
+      // A send of the same message that finished first wrote the record: it is the one told.
+      if (isRepeatedSend(error)) {
+        const raced = await findRecordedSend(db, context, clientMessageId);
+        if (raced) return ok(raced);
+      }
+      throw error;
+    }
     if (result.kind === "answered") return ok({ result: "answered", text: result.text, citations: result.citations.map(citationOfPortal) });
     // The matter went away between the checks: nothing was recorded on it and nothing was handed over, so nothing is claimed.
     if (!result.eventId) return ok({ result: "unavailable", text: portalUnavailableReply(locale), citations: [] });
