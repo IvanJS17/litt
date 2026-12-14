@@ -17,6 +17,8 @@
 //     POST   /questions                    { question, client_message_id, locale? }: asks Donna through the same core as the lawyer's test and
 //                                          WhatsApp (door `portal`) → { result: "answered" | "escalated" | "unavailable", text, citations }.
 //     GET    /questions?before=<seq>       the person's OWN questions (their account's, door `portal`), newest first, 20 a page.
+//     GET    /requests?before=<cursor>     the state of the requests of the client's retainer that came in through a door of the client (C7-5b):
+//                                          kind, date received and one of four states, newest first, 20 a page. Nothing else of a request.
 //     GET    /pieces                       the pieces Donna may cite now: title, marked version, date of the mark.
 //     GET    /pieces/:pieceId              the TEXT of one piece (the same text Donna reads); no file.
 //
@@ -47,6 +49,7 @@ import {
   getPortalPieceText,
   listPortalPieces,
   listPortalQuestions,
+  listPortalRequests,
   resolveClientSession,
   startClientSession,
   verifyClientCredentials,
@@ -222,6 +225,17 @@ clientPortalRouter.get(
   requireClientAccountsEnabled,
   asyncRoute(async (req, res) => {
     const result = await listPortalQuestions(createServerSupabase(), { accountId: res.locals.clientAccountId as string, before: req.query.before });
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.status(200).json(result.data);
+  }),
+);
+
+clientPortalRouter.get(
+  "/requests",
+  requireClientSession(),
+  requireClientAccountsEnabled,
+  asyncRoute(async (req, res) => {
+    const result = await listPortalRequests(createServerSupabase(), { accountId: res.locals.clientAccountId as string, before: req.query.before });
     if (!result.ok) return void sendServiceFailure(res, result);
     res.status(200).json(result.data);
   }),

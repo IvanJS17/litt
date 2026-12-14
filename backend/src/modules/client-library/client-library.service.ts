@@ -34,6 +34,6 @@ export type { CompletedClientInvitation } from "./client-library.credentials";
 export { endClientSession, getClientSelf, resolveClientSession, startClientSession, verifyClientCredentials } from "./client-library.sessions";
 export type { ResolvedClientSession } from "./client-library.sessions";
 export { askDonnaAsClient } from "./client-library.portal.ask";
-export { getPortalPieceText, listPortalPieces, listPortalQuestions } from "./client-library.portal.read";
+export { getPortalPieceText, listPortalPieces, listPortalQuestions, listPortalRequests } from "./client-library.portal.read";
 export { CLIENT_MESSAGE_ID_INVALID_CODE, CLIENT_QUESTIONS_BAD_PAGE_CODE } from "./client-library.portal.shared";
 export { portalUnavailableReply, PORTAL_UNAVAILABLE_REPLIES } from "./client-library.assistant.shared";

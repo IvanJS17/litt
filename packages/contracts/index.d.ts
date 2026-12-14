@@ -4388,6 +4388,34 @@ export type ClientPortalQuestions = {
   next_before: number | null;
 };
 
+/**
+ * What the client is told of the state of a request of its retainer (`GET /client/requests`, docs/client-accounts.md, C7-5b): four
+ * values, not the firm's six. `in_progress` is in review, with the client or with the counterparty; `answered` is closed.
+ */
+export type ClientPortalRequestStatus = "received" | "in_progress" | "answered" | "cancelled";
+
+/**
+ * One request of the client's retainer that came in through a door of the client: its KIND, the day it was received and its state.
+ * `type_name` is the name the firm gave its type when it renamed it, else null and `type_seed_key` names the default type the page
+ * words in the reader's language. Nothing else of a request is ever sent: no title, question, reason, urgency, person, note or document.
+ */
+export type ClientPortalRequest = {
+  id: string;
+  type_name: string | null;
+  type_seed_key: MatterRequestTypeSeed | null;
+  /** The day it was received (YYYY-MM-DD). */
+  received_on: string;
+  status: ClientPortalRequestStatus;
+  /** The day it was closed or cancelled; null while it is open. */
+  closed_on: string | null;
+};
+
+export type ClientPortalRequests = {
+  requests: ClientPortalRequest[];
+  /** The cursor of the next (older) page: pass it as `before`. Null at the end. */
+  next_before: string | null;
+};
+
 /** A piece Donna answers from, as the client's list shows it. The file is not offered, only its text (`GET /client/pieces/:pieceId`). */
 export type ClientPortalPiece = {
   piece_id: string;

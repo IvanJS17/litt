@@ -1883,6 +1883,7 @@
       "client_question_too_long": "The question is too long. Shorten it and try again.",
       "client_message_id_invalid": "The question could not be sent. Reload the page and try again.",
       "client_questions_bad_page": "Your questions could not be paged. Reload the page.",
+      "client_requests_bad_page": "Your requests could not be paged. Reload the page.",
       "matter_owner_required": "Only the matter owner can do this.",
       "matter_owner_target_invalid": "Choose a current member of the organization.",
       "matter_write_required": "Only the matter owner and editors can change this matter's requests.",
@@ -6236,6 +6237,27 @@
         "sourceUnnamed": "Piece without a name",
         "sourceAnswer": "The lawyer's answer of {date}",
         "sourceAnswerUndated": "The lawyer's answer"
+      },
+      "requests": {
+        "title": "Your requests",
+        "subtitle": "The requests that reached your firm through WhatsApp or this portal, and where they stand. You only see the type, the date and the status here.",
+        "loading": "Loading your requests",
+        "empty": "There are no requests yet.",
+        "couldNotLoad": "Could not load your requests.",
+        "couldNotLoadMore": "Could not load more requests.",
+        "retry": "Retry",
+        "loadMore": "Load more",
+        "loadingMore": "Loading…",
+        "untyped": "Request",
+        "received": "Received on {date}",
+        "status": {
+          "received": "Status: received",
+          "in_progress": "Status: in progress",
+          "answered": "Status: answered on {date}",
+          "answeredUndated": "Status: answered",
+          "cancelled": "Status: cancelled on {date}",
+          "cancelledUndated": "Status: cancelled"
+        }
       },
       "pieces": {
         "title": "What Donna can read",

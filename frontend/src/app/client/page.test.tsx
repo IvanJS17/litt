@@ -10,7 +10,7 @@ import ClientLandingPage from "./page";
 // and a way out; and the terms and failure screens around it.
 const mocks = vi.hoisted(() => ({
     getClientSelf: vi.fn(), signOutClient: vi.fn(), acceptClientTerms: vi.fn(), notifyError: vi.fn(), replace: vi.fn(),
-    getClientQuestions: vi.fn(), getClientPieces: vi.fn(),
+    getClientQuestions: vi.fn(), getClientPieces: vi.fn(), getClientRequests: vi.fn(),
 }));
 // One router object for every render, as Next gives (an effect that depends on it must not run again).
 const router = vi.hoisted(() => ({ replace: mocks.replace, push: vi.fn() }));
@@ -22,6 +22,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     acceptClientTerms: mocks.acceptClientTerms,
     getClientQuestions: mocks.getClientQuestions,
     getClientPieces: mocks.getClientPieces,
+    getClientRequests: mocks.getClientRequests,
 }));
 vi.mock("@/app/lib/userFacingError", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/userFacingError")>()),
@@ -38,6 +39,7 @@ beforeEach(() => {
     mocks.acceptClientTerms.mockResolvedValue(undefined);
     mocks.getClientQuestions.mockResolvedValue({ questions: [], next_before: null });
     mocks.getClientPieces.mockResolvedValue({ pieces: [] });
+    mocks.getClientRequests.mockResolvedValue({ requests: [], next_before: null });
 });
 
 describe("the client landing", () => {

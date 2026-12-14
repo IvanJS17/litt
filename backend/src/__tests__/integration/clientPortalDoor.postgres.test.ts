@@ -38,14 +38,14 @@ const REQUEST = 60;
 const TYPE = 61;
 const HASH = "a".repeat(64);
 
-const event = (extra: { door?: string; account?: number | null; matter?: number; result?: string; reason?: string | null; request?: number } = {}) => {
+const event = (extra: { door?: string; account?: number | null; matter?: number; result?: string; reason?: string | null; request?: number; message?: string } = {}) => {
     const result = extra.result ?? "escalated";
     const reason = extra.reason === undefined ? (result === "answered" ? null : "no_piece") : extra.reason;
     const cited = result === "answered" ? `[{"document_id":"${uid(70)}","version_id":"${uid(71)}","version_number":1}]` : "[]";
     const door = extra.door ?? "portal";
     const account = extra.account === undefined ? (door === "portal" ? ACCOUNT : null) : extra.account;
-    return `insert into public.client_assistant_events(matter_id, door, client_account_id, asked_by_user_id, result, reason, urgent, cited, request_id, question_sha256, question_chars, question_text, answer_text)
-        values (${q(extra.matter ?? MATTER)}, '${door}', ${account === null ? "null" : q(account)}, ${q(USER)}, '${result}', ${reason === null ? "null" : `'${reason}'`}, false,
+    return `insert into public.client_assistant_events(matter_id, door, client_account_id, client_message_id, asked_by_user_id, result, reason, urgent, cited, request_id, question_sha256, question_chars, question_text, answer_text)
+        values (${q(extra.matter ?? MATTER)}, '${door}', ${account === null ? "null" : q(account)}, ${extra.message ? `'${extra.message}'` : "null"}, ${q(USER)}, '${result}', ${reason === null ? "null" : `'${reason}'`}, false,
                 '${cited}'::jsonb, ${extra.request === undefined ? "null" : q(extra.request)}, '${HASH}', 8, 'Pregunta', 'Respuesta')`;
 };
 
@@ -63,6 +63,9 @@ describe.skipIf(!container)("the portal door of the client assistant's record in
         const migration = readFileSync(resolve(process.cwd(), "migrations", "20261213_09_litt_client_portal_door.sql"), "utf8");
         psql(migration);
         psql(migration);
+        const sendId = readFileSync(resolve(process.cwd(), "migrations", "20261214_01_litt_portal_send_id.sql"), "utf8");
+        psql(sendId);
+        psql(sendId);
     }, 180_000);
 
     afterAll(() => {
@@ -93,6 +96,19 @@ describe.skipIf(!container)("the portal door of the client assistant's record in
     it("is in the ledger once, and re-running it twice (setup) changed nothing", () => {
         expect(psql(`select count(*) from public.schema_migrations where filename = '20261213_09_litt_client_portal_door.sql'`)).toBe("1");
         expect(psql(`select count(*) from pg_constraint where conrelid = 'public.client_assistant_events'::regclass and conname in ('client_assistant_events_door_check', 'client_assistant_events_account_fk', 'client_assistant_events_account_shape', 'client_assistant_events_request_shape')`)).toBe("4");
+    });
+
+    it("C7-5b: a portal send keeps the browser's message id, once per account; no other door may carry one", () => {
+        expect(psql(`select count(*) from public.schema_migrations where filename = '20261214_01_litt_portal_send_id.sql'`)).toBe("1");
+        const one = "11111111-1111-4111-8111-111111111111";
+        psql(event({ door: "portal", message: one }));
+        expect(failure(event({ door: "portal", message: one }))).toContain("client_assistant_events_send_once");
+        // Another account of another matter may use the same id; a record with no id (an older one) conflicts with nothing.
+        psql(event({ door: "portal", matter: OTHER_MATTER, account: OTHER_ACCOUNT, message: one }));
+        psql(event({ door: "portal" }));
+        psql(event({ door: "portal" }));
+        expect(failure(event({ door: "whatsapp", message: one }))).toContain("client_assistant_events_message_shape");
+        expect(failure(event({ door: "prueba", message: one }))).toContain("client_assistant_events_message_shape");
     });
 
     it("keeps the account of a portal question; the account is required for that door and forbidden for every other", () => {

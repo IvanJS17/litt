@@ -95,6 +95,8 @@ export type AnswerClientQuestionInput = {
   groupJid?: string;
   /** The client account that asked, required (and only allowed) at the portal door (C7-5): the record keeps it, never an email. */
   clientAccountId?: string;
+  /** The browser's own id of the portal send (a lowercase UUID), kept on the record so a repeated send is answered from it. Portal door only. */
+  clientMessageId?: string;
   /** The language of the fixed phrase the client is told when the question is handed to the lawyer. The firm has no such setting yet: Spanish by default. */
   locale?: ReplyLocale;
   now?: Date;
@@ -153,6 +155,7 @@ async function recordResult(
     answer_text: recordedText(answerText),
     ...(input.senderHash ? { sender_hash: input.senderHash } : {}),
     ...(input.door === "portal" ? { client_account_id: input.clientAccountId } : {}),
+    ...(input.door === "portal" && input.clientMessageId ? { client_message_id: input.clientMessageId } : {}),
     created_at: (input.now ?? new Date()).toISOString(),
   });
   // The record comes first: a result that cannot be recorded is not given.

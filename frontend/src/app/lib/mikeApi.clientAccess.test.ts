@@ -5,6 +5,7 @@ import {
     askClientDonna,
     getClientPieceText,
     getClientPieces,
+    getClientRequests,
     getClientQuestions,
     completeClientInvitation,
     getClientSelf,
@@ -131,6 +132,47 @@ describe("the client's questions, history and pieces (C7-5)", () => {
         reply({ ...PIECES.pieces[0], text: "PODER GENERAL." });
         expect((await getClientPieceText("a/b")).text).toBe("PODER GENERAL.");
         expect((fetchSpy.mock.calls as [string, RequestInit][]).map(([url]) => url)).toEqual(["/api/client/pieces", "/api/client/pieces/a%2Fb"]);
+    });
+
+    it("reads a page of the state of the retainer's requests (C7-5b), with the cursor only when there is one, encoded", async () => {
+        const REQUESTS = {
+            requests: [{ id: "r1", type_name: null, type_seed_key: "client_query", received_on: "2026-12-10", status: "in_progress", closed_on: null }],
+            next_before: "2026-12-10.00000000-0000-4000-8000-000000001001",
+        };
+        reply(REQUESTS);
+        const controller = new AbortController();
+        expect(await getClientRequests(undefined, controller.signal)).toEqual(REQUESTS);
+        expect(await getClientRequests(null)).toEqual(REQUESTS);
+        expect(await getClientRequests("")).toEqual(REQUESTS);
+        expect(await getClientRequests("2026-12-10.00000000-0000-4000-8000-000000001001")).toEqual(REQUESTS);
+        expect((fetchSpy.mock.calls as [string, RequestInit][]).map(([url, init]) => [init.method, url])).toEqual([
+            ["GET", "/api/client/requests"],
+            ["GET", "/api/client/requests"],
+            ["GET", "/api/client/requests"],
+            ["GET", "/api/client/requests?before=2026-12-10.00000000-0000-4000-8000-000000001001"],
+        ]);
+        expect((fetchSpy.mock.calls[0] as [string, RequestInit])[1].signal).toBe(controller.signal);
+    });
+
+    it("fails with a malformed requests answer, whatever part of it is wrong, and with the server's code for a bad cursor", async () => {
+        const one = { id: "r1", type_name: "Contratos", type_seed_key: null, received_on: "2026-12-10", status: "received", closed_on: null };
+        for (const bad of [
+            null,
+            { requests: "x", next_before: null },
+            { requests: [], next_before: 7 },
+            { requests: [null], next_before: null },
+            { requests: [{ ...one, id: 1 }], next_before: null },
+            { requests: [{ ...one, received_on: 3 }], next_before: null },
+            { requests: [{ ...one, status: "closed" }], next_before: null },
+            { requests: [{ ...one, type_name: 4 }], next_before: null },
+            { requests: [{ ...one, type_seed_key: 4 }], next_before: null },
+            { requests: [{ ...one, closed_on: 4 }], next_before: null },
+        ]) {
+            reply(bad);
+            await expect(getClientRequests()).rejects.toThrow("Malformed client requests response");
+        }
+        reply({ code: "client_requests_bad_page", detail: "x" }, 400);
+        await expect(getClientRequests("nope")).rejects.toMatchObject({ status: 400, code: "client_requests_bad_page" });
     });
 
     it("fails with a malformed answer, whatever part of it is wrong", async () => {

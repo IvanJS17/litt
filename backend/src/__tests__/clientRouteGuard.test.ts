@@ -113,6 +113,7 @@ const EXPECTED_CLIENT_ROUTES: string[] = [
     "POST /client/terms-acceptance",
     "POST /client/questions",
     "GET /client/questions",
+    "GET /client/requests",
     "GET /client/pieces",
     "GET /client/pieces/:pieceId",
 ];

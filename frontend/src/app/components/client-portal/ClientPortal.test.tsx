@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ClientPortalAnswer, ClientPortalPiece, ClientPortalQuestion } from "@mike/contracts";
+import type { ClientPortalAnswer, ClientPortalPiece, ClientPortalQuestion, ClientPortalRequest } from "@mike/contracts";
 import esMX from "../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { MikeApiError } from "@/app/lib/mikeApi";
@@ -11,12 +11,13 @@ import { ClientPortalAsk } from "./ClientPortalAsk";
 // What a signed-in client does in the portal (docs/client-accounts.md, C7-5): asks Donna (one id per send, the same one on a retry),
 // reads their own questions and what they were told, opens a piece as text, and what each failure looks like. The calls are mocked; the
 // server's own checks are in the backend suites.
-const mocks = vi.hoisted(() => ({ ask: vi.fn(), questions: vi.fn(), pieces: vi.fn(), piece: vi.fn(), notifyError: vi.fn(), end: vi.fn(), signOut: vi.fn() }));
+const mocks = vi.hoisted(() => ({ ask: vi.fn(), questions: vi.fn(), pieces: vi.fn(), piece: vi.fn(), requests: vi.fn(), notifyError: vi.fn(), end: vi.fn(), signOut: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     askClientDonna: mocks.ask,
     getClientQuestions: mocks.questions,
     getClientPieces: mocks.pieces,
+    getClientRequests: mocks.requests,
     getClientPieceText: mocks.piece,
 }));
 vi.mock("@/app/lib/userFacingError", async (importOriginal) => ({
@@ -43,6 +44,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     mocks.questions.mockResolvedValue({ questions: [], next_before: null });
     mocks.pieces.mockResolvedValue({ pieces: [PIECE] });
+    mocks.requests.mockResolvedValue({ requests: [], next_before: null });
     mocks.ask.mockResolvedValue(ANSWER);
     mocks.piece.mockResolvedValue({ ...PIECE, text: "PODER GENERAL. El apoderado puede recibir notificaciones." });
 });
@@ -316,6 +318,103 @@ describe("the pieces", () => {
         renderPortal();
         await user.click(await screen.findByRole("button", { name: "Read: poder.docx" }));
         await waitFor(() => expect(mocks.end).toHaveBeenCalledWith({ kind: "signed_out" }));
+    });
+});
+
+describe("the state of the retainer's requests (C7-5b)", () => {
+    const req = (n: number, over: Partial<ClientPortalRequest> = {}): ClientPortalRequest => ({
+        id: `r${n}`, type_name: null, type_seed_key: "client_query", received_on: "2026-12-10", status: "received", closed_on: null, ...over,
+    });
+
+    it("lists the type, the day received and the state in plain text, and nothing else; a renamed type shows its name, an unnamed one the default's", async () => {
+        mocks.requests.mockResolvedValue({
+            requests: [
+                req(1),
+                req(2, { type_name: "Contratos de la casa", type_seed_key: "contracts_clients", status: "in_progress" }),
+                req(3, { status: "answered", closed_on: "2026-12-12" }),
+                req(4, { status: "cancelled", closed_on: null, type_seed_key: null }),
+            ],
+            next_before: null,
+        });
+        renderPortal();
+        expect(await screen.findByRole("heading", { name: "Your requests" })).toBeInTheDocument();
+        const items = await screen.findAllByTestId("portal-request");
+        expect(items.map((one) => one.textContent)).toEqual([
+            "Client questionReceived on December 10, 2026Status: received",
+            "Contratos de la casaReceived on December 10, 2026Status: in progress",
+            "Client questionReceived on December 10, 2026Status: answered on December 12, 2026",
+            "RequestReceived on December 10, 2026Status: cancelled",
+        ]);
+        expect(screen.getByText(/You only see the type, the date and the status here\./)).toBeInTheDocument();
+        // Plain text: no pill, no button, no link inside the list; no «Load more» without a next page.
+        for (const item of items) expect(within(item).queryByRole("button")).toBeNull();
+        expect(screen.queryAllByRole("button", { name: "Load more" })).toHaveLength(0);
+    });
+
+    it("speaks Spanish, with the glossary's words", async () => {
+        mocks.requests.mockResolvedValue({ requests: [req(1, { status: "in_progress" }), req(2, { status: "answered", closed_on: "2026-12-12" })], next_before: null });
+        renderPortal("es-MX");
+        expect(await screen.findByRole("heading", { name: "Tus solicitudes" })).toBeInTheDocument();
+        const items = await screen.findAllByTestId("portal-request");
+        expect(items.map((one) => one.textContent)).toEqual([
+            "Consulta del clienteRecibida el 10 de diciembre de 2026Estado: en proceso",
+            "Consulta del clienteRecibida el 10 de diciembre de 2026Estado: respondida el 12 de diciembre de 2026",
+        ]);
+    });
+
+    it("says there are none yet, and shows the loading state first", async () => {
+        let resolve!: (value: unknown) => void;
+        mocks.requests.mockReturnValue(new Promise((done) => (resolve = done)));
+        renderPortal();
+        expect(await screen.findByText("Loading your requests")).toBeInTheDocument();
+        resolve({ requests: [], next_before: null });
+        expect(await screen.findByText("There are no requests yet.")).toBeInTheDocument();
+    });
+
+    it("loads the older page with the cursor, appends it once (no repeats), and keeps the list when that fails, offering a retry", async () => {
+        const user = userEvent.setup();
+        mocks.requests.mockResolvedValueOnce({ requests: [req(1), req(2)], next_before: "cursor-1" });
+        renderPortal();
+        expect(await screen.findAllByTestId("portal-request")).toHaveLength(2);
+        mocks.requests.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        await user.click(screen.getByRole("button", { name: "Load more" }));
+        await waitFor(() => expect(mocks.notifyError).toHaveBeenCalledTimes(1));
+        expect(mocks.notifyError.mock.calls[0][1]).toMatchObject({ action: "Could not load more requests." });
+        expect(screen.getAllByTestId("portal-request")).toHaveLength(2);
+        mocks.requests.mockResolvedValueOnce({ requests: [req(2), req(3)], next_before: null });
+        await user.click(screen.getByRole("button", { name: "Load more" }));
+        await waitFor(() => expect(screen.getAllByTestId("portal-request")).toHaveLength(3));
+        expect(mocks.requests).toHaveBeenLastCalledWith("cursor-1");
+        expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    });
+
+    it("reports a failure to load once, with a retry that reads again", async () => {
+        const user = userEvent.setup();
+        mocks.requests.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        renderPortal();
+        expect(await screen.findByText("Could not load your requests.")).toBeInTheDocument();
+        expect(mocks.notifyError).toHaveBeenCalledTimes(1);
+        mocks.requests.mockResolvedValueOnce({ requests: [req(1)], next_before: null });
+        const retry = within(screen.getByText("Could not load your requests.").closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Retry" });
+        await user.click(retry);
+        expect(await screen.findByTestId("portal-request")).toBeInTheDocument();
+    });
+
+    it("hands a lost session or moved terms, at the first page or the next, to the page, with no message of its own", async () => {
+        const user = userEvent.setup();
+        mocks.requests.mockRejectedValueOnce(new MikeApiError({ message: "x", status: 401, code: "client_session_required" }));
+        const { unmount } = renderPortal();
+        await waitFor(() => expect(mocks.end).toHaveBeenCalledWith({ kind: "signed_out" }));
+        expect(mocks.notifyError).not.toHaveBeenCalled();
+        unmount();
+        mocks.end.mockClear();
+        mocks.requests.mockResolvedValueOnce({ requests: [req(1)], next_before: "c" });
+        renderPortal();
+        await screen.findByTestId("portal-request");
+        mocks.requests.mockRejectedValueOnce(new MikeApiError({ message: "x", status: 403, code: "client_terms_acceptance_required", params: { terms_version: "2027-01-15" } }));
+        await user.click(screen.getByRole("button", { name: "Load more" }));
+        await waitFor(() => expect(mocks.end).toHaveBeenCalledWith({ kind: "terms", version: "2027-01-15" }));
+        expect(mocks.notifyError).not.toHaveBeenCalled();
     });
 });
 
