@@ -9,11 +9,12 @@ import { ClientPortalAsk } from "./ClientPortalAsk";
 import { ClientPortalHistory } from "./ClientPortalHistory";
 import { ClientPortalPiece } from "./ClientPortalPiece";
 import { ClientPortalPieces } from "./ClientPortalPieces";
+import { ClientPortalRequests } from "./ClientPortalRequests";
 import type { OnClientAccessEnd } from "./clientSessionEnd";
 
 /**
  * What a signed-in client sees (docs/client-accounts.md, C7-5): the greeting, a box to ask Donna, their own questions and what they
- * were told, and the pieces Donna answers from, each readable as text. Everything is the server's: this decides nothing about who may read
+ * were told, the state of the retainer's requests (C7-5b), and the pieces Donna answers from, each readable as text. Everything is the server's: this decides nothing about who may read
  * what. A piece opens in place of the rest, and «back» returns to it.
  */
 export function ClientPortal({ self, busy, onSignOut, onAccessEnd }: { self: ClientSelf; busy: boolean; onSignOut: () => void; onAccessEnd: OnClientAccessEnd }) {
@@ -39,6 +40,7 @@ export function ClientPortal({ self, busy, onSignOut, onAccessEnd }: { self: Cli
                 <>
                     <ClientPortalAsk onAsked={onAsked} onAccessEnd={onAccessEnd} />
                     <ClientPortalHistory reloadKey={asked} onOpenPiece={setPieceId} onAccessEnd={onAccessEnd} />
+                    <ClientPortalRequests onAccessEnd={onAccessEnd} />
                     <ClientPortalPieces onOpenPiece={setPieceId} onAccessEnd={onAccessEnd} />
                 </>
             )}

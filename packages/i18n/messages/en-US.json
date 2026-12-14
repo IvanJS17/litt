@@ -6238,6 +6238,27 @@
         "sourceAnswer": "The lawyer's answer of {date}",
         "sourceAnswerUndated": "The lawyer's answer"
       },
+      "requests": {
+        "title": "Your requests",
+        "subtitle": "The requests that reached your firm through WhatsApp or this portal, and where they stand. You only see the type, the date and the status here.",
+        "loading": "Loading your requests",
+        "empty": "There are no requests yet.",
+        "couldNotLoad": "Could not load your requests.",
+        "couldNotLoadMore": "Could not load more requests.",
+        "retry": "Retry",
+        "loadMore": "Load more",
+        "loadingMore": "Loading…",
+        "untyped": "Request",
+        "received": "Received on {date}",
+        "status": {
+          "received": "Status: received",
+          "in_progress": "Status: in progress",
+          "answered": "Status: answered on {date}",
+          "answeredUndated": "Status: answered",
+          "cancelled": "Status: cancelled on {date}",
+          "cancelledUndated": "Status: cancelled"
+        }
+      },
       "pieces": {
         "title": "What Donna can read",
         "subtitle": "These are the pieces your firm marked for you. Donna answers only from them.",

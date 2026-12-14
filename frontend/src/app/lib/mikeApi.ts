@@ -8413,6 +8413,31 @@ export async function getClientQuestions(before?: number | null, signal?: AbortS
     return page;
 }
 
+const REQUEST_STATUSES = ["received", "in_progress", "answered", "cancelled"];
+
+/** One page of the state of the requests of the person's retainer that came in through a door of the client (C7-5b), newest first. `before` is the `next_before` of the page before. */
+export async function getClientRequests(before?: string | null, signal?: AbortSignal): Promise<import("@mike/contracts").ClientPortalRequests> {
+    const suffix = typeof before === "string" && before !== "" ? `?before=${encodeURIComponent(before)}` : "";
+    const page = await clientRequest<import("@mike/contracts").ClientPortalRequests>("client.session", `/client/requests${suffix}`, { signal });
+    if (
+        !isPlainObject(page) ||
+        !Array.isArray(page.requests) ||
+        !(page.next_before === null || typeof page.next_before === "string") ||
+        !page.requests.every(
+            (one) =>
+                isPlainObject(one) &&
+                typeof one.id === "string" &&
+                typeof one.received_on === "string" &&
+                REQUEST_STATUSES.includes(one.status as string) &&
+                (one.type_name === null || typeof one.type_name === "string") &&
+                (one.type_seed_key === null || typeof one.type_seed_key === "string") &&
+                (one.closed_on === null || typeof one.closed_on === "string"),
+        )
+    )
+        throw new Error("Malformed client requests response");
+    return page;
+}
+
 /** The pieces Donna answers from now: title, marked version and date of the mark. */
 export async function getClientPieces(signal?: AbortSignal): Promise<import("@mike/contracts").ClientPortalPieces> {
     const value = await clientRequest<import("@mike/contracts").ClientPortalPieces>("client.session", "/client/pieces", { signal });

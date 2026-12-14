@@ -6238,6 +6238,27 @@
         "sourceAnswer": "Respuesta del abogado del {date}",
         "sourceAnswerUndated": "Respuesta del abogado"
       },
+      "requests": {
+        "title": "Tus solicitudes",
+        "subtitle": "Las solicitudes que llegaron a tu despacho por WhatsApp o por este portal, y en qué van. Aquí solo ves el tipo, la fecha y el estado.",
+        "loading": "Cargando tus solicitudes",
+        "empty": "Todavía no hay solicitudes.",
+        "couldNotLoad": "No se pudieron cargar tus solicitudes.",
+        "couldNotLoadMore": "No se pudieron cargar más solicitudes.",
+        "retry": "Reintentar",
+        "loadMore": "Cargar más",
+        "loadingMore": "Cargando…",
+        "untyped": "Solicitud",
+        "received": "Recibida el {date}",
+        "status": {
+          "received": "Estado: recibida",
+          "in_progress": "Estado: en proceso",
+          "answered": "Estado: respondida el {date}",
+          "answeredUndated": "Estado: respondida",
+          "cancelled": "Estado: cancelada el {date}",
+          "cancelledUndated": "Estado: cancelada"
+        }
+      },
       "pieces": {
         "title": "Lo que Donna puede leer",
         "subtitle": "Estas son las piezas que tu despacho marcó para ti. Donna responde solo con ellas.",
