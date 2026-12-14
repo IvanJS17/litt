@@ -1,6 +1,6 @@
-# Client accounts (Donna layer 7, slices C7-1 to C7-5)
+# Client accounts (Donna layer 7, slices C7-1 to C7-5b)
 
-**State: C7-5 in review. Nobody can reach it in production: the firm's switch cannot be
+**State: C7-5b in review (C7-5 is in production, behind the switch). Nobody can reach it in production: the firm's switch cannot be
 turned on while the client terms are «pending».** This page describes the firm's
 switch «Cuentas de cliente» (C7-1), the identity of a client's account (C7-2), the
 invitation to it (C7-3) and how a person turns an invitation into access: password,
@@ -8,7 +8,8 @@ mandatory second factor, acceptance of the **client** terms, sign-in and session
 An account comes to exist only by an invitation to a person already authorized to ask the
 assistant, and removing that person closes it. **A signed-in client (C7-5) asks Donna, reads their
 own questions and what they were told, and reads, as text, the pieces Donna answers from** (§ «What a client sees and asks
-(C7-5)»): nothing else of the matter.
+(C7-5)»), **and the state of the retainer's requests that came in through a door of the client: kind, date and state** (§ «The state of the
+requests (C7-5b)»): nothing else of the matter.
 
 ## The firm's switch «Cuentas de cliente»
 
@@ -185,6 +186,7 @@ live router and fails for a route that is not listed or a session route that doe
 | `POST /client/terms-acceptance` | session | `{ version }`: accepts the CURRENT client terms |
 | `POST /client/questions` | session + current terms | C7-5, `{ question, client_message_id, locale? }` → `{ result: "answered" \| "escalated" \| "unavailable", text, citations }` |
 | `GET /client/questions?before=<seq>` | session + current terms | C7-5, the person's OWN questions, newest first, 20 a page: `{ questions, next_before }` |
+| `GET /client/requests?before=<cursor>` | session + current terms | C7-5b, kind, date received and state of the retainer's client-door requests, newest first, 20 a page: `{ requests, next_before }` |
 | `GET /client/pieces` | session + current terms | C7-5, the pieces Donna may cite now: title, marked version, date of the mark |
 | `GET /client/pieces/:pieceId` | session + current terms | C7-5, the TEXT of one piece (the same text Donna reads); no file |
 
@@ -325,8 +327,15 @@ bound to whoever invites them.
   as `cap_reached`.
 - **One request per send.** The browser makes a UUID v4 (`client_message_id`) for each send and keeps it for a retry of the same text. The
   escalation key is `escalationIntakeKey("portal", "<accountId>:<client_message_id>")`: the same send, repeated, makes ONE request; the same id
-  from another person is another send. An id that is not a UUID v4 is 400 `client_message_id_invalid`. (A repeated send that was
-  ANSWERED asks the model again and records a second row: only the request is idempotent.)
+  from another person is another send. An id that is not a UUID v4 is 400 `client_message_id_invalid`.
+- **A repeated send is answered from its record (C7-5b).** The record of the question keeps the browser's `client_message_id`
+  (`client_assistant_events.client_message_id`, migration `20261214_01_litt_portal_send_id.sql`; null on every other door; unique per account). A
+  send that already has its record, answered, handed over or «unavailable», is returned as recorded: the same text and the pieces it rests on
+  (read again under rule 2), with no second call to the model, no second place of the cap and no second record. Two sends of the same id racing
+  each other: the unique index refuses the second record and that send returns the first one.
+- **The lawyer loses the matter between the check and the request (C7-5b).** If the person Donna acts for passes `checkIntakeTarget` and then
+  loses write before the request for the lawyers is made, the request is refused (`EscalationRefusedError`) and the portal falls to the SAME
+  recorded `unavailable` path as a failed check (the record and the fixed phrase), never a 500. A failure of the system is still a failure.
 - **What the client is told.** `text` is exactly what the record keeps as sent: Donna's answer (with the pieces it rests on in `citations`),
   the fixed hand-over phrase (`escalated`: the lawyers have the question) or the phrase above (`unavailable`). Never a reason, a request, a person of
   the firm, a model or a provider's error. `locale` (`es-MX` by default, `en-US`) picks the language of the fixed phrases.
@@ -337,6 +346,23 @@ bound to whoever invites them.
 (`?before=<seq>`, 400 `client_questions_bad_page` for a bad cursor). Never another person's question of the same client, never WhatsApp's, never
 the lawyer's test. A cited document is shown only while the lawyer the portal acts for can still open it (rule 2); a result with no request that
 reads `unavailable` is shown as such. A person removed from the list has no session any more (401): the access is judged on every request.
+
+### The state of the requests (C7-5b)
+
+`GET /client/requests?before=<cursor>` answers `{ requests, next_before }`, newest received first, 20 a page (`next_before` is `"<received_on>.<id>"`; any
+other cursor is 400 `client_requests_bad_page`). Behind the same session, terms and switch guards as the rest (`CLIENT_PORTAL_ROUTE_LIST`).
+
+**Which requests.** Those of **the retainer of the account** that came in through **a door of the client**, told by structured data and never by text:
+`matter_requests.origin = 'client_donna'` (an escalation of Donna: WhatsApp group or portal) or an `intake_key` that starts with `whatsapp:` (a request
+the assigned WhatsApp group made, W-3). It is the state of the retainer, not only of this person's questions. **Left out in v1:** the ones that came in by
+email (the sender may be anyone: there is no structured link to an authorized person) and the ones the firm made by hand. Never another matter's.
+
+**What is shown of each**, a closed list built field by field (`requests.client.ts`): `id`, `type_name` (the name the firm gave the type; null when it
+was never renamed) and `type_seed_key` (the default type, which the page words in the reader's language), `received_on`, `status` and `closed_on`.
+The firm's six states reach the client as four: `received` → `received`; `in_review`, `with_client`, `with_counterparty` → `in_progress`; `closed` →
+`answered`; `cancelled` → `cancelled` (the page says «recibida», «en proceso», «respondida», «cancelada»). **Never:** title, the client's question,
+the reason it was handed over, urgency, who has it or their level, notes, rounds, documents, playbooks, who created it. A test holds the exact list of
+keys and fills every internal column of the rows to see that none leaks.
 
 ### The pieces and their text
 
@@ -357,17 +383,19 @@ not exist is the same 404.
 
 `/client`: the greeting and the firm, a short notice (Donna answers only from what the firm marked for the client; if she cannot, she passes the question to
 the lawyer), the box to ask, «Tus preguntas» (the person's own, with «Cargar más» and the pieces each answer rests on, each opening its text),
-and «Lo que Donna puede leer» (the pieces; a piece opens as plain text). es-MX and en-US, tú. For the lawyer, «Conversaciones con Donna» shows the
+«Tus solicitudes» (C7-5b: kind, day received and state in plain text, with «Cargar más» and an empty state), and «Lo que Donna puede leer» (the pieces; a piece opens as plain text). es-MX and en-US, tú. For the lawyer, «Conversaciones con Donna» shows the
 door «Portal» and the name of the authorized person of that account.
 
 ### Texts new for the client (for legal)
 
 The fixed phrase «Donna no puede responder por ahora. Comunícate con tu despacho.» / «Donna can't answer right now. Please contact your firm.»,
-the notice above, and the portal's screen texts (`clientAccess.portal.*` in both catalogs). The hand-over phrase is the existing one.
+the notice above, and the portal's screen texts (`clientAccess.portal.*` in both catalogs, including «Tus solicitudes» of C7-5b: its subtitle «Las
+solicitudes que llegaron a tu despacho por WhatsApp o por este portal, y en qué van. Aquí solo ves el tipo, la fecha y el estado.», «Recibida el {fecha}»,
+«Estado: recibida / en proceso / respondida el {fecha} / cancelada el {fecha}» and the empty state «Todavía no hay solicitudes.»). The hand-over phrase is the existing one.
 
 ### What is still not possible
 
-No client MCP (C7-6), no status of the client's requests (C7-5b), no file download. In production nothing here
+No client MCP (C7-6), no notifications, no detail of a request, no requests made by email or by hand in the client's list, no file download. In production nothing here
 is reachable: the firm's switch cannot be turned on until legal delivers the client terms. The invitation email goes out only
 when the SMTP settings are set (above). Nothing in these tables is deleted automatically (retention is an open decision,
 TD-008). Password hashes of replaced credentials stay in the insert-only table.
@@ -390,6 +418,9 @@ and `membershipStepUp.test.ts` (the second factor on the switch and on the invit
 C7-5: `clientPortalQuestions.routes.test.ts` (asking, the own history, the pieces and their text, the lawyer who lost the matter, the shared cap, one
 request per send), `clientPortalQuestions.rateLimit.test.ts`, `clientPortalDoor.migration.test.ts` and `clientPortalDoor.postgres.test.ts` (the record's checks),
 `clientSessions.slots.test.ts`, and the frontend suites `client-portal/ClientPortal.test.tsx` and `app/client/page.test.tsx`.
+C7-5b: `clientPortalRequests.routes.test.ts` (which requests, the closed list of keys, the six states as four, another matter's, paging, the guards),
+the reservations of C7-5 in `clientPortalQuestions.routes.test.ts` (a lost write is an «unavailable» record, a repeated send is answered from its record),
+`clientPortalSendId.migration.test.ts`, the send-id check in `clientPortalDoor.postgres.test.ts`, and the frontend sections of `ClientPortal.test.tsx`.
 C7-4: `clientAccess.routes.test.ts` (set-up, sign-in, sessions, re-invitation, client terms, Origin),
 `clientAccess.rateLimit.test.ts`, `clientSessionIsNotAFirmSession.routes.test.ts` (real `requireAuth`), `clientCredentials.test.ts`
 (password policy, scrypt, TOTP with fixed times and the RFC 6238 vectors), `clientAccess.migration.test.ts`,

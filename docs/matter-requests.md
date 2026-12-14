@@ -244,10 +244,18 @@ never read its requests. What they get is **numbers**: `GET
 - `src/application/exports/__tests__/buildJsonExport.matterRequests.test.ts`.
 - `frontend/src/app/components/requests/*.test.tsx`.
 
+## What the client sees of the requests (C7-5b)
+
+A client with an account (docs/client-accounts.md) sees, in their portal, the **kind, the day received and the state** of the retainer's requests that came in
+through a door of the client: an escalation of Donna (`origin = 'client_donna'`) and a request of the assigned WhatsApp group (`intake_key` starting with
+`whatsapp:`, W-3). The state is told in four values (`received`; `in_review`, `with_client` and `with_counterparty` as `in_progress`; `closed` as `answered`;
+`cancelled`), with `closed_on` when there is one. The ones that came in by email and the ones made by hand are not shown in v1. **Nothing else of a request
+leaves** (no title, question, reason, urgency, assignee, notes, rounds, documents or playbooks): `GET /client/requests`, `requests.client.ts`.
+
 ## Not here
 
 Hours, estimates or time tracking; a client entity; the public request form;
-notifications; the client's own view. (Classification of requests by a model is
+notifications; the client's own detail of a request (only kind, date and state, above). (Classification of requests by a model is
 Donna's triage: docs/request-triage.md.)
 
 ## A capability flag uses the predicate its write uses
