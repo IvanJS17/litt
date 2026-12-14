@@ -154,6 +154,9 @@ export function normalizeTotpCode(value: unknown): string | null {
 export function verifyTotp(secretBase32: string, code: unknown, nowMs: number = Date.now()): number | null {
   const normalized = normalizeTotpCode(code);
   if (!normalized) return null;
+  // A secret that is not base32 matches nothing: the caller answers its one refusal, never an error.
+  const key = base32Decode(secretBase32);
+  if (!key || key.length === 0) return null;
   const current = totpStepAt(nowMs);
   const given = Buffer.from(normalized, "utf8");
   let matched: number | null = null;

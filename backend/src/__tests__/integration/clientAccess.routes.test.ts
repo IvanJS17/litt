@@ -453,6 +453,16 @@ describe("a code of the second factor works once", () => {
         expect(tables().client_account_totp_uses.map((u) => u.step)).toEqual([totpStepAt(Date.now()) - 1, totpStepAt(Date.now())]);
     });
 
+    it("two sign-ins sent at the same moment with the same code: exactly one starts a session, the other gets the one generic answer", async () => {
+        const { secret } = await setUp();
+        const usesBefore = tables().client_account_totp_uses.length;
+        const sessionsBefore = tables().client_sessions.length;
+        const answers = await Promise.all([signIn(credentials(secret, 0)), signIn(credentials(secret, 0))]);
+        expect(answers.map((a) => a.status).sort()).toEqual([200, 401]);
+        expect(tables().client_account_totp_uses.length - usesBefore).toBe(1);
+        expect(tables().client_sessions.length - sessionsBefore).toBe(1);
+    });
+
     it("an older code that is still inside the window is refused after a newer one was used; the next code is accepted", async () => {
         const { secret } = await setUp();
         expect((await signIn(credentials(secret, 1))).status).toBe(200);

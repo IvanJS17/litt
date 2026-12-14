@@ -214,11 +214,13 @@ bounds never verifies. Nothing logs a password, a code, a secret, a token or an 
 
 `POST /client/session { email, password, totp_code }`. **Any wrong field, an email that names nothing, an account
 with no credentials yet, a person who was removed, a firm with the switch off: the same 401 `client_sign_in_failed`**,
-with the same work done (a hash that nobody holds the password of is verified when there is nothing to verify). A person
-who has accounts in more than one matter (same email) signs in to the one whose password and code match.
+with the same work done: every sign-in checks exactly five password-and-code pairs, the missing ones against a hash and a
+secret nobody holds, so the time says nothing about whether the email exists or how many accounts share it. A person who has
+accounts in more than one matter (same email, at most five) signs in to the one whose password and code match.
 Limits (rule 6; the address comes only from the trusted proxies, `TRUST_PROXY_HOPS`): **10 refused attempts per account and
 client address, and 100 per account across addresses, per 15 minutes** (`RATE_LIMIT_CLIENT_SIGNIN_ACCOUNT_MAX`,
-`RATE_LIMIT_CLIENT_SIGNIN_GLOBAL_MAX`, `RATE_LIMIT_CLIENT_SIGNIN_WINDOW_MINUTES`; the key is a digest of the email). Completing an
+`RATE_LIMIT_CLIENT_SIGNIN_GLOBAL_MAX`, `RATE_LIMIT_CLIENT_SIGNIN_WINDOW_MINUTES`; the key is a digest of the email normalized exactly as the account lookup normalizes it, `lib/clientEmail.ts`, so every
+spelling of one address, Unicode forms included, shares one budget). Completing an
 invitation: **10 refused attempts per invitation** per 15 minutes whatever the address
 (`RATE_LIMIT_CLIENT_COMPLETE_MAX`), because the code is six digits. The routes also pass the invitation page's per-address limit.
 

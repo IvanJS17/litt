@@ -53,6 +53,16 @@ describe("the client sign-in's limits", () => {
         for (const email of ["dora@cliente.example", " DORA@cliente.example ", "Dora@Cliente.example"]) expect((await attempt(email, "1.1.1.1, 6.6.6.6")).status).toBe(401);
         expect((await attempt("dora@cliente.example", "1.1.1.1, 6.6.6.6")).status).toBe(429);
     });
+
+    it("does not let another Unicode form of the same address start a new count: the key is normalized as the account lookup is", async () => {
+        // Full-width letters and «＠» are the same address after NFKC, which is how the account is found (lib/clientEmail.ts).
+        for (const email of ["elsa@cliente.example", "ｅｌｓａ＠cliente.example", "ＥＬＳＡ@ｃｌｉｅｎｔｅ.example"]) expect((await attempt(email, "1.1.1.1, 6.6.6.7")).status).toBe(401);
+        expect((await attempt("ｅｌｓａ@cliente.example", "1.1.1.1, 6.6.6.7")).status).toBe(429);
+        // ...and across addresses too.
+        for (const address of ["6.6.7.1", "6.6.7.2", "6.6.7.3"]) expect((await attempt("ｆｅｌｉｐｅ＠cliente.example", `1.1.1.1, ${address}`)).status).toBe(401);
+        for (const address of ["6.6.7.4", "6.6.7.5", "6.6.7.6"]) expect((await attempt("felipe@cliente.example", `1.1.1.1, ${address}`)).status).toBe(401);
+        expect((await attempt("felipe@cliente.example", "1.1.1.1, 6.6.7.8")).status).toBe(429);
+    });
 });
 
 describe("the second factor of an invitation", () => {

@@ -68,6 +68,7 @@ import { myRetainersRouter, retainerReportRouter } from "./modules/retainer-repo
 import { clientAnswersRouter } from "./modules/client-library/client-library.answers.routes";
 import { clientAssistantRouter } from "./modules/client-library/client-library.assistant.routes";
 import { clientLibraryRouter } from "./modules/client-library/client-library.routes";
+import { normalizeClientEmail } from "./lib/clientEmail";
 import { clientPortalRouter } from "./modules/client-portal/client-portal.routes";
 import { clientResponseHeaders } from "./middleware/clientAccounts";
 import { emailIntakeRouter } from "./modules/email-intake/emailIntake.routes";
@@ -424,7 +425,12 @@ const clientInvitationLimiter = makeLimiter({
 });
 
 // Sign-in of a client (POST /client/session; rule 6): per (account, client address), and, much larger, per account across
-// addresses. The key is a digest of the email, so no address enters the limiter store. Only a refusal for a wrong credential counts.
+// addresses. The key is a digest of the email normalized exactly as the account lookup normalizes it (lib/clientEmail.ts), so
+// every spelling of one address shares one budget; no address enters the limiter store. Only a refusal for a wrong credential counts.
+function clientAccountDigest(req: express.Request): string | null {
+  const email = normalizeClientEmail(req.body?.email);
+  return email ? createHash("sha256").update(email).digest("hex") : null;
+}
 const clientSignInOnly = (req: express.Request) => req.method !== "POST" || req.path !== "/";
 const clientSignInWasNotRefusal = (_req: express.Request, res: express.Response) => res.locals.clientCredentialRejected !== true;
 const clientSignInAccountLimiter = makeLimiter({
@@ -435,7 +441,7 @@ const clientSignInAccountLimiter = makeLimiter({
   skipSuccessfulRequests: true,
   requestWasSuccessful: clientSignInWasNotRefusal,
   keyGenerator: (req) => {
-    const digest = loginAccountDigest(req);
+    const digest = clientAccountDigest(req);
     return digest ? `client-email:${digest}:${loginClient(req)}` : `client-ip:${loginClient(req)}`;
   },
 });
@@ -447,7 +453,7 @@ const clientSignInGlobalLimiter = makeLimiter({
   skipSuccessfulRequests: true,
   requestWasSuccessful: clientSignInWasNotRefusal,
   keyGenerator: (req) => {
-    const digest = loginAccountDigest(req);
+    const digest = clientAccountDigest(req);
     return digest ? `client-email:${digest}` : `client-ip:${loginClient(req)}`;
   },
 });

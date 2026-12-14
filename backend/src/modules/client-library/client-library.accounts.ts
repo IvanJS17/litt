@@ -21,6 +21,9 @@ import { endOpenInvitations } from "./client-library.invitations.read";
 import type { InvitationRevokeReason } from "./client-library.invitations.shared";
 import { personEvents } from "./client-library.people.read";
 import { derivePeople } from "./client-library.people.shared";
+import { CLIENT_ACCOUNT_EMAIL_MAX_CHARS, normalizeClientEmail } from "../../lib/clientEmail";
+
+export { CLIENT_ACCOUNT_EMAIL_MAX_CHARS, normalizeClientEmail };
 
 /** The firm has «Cuentas de cliente» off (409). */
 export const CLIENT_ACCOUNTS_OFF_CODE = "client_accounts_off";
@@ -33,7 +36,6 @@ export const CLIENT_ACCOUNT_EXISTS_CODE = "client_account_exists";
 /** The email is not one an invitation could be sent to (400). */
 export const CLIENT_ACCOUNT_EMAIL_INVALID_CODE = "client_account_email_invalid";
 
-export const CLIENT_ACCOUNT_EMAIL_MAX_CHARS = 254;
 
 const NOT_FOUND = "Not found";
 
@@ -62,19 +64,6 @@ export type ClientAccount = {
 };
 
 export type ClientAccountClosed = { account_id: string; closed: true; changed: boolean };
-
-/** The email as stored: Unicode-normalized, trimmed, lower case. Null when it is not a plausible address of one person. */
-export function normalizeClientEmail(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const email = value.normalize("NFKC").trim().toLowerCase();
-  if (email.length < 3 || email.length > CLIENT_ACCOUNT_EMAIL_MAX_CHARS) return null;
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069\s]/.test(email)) return null;
-  // One «@», something before it, and a dot inside the domain with something on each side (what the table's check asks).
-  const at = email.indexOf("@");
-  if (at < 1 || at !== email.lastIndexOf("@")) return null;
-  return email.slice(at + 2, -1).includes(".") ? email : null;
-}
 
 export type AccountRow = { id: string; matter_id: string; person_id: string; email: string; created_at: string };
 

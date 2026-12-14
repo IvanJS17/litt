@@ -77,6 +77,11 @@ describe("the second factor (RFC 6238)", () => {
         expect(verifyTotp(RFC_SECRET, totpCodeForStep(RFC_SECRET, step - 1), edge)).toBeNull();
     });
 
+    it("a secret that is not base32 matches no code instead of failing (the sign-in keeps its one refusal)", () => {
+        expect(verifyTotp("not base32 !!", "123456", 1_234_567_890_000)).toBeNull();
+        expect(verifyTotp("", "123456", 1_234_567_890_000)).toBeNull();
+    });
+
     it("refuses anything that is not six digits, and a wrong code", () => {
         const now = 59_000;
         const good = totpCodeForStep(RFC_SECRET, totpStepAt(now));
