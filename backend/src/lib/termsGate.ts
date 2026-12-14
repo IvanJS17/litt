@@ -85,4 +85,8 @@ export const CLIENT_PORTAL_ROUTE_LIST: ReadonlyArray<{
   { method: "DELETE", path: "/session", access: "client_session", termsPending: true, reason: "signing out never waits for the terms" },
   { method: "POST", path: "/terms-acceptance", access: "client_session", termsPending: true, reason: "accepting the current client terms" },
   { method: "GET", path: "/me", access: "client_session", reason: "the landing needs the current client terms accepted" },
+  { method: "POST", path: "/questions", access: "client_session", reason: "asking Donna is the portal's use; it waits for the current client terms" },
+  { method: "GET", path: "/questions", access: "client_session", reason: "the person's own history waits for the current client terms" },
+  { method: "GET", path: "/pieces", access: "client_session", reason: "the pieces Donna answers from wait for the current client terms" },
+  { method: "GET", path: "/pieces/:pieceId", access: "client_session", reason: "the text of a piece waits for the current client terms" },
 ];

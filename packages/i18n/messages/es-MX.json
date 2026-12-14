@@ -1879,6 +1879,10 @@
       "client_library_not_retainer": "Solo un asunto de iguala tiene documentos para el cliente.",
       "client_library_version_not_current": "El documento tiene una versión más nueva. Recarga y marca la actual.",
       "client_library_matter_archived": "El asunto está archivado, así que sus documentos para el cliente no pueden cambiar.",
+      "client_question_required": "Escribe tu pregunta.",
+      "client_question_too_long": "La pregunta es demasiado larga. Acórtala e inténtalo de nuevo.",
+      "client_message_id_invalid": "No se pudo enviar la pregunta. Recarga la página e inténtalo de nuevo.",
+      "client_questions_bad_page": "No se pudieron paginar tus preguntas. Recarga la página.",
       "matter_owner_required": "Solo quien lleva el asunto puede hacer esto.",
       "matter_owner_target_invalid": "Elige a un miembro actual del despacho.",
       "matter_write_required": "Solo quien lleva el asunto y los editores pueden cambiar sus solicitudes.",
@@ -5985,7 +5989,8 @@
     "loadingMore": "Cargando…",
     "door": {
       "whatsapp": "WhatsApp",
-      "prueba": "Probar como cliente"
+      "prueba": "Probar como cliente",
+      "portal": "Portal"
     },
     "askerClient": "Persona autorizada",
     "askerClientNamed": "{name} (persona autorizada)",
@@ -5996,6 +6001,9 @@
     "handedLabel": "Turnada al abogado",
     "reasonLabel": "Motivo: {reason}",
     "phraseLabel": "Frase para el cliente",
+    "unreachableLabel": "Sin respuesta y sin solicitud",
+    "unreachableNote": "La persona que invitó a este cliente ya no tiene acceso al asunto, así que Donna no respondió y no se creó ninguna solicitud. Quita y vuelve a agregar a la persona para que su cuenta quede ligada a quien la invite.",
+    "sentToClientLabel": "Texto enviado al cliente",
     "urgent": "La pregunta parecía urgente.",
     "request": "Ver las solicitudes del asunto",
     "citationsLabel": "Fuentes",
@@ -6184,7 +6192,7 @@
     "landing": {
       "tabTitle": "Portal de clientes",
       "loading": "Cargando tu portal",
-      "greeting": "Hola {name}. Tu portal estará disponible pronto.",
+      "greeting": "Hola {name}.",
       "firm": "Despacho: {firm}",
       "signOut": "Cerrar sesión",
       "signingOut": "Cerrando sesión",
@@ -6196,6 +6204,62 @@
       "termsAccept": "Aceptar los términos",
       "termsAccepting": "Guardando",
       "couldNotAccept": "No se pudo guardar tu aceptación."
+    },
+    "portal": {
+      "ask": {
+        "title": "Pregúntale a Donna",
+        "notice": "Donna responde solo con lo que tu despacho marcó para ti. Si no puede, pasa tu pregunta al abogado.",
+        "label": "Tu pregunta",
+        "help": "Hasta {max} caracteres.",
+        "submit": "Preguntar",
+        "asking": "Preguntando…",
+        "tooLong": "Tu pregunta no puede pasar de {max} caracteres.",
+        "couldNotAsk": "No se pudo enviar tu pregunta."
+      },
+      "history": {
+        "title": "Tus preguntas",
+        "loading": "Cargando tus preguntas",
+        "empty": "Todavía no has hecho ninguna pregunta.",
+        "couldNotLoad": "No se pudieron cargar tus preguntas.",
+        "couldNotLoadMore": "No se pudieron cargar más preguntas.",
+        "retry": "Reintentar",
+        "loadMore": "Cargar más",
+        "loadingMore": "Cargando…",
+        "youAsked": "Preguntaste",
+        "result": {
+          "answered": "Donna respondió",
+          "escalated": "Donna la pasó al abogado",
+          "unavailable": "Donna no pudo responder"
+        },
+        "sources": "Fuentes",
+        "source": "{title} · versión {number}",
+        "sourceUnnamed": "Pieza sin nombre",
+        "sourceAnswer": "Respuesta del abogado del {date}",
+        "sourceAnswerUndated": "Respuesta del abogado"
+      },
+      "pieces": {
+        "title": "Lo que Donna puede leer",
+        "subtitle": "Estas son las piezas que tu despacho marcó para ti. Donna responde solo con ellas.",
+        "loading": "Cargando las piezas",
+        "empty": "Tu despacho todavía no ha marcado ninguna pieza.",
+        "couldNotLoad": "No se pudieron cargar las piezas.",
+        "retry": "Reintentar",
+        "meta": "Versión {number} · marcada el {date}",
+        "metaAnswer": "Respuesta del abogado · {date}",
+        "untitled": "Pieza sin nombre",
+        "open": "Leer"
+      },
+      "piece": {
+        "back": "Volver a tu portal",
+        "loading": "Cargando el texto",
+        "untitled": "Pieza sin nombre",
+        "notAvailable": "Esta pieza ya no está disponible.",
+        "couldNotLoad": "No se pudo cargar esta pieza.",
+        "retry": "Reintentar",
+        "textOnly": "Este es el texto que lee Donna. Aquí no se muestra el archivo original.",
+        "meta": "Versión {number} · marcada el {date}",
+        "metaAnswer": "Respuesta del abogado · {date}"
+      }
     },
     "terms": {
       "title": "Términos para clientes",

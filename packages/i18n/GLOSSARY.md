@@ -35,6 +35,8 @@ Reglas cortas, sacadas de lo que ya hace el catálogo:
 | retainer (matter) | iguala | El asunto de servicio continuo de un cliente; solo estos asuntos reciben solicitudes. |
 | negotiation round | ronda de negociación | Una versión de documento ligada a una solicitud; el número de rondas mide el esfuerzo, nunca horas. |
 | request type | tipo de solicitud | Catálogo editable por despacho. |
+| client portal | portal del cliente | La página donde una persona autorizada del cliente entra con su cuenta, pregunta a Donna y lee las piezas. |
+| piece (marked for the client) | pieza | Un documento, en la versión que el despacho marcó «para el cliente», o una respuesta del abogado guardada como pieza. Plural: piezas. Donna responde solo con ellas. |
 | client profile | ficha del cliente | Los datos del cliente de una iguala, cada uno con su cita. |
 | fact (of the client profile) | dato | Plural: datos. Un contrato, una fecha, un poder, una obligación u otro. |
 | awaiting confirmation | por confirmar | Dato capturado que ningún abogado ha confirmado. |

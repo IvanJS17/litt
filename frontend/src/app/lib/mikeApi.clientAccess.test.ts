@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     MikeApiError,
     acceptClientTerms,
+    askClientDonna,
+    getClientPieceText,
+    getClientPieces,
+    getClientQuestions,
     completeClientInvitation,
     getClientSelf,
     getClientTotpSetup,
@@ -91,5 +95,74 @@ describe("the client's calls", () => {
         controller.abort();
         fetchSpy.mockRejectedValue(new DOMException("aborted", "AbortError"));
         await expect(getClientSelf(controller.signal)).rejects.toThrow("aborted");
+    });
+});
+
+describe("the client's questions, history and pieces (C7-5)", () => {
+    const ANSWER = { result: "answered", text: "El apoderado recibe las notificaciones.", citations: [{ kind: "document", piece_id: "d1", title: "poder.docx", version_number: 1 }] };
+    const PAGE = { questions: [{ id: "q1", seq: 7, at: "2026-12-13T10:00:00Z", question: "¿Quién recibe?", answer: ANSWER }], next_before: 7 };
+    const PIECES = { pieces: [{ piece_id: "d1", kind: "document", title: "poder.docx", version_number: 1, marked_at: "2026-12-13T09:00:00Z" }] };
+
+    it("asks with a POST of the question, the id of this send and the language, and returns what the server says", async () => {
+        reply(ANSWER);
+        const controller = new AbortController();
+        expect(await askClientDonna({ question: "¿Quién recibe?", clientMessageId: "11111111-1111-4111-8111-111111111111", locale: "es-MX" }, controller.signal)).toEqual(ANSWER);
+        const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe("/api/client/questions");
+        expect(init).toMatchObject({ method: "POST", credentials: "same-origin", cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal });
+        expect(JSON.parse(init.body as string)).toEqual({ question: "¿Quién recibe?", client_message_id: "11111111-1111-4111-8111-111111111111", locale: "es-MX" });
+    });
+
+    it("reads a page of the person's own questions, with the cursor only when there is one", async () => {
+        reply(PAGE);
+        expect(await getClientQuestions()).toEqual(PAGE);
+        expect(await getClientQuestions(null)).toEqual(PAGE);
+        expect(await getClientQuestions(7)).toEqual(PAGE);
+        expect((fetchSpy.mock.calls as [string, RequestInit][]).map(([url, init]) => [init.method, url])).toEqual([
+            ["GET", "/api/client/questions"],
+            ["GET", "/api/client/questions"],
+            ["GET", "/api/client/questions?before=7"],
+        ]);
+    });
+
+    it("reads the pieces and the text of one piece, the id encoded", async () => {
+        reply(PIECES);
+        expect(await getClientPieces()).toEqual(PIECES);
+        reply({ ...PIECES.pieces[0], text: "PODER GENERAL." });
+        expect((await getClientPieceText("a/b")).text).toBe("PODER GENERAL.");
+        expect((fetchSpy.mock.calls as [string, RequestInit][]).map(([url]) => url)).toEqual(["/api/client/pieces", "/api/client/pieces/a%2Fb"]);
+    });
+
+    it("fails with a malformed answer, whatever part of it is wrong", async () => {
+        const ask = () => askClientDonna({ question: "x", clientMessageId: "y", locale: "es-MX" });
+        for (const bad of [null, { result: "answered", text: 1, citations: [] }, { result: "weird", text: "x", citations: [] }, { result: "answered", text: "x" }]) {
+            reply(bad);
+            await expect(ask()).rejects.toThrow("Malformed client question response");
+        }
+        for (const bad of [
+            null,
+            { questions: "x", next_before: null },
+            { questions: [], next_before: "7" },
+            { questions: [{ id: "q", seq: 1, question: "x", answer: { result: "nope" } }], next_before: null },
+            { questions: [null], next_before: null },
+        ]) {
+            reply(bad);
+            await expect(getClientQuestions()).rejects.toThrow("Malformed client questions response");
+        }
+        for (const bad of [null, { pieces: "x" }, { pieces: [{ piece_id: 1, marked_at: "x" }] }, { pieces: [null] }]) {
+            reply(bad);
+            await expect(getClientPieces()).rejects.toThrow("Malformed client pieces response");
+        }
+        for (const bad of [null, { piece_id: "d1" }, { piece_id: 1, text: "x" }]) {
+            reply(bad);
+            await expect(getClientPieceText("d1")).rejects.toThrow("Malformed client piece response");
+        }
+    });
+
+    it("fails with the server's status and code, never its prose (a piece that does not count, a lane that is full)", async () => {
+        reply({ code: "not_found", detail: "secret" }, 404);
+        await expect(getClientPieceText("d1")).rejects.toMatchObject({ status: 404 });
+        reply({ code: "rate_limited", detail: "x" }, 429);
+        await expect(askClientDonna({ question: "x", clientMessageId: "y", locale: "es-MX" })).rejects.toMatchObject({ status: 429, code: "rate_limited" });
     });
 });

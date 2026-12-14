@@ -6,8 +6,12 @@ import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { MikeApiError } from "@/app/lib/mikeApi";
 import ClientLandingPage from "./page";
 
-// What a client sees after signing in (docs/client-accounts.md): a greeting and a way out, and nothing of the matter.
-const mocks = vi.hoisted(() => ({ getClientSelf: vi.fn(), signOutClient: vi.fn(), acceptClientTerms: vi.fn(), notifyError: vi.fn(), replace: vi.fn() }));
+// What a client sees after signing in (docs/client-accounts.md): the greeting, the portal (the parts have their own suite, ClientPortal.test.tsx)
+// and a way out; and the terms and failure screens around it.
+const mocks = vi.hoisted(() => ({
+    getClientSelf: vi.fn(), signOutClient: vi.fn(), acceptClientTerms: vi.fn(), notifyError: vi.fn(), replace: vi.fn(),
+    getClientQuestions: vi.fn(), getClientPieces: vi.fn(),
+}));
 // One router object for every render, as Next gives (an effect that depends on it must not run again).
 const router = vi.hoisted(() => ({ replace: mocks.replace, push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -16,6 +20,8 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     getClientSelf: mocks.getClientSelf,
     signOutClient: mocks.signOutClient,
     acceptClientTerms: mocks.acceptClientTerms,
+    getClientQuestions: mocks.getClientQuestions,
+    getClientPieces: mocks.getClientPieces,
 }));
 vi.mock("@/app/lib/userFacingError", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/userFacingError")>()),
@@ -30,18 +36,22 @@ beforeEach(() => {
     mocks.getClientSelf.mockResolvedValue(SELF);
     mocks.signOutClient.mockResolvedValue(undefined);
     mocks.acceptClientTerms.mockResolvedValue(undefined);
+    mocks.getClientQuestions.mockResolvedValue({ questions: [], next_before: null });
+    mocks.getClientPieces.mockResolvedValue({ pieces: [] });
 });
 
 describe("the client landing", () => {
-    it("shows a loading state, then the greeting and the firm, and nothing else of the matter", async () => {
+    it("shows a loading state, then the greeting, the firm and the portal", async () => {
         let resolve!: (value: unknown) => void;
         mocks.getClientSelf.mockReturnValue(new Promise((done) => (resolve = done)));
         render(<ClientLandingPage />);
         expect(screen.getByRole("heading", { name: "Loading your portal" })).toBeInTheDocument();
         resolve(SELF);
-        expect(await screen.findByRole("heading", { name: "Hello Ana Pérez. Your portal will be available soon." })).toBeInTheDocument();
+        expect(await screen.findByRole("heading", { name: "Hello Ana Pérez." })).toBeInTheDocument();
         expect(screen.getByText("Firm: Despacho Aurora")).toBeInTheDocument();
-        expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Sign out"]);
+        expect(screen.getByRole("heading", { name: "Ask Donna" })).toBeInTheDocument();
+        expect(await screen.findByText("You haven't asked anything yet.")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     });
 
     it("greets in Spanish", async () => {
@@ -50,8 +60,9 @@ describe("the client landing", () => {
                 <ClientLandingPage />
             </IntlClientProvider>,
         );
-        expect(await screen.findByRole("heading", { name: "Hola Ana Pérez. Tu portal estará disponible pronto." })).toBeInTheDocument();
+        expect(await screen.findByRole("heading", { name: "Hola Ana Pérez." })).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "Pregúntale a Donna" })).toBeInTheDocument();
     });
 
     it("signs out and goes to the sign-in page, and treats a session already gone as signed out", async () => {
@@ -104,5 +115,16 @@ describe("the client landing", () => {
         await user.click(screen.getByRole("button", { name: "Retry" }));
         expect(await screen.findByRole("heading", { name: /Hello Ana Pérez/ })).toBeInTheDocument();
         expect(mocks.notifyError).toHaveBeenCalledTimes(1);
+    });
+
+    it("when the terms move while the portal is open, a part's refusal brings the terms screen, and a lost session sends the person to sign in", async () => {
+        mocks.getClientPieces.mockRejectedValueOnce(new MikeApiError({ message: "x", status: 403, code: "client_terms_acceptance_required", params: { terms_version: "2027-01-15" } }));
+        const { unmount } = render(<ClientLandingPage />);
+        expect(await screen.findByRole("heading", { name: "Accept the terms to continue" })).toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "Ask Donna" })).not.toBeInTheDocument();
+        unmount();
+        mocks.getClientQuestions.mockRejectedValueOnce(new MikeApiError({ message: "x", status: 401, code: "client_session_required" }));
+        render(<ClientLandingPage />);
+        await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/client/sign-in"));
     });
 });

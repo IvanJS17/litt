@@ -130,6 +130,28 @@ describe("ClientDonnaConversations", () => {
     expect(test).not.toHaveTextContent(/Enviada|No enviada/);
   });
 
+  it("a portal question is marked «Portal» with the name of the person; one the lawyer who invited them could not take says so, with no request and the text sent", async () => {
+    mocks.get.mockResolvedValue(
+      page([
+        conversation({ id: "p1", door: "portal", asker: { kind: "client_person", name: "Ana Pérez", role_title: "Gerente" }, delivery: { state: "not_applicable" }, citations: [] }),
+        conversation({
+          id: "p2", door: "portal", asker: { kind: "client_person", name: "Ana Pérez", role_title: "Gerente" }, delivery: { state: "not_applicable" }, citations: [],
+          result: "escalated", reason: "unavailable", request_id: null, question: "¿Dónde se paga la renta?", answer: "Donna no puede responder por ahora. Comunícate con tu despacho.",
+        }),
+      ]),
+    );
+    renderSection();
+    const rows = await screen.findAllByTestId("conversation");
+    expect(rows[0]).toHaveTextContent("Portal");
+    expect(rows[0]).toHaveTextContent("Ana Pérez, Gerente");
+    expect(rows[0]).not.toHaveTextContent("Enviada por WhatsApp");
+    expect(rows[1]).toHaveTextContent("Sin respuesta y sin solicitud");
+    expect(rows[1]).toHaveTextContent("ya no tiene acceso al asunto");
+    expect(rows[1]).toHaveTextContent("Texto enviado al cliente: “Donna no puede responder por ahora. Comunícate con tu despacho.”");
+    expect(rows[1]).not.toHaveTextContent("Turnada al abogado");
+    expect(within(rows[1]).queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("an unconfirmed send and a person with no name are said plainly; a row from before the texts says so and shows none", async () => {
     mocks.get.mockResolvedValue(
       page([

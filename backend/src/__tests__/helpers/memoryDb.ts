@@ -14,6 +14,13 @@ export type Row = Record<string, unknown>;
 
 export type RpcHandler = (args: Record<string, unknown>, tables: Record<string, Row[]>) => unknown;
 
+/** Orders two column values as the database does: numbers as numbers (a sequence cursor), everything else (timestamps, ids) as text. */
+const order = (a: unknown, b: unknown): number => {
+    if (typeof a === "number" && typeof b === "number") return a - b;
+    const [x, y] = [String(a ?? ""), String(b)];
+    return x < y ? -1 : x > y ? 1 : 0;
+};
+
 export function memoryDb(
     tables: Record<string, Row[]>,
     rpcs: Record<string, RpcHandler> = {},
@@ -133,19 +140,19 @@ export function memoryDb(
                 return builder;
             },
             gt: (column: string, value: unknown) => {
-                filters.push((row) => String(row[column] ?? "") > String(value));
+                filters.push((row) => order(row[column], value) > 0);
                 return builder;
             },
             gte: (column: string, value: unknown) => {
-                filters.push((row) => String(row[column] ?? "") >= String(value));
+                filters.push((row) => order(row[column], value) >= 0);
                 return builder;
             },
             lt: (column: string, value: unknown) => {
-                filters.push((row) => String(row[column] ?? "") < String(value));
+                filters.push((row) => order(row[column], value) < 0);
                 return builder;
             },
             lte: (column: string, value: unknown) => {
-                filters.push((row) => String(row[column] ?? "") <= String(value));
+                filters.push((row) => order(row[column], value) <= 0);
                 return builder;
             },
             order: (column: string, options?: { ascending?: boolean }) => {

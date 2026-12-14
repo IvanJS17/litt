@@ -289,3 +289,14 @@ export async function personNameOfAccount(db: Db, accountId: string, now: Date =
   const person = derivePeople(await personEvents(db, account.matter_id), now).find((candidate) => candidate.personId === account.person_id);
   return person?.name ?? null;
 }
+
+/**
+ * The member of the firm who created the account (the lawyer who invited the person): the one the client's portal acts for, as the
+ * WhatsApp door acts for whoever assigned the group (C7-5). Null when there is no such account. THROWS on a failed read.
+ */
+export async function accountCreator(db: Db, accountId: string): Promise<string | null> {
+  const { data, error } = await db.from("client_accounts").select("created_by").eq("id", accountId).maybeSingle();
+  if (error) throw new Error("Client account creator read failed", { cause: error });
+  const creator = (data as { created_by?: unknown } | null)?.created_by;
+  return typeof creator === "string" && creator !== "" ? creator : null;
+}

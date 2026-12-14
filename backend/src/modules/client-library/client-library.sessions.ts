@@ -15,7 +15,6 @@ import { decryptString } from "../../lib/mcp/client";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import {
-  type AccountRow,
   accountsByEmail,
   isClientAccountUsable,
   normalizeClientEmail,
@@ -69,6 +68,17 @@ async function currentCredentials(db: Db, accountIds: readonly string[]): Promis
 }
 
 /**
+ * The checks one sign-in does, always exactly CLIENT_SIGNIN_CANDIDATES of them: the accounts that hold credentials (at most that many)
+ * and, for each place left, a null that is checked against a hash and a secret nobody holds. The work, and so the time, says nothing
+ * about how many accounts an email has. Pure.
+ */
+export function slotsFor<T>(holders: readonly T[]): (T | null)[] {
+  const slots: (T | null)[] = [...holders.slice(0, CLIENT_SIGNIN_CANDIDATES)];
+  while (slots.length < CLIENT_SIGNIN_CANDIDATES) slots.push(null);
+  return slots;
+}
+
+/**
  * Checks email, password and the code of the second factor. Null for ANY wrong field (and for an account that is not usable),
  * so nothing says whether the email exists or which factor failed; the work done is the same either way. A person who has
  * accounts in more than one matter signs in to the one whose password and code match. THROWS on a failed read.
@@ -85,9 +95,7 @@ export async function verifyClientCredentials(
   const dummy = await dummyClientPasswordHash();
   let winner: { accountId: string; organizationId: string } | null = null;
   // The same work for any email: always CLIENT_SIGNIN_CANDIDATES checks, the missing ones against a hash and a secret nobody holds.
-  const slots: (AccountRow | null)[] = [...holders.slice(0, CLIENT_SIGNIN_CANDIDATES)];
-  while (slots.length < CLIENT_SIGNIN_CANDIDATES) slots.push(null);
-  for (const account of slots) {
+  for (const account of slotsFor(holders)) {
     const row = account ? credentials.get(account.id)! : null;
     const passwordOk = await verifyClientPassword(input.password, row?.password_hash ?? dummy);
     const secret = row ? decryptString(row.secret_encrypted, row.secret_iv, row.secret_tag) : null;

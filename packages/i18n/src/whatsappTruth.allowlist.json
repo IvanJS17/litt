@@ -338,5 +338,15 @@
   "where": "docs/client-library.md",
   "text": "- **What the client is told.** One fixed phrase, no model, never saying when, the same for **every** reason and however urgent the question looked (a missing key or an unavailable model is never revealed; urgency is only a flag on the request): «No tengo una respuesta aprobada para eso.",
   "reason": "true: describes the one fixed hand-over phrase; never reveals the reason"
+ },
+ {
+  "where": "es-MX:clientConversations.unreachableNote",
+  "text": "La persona que invitó a este cliente ya no tiene acceso al asunto, así que Donna no respondió y no se creó ninguna solicitud.",
+  "reason": "true: the portal door's «unavailable» (C7-5): no model was asked and no request was made when the lawyer who invited the client lost the matter; nothing is sent to WhatsApp"
+ },
+ {
+  "where": "en-US:clientConversations.unreachableNote",
+  "text": "The person who invited this client no longer has access to the matter, so Donna did not answer and no request was made.",
+  "reason": "true: the portal door's «unavailable» (C7-5): no model was asked and no request was made when the lawyer who invited the client lost the matter; nothing is sent to WhatsApp"
  }
 ]

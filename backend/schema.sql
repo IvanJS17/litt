@@ -29062,6 +29062,36 @@ grant update (last_seen_at) on public.client_sessions to service_role;
 grant select, insert on public.client_session_revocations to service_role;
 grant select, insert on public.client_account_totp_uses to service_role;
 
+-- 20261213_09_litt_client_portal_door: Donna layer 7, C7-5: the client's portal is a third door of the assistant (`portal`): the asking account is kept on the record (client_account_id), the portal takes its place in the matter's monthly cap, and a portal hand-over may name its request.
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_door_check;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_door_check check (door in ('prueba', 'whatsapp', 'portal'));
+
+alter table public.client_assistant_events
+  add column if not exists client_account_id uuid;
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_account_fk;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_account_fk
+  foreign key (client_account_id, matter_id) references public.client_accounts(id, matter_id) on delete restrict;
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_account_shape;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_account_shape check ((door = 'portal') = (client_account_id is not null));
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_request_shape;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_request_shape check (request_id is null or (result = 'escalated' and door in ('whatsapp', 'portal')));
+
+-- A person's own history: their account's questions, newest first.
+create index if not exists client_assistant_events_account_idx
+  on public.client_assistant_events (client_account_id, seq desc) where client_account_id is not null;
+
+alter table public.client_assistant_reservations drop constraint if exists client_assistant_reservations_door_check;
+alter table public.client_assistant_reservations
+  add constraint client_assistant_reservations_door_check check (door in ('whatsapp', 'portal'));
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -29430,5 +29460,6 @@ insert into public.schema_migrations (filename) values
   ('20261213_05_litt_client_accounts.sql'),
   ('20261213_06_litt_client_invitations.sql'),
   ('20261213_07_litt_donna_conversations.sql'),
-  ('20261213_08_litt_client_access.sql')
+  ('20261213_08_litt_client_access.sql'),
+  ('20261213_09_litt_client_portal_door.sql')
 on conflict (filename) do nothing;

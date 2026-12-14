@@ -35,7 +35,6 @@ import crypto from "node:crypto";
 import { keepReadableDerived } from "../../lib/access";
 import { AppError } from "../../lib/appError";
 import { meteredCompletion } from "../../lib/aiCallUsage";
-import { loadVersionTextState } from "../../lib/documentTextCache";
 import { DONNA_MODEL_REQUIRED_CODE } from "../../lib/firmModelDefaults";
 import { completeText } from "../../lib/llm";
 import { recordAudit } from "../../lib/audit";
@@ -49,6 +48,7 @@ import { reserveAnswer } from "./client-library.assistant.cap";
 import { escalateClientQuestion } from "./client-library.assistant.escalate";
 import { loadAssistantScope, type AssistantScope } from "./client-library.assistant.scope";
 import { readAnswerPieces, type AnswerPiece } from "./client-library.answers.read";
+import { chooseCountingPieces, readMarkedText } from "./client-library.assistant.pieces";
 import { readLivePieces, type LivePiece } from "./client-library.read";
 import {
   ASSISTANT_FENCE_TAGS,
@@ -59,7 +59,6 @@ import {
   answerRef,
   answerStatesRestrictedFact,
   boundedQuestion,
-  MAX_PIECES,
   parseModelReply,
   PIECE_FENCE_TAG,
   PIECES_TEXT_BUDGET_CHARS,
@@ -76,6 +75,7 @@ import {
   type EscalationReason,
   type KeyIssue,
   type PromptPiece,
+  type ReplyLocale,
 } from "./client-library.assistant.shared";
 
 export type AssistantAsker = { userId: string; userEmail?: string | null };
@@ -93,6 +93,10 @@ export type AnswerClientQuestionInput = {
   senderHash?: string;
   /** The WhatsApp group the client's message came from (an id, never a number), kept on the request so a lawyer's answer can go back to it. */
   groupJid?: string;
+  /** The client account that asked, required (and only allowed) at the portal door (C7-5): the record keeps it, never an email. */
+  clientAccountId?: string;
+  /** The language of the fixed phrase the client is told when the question is handed to the lawyer. The firm has no such setting yet: Spanish by default. */
+  locale?: ReplyLocale;
   now?: Date;
 };
 
@@ -148,6 +152,7 @@ async function recordResult(
     question_text: recordedText(question),
     answer_text: recordedText(answerText),
     ...(input.senderHash ? { sender_hash: input.senderHash } : {}),
+    ...(input.door === "portal" ? { client_account_id: input.clientAccountId } : {}),
     created_at: (input.now ?? new Date()).toISOString(),
   });
   // The record comes first: a result that cannot be recorded is not given.
@@ -179,6 +184,7 @@ async function escalate(
     messageId: input.messageId,
     ...(input.senderHash ? { senderHash: input.senderHash } : {}),
     ...(input.groupJid ? { groupJid: input.groupJid } : {}),
+    ...(input.locale ? { locale: input.locale } : {}),
     now: input.now,
   });
   const result: AssistantResult = {
@@ -220,6 +226,9 @@ const sameBytes = (a: LivePiece, b: LivePiece) =>
 export async function answerClientQuestion(call: AnswerClientQuestionInput, deps: AssistantDeps = {}): Promise<AssistantResult> {
   let input: Ctx = call;
   const { db, projectId, askedBy } = input;
+  // The portal's record names the account that asked; no other door has one (a column check says the same).
+  if ((input.door === "portal") !== (typeof input.clientAccountId === "string" && input.clientAccountId !== ""))
+    throw new Error("Client assistant: the portal door needs the client account, and no other door has one");
   const asked = String(input.question ?? "");
   const question = boundedQuestion(asked);
   // The topics are looked for in the whole question (up to the scan maximum), not only in what the model reads.
@@ -239,22 +248,7 @@ export async function answerClientQuestion(call: AnswerClientQuestionInput, deps
   if (signals.excludedTopic) return escalate(db, scope, input, question, "excluded_topic", signals.urgent);
 
   // 2. The pieces that count now, readable by the asker now (rule 2), never more than the maximum.
-  const live = await readLivePieces(db, { archived: false, matterId: scope.matterId, projectId }, askedBy);
-  const counting = live.filter((one) => one.piece.state === "current" && one.markedRevision !== null);
-  const readable = await keepReadableDerived(
-    db,
-    { userId: askedBy.userId, userEmail: askedBy.userEmail ?? null },
-    counting,
-    (one) => [one.piece.document_id],
-  );
-  // The lawyer's answers saved as pieces join the documents, newest first, within the same maximum.
-  const answerPieces = await readAnswerPieces(db, { archived: false, matterId: scope.matterId, projectId }, askedBy);
-  const chosen: ({ kind: "document"; live: LivePiece; at: number } | { kind: "answer"; answer: AnswerPiece; at: number })[] = [
-    ...readable.map((live) => ({ kind: "document" as const, live, at: Date.parse(live.piece.marked_at) })),
-    ...answerPieces.map((answer) => ({ kind: "answer" as const, answer, at: Date.parse(answer.approvedAt) })),
-  ]
-    .sort((a, b) => b.at - a.at)
-    .slice(0, MAX_PIECES);
+  const chosen = await chooseCountingPieces(db, { archived: false, matterId: scope.matterId, projectId }, askedBy);
   if (chosen.length === 0) return escalate(db, scope, input, question, unsupported, signals.urgent);
 
   // 3. The firm's own model and key, alone. Without them nothing is read and nothing is sent.
@@ -279,9 +273,8 @@ export async function answerClientQuestion(call: AnswerClientQuestionInput, deps
       given.push({ kind: "answer", answer: one.answer, prompt: { ref: "", title: boundedReference(one.answer.title).slice(0, TITLE_MAX_CHARS), text } });
       continue;
     }
-    const state = await loadVersionTextState(db, one.live.piece.document_id, one.live.piece.current_version_id);
-    const text = state?.text ?? null;
-    if (!state || state.revision !== one.live.markedRevision || text === null || text.trim() === "" || text.length > budget) continue;
+    const text = await readMarkedText(db, one.live);
+    if (text === null || text.length > budget) continue;
     budget -= text.length;
     given.push({
       kind: "document",

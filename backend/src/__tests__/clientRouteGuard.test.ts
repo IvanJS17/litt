@@ -111,6 +111,10 @@ const EXPECTED_CLIENT_ROUTES: string[] = [
     "DELETE /client/session",
     "GET /client/me",
     "POST /client/terms-acceptance",
+    "POST /client/questions",
+    "GET /client/questions",
+    "GET /client/pieces",
+    "GET /client/pieces/:pieceId",
 ];
 
 const handler = () => {};

@@ -329,6 +329,11 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     client_library_not_retainer: "conflict",
     client_library_version_not_current: "conflict",
     client_library_matter_archived: "conflict",
+    // The client's portal (C7-5): the question is empty or too long, the id of the send or the page cursor is not valid (400).
+    client_question_required: "validation",
+    client_question_too_long: "validation",
+    client_message_id_invalid: "validation",
+    client_questions_bad_page: "validation",
     // Client profile: a fact needs a citation that is in the cited text; a
     // decided or stale fact cannot be confirmed.
     citation_required: "validation",

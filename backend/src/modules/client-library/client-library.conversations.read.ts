@@ -36,7 +36,8 @@ export const CLIENT_CONVERSATIONS_BAD_PAGE_CODE = "client_conversations_bad_page
 type EventRow = {
   id: string;
   seq: number;
-  door: "prueba" | "whatsapp";
+  door: "prueba" | "whatsapp" | "portal";
+  client_account_id: string | null;
   asked_by_user_id: string | null;
   result: "answered" | "escalated";
   reason: string | null;
@@ -51,7 +52,7 @@ type EventRow = {
   created_at: string;
 };
 const EVENT_COLUMNS =
-  "id, seq, door, asked_by_user_id, result, reason, key_issue, urgent, cited, request_id, sender_hash, recorded_texts, question_text, answer_text, created_at";
+  "id, seq, door, client_account_id, asked_by_user_id, result, reason, key_issue, urgent, cited, request_id, sender_hash, recorded_texts, question_text, answer_text, created_at";
 
 type DeliveryRow = { seq: number; event_id: string; status: "sent" | "not_sent"; reason: string | null; reply_text: string; created_at: string };
 
@@ -65,6 +66,14 @@ function clientPeopleByHash(events: readonly PersonEvent[]): Map<string, { name:
     for (const hash of event.phone_hashes ?? []) byHash.set(hash, { name: event.person_name, roleTitle: event.role_title });
   }
   return byHash;
+}
+
+/** The name and role of the client's person by id, from the record of the people (a removed person included). */
+function clientPeopleById(events: readonly PersonEvent[]): Map<string, { name: string; roleTitle: string | null }> {
+  const byId = new Map<string, { name: string; roleTitle: string | null }>();
+  for (const event of [...events].sort((a, b) => Number(a.seq) - Number(b.seq)))
+    if (event.action === "added" && event.person_name) byId.set(event.person_id, { name: event.person_name, roleTitle: event.role_title });
+  return byId;
 }
 
 function deliveryOf(row: EventRow, delivery: DeliveryRow | undefined): ClientDonnaDelivery {
@@ -118,9 +127,19 @@ export async function listDonnaConversations(
 
     // Who asked.
     const members = await namesOf(db, rows.filter((row) => row.door === "prueba").map((row) => row.asked_by_user_id));
-    const clientPeople = rows.some((row) => row.door === "whatsapp" && row.sender_hash)
-      ? clientPeopleByHash(await personEvents(db, access.data.matterId))
-      : new Map<string, { name: string; roleTitle: string | null }>();
+    // A portal question names the client ACCOUNT; the person it belongs to is read from the matter's record of people, never an email.
+    const needsPeople = rows.some((row) => (row.door === "whatsapp" && row.sender_hash) || (row.door === "portal" && row.client_account_id));
+    const people = needsPeople ? await personEvents(db, access.data.matterId) : [];
+    const clientPeople = clientPeopleByHash(people);
+    const portalAccountIds = [...new Set(rows.flatMap((row) => (row.door === "portal" && row.client_account_id ? [row.client_account_id] : [])))];
+    const accountPersons = new Map(
+      (
+        await selectInBatches<{ id: string; person_id: string }>("client assistant portal accounts", portalAccountIds, (batch) =>
+          db.from("client_accounts").select("id, person_id").eq("matter_id", access.data.matterId).in("id", batch),
+        )
+      ).map((account) => [account.id, account.person_id]),
+    );
+    const peopleById = clientPeopleById(people);
 
     // What an answer cited, read now: a document's version needs the reader to be able to open the document (rule 2); a lawyer's answer
     // saved as a piece needs only the reader's seat in the matter, which was just checked.
@@ -163,14 +182,19 @@ export async function listDonnaConversations(
           });
         }
       }
-      const person = row.sender_hash ? clientPeople.get(row.sender_hash) : undefined;
+      const person =
+        row.door === "portal"
+          ? peopleById.get(accountPersons.get(row.client_account_id ?? "") ?? "")
+          : row.sender_hash
+            ? clientPeople.get(row.sender_hash)
+            : undefined;
       return {
         id: row.id,
         seq: Number(row.seq),
         at: row.created_at,
         door: row.door,
         asker:
-          row.door === "whatsapp"
+          row.door === "whatsapp" || row.door === "portal"
             ? { kind: "client_person", name: person?.name ?? null, role_title: person?.roleTitle ?? null }
             : { kind: "member", name: row.asked_by_user_id ? (members.get(row.asked_by_user_id) ?? null) : null, role_title: null },
         recorded_texts: row.recorded_texts === true,

@@ -8377,6 +8377,57 @@ export async function acceptClientTerms(version: string): Promise<void> {
     await clientRequest<{ accepted: true }>("client.session", "/client/terms-acceptance", { method: "POST", body: { version } });
 }
 
+// --- The client's own questions, history and pieces (docs/client-accounts.md, C7-5). Same client cookie and same-origin rules as above.
+
+const isPortalAnswer = (value: unknown): value is import("@mike/contracts").ClientPortalAnswer =>
+    isPlainObject(value) && ["answered", "escalated", "unavailable"].includes(value.result as string) && typeof value.text === "string" && Array.isArray(value.citations);
+
+/**
+ * Asks Donna a question through the portal. `clientMessageId` is a UUID v4 made for ONE send: sending the same one again (a retry after
+ * a failed request) never makes a second request for the lawyers. `locale` picks the language of the fixed phrases the server answers with.
+ */
+export async function askClientDonna(
+    input: { question: string; clientMessageId: string; locale: string },
+    signal?: AbortSignal,
+): Promise<import("@mike/contracts").ClientPortalAnswer> {
+    const answer = await clientRequest<import("@mike/contracts").ClientPortalAnswer>("client.session", "/client/questions", {
+        method: "POST",
+        body: { question: input.question, client_message_id: input.clientMessageId, locale: input.locale },
+        signal,
+    });
+    if (!isPortalAnswer(answer)) throw new Error("Malformed client question response");
+    return answer;
+}
+
+/** One page of the signed-in person's own questions, newest first. `before` is the `next_before` of the page before. */
+export async function getClientQuestions(before?: number | null, signal?: AbortSignal): Promise<import("@mike/contracts").ClientPortalQuestions> {
+    const suffix = typeof before === "number" ? `?before=${encodeURIComponent(String(before))}` : "";
+    const page = await clientRequest<import("@mike/contracts").ClientPortalQuestions>("client.session", `/client/questions${suffix}`, { signal });
+    if (
+        !isPlainObject(page) ||
+        !Array.isArray(page.questions) ||
+        !(page.next_before === null || typeof page.next_before === "number") ||
+        !page.questions.every((one) => isPlainObject(one) && typeof one.id === "string" && typeof one.seq === "number" && typeof one.question === "string" && isPortalAnswer(one.answer))
+    )
+        throw new Error("Malformed client questions response");
+    return page;
+}
+
+/** The pieces Donna answers from now: title, marked version and date of the mark. */
+export async function getClientPieces(signal?: AbortSignal): Promise<import("@mike/contracts").ClientPortalPieces> {
+    const value = await clientRequest<import("@mike/contracts").ClientPortalPieces>("client.session", "/client/pieces", { signal });
+    if (!isPlainObject(value) || !Array.isArray(value.pieces) || !value.pieces.every((one) => isPlainObject(one) && typeof one.piece_id === "string" && typeof one.marked_at === "string"))
+        throw new Error("Malformed client pieces response");
+    return value;
+}
+
+/** The text of one piece, the same text Donna reads (404 when it does not count any more). No file is offered. */
+export async function getClientPieceText(pieceId: string, signal?: AbortSignal): Promise<import("@mike/contracts").ClientPortalPieceText> {
+    const value = await clientRequest<import("@mike/contracts").ClientPortalPieceText>("client.session", `/client/pieces/${encodeURIComponent(pieceId)}`, { signal });
+    if (!isPlainObject(value) || typeof value.piece_id !== "string" || typeof value.text !== "string") throw new Error("Malformed client piece response");
+    return value;
+}
+
 /** «Donna responde en este grupo» of a retainer matter (docs/client-library.md): off by default. */
 export async function getClientWhatsappSwitch(projectId: string): Promise<import("@mike/contracts").ClientWhatsappDoorSwitch> {
     const value = await apiRequest<import("@mike/contracts").ClientWhatsappDoorSwitch>("matter.report", `${clientLibraryPath(projectId)}/whatsapp-switch`);

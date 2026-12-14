@@ -453,6 +453,10 @@ describe("a code of the second factor works once", () => {
         expect(tables().client_account_totp_uses.map((u) => u.step)).toEqual([totpStepAt(Date.now()) - 1, totpStepAt(Date.now())]);
     });
 
+    // The race is decided by the database, not by this test's in-memory stand-in: the unique index of `client_account_totp_uses`
+    // (account, step) lets only ONE of two concurrent inserts of the same step through, which is proved against PostgreSQL in
+    // clientAccess.postgres.test.ts («client_account_totp_uses_step_unique»). Here, the memory database stands in for that index
+    // (`unique` above) to show what the code does with the loser: the one generic 401, no second session and no second use.
     it("two sign-ins sent at the same moment with the same code: exactly one starts a session, the other gets the one generic answer", async () => {
         const { secret } = await setUp();
         const usesBefore = tables().client_account_totp_uses.length;
