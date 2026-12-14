@@ -30,6 +30,6 @@ export { getAnswerCap, setAnswerCap, mexicoCityMonth, DEFAULT_MONTHLY_ANSWER_CAP
 export { inviteClientPerson, findClientInvitationFirm, getClientInvitationCheck } from "./client-library.invitations";
 export { CLIENT_INVITATION_TTL_HOURS } from "./client-library.invitations.shared";
 export { beginClientTotpSetup, completeClientInvitation, acceptCurrentClientTerms } from "./client-library.credentials";
-export type { CompletedClientInvitation } from "./client-library.credentials";
+export type { CompleteClientInvitationResult, CompletedClientInvitation } from "./client-library.credentials";
 export { endClientSession, getClientSelf, resolveClientSession, startClientSession, verifyClientCredentials } from "./client-library.sessions";
 export type { ResolvedClientSession } from "./client-library.sessions";

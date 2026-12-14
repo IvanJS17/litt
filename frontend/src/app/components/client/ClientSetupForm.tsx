@@ -159,7 +159,7 @@ export function ClientSetupForm({ token, firmName }: { token: string; firmName: 
                 <p className="text-sm leading-relaxed text-gray-600">{t("twoStepHelp")}</p>
                 {/* The QR code is drawn by the server as an image; nothing here reads the secret out of it. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={setup.qr_code} alt={t("qrAlt")} width={192} height={192} className="h-48 w-48 rounded-lg bg-white p-2" />
+                <img src={setup.qr_code} alt={t("qrAlt")} width={192} height={192} className="h-48 w-48 rounded-lg bg-surface-document p-2" />
                 <p className="text-xs text-gray-500">{t("manualLabel")}</p>
                 <code className="block break-all rounded-lg bg-gray-50 px-3 py-2 text-sm tracking-wider text-gray-800 select-all">{setup.secret}</code>
                 <div>

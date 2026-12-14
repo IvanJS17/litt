@@ -102,7 +102,7 @@ clientPortalRouter.post(
       acceptedTermsVersion: body.accepted_terms_version,
     });
     if (!result.ok) return void sendServiceFailure(res, result);
-    setSessionCookie(res, result.data);
+    setSessionCookie(res, result.session);
     res.status(200).json({ signed_in: true });
   }),
 );

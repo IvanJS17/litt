@@ -115,7 +115,10 @@ describe.skipIf(!container)("client access in PostgreSQL", () => {
             const i = invitation(a);
             psql(setup(a, i));
             expect(failure(setup(a, i))).toContain("client_account_totp_setups_invitation_unique");
-            expect(failure(setup(uid(777), i))).toContain("foreign key");
+            // A secret for an invitation of another account (a second invitation, once the first has ended): the pair must exist together.
+            psql(`insert into public.client_account_invitation_events(invitation_id, account_id, action, reason, actor_user_id) values ('${i}', '${a}', 'revoked', 'replaced', ${q(OWNER)})`);
+            const second = invitation(a, { hash: hash64(2) });
+            expect(failure(setup(uid(777), second))).toContain("foreign key");
             expect(failure("update public.client_account_totp_setups set secret_tag = 'x'")).toContain("insert-only");
             expect(failure("delete from public.client_account_totp_setups")).toContain("insert-only");
             expect(failure("truncate public.client_account_totp_setups")).toContain("never truncated");
