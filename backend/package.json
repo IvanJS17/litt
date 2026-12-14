@@ -71,14 +71,14 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@babel/parser": "^8.1.5",
+    "@babel/parser": "^8.1.7",
     "@babel/types": "^8.0.8",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.6",
     "@types/html-to-text": "9.0.4",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/nodemailer": "8.0.2",
     "@types/supertest": "^7.2.1",
     "@types/turndown": "^5.0.6",
