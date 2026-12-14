@@ -1,4 +1,4 @@
-# Client accounts (Donna layer 7, slices C7-1 to C7-5b)
+# Client accounts (Donna layer 7, slices C7-1 to C7-6)
 
 **State: C7-5b in review (C7-5 is in production, behind the switch). Nobody can reach it in production: the firm's switch cannot be
 turned on while the client terms are «pending».** This page describes the firm's
@@ -395,10 +395,52 @@ solicitudes que llegaron a tu despacho por WhatsApp o por este portal, y en qué
 
 ### What is still not possible
 
-No client MCP (C7-6), no notifications, no detail of a request, no requests made by email or by hand in the client's list, no file download. In production nothing here
+No notifications, no detail of a request, no requests made by email or by hand in the client's list, no file download. In production nothing here
 is reachable: the firm's switch cannot be turned on until legal delivers the client terms. The invitation email goes out only
 when the SMTP settings are set (above). Nothing in these tables is deleted automatically (retention is an open decision,
 TD-008). Password hashes of replaced credentials stay in the insert-only table.
+
+## The client's own AI app (C7-6)
+
+A client can connect their own Claude or ChatGPT to their matter. It is the lawyers' MCP server with another **resource** and another **holder**
+([`mcp-server.md`](mcp-server.md), «The client's resource»): the same authorization server and OAuth code (registration, CIMD, PKCE `S256`, `iss`, one-use
+codes and refresh tokens, revocation by reuse, opaque hashed tokens, RFC 7009), the resource `<LITT_MCP_PUBLIC_URL>/client-mcp`, and a connection that belongs to a
+**client account**, never to a firm user. Nothing here turns anything on: the client terms are still «pending», the firm's switch cannot be turned on,
+and `LITT_MCP_SERVER` still rules every MCP route (off: 404).
+
+- **Consent, under the client's session.** `/oauth/authorize` with `resource=…/client-mcp` sends the browser to `/client/connect/authorize?request=<id>`, a page of the
+  portal. The person is already signed in with password and second factor (C7-4); without a session they sign in and come back (`?next=` accepts only that one address).
+  The page shows the app, where it sends the person back to (with the notice for an app on their own machine), what it asks (`litt.client.read`, `litt.client.send`) and a
+  fixed notice: the app is a service of its provider, not of LiTT or of the firm, and what it reads from the portal is sent to that provider. Reading is the base of every
+  connection; sending drafts is the person's to add. The API is `GET /client/connect/authorizations/:id` and `POST …/decision` (client session, the app's Origin, the current client
+  terms). A firm user can never approve a `/client-mcp` request and a client can never approve a `/mcp` one: each reads the other's as one that does not exist.
+- **«Apps conectadas»** (the portal, `GET /client/connections`, `DELETE /client/connections/:id`): the person's live connections with what each may do and its dates, and
+  «Quitar acceso». Revoking cuts the app at its next call. **Signing out of the portal does NOT cut a connection** (like the lawyers'): the connection is its own
+  credential and the section says so. Removing the person, their 12 months ending, closing the account, the firm's switch off or an archived matter cut it at the next call
+  too: the gate asks `isClientAccountUsable` and the client terms on every call, and nothing is cached.
+- **The questions an app asks are the portal's** (`ask_donna`, door `mcp`): the same core, acting for the lawyer who created the account, with the same «unavailable»
+  path, the same monthly cap of the matter (a place is taken from the one count, whatever the door), and the same record. The same question (compared without case or
+  extra spaces) from the same account on the same day (Mexico City) is ONE send: it finds the record the first one made and returns it, with no second model call,
+  no second place of the cap and no second request. The person's own history in the portal shows their questions of both doors.
+- **A draft to the lawyer** (`send_draft_to_lawyer`): see [`mcp-server.md`](mcp-server.md). One request per file, marked as an unreviewed draft of the client; it shows in
+  «Tus solicitudes» like the requests of the other doors of the client (its `intake_key` starts with `client_mcp:`: structured data, never text).
+- **For the lawyer**, «Conversaciones con Donna» shows the door «Claude/ChatGPT» and the name of the authorized person.
+
+### Limits of the client's MCP
+
+Per connection: 60 reads a minute and 20 writes (a question to Donna or a draft) every 15 minutes (`RATE_LIMIT_CLIENT_MCP_READ_MAX`, `…_READ_WINDOW_SECONDS`,
+`…_WRITE_MAX`, `…_WRITE_WINDOW_MINUTES`); new drafts to the lawyer: 10 a day per account and 30 per matter (`RATE_LIMIT_CLIENT_MCP_SEND_MAX`, `…_SEND_MATTER_MAX`; in memory, per
+process, like the MCP's own budgets). A file already sent costs nothing.
+
+### Texts new for the client (for legal), C7-6
+
+`clientAccess.connect.*` (the consent page: «Conecta {client} con tu portal», the return address, the notice for an app on their own computer, what each permission
+does, «Lo que redactes con la app llega a tu abogado como borrador sin revisar, hasta que él lo revise.», and the provider notice «{client} es un servicio de su proveedor, no de LiTT
+ni de tu despacho. Todo lo que la app lea de tu portal se envía a ese proveedor, que lo trata según sus propias condiciones.»), `clientAccess.portal.connections.*`
+(«Apps conectadas»; «Cerrar sesión en el portal no desconecta tus apps. Quita su acceso aquí.»), the two sentences of `errors.code` (`mcp_invalid_scopes`, `connection_not_found`),
+and, for the client's own AI, the **server instructions** and the tool descriptions of `/client-mcp` (English, in `mcp.client.endpoint.ts` and `mcp.client.tools.ts`), which tell the
+AI that answers come only from what the firm marked, that what the client writes with it is an unreviewed draft, and how to hand it to the lawyer. The title the lawyers see on a draft starts with
+«Borrador del cliente (sin revisar): ». All in es-MX and en-US, tú.
 
 ## A note on the first migration
 
@@ -418,6 +460,9 @@ and `membershipStepUp.test.ts` (the second factor on the switch and on the invit
 C7-5: `clientPortalQuestions.routes.test.ts` (asking, the own history, the pieces and their text, the lawyer who lost the matter, the shared cap, one
 request per send), `clientPortalQuestions.rateLimit.test.ts`, `clientPortalDoor.migration.test.ts` and `clientPortalDoor.postgres.test.ts` (the record's checks),
 `clientSessions.slots.test.ts`, and the frontend suites `client-portal/ClientPortal.test.tsx` and `app/client/page.test.tsx`.
+C7-6: `clientMcp.routes.test.ts` (the OAuth flow of `/client-mcp` end to end, a token good for one resource only, nobody of the other kind approving, the account ending the connection, the shared
+cap, one send per question a day, the own history, one request per file, its bounds), `clientMcp.migration.test.ts`, `mcp.scopeDeclared.test.ts` (the client's tools declare scope and lane), `clientRouteGuard.test.ts`, and the
+frontend suites `app/client/connect/authorize/page.test.tsx` and `client-portal/ClientPortalConnections.test.tsx`.
 C7-5b: `clientPortalRequests.routes.test.ts` (which requests, the closed list of keys, the six states as four, another matter's, paging, the guards),
 the reservations of C7-5 in `clientPortalQuestions.routes.test.ts` (a lost write is an «unavailable» record, a repeated send is answered from its record),
 `clientPortalSendId.migration.test.ts`, the send-id check in `clientPortalDoor.postgres.test.ts`, and the frontend sections of `ClientPortal.test.tsx`.

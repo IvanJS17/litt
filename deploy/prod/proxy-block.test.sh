@@ -149,10 +149,10 @@ get "$WORD" /x
 check "word: Host es el nombre público y X-Forwarded-Host llega una vez con él" '[ "$(hdr_value host)" = "$WORD" ] && [ "$(hdr_count x-forwarded-host)" = 1 ] && [ "$(hdr_value x-forwarded-host)" = "$WORD" ]'
 
 # El tercer host solo deja pasar sus rutas.
-for p in / /api/user /x /.well-known /.well-known/other /oauth /mcpx /auth/v1/verify; do
+for p in / /api/user /x /.well-known /.well-known/other /oauth /mcpx /client-mcpx /client /auth/v1/verify; do
   check "mcp: $p responde 404 sin llegar al upstream" '[ "$(status "$MCP" "$p")" = 404 ]'
 done
-for p in /mcp /mcp/x /oauth/token /MCP /.well-known/oauth-protected-resource /.well-known/oauth-authorization-server/mcp; do
+for p in /mcp /mcp/x /client-mcp /client-mcp/x /CLIENT-MCP /oauth/token /MCP /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/client-mcp /.well-known/oauth-authorization-server/mcp; do
   check "mcp: $p llega al upstream" '[ "$(status "$MCP" "$p")" = 200 ]'
 done
 
