@@ -26,7 +26,7 @@ const UNIQUE_VIOLATION = "23505";
 const INTAKE_ROUND = 1;
 
 /** Where an intake request came from; the request's history says so. */
-export type IntakeChannel = "email" | "whatsapp" | "client_donna";
+export type IntakeChannel = "email" | "whatsapp" | "client_donna" | "client_mcp";
 
 /** The question of a client that the assistant handed to the lawyer (docs/client-library.md, "Escalation"). */
 export type ClientQuestionIntake = {
@@ -70,6 +70,13 @@ export async function checkIntakeTarget(db: Db, target: IntakeTarget): Promise<S
   return ok({ organizationId: access.data.organizationId });
 }
 
+/** Whether any document is linked to the request (a request made for a draft whose document was never linked is finished, not repeated). */
+export async function requestHasDocuments(db: Db, requestId: string): Promise<boolean> {
+  const { data, error } = await db.from("matter_request_rounds").select("id").eq("request_id", requestId).limit(1);
+  if (error) throw error;
+  return ((data ?? []) as unknown[]).length > 0;
+}
+
 /** The request made for an intake key in a matter, if any. */
 export async function findIntakeRequest(db: Db, matterId: string, intakeKey: string): Promise<string | null> {
   const { data } = await db.from("matter_requests").select("id").eq("matter_id", matterId).eq("intake_key", intakeKey).limit(1);
@@ -79,7 +86,7 @@ export async function findIntakeRequest(db: Db, matterId: string, intakeKey: str
 /** The draft request of one received email. The title is its subject, shortened. */
 export async function createIntakeRequest(
   db: Db,
-  target: IntakeTarget & { title: string; receivedOn?: string; via?: IntakeChannel; /** One request per key and matter: asking again returns the one that exists (`existing`). */ intakeKey?: string; /** Set when the request is a question of the client handed over by Donna: it carries the question, the reason and the urgent flag. */ clientQuestion?: ClientQuestionIntake },
+  target: IntakeTarget & { title: string; receivedOn?: string; via?: IntakeChannel; /** One request per key and matter: asking again returns the one that exists (`existing`). */ intakeKey?: string; /** Set when the request is a question of the client handed over by Donna: it carries the question, the reason and the urgent flag. */ clientQuestion?: ClientQuestionIntake; /** File the request under «Consulta del cliente» when the firm has it open (otherwise «Otro»), without being a question: a draft the client sent. */ preferClientQuery?: boolean },
 ): Promise<ServiceResult<{ requestId: string; organizationId: string; existing?: boolean }>> {
   try {
     const access = await writable(db, target);
@@ -88,7 +95,7 @@ export async function createIntakeRequest(
     if (!types.ok) return types;
     const open = types.data.filter((row) => !row.archived_at);
     // A question of the client goes under «Consulta del cliente» when the firm has it open; otherwise «Otro» like the other intakes.
-    const type = (target.clientQuestion ? open.find((row) => row.seed_key === "client_query") : undefined) ?? open.find((row) => row.seed_key === "other") ?? open[0];
+    const type = (target.clientQuestion || target.preferClientQuery ? open.find((row) => row.seed_key === "client_query") : undefined) ?? open.find((row) => row.seed_key === "other") ?? open[0];
     if (!type) return failure("conflict", "The firm has no request type to file the email under.", "request_type_missing");
     const title = target.title.trim().slice(0, TITLE_MAX).trim();
     if (!title) return failure("validation", "The request needs a title.");

@@ -36,6 +36,8 @@ Reglas cortas, sacadas de lo que ya hace el catálogo:
 | negotiation round | ronda de negociación | Una versión de documento ligada a una solicitud; el número de rondas mide el esfuerzo, nunca horas. |
 | request type | tipo de solicitud | Catálogo editable por despacho. |
 | client portal | portal del cliente | La página donde una persona autorizada del cliente entra con su cuenta, pregunta a Donna y lee las piezas. |
+| connected app (of the client) | app conectada | Claude, ChatGPT u otra app de IA que el cliente conectó a su portal («Apps conectadas»). Se le quita el acceso, no se «borra». |
+| unreviewed draft (of the client) | borrador sin revisar | Lo que el cliente redacta con su app y manda al abogado: no es postura del despacho hasta que el abogado lo revisa. |
 | piece (marked for the client) | pieza | Un documento, en la versión que el despacho marcó «para el cliente», o una respuesta del abogado guardada como pieza. Plural: piezas. Donna responde solo con ellas. |
 | client profile | ficha del cliente | Los datos del cliente de una iguala, cada uno con su cita. |
 | fact (of the client profile) | dato | Plural: datos. Un contrato, una fecha, un poder, una obligación u otro. |

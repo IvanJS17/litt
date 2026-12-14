@@ -8453,6 +8453,52 @@ export async function getClientPieceText(pieceId: string, signal?: AbortSignal):
     return value;
 }
 
+// --- The client's own AI app (docs/client-accounts.md, C7-6): the consent page and «Apps conectadas». Same client cookie and same-origin rules.
+
+/** What the consent page shows of the app that asks to connect (404 `mcp_request_expired` once the request is old or used). */
+export async function getClientConnectRequest(requestId: string, signal?: AbortSignal): Promise<import("@mike/contracts").ClientConnectConsent> {
+    const value = await clientRequest<import("@mike/contracts").ClientConnectConsent>("client.connect", `/client/connect/authorizations/${encodeURIComponent(requestId)}`, { signal });
+    if (
+        !isPlainObject(value) ||
+        !isPlainObject(value.client) ||
+        typeof value.client.name !== "string" ||
+        typeof value.client.redirect_host !== "string" ||
+        typeof value.client.loopback_only !== "boolean" ||
+        !Array.isArray(value.scopes)
+    )
+        throw new Error("Malformed client connect response");
+    return value;
+}
+
+/** Approves (with the permissions chosen) or denies the app's request; the answer is the address the browser goes back to (the app's). */
+export async function decideClientConnect(
+    requestId: string,
+    decision: { decision: "approve"; scopes: string[] } | { decision: "deny" },
+): Promise<{ redirect_url: string }> {
+    const value = await clientRequest<{ redirect_url: string }>("client.connect", `/client/connect/authorizations/${encodeURIComponent(requestId)}/decision`, { method: "POST", body: decision });
+    if (!isPlainObject(value) || typeof value.redirect_url !== "string") throw new Error("Malformed client connect response");
+    return value;
+}
+
+/** The AI apps connected to the signed-in client's matter, and the address to give a new one. A 404 means the server does not offer them. */
+export async function getClientConnections(signal?: AbortSignal): Promise<import("@mike/contracts").ClientConnections> {
+    const value = await clientRequest<import("@mike/contracts").ClientConnections>("client.connect", "/client/connections", { signal });
+    if (
+        !isPlainObject(value) ||
+        typeof value.server_url !== "string" ||
+        !Array.isArray(value.connections) ||
+        !value.connections.every((one) => isPlainObject(one) && typeof one.id === "string" && typeof one.client_name === "string" && Array.isArray(one.scopes) && typeof one.created_at === "string" && typeof one.expires_at === "string")
+    )
+        throw new Error("Malformed client connections response");
+    return value;
+}
+
+/** Ends one connection; the app's next call is refused. A connection that is not the person's is a 404 `connection_not_found`. */
+export async function revokeClientConnection(grantId: string): Promise<void> {
+    const value = await clientRequest<{ revoked: true }>("client.connect", `/client/connections/${encodeURIComponent(grantId)}`, { method: "DELETE" });
+    if (!isPlainObject(value) || value.revoked !== true) throw new Error("Malformed client connections response");
+}
+
 /** «Donna responde en este grupo» of a retainer matter (docs/client-library.md): off by default. */
 export async function getClientWhatsappSwitch(projectId: string): Promise<import("@mike/contracts").ClientWhatsappDoorSwitch> {
     const value = await apiRequest<import("@mike/contracts").ClientWhatsappDoorSwitch>("matter.report", `${clientLibraryPath(projectId)}/whatsapp-switch`);

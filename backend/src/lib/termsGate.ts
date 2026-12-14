@@ -90,4 +90,8 @@ export const CLIENT_PORTAL_ROUTE_LIST: ReadonlyArray<{
   { method: "GET", path: "/requests", access: "client_session", reason: "the state of the retainer's requests waits for the current client terms" },
   { method: "GET", path: "/pieces", access: "client_session", reason: "the pieces Donna answers from wait for the current client terms" },
   { method: "GET", path: "/pieces/:pieceId", access: "client_session", reason: "the text of a piece waits for the current client terms" },
+  { method: "GET", path: "/connect/authorizations/:requestId", access: "client_session", reason: "connecting the client's own AI waits for the current client terms" },
+  { method: "POST", path: "/connect/authorizations/:requestId/decision", access: "client_session", reason: "approving or denying a connection waits for the current client terms" },
+  { method: "GET", path: "/connections", access: "client_session", reason: "the list of connected apps waits for the current client terms" },
+  { method: "DELETE", path: "/connections/:grantId", access: "client_session", reason: "revoking a connected app waits for the current client terms" },
 ];

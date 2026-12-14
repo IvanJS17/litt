@@ -50,7 +50,10 @@ export function toClient(row: ClientRow): McpClient {
 
 export type GrantRow = {
     id: string;
-    user_id: string;
+    /** The firm user who holds the connection (`/mcp`); null for a client's. Exactly one of the two holders is set (database check). */
+    user_id: string | null;
+    /** The client account that holds the connection (`/client-mcp`, C7-6); null for a firm user's. */
+    client_account_id: string | null;
     client_id: string;
     resource: string;
     scopes: string[];

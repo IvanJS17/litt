@@ -144,6 +144,7 @@ export async function exchangeAuthorizationCode(
     await recordMcpAudit(db, {
         event: "token_issued",
         userId: grant.user_id,
+        clientAccountId: grant.client_account_id,
         clientId: grant.client_id,
         grantId: grant.id,
     });
@@ -189,6 +190,7 @@ export async function refreshTokens(
             await tryRecordMcpAudit(db, {
                 event: "refresh_reuse_detected",
                 userId: grant.user_id,
+                clientAccountId: grant.client_account_id,
                 clientId: client_id,
                 grantId: grant.id,
             });
@@ -212,6 +214,7 @@ export async function refreshTokens(
     await tryRecordMcpAudit(db, {
         event: "token_refreshed",
         userId: grant.user_id,
+        clientAccountId: grant.client_account_id,
         clientId: grant.client_id,
         grantId: grant.id,
     });
@@ -243,12 +246,19 @@ export type VerifiedAccess = {
 
 const LAST_USED_REFRESH_MS = 60_000;
 
+async function touchLastUsed(db: Db, grant: GrantRow): Promise<void> {
+    if (!grant.last_used_at || Date.now() - Date.parse(grant.last_used_at) > LAST_USED_REFRESH_MS) {
+        // Display data only: never worth failing a call over.
+        await db.from("mcp_grants").update({ last_used_at: nowIso() }).eq("id", grant.id);
+    }
+}
+
 /**
  * The /mcp gate: the token must be a live access token of a live grant bound
  * to this server's resource, for a person whose account is not being deleted.
  * Read on every call, so a revocation applies to the next one.
  */
-export async function verifyAccessToken(db: Db, token: string): Promise<VerifiedAccess | null> {
+export async function verifyAccessToken(db: Db, token: string, resource: string = mcpConfig().resource): Promise<VerifiedAccess | null> {
     const found = await db
         .from("mcp_oauth_tokens")
         .select("id, grant_id, kind, expires_at, used_at, revoked_at")
@@ -260,8 +270,14 @@ export async function verifyAccessToken(db: Db, token: string): Promise<Verified
     if (!row || row.revoked_at || Date.parse(row.expires_at) <= Date.now()) return null;
 
     const grant = await loadGrant(db, row.grant_id);
-    if (!grant || !grantIsLive(grant) || grant.resource !== mcpConfig().resource) return null;
+    // A token is good for ONE resource: the one its grant is bound to (a lawyer's token is nothing at `/client-mcp` and the reverse).
+    if (!grant || !grantIsLive(grant) || grant.resource !== resource) return null;
 
+    // A client's connection is judged on its account by the client gate (mcp.client.principal.ts); it has no firm profile.
+    if (!grant.user_id) {
+        await touchLastUsed(db, grant);
+        return { grant, expiresAt: Math.floor(Date.parse(row.expires_at) / 1000) };
+    }
     const profile = await db
         .from("user_profiles")
         .select("account_deletion_requested_at, sessions_ended_at")
@@ -275,9 +291,6 @@ export async function verifyAccessToken(db: Db, token: string): Promise<Verified
     if (account?.account_deletion_requested_at || grantPredatesSignOut(grant, account?.sessions_ended_at))
         return null;
 
-    if (!grant.last_used_at || Date.now() - Date.parse(grant.last_used_at) > LAST_USED_REFRESH_MS) {
-        // Display data only: never worth failing a call over.
-        await db.from("mcp_grants").update({ last_used_at: nowIso() }).eq("id", grant.id);
-    }
+    await touchLastUsed(db, grant);
     return { grant, expiresAt: Math.floor(Date.parse(row.expires_at) / 1000) };
 }

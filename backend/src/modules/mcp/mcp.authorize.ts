@@ -9,7 +9,7 @@
 
 import type { Db } from "../../lib/supabase";
 import { AppError } from "../../lib/appError";
-import { MCP_DEFAULT_SCOPE, MCP_SCOPES, mcpConfig } from "./mcp.config";
+import { defaultScopeOfResource, mcpConfig, resourceKindOf, scopesOfResource } from "./mcp.config";
 import { isWellFormedChallenge, newSecret, sha256Hex } from "./mcp.crypto";
 import { tryRecordMcpAudit } from "./mcp.audit";
 import { resolveClient } from "./mcp.clients";
@@ -92,15 +92,19 @@ export async function startAuthorization(
 
     // MCP clients send the resource they will call (RFC 8707). The 2025-03-26
     // clients did not; they get this server's resource.
+    // `/client-mcp` (C7-6) is a second resource of this same server: the resource decides who may approve (a client, in the portal) and
+    // which scopes exist; the rest of the flow is the same code.
     const resource = single(query.resource);
-    if (resource !== undefined && resource !== config.resource)
-        return fail("invalid_target", "resource must be the MCP endpoint URL of this server.");
+    const kind = resource === undefined ? "lawyer" : resourceKindOf(resource, config);
+    if (!kind) return fail("invalid_target", "resource must be the MCP endpoint URL of this server.");
+    const resourceUrl = kind === "client" ? config.clientResource : config.resource;
 
     const requested = (single(query.scope) ?? "").split(/\s+/).filter(Boolean);
-    const known = requested.filter((s) => (MCP_SCOPES as readonly string[]).includes(s));
+    const supported = scopesOfResource(kind);
+    const known = requested.filter((s) => supported.includes(s));
     if (requested.length > 0 && known.length === 0)
         return fail("invalid_scope", "None of the requested scopes is supported.");
-    const scopes = requested.length === 0 ? [MCP_DEFAULT_SCOPE] : [...new Set(known)];
+    const scopes = requested.length === 0 ? [defaultScopeOfResource(kind)] : [...new Set(known)];
 
     const requestId = newSecret();
     const { error } = await db.from("mcp_oauth_requests").insert({
@@ -110,7 +114,7 @@ export async function startAuthorization(
         state: state ?? null,
         code_challenge: challenge,
         scopes,
-        resource: config.resource,
+        resource: resourceUrl,
         expires_at: nowIso(config.requestTtlSeconds),
     });
     if (error)
@@ -123,7 +127,7 @@ export async function startAuthorization(
         detail: { scopes },
     });
 
-    const location = new URL(config.consentUrl);
+    const location = new URL(kind === "client" ? config.clientConsentUrl : config.consentUrl);
     location.searchParams.set("request", requestId);
     return { kind: "consent", location: location.href };
 }

@@ -1075,6 +1075,7 @@
       "tabularReviews": "Tabular reviews",
       "workflows": "Workflows",
       "connectAuthorize": "Connect an app",
+      "clientConnectAuthorize": "Connect your app",
       "help": "Help"
     },
     "pageDescription": {
@@ -1884,6 +1885,8 @@
       "client_message_id_invalid": "The question could not be sent. Reload the page and try again.",
       "client_questions_bad_page": "Your questions could not be paged. Reload the page.",
       "client_requests_bad_page": "Your requests could not be paged. Reload the page.",
+      "mcp_invalid_scopes": "Choose the permissions you give the app; reading is required.",
+      "connection_not_found": "That connection no longer exists.",
       "matter_owner_required": "Only the matter owner can do this.",
       "matter_owner_target_invalid": "Choose a current member of the organization.",
       "matter_write_required": "Only the matter owner and editors can change this matter's requests.",
@@ -5991,7 +5994,8 @@
     "door": {
       "whatsapp": "WhatsApp",
       "prueba": "Try as the client",
-      "portal": "Portal"
+      "portal": "Portal",
+      "mcp": "Claude/ChatGPT"
     },
     "askerClient": "Authorized person",
     "askerClientNamed": "{name} (authorized person)",
@@ -6206,6 +6210,25 @@
       "termsAccepting": "Saving",
       "couldNotAccept": "Could not save your acceptance."
     },
+    "connect": {
+      "loading": "Loading the request…",
+      "expired": "This connection request has expired. Go back to the app and try connecting it again.",
+      "heading": "Connect {client} to your portal",
+      "intro": "{client} asks for access to your client portal in LiTT. Choose what it may do, then allow or deny.",
+      "returnTo": "When you decide, you go back to {host}. Allow it only if you recognize that address.",
+      "localApp": "This app runs on your own computer. Allow it only if you started it.",
+      "providerNotice": "{client} is a service of its provider, not of LiTT or of your firm. Everything the app reads from your portal is sent to that provider, which handles it under its own terms.",
+      "scopes": {
+        "title": "What it can do",
+        "read": "Ask Donna questions and see the pieces your firm shared with you and the state of your requests.",
+        "send": "Send your lawyer a draft you prepare with the app, as a new request.",
+        "sendNote": "What you write with the app reaches your lawyer as an unreviewed draft until they review it."
+      },
+      "allow": "Allow",
+      "allowAction": "allow this connection",
+      "deny": "Deny",
+      "loadAction": "load this connection request"
+    },
     "portal": {
       "ask": {
         "title": "Ask Donna",
@@ -6237,6 +6260,31 @@
         "sourceUnnamed": "Piece without a name",
         "sourceAnswer": "The lawyer's answer of {date}",
         "sourceAnswerUndated": "The lawyer's answer"
+      },
+      "connections": {
+        "title": "Connected apps",
+        "subtitle": "The AI apps, like Claude or ChatGPT, that you connected to your portal. You can remove any app's access whenever you want: its next request will be refused.",
+        "signOutNote": "Signing out of the portal does not disconnect your apps. Remove their access here.",
+        "providerNote": "These apps are services of their providers, not of LiTT or of your firm.",
+        "loading": "Loading your connected apps",
+        "empty": "You have no connected apps.",
+        "couldNotLoad": "Your connected apps could not be loaded.",
+        "retry": "Try again",
+        "serverUrl": "To connect an app, give it this address:",
+        "connectedOn": "Connected on {date}",
+        "lastUsed": "Last used: {date}",
+        "neverUsed": "Not used yet",
+        "expiresOn": "Expires on {date}",
+        "scopes": {
+          "read": "Ask Donna and read your pieces and requests",
+          "send": "Send drafts to your lawyer"
+        },
+        "revoke": "Remove access",
+        "revoking": "Removing…",
+        "revokeAction": "remove this app's access",
+        "confirm": "Remove {client}'s access? Its next request will be refused.",
+        "confirmYes": "Yes, remove access",
+        "confirmNo": "Cancel"
       },
       "requests": {
         "title": "Your requests",

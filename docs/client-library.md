@@ -299,7 +299,7 @@ escalation **is** a request (as before) and never counts toward this one. Nothin
 ## Conversaciones con Donna (C6-8)
 
 Owner decision of 2026-12-13: LiTT keeps every question Donna receives and what she answered, for the firm's security and to know what
-Donna said. It covers the lawyer's test door, WhatsApp and, since C7-5, the client's portal; the same record will serve the connected apps later.
+Donna said. It covers the lawyer's test door, WhatsApp, since C7-5 the client's portal and, since C7-6, the client's own AI app (door `mcp`, labelled «Claude/ChatGPT»).
 
 - **What is stored** (`client_assistant_events`, insert-only; migration `20261213_07_litt_donna_conversations.sql`):
   `question_text` (the question as Donna read it, at most 1,500 characters), `answer_text` (the answer Donna composed, or, for a hand-over, the
@@ -330,6 +330,11 @@ Donna said. It covers the lawyer's test door, WhatsApp and, since C7-5, the clie
   authorized person of that account («Portal · Ana Pérez, Gerente»); the client gets the text in the answer to their own request. When that lawyer lost the matter, the row is a hand-over with reason `unavailable` and an empty `request_id`; the screen labels it «Sin respuesta y sin solicitud» and explains that the person who invited the client lost access to the matter. The client sees only their own rows, through the portal.
 - **Not deleted.** Nothing deletes these rows or reads them for anything else; how long they are kept is the open decision TD-008.
 - **Open.** A question that arrives after the matter stopped being a private retainer (between the check and the read) has no event to be recorded on: its result goes to the audit log (`client_assistant.escalated`) with the text left out.
+
+- **The `mcp` door (C7-6).** A question asked by the client's own Claude or ChatGPT through `/client-mcp` (`ask_donna`, [`mcp-server.md`](mcp-server.md)) is one more row with door `mcp` and
+  `client_account_id`, written by the same core and the same code as the portal's (`askDonnaAsClient` with the door; nothing is copied). It acts for the lawyer who created the account, takes its place in the
+  **same monthly cap** of the matter as every real door, and has the same «unavailable» path. Its send id is made from the question itself (account, normalized question, Mexico City day), so asking the same
+  thing the same day finds the record. The screen labels it «Claude/ChatGPT» next to the name of the authorized person; the client's own history shows the rows of both of their doors and nobody else's.
 
 ## Second factor
 

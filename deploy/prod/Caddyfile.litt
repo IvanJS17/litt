@@ -66,7 +66,8 @@ word.litt.asteroitt.com {
 		header_up X-Litt-Edge {env.LITT_EDGE_SECRET}
 	}
 }
-# Servidor MCP de LiTT (docs/mcp-server.md): solo /mcp, /oauth/* y los
+# Servidor MCP de LiTT (docs/mcp-server.md): solo /mcp, /client-mcp (el MCP del cliente, C7-6;
+# la página de consentimiento del cliente vive en el host web normal), /oauth/* y los
 # documentos .well-known de OAuth, por el mismo gateway /api de la web (litt:3000
 # reenvía /api/* al backend). Todo lo demás de este host responde 404. Con
 # LITT_MCP_SERVER=disabled el backend también contesta 404 en esas rutas.
@@ -74,7 +75,7 @@ word.litt.asteroitt.com {
 # tampoco distingue mayúsculas; no abre nada nuevo: la autorización la decide el backend, no el matcher.
 mcp.litt.asteroitt.com {
 	import litt_solicitud
-	@mcp path /mcp /mcp/* /oauth/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/oauth-authorization-server /.well-known/oauth-authorization-server/*
+	@mcp path /mcp /mcp/* /client-mcp /client-mcp/* /oauth/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/oauth-authorization-server /.well-known/oauth-authorization-server/*
 	handle @mcp {
 		rewrite * /api{path}
 		reverse_proxy litt:3000 {

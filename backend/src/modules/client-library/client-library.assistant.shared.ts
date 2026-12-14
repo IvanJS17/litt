@@ -13,9 +13,15 @@ import { assertBoundedText, unwrapFencedJsonBlock } from "../../lib/modelJsonFen
 
 /**
  * Where the question came from. `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's group door (C6-5);
- * `portal` is the client's own signed-in portal (C7-5): the same core, acting for the lawyer who created the client's account.
+ * `portal` is the client's own signed-in portal (C7-5): the same core, acting for the lawyer who created the client's account;
+ * `mcp` is the client's own Claude or ChatGPT connected to `/client-mcp` (C7-6), the same again.
  */
-export type AssistantDoor = "prueba" | "whatsapp" | "portal";
+export type AssistantDoor = "prueba" | "whatsapp" | "portal" | "mcp";
+
+/** The doors of a signed-in CLIENT ACCOUNT: their record names the account, and the person's own history is the rows of these doors. */
+export const CLIENT_ACCOUNT_DOORS = ["portal", "mcp"] as const;
+export type ClientAccountDoor = (typeof CLIENT_ACCOUNT_DOORS)[number];
+export const isClientAccountDoor = (door: AssistantDoor): door is ClientAccountDoor => door === "portal" || door === "mcp";
 
 /** Why the assistant would hand the question to the lawyer. `unavailable`: the model could not answer now. `cap_reached`: the matter's monthly cap of answers is used (no model was asked). */
 export type EscalationReason = "no_piece" | "excluded_topic" | "action" | "urgent" | "no_key" | "unavailable" | "cap_reached";

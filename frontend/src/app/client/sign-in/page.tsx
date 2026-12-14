@@ -9,6 +9,7 @@ import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import { FieldLabel } from "@/app/components/ui/form-field";
 import { MikeApiError, signInClient } from "@/app/lib/mikeApi";
 import { describeError, supportMailtoFor, type UserFacingError } from "@/app/lib/userFacingError";
+import { signInReturn } from "./returnTo";
 
 /**
  * The sign-in of a client (docs/client-accounts.md): email, password and the code of the second factor. Whatever field is wrong,
@@ -32,7 +33,7 @@ export default function ClientSignInPage() {
         setError(null);
         try {
             await signInClient({ email, password, totp_code: code.replace(/\s+/g, "") });
-            router.replace("/client");
+            router.replace(signInReturn(window.location.search));
         } catch (caught) {
             if (caught instanceof MikeApiError && caught.code === "client_sign_in_failed") setError({ message: t("failed"), shown: null });
             else {

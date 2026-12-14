@@ -100,14 +100,16 @@ export async function revalidatePrincipal(db: Db, grantId: string): Promise<Reva
     // 1. The connection, read again: revoked or expired between the token
     //    check and now is still refused.
     const grant = await loadGrant(db, grantId);
-    if (!grant || !grantIsLive(grant))
+    if (!grant || !grantIsLive(grant) || !grant.user_id)
         return deny(401, "invalid_token", "The connection was revoked or has expired.");
+    // (A client's connection, `client_account_id` set, is judged by mcp.client.principal.ts and never gets a firm principal.)
+    const userId = grant.user_id;
 
     // 2. The account.
     const profile = await db
         .from("user_profiles")
         .select("account_deletion_requested_at, created_by_org_id, sessions_ended_at, terms_accepted_version")
-        .eq("user_id", grant.user_id)
+        .eq("user_id", userId)
         .maybeSingle();
     if (profile.error) throw dbFailure("account state lookup failed", profile.error);
     const account = profile.data as {
@@ -126,7 +128,7 @@ export async function revalidatePrincipal(db: Db, grantId: string): Promise<Reva
     try {
         personalWorkspaceDisabled = await managedByCreatingOrg(
             db,
-            grant.user_id,
+            userId,
             account?.created_by_org_id,
         );
     } catch (error) {
@@ -139,7 +141,7 @@ export async function revalidatePrincipal(db: Db, grantId: string): Promise<Reva
     const orgChecks = await Promise.all(
         requested
             .filter((id) => id !== PERSONAL_WORKSPACE)
-            .map(async (id) => ({ id, role: await getOrgRole(grant.user_id, id, db) })),
+            .map(async (id) => ({ id, role: await getOrgRole(userId, id, db) })),
     );
     for (const id of requested) {
         if (id === PERSONAL_WORKSPACE) {
@@ -158,7 +160,7 @@ export async function revalidatePrincipal(db: Db, grantId: string): Promise<Reva
     const orgIds = live.filter((w) => w.kind === "organization").map((w) => w.id);
     const [stamps, apprentices] = await Promise.all([
         Promise.all(orgIds.map((id) => readAuthorizationStamp(db, id))),
-        apprenticeOrgs(db, grant.user_id, orgIds),
+        apprenticeOrgs(db, userId, orgIds),
     ]);
     const epochs = new Map(orgIds.map((id, i) => [id, stamps[i]?.epoch ?? null]));
     const workspaces: McpWorkspace[] = live.map((w) => ({
@@ -171,7 +173,7 @@ export async function revalidatePrincipal(db: Db, grantId: string): Promise<Reva
     return {
         ok: true,
         principal: {
-            userId: grant.user_id,
+            userId: userId,
             grantId: grant.id,
             clientId: grant.client_id,
             scopes: grant.scopes.filter((s): s is McpScope => (MCP_SCOPES as readonly string[]).includes(s)),

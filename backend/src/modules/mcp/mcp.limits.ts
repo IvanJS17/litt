@@ -40,8 +40,10 @@ export function takeGrantBudget(
     grantId: string,
     lane: McpLane,
     now = Date.now(),
+    /** The budgets of the resource the connection is bound to (`/client-mcp` has its own). */
+    limits: McpRateLimits = mcpConfig().rateLimits,
 ): LimitDecision {
-    const { max, windowMs } = budget(lane, mcpConfig().rateLimits);
+    const { max, windowMs } = budget(lane, limits);
     const key = `${grantId}:${lane}`;
     let bucket = buckets.get(key);
     if (!bucket || bucket.resetAt <= now) {

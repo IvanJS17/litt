@@ -29104,6 +29104,49 @@ alter table public.client_assistant_events
 create unique index if not exists client_assistant_events_send_once
   on public.client_assistant_events (client_account_id, client_message_id) where client_message_id is not null;
 
+-- 20261214_02_litt_client_mcp: Donna layer 7, C7-6: the client's own MCP (`/client-mcp`): a client account holds a connection (mcp_grants, one holder per grant), and the assistant has a fourth door, `mcp`.
+
+alter table public.mcp_grants alter column user_id drop not null;
+
+alter table public.mcp_grants
+  add column if not exists client_account_id uuid references public.client_accounts(id) on delete cascade;
+
+alter table public.mcp_grants drop constraint if exists mcp_grants_holder_check;
+alter table public.mcp_grants
+  add constraint mcp_grants_holder_check check ((user_id is null) <> (client_account_id is null));
+
+alter table public.mcp_grants drop constraint if exists mcp_grants_resource_holder;
+alter table public.mcp_grants
+  add constraint mcp_grants_resource_holder check ((client_account_id is not null) = (resource like '%/client-mcp'));
+
+create index if not exists mcp_grants_client_account
+  on public.mcp_grants (client_account_id, created_at desc) where client_account_id is not null;
+
+alter table public.mcp_oauth_audit add column if not exists client_account_id uuid;
+alter table public.mcp_tool_calls add column if not exists client_account_id uuid;
+create index if not exists mcp_tool_calls_client_account
+  on public.mcp_tool_calls (client_account_id, created_at desc) where client_account_id is not null;
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_door_check;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_door_check check (door in ('prueba', 'whatsapp', 'portal', 'mcp'));
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_account_shape;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_account_shape check ((door in ('portal', 'mcp')) = (client_account_id is not null));
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_request_shape;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_request_shape check (request_id is null or (result = 'escalated' and door in ('whatsapp', 'portal', 'mcp')));
+
+alter table public.client_assistant_events drop constraint if exists client_assistant_events_message_shape;
+alter table public.client_assistant_events
+  add constraint client_assistant_events_message_shape check (client_message_id is null or door in ('portal', 'mcp'));
+
+alter table public.client_assistant_reservations drop constraint if exists client_assistant_reservations_door_check;
+alter table public.client_assistant_reservations
+  add constraint client_assistant_reservations_door_check check (door in ('whatsapp', 'portal', 'mcp'));
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -29474,5 +29517,6 @@ insert into public.schema_migrations (filename) values
   ('20261213_07_litt_donna_conversations.sql'),
   ('20261213_08_litt_client_access.sql'),
   ('20261213_09_litt_client_portal_door.sql'),
-  ('20261214_01_litt_portal_send_id.sql')
+  ('20261214_01_litt_portal_send_id.sql'),
+  ('20261214_02_litt_client_mcp.sql')
 on conflict (filename) do nothing;

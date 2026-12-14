@@ -335,6 +335,9 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     client_message_id_invalid: "validation",
     client_questions_bad_page: "validation",
     client_requests_bad_page: "validation",
+    // The client's own AI (C7-6): the permissions chosen for a connection are not a valid choice (400), and the connection to remove is not theirs (404).
+    mcp_invalid_scopes: "validation",
+    connection_not_found: "not_found",
     // Client profile: a fact needs a citation that is in the cited text; a
     // decided or stale fact cannot be confirmed.
     citation_required: "validation",

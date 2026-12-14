@@ -56,6 +56,10 @@ its Caddy block are infrastructure and are not part of the backend.
 | `POST /oauth/token` | `authorization_code` with PKCE, and `refresh_token` with rotation. |
 | `POST /oauth/revoke` | RFC 7009. Revoking any token of a connection revokes the connection. |
 | `ALL /mcp` | Streamable HTTP MCP endpoint (both 2025-11-25 and 2026-07-28 revisions, stateless). |
+| `GET /.well-known/oauth-protected-resource/client-mcp` | Protected resource metadata of the client's resource (C7-6), scopes `litt.client.read`, `litt.client.send`. |
+| `ALL /client-mcp` | The client's own MCP endpoint (C7-6): same transport, the client's token and the client's five tools. See «The client's resource». |
+| `GET/POST /client/connect/authorizations/:id[/decision]` | What the CLIENT portal's consent page calls, under the client's session (C7-6). |
+| `GET /client/connections`, `DELETE /client/connections/:id` | The client's «Apps conectadas»: list and revoke (C7-6). |
 | `GET/POST /mcp-connect/authorizations/:id[/decision]` | What the consent page calls, under the person's web session. |
 | `GET /mcp-connect/grants`, `DELETE /mcp-connect/grants/:id` | The person's connected apps: list and revoke. Each grant carries `app` (`claude`, `chatgpt` or `null`), derived only from the host of its OAuth `client_id` (exact host `claude.ai`/`anthropic.com` or `openai.com`/`chatgpt.com`, https), never from the self-declared `client_name`; the screen shows a brand logo only for a non-null `app`. |
 
@@ -794,12 +798,49 @@ ask the second factor, so both declare `mfa: "aal2"` and are listed in `MCP_AAL2
   firm / Papelera document → `not_found` with no insert), `mcp.tools.defaultKey.routes.test.ts` (both probed in the
   five key situations), `mcp.catalog.test.ts`.
 
+## The client's resource: `/client-mcp` (C7-6)
+
+The client's own Claude or ChatGPT connects to the client's matter. It is **the same authorization server and the same OAuth code**, parametrized by resource: the resource
+(`<LITT_MCP_PUBLIC_URL>/client-mcp`) decides the kind of holder, the scopes, the consent page, the token's audience and the catalog. Nothing of the OAuth logic is copied (`mcp.config.ts`
+`resourceKindOf`, `scopesOfResource`; `mcp.authorize.ts`; `mcp.consent.ts` and `mcp.consent.client.ts` share `openRequest`, `claimRequest` and `issueAuthorizationCode`).
+
+- **Holder.** `mcp_grants` has `user_id` (a firm user, `/mcp`) **or** `client_account_id` (a client account, `/client-mcp`): a check makes both or neither impossible
+  (`mcp_grants_holder_check`) and another ties the client's resource to the account (`mcp_grants_resource_holder`). Codes and tokens keep pointing at `mcp_grants`, so issuing, refreshing,
+  reuse detection, revocation and the purge are the same code. The lawyers' rows are untouched; `mcp_oauth_audit` and `mcp_tool_calls` (insert-only) carry `client_account_id`.
+- **One resource per token.** `verifyAccessToken(db, token, resource)` compares the audience of the grant: a client's token at `/mcp` and a lawyer's token at `/client-mcp` are both a 401.
+- **Scopes**, apart from the lawyers' four: `litt.client.read` (ask, list and read pieces, state of the requests; every connection holds it) and `litt.client.send` (only «send a draft to the lawyer»).
+  A lawyer's scope cannot be asked for at `/client-mcp` and the reverse (`invalid_scope`).
+- **Consent**: the client's session, not a firm user's (see [`client-accounts.md`](client-accounts.md)). A request for one resource cannot be decided by the other kind of person.
+- **The gate on every call** (`mcp.client.endpoint.ts`, `mcp.client.principal.ts`): the bearer token (live, bound to this resource), the connection not revoked or expired, the **account usable now**
+  (`isClientAccountUsable`: the person not removed, the 12 months, the account not closed, the firm's switch on, the matter not archived: 403 `client_access_ended` otherwise), the current client
+  terms (without them the handshake and `tools/list` answer and no tool does), `requireClientAccountsEnabled` on the route (the firm comes from the token's account, ahead of the guard), the scope of
+  each tool (403 `insufficient_scope`) and the per-connection budget (reads and writes, 429). Signing out of the portal does not end a connection; revoking it, removing the person or closing the account does.
+- **Server instructions** tell the client's AI that answers come only from what the firm marked, that what the client writes with it is an **unreviewed draft**, and to use `send_draft_to_lawyer` to hand it over.
+- **Tools** (`mcp.client.tools.ts`, a catalog of its own: no tool of the lawyers is reachable, and none of the lawyers' names is used):
+
+| Tool | Scope / lane | What it does |
+| --- | --- | --- |
+| `ask_donna {question, locale?}` | `litt.client.read` / write (it spends the firm's model) | The portal's core with door `mcp`: the text recorded and its pieces, never the reason, the request, a person of the firm, the model or a provider's error. Shares the matter's monthly cap. The same question the same day is one send. |
+| `list_pieces` | `litt.client.read` / read | The portal's list of pieces Donna may cite now. |
+| `read_piece {piece_id}` | `litt.client.read` / read | The text of one piece (the text Donna reads), wrapped as untrusted data. |
+| `list_requests {before?}` | `litt.client.read` / read | The state of the requests that came in through a door of the client (C7-5b): kind, day received, one of four states. |
+| `send_draft_to_lawyer {title, filename, content \| content_base64}` | `litt.client.send` / write | One request of the retainer for a draft. Answers `{ sent: true, request: { id, received_on, state } }`. |
+
+**`send_draft_to_lawyer`.** The signed-URL upload of `mcp.tools.uploads.ts` cannot serve here (the client's AI cannot `PUT`, and it needs a lawyer's session), so the draft travels in the call and is
+stored through the path email and WhatsApp use for bytes in memory (`storeClientDraftDocument` → `storeDerivedDocument`: the storage quota is asked first, rule 15; the stored version is read later by the
+same isolated extraction as any upload, rule 5). Allowed types are `ALLOWED_DOCUMENT_TYPES` (pdf, docx, doc, xlsx, xlsm, xls, pptx, ppt, md), at most 5 MB, the first bytes must be what the name says
+and markdown must be UTF-8 text. It acts for the lawyer who created the account, who must still be able to write in the matter (otherwise nothing is stored and the client is told to contact the firm).
+It makes **exactly one** request (type «Consulta del cliente» when the firm has it open, else «Otro») titled «Borrador del cliente (sin revisar): …», links the document as round 1 and does **not** start Donna's
+triage. Idempotent: the key is made from the account and the SHA-256 of the bytes (`client_mcp:<sha256>`, at most 100 characters), so the same file sent again, whatever its name or title, is the same request and
+nothing is stored twice; a send that died before linking the document is finished by the repeat. Bounded to 10 new drafts a day per account and 30 per matter. The file is data: it never enters a prompt and nothing runs it.
+Audited without content (`mcp_tool_calls`, an `audit_events` row `client_mcp.send_draft` with ids, type and size, and the request's own history `channel: client_mcp`).
+
 ## Tables
 
 `mcp_oauth_clients`, `mcp_oauth_requests`, `mcp_grants`, `mcp_oauth_codes`,
 `mcp_oauth_tokens`, `mcp_oauth_audit` (migration
 `20261116_20_litt_mcp_oauth.sql`), and `mcp_tool_calls` (migration
-`20261116_40_litt_mcp_tool_calls.sql`). `chats` gets `origin`, `origin_grant_id` and
+`20261116_40_litt_mcp_tool_calls.sql`). C7-6 (`20261214_02_litt_client_mcp.sql`) lets `mcp_grants` be held by a client account and adds `client_account_id` to the two insert-only tables. `chats` gets `origin`, `origin_grant_id` and
 `origin_label` (migration `20261117_10_litt_chat_origin.sql`; the grant link is
 `on delete set null`, so conversations outlive the connection). Row-level security is on with no policy and
 anon/authenticated have no privileges: only the backend's service role reaches

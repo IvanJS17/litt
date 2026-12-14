@@ -22,6 +22,8 @@ export type McpAuditEvent = {
         | "code_reuse_detected"
         | "grant_revoked";
     userId?: string | null;
+    /** The client account the event is about (C7-6). */
+    clientAccountId?: string | null;
     clientId?: string | null;
     grantId?: string | null;
     detail?: Record<string, unknown> | null;
@@ -32,6 +34,7 @@ export async function recordMcpAudit(db: Db, entry: McpAuditEvent): Promise<void
     const { error } = await db.from("mcp_oauth_audit").insert({
         event: entry.event,
         user_id: entry.userId ?? null,
+        ...(entry.clientAccountId ? { client_account_id: entry.clientAccountId } : {}),
         client_id: entry.clientId ?? null,
         grant_id: entry.grantId ?? null,
         detail: entry.detail ?? null,

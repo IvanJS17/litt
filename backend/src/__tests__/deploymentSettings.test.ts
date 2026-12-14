@@ -82,6 +82,8 @@ const WORKER_IGNORED: Record<string, string> = {
   RATE_LIMIT_UPLOAD_SESSION_MUTATION_WINDOW_MINUTES: "limiter of the upload routes; the worker serves no route",
   RATE_LIMIT_UPLOAD_SESSION_POLL_MAX: "limiter of the upload routes; the worker serves no route",
   RATE_LIMIT_UPLOAD_SESSION_POLL_WINDOW_MINUTES: "limiter of the upload routes; the worker serves no route",
+  RATE_LIMIT_CLIENT_MCP_SEND_MAX: "limit of the client's «send draft» tool at /client-mcp, in the API; the worker sends no draft",
+  RATE_LIMIT_CLIENT_MCP_SEND_MATTER_MAX: "limit of the client's «send draft» tool at /client-mcp, in the API; the worker sends no draft",
 };
 
 const isTestFile = (file: string) =>

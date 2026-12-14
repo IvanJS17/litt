@@ -7,7 +7,7 @@ import { tryRecordMcpAudit } from "./mcp.audit";
 import { nowIso, type GrantRow } from "./mcp.shared";
 
 export const GRANT_COLUMNS =
-    "id, user_id, client_id, resource, scopes, workspaces, default_workspace, mfa_verified_at, created_at, last_used_at, expires_at, revoked_at";
+    "id, user_id, client_account_id, client_id, resource, scopes, workspaces, default_workspace, mfa_verified_at, created_at, last_used_at, expires_at, revoked_at";
 
 export function grantIsLive(grant: GrantRow): boolean {
     return !grant.revoked_at && Date.parse(grant.expires_at) > Date.now();
@@ -36,6 +36,8 @@ async function loadSessionsEndedAt(db: Db, userId: string): Promise<string | nul
 
 /** Live, and not made before the person's last global sign-out. */
 export async function grantIsCurrent(db: Db, grant: GrantRow): Promise<boolean> {
+    // A client's connection has no firm session to be signed out of (signing out of the portal does not end it, docs/client-accounts.md).
+    if (!grant.user_id) return grantIsLive(grant);
     return grantIsLive(grant) && !grantPredatesSignOut(grant, await loadSessionsEndedAt(db, grant.user_id));
 }
 
@@ -92,7 +94,7 @@ export async function loadGrant(db: Db, grantId: string): Promise<GrantRow | nul
  */
 export async function revokeGrant(
     db: Db,
-    args: { grantId: string; reason: string; userId?: string; clientId?: string | null },
+    args: { grantId: string; reason: string; userId?: string; /** Only the connection of this client account (C7-6). */ clientAccountId?: string; clientId?: string | null },
 ): Promise<boolean> {
     const stamp = nowIso();
     let query = db
@@ -101,9 +103,10 @@ export async function revokeGrant(
         .eq("id", args.grantId)
         .is("revoked_at", null);
     if (args.userId) query = query.eq("user_id", args.userId);
-    const { data, error } = await query.select("id, user_id, client_id");
+    if (args.clientAccountId) query = query.eq("client_account_id", args.clientAccountId);
+    const { data, error } = await query.select("id, user_id, client_account_id, client_id");
     if (error) throw new AppError("mcp.db_failed", "[mcp] grant revoke failed", { cause: error });
-    const revoked = (data ?? []) as { id: string; user_id: string; client_id: string }[];
+    const revoked = (data ?? []) as { id: string; user_id: string | null; client_account_id: string | null; client_id: string }[];
     if (revoked.length === 0) return false;
 
     const tokens = await db
@@ -119,6 +122,7 @@ export async function revokeGrant(
     await tryRecordMcpAudit(db, {
         event: "grant_revoked",
         userId: revoked[0].user_id,
+        clientAccountId: revoked[0].client_account_id,
         clientId: revoked[0].client_id,
         grantId: args.grantId,
         detail: { reason: args.reason },
@@ -210,6 +214,51 @@ export async function listGrantsForUser(db: Db, userId: string): Promise<GrantSu
         last_used_at: g.last_used_at,
         expires_at: g.expires_at,
     }));
+}
+
+export type ClientGrantSummary = {
+    id: string;
+    client_id: string;
+    client_name: string;
+    app: ConnectedApp | null;
+    scopes: string[];
+    created_at: string;
+    last_used_at: string | null;
+    expires_at: string;
+};
+
+/** The client account's live connections, newest first, for «Apps conectadas» of the portal (C7-6). */
+export async function listGrantsForClientAccount(db: Db, clientAccountId: string): Promise<ClientGrantSummary[]> {
+    const { data, error } = await db
+        .from("mcp_grants")
+        .select(GRANT_COLUMNS)
+        .eq("client_account_id", clientAccountId)
+        .is("revoked_at", null)
+        .order("created_at", { ascending: false });
+    if (error) throw new AppError("mcp.db_failed", "[mcp] client grant list failed", { cause: error });
+    const grants = ((data ?? []) as GrantRow[]).filter(grantIsLive);
+    if (grants.length === 0) return [];
+    const clients = await db
+        .from("mcp_oauth_clients")
+        .select("client_id, client_name")
+        .in("client_id", [...new Set(grants.map((g) => g.client_id))]);
+    if (clients.error) throw new AppError("mcp.db_failed", "[mcp] client names failed", { cause: clients.error });
+    const names = new Map(((clients.data ?? []) as { client_id: string; client_name: string }[]).map((c) => [c.client_id, c.client_name]));
+    return grants.map((g) => ({
+        id: g.id,
+        client_id: g.client_id,
+        client_name: names.get(g.client_id) ?? g.client_id,
+        app: connectedAppOf(g.client_id),
+        scopes: g.scopes,
+        created_at: g.created_at,
+        last_used_at: g.last_used_at,
+        expires_at: g.expires_at,
+    }));
+}
+
+/** A client revokes one of THEIR connections (and the tokens under it); false when it is not theirs, or already revoked. Takes effect on the next call. */
+export async function revokeClientConnection(db: Db, args: { accountId: string; grantId: string }): Promise<boolean> {
+    return revokeGrant(db, { grantId: args.grantId, clientAccountId: args.accountId, reason: "client_revoked" });
 }
 
 /** The app's name for a client id, as shown to the person; the id itself when it has none. */

@@ -528,7 +528,7 @@ export { configuredAllowedOrigins } from "./lib/origins";
 // answers unless LITT_MCP_SERVER=enabled.
 app.post("/oauth/register", mcpRegisterLimiter);
 app.get("/oauth/authorize", mcpAuthorizeLimiter);
-app.use(["/oauth", "/mcp", "/.well-known"], mcpPublicLimiter);
+app.use(["/oauth", "/mcp", "/client-mcp", "/.well-known"], mcpPublicLimiter);
 app.use(mcpPublicRouter);
 
 const allowedOrigins = configuredAllowedOrigins();

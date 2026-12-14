@@ -62,6 +62,7 @@ import {
   parseModelReply,
   PIECE_FENCE_TAG,
   PIECES_TEXT_BUDGET_CHARS,
+  isClientAccountDoor,
   pieceRef,
   QUESTION_FENCE_TAG,
   questionSignals,
@@ -154,8 +155,8 @@ async function recordResult(
     question_text: recordedText(question),
     answer_text: recordedText(answerText),
     ...(input.senderHash ? { sender_hash: input.senderHash } : {}),
-    ...(input.door === "portal" ? { client_account_id: input.clientAccountId } : {}),
-    ...(input.door === "portal" && input.clientMessageId ? { client_message_id: input.clientMessageId } : {}),
+    ...(isClientAccountDoor(input.door) ? { client_account_id: input.clientAccountId } : {}),
+    ...(isClientAccountDoor(input.door) && input.clientMessageId ? { client_message_id: input.clientMessageId } : {}),
     created_at: (input.now ?? new Date()).toISOString(),
   });
   // The record comes first: a result that cannot be recorded is not given.
@@ -230,8 +231,8 @@ export async function answerClientQuestion(call: AnswerClientQuestionInput, deps
   let input: Ctx = call;
   const { db, projectId, askedBy } = input;
   // The portal's record names the account that asked; no other door has one (a column check says the same).
-  if ((input.door === "portal") !== (typeof input.clientAccountId === "string" && input.clientAccountId !== ""))
-    throw new Error("Client assistant: the portal door needs the client account, and no other door has one");
+  if (isClientAccountDoor(input.door) !== (typeof input.clientAccountId === "string" && input.clientAccountId !== ""))
+    throw new Error("Client assistant: the portal door needs the client account (so does the mcp door), and no other door has one");
   const asked = String(input.question ?? "");
   const question = boundedQuestion(asked);
   // The topics are looked for in the whole question (up to the scan maximum), not only in what the model reads.

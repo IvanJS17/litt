@@ -4272,8 +4272,8 @@ export type ClientDonnaConversation = {
   id: string;
   seq: number;
   at: string;
-  /** `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's group door; `portal` is the client's own signed-in portal. */
-  door: "prueba" | "whatsapp" | "portal";
+  /** `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's group door; `portal` is the client's own signed-in portal; `mcp` is the client's own Claude or ChatGPT connected to LiTT (C7-6). */
+  door: "prueba" | "whatsapp" | "portal" | "mcp";
   /** Who asked: a member of the firm (`prueba`) or the client's authorized person (`whatsapp`, `portal`; never a phone number or an email). */
   asker: { kind: "member" | "client_person"; name: string | null; role_title: string | null };
   /** False for a row written before the texts were kept: it has a result but neither text. */
@@ -4415,6 +4415,41 @@ export type ClientPortalRequests = {
   /** The cursor of the next (older) page: pass it as `before`. Null at the end. */
   next_before: string | null;
 };
+
+/**
+ * What the portal's consent page shows of the AI app that asks to connect to the client's matter (C7-6, `GET /client/connect/authorizations/:id`):
+ * the app, where it sends the person back to and the permissions it asks for. `app` is Claude or ChatGPT when the host of the client id says so
+ * (never the name the app gives itself).
+ */
+export type ClientConnectConsent = {
+  client: {
+    id: string;
+    name: string;
+    kind: "dcr" | "cimd" | "preregistered";
+    app: "claude" | "chatgpt" | null;
+    uri: string | null;
+    redirect_uri: string;
+    redirect_host: string;
+    /** Every registered return address is on the person's own computer. */
+    loopback_only: boolean;
+  };
+  scopes: string[];
+};
+
+/** One AI app connected to the client's matter («Apps conectadas»): what it may do and when. Never what it did. */
+export type ClientConnection = {
+  id: string;
+  client_id: string;
+  client_name: string;
+  app: "claude" | "chatgpt" | null;
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string;
+};
+
+/** The client's live connections, and the address they paste into their AI app to connect. */
+export type ClientConnections = { connections: ClientConnection[]; server_url: string };
 
 /** A piece Donna answers from, as the client's list shows it. The file is not offered, only its text (`GET /client/pieces/:pieceId`). */
 export type ClientPortalPiece = {
