@@ -136,6 +136,8 @@ export function ClientDonnaConversations({ projectId, matterId }: { projectId: s
         <ul className="space-y-4">
           {state.items.map((row) => {
             const handed = row.result === "escalated";
+            // The portal's «Donna can't answer now»: the lawyer who invited the person lost the matter, so no model was asked and no request was made.
+            const unreachable = handed && row.door === "portal" && row.reason === "unavailable" && row.request_id === null;
             const delivery = row.delivery;
             return (
               <li key={row.id} className="space-y-2 border-t border-gray-100 pt-3 first:border-t-0 first:pt-0" data-testid="conversation">
@@ -149,10 +151,14 @@ export function ClientDonnaConversations({ projectId, matterId }: { projectId: s
                       <p className="whitespace-pre-wrap text-sm text-gray-900 [overflow-wrap:anywhere]">{row.question}</p>
                     </div>
                     <div>
-                      <p className="text-xs font-medium text-gray-500">{handed ? t("handedLabel") : t("answerLabel")}</p>
-                      {handed ? <p className="text-sm text-gray-900 [overflow-wrap:anywhere]">{t("reasonLabel", { reason: reasonText(row) })}</p> : null}
+                      <p className="text-xs font-medium text-gray-500">{unreachable ? t("unreachableLabel") : handed ? t("handedLabel") : t("answerLabel")}</p>
+                      {unreachable ? (
+                        <p className="text-sm text-gray-900 [overflow-wrap:anywhere]">{t("unreachableNote")}</p>
+                      ) : handed ? (
+                        <p className="text-sm text-gray-900 [overflow-wrap:anywhere]">{t("reasonLabel", { reason: reasonText(row) })}</p>
+                      ) : null}
                       <p className="whitespace-pre-wrap text-sm text-gray-900 [overflow-wrap:anywhere]">
-                        {handed ? `${t("phraseLabel")}: “${row.answer}”` : row.answer}
+                        {handed ? `${unreachable ? t("sentToClientLabel") : t("phraseLabel")}: “${row.answer}”` : row.answer}
                       </p>
                     </div>
                   </>

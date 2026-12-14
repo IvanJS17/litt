@@ -10,6 +10,8 @@ import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import { useDocumentTitle } from "@/app/hooks/useDocumentTitle";
 import { MikeApiError, acceptClientTerms, getClientSelf, signOutClient } from "@/app/lib/mikeApi";
 import { notifyError } from "@/app/lib/userFacingError";
+import { ClientPortal } from "@/app/components/client-portal/ClientPortal";
+import type { ClientAccessEnd } from "@/app/components/client-portal/clientSessionEnd";
 
 type View =
     | { status: "loading" }
@@ -18,8 +20,9 @@ type View =
     | { status: "ready"; self: ClientSelf };
 
 /**
- * The landing after a client signs in (docs/client-accounts.md): the greeting and nothing of the matter, and a way out. Without a
- * session the person is sent to sign in; when the client terms moved they accept the new version here before anything else.
+ * The portal of a signed-in client (docs/client-accounts.md): the greeting, a box to ask Donna, their own questions and the pieces she
+ * answers from (C7-5), and a way out. Without a session the person is sent to sign in; when the client terms moved they accept the new
+ * version here before anything else, also when it moves while they are using the portal.
  */
 export default function ClientLandingPage() {
     const t = useTranslations("clientAccess.landing");
@@ -54,6 +57,15 @@ export default function ClientLandingPage() {
         setAttempt((count) => count + 1);
     }, []);
 
+    // A part of the portal found the access changed (signed out by the server, or the terms moved): the page decides what that looks like.
+    const onAccessEnd = useCallback(
+        (end: ClientAccessEnd) => {
+            if (end.kind === "signed_out") router.replace("/client/sign-in");
+            else setView({ status: "terms", version: end.version });
+        },
+        [router],
+    );
+
     async function signOut() {
         setBusy(true);
         try {
@@ -79,6 +91,13 @@ export default function ClientLandingPage() {
             setBusy(false);
         }
     }
+
+    if (view.status === "ready")
+        return (
+            <AuthPageShell>
+                <ClientPortal self={view.self} busy={busy} onSignOut={() => void signOut()} onAccessEnd={onAccessEnd} />
+            </AuthPageShell>
+        );
 
     return (
         <AuthPageShell>
@@ -109,15 +128,7 @@ export default function ClientLandingPage() {
                                 </PillButtonUI>
                             </div>
                         </div>
-                    ) : (
-                        <div>
-                            <h1 className="break-words font-serif text-2xl font-medium text-gray-950">{t("greeting", { name: view.self.name })}</h1>
-                            <p className="mt-3 break-words text-sm leading-relaxed text-gray-600">{t("firm", { firm: view.self.firm_name })}</p>
-                            <PillButtonUI type="button" tone="white" size="normal" className="mt-5" disabled={busy} onClick={() => void signOut()}>
-                                {busy ? t("signingOut") : t("signOut")}
-                            </PillButtonUI>
-                        </div>
-                    )}
+                    ) : null}
                 </div>
             </div>
         </AuthPageShell>

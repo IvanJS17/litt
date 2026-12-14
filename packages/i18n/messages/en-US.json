@@ -1879,6 +1879,10 @@
       "client_library_not_retainer": "Only a retainer matter has documents for the client.",
       "client_library_version_not_current": "The document has a newer version. Reload and mark the current one.",
       "client_library_matter_archived": "The matter is archived, so its documents for the client cannot change.",
+      "client_question_required": "Write your question.",
+      "client_question_too_long": "The question is too long. Shorten it and try again.",
+      "client_message_id_invalid": "The question could not be sent. Reload the page and try again.",
+      "client_questions_bad_page": "Your questions could not be paged. Reload the page.",
       "matter_owner_required": "Only the matter owner can do this.",
       "matter_owner_target_invalid": "Choose a current member of the organization.",
       "matter_write_required": "Only the matter owner and editors can change this matter's requests.",
@@ -5985,7 +5989,8 @@
     "loadingMore": "Loading…",
     "door": {
       "whatsapp": "WhatsApp",
-      "prueba": "Try as the client"
+      "prueba": "Try as the client",
+      "portal": "Portal"
     },
     "askerClient": "Authorized person",
     "askerClientNamed": "{name} (authorized person)",
@@ -5996,6 +6001,9 @@
     "handedLabel": "Handed to the lawyer",
     "reasonLabel": "Reason: {reason}",
     "phraseLabel": "Phrase for the client",
+    "unreachableLabel": "Not answered, no request",
+    "unreachableNote": "The person who invited this client no longer has access to the matter, so Donna did not answer and no request was made. Remove the person and add them again so their account is tied to whoever invites them.",
+    "sentToClientLabel": "Text sent to the client",
     "urgent": "The question looked urgent.",
     "request": "See the matter's requests",
     "citationsLabel": "Sources",
@@ -6184,7 +6192,7 @@
     "landing": {
       "tabTitle": "Client portal",
       "loading": "Loading your portal",
-      "greeting": "Hello {name}. Your portal will be available soon.",
+      "greeting": "Hello {name}.",
       "firm": "Firm: {firm}",
       "signOut": "Sign out",
       "signingOut": "Signing out",
@@ -6196,6 +6204,62 @@
       "termsAccept": "Accept the terms",
       "termsAccepting": "Saving",
       "couldNotAccept": "Could not save your acceptance."
+    },
+    "portal": {
+      "ask": {
+        "title": "Ask Donna",
+        "notice": "Donna answers only from what your firm marked for you. If she can't, she passes your question to the lawyer.",
+        "label": "Your question",
+        "help": "Up to {max} characters.",
+        "submit": "Ask",
+        "asking": "Asking…",
+        "tooLong": "Your question can't be longer than {max} characters.",
+        "couldNotAsk": "Could not send your question."
+      },
+      "history": {
+        "title": "Your questions",
+        "loading": "Loading your questions",
+        "empty": "You haven't asked anything yet.",
+        "couldNotLoad": "Could not load your questions.",
+        "couldNotLoadMore": "Could not load more questions.",
+        "retry": "Retry",
+        "loadMore": "Load more",
+        "loadingMore": "Loading…",
+        "youAsked": "You asked",
+        "result": {
+          "answered": "Donna answered",
+          "escalated": "Donna passed it to the lawyer",
+          "unavailable": "Donna could not answer"
+        },
+        "sources": "Sources",
+        "source": "{title} · version {number}",
+        "sourceUnnamed": "Piece without a name",
+        "sourceAnswer": "The lawyer's answer of {date}",
+        "sourceAnswerUndated": "The lawyer's answer"
+      },
+      "pieces": {
+        "title": "What Donna can read",
+        "subtitle": "These are the pieces your firm marked for you. Donna answers only from them.",
+        "loading": "Loading the pieces",
+        "empty": "Your firm hasn't marked any piece yet.",
+        "couldNotLoad": "Could not load the pieces.",
+        "retry": "Retry",
+        "meta": "Version {number} · marked on {date}",
+        "metaAnswer": "The lawyer's answer · {date}",
+        "untitled": "Piece without a name",
+        "open": "Read"
+      },
+      "piece": {
+        "back": "Back to your portal",
+        "loading": "Loading the text",
+        "untitled": "Piece without a name",
+        "notAvailable": "This piece is no longer available.",
+        "couldNotLoad": "Could not load this piece.",
+        "retry": "Retry",
+        "textOnly": "This is the text Donna reads. The original file is not shown here.",
+        "meta": "Version {number} · marked on {date}",
+        "metaAnswer": "The lawyer's answer · {date}"
+      }
     },
     "terms": {
       "title": "Client terms",
