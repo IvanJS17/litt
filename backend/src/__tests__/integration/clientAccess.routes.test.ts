@@ -91,7 +91,8 @@ async function setUp(password = PASSWORD) {
     const setup = await totp(token);
     expect(setup.status).toBe(200);
     const secret = setup.body.secret as string;
-    const done = await complete(token, { password, totp_code: codeNow(secret), accepted_terms_version: TERMS });
+    // The step before now's: the first sign-in uses now's, which a code that was used once cannot be (it works once).
+    const done = await complete(token, { password, totp_code: codeNow(secret, -1), accepted_terms_version: TERMS });
     expect(done.status).toBe(200);
     return { personId, token, secret, done, session: tokenFromCookie(done) };
 }
@@ -138,17 +139,19 @@ beforeEach(() => {
             client_terms_acceptances: [],
             client_sessions: [],
             client_session_revocations: [],
+            client_account_totp_uses: [],
         },
         { private_matter_denied_project_ids: () => [] },
         {
             maxRows: 1000,
-            identity: { client_authorized_events: "seq", client_account_invitation_events: "seq", client_account_credentials: "seq", client_session_revocations: "seq", client_terms_acceptances: "seq" },
+            identity: { client_authorized_events: "seq", client_account_invitation_events: "seq", client_account_credentials: "seq", client_session_revocations: "seq", client_terms_acceptances: "seq", client_account_totp_uses: "seq" },
             unique: {
                 client_accounts: ["person_id"],
                 client_account_totp_setups: ["invitation_id"],
                 client_account_credentials: ["invitation_id"],
                 client_session_revocations: ["session_id"],
                 client_terms_acceptances: ["account_id", "version"],
+                client_account_totp_uses: ["account_id", "step"],
             },
             defaults: Object.fromEntries(
                 ["client_authorized_events", "client_accounts", "client_account_invitations", "client_account_invitation_events", "client_account_events", "client_account_totp_setups", "client_account_credentials", "client_terms_acceptances", "client_session_revocations"].map(
@@ -434,6 +437,61 @@ describe("signing in", () => {
     });
 });
 
+describe("a code of the second factor works once", () => {
+    const credentials = (secret: string, offset: number) => ({ email: ANA_EMAIL, password: PASSWORD, totp_code: codeNow(secret, offset) });
+
+    it("signing in twice with the same code, inside its window, is refused the second time with the one generic answer, and no session starts", async () => {
+        const { secret } = await setUp();
+        const first = await signIn(credentials(secret, 0));
+        expect(first.status).toBe(200);
+        const second = await signIn(credentials(secret, 0));
+        const wrong = await signIn({ ...credentials(secret, 0), password: "otra contraseña larga y buena" });
+        expect([second.status, second.body]).toEqual([wrong.status, wrong.body]);
+        expect(second.status).toBe(401);
+        expect(cookieOf(second)).toBeNull();
+        expect(tables().client_sessions).toHaveLength(2);
+        expect(tables().client_account_totp_uses.map((u) => u.step)).toEqual([totpStepAt(Date.now()) - 1, totpStepAt(Date.now())]);
+    });
+
+    it("an older code that is still inside the window is refused after a newer one was used; the next code is accepted", async () => {
+        const { secret } = await setUp();
+        expect((await signIn(credentials(secret, 1))).status).toBe(200);
+        expect((await signIn(credentials(secret, 0))).status).toBe(401);
+        expect((await signIn(credentials(secret, 1))).status).toBe(401);
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(Date.now() + 30_000);
+        expect((await signIn(credentials(secret, 1))).status).toBe(200);
+    });
+
+    it("a wrong password does not burn the code: the right one signs in right after", async () => {
+        const { secret } = await setUp();
+        expect((await signIn({ ...credentials(secret, 0), password: "otra contraseña larga y buena" })).status).toBe(401);
+        expect(tables().client_account_totp_uses).toHaveLength(1);
+        expect((await signIn(credentials(secret, 0))).status).toBe(200);
+    });
+
+    it("completing an invitation uses its code up: the code that set the account up cannot sign in, nor complete a second time", async () => {
+        const { token, secret } = await invited().then(async (i) => ({ token: i.token, secret: (await totp(i.token)).body.secret as string }));
+        const code = codeNow(secret);
+        expect((await complete(token, { password: PASSWORD, totp_code: code, accepted_terms_version: TERMS })).status).toBe(200);
+        expect(tables().client_account_totp_uses.map((u) => u.step)).toEqual([totpStepAt(Date.now())]);
+        expect((await signIn({ email: ANA_EMAIL, password: PASSWORD, totp_code: code })).status).toBe(401);
+        expect((await signIn(credentials(secret, 1))).status).toBe(200);
+    });
+
+    it("a code that was used at a sign-in cannot complete a later invitation of the same account (same refusal as a wrong code)", async () => {
+        const first = await setUp();
+        expect((await signIn(credentials(first.secret, 0))).status).toBe(200);
+        const fresh = await reinvite(first.personId);
+        const secret = (await totp(fresh.token)).body.secret as string;
+        const refused = await complete(fresh.token, { password: PASSWORD, totp_code: codeNow(secret, 0), accepted_terms_version: TERMS });
+        const wrong = await complete(fresh.token, { password: PASSWORD, totp_code: "000000", accepted_terms_version: TERMS });
+        expect([refused.status, refused.body.code]).toEqual([wrong.status, wrong.body.code]);
+        expect(tables().client_account_credentials).toHaveLength(1);
+        expect((await complete(fresh.token, { password: PASSWORD, totp_code: codeNow(secret, 1), accepted_terms_version: TERMS })).status).toBe(200);
+    });
+});
+
 describe("the session", () => {
     it("is needed: no cookie, a made-up token and a token of the right shape that names nothing are all 401", async () => {
         await setUp();
@@ -551,7 +609,7 @@ describe("re-invitation", () => {
         expect((await signIn({ email: ANA_EMAIL, password: PASSWORD, totp_code: codeNow(first.secret) })).status).toBe(401);
         expect((await signIn({ email: ANA_EMAIL, password: PASSWORD, totp_code: codeNow(secret) })).status).toBe(401);
         expect((await signIn({ email: ANA_EMAIL, password: "la contraseña nueva, larga y buena", totp_code: codeNow(first.secret) })).status).toBe(401);
-        expect((await signIn({ email: ANA_EMAIL, password: "la contraseña nueva, larga y buena", totp_code: codeNow(secret) })).status).toBe(200);
+        expect((await signIn({ email: ANA_EMAIL, password: "la contraseña nueva, larga y buena", totp_code: codeNow(secret, 1) })).status).toBe(200);
         // The terms already accepted are not asked again: one acceptance of that version.
         expect(tables().client_terms_acceptances).toHaveLength(1);
     });

@@ -13,6 +13,7 @@ import { decryptString, encryptString } from "../../lib/mcp/client";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { accountById, isClientAccountUsable, organizationOfAccount } from "./client-library.accounts";
+import { claimTotpStep } from "./client-library.totp";
 import { findInvitation } from "./client-library.invitations";
 import { standingOf, type InvitationBundle } from "./client-library.invitations.shared";
 
@@ -120,7 +121,9 @@ export async function completeClientInvitation(
     if (!setup) return failure("conflict", "Set up the second factor first.", CLIENT_TOTP_NOT_STARTED_CODE);
     const secret = decryptString(setup.secret_encrypted, setup.secret_iv, setup.secret_tag);
     if (!secret) return internalFailure(new Error("Client totp secret could not be read"));
-    if (!verifyTotp(secret, input.totpCode, now.getTime()))
+    const step = verifyTotp(secret, input.totpCode, now.getTime());
+    // A code works once, here too: a code already used (by a sign-in, or by an earlier attempt) is refused like a wrong one.
+    if (step === null || !(await claimTotpStep(db, open.data.accountId, step)))
       return failure("validation", "The code is not correct.", CLIENT_TOTP_CODE_INVALID_CODE);
 
     const passwordHash = await hashClientPassword(input.password as string);

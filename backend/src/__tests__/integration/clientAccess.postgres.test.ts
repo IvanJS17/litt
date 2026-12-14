@@ -54,7 +54,7 @@ const credentials = (accountId: string, invitationId: string, hash = PASSWORD_HA
 const session = (accountId: string, extra: { hash?: string; expires?: string } = {}) =>
     psql(`insert into public.client_sessions(account_id, token_hash, expires_at) values ('${accountId}', '${extra.hash ?? hash64(10)}', ${extra.expires ?? "now() + interval '7 days'"}) returning id`).split("\n")[0];
 
-const TABLES = ["client_account_totp_setups", "client_account_credentials", "client_terms_acceptances", "client_sessions", "client_session_revocations"];
+const TABLES = ["client_account_totp_setups", "client_account_credentials", "client_terms_acceptances", "client_sessions", "client_session_revocations", "client_account_totp_uses"];
 
 describe.skipIf(!container)("client access in PostgreSQL", () => {
     let created = false;
@@ -80,7 +80,7 @@ describe.skipIf(!container)("client access in PostgreSQL", () => {
     beforeEach(() => {
         // Replica mode skips the guard triggers (insert-only) for the cleanup only.
         psql(`set session_replication_role = replica;
-            truncate public.client_session_revocations, public.client_sessions, public.client_terms_acceptances, public.client_account_credentials,
+            truncate public.client_account_totp_uses, public.client_session_revocations, public.client_sessions, public.client_terms_acceptances, public.client_account_credentials,
               public.client_account_totp_setups, public.client_account_invitation_events, public.client_account_invitations,
               public.client_account_events, public.client_accounts, public.client_authorized_events, public.org_client_accounts_events cascade;
             delete from public.matters; delete from public.workspaces; delete from public.org_members;
@@ -100,6 +100,7 @@ describe.skipIf(!container)("client access in PostgreSQL", () => {
             "client_account_credentials_guard_trigger", "client_account_credentials_no_truncate_trigger",
             "client_account_credentials_revoke_sessions_trigger", "client_account_credentials_used_event_trigger",
             "client_account_totp_setups_guard_trigger", "client_account_totp_setups_no_truncate_trigger",
+            "client_account_totp_uses_guard_trigger", "client_account_totp_uses_no_truncate_trigger",
             "client_session_revocations_guard_trigger", "client_session_revocations_no_truncate_trigger",
             "client_sessions_guard_trigger", "client_sessions_no_truncate_trigger",
             "client_terms_acceptances_guard_trigger", "client_terms_acceptances_no_truncate_trigger",
@@ -246,6 +247,25 @@ describe.skipIf(!container)("client access in PostgreSQL", () => {
             expect(failure("delete from public.client_sessions")).toContain("never deleted");
             expect(failure("truncate public.client_sessions cascade")).toContain("never truncated");
             expect(count("client_sessions")).toBe("1");
+        });
+    });
+
+    describe("the used codes of the second factor", () => {
+        it("are one per account and step, of an account that exists, and insert-only", () => {
+            const a = account();
+            const use = (accountId: string, step: number | string) => `insert into public.client_account_totp_uses(account_id, step) values ('${accountId}', ${step})`;
+            psql(use(a, 59_000_000));
+            psql(use(a, 59_000_001));
+            expect(failure(use(a, 59_000_000))).toContain("client_account_totp_uses_step_unique");
+            expect(psql(`select max(step) from public.client_account_totp_uses where account_id = '${a}'`)).toBe("59000001");
+            const b = account();
+            psql(use(b, 59_000_000));
+            expect(failure(use(uid(777), 1))).toContain("foreign key");
+            expect(failure(use(a, -1))).toContain("check");
+            expect(failure("update public.client_account_totp_uses set step = 1")).toContain("insert-only");
+            expect(failure("delete from public.client_account_totp_uses")).toContain("insert-only");
+            expect(failure("truncate public.client_account_totp_uses")).toContain("never truncated");
+            expect(count("client_account_totp_uses")).toBe("3");
         });
     });
 

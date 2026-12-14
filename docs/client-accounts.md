@@ -192,8 +192,15 @@ server as an SVG image) and the key to type by hand. The secret is made on the f
 invitation** (`client_account_totp_setups`, one per invitation), so a reload shows the same code; it is not active
 until the invitation is completed. It is stored **encrypted** (AES-256-GCM, with the helper `encryptString` of
 `lib/mcp/client.ts`, keyed by `MCP_CONNECTORS_ENCRYPTION_SECRET` or `USER_API_KEYS_ENCRYPTION_SECRET`: the same
-secret the firm's provider keys and connectors use). A code is not remembered, so the same code can be used again
-within its window (a known limit; the limits below bound the guessing).
+secret the firm's provider keys and connectors use).
+
+**A code works once.** The step a code matched is recorded per account (`client_account_totp_uses`, insert-only,
+`unique (account_id, step)`) when the code is accepted, at a sign-in and when completing an invitation. A step already
+used is refused (the unique row decides a race between two requests), and so is any step lower than the last one used,
+so an older code still inside the window cannot follow a newer one. The refusal is the same as for a wrong code (the one
+generic sign-in failure; the same `client_totp_code_invalid` at completion). A code is claimed only when everything else
+is right, so a wrong password burns none. Consequence for the person: after completing the set-up, the first sign-in needs
+the next code (up to 30 s later); the same after a re-invitation, whose steps count against the same account.
 
 ### Password
 

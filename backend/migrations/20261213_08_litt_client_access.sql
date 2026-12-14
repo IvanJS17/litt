@@ -25,6 +25,8 @@
 -- client_session_revocations: the insert-only record that ends a session (signed out, credentials replaced, account no longer
 -- usable). A session is live when it has no revocation, is not past its expiry and was seen within the idle limit.
 --
+-- client_account_totp_uses: the step of each accepted code of the second factor, per account, insert-only: a code works once.
+--
 -- Nobody reads these tables from the browser: row-level security is on with no policy and no browser role has a privilege; the
 -- backend role (service_role) reads and inserts (and updates last_seen_at of a session). Functions run with the caller's rights
 -- and a fixed search_path. Nothing is deleted automatically (retention is an open decision, TD-008).
@@ -147,6 +149,22 @@ create unique index if not exists client_session_revocations_seq_idx
   on public.client_session_revocations (seq);
 create index if not exists client_session_revocations_account_idx
   on public.client_session_revocations (account_id, seq desc);
+
+-- client_account_totp_uses: the time step of every code of the second factor that was accepted, per account. A code works once:
+-- (account, step) is unique, so the second use of a code fails on the insert, and the service refuses any step at or below the
+-- account's last used step, so an older code still inside the window cannot follow a newer one.
+create table if not exists public.client_account_totp_uses (
+  id uuid primary key default gen_random_uuid(),
+  seq bigint generated always as identity,
+  account_id uuid not null,
+  step bigint not null check (step >= 0),
+  used_at timestamptz not null default now(),
+  constraint client_account_totp_uses_step_unique unique (account_id, step),
+  constraint client_account_totp_uses_account_fk foreign key (account_id)
+    references public.client_accounts(id) on delete restrict
+);
+create unique index if not exists client_account_totp_uses_seq_idx
+  on public.client_account_totp_uses (seq);
 
 -- ---------------------------------------------------------------------------
 -- Insert-only guards
@@ -346,6 +364,33 @@ create trigger client_session_revocations_no_truncate_trigger
   before truncate on public.client_session_revocations
   for each statement execute function public.client_session_revocations_guard();
 
+create or replace function public.client_account_totp_uses_guard()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if tg_op = 'TRUNCATE' then
+    raise exception 'client_account_totp_uses is never truncated' using errcode = '55000';
+  end if;
+  if tg_op <> 'INSERT' then
+    raise exception 'client_account_totp_uses is insert-only; % is not allowed', tg_op
+      using errcode = '55000';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.client_account_totp_uses_guard() from public, anon, authenticated;
+
+drop trigger if exists client_account_totp_uses_guard_trigger on public.client_account_totp_uses;
+create trigger client_account_totp_uses_guard_trigger
+  before insert or update or delete on public.client_account_totp_uses
+  for each row execute function public.client_account_totp_uses_guard();
+drop trigger if exists client_account_totp_uses_no_truncate_trigger on public.client_account_totp_uses;
+create trigger client_account_totp_uses_no_truncate_trigger
+  before truncate on public.client_account_totp_uses
+  for each statement execute function public.client_account_totp_uses_guard();
+
 -- ---------------------------------------------------------------------------
 -- Row-level security and privileges: the backend role only
 -- ---------------------------------------------------------------------------
@@ -354,12 +399,14 @@ alter table public.client_account_credentials enable row level security;
 alter table public.client_terms_acceptances enable row level security;
 alter table public.client_sessions enable row level security;
 alter table public.client_session_revocations enable row level security;
+alter table public.client_account_totp_uses enable row level security;
 
 revoke all on public.client_account_totp_setups from public, anon, authenticated;
 revoke all on public.client_account_credentials from public, anon, authenticated;
 revoke all on public.client_terms_acceptances from public, anon, authenticated;
 revoke all on public.client_sessions from public, anon, authenticated;
 revoke all on public.client_session_revocations from public, anon, authenticated;
+revoke all on public.client_account_totp_uses from public, anon, authenticated;
 
 grant select, insert on public.client_account_totp_setups to service_role;
 grant select, insert on public.client_account_credentials to service_role;
@@ -367,3 +414,4 @@ grant select, insert on public.client_terms_acceptances to service_role;
 grant select, insert on public.client_sessions to service_role;
 grant update (last_seen_at) on public.client_sessions to service_role;
 grant select, insert on public.client_session_revocations to service_role;
+grant select, insert on public.client_account_totp_uses to service_role;

@@ -12,7 +12,7 @@ const sql = readFileSync(resolve(__dirname, "../../migrations", NAME), "utf8");
 const schema = readFileSync(resolve(__dirname, "../../schema.sql"), "utf8");
 const code = (text: string) => text.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n");
 const body = code(sql);
-const TABLES = ["client_account_totp_setups", "client_account_credentials", "client_terms_acceptances", "client_sessions", "client_session_revocations"];
+const TABLES = ["client_account_totp_setups", "client_account_credentials", "client_terms_acceptances", "client_sessions", "client_session_revocations", "client_account_totp_uses"];
 
 describe("the migration of a client's access", () => {
   it("is re-runnable: nothing is created or replaced without its guard", () => {
@@ -40,6 +40,7 @@ describe("the migration of a client's access", () => {
       "client_terms_acceptances_guard_trigger", "client_terms_acceptances_no_truncate_trigger",
       "client_sessions_guard_trigger", "client_sessions_no_truncate_trigger",
       "client_session_revocations_guard_trigger", "client_session_revocations_no_truncate_trigger",
+      "client_account_totp_uses_guard_trigger", "client_account_totp_uses_no_truncate_trigger",
     ]) expect(body).toContain(`create trigger ${trigger}`);
     for (const table of TABLES) {
       expect(body).toMatch(new RegExp(`before insert or update or delete on public\\.${table}\\b`));
@@ -63,7 +64,7 @@ describe("the migration of a client's access", () => {
     expect(functions.map((match) => match[1])).toEqual([
       "public.client_account_totp_setups_guard", "public.client_account_credentials_guard", "public.client_account_credentials_used_event",
       "public.client_account_credentials_revoke_sessions", "public.client_terms_acceptances_guard", "public.client_sessions_guard",
-      "public.client_session_revocations_guard",
+      "public.client_session_revocations_guard", "public.client_account_totp_uses_guard",
     ]);
     for (const [whole, name] of functions) {
       expect(whole, `${name} fixes its search_path`).toContain("set search_path = public");

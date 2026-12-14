@@ -8,6 +8,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import type { ClientSelf } from "@mike/contracts";
+import { claimTotpStep } from "./client-library.totp";
 import { dummyClientPasswordHash, verifyClientPassword, verifyTotp } from "../../lib/clientCredentials";
 import { hasAcceptedCurrentClientTerms } from "../../lib/clientTerms";
 import { decryptString } from "../../lib/mcp/client";
@@ -84,10 +85,11 @@ export async function verifyClientCredentials(
     const row = account ? credentials.get(account.id)! : null;
     const passwordOk = await verifyClientPassword(input.password, row?.password_hash ?? dummy);
     const secret = row ? decryptString(row.secret_encrypted, row.secret_iv, row.secret_tag) : null;
-    const codeOk = verifyTotp(secret ?? DUMMY_TOTP_SECRET, input.totpCode, now.getTime());
-    if (!account || !row || !passwordOk || !codeOk || !secret || winner) continue;
+    const codeStep = verifyTotp(secret ?? DUMMY_TOTP_SECRET, input.totpCode, now.getTime());
+    if (!account || !row || !passwordOk || codeStep === null || !secret || winner) continue;
     const usable = await isClientAccountUsable(db, account.id, now);
-    if (usable.usable) winner = { accountId: account.id, organizationId: usable.organizationId };
+    // A code works once: the step is claimed only when everything else is right, so a wrong password burns no code.
+    if (usable.usable && (await claimTotpStep(db, account.id, codeStep))) winner = { accountId: account.id, organizationId: usable.organizationId };
   }
   return winner;
 }

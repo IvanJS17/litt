@@ -68,20 +68,21 @@ describe("the second factor (RFC 6238)", () => {
     it("accepts the current step and one step either side, and nothing farther, at a fixed time", () => {
         const now = 1_234_567_890_000;
         const step = totpStepAt(now);
-        for (const offset of [-1, 0, 1]) expect(verifyTotp(RFC_SECRET, totpCodeForStep(RFC_SECRET, step + offset), now), `offset ${offset}`).toBe(true);
-        for (const offset of [-3, -2, 2, 3]) expect(verifyTotp(RFC_SECRET, totpCodeForStep(RFC_SECRET, step + offset), now), `offset ${offset}`).toBe(false);
+        // It answers the step the code belongs to (what a use is recorded by), not just yes.
+        for (const offset of [-1, 0, 1]) expect(verifyTotp(RFC_SECRET, totpCodeForStep(RFC_SECRET, step + offset), now), `offset ${offset}`).toBe(step + offset);
+        for (const offset of [-3, -2, 2, 3]) expect(verifyTotp(RFC_SECRET, totpCodeForStep(RFC_SECRET, step + offset), now), `offset ${offset}`).toBeNull();
         // The edges of the step: the last millisecond of one step and the first of the next.
         const edge = (step + 1) * 30_000;
-        expect(verifyTotp(RFC_SECRET, totpCodeForStep(RFC_SECRET, step - 1), edge - 1)).toBe(true);
-        expect(verifyTotp(RFC_SECRET, totpCodeForStep(RFC_SECRET, step - 1), edge)).toBe(false);
+        expect(verifyTotp(RFC_SECRET, totpCodeForStep(RFC_SECRET, step - 1), edge - 1)).toBe(step - 1);
+        expect(verifyTotp(RFC_SECRET, totpCodeForStep(RFC_SECRET, step - 1), edge)).toBeNull();
     });
 
     it("refuses anything that is not six digits, and a wrong code", () => {
         const now = 59_000;
         const good = totpCodeForStep(RFC_SECRET, totpStepAt(now));
-        expect(verifyTotp(RFC_SECRET, `${good.slice(0, 3)} ${good.slice(3)}`, now)).toBe(true);
-        for (const bad of ["", "12345", "1234567", "abcdef", "28708 2x", null, undefined, 287082, {}]) expect(verifyTotp(RFC_SECRET, bad, now), String(bad)).toBe(false);
-        expect(verifyTotp(RFC_SECRET, good === "000000" ? "000001" : "000000", now)).toBe(false);
+        expect(verifyTotp(RFC_SECRET, `${good.slice(0, 3)} ${good.slice(3)}`, now)).toBe(totpStepAt(now));
+        for (const bad of ["", "12345", "1234567", "abcdef", "28708 2x", null, undefined, 287082, {}]) expect(verifyTotp(RFC_SECRET, bad, now), String(bad)).toBeNull();
+        expect(verifyTotp(RFC_SECRET, good === "000000" ? "000001" : "000000", now)).toBeNull();
         expect(normalizeTotpCode(" 287 082 ")).toBe("287082");
     });
 

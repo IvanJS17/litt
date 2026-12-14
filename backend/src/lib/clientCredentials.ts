@@ -148,18 +148,20 @@ export function normalizeTotpCode(value: unknown): string | null {
   return /^[0-9]{6}$/.test(code) ? code : null;
 }
 
-/** Whether `code` is the secret's code at `nowMs` or one step either side. Every step is compared; none ends the loop early. */
-export function verifyTotp(secretBase32: string, code: unknown, nowMs: number = Date.now()): boolean {
+/**
+ * The time step whose code `code` is, at `nowMs` or one step either side, or null. The step is what makes a code usable once
+ * (the caller records it: client_account_totp_uses). Every step is compared; none ends the loop early. */
+export function verifyTotp(secretBase32: string, code: unknown, nowMs: number = Date.now()): number | null {
   const normalized = normalizeTotpCode(code);
-  if (!normalized) return false;
+  if (!normalized) return null;
   const current = totpStepAt(nowMs);
   const given = Buffer.from(normalized, "utf8");
-  let matched = false;
+  let matched: number | null = null;
   for (let offset = -TOTP_WINDOW_STEPS; offset <= TOTP_WINDOW_STEPS; offset += 1) {
     const step = current + offset;
     if (step < 0) continue;
     const expected = Buffer.from(totpCodeForStep(secretBase32, step), "utf8");
-    if (timingSafeEqual(given, expected)) matched = true;
+    if (timingSafeEqual(given, expected)) matched = step;
   }
   return matched;
 }
