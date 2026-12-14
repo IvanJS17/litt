@@ -11,8 +11,11 @@
 
 import { assertBoundedText, unwrapFencedJsonBlock } from "../../lib/modelJsonFence";
 
-/** Where the question came from. `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's door (C6-5). */
-export type AssistantDoor = "prueba" | "whatsapp";
+/**
+ * Where the question came from. `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's group door (C6-5);
+ * `portal` is the client's own signed-in portal (C7-5): the same core, acting for the lawyer who created the client's account.
+ */
+export type AssistantDoor = "prueba" | "whatsapp" | "portal";
 
 /** Why the assistant would hand the question to the lawyer. `unavailable`: the model could not answer now. `cap_reached`: the matter's monthly cap of answers is used (no model was asked). */
 export type EscalationReason = "no_piece" | "excluded_topic" | "action" | "urgent" | "no_key" | "unavailable" | "cap_reached";
@@ -230,6 +233,20 @@ export const ESCALATION_CLIENT_REPLIES: Record<ReplyLocale, string> = {
 
 export function escalationClientReply(locale: ReplyLocale = "es-MX"): string {
   return ESCALATION_CLIENT_REPLIES[locale];
+}
+
+/**
+ * What the portal tells a client when Donna cannot answer at all now because the lawyer who invited them can no longer reach the
+ * matter (C7-5): no model was asked and NO request was made, so, unlike the hand-over phrase above, it does NOT say the question
+ * was passed on. It tells them to contact the firm.
+ */
+export const PORTAL_UNAVAILABLE_REPLIES: Record<ReplyLocale, string> = {
+  "es-MX": "Donna no puede responder por ahora. Comunícate con tu despacho.",
+  "en-US": "Donna can't answer right now. Please contact your firm.",
+};
+
+export function portalUnavailableReply(locale: ReplyLocale = "es-MX"): string {
+  return PORTAL_UNAVAILABLE_REPLIES[locale];
 }
 
 // ─── What the client is told at the WhatsApp group door (C6-5) ────────────

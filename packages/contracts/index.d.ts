@@ -4272,9 +4272,9 @@ export type ClientDonnaConversation = {
   id: string;
   seq: number;
   at: string;
-  /** `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's door. */
-  door: "prueba" | "whatsapp";
-  /** Who asked: a member of the firm (`prueba`) or the client's authorized person (`whatsapp`; never a phone number). */
+  /** `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's group door; `portal` is the client's own signed-in portal. */
+  door: "prueba" | "whatsapp" | "portal";
+  /** Who asked: a member of the firm (`prueba`) or the client's authorized person (`whatsapp`, `portal`; never a phone number or an email). */
   asker: { kind: "member" | "client_person"; name: string | null; role_title: string | null };
   /** False for a row written before the texts were kept: it has a result but neither text. */
   recorded_texts: boolean;
@@ -4354,6 +4354,55 @@ export type ClientAuthorizedRemoveResult = {
   /** False when the person was already removed. */
   changed: boolean;
 };
+
+/** A piece an answer of the client's portal rests on: a document version the firm marked, or an answer a lawyer saved as a piece (docs/client-accounts.md, C7-5). `piece_id` opens it at `GET /client/pieces/:pieceId`. */
+export type ClientPortalCitation =
+  | { kind: "document"; piece_id: string; title: string | null; version_number: number | null }
+  | { kind: "answer"; piece_id: string; title: string | null; approved_at: string | null };
+
+/**
+ * What the client is told for a question (`POST /client/questions`). `text` is exactly what the record keeps as sent: Donna's answer
+ * (`answered`, with the pieces it rests on), the fixed phrase of a hand-over (`escalated`: the lawyers have the question), or the fixed
+ * phrase of «Donna can't answer now» (`unavailable`: nobody has it; the person contacts the firm). Never a reason, a request, a
+ * person of the firm, a model or a provider's error.
+ */
+export type ClientPortalAnswer = {
+  result: "answered" | "escalated" | "unavailable";
+  text: string;
+  citations: ClientPortalCitation[];
+};
+
+/** One question of the signed-in person's own history (`GET /client/questions`): what they asked and what they were told. */
+export type ClientPortalQuestion = {
+  id: string;
+  /** The page cursor: pass the last item's `seq` as `before` for the next page. */
+  seq: number;
+  at: string;
+  question: string;
+  answer: ClientPortalAnswer;
+};
+
+export type ClientPortalQuestions = {
+  questions: ClientPortalQuestion[];
+  /** The cursor of the next (older) page; null at the end. */
+  next_before: number | null;
+};
+
+/** A piece Donna answers from, as the client's list shows it. The file is not offered, only its text (`GET /client/pieces/:pieceId`). */
+export type ClientPortalPiece = {
+  piece_id: string;
+  kind: "document" | "answer";
+  title: string | null;
+  /** The marked version of a document; null for a lawyer's answer. */
+  version_number: number | null;
+  /** When the firm marked it (or the lawyer approved the answer). */
+  marked_at: string;
+};
+
+export type ClientPortalPieces = { pieces: ClientPortalPiece[] };
+
+/** The text of one piece, the same text Donna reads. */
+export type ClientPortalPieceText = ClientPortalPiece & { text: string };
 
 /** The period a report route takes: `30d`, `60d`, `90d`, `quarter` (the last full one) or `current-quarter`. */
 export type RetainerReportPeriod = `${RetainerReportDays}d` | "quarter" | "current-quarter";

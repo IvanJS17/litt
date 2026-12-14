@@ -58,6 +58,7 @@ describe("rate-limit windows", () => {
             "app.ts",
             "modules/client-library/client-library.assistant.routes.ts",
             "modules/client-library/client-library.routes.ts",
+            "modules/client-portal/client-portal.routes.ts",
             "modules/client-profile/client-profile.routes.ts",
             "modules/radar/radar.routes.ts",
             "modules/uploads/uploads.routes.ts",

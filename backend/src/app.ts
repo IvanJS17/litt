@@ -457,6 +457,15 @@ const clientSignInGlobalLimiter = makeLimiter({
     return digest ? `client-email:${digest}` : `client-ip:${loginClient(req)}`;
   },
 });
+// Asking Donna through the portal (POST /client/questions): one model call on the firm's key per question. Per client ADDRESS (the trusted-proxy
+// chain, rule 6) here; the per-ACCOUNT lane is in the portal's router, where the session is known (RATE_LIMIT_CLIENT_QUESTION_MAX).
+const clientQuestionAddressLimiter = makeLimiter({
+  windowMs: minutes(envInt("RATE_LIMIT_CLIENT_QUESTION_WINDOW_MINUTES", 15)),
+  max: envInt("RATE_LIMIT_CLIENT_QUESTION_ADDRESS_MAX", 60),
+  message: "Too many questions. Please try again later.",
+  skip: (req) => req.method !== "POST",
+  keyGenerator: (req) => `client-question-ip:${loginClient(req)}`,
+});
 // Completing an invitation (POST /client/invitations/:token/complete): the code of the second factor is six digits, so the
 // attempts are limited per invitation (a digest of the token) whatever the address; only refused attempts count.
 const clientCompleteLimiter = makeLimiter({
@@ -650,6 +659,7 @@ app.use("/client", clientResponseHeaders);
 app.use("/client", clientInvitationLimiter);
 app.use("/client/session", clientSignInGlobalLimiter, clientSignInAccountLimiter);
 app.use("/client/invitations", clientCompleteLimiter);
+app.use("/client/questions", clientQuestionAddressLimiter);
 app.use("/client", clientPortalRouter);
 app.use("/mcp-connect", mcpConsentRouter);
 app.use("/chat", chatRouter);

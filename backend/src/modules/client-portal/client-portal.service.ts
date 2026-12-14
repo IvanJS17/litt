@@ -2,12 +2,16 @@
 
 export {
   acceptCurrentClientTerms,
+  askDonnaAsClient,
   beginClientTotpSetup,
   completeClientInvitation,
   endClientSession,
   findClientInvitationFirm,
   getClientInvitationCheck,
   getClientSelf,
+  getPortalPieceText,
+  listPortalPieces,
+  listPortalQuestions,
   resolveClientSession,
   startClientSession,
   verifyClientCredentials,

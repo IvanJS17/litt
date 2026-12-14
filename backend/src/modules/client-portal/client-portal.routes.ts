@@ -14,13 +14,22 @@
 //     DELETE /session                      signs out.
 //     GET    /me                           { firm_name, name } and nothing of the matter.
 //     POST   /terms-acceptance             { version }: accepts the CURRENT client terms.
+//     POST   /questions                    { question, client_message_id, locale? }: asks Donna through the same core as the lawyer's test and
+//                                          WhatsApp (door `portal`) → { result: "answered" | "escalated" | "unavailable", text, citations }.
+//     GET    /questions?before=<seq>       the person's OWN questions (their account's, door `portal`), newest first, 20 a page.
+//     GET    /pieces                       the pieces Donna may cite now: title, marked version, date of the mark.
+//     GET    /pieces/:pieceId              the TEXT of one piece (the same text Donna reads); no file.
 //
 // Every state-changing request must carry the app's own Origin (middleware/clientOrigin.ts). The firm is found BEFORE the guard
 // asks about the firm's switch (from the invitation, from the credentials, or from the session), so the guard judges the real firm.
 // Rate limits are mounted in app.ts (the trusted-proxy chain, rule 6).
 
 import { Router, type NextFunction, type Request, type Response } from "express";
+import rateLimit from "express-rate-limit";
 import { currentClientTermsVersion } from "../../lib/clientTerms";
+import { rateLimitedBody } from "../../lib/httpError";
+import { minutes } from "../../lib/limiterWindow";
+import { envInt } from "../../lib/runtimeConfig";
 import { sendServiceFailure } from "../../lib/serviceResult";
 import { createServerSupabase } from "../../lib/supabase";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
@@ -28,12 +37,16 @@ import { clientResponseHeaders, requireClientAccountsEnabled } from "../../middl
 import { requireClientOrigin } from "../../middleware/clientOrigin";
 import {
   acceptCurrentClientTerms,
+  askDonnaAsClient,
   beginClientTotpSetup,
   completeClientInvitation,
   endClientSession,
   findClientInvitationFirm,
   getClientInvitationCheck,
   getClientSelf,
+  getPortalPieceText,
+  listPortalPieces,
+  listPortalQuestions,
   resolveClientSession,
   startClientSession,
   verifyClientCredentials,
@@ -171,6 +184,68 @@ clientPortalRouter.post(
     const result = await acceptCurrentClientTerms(createServerSupabase(), res.locals.clientAccountId as string, req.body?.version);
     if (!result.ok) return void sendServiceFailure(res, result);
     res.status(200).json({ accepted: true, version: currentClientTermsVersion() });
+  }),
+);
+
+// One question is one model call on the firm's key: a lane per ACCOUNT here (the session is known by now) and one per client address in
+// app.ts (the trusted-proxy chain, rule 6). `RATE_LIMIT_CLIENT_QUESTION_MAX` per `RATE_LIMIT_CLIENT_QUESTION_WINDOW_MINUTES`.
+const questionAccountLimiter = rateLimit({
+  windowMs: minutes(envInt("RATE_LIMIT_CLIENT_QUESTION_WINDOW_MINUTES", 15)),
+  max: envInt("RATE_LIMIT_CLIENT_QUESTION_MAX", 20),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (_req, res) => `client-question:${String(res.locals.clientAccountId)}`,
+  message: rateLimitedBody("Too many questions. Please try again later."),
+});
+
+clientPortalRouter.post(
+  "/questions",
+  requireClientSession(),
+  requireClientAccountsEnabled,
+  questionAccountLimiter,
+  asyncRoute(async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = await askDonnaAsClient(createServerSupabase(), {
+      accountId: res.locals.clientAccountId as string,
+      question: body.question,
+      clientMessageId: body.client_message_id,
+      locale: body.locale,
+    });
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.status(200).json(result.data);
+  }),
+);
+
+clientPortalRouter.get(
+  "/questions",
+  requireClientSession(),
+  requireClientAccountsEnabled,
+  asyncRoute(async (req, res) => {
+    const result = await listPortalQuestions(createServerSupabase(), { accountId: res.locals.clientAccountId as string, before: req.query.before });
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.status(200).json(result.data);
+  }),
+);
+
+clientPortalRouter.get(
+  "/pieces",
+  requireClientSession(),
+  requireClientAccountsEnabled,
+  asyncRoute(async (_req, res) => {
+    const result = await listPortalPieces(createServerSupabase(), { accountId: res.locals.clientAccountId as string });
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.status(200).json(result.data);
+  }),
+);
+
+clientPortalRouter.get(
+  "/pieces/:pieceId",
+  requireClientSession(),
+  requireClientAccountsEnabled,
+  asyncRoute(async (req, res) => {
+    const result = await getPortalPieceText(createServerSupabase(), { accountId: res.locals.clientAccountId as string, pieceId: req.params.pieceId });
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.status(200).json(result.data);
   }),
 );
 
