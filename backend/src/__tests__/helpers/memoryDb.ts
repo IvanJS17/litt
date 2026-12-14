@@ -21,6 +21,35 @@ const order = (a: unknown, b: unknown): number => {
     return x < y ? -1 : x > y ? 1 : 0;
 };
 
+/** One condition of a PostgREST `or(...)` list: `column.eq|lt|like.value` (`*` is `like`'s wildcard), or a nested `and(...)` of them. */
+const orTerm = (term: string): ((row: Row) => boolean) => {
+    if (term.startsWith("and(") && term.endsWith(")")) {
+        const all = splitOr(term.slice(4, -1)).map(orTerm);
+        return (row) => all.every((one) => one(row));
+    }
+    const [, column, operator, value] = /^(\w+)\.(eq|lt|like)\.(.*)$/.exec(term) ?? [];
+    if (!column) throw new Error(`memoryDb: or term unsupported: ${term}`);
+    if (operator === "eq") return (row) => String(row[column] ?? "") === value;
+    if (operator === "lt") return (row) => row[column] != null && order(row[column], value) < 0;
+    const pattern = new RegExp(`^${value.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+    return (row) => typeof row[column] === "string" && pattern.test(row[column] as string);
+};
+const splitOr = (list: string): string[] => {
+    const terms: string[] = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < list.length; i += 1) {
+        if (list[i] === "(") depth += 1;
+        else if (list[i] === ")") depth -= 1;
+        else if (list[i] === "," && depth === 0) {
+            terms.push(list.slice(start, i));
+            start = i + 1;
+        }
+    }
+    terms.push(list.slice(start));
+    return terms;
+};
+
 export function memoryDb(
     tables: Record<string, Row[]>,
     rpcs: Record<string, RpcHandler> = {},
@@ -153,6 +182,12 @@ export function memoryDb(
             },
             lte: (column: string, value: unknown) => {
                 filters.push((row) => order(row[column], value) <= 0);
+                return builder;
+            },
+            // A PostgREST `or=(a,b,and(c,d))`: calling it twice ANDs the two lists, as two `or` parameters do.
+            or: (list: string) => {
+                const any = splitOr(list).map(orTerm);
+                filters.push((row) => any.some((one) => one(row)));
                 return builder;
             },
             order: (column: string, options?: { ascending?: boolean }) => {

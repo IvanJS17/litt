@@ -1883,6 +1883,7 @@
       "client_question_too_long": "The question is too long. Shorten it and try again.",
       "client_message_id_invalid": "The question could not be sent. Reload the page and try again.",
       "client_questions_bad_page": "Your questions could not be paged. Reload the page.",
+      "client_requests_bad_page": "Your requests could not be paged. Reload the page.",
       "matter_owner_required": "Only the matter owner can do this.",
       "matter_owner_target_invalid": "Choose a current member of the organization.",
       "matter_write_required": "Only the matter owner and editors can change this matter's requests.",

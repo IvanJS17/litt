@@ -12,6 +12,7 @@ export {
   getPortalPieceText,
   listPortalPieces,
   listPortalQuestions,
+  listPortalRequests,
   resolveClientSession,
   startClientSession,
   verifyClientCredentials,

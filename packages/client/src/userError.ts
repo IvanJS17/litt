@@ -334,6 +334,7 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     client_question_too_long: "validation",
     client_message_id_invalid: "validation",
     client_questions_bad_page: "validation",
+    client_requests_bad_page: "validation",
     // Client profile: a fact needs a citation that is in the cited text; a
     // decided or stale fact cannot be confirmed.
     citation_required: "validation",

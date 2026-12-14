@@ -11,12 +11,13 @@
  * matter, unmarked, replaced, unreadable, or one with no text ready is `not_found`, like one that does not exist. No file is offered.
  */
 
-import type { ClientPortalAnswer, ClientPortalCitation, ClientPortalPiece, ClientPortalPieces, ClientPortalPieceText, ClientPortalQuestion, ClientPortalQuestions } from "@mike/contracts";
+import type { ClientPortalAnswer, ClientPortalCitation, ClientPortalPiece, ClientPortalPieces, ClientPortalPieceText, ClientPortalQuestion, ClientPortalQuestions, ClientPortalRequests } from "@mike/contracts";
 import { keepReadableDerived } from "../../lib/access";
 import { selectInBatches } from "../../lib/batchedQuery";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
+import { listClientDoorRequests } from "../requests/requests.service";
 import { chooseCountingPieces, readMarkedText, type ChosenPiece } from "./client-library.assistant.pieces";
 import { loadAssistantScope } from "./client-library.assistant.scope";
 import { ESCALATION_CLIENT_REPLIES, PORTAL_UNAVAILABLE_REPLIES } from "./client-library.assistant.shared";
@@ -161,6 +162,17 @@ export async function listPortalQuestions(
       return { id: row.id, seq: Number(row.seq), at: row.created_at, question: row.question_text ?? "", answer: answerOf(row, citations) };
     });
     return ok({ questions, next_before: nextBefore });
+  } catch (error) {
+    return internalFailure(error);
+  }
+}
+
+/** One page of the state of the requests of the account's retainer that came in through a door of the client (C7-5b); nothing else of a request. */
+export async function listPortalRequests(db: Db, input: { accountId: string; before?: unknown; now?: Date }): Promise<ServiceResult<ClientPortalRequests>> {
+  try {
+    const context = await loadPortalContext(db, input.accountId, input.now ?? new Date());
+    if (!context) return failure("not_found", NOT_FOUND);
+    return await listClientDoorRequests(db, { matterId: context.matterId, before: input.before });
   } catch (error) {
     return internalFailure(error);
   }

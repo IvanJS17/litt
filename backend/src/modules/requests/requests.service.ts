@@ -22,6 +22,7 @@ export {
   type ClientQuestionIntake,
   type IntakeChannel,
 } from "./requests.intake";
+export { CLIENT_REQUESTS_BAD_PAGE_CODE, listClientDoorRequests } from "./requests.client";
 export { channelGap } from "./requests.triage.channel";
 export { donnaEnabled } from "./requests.triage.run";
 export { getFirmRequestCounts } from "./requests.counts";

@@ -1883,6 +1883,7 @@
       "client_question_too_long": "La pregunta es demasiado larga. Acórtala e inténtalo de nuevo.",
       "client_message_id_invalid": "No se pudo enviar la pregunta. Recarga la página e inténtalo de nuevo.",
       "client_questions_bad_page": "No se pudieron paginar tus preguntas. Recarga la página.",
+      "client_requests_bad_page": "No se pudieron paginar tus solicitudes. Recarga la página.",
       "matter_owner_required": "Solo quien lleva el asunto puede hacer esto.",
       "matter_owner_target_invalid": "Elige a un miembro actual del despacho.",
       "matter_write_required": "Solo quien lleva el asunto y los editores pueden cambiar sus solicitudes.",
