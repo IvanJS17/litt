@@ -102,7 +102,8 @@ clientPortalRouter.post(
       acceptedTermsVersion: body.accepted_terms_version,
     });
     if (!result.ok) return void sendServiceFailure(res, result);
-    setSessionCookie(res, result.session);
+    // The session starts here, not inside the service: its token is never part of a result that also carries refusals.
+    setSessionCookie(res, await startClientSession(createServerSupabase(), result.data.accountId));
     res.status(200).json({ signed_in: true });
   }),
 );

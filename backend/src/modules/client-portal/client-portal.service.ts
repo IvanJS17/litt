@@ -12,4 +12,4 @@ export {
   startClientSession,
   verifyClientCredentials,
 } from "../client-library/client-library.service";
-export type { CompleteClientInvitationResult, CompletedClientInvitation, ResolvedClientSession } from "../client-library/client-library.service";
+export type { CompletedClientInvitation, ResolvedClientSession } from "../client-library/client-library.service";

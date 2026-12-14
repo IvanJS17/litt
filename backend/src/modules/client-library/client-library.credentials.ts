@@ -1,7 +1,7 @@
 /**
  * Setting up a client's access from an invitation (docs/client-accounts.md, C7-4): the second factor's secret the page shows,
  * and the completion that sets the password, activates the second factor, records the acceptance of the CLIENT terms, uses
- * the invitation up and starts a session. A client account is NOT a firm user: nothing here touches the identity service.
+ * the invitation up (the route then starts the session). A client account is NOT a firm user: nothing here touches the identity service.
  * Nothing here logs or returns a password, a secret (but the one shown to the holder of the invitation), a code or a token.
  */
 
@@ -10,12 +10,11 @@ import { checkClientPassword, hashClientPassword, newTotpSecret, totpUri, verify
 import { CLIENT_TERMS_PENDING_CODE, clientTermsArePending, currentClientTermsVersion } from "../../lib/clientTerms";
 import { qrSvgDataUri } from "../../lib/qrSvg";
 import { decryptString, encryptString } from "../../lib/mcp/client";
-import { failure, internalFailure, ok, type ServiceFailure, type ServiceResult } from "../../lib/serviceResult";
+import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { accountById, isClientAccountUsable, organizationOfAccount } from "./client-library.accounts";
 import { findInvitation } from "./client-library.invitations";
 import { standingOf, type InvitationBundle } from "./client-library.invitations.shared";
-import { startClientSession, type StartedClientSession } from "./client-library.sessions";
 
 const NOT_FOUND = "Not found";
 /** The invitation is not open (used, expired, withdrawn, or its account is closed): 409. */
@@ -93,9 +92,8 @@ export async function beginClientTotpSetup(db: Db, token: unknown, now: Date = n
   }
 }
 
-export type CompletedClientInvitation = { session: StartedClientSession; accountId: string; organizationId: string };
-/** Not a `ServiceResult`: the session token is read from `session`, a field only the success has. */
-export type CompleteClientInvitationResult = ({ ok: true } & CompletedClientInvitation) | ServiceFailure;
+/** The account whose credentials were set; the caller starts its session (the token never travels in a result that also carries refusals). */
+export type CompletedClientInvitation = { accountId: string; organizationId: string };
 
 /**
  * Completes an invitation: password (policy), the code of the second factor (checked against the secret of this invitation),
@@ -106,7 +104,7 @@ export type CompleteClientInvitationResult = ({ ok: true } & CompletedClientInvi
 export async function completeClientInvitation(
   db: Db,
   input: { token: unknown; password: unknown; totpCode: unknown; acceptedTermsVersion: unknown; now?: Date },
-): Promise<CompleteClientInvitationResult> {
+): Promise<ServiceResult<CompletedClientInvitation>> {
   try {
     const now = input.now ?? new Date();
     const open = await openInvitation(db, input.token, now);
@@ -143,10 +141,9 @@ export async function completeClientInvitation(
     }
     const accepted = await recordClientTermsAcceptance(db, open.data.accountId, currentClientTermsVersion(), invitationId);
     if (!accepted.ok) return accepted;
-    const session = await startClientSession(db, open.data.accountId, now);
     const firm = await organizationOfAccount(db, open.data.accountId);
     if (!firm) return internalFailure(new Error("Client account firm was not found"));
-    return { ok: true, session, accountId: open.data.accountId, organizationId: firm.organizationId };
+    return ok({ accountId: open.data.accountId, organizationId: firm.organizationId });
   } catch (error) {
     return internalFailure(error);
   }
