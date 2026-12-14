@@ -112,6 +112,12 @@ async function reinvite(personId: string) {
 }
 
 beforeEach(() => {
+    // The second factor is a function of the 30 s step, and these tests compute codes and expected steps from `Date.now()` at
+    // different instants: with the real clock a run that crossed a step boundary mid-test failed by one step (it stopped
+    // a deploy). Pin the clock (Date only) to the middle of a step so no test can cross one; tests that move time do it
+    // explicitly with `vi.setSystemTime`.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Math.floor(Date.now() / 30000) * 30000 + 15000);
     vi.stubEnv("USER_API_KEYS_ENCRYPTION_SECRET", "test-secret-for-the-client-totp");
     vi.stubEnv("FRONTEND_URL", ORIGIN);
     setClientTermsVersionForTests(TERMS);

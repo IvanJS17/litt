@@ -348,5 +348,10 @@
   "where": "en-US:clientConversations.unreachableNote",
   "text": "The person who invited this client no longer has access to the matter, so Donna did not answer and no request was made.",
   "reason": "true: the portal door's «unavailable» (C7-5): no model was asked and no request was made when the lawyer who invited the client lost the matter; nothing is sent to WhatsApp"
+ },
+ {
+  "where": "docs/PROJECT_STATUS.md",
+  "text": "| Client accounts (layer 7: C7-1 switch «Cuentas de cliente»; C7-2 identity; C7-3 invitation by email; C7-4 access: password, mandatory second factor, client terms, session; C7-5 and C7-5b the portal; C7-6 the client's own AI app) | **C7-1 to C7-6 merged and in production (`prod-20261214c`), behind the switch; C7-7 (the closing proof and these docs) in review** | The firm's switch is off by default and **cannot be turned on: the client terms are `pending` (legal has not written them), so it refuses with 409 `client_terms_pending`; no client account can exist in production.** Built: a person already authorized gets an account by invitation, signs in with a password, a mandatory TOTP second factor and the acceptance of the client terms, asks Donna in a portal (same core, same monthly cap, same record as WhatsApp), reads their own history, the pieces as text and the state of their requests, and connects their own Claude or ChatGPT (`/client-mcp`, five tools, «Apps conectadas»).",
+  "reason": "true: the client terms are pending, so the switch cannot be turned on and no client account can exist in production; not about sending"
  }
 ]

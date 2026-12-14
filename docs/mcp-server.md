@@ -814,7 +814,7 @@ The client's own Claude or ChatGPT connects to the client's matter. It is **the 
 - **The gate on every call** (`mcp.client.endpoint.ts`, `mcp.client.principal.ts`): the bearer token (live, bound to this resource), the connection not revoked or expired, the **account usable now**
   (`isClientAccountUsable`: the person not removed, the 12 months, the account not closed, the firm's switch on, the matter not archived: 403 `client_access_ended` otherwise), the current client
   terms (without them the handshake and `tools/list` answer and no tool does), `requireClientAccountsEnabled` on the route (the firm comes from the token's account, ahead of the guard), the scope of
-  each tool (403 `insufficient_scope`) and the per-connection budget (reads and writes, 429). Signing out of the portal does not end a connection; revoking it, removing the person or closing the account does.
+  each tool (403 `insufficient_scope`) and the per-connection budget (reads and writes, 429; in memory, per process: production runs one backend replica, so it is exactly the configured number; with two each would count on its own). Signing out of the portal does not end a connection; revoking it, removing the person or closing the account does.
 - **Server instructions** tell the client's AI that answers come only from what the firm marked, that what the client writes with it is an **unreviewed draft**, and to use `send_draft_to_lawyer` to hand it over.
 - **Tools** (`mcp.client.tools.ts`, a catalog of its own: no tool of the lawyers is reachable, and none of the lawyers' names is used):
 
@@ -832,7 +832,7 @@ same isolated extraction as any upload, rule 5). Allowed types are `ALLOWED_DOCU
 and markdown must be UTF-8 text. It acts for the lawyer who created the account, who must still be able to write in the matter (otherwise nothing is stored and the client is told to contact the firm).
 It makes **exactly one** request (type «Consulta del cliente» when the firm has it open, else «Otro») titled «Borrador del cliente (sin revisar): …», links the document as round 1 and does **not** start Donna's
 triage. Idempotent: the key is made from the account and the SHA-256 of the bytes (`client_mcp:<sha256>`, at most 100 characters), so the same file sent again, whatever its name or title, is the same request and
-nothing is stored twice; a send that died before linking the document is finished by the repeat. Bounded to 10 new drafts a day per account and 30 per matter. The file is data: it never enters a prompt and nothing runs it.
+nothing is stored twice; a send that died before linking the document is finished by the repeat. Bounded to 10 new drafts a day per account and 30 per matter (in memory, per process, like the budgets above: one replica today; see «Limits of the client's MCP» in [`client-accounts.md`](client-accounts.md)). The file is data: it never enters a prompt and nothing runs it.
 Audited without content (`mcp_tool_calls`, an `audit_events` row `client_mcp.send_draft` with ids, type and size, and the request's own history `channel: client_mcp`).
 
 ## Tables

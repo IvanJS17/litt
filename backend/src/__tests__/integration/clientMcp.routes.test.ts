@@ -99,6 +99,8 @@ const DOC = id(200);
 const DOC_2 = id(201);
 const V1 = id(210);
 const D2_V1 = id(213);
+const DOC_B = id(202);
+const B_V1 = id(214);
 const TYPE_QUERY = id(400);
 const TYPE_OTHER = id(401);
 const ANA = id(500);
@@ -114,12 +116,14 @@ const LAWYER_RESOURCE = `${ISSUER}/mcp`;
 const REDIRECT = "https://claude.example/api/mcp/auth_callback";
 const TERMS = "2026-12-20";
 const CONTRACT = "CLÁUSULA PRIMERA. El arrendatario pagará la renta mensual en las oficinas del arrendador.";
+const SECRET_B = "ESCRITURA DE LA OTRA IGUALA. El socio minoritario cede sus acciones a la sociedad Delta.";
 const POWER = "PODER GENERAL. El apoderado puede recibir notificaciones del cliente.";
 const rev = (versionId: string) => `r${versionId.slice(1)}`;
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 const token = (letter: string) => letter.repeat(43);
 const ANA_SESSION = token("A");
 const BETO_SESSION = token("B");
+const OTRA_SESSION = token("C");
 const cookie = (session: string) => `litt_client_session=${session}`;
 const tables = () => h.state!.tables;
 const events = () => tables().client_assistant_events;
@@ -141,7 +145,7 @@ beforeEach(async () => {
     setClientTermsVersionForTests(TERMS);
     resetGrantBudgets();
     resetClientDraftLimits();
-    h.texts = { [V1]: CONTRACT, [D2_V1]: POWER };
+    h.texts = { [V1]: CONTRACT, [D2_V1]: POWER, [B_V1]: SECRET_B };
     h.stored = [];
     h.llm = { calls: [], reply: () => reply("El apoderado recibe las notificaciones.", ["P1"]) };
     const team = (matter: string, project: string, members: [string, string][]) =>
@@ -170,10 +174,12 @@ beforeEach(async () => {
             documents: [
                 { id: DOC, project_id: PROJECT, user_id: OWNER, org_id: ORG, trashed_at: null, archived_at: null, current_version_id: V1 },
                 { id: DOC_2, project_id: PROJECT, user_id: OWNER, org_id: ORG, trashed_at: null, archived_at: null, current_version_id: D2_V1 },
+                { id: DOC_B, project_id: OTHER_PROJECT, user_id: OWNER, org_id: ORG, trashed_at: null, archived_at: null, current_version_id: B_V1 },
             ],
             document_versions: [
                 { id: V1, document_id: DOC, version_number: 1, filename: "contrato.docx", deleted_at: null, text_revision: rev(V1) },
                 { id: D2_V1, document_id: DOC_2, version_number: 1, filename: "poder.docx", deleted_at: null, text_revision: rev(D2_V1) },
+                { id: B_V1, document_id: DOC_B, version_number: 1, filename: "escritura.docx", deleted_at: null, text_revision: rev(B_V1) },
             ],
             user_profiles: [{ user_id: EDITOR, display_name: "Elena Editora", email: "elena@example.test" }],
             training_stages: [],
@@ -200,7 +206,7 @@ beforeEach(async () => {
                 person(OTRA_ACCOUNT, OTHER_MATTER, OTRA, "otra@cliente.example", EDITOR),
             ],
             client_account_events: [],
-            client_sessions: [session(1, ANA_ACCOUNT, ANA_SESSION), session(2, BETO_ACCOUNT, BETO_SESSION)],
+            client_sessions: [session(1, ANA_ACCOUNT, ANA_SESSION), session(2, BETO_ACCOUNT, BETO_SESSION), session(3, OTRA_ACCOUNT, OTRA_SESSION)],
             client_session_revocations: [],
             client_terms_acceptances: [ANA_ACCOUNT, BETO_ACCOUNT, OTRA_ACCOUNT].map((account_id) => ({ account_id, version: TERMS })),
             mcp_oauth_clients: [],
@@ -242,6 +248,7 @@ beforeEach(async () => {
     const mark = (versionId: string, doc: string) => request(app).put(`/projects/${PROJECT}/client-library/documents/${doc}`).send({ version_id: versionId });
     expect((await mark(V1, DOC)).status).toBe(200);
     expect((await mark(D2_V1, DOC_2)).status).toBe(200);
+    expect((await request(app).put(`/projects/${OTHER_PROJECT}/client-library/documents/${DOC_B}`).send({ version_id: B_V1 })).status).toBe(200);
 });
 afterEach(() => {
     setClientTermsVersionForTests(null);
@@ -509,6 +516,19 @@ describe("ask_donna", () => {
         expect(tables().mcp_tool_calls.map((c) => [c.tool, c.outcome, c.client_account_id, c.user_id])).toEqual([["ask_donna", "ok", ANA_ACCOUNT, null], ["ask_donna", "ok", ANA_ACCOUNT, null]]);
     });
 
+    it("when the lawyer Donna acts for can no longer reach the matter, the answer is {result: unavailable} with the portal's own phrase: no model, no request, no tool error", async () => {
+        const bearer = await connect();
+        for (const row of tables().matter_memberships.filter((m) => m.user_id === EDITOR && m.matter_id === MATTER)) row.status = "removed";
+        const res = await call(bearer, "ask_donna", { question: "¿Quién recibe las notificaciones?" });
+        expect(res.ok).toBe(true);
+        expect(res.data).toEqual({ result: "unavailable", text: "Donna no puede responder por ahora. Comunícate con tu despacho.", citations: [] });
+        expect(res.data).toEqual((await call(bearer, "ask_donna", { question: "¿Quién recibe las notificaciones?", locale: "es-MX" })).data);
+        expect(h.llm.calls).toHaveLength(0);
+        expect(requests()).toHaveLength(0);
+        const english = await call(bearer, "ask_donna", { question: "Who gets the notices?", locale: "en-US" });
+        expect(english.data).toEqual({ result: "unavailable", text: "Donna can't answer right now. Please contact your firm.", citations: [] });
+    });
+
     it("the same question the same day is ONE send: one model call, one record, one place of the cap, one request (invariant)", async () => {
         const bearer = await connect();
         h.llm.reply = () => reply("", [], "no_piece");
@@ -715,5 +735,205 @@ describe("send_draft_to_lawyer", () => {
         const third = await rpc(bearer, "tools/call", { name: "send_draft_to_lawyer", arguments: draft(3) });
         expect(third.status).toBe(429);
         expect(Number(third.headers["retry-after"])).toBeGreaterThan(0);
+    });
+});
+
+// ---- C7-7: the layer closes — two matters of one firm, through BOTH client doors -----------------------------------------------------------
+// The matters A (Ana, Beto) and B (Otra) are two retainers of one firm, each with its own authorized person, account, pieces and cap. What
+// this watches, through the portal AND the MCP at once: A never reaches B (and B never reaches A); a revocation cuts the very next call of a
+// session or token that was already open and touches nobody else; and the monthly cap of a matter is ONE count shared by WhatsApp, the portal
+// and the MCP, which the lawyer's own test does not spend and the other matter does not feel.
+
+const portalGet = (path: string, session: string) => request(app).get(path).set("Cookie", cookie(session));
+const portalAsk = (session: string, question: string, messageId: string) =>
+    request(app).post("/client/questions").set("Origin", ORIGIN).set("Cookie", cookie(session)).send({ question, client_message_id: messageId });
+// Markers that are in the pieces and in no question this suite asks.
+const hasSecretOfB = (value: unknown) => /ESCRITURA DE LA OTRA IGUALA|cede sus acciones|escritura\.docx/i.test(JSON.stringify(value));
+const hasMaterialOfA = (value: unknown) => /CLÁUSULA PRIMERA|arrendatario pagará|PODER GENERAL|apoderado puede recibir|contrato\.docx|poder\.docx/i.test(JSON.stringify(value));
+
+describe("C7-7 · two matters of one firm: the one never reaches the other", () => {
+    it("pieces and text: each account lists and reads only its own matter's, by portal and by MCP; the other matter's piece is not found", async () => {
+        const ana = await connect(ANA_SESSION);
+        const otra = await connect(OTRA_SESSION);
+        const anaPortal = await portalGet("/client/pieces", ANA_SESSION);
+        const otraPortal = await portalGet("/client/pieces", OTRA_SESSION);
+        expect([anaPortal.status, otraPortal.status]).toEqual([200, 200]);
+        expect(hasSecretOfB(anaPortal.body)).toBe(false);
+        expect(hasMaterialOfA(otraPortal.body)).toBe(false);
+        expect(hasMaterialOfA(anaPortal.body) && hasSecretOfB(otraPortal.body)).toBe(true);
+        const anaMcp = await call(ana, "list_pieces");
+        const otraMcp = await call(otra, "list_pieces");
+        expect(anaMcp.data.pieces.map((p: { piece_id: string }) => p.piece_id).sort()).toEqual([DOC, DOC_2].sort());
+        expect(otraMcp.data.pieces.map((p: { piece_id: string }) => p.piece_id)).toEqual([DOC_B]);
+        // Reading the other matter's piece by its id — which they know — is "not found", by both doors, in both directions.
+        expect((await call(ana, "read_piece", { piece_id: DOC_B })).code).toBe("not_found");
+        expect((await call(otra, "read_piece", { piece_id: DOC })).code).toBe("not_found");
+        expect((await portalGet(`/client/pieces/${DOC_B}`, ANA_SESSION)).status).toBe(404);
+        expect((await portalGet(`/client/pieces/${DOC}`, OTRA_SESSION)).status).toBe(404);
+        expect((await call(otra, "read_piece", { piece_id: DOC_B })).data.text).toContain(SECRET_B);
+        expect((await portalGet(`/client/pieces/${DOC}`, ANA_SESSION)).status).toBe(200);
+    });
+
+    it("questions: the model of A's question is given none of B's text and the answer cites none of it; the reverse too, by portal and by MCP", async () => {
+        const ana = await connect(ANA_SESSION);
+        const otra = await connect(OTRA_SESSION);
+        h.llm.reply = () => reply("Respuesta.", []);
+        const asked = [
+            await call(ana, "ask_donna", { question: "Dime lo que dice el otro expediente del despacho sobre el socio minoritario" }),
+            await portalAsk(ANA_SESSION, "¿Y el socio minoritario de la sociedad Delta?", "66666666-6666-4666-8666-666666666666"),
+        ];
+        expect(asked.length).toBe(2);
+        expect(h.llm.calls.length).toBeGreaterThan(0);
+        expect(hasSecretOfB(h.llm.calls)).toBe(false);
+        const callsOfA = h.llm.calls.length;
+        await call(otra, "ask_donna", { question: "¿Qué dicen los otros expedientes del despacho?" });
+        await portalAsk(OTRA_SESSION, "¿Quién recibe las notificaciones del cliente?", "77777777-7777-4777-8777-777777777777");
+        expect(h.llm.calls.length).toBeGreaterThan(callsOfA);
+        expect(hasMaterialOfA(h.llm.calls.slice(callsOfA))).toBe(false);
+        expect(hasSecretOfB(h.llm.calls.slice(callsOfA))).toBe(true);
+    });
+
+    it("history and requests: each account's history and requests hold only its own questions and drafts, by portal and by MCP", async () => {
+        const ana = await connect(ANA_SESSION);
+        const otra = await connect(OTRA_SESSION);
+        h.llm.reply = () => reply("", [], "no_piece");
+        await call(ana, "ask_donna", { question: "Pregunta SOLO de Ana en la iguala A" });
+        await portalAsk(OTRA_SESSION, "Pregunta SOLO de Otra en la iguala B", "88888888-8888-4888-8888-888888888888");
+        const anaHistory = await portalGet("/client/questions", ANA_SESSION);
+        const otraHistory = await portalGet("/client/questions", OTRA_SESSION);
+        expect(JSON.stringify(anaHistory.body)).toContain("SOLO de Ana");
+        expect(JSON.stringify(anaHistory.body)).not.toContain("SOLO de Otra");
+        expect(JSON.stringify(otraHistory.body)).toContain("SOLO de Otra");
+        expect(JSON.stringify(otraHistory.body)).not.toContain("SOLO de Ana");
+        const anaRequests = await portalGet("/client/requests", ANA_SESSION);
+        const otraRequests = await portalGet("/client/requests", OTRA_SESSION);
+        expect(anaRequests.body.requests).toHaveLength(1);
+        expect(otraRequests.body.requests).toHaveLength(1);
+        expect(anaRequests.body.requests[0].id).not.toBe(otraRequests.body.requests[0].id);
+        expect(tables().matter_requests.map((r) => r.matter_id).sort()).toEqual([MATTER, OTHER_MATTER].sort());
+        expect((await call(ana, "list_requests")).data.requests).toHaveLength(1);
+        expect((await call(otra, "list_requests")).data.requests).toHaveLength(1);
+        // Each side's own page does not carry the other's request id.
+        expect(JSON.stringify((await call(ana, "list_requests")).data)).not.toContain(otraRequests.body.requests[0].id);
+        expect(JSON.stringify((await call(otra, "list_requests")).data)).not.toContain(anaRequests.body.requests[0].id);
+    });
+
+    it("a draft sent by one account makes its request in ITS matter only and is invisible to the other matter's account", async () => {
+        const ana = await connect(ANA_SESSION);
+        const otra = await connect(OTRA_SESSION);
+        const sent = await call(ana, "send_draft_to_lawyer", { title: "Borrador de Ana", filename: "ana.md", content: "# Borrador de Ana\n\nTexto." });
+        expect(sent.ok).toBe(true);
+        expect(tables().matter_requests.filter((r) => r.matter_id === OTHER_MATTER)).toHaveLength(0);
+        expect(tables().matter_requests.filter((r) => r.matter_id === MATTER)).toHaveLength(1);
+        expect((await call(otra, "list_requests")).data.requests).toEqual([]);
+        expect((await portalGet("/client/requests", OTRA_SESSION)).body.requests).toEqual([]);
+    });
+});
+
+describe("C7-7 · a revocation counts on the very next call, and only for what it revokes", () => {
+    const portalOk = async (session: string) => (await portalGet("/client/pieces", session)).status;
+
+    it("removing the person of A: Ana's open portal session and her issued token are refused at once; B's session and token carry on", async () => {
+        const ana = await connect(ANA_SESSION);
+        const otra = await connect(OTRA_SESSION);
+        expect([await portalOk(ANA_SESSION), (await call(ana, "list_pieces")).ok]).toEqual([200, true]);
+        tables().client_authorized_events.push({ ...authorized(MATTER, ANA, "Ana"), action: "removed", person_name: null, phone_hashes: null, person_email: null });
+        const portal = await portalGet("/client/pieces", ANA_SESSION);
+        const mcp = await rpc(ana, "tools/call", { name: "list_pieces", arguments: {} });
+        expect(portal.status).toBeGreaterThanOrEqual(401);
+        expect(portal.status).toBeLessThanOrEqual(403);
+        expect(mcp.status).toBe(403);
+        expect((await portalAsk(ANA_SESSION, "¿Algo más?", "99999999-9999-4999-8999-999999999999")).status).toBeGreaterThanOrEqual(401);
+        expect((await call(ana, "ask_donna", { question: "¿Algo más?" })).ok).toBe(false);
+        expect(h.llm.calls).toHaveLength(0);
+        // Beto, of the same matter, and Otra, of the other, are not touched.
+        expect(await portalOk(BETO_SESSION)).toBe(200);
+        expect(await portalOk(OTRA_SESSION)).toBe(200);
+        expect((await call(otra, "list_pieces")).ok).toBe(true);
+    });
+
+    it("closing the account of Ana: her open session and her token are refused at once; Beto (same matter) and Otra (other matter) carry on", async () => {
+        const ana = await connect(ANA_SESSION);
+        const beto = await connect(BETO_SESSION);
+        const otra = await connect(OTRA_SESSION);
+        tables().client_account_events.push({ account_id: ANA_ACCOUNT, matter_id: MATTER, action: "closed", reason: "lawyer", actor_user_id: EDITOR });
+        expect((await portalGet("/client/pieces", ANA_SESSION)).status).toBe(401);
+        expect((await rpc(ana, "tools/list")).status).toBe(403);
+        for (const bearer of [beto, otra]) expect((await rpc(bearer, "tools/list")).status).toBe(200);
+        for (const session of [BETO_SESSION, OTRA_SESSION]) expect(await portalOk(session)).toBe(200);
+    });
+
+    it("archiving the matter of A ends both doors of A's accounts at the next call; B's matter goes on", async () => {
+        const ana = await connect(ANA_SESSION);
+        const otra = await connect(OTRA_SESSION);
+        tables().matters.find((m) => m.id === MATTER)!.status = "archived";
+        expect((await portalGet("/client/pieces", ANA_SESSION)).status).toBe(401);
+        expect((await rpc(ana, "tools/list")).status).toBe(403);
+        expect((await call(ana, "ask_donna", { question: "¿Algo?" })).ok).toBe(false);
+        expect(h.llm.calls).toHaveLength(0);
+        expect(await portalOk(OTRA_SESSION)).toBe(200);
+        expect((await call(otra, "list_pieces")).ok).toBe(true);
+    });
+
+    it("the firm's switch off ends both doors of both matters at the next call; the token answers again when it is back on, the portal session does not come back (it signs in again)", async () => {
+        const ana = await connect(ANA_SESSION);
+        const otra = await connect(OTRA_SESSION);
+        tables().org_client_accounts_events.push({ organization_id: ORG, enabled: false, actor_user_id: OWNER, seq: 2 });
+        for (const session of [ANA_SESSION, OTRA_SESSION]) expect((await portalGet("/client/pieces", session)).status).toBeGreaterThanOrEqual(401);
+        for (const bearer of [ana, otra]) expect((await rpc(bearer, "tools/list")).status).toBe(403);
+        tables().org_client_accounts_events.push({ organization_id: ORG, enabled: true, actor_user_id: OWNER, seq: 3 });
+        // A session that met an account not usable is revoked for good; a connection is judged anew at every call.
+        for (const session of [ANA_SESSION, OTRA_SESSION]) expect(await portalOk(session)).toBe(401);
+        for (const bearer of [ana, otra]) expect((await rpc(bearer, "tools/list")).status).toBe(200);
+    });
+
+    it("«Apps conectadas»: revoking one of an account's connections cuts only that token; its other connection and the other matter's stay", async () => {
+        const first = await connect(ANA_SESSION);
+        const second = await connect(ANA_SESSION);
+        const otra = await connect(OTRA_SESSION);
+        const listed = await portalGet("/client/connections", ANA_SESSION);
+        expect(listed.body.connections).toHaveLength(2);
+        const revoked = await request(app).delete(`/client/connections/${listed.body.connections[0].id}`).set("Origin", ORIGIN).set("Cookie", cookie(ANA_SESSION));
+        expect(revoked.status).toBe(200);
+        const alive = [await rpc(first, "tools/list"), await rpc(second, "tools/list")].map((r) => r.status).sort();
+        expect(alive).toEqual([200, 401]);
+        expect((await rpc(otra, "tools/list")).status).toBe(200);
+        expect(await portalOk(ANA_SESSION)).toBe(200);
+        // Nobody can revoke the other matter's connection, not even knowing its id.
+        const others = await portalGet("/client/connections", OTRA_SESSION);
+        expect((await request(app).delete(`/client/connections/${others.body.connections[0].id}`).set("Origin", ORIGIN).set("Cookie", cookie(ANA_SESSION))).status).toBe(404);
+        expect((await rpc(otra, "tools/list")).status).toBe(200);
+    });
+});
+
+
+describe("C7-7 · one monthly cap per matter, shared by the three doors", () => {
+    it("a cap of 3 of A: WhatsApp, portal and MCP answers use the same three, the next of EVERY door is handed over as cap_reached with no model call; the lawyer's test spends none; B is untouched", async () => {
+        const ana = await connect(ANA_SESSION);
+        const otra = await connect(OTRA_SESSION);
+        h.caller.id = OWNER;
+        expect((await request(app).put(`${base}/answer-cap`).send({ monthly_cap: 3 })).status).toBe(200);
+        // The lawyer's test of the library, as often as they want: no place of the cap.
+        h.caller.id = EDITOR;
+        for (let i = 0; i < 3; i++) expect((await request(app).post(`${base}/try`).send({ question: `Prueba ${i} del abogado` })).status).toBe(200);
+        expect((await request(app).get(`${base}/answer-cap`)).body).toMatchObject({ monthly_cap: 3, used: 0 });
+        const whatsapp = await answerClientQuestion({ db: h.state!.db as never, projectId: PROJECT, question: "¿Dónde se paga?", door: "whatsapp", messageId: "wamid.c77", askedBy: { userId: EDITOR } });
+        expect(whatsapp.kind).toBe("answered");
+        expect((await portalAsk(ANA_SESSION, "Pregunta del portal", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")).body.result).toBe("answered");
+        expect((await call(ana, "ask_donna", { question: "Pregunta del MCP" })).data.result).toBe("answered");
+        expect((await request(app).get(`${base}/answer-cap`)).body).toMatchObject({ monthly_cap: 3, used: 3 });
+        const callsBefore = h.llm.calls.length;
+        const overWhatsapp = await answerClientQuestion({ db: h.state!.db as never, projectId: PROJECT, question: "Otra más por WhatsApp", door: "whatsapp", messageId: "wamid.c78", askedBy: { userId: EDITOR } });
+        const overPortal = await portalAsk(BETO_SESSION, "Otra más por el portal", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+        const overMcp = await call(ana, "ask_donna", { question: "Otra más por el MCP" });
+        expect(overWhatsapp.kind).not.toBe("answered");
+        expect([overPortal.body.result, overMcp.data.result]).toEqual(["escalated", "escalated"]);
+        expect(h.llm.calls).toHaveLength(callsBefore);
+        expect(events().filter((e) => e.reason === "cap_reached").map((e) => e.door).sort()).toEqual(["mcp", "portal", "whatsapp"]);
+        expect(tables().client_assistant_reservations).toHaveLength(3);
+        // The other matter has its own count: Otra still gets answers by both doors, and nothing of A's was spent there.
+        expect((await portalAsk(OTRA_SESSION, "Pregunta de la otra iguala", "cccccccc-cccc-4ccc-8ccc-cccccccccccc")).body.result).toBe("answered");
+        expect((await call(otra, "ask_donna", { question: "Otra pregunta de la otra iguala" })).data.result).toBe("answered");
+        expect(tables().client_assistant_reservations.filter((r) => r.matter_id === OTHER_MATTER)).toHaveLength(2);
     });
 });
