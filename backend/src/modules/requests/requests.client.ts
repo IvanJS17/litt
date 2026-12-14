@@ -45,11 +45,17 @@ export function clientStatusOf(status: string): ClientPortalRequestStatus {
 
 const CURSOR = /^(\d{4}-\d{2}-\d{2})\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
+/** A calendar day that exists (`2026-99-99` and `2026-02-30` match the shape and are refused here, before the database sees them). */
+function isRealDate(day: string): boolean {
+  const at = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(day);
+}
+
 /** The cursor of a page: the received date and id of the last request shown (it goes into a filter, so only this exact shape is accepted). */
 function pageCursor(before: unknown): { ok: true; date: string; id: string } | { ok: true; date: null } | { ok: false } {
   if (before === undefined || before === null || before === "") return { ok: true, date: null };
   const match = typeof before === "string" ? CURSOR.exec(before) : null;
-  return match ? { ok: true, date: match[1], id: match[2] } : { ok: false };
+  return match && isRealDate(match[1]) ? { ok: true, date: match[1], id: match[2] } : { ok: false };
 }
 
 /** One page of the retainer's requests that came in through a door of the client, newest first, 20 at a time. */

@@ -129,7 +129,7 @@ describe("which requests the client sees", () => {
             row(3, { origin: null, intake_key: "whatsapp:batch-1", client_question: null, escalation_reason: null, urgent: false }),
             // By email (no key) and by hand (no key): the sender / author is not tied to an authorized person.
             row(4, { origin: null, intake_key: null, title: `${SECRET} correo` }),
-            row(5, { origin: "web", intake_key: null, title: `${SECRET} a mano` }),
+            row(5, { origin: null, intake_key: null, title: `${SECRET} a mano` }),
             row(6, { origin: null, intake_key: "other:whatsapp:looks-like", title: `${SECRET} parecida` }),
         );
         const res = await requests(ANA_SESSION);
@@ -202,7 +202,7 @@ describe("the list", () => {
     });
 
     it("refuses a cursor that is not exactly a date and an id (400), never putting it in a filter", async () => {
-        for (const bad of ["abc", "2026-12-10", "2026-12-10.x", "2026-12-10,id.lt.1", encodeURIComponent("2026-12-10.00000000-0000-4000-8000-000000000001),or(a.eq.b")]) {
+        for (const bad of ["abc", "2026-12-10", "2026-12-10.x", "2026-12-10,id.lt.1", "2026-99-99.00000000-0000-4000-8000-000000000001", "2026-02-30.00000000-0000-4000-8000-000000000001", encodeURIComponent("2026-12-10.00000000-0000-4000-8000-000000000001),or(a.eq.b")]) {
             const res = await requests(ANA_SESSION, `?before=${bad}`);
             expect([res.status, res.body.code], bad).toEqual([400, "client_requests_bad_page"]);
         }

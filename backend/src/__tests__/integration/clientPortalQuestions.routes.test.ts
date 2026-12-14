@@ -403,6 +403,27 @@ describe("the lawyer Donna acts for loses the write between the check and the re
     });
 });
 
+describe("two identical sends racing in the «unavailable» path (C7-5b W1)", () => {
+    it("the second one finds the record the first wrote and is told the same thing: 200, never a 500, one record", async () => {
+        h.llm.reply = () => reply("", [], "no_piece");
+        // The seat loses its write between the check and the request (the path above); at that very moment the OTHER identical send
+        // finishes first and writes the record, so this send's own insert is refused as a second one (23505).
+        h.afterWriteCheck = () => {
+            for (const row of tables().matter_memberships.filter((m) => m.user_id === EDITOR && m.matter_id === MATTER)) row.role = "viewer";
+            h.afterWriteCheck = null;
+            events().push({
+                id: "00000000-0000-4000-8000-0000000fff01", matter_id: MATTER, door: "portal", client_account_id: ANA_ACCOUNT, client_message_id: MSG_1,
+                asked_by_user_id: EDITOR, result: "escalated", reason: "unavailable", request_id: null, cited: [], question_text: Q, answer_text: UNAVAILABLE,
+                created_at: "2026-12-14T10:00:00Z", seq: 1,
+            });
+        };
+        const res = await ask(ANA_SESSION, Q);
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ result: "unavailable", text: UNAVAILABLE, citations: [] });
+        expect(events()).toHaveLength(1);
+    });
+});
+
 describe("a send that was already answered (C7-5 reservation)", () => {
     it("returns the SAME text and pieces from the record: the model is called ONCE, one record, one place of the cap", async () => {
         const first = await ask(ANA_SESSION, "¿Quién recibe las notificaciones?", MSG_1);

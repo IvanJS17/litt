@@ -108,7 +108,15 @@ export async function askDonnaAsClient(
 
     const unavailable = async (): Promise<ServiceResult<ClientPortalAnswer>> => {
       const text = portalUnavailableReply(locale);
-      await recordUnavailable(db, context, question, text, clientMessageId, now);
+      try {
+        await recordUnavailable(db, context, question, text, clientMessageId, now);
+      } catch (error) {
+        // Two identical sends racing in this path: the one that finished first wrote the record, and it is the one told (never a 500).
+        if (!isRepeatedSend(error)) throw error;
+        const raced = await findRecordedSend(db, context, clientMessageId);
+        if (!raced) throw error;
+        return ok(raced);
+      }
       return ok({ result: "unavailable", text, citations: [] });
     };
 
