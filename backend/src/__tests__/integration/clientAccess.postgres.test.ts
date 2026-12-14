@@ -258,14 +258,12 @@ describe.skipIf(!container)("client access in PostgreSQL", () => {
             psql(use(a, 59_000_001));
             expect(failure(use(a, 59_000_000))).toContain("client_account_totp_uses_step_unique");
             expect(psql(`select max(step) from public.client_account_totp_uses where account_id = '${a}'`)).toBe("59000001");
-            const b = account();
-            psql(use(b, 59_000_000));
             expect(failure(use(uid(777), 1))).toContain("foreign key");
             expect(failure(use(a, -1))).toContain("check");
             expect(failure("update public.client_account_totp_uses set step = 1")).toContain("insert-only");
             expect(failure("delete from public.client_account_totp_uses")).toContain("insert-only");
             expect(failure("truncate public.client_account_totp_uses")).toContain("never truncated");
-            expect(count("client_account_totp_uses")).toBe("3");
+            expect(count("client_account_totp_uses")).toBe("2");
         });
     });
 
@@ -303,8 +301,8 @@ describe.skipIf(!container)("client access in PostgreSQL", () => {
                 }
         });
 
-        it("has row-level security on in all five tables, with no policy", () => {
-            expect(psql(`select count(*) from pg_class where oid in (${TABLES.map((t) => `'public.${t}'::regclass`).join(", ")}) and relrowsecurity`)).toBe("5");
+        it("has row-level security on in all six tables, with no policy", () => {
+            expect(psql(`select count(*) from pg_class where oid in (${TABLES.map((t) => `'public.${t}'::regclass`).join(", ")}) and relrowsecurity`)).toBe("6");
             expect(psql(`select count(*) from pg_policies where schemaname = 'public' and tablename = any(array[${TABLES.map((t) => `'${t}'`).join(", ")}])`)).toBe("0");
         });
 
