@@ -66,7 +66,7 @@ export function tokenVerifier(db: Db): OAuthTokenVerifier {
                     throw new OAuthError(OAuthErrorCode.InvalidToken, INVALID_TOKEN_TEXT);
                 throw new McpDenied(live.status, live.code, live.detail, {
                     grantId: grant.id,
-                    userId: grant.user_id,
+                    userId: grant.user_id ?? "",
                     clientId: grant.client_id,
                 });
             }

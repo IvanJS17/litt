@@ -11,19 +11,35 @@ export const MCP_SCOPES = ["litt.read", "litt.run", "litt.write", "litt.chat"] a
 export type McpScope = (typeof MCP_SCOPES)[number];
 export const MCP_DEFAULT_SCOPE: McpScope = "litt.read";
 
+/**
+ * The scopes of the CLIENT's resource (`/client-mcp`, C7-6): a client account holds them, never a firm user, and they are not the
+ * lawyers' (`litt.read` of the lawyers' MCP cannot be asked for there, nor these here). `litt.client.send` is only «Enviar borrador al abogado».
+ */
+export const CLIENT_MCP_SCOPES = ["litt.client.read", "litt.client.send"] as const;
+export type ClientMcpScope = (typeof CLIENT_MCP_SCOPES)[number];
+export const CLIENT_MCP_DEFAULT_SCOPE: ClientMcpScope = "litt.client.read";
+
+/** The holder of a connection, told by the resource it is bound to: a firm user (`/mcp`) or a client account (`/client-mcp`). */
+export type McpResourceKind = "lawyer" | "client";
+
 export type McpConfig = {
     enabled: boolean;
     /** Origin that is both the OAuth issuer and the host of /mcp. */
     issuer: string;
     /** The exact URL clients pass as `resource` (RFC 8707). */
     resource: string;
+    /** The client's own resource (C7-6): the same authorization server, another audience and another kind of holder. */
+    clientResource: string;
     authorizationEndpoint: string;
     tokenEndpoint: string;
     registrationEndpoint: string;
     revocationEndpoint: string;
     protectedResourceMetadataUrl: string;
+    clientProtectedResourceMetadataUrl: string;
     /** The web page that asks the person to approve a connection. */
     consentUrl: string;
+    /** The page of the client's portal that asks a client to approve a connection (under the client's own session). */
+    clientConsentUrl: string;
     /** Origin of the web app: where a matter can be opened. */
     webUrl: string;
     cimdEnabled: boolean;
@@ -38,6 +54,8 @@ export type McpConfig = {
     /** Client rows (dynamic or metadata-document) that no connection refers to now; at this number no new one is created. */
     unapprovedClientsMax: number;
     rateLimits: McpRateLimits;
+    /** Per-connection budgets of `/client-mcp`: the same two lanes as the lawyers'. (The daily bound of drafts sent to the lawyer is the client library's own.) */
+    clientRateLimits: McpRateLimits;
 };
 
 /** Per-grant call budgets (design §7.3): reads, and everything that writes, runs or chats. */
@@ -93,12 +111,15 @@ export function mcpConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
         enabled,
         issuer,
         resource: `${issuer}/mcp`,
+        clientResource: `${issuer}/client-mcp`,
         authorizationEndpoint: `${issuer}/oauth/authorize`,
         tokenEndpoint: `${issuer}/oauth/token`,
         registrationEndpoint: `${issuer}/oauth/register`,
         revocationEndpoint: `${issuer}/oauth/revoke`,
         protectedResourceMetadataUrl: `${issuer}/.well-known/oauth-protected-resource/mcp`,
+        clientProtectedResourceMetadataUrl: `${issuer}/.well-known/oauth-protected-resource/client-mcp`,
         consentUrl: `${originOf(env.LITT_MCP_CONSENT_URL) ?? web}/connect/authorize`,
+        clientConsentUrl: `${originOf(env.LITT_MCP_CONSENT_URL) ?? web}/client/connect/authorize`,
         webUrl: originOf(env.LITT_MCP_CONSENT_URL) ?? web,
         cimdEnabled: env.LITT_MCP_CIMD?.trim().toLowerCase() !== "disabled",
         allowedOrigins: new Set(
@@ -121,5 +142,28 @@ export function mcpConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
             writeWindowMs:
                 positiveInt(env, "RATE_LIMIT_MCP_GRANT_WRITE_WINDOW_MINUTES", 15) * 60_000,
         },
+        clientRateLimits: {
+            readMax: positiveInt(env, "RATE_LIMIT_CLIENT_MCP_READ_MAX", 60),
+            readWindowMs: positiveInt(env, "RATE_LIMIT_CLIENT_MCP_READ_WINDOW_SECONDS", 60) * 1000,
+            // One «write» is a question to Donna (a model call on the firm's key) or a draft sent: far fewer than a lawyer's.
+            writeMax: positiveInt(env, "RATE_LIMIT_CLIENT_MCP_WRITE_MAX", 20),
+            writeWindowMs: positiveInt(env, "RATE_LIMIT_CLIENT_MCP_WRITE_WINDOW_MINUTES", 15) * 60_000,
+        },
     };
+}
+
+/** Which kind of holder a resource URL means, or null when it is none of this server's resources. */
+export function resourceKindOf(resource: string | undefined, config: McpConfig = mcpConfig()): McpResourceKind | null {
+    if (resource === config.resource) return "lawyer";
+    if (resource === config.clientResource) return "client";
+    return null;
+}
+
+/** The scopes a resource's connections may hold. */
+export function scopesOfResource(kind: McpResourceKind): readonly string[] {
+    return kind === "client" ? CLIENT_MCP_SCOPES : MCP_SCOPES;
+}
+
+export function defaultScopeOfResource(kind: McpResourceKind): string {
+    return kind === "client" ? CLIENT_MCP_DEFAULT_SCOPE : MCP_DEFAULT_SCOPE;
 }

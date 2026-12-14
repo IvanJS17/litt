@@ -17,4 +17,13 @@ export {
   startClientSession,
   verifyClientCredentials,
 } from "../client-library/client-library.service";
+// The client's connections to their own AI (C7-6): the consent page and «Apps conectadas».
+export {
+  decideClientConsent,
+  getClientConsentView,
+  listGrantsForClientAccount,
+  mcpConfig,
+  revokeClientConnection,
+} from "../mcp/mcp.service";
+export type { ClientConsentView, ClientGrantSummary } from "../mcp/mcp.service";
 export type { CompletedClientInvitation, ResolvedClientSession } from "../client-library/client-library.service";

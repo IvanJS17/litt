@@ -162,7 +162,7 @@ export const mcpText = (value: unknown): McpToolOutput => ({
     content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }],
 });
 
-function failureOutput(
+export function failureOutput(
     code: string,
     detail: string,
     suggestedAction?: string,

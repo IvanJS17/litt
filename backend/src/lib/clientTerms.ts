@@ -35,3 +35,7 @@ export function hasAcceptedCurrentClientTerms(accepted: readonly string[]): bool
   const current = currentClientTermsVersion();
   return current !== CLIENT_TERMS_PENDING && accepted.includes(current);
 }
+
+/** What the client's own MCP answers to a call that needs the client terms while the account has not accepted the CURRENT ones (C7-6). */
+export const CLIENT_TERMS_ACCEPTANCE_REQUIRED_MCP_MESSAGE =
+  "Accept the current LiTT terms in your client portal before using this connection.";

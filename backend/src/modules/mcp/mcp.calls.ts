@@ -21,6 +21,8 @@ export type McpCallRecord = {
     tool: string;
     grantId?: string | null;
     userId?: string | null;
+    /** The client account of a call to `/client-mcp` (C7-6). */
+    clientAccountId?: string | null;
     clientId?: string | null;
     workspace?: string | null;
     mode?: McpMode | null;
@@ -36,6 +38,7 @@ export async function recordMcpToolCall(db: Db, call: McpCallRecord): Promise<vo
             tool: call.tool.slice(0, 120),
             grant_id: call.grantId ?? null,
             user_id: call.userId ?? null,
+            ...(call.clientAccountId ? { client_account_id: call.clientAccountId } : {}),
             client_id: call.clientId ?? null,
             workspace: call.workspace ?? null,
             mode: call.mode ?? null,

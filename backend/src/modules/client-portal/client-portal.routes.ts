@@ -21,6 +21,10 @@
 //                                          kind, date received and one of four states, newest first, 20 a page. Nothing else of a request.
 //     GET    /pieces                       the pieces Donna may cite now: title, marked version, date of the mark.
 //     GET    /pieces/:pieceId              the TEXT of one piece (the same text Donna reads); no file.
+//     GET    /connect/authorizations/:id   the consent page of the client's own Claude or ChatGPT (C7-6): the app, where it returns to and what it asks.
+//     POST   /connect/authorizations/:id/decision  { decision, scopes? }: approve (a connection of THIS account) or deny.
+//     GET    /connections                  «Apps conectadas»: the account's live connections.
+//     DELETE /connections/:grantId         revokes one of them (the next call of that app fails).
 //
 // Every state-changing request must carry the app's own Origin (middleware/clientOrigin.ts). The firm is found BEFORE the guard
 // asks about the firm's switch (from the invitation, from the credentials, or from the session), so the guard judges the real firm.
@@ -42,15 +46,20 @@ import {
   askDonnaAsClient,
   beginClientTotpSetup,
   completeClientInvitation,
+  decideClientConsent,
   endClientSession,
   findClientInvitationFirm,
   getClientInvitationCheck,
+  getClientConsentView,
   getClientSelf,
   getPortalPieceText,
+  listGrantsForClientAccount,
   listPortalPieces,
   listPortalQuestions,
   listPortalRequests,
+  mcpConfig,
   resolveClientSession,
+  revokeClientConnection,
   startClientSession,
   verifyClientCredentials,
 } from "./client-portal.service";
@@ -260,6 +269,77 @@ clientPortalRouter.get(
     const result = await getPortalPieceText(createServerSupabase(), { accountId: res.locals.clientAccountId as string, pieceId: req.params.pieceId });
     if (!result.ok) return void sendServiceFailure(res, result);
     res.status(200).json(result.data);
+  }),
+);
+
+// ---- The client's own AI (C7-6): the consent of `/client-mcp` and «Apps conectadas» ----------------------------------------------------
+// They answer as a route that does not exist while `LITT_MCP_SERVER` is not `enabled`, like every MCP route.
+
+function requireMcpServerEnabled(_req: Request, res: Response, next: NextFunction): void {
+  if (mcpConfig().enabled) return void next();
+  res.status(404).json({ detail: "Not found" });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+clientPortalRouter.get(
+  "/connect/authorizations/:requestId",
+  requireClientSession(),
+  requireClientAccountsEnabled,
+  requireMcpServerEnabled,
+  asyncRoute(async (req, res) => {
+    const result = await getClientConsentView(createServerSupabase(), { requestId: String(req.params.requestId) });
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.status(200).json(result.data);
+  }),
+);
+
+clientPortalRouter.post(
+  "/connect/authorizations/:requestId/decision",
+  requireClientSession(),
+  requireClientAccountsEnabled,
+  requireMcpServerEnabled,
+  asyncRoute(async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (body.decision !== "approve" && body.decision !== "deny")
+      return void res.status(400).json({ code: "validation_failed", detail: "decision must be approve or deny." });
+    const scopes = Array.isArray(body.scopes) && body.scopes.every((one) => typeof one === "string") ? (body.scopes as string[]) : undefined;
+    const result = await decideClientConsent(createServerSupabase(), {
+      requestId: String(req.params.requestId),
+      accountId: res.locals.clientAccountId as string,
+      arrivedAt: new Date().toISOString(),
+      decision: body.decision,
+      scopes,
+    });
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.status(200).json(result.data);
+  }),
+);
+
+clientPortalRouter.get(
+  "/connections",
+  requireClientSession(),
+  requireClientAccountsEnabled,
+  requireMcpServerEnabled,
+  asyncRoute(async (_req, res) => {
+    const grants = await listGrantsForClientAccount(createServerSupabase(), res.locals.clientAccountId as string);
+    // The address the person pastes into Claude or ChatGPT to connect their own matter.
+    res.status(200).json({ connections: grants, server_url: mcpConfig().clientResource });
+  }),
+);
+
+clientPortalRouter.delete(
+  "/connections/:grantId",
+  requireClientSession(),
+  requireClientAccountsEnabled,
+  requireMcpServerEnabled,
+  asyncRoute(async (req, res) => {
+    const grantId = String(req.params.grantId);
+    const revoked = UUID.test(grantId)
+      ? await revokeClientConnection(createServerSupabase(), { accountId: res.locals.clientAccountId as string, grantId })
+      : false;
+    if (!revoked) return void res.status(404).json({ code: "connection_not_found", detail: "Connection not found." });
+    res.status(204).end();
   }),
 );
 

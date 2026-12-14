@@ -30,8 +30,10 @@ import { decideConsent, getConsentView, hasMfaEnrolled } from "./mcp.consent";
 import { loadGrant, listGrantsForUser, revokeGrant } from "./mcp.grants";
 import { listRecentToolCalls } from "./mcp.calls";
 import { listChatsCreatedByGrant } from "../chat/chat.service";
-import { authorizationServerMetadata, protectedResourceMetadata } from "./mcp.metadata";
+import { authorizationServerMetadata, clientProtectedResourceMetadata, protectedResourceMetadata } from "./mcp.metadata";
 import { authenticateMcpRequest, mcpNodeHandler, preflightMcp } from "./mcp.endpoint";
+import { authenticateClientMcpRequest, clientMcpNodeHandler, preflightClientMcp } from "./mcp.client.endpoint";
+import { requireClientAccountsEnabled } from "../../middleware/clientAccounts";
 import { nowIso, type OAuthResult } from "./mcp.shared";
 import { exchangeAuthorizationCode, refreshTokens, revokeByToken } from "./mcp.tokens";
 
@@ -71,14 +73,14 @@ function sendOAuthFailure(res: Response, failure: Extract<OAuthResult<unknown>, 
 
 /** A failure we did not expect is reported and answered as `server_error`. */
 function oauthRoute(
-    handler: (req: Request, res: Response) => Promise<unknown>,
+    handler: (req: Request, res: Response, next: NextFunction) => Promise<unknown>,
 ): RequestHandler {
-    return (req, res) => {
-        handler(req, res).catch((error: unknown) => {
+    return (req, res, next) => {
+        handler(req, res, next).catch((error: unknown) => {
             const status = (error as { status?: number } | null)?.status ?? 0;
             if (!res.headersSent && status >= 400 && status < 500) {
                 // A body that does not parse is the caller's mistake.
-                if (req.path === "/mcp")
+                if (req.path === "/mcp" || req.path === "/client-mcp")
                     return void res.status(status === 413 ? 413 : 400).json({
                         jsonrpc: "2.0",
                         error: { code: -32700, message: "Parse error" },
@@ -106,6 +108,7 @@ mcpPublicRouter.use(
         "/.well-known/oauth-authorization-server",
         "/oauth",
         "/mcp",
+        "/client-mcp",
     ],
     onlyWhenEnabled,
 );
@@ -122,6 +125,11 @@ mcpPublicRouter.get(
         res.json(protectedResourceMetadata());
     },
 );
+// The client's resource (C7-6): its own document, same authorization server.
+mcpPublicRouter.get("/.well-known/oauth-protected-resource/client-mcp", (_req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json(clientProtectedResourceMetadata());
+});
 mcpPublicRouter.get("/.well-known/oauth-authorization-server", (_req, res) => {
     res.setHeader("Cache-Control", "public, max-age=300");
     res.json(authorizationServerMetadata());
@@ -269,11 +277,53 @@ mcpPublicRouter.all(
     }),
 );
 
+// ---- /client-mcp -----------------------------------------------------------------
+
+/** A draft travels in the call (base64): the body of this endpoint is larger than the lawyers\'. */
+const CLIENT_MCP_BODY_LIMIT = "8mb";
+
+mcpPublicRouter.all(
+    "/client-mcp",
+    mcpOrigin,
+    // The gate: the token is checked and the account\'s standing read BEFORE the guard below, because the firm the guard judges is the one
+    // the token\'s account belongs to (`res.locals.clientOrgId`), exactly as the portal puts it from the session.
+    oauthRoute(async (req, res, next) => {
+        const gate = await authenticateClientMcpRequest(createServerSupabase(), req.headers.authorization);
+        if (!gate.ok) {
+            for (const [name, value] of Object.entries(gate.headers)) {
+                if (!/^content-(length|type)$/i.test(name)) res.setHeader(name, value);
+            }
+            res.setHeader("Content-Type", "application/json");
+            return void res.status(gate.status).send(gate.body);
+        }
+        res.locals.clientOrgId = gate.principal.organizationId;
+        res.locals.clientMcpGate = gate;
+        next();
+    }),
+    requireClientAccountsEnabled,
+    oauthRoute(async (req, res) => {
+        const db = createServerSupabase();
+        const gate = res.locals.clientMcpGate as Extract<Awaited<ReturnType<typeof authenticateClientMcpRequest>>, { ok: true }>;
+        res.setHeader("Cache-Control", "no-store");
+        Object.assign(req, { auth: gate.authInfo });
+        await new Promise<void>((resolve, reject) =>
+            express.json({ limit: CLIENT_MCP_BODY_LIMIT })(req, res, (error?: unknown) => (error ? reject(error) : resolve())),
+        );
+        const refusal = await preflightClientMcp(db, gate.principal, req.body);
+        if (refusal) {
+            for (const [name, value] of Object.entries(refusal.headers)) res.setHeader(name, value);
+            res.setHeader("Cache-Control", "no-store");
+            return void res.status(refusal.status).json(refusal.body);
+        }
+        await clientMcpNodeHandler()(req, res, req.body);
+    }),
+);
+
 // A body that does not parse is the caller's mistake, not a server failure.
 mcpPublicRouter.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
     const status = (error as { status?: number; statusCode?: number })?.status ?? 0;
     if (res.headersSent || !(status >= 400 && status < 500)) return next(error);
-    if (req.path === "/mcp")
+    if (req.path === "/mcp" || req.path === "/client-mcp")
         return void res.status(status === 413 ? 413 : 400).json({
             jsonrpc: "2.0",
             error: { code: -32700, message: "Parse error" },

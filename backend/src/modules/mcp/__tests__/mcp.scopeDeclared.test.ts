@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MCP_TOOLS } from "../mcp.catalog";
-import { MCP_SCOPES } from "../mcp.config";
+import { CLIENT_MCP_SCOPES, MCP_SCOPES } from "../mcp.config";
+import { CLIENT_MCP_TOOLS } from "../mcp.client.tools";
 import { KEY_CLASS_TABLE } from "../../../__tests__/helpers/mcpKeyClasses";
 
 // Every tool of the connected-apps server declares the permission it needs and
@@ -13,7 +14,7 @@ import { KEY_CLASS_TABLE } from "../../../__tests__/helpers/mcpKeyClasses";
 
 const dir = join(__dirname, "..");
 const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const toolFiles = readdirSync(dir).filter((f) => /^mcp\.(tools\.\w+|catalog)\.ts$/.test(f));
+const toolFiles = readdirSync(dir).filter((f) => /^mcp\.(tools\.\w+|catalog|client\.tools)\.ts$/.test(f));
 
 describe("every connected-apps tool declares its permission and lane", () => {
     it("names a known scope, a lane, and whether it only reads", () => {
@@ -43,10 +44,33 @@ describe("every connected-apps tool declares its permission and lane", () => {
     });
 });
 
+describe("every tool of the client's own MCP declares its permission and lane (C7-6)", () => {
+    it("names a scope of the CLIENT's resource (never a lawyer's), a lane and whether it only reads", () => {
+        expect(CLIENT_MCP_TOOLS.map((t) => t.name).sort()).toEqual(["ask_donna", "list_pieces", "list_requests", "read_piece", "send_draft_to_lawyer"]);
+        for (const tool of CLIENT_MCP_TOOLS) {
+            expect(CLIENT_MCP_SCOPES as readonly string[], `${tool.name}: declare a scope from CLIENT_MCP_SCOPES`).toContain(tool.scope);
+            expect(MCP_SCOPES as readonly string[], `${tool.name}: a client tool never holds a lawyer's scope`).not.toContain(tool.scope);
+            expect(["read", "write"], `${tool.name}: declare lane "read" or "write"`).toContain(tool.lane);
+            expect(typeof tool.readOnly, `${tool.name}: declare readOnly`).toBe("boolean");
+        }
+    });
+
+    it("keeps what writes or spends on the write lane, what only reads on the read lane, and sending alone behind litt.client.send", () => {
+        for (const tool of CLIENT_MCP_TOOLS.filter((t) => t.readOnly)) expect(tool.lane, `${tool.name} only reads`).toBe("read");
+        for (const tool of CLIENT_MCP_TOOLS.filter((t) => !t.readOnly)) expect(tool.lane, `${tool.name} writes or spends`).toBe("write");
+        expect(CLIENT_MCP_TOOLS.filter((t) => t.scope === "litt.client.send").map((t) => t.name)).toEqual(["send_draft_to_lawyer"]);
+    });
+
+    it("shares no tool name with the lawyers' catalog: nothing of theirs is reachable from /client-mcp", () => {
+        const lawyers = new Set(MCP_TOOLS.map((t) => t.name));
+        expect(CLIENT_MCP_TOOLS.filter((t) => lawyers.has(t.name)).map((t) => t.name)).toEqual([]);
+    });
+});
+
 describe("the toolkit alone checks the permission and registers tools", () => {
-    it("registers a tool only in mcp.tools.ts", () => {
+    it("registers a tool only in mcp.tools.ts (the lawyers') and mcp.client.toolkit.ts (the client's)", () => {
         const offenders = readdirSync(dir)
-            .filter((f) => f.endsWith(".ts") && f !== "mcp.tools.ts")
+            .filter((f) => f.endsWith(".ts") && f !== "mcp.tools.ts" && f !== "mcp.client.toolkit.ts")
             .filter((f) => /\.registerTool\(/.test(strip(readFileSync(join(dir, f), "utf8"))));
         expect(offenders, "declare the tool with defineMcpTool and list it in mcp.catalog.ts; do not register it by hand").toEqual([]);
     });

@@ -12,17 +12,17 @@ import {
     type ServiceResult,
 } from "../../lib/serviceResult";
 import { listMyOrgs } from "../orgs/orgs.service";
-import { MCP_SCOPES, mcpConfig } from "./mcp.config";
+import { MCP_SCOPES, mcpConfig, resourceKindOf, type McpResourceKind } from "./mcp.config";
 import { newSecret, sha256Hex } from "./mcp.crypto";
 import { recordMcpAudit } from "./mcp.audit";
 import { clientRedirect } from "./mcp.authorize";
 import { revokeGrant } from "./mcp.grants";
 import { isLoopbackRedirect, redirectDisplayHost } from "./mcp.redirects";
-import { nowIso, toClient, type ClientRow } from "./mcp.shared";
+import { nowIso, toClient, type ClientRow, type McpClient } from "./mcp.shared";
 
 const PERSONAL = "personal";
 
-type RequestRow = {
+export type RequestRow = {
     id_hash: string;
     client_id: string;
     redirect_uri: string;
@@ -59,9 +59,15 @@ export type ConsentView = {
     default_workspace: string | null;
 };
 
-async function openRequest(
+/**
+ * The open request of an /authorize call, when it is one this kind of person may decide: a request for `/mcp` is decided by a firm user
+ * and one for `/client-mcp` by a client in the portal (mcp.consent.client.ts), never the other way. A request of the other kind reads as
+ * one that does not exist.
+ */
+export async function openRequest(
     db: Db,
     requestId: string,
+    kind: McpResourceKind = "lawyer",
 ): Promise<{ row: RequestRow } | { row: null }> {
     const { data, error } = await db
         .from("mcp_oauth_requests")
@@ -72,7 +78,54 @@ async function openRequest(
         throw new AppError("mcp.db_failed", "[mcp] request lookup failed", { cause: error });
     const row = data as RequestRow | null;
     if (!row || row.decided_at || Date.parse(row.expires_at) <= Date.now()) return { row: null };
+    if (resourceKindOf(row.resource) !== kind) return { row: null };
     return { row };
+}
+
+/**
+ * The application an open request is for, read for a person who is looking at it: it is in use, so the clean-up of idle clients keeps it,
+ * and so its open request. Null when the client is gone. (The page of a lawyer and the page of a client read it the same way.)
+ */
+export async function loadRequestClient(db: Db, row: RequestRow): Promise<McpClient | null> {
+    const clientQuery = await db
+        .from("mcp_oauth_clients")
+        .select("client_id, kind, client_name, redirect_uris, client_uri, logo_uri, expires_at")
+        .eq("client_id", row.client_id)
+        .maybeSingle();
+    if (clientQuery.error)
+        throw new AppError("mcp.db_failed", "[mcp] client lookup failed", { cause: clientQuery.error });
+    if (!clientQuery.data) return null;
+    const mark = await db.from("mcp_oauth_clients").update({ last_used_at: nowIso() }).eq("client_id", row.client_id);
+    if (mark.error) throw new AppError("mcp.db_failed", "[mcp] client mark failed", { cause: mark.error });
+    return toClient(clientQuery.data as ClientRow);
+}
+
+/** One decision per request, even with two tabs open: true when THIS call took it. */
+export async function claimRequest(db: Db, row: RequestRow): Promise<boolean> {
+    const claimed = await db
+        .from("mcp_oauth_requests")
+        .update({ decided_at: nowIso() })
+        .eq("id_hash", row.id_hash)
+        .is("decided_at", null)
+        .select("id_hash");
+    if (claimed.error)
+        throw new AppError("mcp.db_failed", "[mcp] request claim failed", { cause: claimed.error });
+    return ((claimed.data ?? []) as unknown[]).length > 0;
+}
+
+/** The single-use authorization code of an approved request, handed back to the application in the redirect. */
+export async function issueAuthorizationCode(db: Db, row: RequestRow, grantId: string): Promise<string> {
+    const code = newSecret();
+    const codeInsert = await db.from("mcp_oauth_codes").insert({
+        code_hash: sha256Hex(code),
+        grant_id: grantId,
+        redirect_uri: row.redirect_uri,
+        code_challenge: row.code_challenge,
+        expires_at: nowIso(mcpConfig().codeTtlSeconds),
+    });
+    if (codeInsert.error)
+        throw new AppError("mcp.db_failed", "[mcp] code insert failed", { cause: codeInsert.error });
+    return code;
 }
 
 /** Where this person may let a client work: Personal (unless their firm manages the account) and each firm. */
@@ -99,26 +152,9 @@ export async function getConsentView(
     try {
         const { row } = await openRequest(db, args.requestId);
         if (!row) return failure("not_found", "This connection request has expired.", "mcp_request_expired");
-        const clientQuery = await db
-            .from("mcp_oauth_clients")
-            .select("client_id, kind, client_name, redirect_uris, client_uri, logo_uri, expires_at")
-            .eq("client_id", row.client_id)
-            .maybeSingle();
-        if (clientQuery.error)
-            throw new AppError("mcp.db_failed", "[mcp] client lookup failed", {
-                cause: clientQuery.error,
-            });
-        if (!clientQuery.data)
+        const client = await loadRequestClient(db, row);
+        if (!client)
             return failure("not_found", "This connection request has expired.", "mcp_request_expired");
-        // A person is looking at this request: the client is in use, so the
-        // clean-up of idle clients keeps it, and so its open request.
-        const mark = await db
-            .from("mcp_oauth_clients")
-            .update({ last_used_at: nowIso() })
-            .eq("client_id", row.client_id);
-        if (mark.error)
-            throw new AppError("mcp.db_failed", "[mcp] client mark failed", { cause: mark.error });
-        const client = toClient(clientQuery.data as ClientRow);
         const workspaces = await allowedWorkspaces(db, args.userId, args.personalWorkspaceDisabled);
         return ok({
             client: {
@@ -180,16 +216,7 @@ export async function decideConsent(
                 return failure("validation", "Choose at least one workspace you belong to.", "mcp_invalid_workspaces");
         }
 
-        // One decision per request, even with two tabs open.
-        const claimed = await db
-            .from("mcp_oauth_requests")
-            .update({ decided_at: nowIso() })
-            .eq("id_hash", row.id_hash)
-            .is("decided_at", null)
-            .select("id_hash");
-        if (claimed.error)
-            throw new AppError("mcp.db_failed", "[mcp] request claim failed", { cause: claimed.error });
-        if (((claimed.data ?? []) as unknown[]).length === 0)
+        if (!(await claimRequest(db, row)))
             return failure("not_found", "This connection request has expired.", "mcp_request_expired");
 
         const state = row.state ?? undefined;
@@ -243,16 +270,7 @@ export async function decideConsent(
             throw error;
         }
 
-        const code = newSecret();
-        const codeInsert = await db.from("mcp_oauth_codes").insert({
-            code_hash: sha256Hex(code),
-            grant_id: grantId,
-            redirect_uri: row.redirect_uri,
-            code_challenge: row.code_challenge,
-            expires_at: nowIso(config.codeTtlSeconds),
-        });
-        if (codeInsert.error)
-            throw new AppError("mcp.db_failed", "[mcp] code insert failed", { cause: codeInsert.error });
+        const code = await issueAuthorizationCode(db, row, grantId);
         return ok({ redirect_url: clientRedirect(row.redirect_uri, { code, state }) });
     } catch (error) {
         return internalFailure(error);

@@ -104,6 +104,8 @@ export function clientRoutes(stack: AnyLayer[], prefixes: readonly string[] = CL
 
 /** The client routes the app registers today. A new one is a decision: it changes this list and carries the guard. */
 const EXPECTED_CLIENT_ROUTES: string[] = [
+    // The client's own MCP endpoint (C7-6): ALL methods, the guard on the route itself after the token gate.
+    "_ALL /client-mcp",
     "GET /client/invitations/:token",
     "POST /client/invitations/:token/totp",
     "POST /client/invitations/:token/complete",
@@ -116,6 +118,10 @@ const EXPECTED_CLIENT_ROUTES: string[] = [
     "GET /client/requests",
     "GET /client/pieces",
     "GET /client/pieces/:pieceId",
+    "GET /client/connect/authorizations/:requestId",
+    "POST /client/connect/authorizations/:requestId/decision",
+    "GET /client/connections",
+    "DELETE /client/connections/:grantId",
 ];
 
 const handler = () => {};
@@ -132,11 +138,11 @@ describe("the client namespace", () => {
         expect(findUnguarded(stackOf(app as never)), "register requireClientAccountsEnabled before the handler of each route listed").toEqual([]);
     });
 
-    it("the walk sees the client routes the app has (a new one changes the list), and nothing under the MCP prefix", async () => {
+    it("the walk sees the client routes the app has (a new one changes the list), and under the MCP prefix only the endpoint itself", async () => {
         const { app } = await import("../app.js");
         const found = clientRoutes(stackOf(app as never));
         expect(found).toEqual(EXPECTED_CLIENT_ROUTES);
-        expect(found.filter((route) => route.includes(CLIENT_MCP_ROUTE_PREFIX))).toEqual([]);
+        expect(found.filter((route) => route.includes(CLIENT_MCP_ROUTE_PREFIX))).toEqual([`_ALL ${CLIENT_MCP_ROUTE_PREFIX}`]);
     });
 
     describe("the judgement itself: each blind spot has a fixture that fails", () => {
