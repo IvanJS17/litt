@@ -31,6 +31,7 @@ import {
   QUESTION_MAX_CHARS,
   recordedText,
   type AssistantCitation,
+  type ClientAccountDoor,
   type ReplyLocale,
 } from "./client-library.assistant.shared";
 import { findRecordedSend } from "./client-library.portal.read";
@@ -52,11 +53,11 @@ export function citationOfPortal(one: AssistantCitation): ClientPortalCitation {
  * The question's record when the person Donna acts for can no longer reach the matter: the same insert-only row any result has, with no
  * request and no reservation (so it never counts toward the cap). Written before the client is told. THROWS when it cannot be written.
  */
-async function recordUnavailable(db: Db, context: PortalContext, question: string, answerText: string, clientMessageId: string, now: Date): Promise<void> {
+async function recordUnavailable(db: Db, context: PortalContext, door: ClientAccountDoor, question: string, answerText: string, clientMessageId: string, now: Date): Promise<void> {
   const { error } = await db.from("client_assistant_events").insert({
     id: crypto.randomUUID(),
     matter_id: context.matterId,
-    door: "portal",
+    door,
     client_account_id: context.accountId,
     client_message_id: clientMessageId,
     asked_by_user_id: context.actorUserId,
@@ -83,11 +84,12 @@ const isRepeatedSend = (error: unknown): boolean => {
 
 export async function askDonnaAsClient(
   db: Db,
-  input: { accountId: string; question: unknown; clientMessageId: unknown; locale?: unknown; now?: Date },
+  input: { accountId: string; question: unknown; clientMessageId: unknown; locale?: unknown; now?: Date; /** The door the question came through: the portal (default) or the client's own MCP (C7-6). The same core either way. */ door?: ClientAccountDoor },
   deps: AssistantDeps = {},
 ): Promise<ServiceResult<ClientPortalAnswer>> {
   try {
     const now = input.now ?? new Date();
+    const door: ClientAccountDoor = input.door ?? "portal";
     if (typeof input.clientMessageId !== "string" || !UUID_V4.test(input.clientMessageId))
       return failure("validation", "client_message_id must be a UUID.", CLIENT_MESSAGE_ID_INVALID_CODE);
     if (typeof input.question !== "string" || input.question.trim() === "")
@@ -109,7 +111,7 @@ export async function askDonnaAsClient(
     const unavailable = async (): Promise<ServiceResult<ClientPortalAnswer>> => {
       const text = portalUnavailableReply(locale);
       try {
-        await recordUnavailable(db, context, question, text, clientMessageId, now);
+        await recordUnavailable(db, context, door, question, text, clientMessageId, now);
       } catch (error) {
         // Two identical sends racing in this path: the one that finished first wrote the record, and it is the one told (never a 500).
         if (!isRepeatedSend(error)) throw error;
@@ -133,7 +135,7 @@ export async function askDonnaAsClient(
           db,
           projectId: context.projectId,
           question,
-          door: "portal",
+          door,
           askedBy: { userId: context.actorUserId },
           // One request per send, scoped to the account: the same browser message id of another person never meets this one.
           messageId: `${context.accountId}:${clientMessageId}`,

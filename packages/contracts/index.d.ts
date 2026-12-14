@@ -4272,8 +4272,8 @@ export type ClientDonnaConversation = {
   id: string;
   seq: number;
   at: string;
-  /** `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's group door; `portal` is the client's own signed-in portal. */
-  door: "prueba" | "whatsapp" | "portal";
+  /** `prueba` is the lawyer's «Probar como cliente»; `whatsapp` is the client's group door; `portal` is the client's own signed-in portal; `mcp` is the client's own Claude or ChatGPT connected to LiTT (C7-6). */
+  door: "prueba" | "whatsapp" | "portal" | "mcp";
   /** Who asked: a member of the firm (`prueba`) or the client's authorized person (`whatsapp`, `portal`; never a phone number or an email). */
   asker: { kind: "member" | "client_person"; name: string | null; role_title: string | null };
   /** False for a row written before the texts were kept: it has a result but neither text. */

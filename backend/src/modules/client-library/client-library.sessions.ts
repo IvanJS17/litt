@@ -152,10 +152,14 @@ export async function resolveClientSession(db: Db, token: unknown, now: Date = n
     // A failed touch is not a failed request: the next one tries again.
     await db.from("client_sessions").update({ last_seen_at: now.toISOString() }).eq("id", session.id);
   }
-  const accepted = await db.from("client_terms_acceptances").select("version").eq("account_id", session.account_id);
+  return { sessionId: session.id, accountId: session.account_id, organizationId: usable.organizationId, termsAccepted: await hasAccountAcceptedCurrentTerms(db, session.account_id) };
+}
+
+/** Whether the account accepted the CURRENT client terms (asked of the database every time). THROWS on a failed read. */
+export async function hasAccountAcceptedCurrentTerms(db: Db, accountId: string): Promise<boolean> {
+  const accepted = await db.from("client_terms_acceptances").select("version").eq("account_id", accountId);
   if (accepted.error) throw new Error("Client terms acceptance read failed", { cause: accepted.error });
-  const versions = ((accepted.data as { version: string }[] | null) ?? []).map((row) => row.version);
-  return { sessionId: session.id, accountId: session.account_id, organizationId: usable.organizationId, termsAccepted: hasAcceptedCurrentClientTerms(versions) };
+  return hasAcceptedCurrentClientTerms(((accepted.data as { version: string }[] | null) ?? []).map((row) => row.version));
 }
 
 /** Signs a session out: one insert-only revocation. Signing out twice is not an error. */

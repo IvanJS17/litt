@@ -2,7 +2,7 @@
  * What a signed-in client reads of their own portal (docs/client-accounts.md, C7-5): their own questions, and the pieces Donna answers
  * from with the text of each.
  *
- * Their own history: only the rows of door `portal` that name THIS account. Never another person's question of the same client, never
+ * Their own history: only the rows of the doors of a client account (`portal`, and `mcp` for their own Claude or ChatGPT) that name THIS account. Never another person's question of the same client, never
  * WhatsApp's, never the lawyer's test (O31 (2)). The pieces an answer cited are shown only while the member the portal acts for can
  * still open them (rule 2, `keepReadableDerived`): a citation is computed from documents when it is read, not remembered.
  *
@@ -20,7 +20,7 @@ import { isUuid } from "../../lib/uuid";
 import { listClientDoorRequests } from "../requests/requests.service";
 import { chooseCountingPieces, readMarkedText, type ChosenPiece } from "./client-library.assistant.pieces";
 import { loadAssistantScope } from "./client-library.assistant.scope";
-import { ESCALATION_CLIENT_REPLIES, PORTAL_UNAVAILABLE_REPLIES } from "./client-library.assistant.shared";
+import { CLIENT_ACCOUNT_DOORS, ESCALATION_CLIENT_REPLIES, PORTAL_UNAVAILABLE_REPLIES } from "./client-library.assistant.shared";
 import {
   CLIENT_QUESTIONS_BAD_PAGE_CODE,
   loadPortalContext,
@@ -120,7 +120,7 @@ export async function findRecordedSend(db: Db, context: PortalContext, clientMes
     .from("client_assistant_events")
     .select(EVENT_COLUMNS)
     .eq("matter_id", context.matterId)
-    .eq("door", "portal")
+    .in("door", [...CLIENT_ACCOUNT_DOORS])
     .eq("client_account_id", context.accountId)
     .eq("client_message_id", clientMessageId)
     .limit(1);
@@ -146,7 +146,7 @@ export async function listPortalQuestions(
       .from("client_assistant_events")
       .select(EVENT_COLUMNS)
       .eq("matter_id", context.matterId)
-      .eq("door", "portal")
+      .in("door", [...CLIENT_ACCOUNT_DOORS])
       .eq("client_account_id", context.accountId);
     if (page.before !== null) query = query.lt("seq", page.before);
     const { data, error } = await query.order("seq", { ascending: false }).limit(PORTAL_HISTORY_PAGE_SIZE + 1);

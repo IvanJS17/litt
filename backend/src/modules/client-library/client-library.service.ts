@@ -37,3 +37,14 @@ export { askDonnaAsClient } from "./client-library.portal.ask";
 export { getPortalPieceText, listPortalPieces, listPortalQuestions, listPortalRequests } from "./client-library.portal.read";
 export { CLIENT_MESSAGE_ID_INVALID_CODE, CLIENT_QUESTIONS_BAD_PAGE_CODE } from "./client-library.portal.shared";
 export { portalUnavailableReply, PORTAL_UNAVAILABLE_REPLIES } from "./client-library.assistant.shared";
+export { askDonnaViaMcp, getClientMcpStanding, mcpQuestionMessageId } from "./client-library.mcp";
+export type { ClientMcpStanding } from "./client-library.mcp";
+export { sendClientDraft, resetClientDraftLimits } from "./client-library.mcp.draft";
+export type { SentClientDraft } from "./client-library.mcp.draft";
+export {
+  CLIENT_DRAFT_INVALID_CODE,
+  CLIENT_DRAFT_LIMIT_CODE,
+  CLIENT_DRAFT_TOO_LARGE_CODE,
+  CLIENT_DRAFT_TYPE_CODE,
+  CLIENT_DRAFT_UNAVAILABLE_CODE,
+} from "./client-library.mcp.draft";

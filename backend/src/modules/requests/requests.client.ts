@@ -7,7 +7,8 @@
  *
  * Which requests are the client's: the ones that came in through a door of the client, told by structured data and never by text:
  *   - `origin = 'client_donna'`: a question the assistant handed to the lawyers (WhatsApp group or portal);
- *   - an `intake_key` that starts with `whatsapp:`: a request the assigned WhatsApp group made (the batch's key, W-3).
+ *   - an `intake_key` that starts with `whatsapp:`: a request the assigned WhatsApp group made (the batch's key, W-3);
+ *   - an `intake_key` that starts with `client_mcp:`: a draft the client sent to the lawyer through their own AI (C7-6).
  * Left out on purpose: the ones that came in by email (the sender may be anyone, with no structured link to an authorized person) and
  * the ones the firm made by hand.
  */
@@ -21,6 +22,12 @@ export const CLIENT_REQUESTS_BAD_PAGE_CODE = "client_requests_bad_page";
 
 /** The intake key of a request the assigned WhatsApp group made (whatsapp.batch.ts). */
 const WHATSAPP_KEY_PREFIX = "whatsapp:";
+
+/** The intake key of a draft the client sent through their own AI (`send_draft_to_lawyer`, C7-6; requests.intake.ts). */
+export const CLIENT_MCP_KEY_PREFIX = "client_mcp:";
+
+/** The doors of the client, told by structured data: an assistant escalation, the assigned WhatsApp group's batch, a draft sent through the client's own AI. */
+const CLIENT_DOOR_FILTER = `origin.eq.client_donna,intake_key.like.${WHATSAPP_KEY_PREFIX}*,intake_key.like.${CLIENT_MCP_KEY_PREFIX}*`;
 
 const COLUMNS = "id, type_id, status, received_on, closed_on";
 
@@ -68,7 +75,7 @@ export async function listClientDoorRequests(db: Db, input: { matterId: string; 
       .select(COLUMNS)
       .eq("matter_id", input.matterId)
       // Two lists ANDed: the doors of the client, and (when there is a cursor) the rows older than it.
-      .or(`origin.eq.client_donna,intake_key.like.${WHATSAPP_KEY_PREFIX}*`);
+      .or(CLIENT_DOOR_FILTER);
     if (page.date !== null) query = query.or(`received_on.lt.${page.date},and(received_on.eq.${page.date},id.lt.${page.id})`);
     const { data, error } = await query
       .order("received_on", { ascending: false })
@@ -81,13 +88,22 @@ export async function listClientDoorRequests(db: Db, input: { matterId: string; 
     const last = rows[rows.length - 1];
     const nextBefore = found.length > CLIENT_REQUESTS_PAGE_SIZE ? `${last.received_on}.${last.id}` : null;
 
-    const typeIds = [...new Set(rows.map((row) => row.type_id))];
-    const types = await db.from("matter_request_types").select("id, seed_key, name").in("id", typeIds);
-    if (types.error) return internalFailure(types.error);
-    const typeById = new Map(((types.data ?? []) as TypeRow[]).map((one) => [one.id, one]));
+    const built = await clientRequestsOf(db, rows);
+    if (!built.ok) return built;
+    return ok({ requests: built.data, next_before: nextBefore });
+  } catch (error) {
+    return internalFailure(error);
+  }
+}
 
-    // Built field by field: the closed list of what the client sees.
-    const requests = rows.map(
+/** The closed list of what the client sees of each row, built field by field (a column added to a request tomorrow reaches no client). */
+async function clientRequestsOf(db: Db, rows: Row[]): Promise<ServiceResult<ClientPortalRequest[]>> {
+  const typeIds = [...new Set(rows.map((row) => row.type_id))];
+  const types = await db.from("matter_request_types").select("id, seed_key, name").in("id", typeIds);
+  if (types.error) return internalFailure(types.error);
+  const typeById = new Map(((types.data ?? []) as TypeRow[]).map((one) => [one.id, one]));
+  return ok(
+    rows.map(
       (row): ClientPortalRequest => ({
         id: row.id,
         type_name: typeById.get(row.type_id)?.name ?? null,
@@ -96,8 +112,25 @@ export async function listClientDoorRequests(db: Db, input: { matterId: string; 
         status: clientStatusOf(row.status),
         closed_on: row.closed_on ?? null,
       }),
-    );
-    return ok({ requests, next_before: nextBefore });
+    ),
+  );
+}
+
+/** One request of the retainer that came in through a door of the client, as the client sees it; null when it is not one of those. */
+export async function getClientDoorRequest(db: Db, input: { matterId: string; requestId: string }): Promise<ServiceResult<ClientPortalRequest | null>> {
+  try {
+    const { data, error } = await db
+      .from("matter_requests")
+      .select(COLUMNS)
+      .eq("matter_id", input.matterId)
+      .eq("id", input.requestId)
+      .or(CLIENT_DOOR_FILTER)
+      .limit(1);
+    if (error) return internalFailure(error);
+    const rows = (data ?? []) as Row[];
+    if (rows.length === 0) return ok(null);
+    const built = await clientRequestsOf(db, rows);
+    return built.ok ? ok(built.data[0] ?? null) : built;
   } catch (error) {
     return internalFailure(error);
   }

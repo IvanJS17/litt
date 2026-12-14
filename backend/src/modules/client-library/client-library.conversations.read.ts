@@ -24,6 +24,7 @@ import { selectInBatches } from "../../lib/batchedQuery";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { authorizeLibrary } from "./client-library.access";
+import { isClientAccountDoor } from "./client-library.assistant.shared";
 import { namesOf } from "./client-library.names";
 import { personEvents } from "./client-library.people.read";
 import type { PersonEvent } from "./client-library.people.shared";
@@ -36,7 +37,7 @@ export const CLIENT_CONVERSATIONS_BAD_PAGE_CODE = "client_conversations_bad_page
 type EventRow = {
   id: string;
   seq: number;
-  door: "prueba" | "whatsapp" | "portal";
+  door: "prueba" | "whatsapp" | "portal" | "mcp";
   client_account_id: string | null;
   asked_by_user_id: string | null;
   result: "answered" | "escalated";
@@ -128,10 +129,10 @@ export async function listDonnaConversations(
     // Who asked.
     const members = await namesOf(db, rows.filter((row) => row.door === "prueba").map((row) => row.asked_by_user_id));
     // A portal question names the client ACCOUNT; the person it belongs to is read from the matter's record of people, never an email.
-    const needsPeople = rows.some((row) => (row.door === "whatsapp" && row.sender_hash) || (row.door === "portal" && row.client_account_id));
+    const needsPeople = rows.some((row) => (row.door === "whatsapp" && row.sender_hash) || (isClientAccountDoor(row.door) && row.client_account_id));
     const people = needsPeople ? await personEvents(db, access.data.matterId) : [];
     const clientPeople = clientPeopleByHash(people);
-    const portalAccountIds = [...new Set(rows.flatMap((row) => (row.door === "portal" && row.client_account_id ? [row.client_account_id] : [])))];
+    const portalAccountIds = [...new Set(rows.flatMap((row) => (isClientAccountDoor(row.door) && row.client_account_id ? [row.client_account_id] : [])))];
     const accountPersons = new Map(
       (
         await selectInBatches<{ id: string; person_id: string }>("client assistant portal accounts", portalAccountIds, (batch) =>
@@ -183,7 +184,7 @@ export async function listDonnaConversations(
         }
       }
       const person =
-        row.door === "portal"
+        isClientAccountDoor(row.door)
           ? peopleById.get(accountPersons.get(row.client_account_id ?? "") ?? "")
           : row.sender_hash
             ? clientPeople.get(row.sender_hash)
@@ -194,7 +195,7 @@ export async function listDonnaConversations(
         at: row.created_at,
         door: row.door,
         asker:
-          row.door === "whatsapp" || row.door === "portal"
+          row.door === "whatsapp" || isClientAccountDoor(row.door)
             ? { kind: "client_person", name: person?.name ?? null, role_title: person?.roleTitle ?? null }
             : { kind: "member", name: row.asked_by_user_id ? (members.get(row.asked_by_user_id) ?? null) : null, role_title: null },
         recorded_texts: row.recorded_texts === true,
