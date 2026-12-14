@@ -8,7 +8,7 @@
 # No CI workflow builds this image: build it from the repository root at the
 # deployment gate (deploy/prod/README.md) so a new outside dependency fails
 # there, not after the deploy.
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
 
 WORKDIR /app
 COPY word-addin/package*.json ./
@@ -32,7 +32,7 @@ ENV REACT_APP_API_BASE_URL=/api \
     WORD_ADDIN_PUBLIC_URL=$WORD_ADDIN_PUBLIC_URL
 RUN npm run build
 
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 ARG GIT_SHA=
 LABEL org.opencontainers.image.revision=$GIT_SHA
 WORKDIR /app

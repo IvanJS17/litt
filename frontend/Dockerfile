@@ -19,7 +19,7 @@
 # LiTT: two stages. The build stage has the full dependency tree; the runtime
 # stage keeps only Next's standalone output (the traced server files), its
 # static assets and `public/`, so the image fits the shared production host.
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
 
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
@@ -37,7 +37,7 @@ ARG GIT_SHA=
 ENV NEXT_OUTPUT=standalone
 RUN npm run build
 
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 ARG GIT_SHA=
 LABEL org.opencontainers.image.revision=$GIT_SHA
 # The Turbopack root (and so the trace root) is /app, so the standalone tree
