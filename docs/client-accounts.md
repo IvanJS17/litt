@@ -1,13 +1,14 @@
-# Client accounts (Donna layer 7, slices C7-1 to C7-4)
+# Client accounts (Donna layer 7, slices C7-1 to C7-5)
 
-**State: C7-4 in review. Nobody can reach it in production: the firm's switch cannot be
+**State: C7-5 in review. Nobody can reach it in production: the firm's switch cannot be
 turned on while the client terms are «pending».** This page describes the firm's
 switch «Cuentas de cliente» (C7-1), the identity of a client's account (C7-2), the
 invitation to it (C7-3) and how a person turns an invitation into access: password,
 mandatory second factor, acceptance of the **client** terms, sign-in and session (C7-4).
 An account comes to exist only by an invitation to a person already authorized to ask the
-assistant, and removing that person closes it. **A signed-in client sees only a greeting
-and a way out**: no matter content, no question to the assistant (that is C7-5).
+assistant, and removing that person closes it. **A signed-in client (C7-5) asks Donna, reads their
+own questions and what they were told, and reads, as text, the pieces Donna answers from** (§ «What a client sees and asks
+(C7-5)»): nothing else of the matter.
 
 ## The firm's switch «Cuentas de cliente»
 
@@ -182,6 +183,10 @@ live router and fails for a route that is not listed or a session route that doe
 | `DELETE /client/session` | session | signs out (works while the terms are outstanding) |
 | `GET /client/me` | session + current terms | `{ firm_name, name }` and nothing of the matter |
 | `POST /client/terms-acceptance` | session | `{ version }`: accepts the CURRENT client terms |
+| `POST /client/questions` | session + current terms | C7-5, `{ question, client_message_id, locale? }` → `{ result: "answered" \| "escalated" \| "unavailable", text, citations }` |
+| `GET /client/questions?before=<seq>` | session + current terms | C7-5, the person's OWN questions, newest first, 20 a page: `{ questions, next_before }` |
+| `GET /client/pieces` | session + current terms | C7-5, the pieces Donna may cite now: title, marked version, date of the mark |
+| `GET /client/pieces/:pieceId` | session + current terms | C7-5, the TEXT of one piece (the same text Donna reads); no file |
 
 ### The second factor is required, from the first day
 
@@ -282,13 +287,87 @@ client router is **not exempt as a whole**: each of its routes is listed with th
 ### The pages
 
 `/client/invitation/[token]` (the setup form: password, QR code with the key to type, code, checkbox with the terms version),
-`/client/sign-in` (no «forgot my password»: it says to ask the firm for a new invitation), `/client` (after signing in: only
-«Hola {name}. Tu portal estará disponible pronto.», the firm's name and «Cerrar sesión»; it also asks to accept new terms) and
+`/client/sign-in` (no «forgot my password»: it says to ask the firm for a new invitation), `/client` (after signing in, since C7-5:
+the portal below; it also asks to accept new terms, also when they move while the portal is open) and
 `/client/terms`. All in es-MX and en-US.
+
+## What a client sees and asks (C7-5)
+
+The client's portal is a **third door of the same assistant core** as «Probar como cliente» (`prueba`) and the WhatsApp group
+(`whatsapp`): `answerClientQuestion` with `door: "portal"`. No logic of answers, pieces, cap, escalation or record is written
+again (`client-library.portal.ask.ts` only decides who it acts for and what leaves). Nothing here turns anything on: the firm's switch
+still cannot be turned on while the client terms are «pending».
+
+### Whom it acts for
+
+Like the WhatsApp door acts for whoever assigned the group (`assigned_by`), the portal acts for **the lawyer who created the client's
+account** (`client_accounts.created_by`, the one who invited the person). That person's access gates every piece (rule 2,
+`keepReadableDerived`), the work is charged to their firm, and a request, if one is made, is made in their name. Before the core runs the
+portal asks, with the helper the WhatsApp door uses (`checkIntakeTarget`), that they can still write in the matter.
+
+**When they cannot** (they left the matter, their seat changed): the portal has no W-3 to hand the message back to, and handing it over
+needs that same person's access. So no model is asked, no request is made and no place of the monthly cap is taken. The question IS
+recorded in the same record (door `portal`, the account, result `escalated`, reason `unavailable`, no request, the question and what was
+sent), so the matter's team sees it under «Conversaciones con Donna» with the label «Sin respuesta y sin solicitud». The client gets
+`{ result: "unavailable", text, citations: [] }` with a fixed phrase of its own that does **not** say the question was passed on:
+«Donna no puede responder por ahora. Comunícate con tu despacho.» (`PORTAL_UNAVAILABLE_REPLIES`; English: «Donna can't answer right now.
+Please contact your firm.»). The firm's remedy is to **remove the person and add them again**: that closes the account and a new one is
+bound to whoever invites them.
+
+### The record, the cap and one request per send
+
+- `client_assistant_events` (migration `20261213_09_litt_client_portal_door.sql`): `door` also accepts `portal`; `client_account_id` names the
+  account that asked, required for that door and null on every other (`client_assistant_events_account_shape`), and an account of the SAME
+  matter (foreign key on `(client_account_id, matter_id)`). Never an email: the address stays in `client_accounts`. A portal hand-over may name
+  its request (`client_assistant_events_request_shape`).
+- **One cap.** The portal reserves its place in the matter's monthly cap like WhatsApp (`reserveAnswer`, `reserve: true`; the reservations'
+  `door` accepts `portal`). With a cap of N, N answers between WhatsApp and the portal use it up and the next portal question is handed over
+  as `cap_reached`.
+- **One request per send.** The browser makes a UUID v4 (`client_message_id`) for each send and keeps it for a retry of the same text. The
+  escalation key is `escalationIntakeKey("portal", "<accountId>:<client_message_id>")`: the same send, repeated, makes ONE request; the same id
+  from another person is another send. An id that is not a UUID v4 is 400 `client_message_id_invalid`. (A repeated send that was
+  ANSWERED asks the model again and records a second row: only the request is idempotent.)
+- **What the client is told.** `text` is exactly what the record keeps as sent: Donna's answer (with the pieces it rests on in `citations`),
+  the fixed hand-over phrase (`escalated`: the lawyers have the question) or the phrase above (`unavailable`). Never a reason, a request, a person of
+  the firm, a model or a provider's error. `locale` (`es-MX` by default, `en-US`) picks the language of the fixed phrases.
+
+### Their own history
+
+`GET /client/questions` returns only rows of door `portal` that name **the account of the session**, newest first, 20 a page
+(`?before=<seq>`, 400 `client_questions_bad_page` for a bad cursor). Never another person's question of the same client, never WhatsApp's, never
+the lawyer's test. A cited document is shown only while the lawyer the portal acts for can still open it (rule 2); a result with no request that
+reads `unavailable` is shown as such. A person removed from the list has no session any more (401): the access is judged on every request.
+
+### The pieces and their text
+
+`GET /client/pieces` lists exactly the pieces `answerClientQuestion` may cite now (`chooseCountingPieces`, shared with the core: current version,
+the bytes the mark was given for, not in the Papelera, not archived, readable by the lawyer the portal acts for, at most 20, newest first) and the
+lawyer's answers saved as pieces. `GET /client/pieces/:pieceId` returns the **text** of that version, the same text the model is given
+(`readMarkedText`); there is no download and no file in v1. A piece of another matter, unmarked, replaced, unreadable, with no text ready, or that does
+not exist is the same 404.
+
+### Limits
+
+`POST /client/questions` is one model call on the firm's key: **20 per 15 minutes per account** (`RATE_LIMIT_CLIENT_QUESTION_MAX`,
+`RATE_LIMIT_CLIENT_QUESTION_WINDOW_MINUTES`; in the portal's router, where the session is known) and **60 per client address** (`RATE_LIMIT_CLIENT_QUESTION_ADDRESS_MAX`; in
+`app.ts` with the other client limits, the address coming only from the trusted-proxy chain, rule 6). The question has at most 1,500 characters
+(`QUESTION_MAX_CHARS`; 400 `client_question_required`, `client_question_too_long`).
+
+### The page
+
+`/client`: the greeting and the firm, a short notice (Donna answers only from what the firm marked for the client; if she cannot, she passes the question to
+the lawyer), the box to ask, «Tus preguntas» (the person's own, with «Cargar más» and the pieces each answer rests on, each opening its text),
+and «Lo que Donna puede leer» (the pieces; a piece opens as plain text). es-MX and en-US, tú. For the lawyer, «Conversaciones con Donna» shows the
+door «Portal» and the name of the authorized person of that account.
+
+### Texts new for the client (for legal)
+
+The fixed phrase «Donna no puede responder por ahora. Comunícate con tu despacho.» / «Donna can't answer right now. Please contact your firm.»,
+the notice above, and the portal's screen texts (`clientAccess.portal.*` in both catalogs). The hand-over phrase is the existing one.
 
 ### What is still not possible
 
-No client page with content, no way to ask a question as a client, no client MCP (C7-5, C7-6). In production nothing here
+No client MCP (C7-6), no status of the client's requests (C7-5b), no file download. In production nothing here
 is reachable: the firm's switch cannot be turned on until legal delivers the client terms. The invitation email goes out only
 when the SMTP settings are set (above). Nothing in these tables is deleted automatically (retention is an open decision,
 TD-008). Password hashes of replaced credentials stay in the insert-only table.
@@ -308,6 +387,9 @@ what an account hangs from, when it is usable),
 (the guard and its class test), `clientAccounts.migration.test.ts` and
 `clientAccounts.postgres.test.ts` (constraints, triggers, insert-only, privileges),
 and `membershipStepUp.test.ts` (the second factor on the switch and on the invitation).
+C7-5: `clientPortalQuestions.routes.test.ts` (asking, the own history, the pieces and their text, the lawyer who lost the matter, the shared cap, one
+request per send), `clientPortalQuestions.rateLimit.test.ts`, `clientPortalDoor.migration.test.ts` and `clientPortalDoor.postgres.test.ts` (the record's checks),
+`clientSessions.slots.test.ts`, and the frontend suites `client-portal/ClientPortal.test.tsx` and `app/client/page.test.tsx`.
 C7-4: `clientAccess.routes.test.ts` (set-up, sign-in, sessions, re-invitation, client terms, Origin),
 `clientAccess.rateLimit.test.ts`, `clientSessionIsNotAFirmSession.routes.test.ts` (real `requireAuth`), `clientCredentials.test.ts`
 (password policy, scrypt, TOTP with fixed times and the RFC 6238 vectors), `clientAccess.migration.test.ts`,
