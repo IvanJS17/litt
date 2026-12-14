@@ -67,7 +67,7 @@ describe("the client's calls", () => {
         expect(await getClientSelf()).toEqual({ firm_name: "Despacho Aurora", name: "Ana Pérez" });
         reply({ accepted: true });
         await acceptClientTerms("2027-01-15");
-        const calls = fetchSpy.mock.calls.map(([url, init]) => [(init as RequestInit).method, url, (init as RequestInit).body ?? null]);
+        const calls = (fetchSpy.mock.calls as [string, RequestInit][]).map(([url, init]) => [init.method, url, init.body ?? null]);
         expect(calls).toEqual([
             ["POST", "/api/client/session", JSON.stringify({ email: "ana@cliente.example", password: "x", totp_code: "123456" })],
             ["DELETE", "/api/client/session", null],
