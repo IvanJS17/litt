@@ -8319,6 +8319,64 @@ export async function getClientInvitationCheck(token: string, signal?: AbortSign
     return check;
 }
 
+// --- The client's own access (docs/client-accounts.md, C7-4). A client is not a firm user: these calls never go through the firm's
+// session handling (no refresh, no sign-out of the firm's session on a 401). The client's session is an HttpOnly cookie that the
+// browser sends only to /api/client; the app never reads it. Same origin, so every POST carries the app's Origin.
+
+async function clientRequest<T>(operation: Operation, path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+    const method = init.method ?? "GET";
+    const response = await globalThis
+        .fetch(`${API_BASE}${path}`, {
+            method,
+            cache: "no-store",
+            credentials: "same-origin",
+            referrerPolicy: "no-referrer",
+            signal: init.signal,
+            headers: { Accept: "application/json", ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
+            ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+        })
+        .catch((error: unknown) => {
+            if (!init.signal?.aborted) reportNetworkFailure(error, { method, url: `${API_BASE}${path}`, operation });
+            throw error;
+        });
+    if (!response.ok) throw await toApiError(response, path, method, operation);
+    return (await response.json()) as T;
+}
+
+/** The secret of the second factor for an open invitation (the same one on every reload), with the client terms version to accept. */
+export async function getClientTotpSetup(token: string, signal?: AbortSignal): Promise<import("@mike/contracts").ClientTotpSetup> {
+    const setup = await clientRequest<import("@mike/contracts").ClientTotpSetup>("client.invitation", `/client/invitations/${encodeURIComponent(token)}/totp`, { method: "POST", body: {}, signal });
+    if (!isPlainObject(setup) || typeof setup.secret !== "string" || typeof setup.qr_code !== "string" || typeof setup.terms_version !== "string" || typeof setup.firm_name !== "string")
+        throw new Error("Malformed client totp response");
+    return setup;
+}
+
+/** Completes the invitation: password, the code of the second factor and the client terms version. Starts the client's session (cookie). */
+export async function completeClientInvitation(token: string, input: { password: string; totp_code: string; accepted_terms_version: string }): Promise<void> {
+    await clientRequest<{ signed_in: true }>("client.invitation", `/client/invitations/${encodeURIComponent(token)}/complete`, { method: "POST", body: input });
+}
+
+/** Signs a client in. One answer for any wrong field (401 `client_sign_in_failed`). */
+export async function signInClient(input: { email: string; password: string; totp_code: string }): Promise<void> {
+    await clientRequest<{ signed_in: true }>("client.session", "/client/session", { method: "POST", body: input });
+}
+
+export async function signOutClient(): Promise<void> {
+    await clientRequest<{ signed_out: true }>("client.session", "/client/session", { method: "DELETE" });
+}
+
+/** The firm and the person of the signed-in client; 401 `client_session_required` without a session, 403 `client_terms_acceptance_required` when the terms moved. */
+export async function getClientSelf(signal?: AbortSignal): Promise<import("@mike/contracts").ClientSelf> {
+    const self = await clientRequest<import("@mike/contracts").ClientSelf>("client.session", "/client/me", { signal });
+    if (!isPlainObject(self) || typeof self.name !== "string" || typeof self.firm_name !== "string") throw new Error("Malformed client response");
+    return self;
+}
+
+/** The terms version a client's 403 `client_terms_acceptance_required` asks to accept. */
+export async function acceptClientTerms(version: string): Promise<void> {
+    await clientRequest<{ accepted: true }>("client.session", "/client/terms-acceptance", { method: "POST", body: { version } });
+}
+
 /** «Donna responde en este grupo» of a retainer matter (docs/client-library.md): off by default. */
 export async function getClientWhatsappSwitch(projectId: string): Promise<import("@mike/contracts").ClientWhatsappDoorSwitch> {
     const value = await apiRequest<import("@mike/contracts").ClientWhatsappDoorSwitch>("matter.report", `${clientLibraryPath(projectId)}/whatsapp-switch`);

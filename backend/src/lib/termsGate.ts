@@ -57,3 +57,32 @@ export function isTermsGateExempt(method: string, originalUrl: string): boolean 
       p.parts.every((part, i) => part === ":id" || part === parts[i]),
   );
 }
+
+/**
+ * The client's namespace (`/client`, clientPortalRouter) does not go through `requireAuth` and so not through the gate above:
+ * a client is not a firm user and has no firm Terms. It has its OWN gate, `requireClientSession`, which refuses an account
+ * that has not accepted the CURRENT client terms (lib/clientTerms.ts). Every route there is listed here, with how it is judged;
+ * `termsGate.test.ts` walks the live router and fails for a route that is not listed, and for a listed `client_session` route
+ * that does not pass `requireClientSession`. A new client route is a decision: it is listed, and it passes `requireClientSession`
+ * unless it is one of the few that are public by design.
+ *
+ *   public_token        the one-use token of an invitation in the path is the credential
+ *   public_credentials  email, password and code of the second factor in the body are the credential
+ *   client_session      the client's session; `termsPending` routes run before the current client terms are accepted
+ */
+export const CLIENT_PORTAL_ROUTE_LIST: ReadonlyArray<{
+  method: string;
+  path: string;
+  access: "public_token" | "public_credentials" | "client_session";
+  /** For a `client_session` route: it may run before the current client terms are accepted. */
+  termsPending?: true;
+  reason: string;
+}> = [
+  { method: "GET", path: "/invitations/:token", access: "public_token", reason: "the page of an invitation shows its state before anything is accepted" },
+  { method: "POST", path: "/invitations/:token/totp", access: "public_token", reason: "the second factor is set up from the invitation, before the account has credentials" },
+  { method: "POST", path: "/invitations/:token/complete", access: "public_token", reason: "completing the invitation is what accepts the client terms" },
+  { method: "POST", path: "/session", access: "public_credentials", reason: "signing in; a client who has not accepted the current terms can still sign in to accept them" },
+  { method: "DELETE", path: "/session", access: "client_session", termsPending: true, reason: "signing out never waits for the terms" },
+  { method: "POST", path: "/terms-acceptance", access: "client_session", termsPending: true, reason: "accepting the current client terms" },
+  { method: "GET", path: "/me", access: "client_session", reason: "the landing needs the current client terms accepted" },
+];

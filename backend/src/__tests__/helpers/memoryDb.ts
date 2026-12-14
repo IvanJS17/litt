@@ -18,7 +18,7 @@ export function memoryDb(
     tables: Record<string, Row[]>,
     rpcs: Record<string, RpcHandler> = {},
     /** PostgREST's `max_rows`: a select returns at most this many rows, silently. */
-    options: { maxRows?: number; /** Columns that are unique together, by table: an insert that repeats them fails with 23505. */ unique?: Record<string, string[]>; /** Like `unique`, but a row with a null in one of the columns conflicts with nothing (a partial unique index `where col is not null`). */ uniqueWhenSet?: Record<string, string[]>; /** An identity column by table: an insert numbers it, 1, 2, 3 ... as `generated always as identity` does. */ identity?: Record<string, string>; /** Column defaults by table, evaluated at each insert (`default now()`): a row that sets the column itself wins. */ defaults?: Record<string, () => Row> } = {},
+    options: { maxRows?: number; /** Columns that are unique together, by table: an insert that repeats them fails with 23505. */ unique?: Record<string, string[]>; /** Like `unique`, but a row with a null in one of the columns conflicts with nothing (a partial unique index `where col is not null`). */ uniqueWhenSet?: Record<string, string[]>; /** An identity column by table: an insert numbers it, 1, 2, 3 ... as `generated always as identity` does. */ identity?: Record<string, string>; /** Column defaults by table, evaluated at each insert (`default now()`): a row that sets the column itself wins. */ defaults?: Record<string, () => Row>; /** What a database trigger does on an insert (`after insert`/`before insert`), by table: it may write other tables and returns a database error to refuse the row. */ triggers?: Record<string, (row: Row, tables: Record<string, Row[]>) => { code: string; message: string } | void> } = {},
 ) {
     const failures: { table: string; op: string; error: unknown }[] = [];
     const from = (table: string) => {
@@ -56,6 +56,12 @@ export function memoryDb(
                 const partial = options.uniqueWhenSet?.[table];
                 if (partial && inserted.some((row) => partial.every((column) => (row as Row)[column] != null) && rows.some((existing) => partial.every((column) => existing[column] === (row as Row)[column]))))
                     return { data: null, error: { code: "23505", message: `duplicate key value violates unique constraint on ${table}` } };
+                const refuse = options.triggers?.[table];
+                if (refuse)
+                    for (const row of inserted) {
+                        const error = refuse(row, tables);
+                        if (error) return { data: null, error };
+                    }
                 rows.push(...inserted);
                 return { data: inserted.map(project), error: null };
             }

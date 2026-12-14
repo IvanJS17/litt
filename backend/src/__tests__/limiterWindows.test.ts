@@ -57,6 +57,7 @@ describe("rate-limit windows", () => {
         expect(watched.map((path) => relative(SRC, path)).sort()).toEqual([
             "app.ts",
             "modules/client-library/client-library.assistant.routes.ts",
+            "modules/client-library/client-library.routes.ts",
             "modules/client-profile/client-profile.routes.ts",
             "modules/radar/radar.routes.ts",
             "modules/uploads/uploads.routes.ts",

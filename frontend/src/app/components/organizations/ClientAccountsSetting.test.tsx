@@ -35,12 +35,13 @@ beforeEach(() => {
 });
 
 describe("ClientAccountsSetting", () => {
-  it("shows the switch off by default with a one-line explanation that says nobody gets access yet", async () => {
+  it("shows the switch off by default with an explanation that says accounts are by invitation and need the client terms", async () => {
     render(<ClientAccountsSetting orgId="org-1" />);
     const toggle = await screen.findByRole("switch", { name: "Client accounts" });
     expect(toggle).not.toBeChecked();
     expect(mocks.getOrgClientAccounts).toHaveBeenCalledWith("org-1");
-    expect(screen.getByText(/gives nobody access/)).toBeInTheDocument();
+    expect(screen.getByText(/by invitation/)).toBeInTheDocument();
+    expect(screen.getByText(/cannot be turned on while the client terms are pending legal review/)).toBeInTheDocument();
   });
 
   it("draws no switch before the server has answered", () => {
@@ -55,6 +56,15 @@ describe("ClientAccountsSetting", () => {
     await userEvent.click(await screen.findByRole("switch"));
     expect(mocks.setOrgClientAccounts).toHaveBeenCalledWith("org-1", true);
     await waitFor(() => expect(screen.getByRole("switch")).toBeChecked());
+  });
+
+  it("says why it stays off when the client terms are pending (409 client_terms_pending), and reports nothing as a failure", async () => {
+    mocks.setOrgClientAccounts.mockRejectedValueOnce(new MikeApiError({ message: "pending", status: 409, code: "client_terms_pending" }));
+    render(<ClientAccountsSetting orgId="org-1" />);
+    await userEvent.click(await screen.findByRole("switch"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("It cannot be turned on yet: the client terms are pending legal review.");
+    expect(screen.getByRole("switch")).not.toBeChecked();
+    expect(mocks.notifyError).not.toHaveBeenCalled();
   });
 
   it("turns it off from on", async () => {

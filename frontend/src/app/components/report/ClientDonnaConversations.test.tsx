@@ -66,20 +66,29 @@ describe("ClientDonnaConversations", () => {
     expect(mocks.get).toHaveBeenCalledWith("project-1", { limit: 25 });
   });
 
-  it("an answer that was not sent never calls its text «sent», in either language", async () => {
+  it("an answer that was not sent never calls its text «sent», in either language, whatever the reason it was not sent", async () => {
     for (const [locale, notSentLabel, sentLabel, notSentLine] of [
       ["es-MX", "Texto que no se envió", "Texto enviado", /No enviada:/],
       ["en-US", "Text that was not sent", "Text sent", /Not sent:/],
     ] as const) {
-      mocks.get.mockResolvedValue(page([conversation({
-        delivery: { state: "not_sent", reason: "send_failed", at: "2026-12-12T18:00:05Z", text: "En las oficinas del arrendador.\n\nFuente: Contrato.docx" },
-      })]));
-      const { unmount } = renderSection(locale);
-      const row = await screen.findByTestId("conversation");
-      expect(row).toHaveTextContent(notSentLine);
-      expect(within(row).getByText(notSentLabel)).toBeInTheDocument();
-      expect(within(row).queryByText(sentLabel)).not.toBeInTheDocument();
-      unmount();
+      for (const [reason, reasonLine] of [
+        ["send_failed", locale === "es-MX" ? /WhatsApp no la entregó tras varios intentos/ : /WhatsApp failed to deliver it after several tries/],
+        ["switch_off", locale === "es-MX" ? /Donna ya no estaba activada en el grupo/ : /Donna was no longer turned on in the group/],
+      ] as const) {
+        // The text that was not sent differs from the answer Donna composed (it carries the source line).
+        mocks.get.mockResolvedValue(page([conversation({
+          delivery: { state: "not_sent", reason, at: "2026-12-12T18:00:05Z", text: "En las oficinas del arrendador.\n\nFuente: Contrato.docx" },
+        })]));
+        const { unmount } = renderSection(locale);
+        const row = await screen.findByTestId("conversation");
+        expect(row, `${locale} ${reason}`).toHaveTextContent(notSentLine);
+        expect(row, `${locale} ${reason}`).toHaveTextContent(reasonLine);
+        expect(within(row).getByText(notSentLabel)).toBeInTheDocument();
+        expect(within(row).getByText(/Fuente: Contrato\.docx/)).toBeInTheDocument();
+        expect(within(row).queryByText(sentLabel)).not.toBeInTheDocument();
+        expect(row).not.toHaveTextContent(/Enviada por WhatsApp el|Sent by WhatsApp on/);
+        unmount();
+      }
     }
   });
 

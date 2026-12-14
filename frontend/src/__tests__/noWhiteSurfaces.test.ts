@@ -67,6 +67,8 @@ describe("white in the interface", () => {
         expect([...users].sort()).toEqual([
             // A QR code needs a white quiet zone to be read.
             "frontend/src/app/(pages)/settings/security/page.tsx",
+            // The QR code of a client's second factor, drawn by the server: a scanner needs its white quiet zone.
+            "frontend/src/app/components/client/ClientSetupForm.tsx",
             // The start page's examples of the user's documents: the Word page,
             // and the small DOCX/PDF page glyphs of a file (the assistant's new
             // document, the project's list). Fictitious names, drawn white.

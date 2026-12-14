@@ -6,11 +6,12 @@ import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import ClientInvitationPage from "./page";
 
 // The page a client's invitation link opens (docs/client-accounts.md): the state and the firm's name, nothing to fill in.
-const mocks = vi.hoisted(() => ({ getClientInvitationCheck: vi.fn(), notifyError: vi.fn(), token: "tok-en" }));
-vi.mock("next/navigation", () => ({ useParams: () => ({ token: mocks.token }) }));
+const mocks = vi.hoisted(() => ({ getClientInvitationCheck: vi.fn(), getClientTotpSetup: vi.fn(), notifyError: vi.fn(), token: "tok-en" }));
+vi.mock("next/navigation", () => ({ useParams: () => ({ token: mocks.token }), useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     getClientInvitationCheck: mocks.getClientInvitationCheck,
+    getClientTotpSetup: mocks.getClientTotpSetup,
 }));
 vi.mock("@/app/lib/userFacingError", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/userFacingError")>()),
@@ -22,20 +23,35 @@ const notFound = () => Object.assign(new Error("Not found"), { name: "MikeApiErr
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getClientTotpSetup.mockResolvedValue({
+        secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+        otpauth_uri: "otpauth://totp/x",
+        qr_code: "data:image/svg+xml;base64,PHN2Zy8+",
+        terms_version: "2026-12-20",
+        firm_name: "Despacho Aurora",
+    });
 });
 
 describe("the invitation page", () => {
-    it("shows a loading state, then says the invitation is valid with the firm's name and offers nothing to do", async () => {
+    it("shows a loading state, then, for a valid invitation, the form that sets up the access (the state is read without using it up)", async () => {
         let resolve!: (value: unknown) => void;
         mocks.getClientInvitationCheck.mockReturnValue(new Promise((done) => (resolve = done)));
         render(<ClientInvitationPage />);
         expect(screen.getByRole("heading", { name: "Checking your invitation" })).toBeInTheDocument();
         resolve({ state: "valid", firm_name: "Despacho Aurora" });
-        expect(await screen.findByRole("heading", { name: "Your invitation is valid" })).toBeInTheDocument();
+        expect(await screen.findByRole("heading", { name: "Create your access" })).toBeInTheDocument();
         expect(screen.getByText(/Despacho Aurora invited you to its client portal/)).toBeInTheDocument();
-        expect(screen.queryByRole("button")).not.toBeInTheDocument();
-        expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+        expect(screen.getByLabelText("Password")).toBeInTheDocument();
         expect(mocks.getClientInvitationCheck).toHaveBeenCalledWith("tok-en", expect.any(AbortSignal));
+        expect(mocks.getClientTotpSetup).toHaveBeenCalledWith("tok-en", expect.any(AbortSignal));
+    });
+
+    it("asks for no second factor and shows no form when the invitation is not valid", async () => {
+        mocks.getClientInvitationCheck.mockResolvedValue({ state: "used", firm_name: "Despacho Aurora" });
+        render(<ClientInvitationPage />);
+        expect(await screen.findByRole("heading", { name: "This invitation was already used" })).toBeInTheDocument();
+        expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+        expect(mocks.getClientTotpSetup).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -65,7 +81,7 @@ describe("the invitation page", () => {
         expect(mocks.notifyError).toHaveBeenCalledTimes(1);
         expect(screen.queryByText(/secret db detail/)).not.toBeInTheDocument();
         await user.click(screen.getByRole("button", { name: "Retry" }));
-        expect(await screen.findByRole("heading", { name: "Your invitation is valid" })).toBeInTheDocument();
+        expect(await screen.findByRole("heading", { name: "Create your access" })).toBeInTheDocument();
         expect(mocks.notifyError).toHaveBeenCalledTimes(1);
     });
 
@@ -76,8 +92,8 @@ describe("the invitation page", () => {
                 <ClientInvitationPage />
             </IntlClientProvider>,
         );
-        expect(await screen.findByRole("heading", { name: "Tu invitación es válida" })).toBeInTheDocument();
-        expect(screen.getByText(/Despacho Aurora te invitó a su portal de clientes. El acceso se habilitará pronto/)).toBeInTheDocument();
+        expect(await screen.findByRole("heading", { name: "Crea tu acceso" })).toBeInTheDocument();
+        expect(screen.getByText(/Despacho Aurora te invitó a su portal de clientes. Elige una contraseña/)).toBeInTheDocument();
         await waitFor(() => expect(mocks.getClientInvitationCheck).toHaveBeenCalledTimes(1));
     });
 });

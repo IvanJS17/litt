@@ -1055,6 +1055,8 @@
       "forgotPassword": "Recuperar contraseña",
       "resetPassword": "Nueva contraseña",
       "clientInvitation": "Invitación al portal de clientes",
+      "clientSignIn": "Entrar al portal de clientes",
+      "clientTerms": "Términos para clientes",
       "setPassword": "Crea tu contraseña",
       "verifyMfa": "Verificación en dos pasos",
       "accountDeleted": "Cuenta eliminada",
@@ -4072,9 +4074,10 @@
     },
     "clientAccounts": {
       "label": "Cuentas de cliente",
-      "help": "Permite que las personas autorizadas de un cliente tengan, más adelante, una cuenta propia. Está apagado por defecto; por ahora, encenderlo no da acceso a nadie.",
+      "help": "Permite que las personas autorizadas de un cliente tengan una cuenta propia, con contraseña y verificación en dos pasos, a la que entran por invitación. Está apagado por defecto. No se puede encender mientras los términos para clientes estén pendientes de revisión legal.",
       "loadFailed": "No se pudo cargar el interruptor de cuentas de cliente",
-      "saveFailed": "No se pudo cambiar el interruptor de cuentas de cliente"
+      "saveFailed": "No se pudo cambiar el interruptor de cuentas de cliente",
+      "termsPending": "Todavía no se puede encender: los términos para clientes están pendientes de revisión legal."
     },
     "profile": {
       "title": "Perfil del despacho",
@@ -6131,6 +6134,74 @@
       "limit": "La lista llegó a 50 personas. Quita a alguien antes de agregar a otra persona."
     }
   },
+  "clientAccess": {
+    "setup": {
+      "title": "Crea tu acceso",
+      "intro": "{firm} te invitó a su portal de clientes. Elige una contraseña y activa la verificación en dos pasos.",
+      "passwordLabel": "Contraseña",
+      "passwordHelp": "De 12 a 128 caracteres. No uses tu correo.",
+      "twoStepTitle": "Verificación en dos pasos",
+      "twoStepHelp": "Escanea este código con una app de autenticación (por ejemplo Google Authenticator, Authy o 1Password) y escribe el código de 6 dígitos que muestra.",
+      "qrAlt": "Código QR para tu app de autenticación",
+      "manualLabel": "¿No puedes escanear? Escribe esta clave en tu app:",
+      "codeLabel": "Código de 6 dígitos",
+      "termsLabel": "Acepto los términos para clientes (versión {version})",
+      "termsLink": "Leer los términos",
+      "submit": "Crear mi acceso",
+      "submitting": "Creando tu acceso",
+      "preparing": "Preparando la verificación en dos pasos",
+      "couldNotPrepare": "No se pudo preparar la verificación en dos pasos.",
+      "couldNotComplete": "No se pudo crear tu acceso.",
+      "retry": "Reintentar",
+      "errors": {
+        "too_short": "La contraseña debe tener al menos 12 caracteres.",
+        "too_long": "La contraseña puede tener hasta 128 caracteres.",
+        "same_as_email": "La contraseña no puede ser tu correo.",
+        "not_text": "Escribe una contraseña.",
+        "code": "El código no es correcto. Revisa que la hora de tu teléfono sea la correcta e inténtalo de nuevo.",
+        "notOpen": "Esta invitación ya no se puede usar. Pide a {firm} una invitación nueva.",
+        "termsChanged": "Los términos cambiaron. Recarga la página para verlos.",
+        "termsRequired": "Acepta los términos para continuar."
+      },
+      "termsPending": {
+        "title": "Los términos para clientes aún no están disponibles",
+        "body": "Todavía no se puede crear el acceso. Vuelve a intentarlo cuando {firm} te lo indique."
+      }
+    },
+    "signIn": {
+      "title": "Entrar al portal",
+      "email": "Correo electrónico",
+      "password": "Contraseña",
+      "code": "Código de verificación",
+      "codeHelp": "Los 6 dígitos que muestra tu app de autenticación.",
+      "submit": "Entrar",
+      "submitting": "Entrando",
+      "failed": "El correo, la contraseña o el código no son correctos.",
+      "couldNotSignIn": "No se pudo entrar al portal.",
+      "recovery": "Si perdiste tu contraseña o tu app de verificación, pide al despacho que te envíe una invitación nueva.",
+      "retry": "Reintentar"
+    },
+    "landing": {
+      "tabTitle": "Portal de clientes",
+      "loading": "Cargando tu portal",
+      "greeting": "Hola {name}. Tu portal estará disponible pronto.",
+      "firm": "Despacho: {firm}",
+      "signOut": "Cerrar sesión",
+      "signingOut": "Cerrando sesión",
+      "couldNotLoad": "No se pudo cargar tu portal.",
+      "couldNotSignOut": "No se pudo cerrar la sesión.",
+      "retry": "Reintentar",
+      "termsTitle": "Acepta los términos para continuar",
+      "termsBody": "Los términos para clientes cambiaron (versión {version}). Para seguir entrando, acéptalos.",
+      "termsAccept": "Aceptar los términos",
+      "termsAccepting": "Guardando",
+      "couldNotAccept": "No se pudo guardar tu aceptación."
+    },
+    "terms": {
+      "title": "Términos para clientes",
+      "pending": "El texto de estos términos está pendiente de revisión legal."
+    }
+  },
   "clientInvitation": {
     "loading": "Revisando tu invitación",
     "notFound": {
@@ -6139,7 +6210,7 @@
     },
     "valid": {
       "title": "Tu invitación es válida",
-      "body": "{firm} te invitó a su portal de clientes. El acceso se habilitará pronto; por ahora no necesitas hacer nada."
+      "body": "{firm} te invitó a su portal de clientes. Crea tu acceso con una contraseña y la verificación en dos pasos."
     },
     "expired": {
       "title": "Esta invitación venció",

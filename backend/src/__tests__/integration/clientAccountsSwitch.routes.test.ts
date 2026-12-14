@@ -30,6 +30,7 @@ vi.mock("../../middleware/auth", async () => {
 import { app } from "../../app";
 import { memoryDb } from "../helpers/memoryDb";
 import { isClientAccountsEnabled } from "../../lib/clientAccountsSwitch";
+import { setClientTermsVersionForTests } from "../../lib/clientTerms";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ORG = id(100);
@@ -46,6 +47,8 @@ const url = (org = ORG) => `/orgs/${org}/client-accounts`;
 const events = () => h.state!.tables.org_client_accounts_events;
 
 beforeEach(() => {
+    // The published version is «pending» (legal has not delivered the text); these tests are about the switch itself.
+    setClientTermsVersionForTests("2026-12-20");
     h.state = memoryDb(
         {
             organizations: [
@@ -63,6 +66,25 @@ beforeEach(() => {
         {},
         { identity: { org_client_accounts_events: "seq" }, defaults: { org_client_accounts_events: () => ({ created_at: new Date().toISOString() }) } },
     );
+});
+
+describe("the firm's switch while the client terms are pending", () => {
+    it("refuses to turn ON (409 client_terms_pending), records nothing, and still turns OFF what is on", async () => {
+        as(OWNER);
+        setClientTermsVersionForTests(null);
+        const refused = await request(app).put(url()).send({ client_accounts: true });
+        expect([refused.status, refused.body.code]).toEqual([409, "client_terms_pending"]);
+        expect(events()).toHaveLength(0);
+        expect((await request(app).get(url())).body).toEqual({ client_accounts: false });
+        // Asking for OFF while OFF is fine, and a firm that had it ON can always turn it OFF.
+        expect((await request(app).put(url()).send({ client_accounts: false })).status).toBe(200);
+        setClientTermsVersionForTests("2026-12-20");
+        await request(app).put(url()).send({ client_accounts: true });
+        setClientTermsVersionForTests(null);
+        const off = await request(app).put(url()).send({ client_accounts: false });
+        expect([off.status, off.body]).toEqual([200, { client_accounts: false }]);
+        expect(events().map((row) => row.enabled)).toEqual([true, false]);
+    });
 });
 
 describe("the firm's switch «Cuentas de cliente»", () => {

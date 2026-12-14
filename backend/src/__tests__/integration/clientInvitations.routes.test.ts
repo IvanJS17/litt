@@ -9,10 +9,14 @@ import type { Row } from "../helpers/memoryDb";
 // is judged by the firm's switch through the guard), and that removing the person closes the account. Constraints, triggers (the
 // «invited» event is written by the database) and privileges run against PostgreSQL in clientInvitations.postgres.test.ts; the
 // second factor in clientLibraryStepUp.routes.test.ts; the limiter in clientInvitations.rateLimit.test.ts.
-const h = vi.hoisted(() => ({
-    caller: { id: "" },
-    state: null as null | { db: unknown; tables: Record<string, Row[]> },
-}));
+const h = vi.hoisted(() => {
+    // The invite route has its own hourly limit (clientInvitations.inviteLimit.test.ts); this file sends dozens.
+    process.env.RATE_LIMIT_CLIENT_INVITE_MAX = "1000";
+    return {
+        caller: { id: "" },
+        state: null as null | { db: unknown; tables: Record<string, Row[]> },
+    };
+});
 vi.mock("../../lib/supabase", () => ({
     createServerSupabase: vi.fn(() => h.state!.db),
 }));
@@ -342,6 +346,32 @@ describe("the page of an invitation", () => {
         expect(tables().client_account_invitation_events).toHaveLength(0);
         switchTo(true);
         expect((await check(token)).body.state).toBe("valid");
+    });
+
+    it("the guard, not the handler, answers with the switch off: an EXPIRED invitation gets 404 and no «expired» record, until the switch is back on", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        const { token } = await invited();
+        vi.setSystemTime(Date.now() + (CLIENT_INVITATION_TTL_HOURS + 1) * 3600 * 1000);
+        switchTo(false);
+        const res = await check(token);
+        expect([res.status, res.body]).toEqual([404, { detail: "Not found" }]);
+        expect(tables().client_account_invitation_events.filter((e) => e.action === "expired")).toHaveLength(0);
+        switchTo(true);
+        expect((await check(token)).body.state).toBe("expired");
+        expect(tables().client_account_invitation_events.filter((e) => e.action === "expired")).toHaveLength(1);
+    });
+
+    it("every answer of the namespace carries Cache-Control: no-store and Referrer-Policy: no-referrer: a 404 (no such token, switch off) and a route that does not exist included", async () => {
+        const { token } = await invited();
+        const responses = [await check("A".repeat(43)), await check(token), await request(app).get("/client/nope")];
+        expect(responses.map((res) => res.status)).toEqual([404, 200, 404]);
+        switchTo(false);
+        responses.push(await check(token));
+        expect(responses.map((res) => res.status)).toEqual([404, 200, 404, 404]);
+        for (const res of responses) {
+            expect(res.headers["cache-control"]).toBe("no-store");
+            expect(res.headers["referrer-policy"]).toBe("no-referrer");
+        }
     });
 
     it("says expired at the expiry instant, and writes the «expired» record once", async () => {

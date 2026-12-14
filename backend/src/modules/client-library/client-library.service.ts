@@ -29,3 +29,7 @@ export type { AssistantResult, ReplyLocale } from "./client-library.assistant.sh
 export { getAnswerCap, setAnswerCap, mexicoCityMonth, DEFAULT_MONTHLY_ANSWER_CAP } from "./client-library.assistant.cap";
 export { inviteClientPerson, findClientInvitationFirm, getClientInvitationCheck } from "./client-library.invitations";
 export { CLIENT_INVITATION_TTL_HOURS } from "./client-library.invitations.shared";
+export { beginClientTotpSetup, completeClientInvitation, acceptCurrentClientTerms } from "./client-library.credentials";
+export type { CompletedClientInvitation } from "./client-library.credentials";
+export { endClientSession, getClientSelf, resolveClientSession, startClientSession, verifyClientCredentials } from "./client-library.sessions";
+export type { ResolvedClientSession } from "./client-library.sessions";

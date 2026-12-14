@@ -16,6 +16,8 @@ const CREDENTIAL_PARAM = /:(token|secret|code|nonce|signature)\b/i;
 const CREDENTIAL_ROUTES: Record<string, string> = {
     "downloads/downloads.routes.ts:/:token": "/download/:token",
     "client-portal/client-portal.routes.ts:/invitations/:token": "/client/invitations/:token",
+    "client-portal/client-portal.routes.ts:/invitations/:token/totp": "/client/invitations/:token/totp",
+    "client-portal/client-portal.routes.ts:/invitations/:token/complete": "/client/invitations/:token/complete",
 };
 
 describe("credential path parameters", () => {
