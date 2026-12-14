@@ -509,6 +509,19 @@ describe("ask_donna", () => {
         expect(tables().mcp_tool_calls.map((c) => [c.tool, c.outcome, c.client_account_id, c.user_id])).toEqual([["ask_donna", "ok", ANA_ACCOUNT, null], ["ask_donna", "ok", ANA_ACCOUNT, null]]);
     });
 
+    it("when the lawyer Donna acts for can no longer reach the matter, the answer is {result: unavailable} with the portal's own phrase: no model, no request, no tool error", async () => {
+        const bearer = await connect();
+        for (const row of tables().matter_memberships.filter((m) => m.user_id === EDITOR && m.matter_id === MATTER)) row.status = "removed";
+        const res = await call(bearer, "ask_donna", { question: "¿Quién recibe las notificaciones?" });
+        expect(res.ok).toBe(true);
+        expect(res.data).toEqual({ result: "unavailable", text: "Donna no puede responder por ahora. Comunícate con tu despacho.", citations: [] });
+        expect(res.data).toEqual((await call(bearer, "ask_donna", { question: "¿Quién recibe las notificaciones?", locale: "es-MX" })).data);
+        expect(h.llm.calls).toHaveLength(0);
+        expect(requests()).toHaveLength(0);
+        const english = await call(bearer, "ask_donna", { question: "Who gets the notices?", locale: "en-US" });
+        expect(english.data).toEqual({ result: "unavailable", text: "Donna can't answer right now. Please contact your firm.", citations: [] });
+    });
+
     it("the same question the same day is ONE send: one model call, one record, one place of the cap, one request (invariant)", async () => {
         const bearer = await connect();
         h.llm.reply = () => reply("", [], "no_piece");

@@ -27,8 +27,8 @@ function refusal(failure: ServiceFailure): never {
     switch (failure.kind) {
         case "not_found":
             throw new McpToolError("not_found", "That was not found, or you cannot reach it now.", "Ask the person to contact their firm if this keeps happening.");
-        case "unavailable":
-            throw new McpToolError("service_unavailable", "LiTT cannot do this right now.", "Try again later.");
+        // No `unavailable` case: no client service fails that way (a question Donna cannot answer because the lawyer she acts for lost the
+        // matter is a normal ANSWER, `{result: "unavailable", text: <the portal's phrase>}`, not a failure); anything else falls to the default.
         case "conflict":
             if (failure.code === CLIENT_DRAFT_LIMIT_CODE)
                 throw new McpToolError(failure.code, "Too many drafts were sent today.", "Try again tomorrow.", { retryAfterSeconds: 3600 });

@@ -69,7 +69,7 @@ export async function getClientConsentView(
 export type ClientConsentDecision = {
     requestId: string;
     accountId: string;
-    /** When the request arrived, before the session was checked; the connection is dated from it. */
+    /** When the decision reached the portal's route (taken there, after the client's session was checked); the connection is dated from it. */
     arrivedAt: string;
     decision: "approve" | "deny";
     scopes?: string[];
