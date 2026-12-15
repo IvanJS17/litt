@@ -74,6 +74,23 @@ export const DropdownRadioGroup = React.forwardRef<
     );
 });
 
+/**
+ * A named run of rows inside one menu. Give it `aria-labelledby` pointing at
+ * a `DropdownLabel` so a screen reader announces the group by its name.
+ */
+export const DropdownGroup = React.forwardRef<
+    React.ElementRef<typeof DropdownPrimitive.Group>,
+    React.ComponentPropsWithoutRef<typeof DropdownPrimitive.Group>
+>(function DropdownGroup({ className, ...props }, ref) {
+    return (
+        <DropdownPrimitive.Group
+            ref={ref}
+            className={mergeClasses(DROPDOWN_ROWS_CLASS, className)}
+            {...props}
+        />
+    );
+});
+
 export const DropdownContent = React.forwardRef<
     React.ElementRef<typeof DropdownPrimitive.Content>,
     React.ComponentPropsWithoutRef<typeof DropdownPrimitive.Content>
@@ -240,15 +257,23 @@ export const DropdownCheckboxItem = React.forwardRef<
 
 export function DropdownLabel({
     className,
+    variant = "caption",
     ...props
-}: React.ComponentPropsWithoutRef<
-    typeof DropdownPrimitive.Label
->): React.ReactElement {
+}: React.ComponentPropsWithoutRef<typeof DropdownPrimitive.Label> & {
+    /**
+     * "caption" is a small uppercase mark above a few rows. "group" names a
+     * run of rows in plain sentence-case text that has to be read, so it is
+     * darker than the caption (gray-400 is for marks, not information).
+     */
+    variant?: "caption" | "group";
+}): React.ReactElement {
     return (
         <DropdownPrimitive.Label
             data-slot="dropdown-label"
             className={mergeClasses(
-                "shrink-0 px-3 py-1 text-3xs uppercase tracking-wider text-gray-400",
+                variant === "group"
+                    ? "shrink-0 px-3 py-1 text-xs normal-case tracking-normal text-gray-500"
+                    : "shrink-0 px-3 py-1 text-3xs uppercase tracking-wider text-gray-400",
                 className,
             )}
             {...props}
