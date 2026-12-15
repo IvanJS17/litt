@@ -2300,7 +2300,18 @@ Sentry and desktop.
 - A later upstream commit that renames the `MIKE_WORKFLOWS_*` settings: keep LiTT's names until the skills rename is approved as its own topic.
 - A later upstream commit on `PersonalisationFields.tsx` is taken on top of this file; keep the catalog keys and the matching by the interface-language name.
 
-## 40. LibreOffice hardening, the pieces of `699030f02` (#1051) LiTT lacked (2026-12-14)
+## 40. Topic 5 of the 2026-12-14 intake: weekly Dependabot batches (2026-12-14)
+
+Owner approval (2026-12-14): topic 5 after group 1. `e31199bdf` #1035 is taken as **adapt**, by hand
+(the file differs too much for a pick): one npm entry with `directories` for the four LiTT workspaces,
+groups `security-fixes`, `weekly-npm` (minor and patch), `weekly-npm-majors`, a seven-day cooldown and
+`weekly-actions`; `SECURITY.md` follows. Kept from LiTT: no `/desktop` directory (no desktop app);
+`docxodus` out of both weekly groups, so it still arrives alone (`docs/document-compare.md`); the
+Docker base-image entry (now `weekly-images`, with the same cooldown) and its Node-major ignore. The
+TypeScript-major ignore now covers every workspace, because ignore rules apply to a whole entry.
+Older ledger rows keep the `priority-1/2/3` group names as history.
+
+## 41. LibreOffice hardening, the pieces of `699030f02` (#1051) LiTT lacked (2026-12-14)
 
 Owner approval (2026-12-14): bring the LibreOffice security change in before topic 5. One PR;
 nothing is merged and the pin does not move.
@@ -2316,7 +2327,7 @@ nothing is merged and the pin does not move.
 | Jail of hard links (`SOFFICE_JAIL_DIR`) and `chroot` | **defer** | The jail needs a backend that is root and holds `CAP_SYS_CHROOT`. LiTT's API runs as `litt-api` and keeps only `SETUID` and `SETGID` under `cap_drop: ALL` and `no-new-privileges`; LibreOffice already runs as `litt-reader`, with no capabilities and no access to the API's files or environment. Adding root and a capability to confine a process that is already unprivileged would widen the container's own privileges for little gain. Revisit if the reader ever has to see files it should not (for example a shared volume). |
 | Process group at the deadline | already LiTT's | `convertOfficeFileHere` starts LibreOffice in its own group, except inside the helper, whose group the API ends. |
 
-### 40.1 Watch
+### 41.1 Watch
 
 - A later upstream change to `convert.ts` is taken on top of `convertOfficeFileHere`; keep the reader helper split and `launchChild`.
 - A document whose main Word part is not `word/document.xml`, or whose presentation part is not `ppt/presentation.xml`, is refused; that is upstream's rule too.
