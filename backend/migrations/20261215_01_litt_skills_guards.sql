@@ -1,3 +1,4 @@
+-- Migration date: 2026-12-15
 -- LiTT: restores LiTT's guards in the functions that upstream's
 -- 20261210_02_rename_workflows_to_skills.sql recreates with its own text, and
 -- carries the skill names into the one LiTT function it does not recreate.

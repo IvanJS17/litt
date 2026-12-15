@@ -1,3 +1,4 @@
+-- Migration date: 2026-12-15
 -- LiTT: the audit filter treats the names audit rows were written with as the
 -- skill names. audit_events is insert-only, so rows recorded before the
 -- workflows-to-skills rename keep action 'workflow.applied' and surface
