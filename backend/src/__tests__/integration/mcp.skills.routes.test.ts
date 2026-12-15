@@ -226,7 +226,7 @@ describe("what the server declares", () => {
 });
 
 describe("skills/list", () => {
-    it("lists exactly the skills list_skills lists for the same connection; the manifest skills/get gives for each matches the bytes resources/read serves", async () => {
+    it("lists exactly the skills list_skills lists for the same connection, each entry equal to the one skills/get gives, its manifest matching the bytes resources/read serves", async () => {
         as("editor");
         const token = await connect();
         const { entries } = await listAll(token);
@@ -241,11 +241,9 @@ describe("skills/list", () => {
             expect(entry.frontmatter.name).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
             expect(entry.frontmatter.name.length).toBeLessThanOrEqual(64);
             expect(entry.frontmatter.description.length).toBeGreaterThan(0);
-            // A listing says "dynamic" and opens nothing; the manifest is skills/get's.
-            expect(entry.resources).toBe("dynamic");
+            // The listed entry is the entry skills/get gives, manifest included.
             const full = await getEntry(token, entry.uri);
-            expect(full.uri).toBe(entry.uri);
-            expect(full.frontmatter).toEqual(entry.frontmatter);
+            expect(full).toEqual(entry);
             expect(full.resources).toHaveLength(1);
             expect(full.resources[0].uri).toBe(entry.uri);
             const read = bodyOf(await modern(token, "resources/read", { uri: entry.uri }));
@@ -321,13 +319,13 @@ describe("skills/list", () => {
 });
 
 describe("skills/get and resources/read", () => {
-    it("answers skills/get with the entry skills/list gave (plus its manifest), and resources/read with the file it describes", async () => {
+    it("answers skills/get with the entry skills/list gave, and resources/read with the file it describes", async () => {
         as("editor");
         const token = await connect();
         const { entries } = await listAll(token);
         for (const entry of entries) {
             const full = await getEntry(token, entry.uri);
-            expect({ uri: full.uri, frontmatter: full.frontmatter }).toEqual({ uri: entry.uri, frontmatter: entry.frontmatter });
+            expect(full).toEqual(entry);
         }
         const assist = entries.find((e) => idOf(e) === WF_ASSIST)!;
         const text = bodyOf(await modern(token, "resources/read", { uri: assist.uri })).result!.contents[0].text as string;
@@ -460,25 +458,24 @@ describe("skills/get and resources/read", () => {
     });
 });
 
-describe("what a listing costs", () => {
+describe("what a listing costs: one audited read per listed skill", () => {
     const manyExtra = (n: number) =>
         Array.from({ length: n }, (_, i) => ({ ...(tables().skills[0] as Record<string, unknown>), id: `ffffffff-1000-4000-8000-${String(i).padStart(12, "0")}`, title: `Extra ${i}` }));
 
-    it("opens no skill: a page writes no get_skill audit row and no get_skill call record, and says \"dynamic\"", async () => {
+    it("reads each skill it lists once: a page writes exactly one get_skill audit row and one call record per listed skill", async () => {
         as("owner");
         const token = await connect();
         const page = bodyOf(await modern(token, "skills/list"));
-        expect((page.result!.skills as Entry[]).length).toBeGreaterThan(0);
-        for (const entry of page.result!.skills as Entry[]) expect(entry.resources).toBe("dynamic");
-        expect(audits().filter((a) => a.action === "mcp.get_skill")).toHaveLength(0);
-        expect(getRows()).toHaveLength(0);
-        // skills/get is what opens one, with one get_skill.
-        await getEntry(token, (page.result!.skills as Entry[])[0].uri);
-        expect(getRows()).toHaveLength(1);
-        expect(audits().filter((a) => a.action === "mcp.get_skill")).toHaveLength(1);
+        const listed = page.result!.skills as Entry[];
+        expect(listed.length).toBeGreaterThan(0);
+        for (const entry of listed) expect(Array.isArray(entry.resources)).toBe(true);
+        const rows = audits().filter((a) => a.action === "mcp.get_skill");
+        expect(rows).toHaveLength(listed.length);
+        expect(rows.map((r) => (r.detail as { skill_id: string }).skill_id).sort()).toEqual(listed.map(idOf).sort());
+        expect(getRows()).toHaveLength(listed.length);
     });
 
-    it("walks the whole catalogue in about one list_skills call per page, resuming where the last page ended, across workspaces", async () => {
+    it("walks the whole catalogue in one list_skills call per page and one get_skill read per skill, resuming where the last page ended, across workspaces", async () => {
         as("owner");
         const token = await connect({ workspaces: [ORG, "personal"] });
         tables().skills.push(...manyExtra(45));
@@ -500,7 +497,10 @@ describe("what a listing costs", () => {
         // One list_skills call per page, and one more where a workspace ended inside a page.
         expect(listRows().length).toBeLessThanOrEqual(pages + 1);
         expect(listRows().length).toBeGreaterThanOrEqual(pages);
-        expect(getRows()).toHaveLength(0);
+        // Each skill is read exactly once in the whole walk, and each read is audited.
+        expect(getRows()).toHaveLength(entries.length);
+        const read = audits().filter((a) => a.action === "mcp.get_skill").map((r) => (r.detail as { skill_id: string }).skill_id);
+        expect(read.sort()).toEqual(entries.map(idOf).sort());
     });
 
     it("refuses a cursor that names a workspace the connection does not cover", async () => {

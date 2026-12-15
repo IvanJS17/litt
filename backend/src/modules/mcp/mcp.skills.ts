@@ -55,22 +55,16 @@
 // 1,000 characters; it never carries a key, an id of a person or a url with a
 // token. A tabular skill carries its questions in the body.
 //
-// What a listing costs. `skills/list` does not read any skill: each entry says
-// `resources: "dynamic"` and carries the name and description that `list_skills`
-// already gave, so a page is one `list_skills` call (two when a workspace ends
-// inside the page) and writes no `get_skill` audit row; the cursor says which
-// workspace and which `list_skills` page to resume from, so walking the whole
-// catalogue costs one call per page. The manifest (digest and size of the exact
-// bytes) is what `skills/get` returns, from one `get_skill`, and `resources/read`
-// serves the same bytes. The specification (ext-skills, specification/beta/skills.mdx,
-// "Resources") makes `"dynamic"` the form for content generated such that stable
-// digests cannot be published; a host MAY decline such a skill and cannot bind a
-// user's approval to it. The same document says an entry of `skills/get` has the
-// shape and meaning of an entry of `skills/list` and that a generated skill
-// carries `"dynamic"` through either method. A listing entry that is "dynamic"
-// next to a `skills/get` entry with the manifest is therefore a deliberate
-// choice of LiTT (owner review of the cost of a listing), which a strict host
-// may treat as the listing's word; a host that verifies reads `skills/get`.
+// What a listing costs. Each entry of `skills/list` is the same entry `skills/get`
+// gives (the specification asks for the same shape and meaning, and a skill whose
+// `resources` is `"dynamic"` offers no content integrity, so a host may decline
+// it): the manifest with the digest and size of the exact bytes `resources/read`
+// serves. Those bytes come from `get_skill`, so a page runs one real, audited
+// `get_skill` read per skill it lists (one strict audit row and one call record
+// each), plus one `list_skills` call (two when a workspace ends inside the page).
+// The cursor says which workspace and which `list_skills` page to resume from,
+// so a whole enumeration of n skills costs n `get_skill` reads and about n/20
+// `list_skills` calls: linear, and every skill is read once.
 //
 // The three methods are refused for a person who has not accepted the current
 // Terms, as the other data methods are (mcp.endpoint.ts).
@@ -264,6 +258,8 @@ async function buildSkill(principal: McpPrincipal, id: string, expectedName?: st
 // Which skills the connection can read: list_skills, workspace by workspace
 // ---------------------------------------------------------------------------
 
+type Listed = { id: string; name: string };
+
 /** Where a listing resumes: the workspace, and the `list_skills` page of it (its own cursor). */
 type Resume = { w: string; c: string | null };
 const resumeShape = z.object({ w: z.string().min(1).max(100), c: z.string().max(200).nullable() });
@@ -282,34 +278,39 @@ function decodeResume(raw: string | undefined, principal: McpPrincipal): Resume 
 
 /**
  * One page of the listing, as `list_skills` gives it, from where `cursor` says: up to `SKILLS_PAGE` skills of the
- * connection's workspaces in turn (a workspace's skills in the order of the tool). No skill is opened.
+ * connection's workspaces in turn (a workspace's skills in the order of the tool), each read once through `get_skill`
+ * for its manifest. A skill that is gone, or no longer readable, between the listing and the read is not in the page.
  */
 async function listPage(principal: McpPrincipal, cursor: string | undefined): Promise<{ skills: Skill[]; next: string | null }> {
     const workspaces = principal.workspaces.map((w) => w.id);
     let at = decodeResume(cursor, principal);
-    const skills: Skill[] = [];
-    while (skills.length < SKILLS_PAGE) {
-        const read = await readThroughTool(listSkillsTool, principal, { workspace: at.w, limit: SKILLS_PAGE - skills.length, ...(at.c ? { cursor: at.c } : {}) });
+    const listed: Listed[] = [];
+    const finish = async (next: string | null) => {
+        const skills: Skill[] = [];
+        for (const item of listed) {
+            const built = await buildSkill(principal, item.id, item.name);
+            if (built) skills.push(built.entry);
+        }
+        return { skills, next };
+    };
+    while (listed.length < SKILLS_PAGE) {
+        const read = await readThroughTool(listSkillsTool, principal, { workspace: at.w, limit: SKILLS_PAGE - listed.length, ...(at.c ? { cursor: at.c } : {}) });
         if (!read.ok) throw refusalError(read.code, "resource");
         const rows = Array.isArray(read.data.skills) ? (read.data.skills as Record<string, unknown>[]) : [];
         for (const row of rows) {
             const id = typeof row.skill_id === "string" ? row.skill_id.toLowerCase() : "";
             const name = skillName(typeof row.title === "string" ? row.title : null, id);
             if (!name) continue;
-            skills.push({
-                uri: skillUri(name),
-                frontmatter: { name, description: skillDescription(row.title, row.description) },
-                resources: "dynamic",
-            });
+            listed.push({ id, name });
         }
         if (typeof read.data.next_cursor === "string") at = { w: at.w, c: read.data.next_cursor };
         else {
             const following = workspaces[workspaces.indexOf(at.w) + 1];
-            if (following === undefined) return { skills, next: null };
+            if (following === undefined) return finish(null);
             at = { w: following, c: null };
         }
     }
-    return { skills, next: encodeResume(at) };
+    return finish(encodeResume(at));
 }
 
 // ---------------------------------------------------------------------------
