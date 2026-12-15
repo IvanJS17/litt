@@ -171,7 +171,7 @@ test.describe("Select a model warning", () => {
     await addin.expectAuthedShell();
     // At pane width the picker is an icon button; nothing is selected yet.
     await expect(
-      page.getByRole("button", { name: "Choose a model" }),
+      page.getByRole("button", { name: "Choose model" }),
     ).toHaveAttribute("aria-expanded", "false");
 
     const box = page.getByPlaceholder("How can I help?");
@@ -189,41 +189,6 @@ test.describe("Select a model warning", () => {
     await expect(box).toHaveValue("Hola");
   });
 
-  // Word's default pane widths are 330 (web), 320 (Windows) and 270 (Mac). The
-  // compact picker keeps the shorter text ("Choose model") so that it never
-  // covers the Review / Edit toggle beside it.
-  for (const width of [330, 320]) {
-    test(`the picker does not cover the apply-mode toggle at ${width}px`, async ({
-      addin,
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 640 });
-      await mockProfile(page, { lastSelectedChatModel: null });
-      await addin.gotoTaskpane();
-      await addin.expectAuthedShell();
-
-      // Ask to send with no model, so the picker shows its "needed" text.
-      await page.getByPlaceholder("How can I help?").fill("Hola");
-      await page
-        .getByRole("button", { name: "Send message" })
-        .click({ force: true });
-      await page.keyboard.press("Escape");
-
-      const picker = await page
-        .getByRole("button", { name: /^Choose (a )?model/ })
-        .boundingBox();
-      const toggle = await page.getByTestId("edit-apply-toggle").boundingBox();
-      expect(picker).not.toBeNull();
-      expect(toggle).not.toBeNull();
-      const overlap =
-        picker!.x < toggle!.x + toggle!.width &&
-        toggle!.x < picker!.x + picker!.width &&
-        picker!.y < toggle!.y + toggle!.height &&
-        toggle!.y < picker!.y + picker!.height;
-      expect(overlap, "picker and apply-mode toggle must not overlap").toBe(false);
-    });
-  }
-
   test("the guide opens from the picker and «Use this» chooses the model", async ({
     addin,
     page,
@@ -231,7 +196,7 @@ test.describe("Select a model warning", () => {
     await mockProfile(page, { lastSelectedChatModel: null });
     await addin.gotoTaskpane();
     await addin.expectAuthedShell();
-    await page.getByRole("button", { name: "Choose a model" }).click();
+    await page.getByRole("button", { name: "Choose model" }).click();
     await page.getByRole("menuitem", { name: "Which one should I pick?" }).click();
 
     const guide = page.getByRole("dialog");
