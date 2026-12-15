@@ -299,7 +299,13 @@ function PersonalProviderKeysList({
                             {t("settings.personalProviderKeys.everyProviderHasAKeySaved")}
                         </SettingsDescription>
                     ) : (
-                        <Dropdown>
+                        <Dropdown
+                            onOpenChange={(open) => {
+                                // Many saved providers push the field to the bottom of the window. Scroll the page just
+                                // enough (the field's scroll-mb) that the list has room under it; no-op when it fits.
+                                if (open) addButtonRef.current?.scrollIntoView({ block: "nearest" });
+                            }}
+                        >
                             <DropdownTrigger asChild>
                                 <button
                                     ref={addButtonRef}
@@ -307,7 +313,7 @@ function PersonalProviderKeysList({
                                     type="button"
                                     disabled={loading}
                                     aria-busy={loading}
-                                    className="flex h-9 w-full items-center justify-between rounded-lg border border-transparent bg-gray-100 px-3 text-left text-sm text-gray-500 outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:h-11"
+                                    className="flex h-9 w-full items-center justify-between rounded-lg border border-transparent bg-gray-100 px-3 text-left text-sm text-gray-500 outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:h-11 scroll-mb-[calc(18rem+18px)]"
                                 >
                                     <span className="truncate">
                                         {t(
