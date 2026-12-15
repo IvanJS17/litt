@@ -11,7 +11,10 @@ governance invariants.
 [§34](UPSTREAM_COMPATIBILITY_LEDGER.md), PR #441, ancestor of `main`). The previous pin
 was cycle 13 (`4cbf434e9b0517dd94b6d37b23fd1dd959d5c919`, 2026-11-17, §33, PR #234). Topics approved
 but held back are listed in §34. Legal Data Hunter is deferred, the upstream support e-mail is
-rejected, and dependency bumps are adopted without Sentry.
+rejected, and dependency bumps are adopted without Sentry. **Since 2026-12-14 Sentry is no longer
+rejected:** the owner decided to report errors to LiTT's own Sentry project, sanitized and off without
+a DSN (ledger [§41](UPSTREAM_COMPATIBILITY_LEDGER.md)). A later upstream change to the Sentry files is
+taken only under the rules of §41.1; the rows above keep their dates as history.
 
 **Cycle 15 (2026-12-07) moved no pin:** its 7 commits (up to `72266139d777539ca8404b815402b87b19760d92`)
 were reviewed and ported by hand (PR #528, ledger [§36](UPSTREAM_COMPATIBILITY_LEDGER.md)); the pin

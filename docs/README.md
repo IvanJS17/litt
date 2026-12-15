@@ -83,6 +83,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 - [Manual and production deployment](deployment.md) — managed infrastructure, environment variables, migrations
 - [Production deploy and backup](../deploy/prod/README.md) — the production runbook (in Spanish)
 - [Word add-in install for production](../deploy/prod/word-addin-install.md) — installing the add-in for firm users
+- [Error reporting](observability.md) — the sanitized report line, LiTT's own Sentry project, what is and is never sent
 - [Troubleshooting](troubleshooting.md) — common local and production problems
 - [Safe local testing](safe-local-testing.md) — disposable resources, synthetic documents, secret handling
 - [Security policy](../SECURITY.md) — private vulnerability reporting
