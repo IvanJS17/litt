@@ -1,11 +1,13 @@
-// Local failure reporting for every backend runtime: the API process, the
+// Failure reporting for every backend runtime: the API process, the
 // in-process worker thread, the standalone worker process and one-shot jobs.
 //
-// LiTT sends no telemetry to third parties. Upstream's call sites name the
-// flow (`setOperation`), the stage (`markStage`) and the failure kind; here
-// that identity becomes one sanitized line in the server log. Only
-// allowlisted labels and technical codes are written (./diagnostics.ts):
-// never error messages, request data, `extra` payloads or stack text. The
+// Upstream's call sites name the flow (`setOperation`), the stage
+// (`markStage`) and the failure kind; here that identity becomes one
+// sanitized line in the server log and, when the deployment has its own
+// Sentry project (SENTRY_DSN, see ./sentry.ts), one event in that project.
+// Both sinks take the same fields, built from the allowlist in
+// ./diagnostics.ts: only allowlisted labels and technical codes, never error
+// messages, request data, `extra` payloads or stack text in the log line. The
 // call site keeps its own console line for the full local detail.
 
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -17,6 +19,10 @@ import {
   type Operation,
   type Stage,
 } from "./diagnostics";
+import { isReported, markErrorHandled } from "./reported";
+import { captureReport, flushSentry } from "./sentry";
+
+export { isReported, markErrorHandled };
 
 export type ReportLevel = "fatal" | "error" | "warning";
 
@@ -103,41 +109,6 @@ export function requestRoutePattern(
   return concrete ? `${concrete}` : base || undefined;
 }
 
-const reportedErrors = new WeakSet<object>();
-
-/** The owning boundary handled this outcome; suppress only its later copies. */
-export function markErrorHandled(error: unknown): void {
-  if (error && typeof error === "object") reportedErrors.add(error);
-}
-
-/** How far down an Error's `cause` chain isReported() looks. */
-const CAUSE_CHAIN_DEPTH = 8;
-
-/**
- * True when `value`, or any error in its `cause` chain, already went through
- * reportError (or was marked handled). Wrapping a reported failure for the
- * caller is the same failure, not a new one. Bounded and cycle-safe: `cause`
- * is arbitrary user-settable data.
- */
-export function isReported(value: unknown): boolean {
-  const seen = new Set<object>();
-  let current = value;
-  for (let depth = 0; depth < CAUSE_CHAIN_DEPTH; depth++) {
-    if (!current || typeof current !== "object" || seen.has(current)) {
-      return false;
-    }
-    if (reportedErrors.has(current)) return true;
-    seen.add(current);
-    try {
-      current = (current as { cause?: unknown }).cause;
-    } catch {
-      // A throwing accessor carries no signal; reporting must not throw.
-      return false;
-    }
-  }
-  return false;
-}
-
 function writeReport(
   level: ReportLevel,
   fields: Record<string, unknown>,
@@ -161,17 +132,31 @@ function reportFields(
   };
 }
 
+/** The Sentry sink: the same fields as the log line; never allowed to throw. */
+function sendReport(
+  error: unknown | undefined,
+  fields: Record<string, unknown>,
+  message?: string,
+): string | null {
+  try {
+    return captureReport(error, fields, message);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Write one sanitized report line for a failure. Always returns null: there
- * is no external event id.
+ * Write one sanitized report line for a failure and, when Sentry is on, send
+ * the same fields as one event. Returns the Sentry event id, or null.
  */
 export function reportError(
   error: unknown,
   context: ReportContext = {},
 ): string | null {
-  if (error && typeof error === "object") reportedErrors.add(error);
-  writeReport(context.level ?? "error", reportFields(context, error));
-  return null;
+  markErrorHandled(error);
+  const fields = reportFields(context, error);
+  writeReport(context.level ?? "error", fields);
+  return sendReport(error, fields);
 }
 
 /** A report without an Error object; the message must be source-authored. */
@@ -182,11 +167,13 @@ export function reportMessage(
   const fields = reportFields(context);
   if (isDiagnosticLabel(message)) fields.message = message;
   writeReport(context.level ?? "error", fields);
-  return null;
+  return sendReport(undefined, fields, isDiagnosticLabel(message) ? message : undefined);
 }
 
-/** Nothing is queued locally; kept so exit paths read the same as upstream. */
-export async function flushReports(_timeoutMs = 2_000): Promise<void> {}
+/** Flush queued Sentry events before a process exits; a no-op while it is off. */
+export async function flushReports(timeoutMs = 2_000): Promise<void> {
+  await flushSentry(timeoutMs);
+}
 
 /**
  * Run work whose failure must not fail the caller — a rollback, a cleanup,

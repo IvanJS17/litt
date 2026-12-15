@@ -5,7 +5,7 @@
 
 import type { Server } from "node:http";
 import { httpServerLimits, type HttpServerLimits } from "./runtimeConfig";
-import { reportError } from "./observability/report";
+import { flushReports, reportError } from "./observability/report";
 
 export interface LifecycleEffects {
   /** Operator-facing log line. */
@@ -148,6 +148,8 @@ export function createShutdown({
       await closeServer();
       stage = "shutdown-workers";
       await stopBackgroundWork();
+      // Events still queued for Sentry leave before the process does.
+      await flushReports();
       clearTimeout(forceExit);
       effects.logInfo("Shutdown complete");
       effects.exit(unexpectedErrorSeen(effects) ? 1 : 0);
@@ -222,6 +224,7 @@ export function installUnexpectedErrorHandlers({
     void Promise.resolve()
       .then(() => stop?.())
       .catch(() => {})
+      .then(() => flushReports())
       .finally(() => {
         clearTimeout(deadline);
         effects.exit(1);

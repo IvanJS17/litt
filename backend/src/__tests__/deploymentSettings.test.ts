@@ -10,8 +10,8 @@ import { parse } from "yaml";
 // and requires compose to pass each one to that service:
 //   request limits (RATE_LIMIT_*), HTTP server limits (HTTP_*_TIMEOUT_MS,
 //   HTTP_MAX_CONNECTIONS), connected applications (LITT_MCP_*), storage
-//   (STORAGE_QUOTA_*), per-person caps (DONNA_*, LITT_CITATION_*) and
-//   TRUST_PROXY_HOPS.
+//   (STORAGE_QUOTA_*), per-person caps (DONNA_*, LITT_CITATION_*),
+//   TRUST_PROXY_HOPS and error reporting (SENTRY_*).
 //
 // A name is taken from the non-test source as a quoted string ("NAME"), a read
 // of `env.NAME` / `process.env.NAME` / `process.env?.NAME`, or a destructuring
@@ -28,7 +28,7 @@ import { parse } from "yaml";
 const repoRoot = path.resolve(__dirname, "../../..");
 
 const FAMILY =
-  /^(RATE_LIMIT_|HTTP_(HEADERS_TIMEOUT|REQUEST_TIMEOUT|KEEP_ALIVE_TIMEOUT)_MS$|HTTP_MAX_CONNECTIONS$|LITT_MCP_|STORAGE_QUOTA_|R2_(ENDPOINT_URL|ACCESS_KEY_ID|SECRET_ACCESS_KEY|BUCKET_NAME)$|TYPESAFE_API_KEY$|DONNA_|LITT_CITATION|TRUST_PROXY_HOPS$)[A-Z0-9_]*$/;
+  /^(RATE_LIMIT_|HTTP_(HEADERS_TIMEOUT|REQUEST_TIMEOUT|KEEP_ALIVE_TIMEOUT)_MS$|HTTP_MAX_CONNECTIONS$|LITT_MCP_|STORAGE_QUOTA_|R2_(ENDPOINT_URL|ACCESS_KEY_ID|SECRET_ACCESS_KEY|BUCKET_NAME)$|TYPESAFE_API_KEY$|DONNA_|LITT_CITATION|TRUST_PROXY_HOPS$|SENTRY_)[A-Z0-9_]*$/;
 const NAME = "[A-Z][A-Z0-9_]{3,}";
 
 // service in compose.yaml -> where its source lives.
@@ -40,7 +40,10 @@ const SERVICES: Record<string, { roots: string[]; extensions: RegExp }> = {
 
 // service -> setting -> why compose does not pass it.
 const IGNORED: Record<string, Record<string, string>> = {
-  backend: {},
+  backend: {
+    SENTRY_ALLOW_IN_TESTS: "switch for the test suites only; a deployment never sets it",
+    SENTRY_ROLE: "the role is derived from the entry point; the override is for a local run",
+  },
   "litt-web": {},
   "litt-word": {},
 };
@@ -84,6 +87,8 @@ const WORKER_IGNORED: Record<string, string> = {
   RATE_LIMIT_UPLOAD_SESSION_POLL_WINDOW_MINUTES: "limiter of the upload routes; the worker serves no route",
   RATE_LIMIT_CLIENT_MCP_SEND_MAX: "limit of the client's «send draft» tool at /client-mcp, in the API; the worker sends no draft",
   RATE_LIMIT_CLIENT_MCP_SEND_MATTER_MAX: "limit of the client's «send draft» tool at /client-mcp, in the API; the worker sends no draft",
+  SENTRY_ALLOW_IN_TESTS: "switch for the test suites only; a deployment never sets it",
+  SENTRY_ROLE: "the role is derived from the entry point; the override is for a local run",
 };
 
 const isTestFile = (file: string) =>

@@ -170,12 +170,16 @@ describe("process entry points", () => {
   // Each process has its own Error.prototype, so each entry installs the hook
   // before any other module can log. The environment file is loaded just
   // before it, because lib/log.ts reads NODE_ENV when it is imported.
-  it.each(["index.ts", "worker.ts", "workerThread.ts"])(
-    "%s loads the environment, then imports the redaction, before anything else",
+  it.each(["index.ts", "worker.ts", "workerThread.ts", "whatsapp.ts"])(
+    "%s loads the environment, then the redaction, then the error reporting, before anything else",
     (file) => {
       const source = readFileSync(path.join(__dirname, "..", file), "utf8");
       const imports = source.split("\n").filter((line) => /^import\b/.test(line));
-      expect(imports.slice(0, 2)).toEqual(['import "dotenv/config";', 'import "./logRedaction";']);
+      expect(imports.slice(0, 3)).toEqual([
+        'import "dotenv/config";',
+        'import "./logRedaction";',
+        'import "./instrument";',
+      ]);
     },
   );
 });

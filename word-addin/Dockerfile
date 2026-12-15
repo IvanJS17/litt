@@ -27,9 +27,17 @@ ARG WORD_ADDIN_PUBLIC_URL
 # from. webpack.config.js bakes it into the "Código fuente" link and fails the
 # production build without it.
 ARG GIT_SHA=
+# Optional: the DSN of the add-in's own Sentry project, baked into the static
+# bundle. Empty (the default) = the add-in sends no error reports. It must be
+# the same DSN the server gets as SENTRY_DSN at run time: that one names the
+# only origin the pane's content-security policy lets it reach.
+ARG REACT_APP_SENTRY_DSN=
+ARG REACT_APP_SENTRY_ENVIRONMENT=
 ENV REACT_APP_API_BASE_URL=/api \
     REACT_APP_WEB_APP_URL=$REACT_APP_WEB_APP_URL \
-    WORD_ADDIN_PUBLIC_URL=$WORD_ADDIN_PUBLIC_URL
+    WORD_ADDIN_PUBLIC_URL=$WORD_ADDIN_PUBLIC_URL \
+    REACT_APP_SENTRY_DSN=$REACT_APP_SENTRY_DSN \
+    REACT_APP_SENTRY_ENVIRONMENT=$REACT_APP_SENTRY_ENVIRONMENT
 RUN npm run build
 
 FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb

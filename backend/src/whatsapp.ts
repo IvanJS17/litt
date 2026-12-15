@@ -10,6 +10,7 @@
 
 import "dotenv/config";
 import "./logRedaction";
+import "./instrument";
 
 import { installUnexpectedErrorHandlers, unexpectedErrorSeen } from "./lib/processLifecycle";
 import { drainStdout } from "./lib/log";

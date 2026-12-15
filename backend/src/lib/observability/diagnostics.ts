@@ -1,10 +1,13 @@
 /**
- * Diagnostic vocabulary for local, sanitized error logs. Adapted from
- * upstream's privacy boundary with the telemetry SDK removed: LiTT sends no
- * telemetry to third parties, so these helpers only decide which labels and
- * technical codes may appear in the server log (see ./report.ts).
- * Never infer whether arbitrary text is PII: keep only source-authored
- * labels, fixed protocol vocabulary and identifiers of known shape.
+ * Diagnostic vocabulary for sanitized error reports: the one allowlist behind
+ * both sinks, the `[report]` server-log line (./report.ts) and the Sentry
+ * events of LiTT's own project (./sentryPrivacy.ts, which rebuilds every
+ * outgoing event from these helpers). Adapted from upstream's privacy
+ * boundary. Never infer whether arbitrary text is PII: keep only
+ * source-authored labels, fixed protocol vocabulary and identifiers of known
+ * shape. Mirrored byte for byte in packages/client/src/diagnostics.ts (the
+ * backend cannot import the packages tree); sentryMirror.test.ts fails the
+ * moment the two copies differ, so edit both or neither.
  */
 type RecordValue = Record<string, unknown>;
 
@@ -31,7 +34,7 @@ const PROVIDER_MESSAGE_CHARS = 4_096;
 /** @ai-sdk/gateway's own instance marker (GatewayError.isInstance); its classes are not exported. */
 const GATEWAY_ERROR = Symbol.for('vercel.ai.gateway.error');
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Application-authored diagnostic labels. New labels need no registration.
  * Keep them static in source, never derive them from user/dependency data.
@@ -59,7 +62,7 @@ export function identifyApplicationError(error: object, kind: ErrorKind): void {
 
 /** Fixed external protocol vocabulary; application labels use the source contract above. */
 export const DIAGNOSTIC_VOCABULARY: Record<string, ReadonlySet<string>> = Object.fromEntries(Object.entries({
-  service: 'mike-backend mike-frontend mike-word-addin',
+  service: 'litt-backend litt-frontend litt-word-addin',
   role: 'api worker worker-thread job',
   runtime: 'browser server edge',
   surface: 'taskpane commands dialog',
@@ -95,8 +98,8 @@ export const DIAGNOSTIC_VOCABULARY: Record<string, ReadonlySet<string>> = Object
   warning_name: 'Warning DeprecationWarning ExperimentalWarning MaxListenersExceededWarning TimeoutOverflowWarning TimeoutNegativeWarning UnsupportedWarning',
 }).map(([key, values]) => [key, new Set(values.split(' '))]));
 const ENUMS = DIAGNOSTIC_VOCABULARY;
-const ROUTE_PARTS = new Set(('word-chat orgs single-documents tabular-review quick-actions workflow-addons audit manifest-signing-key api auth login logout refresh session user users projects directory people access memory ids filter-options folder-paths resolve folder documents versions files folders upload uploads upload-sessions parts complete abort content download preview source text conversion chats chat messages stream cancel assistant tabular tabular-reviews reviews rows columns cells run results export workflows playbooks templates library models configured ollama openrouter vercel opencode-go bedrock azure azure-foundry vertex xai custom settings profile organizations members permissions shares keys api-keys health observability').split(' '));
-const ID_KEYS = new Set(('request_id requestId document_id documentId file_id fileId job_id jobId review_id reviewId row_id rowId session_id sessionId version_id versionId run_id import_id playbook_id').split(' '));
+const ROUTE_PARTS = new Set(('word-chat orgs single-documents tabular-review quick-actions workflow-addons audit manifest-signing-key api auth login logout refresh session user users projects directory people access memory ids filter-options folder-paths resolve folder documents versions files folders upload uploads upload-sessions parts complete abort content download preview source text conversion chats chat messages stream cancel assistant tabular tabular-reviews reviews rows columns cells run results export workflows playbooks templates library models configured ollama openrouter vercel opencode-go bedrock azure azure-foundry vertex xai custom settings profile organizations members permissions shares keys api-keys health observability assistant help history ide matters matter client-library drive executions panel profile radar report requests papelera rule-proposals appearance byok connectors memory models security storage training mentor members private-content').split(' '));
+export const ID_KEYS = new Set(('request_id requestId document_id documentId file_id fileId job_id jobId review_id reviewId row_id rowId session_id sessionId version_id versionId run_id import_id playbook_id').split(' '));
 const CONFIGURATION_FIELDS = new Set('SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_ANON_KEY SUPABASE_SECRET_KEY AUTH_HANDOFF_ENCRYPTION_SECRET DOWNLOAD_SIGNING_SECRET USER_API_KEYS_ENCRYPTION_SECRET MCP_CONNECTORS_ENCRYPTION_SECRET FRONTEND_URL API_PUBLIC_URL WORD_ADDIN_URL GIT_SHA'.split(' '));
 
 function record(value: unknown): RecordValue {
