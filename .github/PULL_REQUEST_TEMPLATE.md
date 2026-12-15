@@ -29,7 +29,7 @@
 - [ ] Tenancy and RLS: new queries and mutations check organization, workspace and matter access; new tables have RLS.
 - [ ] BYOK: provider, model and key come from the user's own configuration, with no silent fallback to another key or model.
 - [ ] Audit: audit and AI evidence records stay insert-only (no update or delete path).
-- [ ] No telemetry: nothing is sent to a third party.
+- [ ] No telemetry: nothing is sent to a third party, except error reports to LiTT's own Sentry project through the diagnostic allowlist (`docs/observability.md`).
 - [ ] i18n: user-facing text is in the es-MX catalog (and en-US).
 - [ ] Migrations: `backend/migrations/` file named per AGENTS.md, with `backend/schema.sql` and the `schema_migrations` list updated in the same change.
 - [ ] Legal texts in `frontend/src/content/legal/` are unchanged, or the owner approved the change.

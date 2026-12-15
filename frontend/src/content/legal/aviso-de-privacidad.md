@@ -1,8 +1,8 @@
 # Aviso de Privacidad de LiTT
 
-**Última actualización:** 20 de noviembre de 2026
+**Última actualización:** 15 de diciembre de 2026
 
-**Entrada en vigor:** 20 de noviembre de 2026
+**Entrada en vigor:** 15 de diciembre de 2026
 
 ## 1. Quién es el responsable
 
@@ -29,7 +29,7 @@ cuestionario para solicitar acceso o anotarse en una lista de espera, aunque no 
 sección 14 explica ese tratamiento.
 
 **b) LiTT como encargado.** Cuando un despacho, o una persona que trabaja por su cuenta, sube
-documentos, escribe en el chat o crea asuntos, revisiones, flujos de trabajo o playbooks, ese
+documentos, escribe en el chat o crea asuntos, revisiones, skills o playbooks, ese
 contenido puede incluir datos de sus clientes, contrapartes y otras personas. Respecto de ese
 contenido, el despacho o la persona que lo sube es el **responsable**, y LiTT es su **encargado**:
 lo trata solo por su cuenta y para prestarle el servicio. Lo mismo vale para los datos de
@@ -79,7 +79,7 @@ solicitas y, por eso, no requieren tu consentimiento:
 1. Crear, verificar y administrar tu cuenta, y permitirte iniciar sesión de forma segura.
 2. Operar los despachos, espacios de trabajo y asuntos: membresías, funciones, invitaciones y
    permisos.
-3. Prestar las funciones de LiTT: chat sobre documentos, revisión tabular, flujos de trabajo,
+3. Prestar las funciones de LiTT: chat sobre documentos, revisión tabular, skills,
    playbooks, solicitudes de clientes, complemento de Word y formación de pasantes y juniors. En
    los proyectos (así se llaman los asuntos en la aplicación) con Donna activada, esto incluye proponer a qué abogado del proyecto conviene
    asignar cada solicitud nueva, con un identificador interno y su función en el proyecto.
@@ -89,8 +89,8 @@ solicitas y, por eso, no requieren tu consentimiento:
 5. Personalizar las respuestas del asistente con tu perfil, tus instrucciones y tu memoria.
 6. Enviarte los correos del sistema: confirmación de cuenta, recuperación de contraseña,
    invitaciones y cambio de correo.
-7. Proteger el servicio: prevenir accesos indebidos, investigar incidentes y llevar los registros
-   de auditoría.
+7. Proteger y mantener el servicio: detectar y corregir fallas y lentitud, prevenir accesos
+   indebidos, investigar incidentes y llevar los registros de auditoría.
 8. Atender tus solicitudes de soporte y tus derechos, incluida la descarga y el borrado de tus
    datos.
 9. Cumplir obligaciones legales y atender requerimientos de autoridad competente.
@@ -123,8 +123,9 @@ cuenta y para prestarnos su servicio:
 | Neubox | Envío de los correos del sistema desde no-reply@asteroitt.com | Estados Unidos (Dallas) |
 | TypeSafe AI, Inc. | Verificación de citas: estima si el texto que citan las respuestas del asistente, las celdas de las revisiones tabulares y los borradores de playbook respalda lo que en ellos se afirma. Recibe, por cada cita, la oración o la regla que lleva la cita, el texto citado y un fragmento breve del texto que lo rodea; no recibe datos de tu cuenta | Estados Unidos; algunos de sus subencargados operan también en otros países |
 | TypeSafe AI, Inc. | Clasificación de solicitudes (Donna), solo en los proyectos que la tienen activada: propone el tipo, la complejidad, la urgencia y a qué abogado del proyecto conviene asignar cada solicitud nueva. Recibe el título y el texto de la solicitud y de todos sus documentos, hasta el tope de tamaño que indica la aplicación, la lista de tipos de solicitud del despacho y, de cada abogado que puede llevarla, un identificador interno y su función en el proyecto; no recibe su nombre ni su correo | Estados Unidos; algunos de sus subencargados operan también en otros países |
+| Functional Software, Inc. (Sentry) | Monitoreo de errores: recibe un reporte técnico cuando algo falla en el servidor de LiTT, en la aplicación web o en el complemento de Word, y los tiempos de 1 de cada 10 solicitudes para medir la lentitud. No recibe nombres, correos, documentos, chats, instrucciones ni respuestas de los modelos | Estados Unidos |
 
-El servidor, el correo saliente y TypeSafe están fuera de México, y Cloudflare y algunos
+El servidor, el correo saliente, TypeSafe y Sentry están fuera de México, y Cloudflare y algunos
 subencargados de TypeSafe pueden tratar los datos en otros países. Al ser nuestros encargados,
 esa comunicación no es una transferencia y no requiere tu consentimiento.
 
@@ -148,9 +149,11 @@ reconocer, ejercer o defender un derecho en un proceso judicial. Los servicios q
 usas con tu llave no son encargados nuestros; la sección 6 explica qué reciben y en qué
 condiciones.
 
-**Sin telemetría de terceros.** LiTT no envía datos de uso a servicios externos de analítica,
-publicidad o monitoreo de errores. Las estadísticas de la finalidad 11 de la sección 4 se
-preparan dentro de LiTT.
+**Monitoreo de errores con Sentry.** Para detectar y corregir fallas, LiTT usa Sentry, de Functional Software, Inc., con una cuenta propia y con los datos en Estados Unidos. El servidor de LiTT, la aplicación web y el complemento de Word le envían un reporte cuando algo falla y, para medir la lentitud, los tiempos de 1 de cada 10 solicitudes. El reporte incluye el tipo de error, la etapa y el componente donde ocurrió, la ruta genérica de la pantalla o de la llamada, sin nombres (por ejemplo, `/projects/:id/documents/:id`), el código de estado, el proveedor de IA involucrado y su tipo de error, identificadores internos, el lugar del código donde falló (archivo, línea y función), la versión y el entorno de LiTT, el nombre y la versión del navegador o del motor del servidor, otros datos técnicos fijos de la operación, del programa y del equipo (por ejemplo, códigos de error y, en el complemento de Word, el programa de Office y la plataforma) y, en la muestra, los tiempos de la solicitud.
+
+El reporte nunca incluye nombres ni correos; el texto ni el nombre de los documentos; chats, instrucciones ni respuestas de los modelos; el contenido de las solicitudes, las cookies, las cabeceras ni los parámetros de la dirección; ni el texto de los mensajes de error. LiTT no graba la pantalla. La dirección IP no forma parte del reporte, pero Sentry conoce la dirección de red desde la que lo recibe: la del servidor de LiTT o, en los errores de la aplicación web y del complemento de Word, la de tu navegador. Sentry conserva los reportes según la configuración de la cuenta de LiTT.
+
+El monitoreo de errores no es analítica de uso ni publicidad. LiTT no envía datos de uso a servicios externos de analítica o publicidad. Las estadísticas de la finalidad 11 de la sección 4 se preparan dentro de LiTT.
 
 ## 6. Servicios que tú eliges: proveedores de IA, búsqueda web, lectura de escaneados, Google y otros conectores
 

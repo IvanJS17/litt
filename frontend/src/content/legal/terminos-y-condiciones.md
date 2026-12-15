@@ -1,8 +1,8 @@
 # Términos y Condiciones de LiTT (Beta)
 
-**Última actualización:** 20 de noviembre de 2026
+**Última actualización:** 15 de diciembre de 2026
 
-**Entrada en vigor:** 20 de noviembre de 2026
+**Entrada en vigor:** 15 de diciembre de 2026
 
 ## 1. Quiénes somos y qué regulan estos Términos
 
@@ -45,7 +45,7 @@ participes en la Beta.
   En la aplicación se llama «proyecto». Puede ser privado, en cuyo caso solo lo ve su equipo
   (ver la cláusula 5).
 - **Contenido:** todo lo que un Usuario o un despacho sube, escribe o crea en el Servicio:
-  documentos, mensajes, instrucciones, playbooks, flujos de trabajo y revisiones.
+  documentos, mensajes, instrucciones, playbooks, skills y revisiones.
 - **Resultado:** la respuesta, el análisis, el borrador o cualquier otro texto que el Servicio
   genera con un modelo de inteligencia artificial.
 - **Abogado responsable:** el abogado del despacho que revisa y aprueba un Resultado antes de que
@@ -66,7 +66,7 @@ participes en la Beta.
 ## 3. El Servicio
 
 LiTT permite, entre otras funciones, conversar con un asistente de IA sobre documentos, hacer
-revisiones tabulares de varios documentos, ejecutar flujos de trabajo y playbooks, llevar las
+revisiones tabulares de varios documentos, ejecutar skills y playbooks, llevar las
 solicitudes de los clientes de un despacho con propuestas de Donna, trabajar desde Microsoft Word
 y acompañar la formación de pasantes y juniors con un mentor.
 
@@ -359,7 +359,8 @@ con el consentimiento o la base legal para tratar los datos personales que inclu
    3. mantener medidas de seguridad administrativas, técnicas y físicas razonables;
    4. usar solo los proveedores que se listan en la sección 5 del Aviso de Privacidad: los de
       infraestructura y TypeSafe, para la verificación de citas (cláusula 6.14) y la clasificación
-      de solicitudes (cláusula 6.15.1). El despacho autoriza su uso al aceptar estos Términos. LiTT
+      de solicitudes (cláusula 6.15.1). Esa lista incluye también a Sentry, para el monitoreo de
+      errores, que no recibe Contenido. El despacho autoriza su uso al aceptar estos Términos. LiTT
       avisará con anticipación cualquier cambio en esa lista;
    5. avisar al despacho sin demora de cualquier vulneración de seguridad que afecte su
       Contenido;
@@ -500,7 +501,7 @@ Si encuentras una vulnerabilidad, sigue la cláusula 8.8.
    entregan a clientes, y descargarlos con regularidad. LiTT no es un archivo ni un sistema de
    custodia de expedientes. Si no respaldas tu información, asumes el riesgo de perderla.
 6. **Servicios de terceros.** El Servicio depende de terceros que LiTT no controla: los
-   proveedores de hospedaje, almacenamiento, nombres de dominio, correo, verificación de citas y clasificación de solicitudes que
+   proveedores de hospedaje, almacenamiento, nombres de dominio, correo, verificación de citas, clasificación de solicitudes y monitoreo de errores que
    se listan en el Aviso de Privacidad; tu Proveedor de IA; Google y los demás conectores; y tu propia conexión. Sus
    fallas, interrupciones, cambios o incidentes pueden afectar el Servicio, y LiTT no responde por
    ellos (cláusula 16).

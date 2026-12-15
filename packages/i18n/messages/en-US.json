@@ -3470,8 +3470,8 @@
         "title": "Each firm kept apart"
       },
       "i2": {
-        "body": "We don’t send error reports or usage data to other companies.",
-        "title": "No third-party telemetry"
+        "body": "To fix failures and slowdowns, LiTT sends Sentry technical reports with no names, emails, documents or chats. It isn’t analytics or advertising.",
+        "title": "Error reports, without your content"
       },
       "i3": {
         "body": "The audit log and the evidence of what the AI did only accept new entries. Accepting or rejecting a change, in LiTT or from Claude or ChatGPT, creates a new version and leaves the previous one intact.",
