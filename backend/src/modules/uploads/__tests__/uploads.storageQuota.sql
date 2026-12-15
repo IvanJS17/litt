@@ -193,7 +193,7 @@ begin
   -- limit, up to 10 % of the limit over it; a new document is refused at the limit.
   assert pg_temp.save_edit(u2, 1, firm, null) = 'opened', 'a version save at exactly the limit is accepted';
   assert pg_temp.open_session(gen_random_uuid(), u2, 1, firm, null) = 'storage_quota_exceeded', 'a new document is still refused at the limit';
-  assert pg_temp.open_session(gen_random_uuid(), u2, 1, firm, null, 'workflow_reference_create', jsonb_build_object('workflow_id', gen_random_uuid())) = 'storage_quota_exceeded', 'the older workflow-file purpose creates documents and gets no margin';
+  assert pg_temp.open_session(gen_random_uuid(), u2, 1, firm, null, 'skill_reference_create', jsonb_build_object('skill_id', gen_random_uuid())) = 'storage_quota_exceeded', 'the older skill-file purpose creates documents and gets no margin';
   assert pg_temp.save_edit(u2, 1000 * members / 10 - 1, firm, null) = 'opened', 'a version save up to the margin is accepted';
   assert pg_temp.save_edit(u2, 1, firm, null) = 'storage_quota_exceeded', 'a version save beyond the margin is refused';
   assert pg_temp.used(firm, null) = 1000 * members + 1000 * members / 10, 'the margin is a tenth of the limit';

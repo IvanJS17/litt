@@ -28,7 +28,7 @@ function Harness({
   voluntary,
   onBack,
   working,
-  workflowRun,
+  skillRun,
   reveal,
 }: {
   start?: string;
@@ -41,7 +41,7 @@ function Harness({
   voluntary?: boolean;
   onBack?: () => void;
   working?: "preparing" | "ready" | "saved" | null;
-  workflowRun?: boolean;
+  skillRun?: boolean;
   reveal?: boolean;
 }) {
   const [attempt, setAttempt] = useState(start);
@@ -62,7 +62,7 @@ function Harness({
         voluntary={voluntary}
         onBack={onBack}
         working={working}
-        workflowRun={workflowRun}
+        skillRun={skillRun}
         revealOnOpen={reveal}
         text={betText}
       />
@@ -386,18 +386,18 @@ describe("while LiTT works on the answer", () => {
   });
 });
 
-// A chat started from a workflow: the work is a draft, so the card speaks of
+// A chat started from a skill: the work is a draft, so the card speaks of
 // what it should say, not of an answer to a question.
-describe("a card for a workflow's work", () => {
+describe("a card for a skill's work", () => {
   it("names the work instead of an answer, in the title and in every state", () => {
-    const { rerender } = render(<Harness workflowRun working="preparing" />);
-    expect(screen.getByRole("heading", { name: betText.workflow.title })).toBeInTheDocument();
+    const { rerender } = render(<Harness skillRun working="preparing" />);
+    expect(screen.getByRole("heading", { name: betText.skill.title })).toBeInTheDocument();
     expect(screen.queryByText(betText.title)).not.toBeInTheDocument();
-    expect(screen.getByText(betText.workflow.workingPreparing)).toBeInTheDocument();
-    rerender(<Harness workflowRun working="ready" />);
-    expect(screen.getByText(betText.workflow.workingReady)).toBeInTheDocument();
-    rerender(<Harness workflowRun working="saved" />);
-    expect(screen.getByText(betText.workflow.workingSaved)).toBeInTheDocument();
+    expect(screen.getByText(betText.skill.workingPreparing)).toBeInTheDocument();
+    rerender(<Harness skillRun working="ready" />);
+    expect(screen.getByText(betText.skill.workingReady)).toBeInTheDocument();
+    rerender(<Harness skillRun working="saved" />);
+    expect(screen.getByText(betText.skill.workingSaved)).toBeInTheDocument();
   });
 
   it("keeps the ordinary words for an ordinary question", () => {

@@ -25,7 +25,7 @@ vi.mock("../../../word-addin/src/taskpane/api/mikeApi", async (importOriginal) =
         inOrganization: false,
     })),
     getUserProfile: vi.fn(async () => ({})),
-    listWorkflows: vi.fn(async () => []),
+    listSkills: vi.fn(async () => []),
 }));
 vi.mock("../../../word-addin/src/taskpane/hooks/useSelectedModel", () => ({
     useSelectedModel: () => ["gpt-6-luna", vi.fn(), true],
@@ -56,8 +56,8 @@ vi.mock("../../../word-addin/src/taskpane/components/documents/DirectoryIcons", 
 vi.mock("../../../word-addin/src/taskpane/components/documents/DocumentSourceMenu", () => ({
     DocumentSourceMenu: () => null,
 }));
-vi.mock("../../../word-addin/src/taskpane/components/workflows/WorkflowModal", () => ({
-    WorkflowModal: () => null,
+vi.mock("../../../word-addin/src/taskpane/components/skills/SkillModal", () => ({
+    SkillModal: () => null,
 }));
 vi.mock("../../../word-addin/src/taskpane/components/playbooks/PlaybookModal", () => ({
     PlaybookModal: () => null,
@@ -104,8 +104,8 @@ async function composer(locale: Locale = "en-US", extra: Record<string, unknown>
                 chatReasoningLevel="high"
                 isResponseLoading={false}
                 requestError={null}
-                selectedWorkflow={null}
-                onSelectedWorkflowChange={vi.fn()}
+                selectedSkill={null}
+                onSelectedSkillChange={vi.fn()}
                 onSubmit={onSubmit}
                 onCancel={vi.fn()}
                 onDismissRequestError={vi.fn()}

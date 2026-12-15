@@ -1,6 +1,6 @@
 // Routes that change who belongs to a firm, what role they hold, who is
 // invited, a firm's settings, or who can reach a matter, a conversation, a
-// review, a workflow or a playbook (access, sharing, visibility, moving a
+// review, a skill or a playbook (access, sharing, visibility, moving a
 // review into or out of a matter), or who mentors whom, need the second factor
 // when the acting account has one (`requireMfaIfEnrolled`).
 //
@@ -15,7 +15,7 @@
 // Scope: the test goes by the route's own path as registered in its router, not
 // by the prefix the router is mounted under. Routes whose path does not name
 // one of those things but whose body can change who can reach something (the
-// visibility of a matter or a workflow, the matter of a review) carry a
+// visibility of a matter or a skill, the matter of a review) carry a
 // conditional guard (`requireMfaIfBodyCarries`); they are listed in
 // CONDITIONAL below and checked one by one.
 
@@ -53,7 +53,7 @@ const ALLOWLIST: { label: string; reason: string }[] = [
 // Routes that ask for the second factor only when the body carries the field that changes who can reach the item.
 const CONDITIONAL: { method: string; path: string; file: string; field: string }[] = [
     { method: "patch", path: "/:projectId", file: "projects/projects.routes.ts", field: "visibility" },
-    { method: "patch", path: "/:workflowId", file: "workflows/workflows.routes.ts", field: "visibility" },
+    { method: "patch", path: "/:skillId", file: "skills/skills.routes.ts", field: "visibility" },
     { method: "patch", path: "/:reviewId", file: "tabular/tabular.routes.ts", field: "project_id" },
     { method: "patch", path: "/:typeId", file: "requests/requests.routes.ts", field: "formative" },
 ];
@@ -285,7 +285,7 @@ const ROLLBACK_ONLY: Record<string, string> = {
     createSplitDocuments: "removes the documents it has just created when the split fails",
     convertDocument: "removes the copy it has just created when the conversion fails",
     assignOrCopyDocument: "removes the copy it has just made when the copy fails",
-    copyDocumentsToWorkflowAssets: "removes the rows and objects it has just copied when the copy fails",
+    copyDocumentsToSkillAssets: "removes the rows and objects it has just copied when the copy fails",
     runToolCalls: "removes the documents rows a tool has just replicated when recording their versions fails",
     addPlaybookSourceBytes: "removes the staged upload of a source that could not be added",
     queuePlaybookDraft: "removes the staged uploads once the draft has taken them",
@@ -306,8 +306,8 @@ const MUST_FIND: [string, string, string][] = [
     ["delete", "/:projectId", "projects/projects.routes.ts"],
     ["delete", "/:kind/folders/:folderId", "library/library.routes.ts"],
     ["post", "/:kind/documents/bulk-delete", "library/library.routes.ts"],
-    ["delete", "/:workflowId", "workflows/workflows.routes.ts"],
-    ["delete", "/:workflowId/assets/:assetId", "workflows/workflows.routes.ts"],
+    ["delete", "/:skillId", "skills/skills.routes.ts"],
+    ["delete", "/:skillId/assets/:assetId", "skills/skills.routes.ts"],
     ["delete", "/projects", "user/user.routes.ts"],
     ["post", "/:orgId/archives/delete", "orgs/orgs.routes.ts"],
     // Guarded although they only erase the account or a staged upload: they stay watched, so removing the guard fails.

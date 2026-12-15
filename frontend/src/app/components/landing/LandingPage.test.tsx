@@ -226,7 +226,7 @@ describe("the public start page without a session", () => {
             "Assistant",
             "Projects",
             "Tabular review",
-            "Workflows and playbooks",
+            "Skills and playbooks",
             "Legal sources",
             "Also, for the client and from your AI.",
         ]);
@@ -430,7 +430,7 @@ describe("the hero's example: the assistant at work", () => {
         expect([...steps].map((li) => li.textContent)).toEqual([
             "Read Lease — Tlalnepantla Warehouse.pdf",
             "Read Account statement — October 2026.pdf",
-            "Used the “Payment demand” workflow",
+            "Used the “Payment demand” skill",
             "Drafted Demand letter.docx",
         ]);
         expect(screen.getByText(/^The tenant owes the September and October rent/)).toHaveTextContent(
@@ -782,10 +782,10 @@ describe("why LiTT: keys, models and your own servers", () => {
         expect(screen.getByText("Nothing leaves the network.")).toBeInTheDocument();
     });
 
-    it("has the projects and workflows examples as described images", () => {
+    it("has the projects and skills examples as described images", () => {
         render(<LandingPage signedIn={false} />);
         expect(screen.getByRole("img", { name: /^Example: the Tlalnepantla Warehouse project with six documents/ })).toBeInTheDocument();
-        expect(screen.getByRole("img", { name: /^Example: five of the firm’s workflows and playbooks/ })).toBeInTheDocument();
+        expect(screen.getByRole("img", { name: /^Example: five of the firm’s skills and playbooks/ })).toBeInTheDocument();
     });
 
     it("links the repository from the access section, in another tab", () => {

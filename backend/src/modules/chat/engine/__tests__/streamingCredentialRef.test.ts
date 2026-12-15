@@ -16,7 +16,7 @@ const { streamChatWithTools, runToolCalls } = vi.hoisted(() => ({
     docsFound: [],
     docsCreated: [],
     docsReplicated: [],
-    workflowsApplied: [],
+    skillsApplied: [],
     docsEdited: [],
     askInputsEvents: [],
     mcpEvents: [],

@@ -97,13 +97,13 @@ function resetState() {
                 created_at: "t3",
             },
         ],
-        workflows: [
+        skills: [
             {
-                id: "workflow-1",
+                id: "skill-1",
                 user_id: "owner-1",
                 org_id: "org-1",
                 visibility: "organization",
-                title: "Disclosure workflow",
+                title: "Disclosure skill",
                 type: "tabular",
                 created_at: "t4",
             },
@@ -635,7 +635,7 @@ describe("org membership", () => {
         expect((await request(app).delete("/orgs/org-1/members/member-1").set(...AUTH)).status).toBe(204);
     });
 
-    // A member's public projects and workflows that nobody else owns are
+    // A member's public projects and skills that nobody else owns are
     // handed to a named successor before they can go.
     describe("with work only they own", () => {
         beforeEach(() => {
@@ -661,7 +661,7 @@ describe("org membership", () => {
             expect(res.status).toBe(200);
             expect(res.body).toEqual({
                 projects: [{ id: "proj-public", title: "Public matter" }],
-                workflows: [],
+                skills: [],
                 chats: 1,
                 reviews: 0,
                 documents: 0,
@@ -669,7 +669,7 @@ describe("org membership", () => {
                 sharedReviews: 0,
                 sharedDocuments: 0,
                 privateProjects: 0,
-                privateWorkflows: 0,
+                privateSkills: 0,
             });
         });
 

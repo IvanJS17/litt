@@ -42,12 +42,12 @@ describe("MCP catalog", () => {
     });
     it("classifies the layer 2a tools: reads on litt.read, runs on litt.run, compare and convert on litt.write, none destructive, none in mode B", () => {
         const expected: Record<string, { scope: string; lane: string; readOnly: boolean; audit: string }> = {
-            list_workflows: { scope: "litt.read", lane: "read", readOnly: true, audit: "call" },
-            // The workflow's text goes to the client's AI: strict, like get_playbook.
-            get_workflow: { scope: "litt.read", lane: "read", readOnly: true, audit: "strict" },
+            list_skills: { scope: "litt.read", lane: "read", readOnly: true, audit: "call" },
+            // The skill's text goes to the client's AI: strict, like get_playbook.
+            get_skill: { scope: "litt.read", lane: "read", readOnly: true, audit: "strict" },
             list_quick_actions: { scope: "litt.read", lane: "read", readOnly: true, audit: "call" },
             preview_document_conversion: { scope: "litt.read", lane: "read", readOnly: true, audit: "call" },
-            run_workflow: { scope: "litt.run", lane: "write", readOnly: false, audit: "strict" },
+            run_skill: { scope: "litt.run", lane: "write", readOnly: false, audit: "strict" },
             run_quick_action: { scope: "litt.run", lane: "write", readOnly: false, audit: "strict" },
             compare_documents: { scope: "litt.write", lane: "write", readOnly: false, audit: "strict" },
             convert_document: { scope: "litt.write", lane: "write", readOnly: false, audit: "strict" },
@@ -95,7 +95,7 @@ describe("MCP catalog", () => {
             start_project_chat: "background",
             send_project_chat_message: "background",
             send_tabular_chat_message: "background",
-            run_workflow: "background",
+            run_skill: "background",
             run_quick_action: "background",
             read_scanned_document: "background",
             compare_documents: "sync",
@@ -244,7 +244,7 @@ describe("MCP catalog", () => {
         const { toolFor } = await import("../mcp.context.js");
         const names = new Set(MCP_TOOLS);
         for (const tool of Object.values(toolFor)) expect(names.has(tool), tool.name).toBe(true);
-        expect(Object.values(toolFor).map((t) => t.name).sort()).toEqual(["get_client_profile", "get_firm_profile", "get_playbook", "get_workflow"]);
+        expect(Object.values(toolFor).map((t) => t.name).sort()).toEqual(["get_client_profile", "get_firm_profile", "get_playbook", "get_skill"]);
         // Every one is a read that takes document or firm text out, so its audit is strict.
         for (const tool of Object.values(toolFor)) expect(tool, tool.name).toMatchObject({ readOnly: true, audit: "strict", scope: "litt.read" });
     });
@@ -261,7 +261,7 @@ describe("MCP catalog", () => {
 
     // What a connected-application tool must not do, because the web asks the second factor for it and a tool
     // call cannot answer that prompt (design §6.3): change who can reach a matter, a conversation, a review, a
-    // workflow or a playbook, change visibility, mentors and pupils, or the firm's members, roles, invitations
+    // skill or a playbook, change visibility, mentors and pupils, or the firm's members, roles, invitations
     // and settings.
     //
     // (a) The routes the tools stand on: the set of routes that carry a guard is exactly this list.
@@ -271,14 +271,14 @@ describe("MCP catalog", () => {
         "POST /:reviewId/access (tabular/tabular.routes.ts tabularRouter): grants or changes who can open a review",
         "DELETE /:reviewId/access/:email (tabular/tabular.routes.ts tabularRouter): removes someone's access to a review",
         "PATCH /:reviewId (tabular/tabular.routes.ts tabularRouter): only when the body carries project_id, which moves a review into or out of a matter",
-        "PATCH /:workflowId (workflows/workflows.routes.ts workflowsRouter): only when the body sets the workflow's visibility",
-        "DELETE /:workflowId/shares/:shareId (workflows/workflows.routes.ts workflowsRouter): unshares a workflow",
-        "POST /:workflowId/share (workflows/workflows.routes.ts workflowsRouter): shares a workflow",
+        "PATCH /:skillId (skills/skills.routes.ts skillsRouter): only when the body sets the skill's visibility",
+        "DELETE /:skillId/shares/:shareId (skills/skills.routes.ts skillsRouter): unshares a skill",
+        "POST /:skillId/share (skills/skills.routes.ts skillsRouter): shares a skill",
         // Permanent destruction of document bytes (AGENTS.md security rule 1): a connected application never deletes, it only moves to the Papelera.
         "DELETE /:documentId (documents/documents.routes.ts documentsRouter): deletes a document and its files for good; no tool stands on it",
         "DELETE /:documentId/versions/:versionId (documents/documents.routes.ts documentsRouter): deletes a version's file for good; no tool stands on it",
-        "DELETE /:workflowId (workflows/workflows.routes.ts workflowsRouter): deletes a workflow and the documents attached to it; no tool stands on it",
-        "DELETE /:workflowId/assets/:assetId (workflows/workflows.routes.ts workflowsRouter): deletes a document attached to a workflow; no tool stands on it",
+        "DELETE /:skillId (skills/skills.routes.ts skillsRouter): deletes a skill and the documents attached to it; no tool stands on it",
+        "DELETE /:skillId/assets/:assetId (skills/skills.routes.ts skillsRouter): deletes a document attached to a skill; no tool stands on it",
     ];
     // (b) The service functions those guarded routes (and the other guarded sharing, membership, mentoring and settings routes) call.
     const GUARDED_SERVICE_FUNCTIONS = [
@@ -286,8 +286,8 @@ describe("MCP catalog", () => {
         "grantProjectAccess", "revokeProjectAccess", "grantChatAccess", "revokeChatAccess", "grantTabularReviewAccess", "revokeTabularReviewAccess",
         // moving a review into or out of a matter
         "updateTabularReview",
-        // visibility and sharing of a matter or a workflow
-        "updateProject", "updateWorkflow", "shareWorkflow", "deleteWorkflowShare",
+        // visibility and sharing of a matter or a skill
+        "updateProject", "updateSkill", "shareSkill", "deleteSkillShare",
         // playbooks: sharing, saving, copying, state, sources
         "sharePlaybook", "revokePlaybookShare", "createPlaybook", "updatePlaybookContent", "queuePlaybookDraft", "queuePlaybookImport", "copyPlaybook", "setPlaybookState", "deletePlaybook",
         "decidePlaybookChange", "addPlaybookSourceFromDocument", "addPlaybookSourceFromUpload", "deletePlaybookSource",
@@ -299,7 +299,7 @@ describe("MCP catalog", () => {
         "saveOrgApiKey", "setOrgApiKeyEnabled", "saveOrgRouterModels", "saveOrgLogo", "removeOrgLogo", "restoreOrganization",
         "resolveDepartureArchive", "resolveDepartureArchives",
         // permanent destruction of document bytes: a tool moves to the Papelera and never deletes for good
-        "deleteDocument", "deleteVersion", "purgeMatterDocument", "deleteProject", "deleteProjectFolder", "deleteLibraryFolder", "bulkDeleteLibraryDocuments", "deleteWorkflow", "deleteWorkflowAsset",
+        "deleteDocument", "deleteVersion", "purgeMatterDocument", "deleteProject", "deleteProjectFolder", "deleteLibraryFolder", "bulkDeleteLibraryDocuments", "deleteSkill", "deleteSkillAsset",
         "deleteCollectionDocuments", "deleteDocumentAndVersionFiles", "deleteProjectsByIds",
     ];
     // The module's own consent screen asks the second factor of the person who authorizes an application; it is not a tool.
@@ -307,7 +307,7 @@ describe("MCP catalog", () => {
 
     const toolRouteFiles = [
         "documents/documents.routes.ts",
-        "workflows/workflows.routes.ts",
+        "skills/skills.routes.ts",
         "quick-actions/quickActions.routes.ts",
         "chat/chat.routes.ts",
         "tabular/tabular.routes.ts",
@@ -402,7 +402,7 @@ describe("MCP catalog", () => {
 
     it("makes every background tool register its hold: a tool that forgets would free its slot when the call ends (design §9.4)", () => {
         // Structural: where each background tool's work registers `call.heavy?.hold(...)`. Tools that
-        // delegate (run_workflow, run_quick_action) name the files that hold on their behalf.
+        // delegate (run_skill, run_quick_action) name the files that hold on their behalf.
         const holdsIn: Record<string, string[]> = {
             start_chat: ["mcp.tools.chat.ts"],
             send_chat_message: ["mcp.tools.chat.ts"],
@@ -414,7 +414,7 @@ describe("MCP catalog", () => {
             create_playbook_draft: ["mcp.tools.playbookDraft.ts"],
             import_playbook: ["mcp.tools.playbookDraft.ts"],
             read_scanned_document: ["mcp.tools.scans.ts"],
-            run_workflow: ["mcp.tools.chat.ts", "mcp.tools.tabular.ts"],
+            run_skill: ["mcp.tools.chat.ts", "mcp.tools.tabular.ts"],
             run_quick_action: ["mcp.tools.chat.ts", "mcp.tools.tabular.ts"],
         };
         const background = MCP_TOOLS.filter((t) => t.heavy === "background").map((t) => t.name);

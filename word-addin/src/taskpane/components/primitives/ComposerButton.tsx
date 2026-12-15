@@ -10,7 +10,7 @@ type ComposerButtonProps = React.ComponentProps<"button"> & {
 };
 
 /**
- * Compact composer action adapted from the frontend's document and workflow
+ * Compact composer action adapted from the frontend's document and skill
  * controls: the ghost button of the send button's family (32 px, 10 px
  * corners). It stays label-free in the narrow Word pane while retaining a
  * descriptive tooltip and accessible name.

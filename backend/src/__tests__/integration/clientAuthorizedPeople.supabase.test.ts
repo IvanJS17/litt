@@ -24,7 +24,7 @@ import { assignPupil, designateMentor, setStage } from "../../modules/training/t
 // The records are insert-only, so nothing is cleaned up: each run uses a firm of its own.
 //
 // Gated like the other *.supabase.test.ts: runs only against a real (local) Supabase stack, which CI starts in
-// the stack-tests workflow (backend/scripts/test-stack.sh locally).
+// the stack-tests skill (backend/scripts/test-stack.sh locally).
 const url = process.env.SUPABASE_TEST_URL;
 const serviceKey = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY;
 const anonKey = process.env.SUPABASE_TEST_ANON_KEY;

@@ -6,10 +6,10 @@ import { supabaseState, resetSupabaseState } from "../helpers/supabaseMock";
 // ---------------------------------------------------------------------------
 // Hoisted mock fns we want to reconfigure per-test.
 // ---------------------------------------------------------------------------
-const { checkProjectAccess, checkWorkflowAccess, deleteUserProjects, getOrgRole } = vi.hoisted(
+const { checkProjectAccess, checkSkillAccess, deleteUserProjects, getOrgRole } = vi.hoisted(
     () => ({
         checkProjectAccess: vi.fn(),
-        checkWorkflowAccess: vi.fn(),
+        checkSkillAccess: vi.fn(),
         deleteUserProjects: vi.fn(),
         getOrgRole: vi.fn(),
     }),
@@ -43,7 +43,7 @@ vi.mock("../../lib/access", async (importOriginal) => ({
     // database-backed checks are stubbed.
     ...(await importOriginal<typeof import("../../lib/access")>()),
     checkProjectAccess: (...args: unknown[]) => checkProjectAccess(...args),
-    checkWorkflowAccess: (...args: unknown[]) => checkWorkflowAccess(...args),
+    checkSkillAccess: (...args: unknown[]) => checkSkillAccess(...args),
     ensureDocAccess: vi.fn(async () => ({ ok: true, isCreator: true })),
     createDocumentAccessChecker: (userId: string, email: string | undefined, db: Parameters<typeof ensureDocAccess>[3]) =>
       (doc: Parameters<typeof ensureDocAccess>[0]) => ensureDocAccess(doc, userId, email, db),
@@ -70,7 +70,7 @@ vi.mock("../../lib/documentVersions", () => ({
 import { app } from "../../app";
 import { TEST_USER_ID } from "../helpers/authMock";
 import { ensureDocAccess } from "../../lib/access";
-import { resetEnsuredDefaultUsersForTests } from "../../lib/workflowCatalog";
+import { resetEnsuredDefaultUsersForTests } from "../../lib/skillCatalog";
 
 const AUTH = ["Authorization", "Bearer test"] as const;
 
@@ -83,26 +83,26 @@ beforeEach(() => {
     resetSupabaseState();
     resetEnsuredDefaultUsersForTests();
     getOrgRole.mockResolvedValue(null);
-    checkWorkflowAccess.mockImplementation(async (_id: string, userId: string) => ({
+    checkSkillAccess.mockImplementation(async (_id: string, userId: string) => ({
         ok: true,
         isCreator: true,
         orgRole: null,
         projectRole: "owner",
-        workflow: supabaseState.tables.workflows?.data ?? { id: "w1", user_id: userId },
+        skill: supabaseState.tables.skills?.data ?? { id: "w1", user_id: userId },
     }));
 });
 
 describe("names have a maximum where they are written", () => {
     it.each([
-        ["create", "post", "/workflows"],
-        ["update", "patch", "/workflows/w1"],
-    ] as const)("a workflow title on %s: at the maximum accepted, one over refused", async (_label, method, path) => {
-        supabaseState.tables.workflows = { data: { id: "w1", user_id: TEST_USER_ID, title: "t" }, error: null };
+        ["create", "post", "/skills"],
+        ["update", "patch", "/skills/w1"],
+    ] as const)("a skill title on %s: at the maximum accepted, one over refused", async (_label, method, path) => {
+        supabaseState.tables.skills = { data: { id: "w1", user_id: TEST_USER_ID, title: "t" }, error: null };
         const send = (title: string) =>
             request(app)[method](path).set(...AUTH).send({ metadata: { title, type: "assistant" } });
         const over = await send(name(NAME_MAX + 1));
         expect(over.status).toBe(400);
-        expect(supabaseState.inserts.filter((i) => i.table === "workflows")).toHaveLength(0);
+        expect(supabaseState.inserts.filter((i) => i.table === "skills")).toHaveLength(0);
         const at = await send(name(NAME_MAX));
         expect(at.status).toBeLessThan(300);
     });

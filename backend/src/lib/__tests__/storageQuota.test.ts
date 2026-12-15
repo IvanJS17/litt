@@ -16,7 +16,7 @@ const USER = "11111111-1111-4111-8111-111111111111";
 const OWNER = "22222222-2222-4222-8222-222222222222";
 const FIRM = "33333333-3333-4333-8333-333333333333";
 const PROJECT = "44444444-4444-4444-8444-444444444444";
-const WORKFLOW = "55555555-5555-4555-8555-555555555555";
+const SKILL = "55555555-5555-4555-8555-555555555555";
 const DOCUMENT = "66666666-6666-4666-8666-666666666666";
 const PERSONAL_ORG = "77777777-7777-4777-8777-777777777777";
 
@@ -69,9 +69,9 @@ describe("the space an upload session fills", () => {
       { id: PROJECT, org_id: FIRM, user_id: OWNER },
       { id: "personal-project", org_id: null, user_id: OWNER },
     ],
-    workflows: [
-      { id: WORKFLOW, org_id: FIRM, user_id: OWNER },
-      { id: "personal-workflow", org_id: null, user_id: OWNER },
+    skills: [
+      { id: SKILL, org_id: FIRM, user_id: OWNER },
+      { id: "personal-skill", org_id: null, user_id: OWNER },
     ],
     documents: [
       { id: DOCUMENT, org_id: FIRM, user_id: OWNER },
@@ -100,7 +100,7 @@ describe("the space an upload session fills", () => {
     ).resolves.toEqual({ ok: true, space: { orgId: FIRM, userId: null } });
   });
 
-  it("follows the project's or the workflow's organization, and is personal when it has none", async () => {
+  it("follows the project's or the skill's organization, and is personal when it has none", async () => {
     await expect(
       resolve("document_create", { scope: "project", project_id: PROJECT }),
     ).resolves.toEqual({ ok: true, space: { orgId: FIRM, userId: null } });
@@ -108,10 +108,10 @@ describe("the space an upload session fills", () => {
       resolve("document_create", { scope: "project", project_id: "personal-project" }),
     ).resolves.toEqual({ ok: true, space: { orgId: null, userId: USER } });
     await expect(
-      resolve("document_create", { scope: "workflow", workflow_id: WORKFLOW }),
+      resolve("document_create", { scope: "skill", skill_id: SKILL }),
     ).resolves.toEqual({ ok: true, space: { orgId: FIRM, userId: null } });
     await expect(
-      resolve("workflow_reference_create", { workflow_id: "personal-workflow" }),
+      resolve("skill_reference_create", { skill_id: "personal-skill" }),
     ).resolves.toEqual({ ok: true, space: { orgId: null, userId: USER } });
   });
 

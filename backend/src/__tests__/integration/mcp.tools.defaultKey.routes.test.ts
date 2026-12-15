@@ -199,9 +199,9 @@ vi.mock("../../lib/storage", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../lib/storage")>()),
     headFile: vi.fn(async () => ({ size: 1000, contentType: "application/octet-stream", etag: "etag" })),
 }));
-vi.mock("../../lib/workflowCatalog", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../lib/workflowCatalog")>()),
-    ensureDefaultWorkflows: vi.fn(async () => undefined),
+vi.mock("../../lib/skillCatalog", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../lib/skillCatalog")>()),
+    ensureDefaultSkills: vi.fn(async () => undefined),
 }));
 
 import { app } from "../../app";
@@ -209,7 +209,7 @@ import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
 import { resetAssistantTurnRunsForTests } from "../../lib/assistantTurnRuns";
 import { saveApiKeyFor } from "../../lib/providerCredentials/store";
 import { resolveScanKey } from "../../lib/ocr/key";
-import { checkWorkflowAccess } from "../../lib/access";
+import { checkSkillAccess } from "../../lib/access";
 import {
     buildWorld,
     ORG,
@@ -306,15 +306,15 @@ function seedOtherFirm() {
     addNote(DOC_FIRM, VERSION_FIRM, PROJECT_PUBLIC, ORG);
 }
 
-function seedWorkflows() {
+function seedSkills() {
     const t = h.state!.tables;
     const mine = { user_id: OWNER, type: "assistant", prompt_md: "Revisa.", columns_config: null, language: "es-MX", practice: "civil", jurisdictions: ["CDMX"], version: "1", contributors: null, archived_at: null, created_at: "2026-11-01T10:00:00Z", updated_at: "2026-11-02T10:00:00Z" };
-    t.workflows = [{ ...mine, id: WF_PERSONAL, org_id: null, visibility: "private", title: "Personal" }, {
+    t.skills = [{ ...mine, id: WF_PERSONAL, org_id: null, visibility: "private", title: "Personal" }, {
         id: WF_ASSIST, user_id: OWNER, org_id: ORG, visibility: "organization", type: "assistant", title: "Revisar arrendamiento", prompt_md: "Revisa.",
         columns_config: null, language: "es-MX", practice: "civil", jurisdictions: ["CDMX"], version: "1", contributors: null, archived_at: null,
         created_at: "2026-11-01T10:00:00Z", updated_at: "2026-11-02T10:00:00Z",
     }];
-    t.quick_actions = [{ id: QA_MAIN, user_id: OWNER, workflow_id: WF_ASSIST, name: "Revisar renta", prompt: "Revisa la renta.", document_upload: false, surface: "app", enabled: true, sort_order: 0, created_at: "2026-11-03T10:00:00Z", updated_at: "2026-11-03T10:00:00Z" }, { id: QA_PERSONAL, user_id: OWNER, workflow_id: WF_PERSONAL, name: "Personal", prompt: "z", document_upload: false, surface: "app", enabled: true, sort_order: 1, created_at: "2026-11-03T10:00:00Z", updated_at: "2026-11-03T10:00:00Z" }];
+    t.quick_actions = [{ id: QA_MAIN, user_id: OWNER, skill_id: WF_ASSIST, name: "Revisar renta", prompt: "Revisa la renta.", document_upload: false, surface: "app", enabled: true, sort_order: 0, created_at: "2026-11-03T10:00:00Z", updated_at: "2026-11-03T10:00:00Z" }, { id: QA_PERSONAL, user_id: OWNER, skill_id: WF_PERSONAL, name: "Personal", prompt: "z", document_upload: false, surface: "app", enabled: true, sort_order: 1, created_at: "2026-11-03T10:00:00Z", updated_at: "2026-11-03T10:00:00Z" }];
     const world = h.state!;
     const db = world.db as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
     const base = db.rpc.bind(db);
@@ -323,12 +323,12 @@ function seedWorkflows() {
             h.reservations.push(args);
             return { data: h.reservationAnswer, error: null };
         }
-        if (fn !== "get_workflows_overview") return base(fn, args);
+        if (fn !== "get_skills_overview") return base(fn, args);
         const rows: Record<string, unknown>[] = [];
-        for (const row of world.tables.workflows) {
+        for (const row of world.tables.skills) {
             if (args.p_type && row.type !== args.p_type) continue;
             if (args.p_workspace && args.p_workspace !== (row.org_id ?? "personal")) continue;
-            const access = await checkWorkflowAccess(String(row.id), String(args.p_user_id), String(args.p_user_email ?? ""), world.db as Db);
+            const access = await checkSkillAccess(String(row.id), String(args.p_user_id), String(args.p_user_email ?? ""), world.db as Db);
             if (!access.ok) continue;
             rows.push({ ...row, access_scope: "organization", organization_name: "Firm A", is_owner: access.isCreator, access_role: access.projectRole });
         }
@@ -360,7 +360,7 @@ beforeEach(() => {
     h.state.tables.tabular_reviews.find((r) => r.id === REVIEW_PUBLIC)!.model = MODEL;
     seedPersonal();
     seedOtherFirm();
-    seedWorkflows();
+    seedSkills();
 });
 afterEach(() => vi.unstubAllEnvs());
 afterAll(() => {
@@ -439,7 +439,7 @@ const PROBES: Probe[] = [
     { name: "start_chat", tool: "start_chat (matter)", cls: "b", run: async (token, ws) => ((await callTool(token, "start_chat", { message: "hola", matter_id: personal(ws) ? PROJECT_PERSONAL : PROJECT_PUBLIC, model: MODEL })), lastRoute()) },
     { name: "start_project_chat", tool: "start_project_chat", cls: "b", run: async (token, ws) => ((await callTool(token, "start_project_chat", { message: "hola", matter_id: personal(ws) ? PROJECT_PERSONAL : PROJECT_PUBLIC, model: MODEL })), lastRoute()) },
     { name: "send_tabular_chat_message", tool: "send_tabular_chat_message (new thread)", cls: "b", run: async (token, ws) => ((await callTool(token, "send_tabular_chat_message", { review_id: personal(ws) ? REVIEW_PERSONAL : REVIEW_PUBLIC, message: "hola", model: MODEL })), lastRoute()) },
-    { name: "run_workflow", tool: "run_workflow (assistant)", cls: "b", run: async (token, ws) => ((await callTool(token, "run_workflow", { workflow_id: personal(ws) ? WF_PERSONAL : WF_ASSIST, workspace: ws, model: MODEL })), lastRoute()) },
+    { name: "run_skill", tool: "run_skill (assistant)", cls: "b", run: async (token, ws) => ((await callTool(token, "run_skill", { skill_id: personal(ws) ? WF_PERSONAL : WF_ASSIST, workspace: ws, model: MODEL })), lastRoute()) },
     { name: "run_quick_action", tool: "run_quick_action", cls: "b", run: async (token, ws) => ((await callTool(token, "run_quick_action", { quick_action_id: personal(ws) ? QA_PERSONAL : QA_MAIN, workspace: ws, model: MODEL })), lastRoute()) },
     { name: "run_playbook_review", tool: "run_playbook_review", cls: "b", run: async (token, ws) => playbookOutcome(await callTool(token, "run_playbook_review", { playbook_id: personal(ws) ? PLAYBOOK_PERSONAL : PLAYBOOK_READY, document_id: personal(ws) ? DOC_PERSONAL : DOC_FIRM, model: MODEL })), },
     { name: "create_playbook_draft", tool: "create_playbook_draft", cls: "b", run: async (token, ws) => importOutcome(await callTool(token, "create_playbook_draft", { answers: { q1: "Representamos a la arrendadora." }, workspace: ws, model: MODEL })) },
@@ -481,7 +481,7 @@ describe("an explicit credential_ref still wins", () => {
         ["start_chat", { message: "hola", workspace: ORG, model: MODEL }],
         ["start_project_chat", { message: "hola", matter_id: PROJECT_PUBLIC, model: MODEL }],
         ["send_tabular_chat_message", { review_id: REVIEW_PUBLIC, message: "hola", model: MODEL }],
-        ["run_workflow", { workflow_id: WF_ASSIST, workspace: ORG, model: MODEL }],
+        ["run_skill", { skill_id: WF_ASSIST, workspace: ORG, model: MODEL }],
         ["run_quick_action", { quick_action_id: QA_MAIN, workspace: ORG, model: MODEL }],
     ])("%s: the app names its own key while the firm's is the default", async (tool, args) => {
         await setUp("own_key_allowed");
@@ -546,7 +546,7 @@ describe("documents a conversation or run names are of the call's workspace", ()
 
     const TOOLS: { tool: string; call: (documentId: string) => [string, object] }[] = [
         { tool: "start_project_chat", call: (id) => ["start_project_chat", { message: "hola", matter_id: PROJECT_PUBLIC, model: MODEL, document_ids: [id] }] },
-        { tool: "run_workflow (assistant)", call: (id) => ["run_workflow", { workflow_id: WF_ASSIST, workspace: ORG, model: MODEL, document_ids: [id] }] },
+        { tool: "run_skill (assistant)", call: (id) => ["run_skill", { skill_id: WF_ASSIST, workspace: ORG, model: MODEL, document_ids: [id] }] },
         { tool: "run_quick_action", call: (id) => ["run_quick_action", { quick_action_id: QA_MAIN, workspace: ORG, model: MODEL, document_id: id }] },
     ];
 

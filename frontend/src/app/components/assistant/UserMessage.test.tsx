@@ -40,24 +40,24 @@ describe("UserMessage", () => {
         expect(onFileClick).toHaveBeenCalledWith(file);
     });
 
-    it("reveals the workflow behind the pill", async () => {
+    it("reveals the skill behind the pill", async () => {
         const user = userEvent.setup();
-        const onWorkflowClick = vi.fn();
+        const onSkillClick = vi.fn();
         render(
             <UserMessage
                 content="Run the diligence review"
-                workflow={{ id: "wf-1", title: "Diligence review" }}
-                onWorkflowClick={onWorkflowClick}
+                skill={{ id: "wf-1", title: "Diligence review" }}
+                onSkillClick={onSkillClick}
             />,
         );
 
         await user.click(
             screen.getByRole("button", {
-                name: "Open the active workflow Diligence review",
+                name: "Open the active skill Diligence review",
             }),
         );
 
-        expect(onWorkflowClick).toHaveBeenCalledWith({
+        expect(onSkillClick).toHaveBeenCalledWith({
             id: "wf-1",
             title: "Diligence review",
         });
@@ -176,30 +176,30 @@ describe("UserMessage whose held answer was lost", () => {
         expect(screen.queryByText(/se perdió/)).toBeNull();
     });
 
-    // A workflow starts a chat with a fixed instruction the model reads; the
-    // person does not wrote it, so the bubble carries the workflow's name and
+    // A skill starts a chat with a fixed instruction the model reads; the
+    // person does not wrote it, so the bubble carries the skill's name and
     // only what the person added.
-    it("names the workflow and hides its fixed instruction", () => {
+    it("names the skill and hides its fixed instruction", () => {
         render(
-            <UserMessage content="implement workflow" workflow={{ id: "wf-1", title: "Carta de rescisión" }} />,
+            <UserMessage content="implement skill" skill={{ id: "wf-1", title: "Carta de rescisión" }} />,
         );
-        expect(screen.queryByText("implement workflow")).toBeNull();
+        expect(screen.queryByText("implement skill")).toBeNull();
         expect(screen.getByText("Carta de rescisión")).toBeInTheDocument();
     });
 
-    it("shows what the person added to a workflow, without the fixed instruction", () => {
+    it("shows what the person added to a skill, without the fixed instruction", () => {
         render(
             <UserMessage
-                content={"implement workflow\nPara Comercializadora Ruiz."}
-                workflow={{ id: "wf-1", title: "Carta de rescisión" }}
+                content={"implement skill\nPara Comercializadora Ruiz."}
+                skill={{ id: "wf-1", title: "Carta de rescisión" }}
             />,
         );
         expect(screen.getByText("Para Comercializadora Ruiz.")).toBeInTheDocument();
-        expect(screen.queryByText(/implement workflow/)).toBeNull();
+        expect(screen.queryByText(/implement skill/)).toBeNull();
     });
 
-    it("keeps the words of a message that is not a workflow's", () => {
-        render(<UserMessage content="implement workflow" />);
-        expect(screen.getByText("implement workflow")).toBeInTheDocument();
+    it("keeps the words of a message that is not a skill's", () => {
+        render(<UserMessage content="implement skill" />);
+        expect(screen.getByText("implement skill")).toBeInTheDocument();
     });
 });

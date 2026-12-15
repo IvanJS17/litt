@@ -5,7 +5,7 @@ const { createHash } = require('node:crypto');
 const { runBetaEvidence } = require('./recovery-beta-evidence.cjs');
 const { Document, Packer, Paragraph } = require('docx');
 const { storageKey } = require('../src/lib/storage.ts');
-const { MX_CIVIL_COMMERCIAL_SYNC_ENTRY } = require('../src/lib/recovery/workflows/mxCivilCommercialPlaybook.ts');
+const { MX_CIVIL_COMMERCIAL_SYNC_ENTRY } = require('../src/lib/recovery/skills/mxCivilCommercialPlaybook.ts');
 const sha = value => createHash('sha256').update(value).digest('hex');
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const input = Object.freeze({
@@ -22,7 +22,7 @@ async function fixture() {
   }));
   const state = { reads: [], auth: [], downloads: 0, rpcs: 0, batch: null, fault: null };
   const rows = {
-    mike_workflows: [structuredClone(MX_CIVIL_COMMERCIAL_SYNC_ENTRY)],
+    mike_skills: [structuredClone(MX_CIVIL_COMMERCIAL_SYNC_ENTRY)],
     org_members: [{ user_id: input.owner_user_id,
       org_id: input.organization_id, role: 'owner',
       organizations: { authorization_epoch: 1 } }],
@@ -82,20 +82,20 @@ async function fixture() {
       assert.equal(args.p_authorization_epoch, 1);
       if (state.fault === 'persistence') return { data: null, error: { message: input.owner_access_token } };
       const b = structuredClone(args.p_batch); state.batch = b;
-      const p = b.execution.provenance, w = p.workflow, route = p.route;
+      const p = b.execution.provenance, w = p.skill, route = p.route;
       rows.ai_executions.push({ id: b.execution.execution_id, author_user_id: args.p_actor_user_id,
         idempotency_key: b.idempotency_key, input_hashes: p.input_hashes, output_hashes: p.output_hashes, citation_hashes: p.citation_hashes,
         ...p.tenant_scope, document_id: b.pages[0].document_id,
         document_content_sha256: p.input_hashes[0], evidence_version: 'evidence-v1',
-        status: 'succeeded', workflow_key: w.workflow_key, workflow_version: w.version,
-        ...Object.fromEntries(['content_hash', 'source_commit', 'distribution', 'type', 'source', 'approval_provenance'].map(k => [`workflow_${k}`, w[k]])),
+        status: 'succeeded', skill_key: w.skill_key, skill_version: w.version,
+        ...Object.fromEntries(['content_hash', 'source_commit', 'distribution', 'type', 'source', 'approval_provenance'].map(k => [`skill_${k}`, w[k]])),
         route_provider: route.provider, route_model: route.model, credential_ref: route.credential_ref,
       });
       rows.ai_output_versions.push({ ...b.output, output_format: 'markdown', citation_refs: b.citations });
       rows.ai_receipts.push({ execution_id: b.execution.execution_id, idempotency_key: b.idempotency_key, ...b.receipt });
       rows.ai_document_version_pages.push(...b.pages.map(p => ({ document_id: p.document_id,
         document_version_id: p.document_version_id, page: p.page, content: p.text, content_sha256: p.text_sha256 })));
-      if (state.fault === 'workflow') rows.ai_executions[0].workflow_content_hash = 'a'.repeat(64);
+      if (state.fault === 'skill') rows.ai_executions[0].skill_content_hash = 'a'.repeat(64);
       if (state.fault === 'output') rows.ai_output_versions[0].output_text = 'corrupted';
       if (state.fault === 'citations') rows.ai_output_versions[0].citation_refs.pop();
       if (state.fault === 'receipt') rows.ai_receipts[0].idempotency_key = 'other';
@@ -133,8 +133,8 @@ test('composes production services: one fake call, atomic append and persisted r
 test('requires the persisted active catalog identity and exact prompt before egress', async () => {
   for (const fault of ['missing', 'inactive', 'hash', 'source', 'prompt']) {
     const f = await fixture();
-    const row = f.rows.mike_workflows[0];
-    if (fault === 'missing') f.rows.mike_workflows = [];
+    const row = f.rows.mike_skills[0];
+    if (fault === 'missing') f.rows.mike_skills = [];
     if (fault === 'inactive') row.active = false;
     if (fault === 'hash') row.content_hash = 'a'.repeat(64);
     if (fault === 'source') row.source_commit = 'a'.repeat(40);
@@ -192,7 +192,7 @@ test('Auth/AAL2 and source guards fail before provider or evidence writes', asyn
 });
 
 test('sender, fresh authorization/resource, persistence and readback failures never trigger another call', async () => {
-  for (const fault of ['provider', 'epoch', 'resource', 'persistence', 'readback', 'workflow', 'output', 'citations', 'receipt']) {
+  for (const fault of ['provider', 'epoch', 'resource', 'persistence', 'readback', 'skill', 'output', 'citations', 'receipt']) {
     const f = await fixture(); f.state.fault = fault;
     await rejectsSanitized(f, 1);
     assert.equal(f.state.rpcs, ['provider', 'epoch', 'resource'].includes(fault) ? 0 : 1, fault);

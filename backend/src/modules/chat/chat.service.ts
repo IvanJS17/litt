@@ -82,7 +82,7 @@ export {
   type MessageTimeContext,
   buildUserPersonalisationPrompt,
   buildFirmProfilePrompt,
-  buildWorkflowStore,
+  buildSkillStore,
   attachPriorReasoning,
   createAssistantHistoryLoader,
   enrichWithPriorEvents,

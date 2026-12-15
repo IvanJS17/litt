@@ -1,6 +1,6 @@
 # Two stages: the build needs the dev dependencies (TypeScript, test tooling, ~0.5 GB);
 # the runtime image keeps only LibreOffice and the production dependencies. Every
-# runtime entrypoint (API, worker, sync:workflows, the isolated parsers) runs the
+# runtime entrypoint (API, worker, sync:skills, the isolated parsers) runs the
 # compiled dist/*.js; tsx is only loaded for *.ts entries in development.
 FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
 WORKDIR /app
@@ -55,7 +55,7 @@ ENV GIT_SHA=$GIT_SHA
 LABEL org.opencontainers.image.revision=$GIT_SHA
 
 # --enable-source-maps: every entrypoint in this image (API, worker,
-# sync:workflows) reports stack frames as src/*.ts lines, not dist/*.js.
+# sync:skills) reports stack frames as src/*.ts lines, not dist/*.js.
 ENV NODE_ENV=production NODE_OPTIONS=--enable-source-maps EXTRACTION_READER_USER=litt-reader
 EXPOSE 3001
 ENTRYPOINT ["/usr/local/bin/litt-entrypoint"]

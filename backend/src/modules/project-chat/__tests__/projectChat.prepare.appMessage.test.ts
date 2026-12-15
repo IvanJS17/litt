@@ -26,7 +26,7 @@ vi.mock("../../../lib/access", async (importOriginal) => ({
 vi.mock("../../chat/engine/index", async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     buildProjectDocContext: vi.fn(async () => ({ docIndex: {}, docStore: new Map(), folderPaths: new Map() })),
-    buildWorkflowStore: vi.fn(async () => new Map()),
+    buildSkillStore: vi.fn(async () => new Map()),
 }));
 
 import { prepareProjectChatStream } from "../projectChat.prepare";

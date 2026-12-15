@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 
 // Two things refuse by the storage quota: opening an upload session, and a
 // copy of stored bytes into a space (a document copied into a project, a
-// version taken from another document, a copy into workflow assets, the
-// assistant's copies of a document, the import of a workflow add-on). A copy
+// version taken from another document, a copy into skill assets, the
+// assistant's copies of a document, the import of a skill add-on). A copy
 // asks only through modules/documents/documents.copyFiles.ts. An upload
 // session is checked in the database; a
 // session that creates documents is checked against the limit; one that adds a
@@ -68,10 +68,10 @@ describe("who asks the storage quota", () => {
       "modules/uploads/uploads.open.ts",
       "modules/uploads/uploads.sessions.ts",
       "modules/user/user.storageUsage.ts",
-      "modules/workflows/workflowAddons.routes.ts",
-      "modules/workflows/workflows.addons.ts",
-      "modules/workflows/workflows.assets.ts",
-      "modules/workflows/workflows.routes.ts",
+      "modules/skills/skillAddons.routes.ts",
+      "modules/skills/skills.addons.ts",
+      "modules/skills/skills.assets.ts",
+      "modules/skills/skills.routes.ts",
     ]);
   });
 
@@ -114,7 +114,7 @@ describe("who asks the storage quota", () => {
     expect(callers).toEqual([
       "modules/documents/documents.versions.ts",
       "modules/projects/projects.documents.ts",
-      "modules/workflows/workflows.assets.ts",
+      "modules/skills/skills.assets.ts",
     ]);
     // A copy that asks nothing (`room: null`, also as one branch of a
     // condition) belongs only to the version flow, whose move inside one

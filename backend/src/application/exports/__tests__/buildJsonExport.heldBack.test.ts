@@ -139,7 +139,7 @@ describe("account export: every kind of thing left out is counted", () => {
             documents: [{ id: other, user_id: holder, project_id: null, org_id: null, archived_at }],
             chats: [{ id: "c-old", user_id: holder, org_id: null, project_id: null, archived_at, title: "OLD" }],
             tabular_reviews: [{ id: "r-old", user_id: holder, org_id: null, project_id: null, archived_at }],
-            workflows: [{ id: "w-old", user_id: holder, org_id: null, project_id: null, archived_at }],
+            skills: [{ id: "w-old", user_id: holder, org_id: null, project_id: null, archived_at }],
         });
         const out = await buildUserAccountExport(db, holder, email, null);
         expect(out).not.toHaveProperty("held_back");

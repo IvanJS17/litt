@@ -16,8 +16,8 @@ const sha = (value: string) => createHash("sha256").update(value).digest("hex");
 const pageText = "Árbol jurídico y contrato.";
 const outputText = "Resultado íntegro";
 const quote = "Árbol";
-const workflow = {
-  workflow_key: "civil-commercial-mx-triage",
+const skill = {
+  skill_key: "civil-commercial-mx-triage",
   version: "0.1.0",
   content_hash: "b".repeat(64),
   source_commit: "c".repeat(40),
@@ -55,7 +55,7 @@ const provenance = {
     model: "gpt-5.6-sol",
     credential_ref: "key-v2",
   },
-  workflow,
+  skill,
   status: "completed" as const,
 };
 const evidence = {

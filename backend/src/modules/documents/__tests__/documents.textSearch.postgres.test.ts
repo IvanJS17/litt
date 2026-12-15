@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { afterAll, beforeAll, describe, it } from "vitest";
+import { shippedMigration } from "../../../__tests__/helpers/shippedMigration";
 
 // Uses the same disposable-database convention as organization lifecycle tests.
 const container = process.env.MIKE_TEST_POSTGRES_CONTAINER;
@@ -29,10 +30,10 @@ describe.skipIf(!container)("document text lifecycle in PostgreSQL", () => {
     const assertions = readFileSync(assertionsPath, "utf8").replace(/^\\ir\s+(\S+)\s*$/gm, (_line, relative: string) =>
       readFileSync(resolve(dirname(assertionsPath), relative), "utf8"));
     if (/^\\i/m.test(assertions)) throw new Error("documents.textSearch.sql still has a psql include");
-    const migration = readFileSync(resolve(process.cwd(), "migrations/20261015_01_document_text_search.sql"), "utf8");
+    const migration = shippedMigration("20261015_01_document_text_search.sql");
     // The later migration redefines the same functions (bounded slices, piecewise search): replaying the
     // first one puts the old definitions back, so the later one is replayed after it, twice.
-    const bounded = readFileSync(resolve(process.cwd(), "migrations/20261126_70_litt_document_text_bounded_reads.sql"), "utf8");
+    const bounded = shippedMigration("20261126_70_litt_document_text_bounded_reads.sql");
     sql(assertions); sql(migration); sql(migration); sql(bounded); sql(bounded); sql(assertions);
   }, 60_000);
 });

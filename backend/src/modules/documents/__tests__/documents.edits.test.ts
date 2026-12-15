@@ -67,7 +67,7 @@ const DOC = {
   user_id: "user-1",
   project_id: null,
   org_id: null,
-  workflow_id: null,
+  skill_id: null,
 };
 const CREATED = { id: "v2", version_number: 3, source: "user_edit" };
 

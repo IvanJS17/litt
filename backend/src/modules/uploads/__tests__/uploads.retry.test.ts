@@ -119,7 +119,7 @@ describe("a retried upload job and the document row an earlier attempt created",
   ])("leaves ownership and placement as they are when %s", async (_name, changes) => {
     const created: Row = {
       id: DOCUMENT, user_id: UPLOADER, org_id: ORG, project_id: PROJECT, folder_id: FOLDER,
-      library_kind: "file", library_folder_id: null, workflow_id: null, status: "processing",
+      library_kind: "file", library_folder_id: null, skill_id: null, status: "processing",
       archived_at: null,
     };
     const changed = { ...created, ...changes };
@@ -128,7 +128,7 @@ describe("a retried upload job and the document row an earlier attempt created",
     await processUploadFile(db, session, { ...uploadedFile(), document_created_at: "2026-11-01T00:00:00Z" });
 
     const row = tables.documents[0];
-    for (const column of ["user_id", "org_id", "project_id", "folder_id", "library_folder_id", "workflow_id", "archived_at"])
+    for (const column of ["user_id", "org_id", "project_id", "folder_id", "library_folder_id", "skill_id", "archived_at"])
       expect(row[column], column).toEqual(changed[column]);
     expect(row.status).toBe("ready");
     expect(tables.documents).toHaveLength(1);

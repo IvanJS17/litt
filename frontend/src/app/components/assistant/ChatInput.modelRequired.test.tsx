@@ -7,7 +7,7 @@ import { isModelAvailable } from "@/app/lib/modelAvailability";
 const getChatCredentialOptions = vi.hoisted(() => vi.fn());
 vi.mock("@/app/lib/mikeApi", () => ({
     getChatCredentialOptions,
-    listWorkflows: vi.fn(async () => []),
+    listSkills: vi.fn(async () => []),
     uploadProjectDocument: vi.fn(),
     uploadStandaloneDocument: vi.fn(),
 }));
@@ -62,8 +62,8 @@ vi.mock("../shared/FileTypeIcon", () => ({ FileTypeIcon: () => null }));
 vi.mock("../modals/AddDocumentsModal", () => ({
     AddDocumentsModal: () => null,
 }));
-vi.mock("./AssistantWorkflowModal", () => ({
-    AssistantWorkflowModal: () => null,
+vi.mock("./AssistantSkillModal", () => ({
+    AssistantSkillModal: () => null,
 }));
 vi.mock("../popups/ApiKeyMissingPopup", () => ({
     ApiKeyMissingPopup: () => null,

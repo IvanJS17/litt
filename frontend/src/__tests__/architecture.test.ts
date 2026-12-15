@@ -42,7 +42,7 @@
 //      production code (frontend, add-in, shared packages) must pass one.
 //
 // Test files may import shared fixtures and add-in sources from outside
-// `frontend/`; rule 3 is what keeps them out of the image. No CI workflow
+// `frontend/`; rule 3 is what keeps them out of the image. No CI skill
 // builds the images: the faithful check is building the real image from the
 // repository root (`docker build -f frontend/Dockerfile .`) at the deployment
 // gate. This test is the fast check that runs on every change and names the
@@ -362,20 +362,20 @@ const MARKDOWN_PLUGIN_FILES = [
     `${APP}/tabular/TRChatPanel.tsx`,
     `${APP}/tabular/TRSidePanel.tsx`,
     `${APP}/tabular/TabularCell.tsx`,
-    `${APP}/workflows/WFColumnViewModal.tsx`,
-    `${APP}/workflows/WorkflowAddonPreviewModal.tsx`,
-    `${APP}/workflows/WorkflowPickerContent.tsx`,
+    `${APP}/skills/WFColumnViewModal.tsx`,
+    `${APP}/skills/SkillAddonPreviewModal.tsx`,
+    `${APP}/skills/SkillPickerContent.tsx`,
     "word-addin/src/shared/chat/Markdown.tsx",
 ];
 // [file, library, why this use cannot put a model's or another person's image on the page]
 const ALLOWED_MARKDOWN_LIBRARIES: [string, string, string][] = [
     ["frontend/src/app/components/ui/markdown-editor.tsx", "marked", "parses two strings to compare them; the result is never inserted"],
     ["frontend/src/app/components/ui/markdown-editor.tsx", "tiptap-markdown", "editor configured with html:false, and the editor has no image node"],
-    ["word-addin/src/taskpane/components/workflows/WorkflowPromptEditor.tsx", "tiptap-markdown", "editor configured with html:false, and the editor has no image node"],
+    ["word-addin/src/taskpane/components/skills/SkillPromptEditor.tsx", "tiptap-markdown", "editor configured with html:false, and the editor has no image node"],
     ["frontend/src/app/components/assistant/CaseView.tsx", "dompurify", "case-law HTML (not model text) sanitized with an allowlist that has no img, style or srcset"],
     ["frontend/src/app/components/ui/markdown-editor.tsx", "@tiptap/core", "creates the editor that shows and edits Markdown text; its extensions are the starter kit without an image node, the table kit and tiptap-markdown with html:false, so an image written in the content has no node to become"],
     ["frontend/src/app/components/ui/markdown-editor.tsx", "@tiptap/react", "hosts that same editor; the content is parsed as Markdown with raw HTML off into a document whose schema has no image node"],
-    ["word-addin/src/taskpane/components/workflows/WorkflowPromptEditor.tsx", "@tiptap/react", "hosts an editor built from the starter kit without an image node, the table kit and tiptap-markdown with html:false, so an image written in the content has no node to become"],
+    ["word-addin/src/taskpane/components/skills/SkillPromptEditor.tsx", "@tiptap/react", "hosts an editor built from the starter kit without an image node, the table kit and tiptap-markdown with html:false, so an image written in the content has no node to become"],
     [`${APP}/assistant/message/MarkdownContent.tsx`, "katex", "imports KaTeX's stylesheet only"],
     ...MARKDOWN_PLUGIN_FILES.map((file): [string, string, string] => [file, "remark-gfm", "listed plugin; its import is checked against ALLOWED_MARKDOWN_PROPS"]),
     [`${APP}/assistant/message/MarkdownContent.tsx`, "remark-gfm", "listed plugin; its import is checked against ALLOWED_MARKDOWN_PROPS"],

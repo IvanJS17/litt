@@ -539,9 +539,9 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     // change decided by another click or editor is decided: reloading helps.
     playbook_proposals_running: "conflict",
     playbook_change_decided: "conflict",
-    // LiTT does not publish a firm's workflow to upstream's public catalog;
+    // LiTT does not publish a firm's skill to upstream's public catalog;
     // the route answers this code whatever the deployment's env says.
-    workflow_open_source_disabled: "not_found",
+    skill_open_source_disabled: "not_found",
     // LiTT matters: a matter's new owner must be a current member of the
     // firm; choosing another member fixes it, retrying does not.
     matter_owner_target_invalid: "validation",

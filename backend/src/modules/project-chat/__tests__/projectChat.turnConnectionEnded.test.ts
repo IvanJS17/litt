@@ -68,7 +68,7 @@ beforeEach(() => {
             memorySharedAudience: false, memoryTurn: { activityId: "activity-1" }, docIndex: {},
             docStore: new Map([["doc-0", { storage_path: "p", file_type: "txt", filename: "Lease.txt", inline_text: "Twelve months." }]]),
             apiMessages: [{ role: "system", content: "Base prompt." }, { role: "user", content: "hello" }],
-            workflowStore: new Map(), webSearch: null, webSearchAccount: null, apiKeys: {}, route: {}, orgId: null,
+            skillStore: new Map(), webSearch: null, webSearchAccount: null, apiKeys: {}, route: {}, orgId: null,
             titleModel: null, subagentRoutes: null, selectedModel: "gemini-3.8-flash", selectedReasoningLevel: "high",
             nonce: "nonce", trainingNote: null, trainingPlan: null, trainingEgress: async () => {},
         },

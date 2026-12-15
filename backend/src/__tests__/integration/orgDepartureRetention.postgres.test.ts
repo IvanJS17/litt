@@ -163,8 +163,8 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
     });
 
     it("expires after 30 days and queues durable file cleanup, but keeps recovered work", () => {
-        sql(`insert into public.workflows(id,org_id,user_id,title,type) values (${q(30)},${q(10)},${q(2)},'Private','chat');
-            insert into public.documents(id,org_id,user_id,workflow_id,library_kind) values (${q(60)},${q(10)},${q(2)},${q(30)},'workflow_asset');
+        sql(`insert into public.skills(id,org_id,user_id,title,type) values (${q(30)},${q(10)},${q(2)},'Private','chat');
+            insert into public.documents(id,org_id,user_id,skill_id,library_kind) values (${q(60)},${q(10)},${q(2)},${q(30)},'skill_asset');
             insert into public.document_versions(document_id,storage_path) values (${q(60)},'test/expired.pdf');
             insert into public.projects(id,org_id,user_id,name) values (${q(20)},${q(10)},${q(2)},'Kept');`);
         depart();
@@ -173,7 +173,7 @@ describe.skipIf(!container)("organization offboarding retention in PostgreSQL", 
         sql(`update public.org_departure_archives set expires_at=now()-interval '1 second';`);
         expect(() => recover(30)).toThrow();
         expect(sql(`select public.expire_org_departure_archives(100)`)).toBe("1");
-        expect(count("workflows")).toBe(0);
+        expect(count("skills")).toBe(0);
         expect(count("projects")).toBe(1);
         expect(count("document_versions")).toBe(0);
         expect(sql(`select count(*) from public.db_jobs where kind='document.cleanup'`)).toBe("1");

@@ -79,8 +79,8 @@ function validPayload() {
       model: "gpt-test",
       credential_ref: "credential-1",
     },
-    workflow: {
-      workflow_key: "contract-review",
+    skill: {
+      skill_key: "contract-review",
       version: "1.0.0",
       content_hash: "e".repeat(64),
       source_commit: COMMIT,
@@ -104,7 +104,7 @@ describe("parseExecutionProvenance", () => {
     expect(Object.isFrozen(result?.tenant_scope)).toBe(true);
     expect(Object.isFrozen(result?.input_hashes)).toBe(true);
     expect(Object.isFrozen(result?.route)).toBe(true);
-    expect(Object.isFrozen(result?.workflow)).toBe(true);
+    expect(Object.isFrozen(result?.skill)).toBe(true);
   });
 
   it.each([
@@ -140,13 +140,13 @@ describe("parseExecutionProvenance", () => {
       "blank credential ref",
       { route: { ...validPayload().route, credential_ref: "" } },
     ],
-    ["invalid workflow key", { workflow: { ...validPayload().workflow, workflow_key: "Bad Key" } }],
-    ["invalid content hash", { workflow: { ...validPayload().workflow, content_hash: HASH.slice(1) } }],
-    ["invalid source commit", { workflow: { ...validPayload().workflow, source_commit: "abc" } }],
-    ["invalid distribution", { workflow: { ...validPayload().workflow, distribution: "private" } }],
-    ["invalid type", { workflow: { ...validPayload().workflow, type: "agent" } }],
-    ["blank source", { workflow: { ...validPayload().workflow, source: "" } }],
-    ["blank approval provenance", { workflow: { ...validPayload().workflow, approval_provenance: "" } }],
+    ["invalid skill key", { skill: { ...validPayload().skill, skill_key: "Bad Key" } }],
+    ["invalid content hash", { skill: { ...validPayload().skill, content_hash: HASH.slice(1) } }],
+    ["invalid source commit", { skill: { ...validPayload().skill, source_commit: "abc" } }],
+    ["invalid distribution", { skill: { ...validPayload().skill, distribution: "private" } }],
+    ["invalid type", { skill: { ...validPayload().skill, type: "agent" } }],
+    ["blank source", { skill: { ...validPayload().skill, source: "" } }],
+    ["blank approval provenance", { skill: { ...validPayload().skill, approval_provenance: "" } }],
     ["invalid status", { status: "pending" }],
     ["raw failed error", { status: "failed", error_class: { message: "raw" } }],
   ])("rejects %s", (_name, replacement) => {

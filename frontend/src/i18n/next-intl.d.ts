@@ -1,4 +1,4 @@
-// Typed keys and locales for next-intl (next-intl docs, "workflows/typescript"):
+// Typed keys and locales for next-intl (next-intl docs, "skills/typescript"):
 // t("common.save") is checked against the en-US source catalog.
 // Kept apart from src/global.d.ts, which must stay a script for its wildcard
 // module declarations; an augmentation needs a module (this file's import).

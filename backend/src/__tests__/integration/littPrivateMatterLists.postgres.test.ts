@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { shippedMigration } from "../helpers/shippedMigration";
 
 // LiTT C2 against upstream's list and permission rewrites (#749, cycles 3
 // to 5: 20261030_*, 20261101_*): performance.litt-private-matters.sql checks
@@ -52,27 +53,27 @@ describe.skipIf(!container)("private matters in upstream's cycle-3 to cycle-5 li
     }, 120_000);
 
     it("needs the LiTT access migration: upstream's uuid-lookup project_access_role alone leaks the matter", () => {
-        sql(read("migrations/20261101_03_member_lookup_by_uuid.sql"));
+        sql(shippedMigration("20261101_03_member_lookup_by_uuid.sql"));
         expect(sqlError(assertions())).toMatch(/owner: project_access_role/);
         // Filename order on an existing database: upstream's file, then LiTT's.
-        sql(read("migrations/20261101_50_litt_project_access_private_matter.sql"));
+        sql(shippedMigration("20261101_50_litt_project_access_private_matter.sql"));
         sql(assertions());
     }, 120_000);
 
     it("needs the LiTT departure migration: upstream's rewrite alone hands a matter project to departure", () => {
-        sql(read("migrations/20261101_18_departure_root_candidates.sql"));
+        sql(shippedMigration("20261101_18_departure_root_candidates.sql"));
         expect(sqlError(assertions())).toMatch(/org_members_departure_items: matter project stays with the matter team/);
         // Filename order on an existing database: upstream's file, then LiTT's
         // (twice: the migration is safe to re-run).
-        sql(read("migrations/20261107_50_litt_departure_root_candidates_private_matter.sql"));
-        sql(read("migrations/20261107_50_litt_departure_root_candidates_private_matter.sql"));
+        sql(shippedMigration("20261107_50_litt_departure_root_candidates_private_matter.sql"));
+        sql(shippedMigration("20261107_50_litt_departure_root_candidates_private_matter.sql"));
         sql(assertions());
     }, 120_000);
 
     it("needs the LiTT ownerless migration: upstream's set-based list alone offers a matter project to the owner", () => {
-        sql(read("migrations/20261101_17_ownerless_items_set_based.sql"));
+        sql(shippedMigration("20261101_17_ownerless_items_set_based.sql"));
         expect(sqlError(assertions())).toMatch(/ownerless_org_item_ids: a matter project is never ownerless/);
-        sql(read("migrations/20261107_51_litt_ownerless_items_private_matter.sql"));
+        sql(shippedMigration("20261107_51_litt_ownerless_items_private_matter.sql"));
         sql(assertions());
     }, 120_000);
 

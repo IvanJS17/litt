@@ -54,7 +54,7 @@ async function world(answer: "ok" | "limit") {
   });
   tables.org_api_keys = [await keyRow({ kind: "org", id: FIRM }, "sk-firm")];
   tables.user_api_keys = [await keyRow({ kind: "user", id: "u1" }, "sk-own")];
-  tables.documents = [{ id: "doc", user_id: "u1", project_id: null, workflow_id: null, org_id: FIRM }];
+  tables.documents = [{ id: "doc", user_id: "u1", project_id: null, skill_id: null, org_id: FIRM }];
   const rpc = vi.fn(async () => ({ data: answer, error: null }));
   const realRpc = (db as unknown as { rpc: (...args: unknown[]) => unknown }).rpc;
   (db as unknown as { rpc: unknown }).rpc = (name: string, ...rest: unknown[]) =>

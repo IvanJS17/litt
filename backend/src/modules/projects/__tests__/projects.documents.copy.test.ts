@@ -43,7 +43,7 @@ const firmDoc = {
   user_id: "actor",
   project_id: "firm-matter",
   org_id: "firm",
-  workflow_id: null,
+  skill_id: null,
   current_version_id: "v1",
 };
 
@@ -171,9 +171,9 @@ describe("adding a document to a project by id", () => {
 });
 
 it.each([
-  { workflow_id: "workflow", library_kind: null },
-  { workflow_id: null, library_kind: "template" },
-])("copies rather than reassigning a workflow asset or template: %j", async placement => {
+  { skill_id: "skill", library_kind: null },
+  { skill_id: null, library_kind: "template" },
+])("copies rather than reassigning a skill asset or template: %j", async placement => {
   mocks.projectAccess.mockResolvedValue({ ok: true, projectRole: "owner", project: { org_id: null } });
   mocks.docAccess.mockResolvedValue({ ok: true, projectRole: "owner", isCreator: true });
   const source = { ...firmDoc, project_id: null, org_id: null, ...placement };
@@ -196,7 +196,7 @@ it.each([
   mocks.docAccess.mockResolvedValue({ ok: true, projectRole: "owner", isCreator: true });
   mocks.downloadFile.mockResolvedValue(new ArrayBuffer(4));
   mocks.uploadFile.mockResolvedValue(undefined);
-  const source = { ...firmDoc, project_id: null, org_id: null, workflow_id: "workflow" };
+  const source = { ...firmDoc, project_id: null, org_id: null, skill_id: "skill" };
   const fake = scriptedDb([
     { table: "documents", data: source },
     { table: "documents", data: [source] },
@@ -229,8 +229,8 @@ describe("copying a document into a project asks the storage space", () => {
     file_type: "pdf", version_number: 1, size_bytes: 100, content_sha256: "row-hash", ...extra,
   });
   const script = (tail: unknown[], row = sourceRow()): Parameters<typeof scriptedDb>[0] => [
-    { table: "documents", data: { ...firmDoc, project_id: null, org_id: null, workflow_id: "workflow" } },
-    { table: "documents", data: [{ ...firmDoc, project_id: null, org_id: null, workflow_id: "workflow" }] },
+    { table: "documents", data: { ...firmDoc, project_id: null, org_id: null, skill_id: "skill" } },
+    { table: "documents", data: [{ ...firmDoc, project_id: null, org_id: null, skill_id: "skill" }] },
     { table: "document_versions", data: row },
     { table: "projects", data: { org_id: null } },
     { table: "documents", op: "insert", data: { id: "copy" } },

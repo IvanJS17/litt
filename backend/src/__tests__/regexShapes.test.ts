@@ -119,7 +119,7 @@ const RATCHET: { file: string; source: string; count: number; reason: string }[]
     { file: "lib/webSearch/pageReader.ts", source: "<meta[^>]+charset\\s*=\\s*[\"']?\\s*([\\w.:-]+)", count: 1, reason: "input bounded by the first 1,024 bytes of a page (metaCharset)" },
     { file: "modules/client-profile/client-profile.dates.ts", source: "^(\\d{1,2})\\s*(?:o|º|°)?\\s+de\\s+([a-záéíóú]+)\\s+(?:de|del)\\s+(\\d{4})$", count: 1, reason: "input bounded by VALUE_MAX (1,000 characters) in client-profile.extract.shared.ts" },
     { file: "modules/client-profile/client-profile.dates.ts", source: "(\\d{1,4})\\s*\\)?\\s*d[ií]as?(?:\\s+(h[aá]biles|naturales|calendario))?", count: 1, reason: "input bounded by VALUE_MAX (1,000 characters) in client-profile.extract.shared.ts" },
-    { file: "lib/workflowCatalogSource.ts", source: "^---\\n([\\s\\S]*?)\\n---(?:\\n|$)([\\s\\S]*)$", count: 1, reason: "input bounded by MAX_FILE_BYTES (5 MiB), a file of a pinned catalog archive" },
+    { file: "lib/skillCatalogSource.ts", source: "^---\\n([\\s\\S]*?)\\n---(?:\\n|$)([\\s\\S]*)$", count: 1, reason: "input bounded by MAX_FILE_BYTES (5 MiB), a file of a pinned catalog archive" },
     { file: "modules/radar/radar.rules.ts", source: "^https:\\/\\/[^\\s/]+\\.[^\\s/]+", count: 1, reason: "input bounded: a citation url of the bundled rule catalog, not user text" },
 ];
 const RATCHET_MAX_ENTRIES = 7;

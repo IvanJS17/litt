@@ -7,8 +7,8 @@ import {
 } from "./executionEvidence";
 
 const H = "a".repeat(64);
-const workflow = {
-  workflow_key: "civil-commercial-mx-triage",
+const skill = {
+  skill_key: "civil-commercial-mx-triage",
   version: "0.1.0",
   content_hash: "b".repeat(64),
   source_commit: "c".repeat(40),
@@ -32,7 +32,7 @@ const provenance = {
     model: "gpt-5.6-sol",
     credential_ref: "key-v2",
   },
-  workflow,
+  skill,
   status: "completed" as const,
 };
 
@@ -77,14 +77,14 @@ describe("execution transition matrix", () => {
 });
 
 describe("terminal execution provenance", () => {
-  it("builds the exact actual route/workflow projection deeply frozen", () => {
+  it("builds the exact actual route/skill projection deeply frozen", () => {
     const result = buildExecutionProvenance(provenance);
     expect(result).toEqual({ ok: true, provenance });
     if (!result.ok) return;
     expect(Object.isFrozen(result.provenance)).toBe(true);
     expect(Object.isFrozen(result.provenance.tenant_scope)).toBe(true);
     expect(Object.isFrozen(result.provenance.route)).toBe(true);
-    expect(Object.isFrozen(result.provenance.workflow)).toBe(true);
+    expect(Object.isFrozen(result.provenance.skill)).toBe(true);
     expect(Object.isFrozen(result.provenance.input_hashes)).toBe(true);
     provenance.route.provider = "mutated";
     expect(result.provenance.route.provider).toBe("openai");
@@ -118,8 +118,8 @@ describe("terminal execution provenance", () => {
     ],
     ["bad route", { route: { ...provenance.route, provider: "" } }],
     [
-      "workflow drift",
-      { workflow: { ...workflow, content_hash: "f".repeat(63) } },
+      "skill drift",
+      { skill: { ...skill, content_hash: "f".repeat(63) } },
     ],
     ["extra prompt", { prompt: "secret prompt" }],
     ["raw error", { raw_error: "token=secret" }],

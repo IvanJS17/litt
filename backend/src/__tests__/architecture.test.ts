@@ -172,7 +172,7 @@ function namesOfConstantsHoldingWordChatTable(texts: readonly string[]): string[
 const code = (file: string) => stripComments(read(file));
 
 /** What a tool handler may not import: the synchronous fence builders, whose work is proportional to the whole text. */
-const SYNC_FENCE_NAMES = new Set(["spotlight", "spotlightWorkflow", "spotlightAppMessage", "neutralizeFence", "fenced"]);
+const SYNC_FENCE_NAMES = new Set(["spotlight", "spotlightSkill", "spotlightAppMessage", "neutralizeFence", "fenced"]);
 /** The modules that export the fence builders. */
 const FENCE_MODULE = /(?:^|\/)(?:contextBuilders|promptFence)(?:\.[jt]s)?$/;
 
@@ -215,7 +215,7 @@ function toolsFencingSynchronously(files: Array<[string, string]>): string[] {
 }
 
 /** The asynchronous fence builders: a call without its result awaited puts a promise in the prompt. */
-const ASYNC_FENCE_CALL = /(?<![\w$])(spotlightAsync|spotlightWorkflowAsync|fencedAsync|neutralizeFenceAsync)\s*\(/g;
+const ASYNC_FENCE_CALL = /(?<![\w$])(spotlightAsync|spotlightSkillAsync|fencedAsync|neutralizeFenceAsync)\s*\(/g;
 
 /**
  * The calls of an asynchronous fence builder that are not directly preceded by `await` (`await name(`, or
@@ -667,7 +667,7 @@ describe("backend architecture", () => {
     const refused = [
       'import { spotlight } from "../contextBuilders";',
       'import { spotlight as s } from "../contextBuilders";',
-      'import { withDocumentList, spotlightWorkflow as wf } from "../contextBuilders.js";',
+      'import { withDocumentList, spotlightSkill as wf } from "../contextBuilders.js";',
       'import {\n  spotlightAsync,\n  spotlightAppMessage,\n} from "../contextBuilders";',
       'import * as builders from "../contextBuilders";',
       'import builders from "../contextBuilders";',
@@ -682,7 +682,7 @@ describe("backend architecture", () => {
     ];
     const accepted = [
       'import { spotlightAsync, withDocumentList } from "../contextBuilders";',
-      'import { spotlightWorkflowAsync, spotlightFilename } from "../contextBuilders";',
+      'import { spotlightSkillAsync, spotlightFilename } from "../contextBuilders";',
       'import { neutralizeFenceAsync, fencedAsync } from "../../../../lib/promptFence";',
       'import type { spotlight } from "../contextBuilders";',
       'import { type spotlight, spotlightAsync } from "../contextBuilders";',
@@ -699,14 +699,14 @@ describe("backend architecture", () => {
     const unawaited = PRODUCTION_FILES.filter((file) => unawaitedFenceCalls(read(file)).length > 0);
     expect(unawaited).toEqual([]);
     // the builders are called somewhere, so the rule is not vacuous
-    expect(PRODUCTION_FILES.filter((file) => /\b(spotlightAsync|spotlightWorkflowAsync)\s*\(/.test(code(file))).length).toBeGreaterThanOrEqual(4);
+    expect(PRODUCTION_FILES.filter((file) => /\b(spotlightAsync|spotlightSkillAsync)\s*\(/.test(code(file))).length).toBeGreaterThanOrEqual(4);
   });
 
   it("fencing with the asynchronous builders: the check refuses a call that is not awaited and accepts the others", () => {
     const refused = [
       "const body = spotlightAsync(text, nonce);",
       "return nonce ? spotlightAsync(text, nonce) : text;",
-      "const wf = spotlightWorkflowAsync (text, nonce);",
+      "const wf = spotlightSkillAsync (text, nonce);",
       "const safe = neutralizeFenceAsync(text, nonce, tags);",
       "const a = builders.spotlightAsync(text, nonce);",
       "const out = fencedAsync(text, tag, nonce).then((x) => x);",
@@ -716,7 +716,7 @@ describe("backend architecture", () => {
     const accepted = [
       "const body = await spotlightAsync(text, nonce);",
       "return nonce ? await spotlightAsync(text, nonce) : text;",
-      "const wf = await   spotlightWorkflowAsync(text, nonce);",
+      "const wf = await   spotlightSkillAsync(text, nonce);",
       "const a = await builders.spotlightAsync(text, nonce);",
       "const safe = await neutralizeFenceAsync(text, nonce, tags);",
       "export async function spotlightAsync(text: string, nonce: string): Promise<string> {",

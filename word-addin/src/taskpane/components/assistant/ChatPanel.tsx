@@ -32,7 +32,7 @@ import { useAddinWorkspace } from "../../lib/addinWorkspace";
 import { workspaceStorageNotice } from "../../lib/workspaceState";
 import type {
   ReasoningLevel,
-  WorkflowAttachment,
+  SkillAttachment,
 } from "../../lib/wordChatTypes";
 
 interface ChatPanelProps {
@@ -50,8 +50,8 @@ interface ChatPanelProps {
    * still streaming instead of a transcript with it missing.
    */
   resumeTurnId?: string | null;
-  selectedWorkflow: WorkflowAttachment | null;
-  onSelectedWorkflowChange: (workflow: WorkflowAttachment | null) => void;
+  selectedSkill: SkillAttachment | null;
+  onSelectedSkillChange: (skill: SkillAttachment | null) => void;
   onChatIdChange: (chatId: string) => void;
   onChatStarted: () => void;
   onModelSelected: (model: string) => void;
@@ -77,8 +77,8 @@ export function ChatPanel({
   lastSelectedReasoningLevel,
   initialMessages,
   resumeTurnId,
-  selectedWorkflow,
-  onSelectedWorkflowChange,
+  selectedSkill,
+  onSelectedSkillChange,
   onChatIdChange,
   onChatStarted,
   onModelSelected,
@@ -286,8 +286,8 @@ export function ChatPanel({
       lastSelectedReasoningLevel={lastSelectedReasoningLevel}
       onModelSelected={persistModelSelection}
       onReasoningSelected={persistReasoningSelection}
-      selectedWorkflow={selectedWorkflow}
-      onSelectedWorkflowChange={onSelectedWorkflowChange}
+      selectedSkill={selectedSkill}
+      onSelectedSkillChange={onSelectedSkillChange}
       editApplyMode={editApplyMode}
       onEditApplyModeChange={onEditApplyModeChange}
       // The server counts the hint ladder from the notes of a chat it keeps;

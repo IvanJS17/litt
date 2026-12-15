@@ -76,11 +76,11 @@ describe("the toolkit alone checks the permission and registers tools", () => {
     });
 
     // Allowed: only to ask for one more permission than the tool declares for a delegated run
-    // (mcp.tools.workflows.ts needScope), or to set what the assistant may do in the turn a tool
+    // (mcp.tools.skills.ts needScope), or to set what the assistant may do in the turn a tool
     // starts from the permissions the connection holds (mcp.tools.chat.ts turnCapabilities).
     const ALLOWED = new Map([
         ["mcp.tools.chat.ts", "turnCapabilities sets what the assistant may do in a delegated turn from the permissions the connection holds"],
-        ["mcp.tools.workflows.ts", "a workflow that runs a chat or review also needs that permission, on top of the declared one"],
+        ["mcp.tools.skills.ts", "a skill that runs a chat or review also needs that permission, on top of the declared one"],
     ]);
     const CHECKS_SCOPE = /\bscopes\b\s*\.\s*(includes|some|has|every)\s*\(/;
     const checksScope = (f: string) => CHECKS_SCOPE.test(strip(readFileSync(join(dir, f), "utf8")));

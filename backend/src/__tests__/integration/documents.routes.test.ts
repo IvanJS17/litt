@@ -199,7 +199,7 @@ describe("GET /single-documents/:documentId", () => {
     beforeEach(() => {
         errors = {};
         rows = {
-            documents: [{ id: DOC, user_id: "u2", project_id: "p1", org_id: "o1", workflow_id: null }],
+            documents: [{ id: DOC, user_id: "u2", project_id: "p1", org_id: "o1", skill_id: null }],
             document_versions: [],
         };
         ensureDocAccess.mockResolvedValue(access("viewer", false));
@@ -271,7 +271,7 @@ describe("DELETE /single-documents/:documentId", () => {
                     user_id: "u2",
                     project_id: "p1",
                     org_id: "o1",
-                    workflow_id: null,
+                    skill_id: null,
                     // A matter's document is deleted for good from its Papelera only.
                     trashed_at: "2026-12-01T00:00:00Z",
                 },
@@ -290,7 +290,7 @@ describe("DELETE /single-documents/:documentId", () => {
                 user_id: null,
                 project_id: "p1",
                 org_id: "o1",
-                workflow_id: null,
+                skill_id: null,
                 trashed_at: "2026-12-01T00:00:00Z",
             },
         ];
@@ -314,7 +314,7 @@ describe("DELETE /single-documents/:documentId", () => {
     });
 
     it("refuses a matter's document that is not in the Papelera with 409, and deletes nothing", async () => {
-        rows.documents = [{ id: DOC, user_id: "u2", project_id: "p1", org_id: "o1", workflow_id: null, trashed_at: null }];
+        rows.documents = [{ id: DOC, user_id: "u2", project_id: "p1", org_id: "o1", skill_id: null, trashed_at: null }];
         ensureDocAccess.mockResolvedValue(access("owner", true));
 
         const res = await request(app)
@@ -328,7 +328,7 @@ describe("DELETE /single-documents/:documentId", () => {
     });
 
     it("still deletes a document that is in no matter (the library) as before", async () => {
-        rows.documents = [{ id: DOC, user_id: "u2", project_id: null, org_id: null, workflow_id: null }];
+        rows.documents = [{ id: DOC, user_id: "u2", project_id: null, org_id: null, skill_id: null }];
         ensureDocAccess.mockResolvedValue(access("owner", true));
 
         const res = await request(app)
@@ -375,7 +375,7 @@ describe("DELETE /single-documents/:documentId", () => {
                 user_id: null,
                 project_id: "p1",
                 org_id: "o1",
-                workflow_id: null,
+                skill_id: null,
                 trashed_at: "2026-12-01T00:00:00Z",
             },
         ];
@@ -407,14 +407,14 @@ describe("DELETE /single-documents/:documentId", () => {
         expect(rows.documents).toHaveLength(1);
     });
 
-    it("lets a workflow asset be removed by anyone who may edit the workflow", async () => {
+    it("lets a skill asset be removed by anyone who may edit the skill", async () => {
         rows.documents = [
             {
                 id: DOC,
                 user_id: "u2",
                 project_id: null,
                 org_id: "o1",
-                workflow_id: "w1",
+                skill_id: "w1",
             },
         ];
         ensureDocAccess.mockResolvedValue(access("editor", false));
@@ -456,7 +456,7 @@ describe("DELETE /single-documents/:documentId/versions/:versionId", () => {
                     user_id: "u2",
                     project_id: "p1",
                     org_id: "o1",
-                    workflow_id: null,
+                    skill_id: null,
                     current_version_id: V2,
                 },
             ],
@@ -552,7 +552,7 @@ describe("POST /single-documents/:documentId/versions/from-document", () => {
                     user_id: "u2",
                     project_id: "p1",
                     org_id: "o1",
-                    workflow_id: null,
+                    skill_id: null,
                 },
             ],
             document_versions: [],

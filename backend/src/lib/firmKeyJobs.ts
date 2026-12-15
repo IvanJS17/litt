@@ -1,6 +1,6 @@
 // A member's monthly limit on jobs that run with the firm's model key.
 //
-// A job is one assistant answer in a conversation, one workflow run, one
+// A job is one assistant answer in a conversation, one skill run, one
 // playbook review run or one tabular run. Each job start that runs on the
 // firm's key calls `reserveFirmKeyJob` once, before anything is written or
 // sent: the member's month is counted and checked in one database step
@@ -33,7 +33,7 @@ export class FirmKeyRefusedError extends Error {
   }
 }
 
-export type FirmKeyJobKind = "chat" | "workflow" | "playbook_review" | "tabular_run";
+export type FirmKeyJobKind = "chat" | "skill" | "playbook_review" | "tabular_run";
 
 export type FirmKeyJobReservation =
   | { ok: true }

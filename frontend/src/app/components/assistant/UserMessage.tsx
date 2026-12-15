@@ -20,14 +20,14 @@ import { useTranslations } from "next-intl";
 interface Props {
     content: string;
     files?: MessageFile[];
-    workflow?: { id: string; title: string };
+    skill?: { id: string; title: string };
     /** The playbook this message ran; its pill links to the playbook. */
     playbook?: { id: string; title: string };
     /** Written by a connected app: shown as one line of plain text under the message. */
     fromApp?: { name: string | null };
     onFileClick?: (file: MessageFile) => void;
-    /** Reveals the workflow this message ran, in the workflow modal. */
-    onWorkflowClick?: (workflow: { id: string; title: string }) => void;
+    /** Reveals the skill this message ran, in the skill modal. */
+    onSkillClick?: (skill: { id: string; title: string }) => void;
     /**
      * LiTT training («Mientras LiTT trabaja»): the answer held for this
      * question was lost before the stance; one line under it says so.
@@ -35,23 +35,23 @@ interface Props {
     answerLost?: boolean;
 }
 
-/** What the workflow modal sends for the model; the bubble does not repeat it. */
-const WORKFLOW_INSTRUCTION = "implement workflow";
+/** What the skill modal sends for the model; the bubble does not repeat it. */
+const SKILL_INSTRUCTION = "implement skill";
 
-/** What the person wrote: a workflow's fixed instruction is the workflow's name in the chip, not text. */
-function writtenBody(body: string, workflow: Props["workflow"]): string {
-    if (!workflow || !body.startsWith(WORKFLOW_INSTRUCTION)) return body;
-    return body.slice(WORKFLOW_INSTRUCTION.length).trim();
+/** What the person wrote: a skill's fixed instruction is the skill's name in the chip, not text. */
+function writtenBody(body: string, skill: Props["skill"]): string {
+    if (!skill || !body.startsWith(SKILL_INSTRUCTION)) return body;
+    return body.slice(SKILL_INSTRUCTION.length).trim();
 }
 
 export function UserMessage({
     content,
     files,
-    workflow,
+    skill,
     playbook,
     fromApp,
     onFileClick,
-    onWorkflowClick,
+    onSkillClick,
     answerLost = false,
 }: Props) {
     const t = useTranslations();
@@ -59,7 +59,7 @@ export function UserMessage({
     // Passages quoted from an earlier response travel as leading blockquotes;
     // here they are pills that open the passage, as in the composer.
     const { excerpts, body: rawBody } = parseExcerpts(content);
-    const body = writtenBody(rawBody, workflow);
+    const body = writtenBody(rawBody, skill);
     const [openExcerpt, setOpenExcerpt] = useState<MessageExcerpt | null>(
         null,
     );
@@ -72,16 +72,16 @@ export function UserMessage({
                         {body}
                     </p>
                 )}
-                {(workflow || playbook || hasFiles || excerpts.length > 0) && (
+                {(skill || playbook || hasFiles || excerpts.length > 0) && (
                     <ComposerChipsUI
                         justify="end"
                         className={body ? "mt-3" : ""}
-                        workflow={
-                            workflow
+                        skill={
+                            skill
                                 ? {
-                                      title: workflow.title,
-                                      onOpen: onWorkflowClick
-                                          ? () => onWorkflowClick(workflow)
+                                      title: skill.title,
+                                      onOpen: onSkillClick
+                                          ? () => onSkillClick(skill)
                                           : undefined,
                                   }
                                 : null

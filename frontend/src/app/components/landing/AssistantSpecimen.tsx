@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowUp, CircleCheck, FileText, PenLine, Workflow } from "lucide-react";
+import { ArrowUp, CircleCheck, FileText, PenLine, Skill } from "lucide-react";
 import {
     CitationPillUI,
     KeyChipUI,
@@ -56,7 +56,7 @@ export function FileGlyph({ label, className = "" }: { label: string; className?
 
 /**
  * The hero's example: the assistant at work in a project. It reads two
- * documents, uses a workflow, drafts a letter and answers with three
+ * documents, uses a skill, drafts a letter and answers with three
  * citations; the source of the citation you point at is the panel beside it.
  * Fictitious data, fixed text, no request (SPEC v2 §3.3). Hovering (a fine
  * pointer only), focusing or tapping a citation shows its source; the active
@@ -149,7 +149,7 @@ export function AssistantSpecimen() {
     const steps = [
         { icon: FileText, text: t.rich("landing.specimen.step1", { name }) },
         { icon: FileText, text: t.rich("landing.specimen.step2", { name }) },
-        { icon: Workflow, text: t.rich("landing.specimen.step3", { name }) },
+        { icon: Skill, text: t.rich("landing.specimen.step3", { name }) },
         { icon: PenLine, text: t.rich("landing.specimen.step4", { name }) },
     ];
 

@@ -8,7 +8,7 @@ import type { Row } from "../helpers/memoryDb";
 // recovery of archived work (POST /orgs/:orgId/archives/recover with assign_to).
 // A person in training is refused as the one who takes asuntos over, with a
 // code, and nothing is removed or recovered; the same handover of shared
-// workflows, or of an archived workflow, to that person goes through; and the
+// skills, or of an archived skill, to that person goes through; and the
 // screens are told whom to leave out of the list. The database function that
 // moves the asunto (assign_org_departure_item) refuses them too: that is
 // checked against PostgreSQL in projectCarrier.postgres.test.ts.
@@ -47,13 +47,13 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 const ORG = id(100);
 const OWNER = id(1);
 const ADMIN = id(2);
-const PEDRITO = id(3); // is leaving; carries an asunto and a workflow alone
+const PEDRITO = id(3); // is leaving; carries an asunto and a skill alone
 const JUANITO = id(4);
 const PUPIL = id(5);
 const SHARED_PROJECT = id(200);
-const SHARED_WORKFLOW = id(210);
+const SHARED_SKILL = id(210);
 const ARCHIVE_PROJECT = id(300);
-const ARCHIVE_WORKFLOW = id(301);
+const ARCHIVE_SKILL = id(301);
 
 const as = (userId: string) => {
     h.userId = userId;
@@ -74,7 +74,7 @@ function world(items: { kind: string; item_id: string; title: string; dispositio
         user_profiles: [],
         org_departure_archives: [
             { id: ARCHIVE_PROJECT, org_id: ORG, kind: "project", item_id: ARCHIVE_PROJECT },
-            { id: ARCHIVE_WORKFLOW, org_id: ORG, kind: "workflow", item_id: ARCHIVE_WORKFLOW },
+            { id: ARCHIVE_SKILL, org_id: ORG, kind: "skill", item_id: ARCHIVE_SKILL },
         ],
     };
     const record = (fn: string, result: unknown) => (args: Record<string, unknown>) => {
@@ -107,7 +107,7 @@ function world(items: { kind: string; item_id: string; title: string; dispositio
 }
 
 const sharedProject = { kind: "project", item_id: SHARED_PROJECT, title: "Asunto compartido", disposition: "transfer" };
-const sharedWorkflow = { kind: "workflow", item_id: SHARED_WORKFLOW, title: "Flujo compartido", disposition: "transfer" };
+const sharedSkill = { kind: "skill", item_id: SHARED_SKILL, title: "Flujo compartido", disposition: "transfer" };
 const remove = (assignTo: string) => request(app).delete(`/orgs/${ORG}/members/${PEDRITO}?assign_to=${assignTo}`).set("Authorization", "Bearer t");
 const recover = (archiveIds: string[], assignTo: string) =>
     request(app).post(`/orgs/${ORG}/archives/recover`).set("Authorization", "Bearer t").send({ archive_ids: archiveIds, assign_to: assignTo });
@@ -120,7 +120,7 @@ beforeEach(() => {
 
 describe("the departure handover (Transferir a)", () => {
     it("refuses a person in training as the one who takes the asuntos over, with a code, and removes nobody", async () => {
-        h.state = world([sharedProject, sharedWorkflow]);
+        h.state = world([sharedProject, sharedSkill]);
         const res = await remove(PUPIL);
         expect(res.status).toBe(400);
         expect(res.body.code).toBe("successor_trainee");
@@ -129,21 +129,21 @@ describe("the departure handover (Transferir a)", () => {
     });
 
     it("hands the same asuntos to a lawyer", async () => {
-        h.state = world([sharedProject, sharedWorkflow]);
+        h.state = world([sharedProject, sharedSkill]);
         const res = await remove(JUANITO);
         expect(res.status).toBe(204);
         expect(rpcsOf("remove_org_member")[0].args).toMatchObject({ p_user_id: PEDRITO, p_successor_id: JUANITO });
     });
 
-    it("leaves the rest of the handover as it was: shared workflows alone may go to a person in training", async () => {
-        h.state = world([sharedWorkflow]);
+    it("leaves the rest of the handover as it was: shared skills alone may go to a person in training", async () => {
+        h.state = world([sharedSkill]);
         const res = await remove(PUPIL);
         expect(res.status).toBe(204);
         expect(rpcsOf("remove_org_member")[0].args).toMatchObject({ p_successor_id: PUPIL });
     });
 
     it("also refuses when the database does (the one function that moves the asunto), with the same code", async () => {
-        h.state = world([sharedWorkflow]);
+        h.state = world([sharedSkill]);
         h.sqlRefusal = true;
         const res = await remove(JUANITO);
         expect(res.status).toBe(400);
@@ -151,14 +151,14 @@ describe("the departure handover (Transferir a)", () => {
     });
 
     it("tells an owner or admin whom to leave out of the list, only when there are asuntos to hand over", async () => {
-        h.state = world([sharedProject, sharedWorkflow]);
+        h.state = world([sharedProject, sharedSkill]);
         for (const who of [OWNER, ADMIN]) {
             as(who);
             const res = await request(app).get(`/orgs/${ORG}/members/${PEDRITO}/handover`).set("Authorization", "Bearer t");
             expect(res.status).toBe(200);
             expect(res.body.in_training_user_ids).toEqual([PUPIL]);
         }
-        h.state = world([sharedWorkflow]);
+        h.state = world([sharedSkill]);
         const none = await request(app).get(`/orgs/${ORG}/members/${PEDRITO}/handover`).set("Authorization", "Bearer t");
         expect(none.body.in_training_user_ids).toBeUndefined();
     });
@@ -188,17 +188,17 @@ describe("the recovery of a departed member's work (assign_to)", () => {
         expect(res.body.code).toBe("successor_trainee");
     });
 
-    it("recovers the asunto for a lawyer, and an archived workflow for a person in training (only asuntos exclude)", async () => {
+    it("recovers the asunto for a lawyer, and an archived skill for a person in training (only asuntos exclude)", async () => {
         h.state = world([]);
         expect((await recover([ARCHIVE_PROJECT], JUANITO)).status).toBe(200);
-        expect((await recover([ARCHIVE_WORKFLOW], PUPIL)).status).toBe(200);
+        expect((await recover([ARCHIVE_SKILL], PUPIL)).status).toBe(200);
         expect(rpcsOf("resolve_org_departure_archive").map((call) => call.args.p_successor_id)).toEqual([JUANITO, PUPIL]);
     });
 
     it("also refuses when the database does, with the same code", async () => {
         h.state = world([]);
         h.sqlRefusal = true;
-        const res = await recover([ARCHIVE_WORKFLOW], JUANITO);
+        const res = await recover([ARCHIVE_SKILL], JUANITO);
         expect(res.status).toBe(400);
         expect(res.body.code).toBe("successor_trainee");
     });

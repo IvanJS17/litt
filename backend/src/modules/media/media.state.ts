@@ -70,9 +70,9 @@ export async function getDocumentMedia(
   args: { documentId: string; userId: string; userEmail: string | undefined; versionId: string | null; deps?: Pick<MediaDeps, "resolveRoute" | "firmKeys"> },
 ): Promise<ServiceResult<MediaView>> {
   try {
-    const { data, error } = await db.from("documents").select("id, user_id, project_id, org_id, workflow_id, trashed_at").eq("id", args.documentId).maybeSingle();
+    const { data, error } = await db.from("documents").select("id, user_id, project_id, org_id, skill_id, trashed_at").eq("id", args.documentId).maybeSingle();
     if (error) return internalFailure(error);
-    const doc = data as { id: string; user_id: string | null; project_id: string | null; org_id: string | null; workflow_id: string | null; trashed_at: string | null } | null;
+    const doc = data as { id: string; user_id: string | null; project_id: string | null; org_id: string | null; skill_id: string | null; trashed_at: string | null } | null;
     if (!doc || !(await ensureDocAccess(doc, args.userId, args.userEmail, db)).ok) return failure("not_found", "Document not found");
     const active = await loadActiveVersion(args.documentId, db, args.versionId);
     if (!active) return failure("not_found", "No file available");

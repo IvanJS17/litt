@@ -120,7 +120,7 @@ export async function decideReleasesSince(call: McpCall, subjects: readonly (Dat
  * on, so it is judged on the sources of everything up to it. What a person
  * typed is not derived from a document and is not judged. Provenance is read
  * strictly (`cumulativeChatSourceRefs`): a search stored without its
- * documents, a read that names no document and a workflow's file reference
+ * documents, a read that names no document and a skill's file reference
  * are unknown, and unknown provenance does not leave. A wanted message that is
  * not among `messages` is unknown too.
  */

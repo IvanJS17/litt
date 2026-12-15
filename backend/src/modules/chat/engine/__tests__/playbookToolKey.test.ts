@@ -77,7 +77,7 @@ async function world(documentOrg: string | null, playbookOrg: string | null = FI
   tables.org_api_keys = [await keyRow({ kind: "org", id: FIRM_A }, "sk-firm-a")];
   tables.user_api_keys = ownKey ? [await keyRow({ kind: "user", id: "u1" }, "sk-own")] : [];
   tables.documents = [
-    { id: "doc", user_id: "u1", project_id: null, workflow_id: null, org_id: documentOrg },
+    { id: "doc", user_id: "u1", project_id: null, skill_id: null, org_id: documentOrg },
   ];
   return db;
 }

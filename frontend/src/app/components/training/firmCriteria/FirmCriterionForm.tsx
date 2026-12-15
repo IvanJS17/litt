@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { PillButtonUI } from "@mike/ui";
 import { FieldLabel, FormTextInput, FORM_CONTROL_GLASS_CLASS } from "@/app/components/ui/form-field";
-import { PRACTICE_OPTIONS } from "@/app/components/workflows/practices";
+import { PRACTICE_OPTIONS } from "@/app/components/skills/practices";
 import type { FirmCriterion, FirmCriterionInput, FirmCriterionKind, Playbook } from "@/app/lib/mikeApi";
 import { cn } from "@/app/lib/utils";
 import { usePracticeOptionLabel } from "../trainingShared";

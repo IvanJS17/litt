@@ -70,7 +70,7 @@ async function openSide(
 ): Promise<ServiceResult<Side>> {
     const access = await ensureDocumentAccess(documentId, userId, userEmail, db, {
         select:
-            "id, user_id, project_id, org_id, workflow_id, current_version_id, folder_id, library_kind, library_folder_id, archived_at",
+            "id, user_id, project_id, org_id, skill_id, current_version_id, folder_id, library_kind, library_folder_id, archived_at",
     });
     if (!access.ok) {
         if (access.kind === "error") return internalFailure(access.error);
@@ -87,7 +87,7 @@ const notSupported = () =>
     failure("validation", "These documents cannot be compared.", COMPARE_NOT_SUPPORTED_CODE);
 
 const isComparableWord = ({ doc, version }: Side) =>
-    (version.file_type ?? "").toLowerCase() === "docx" && !doc.workflow_id && (doc.library_kind ?? "file") === "file";
+    (version.file_type ?? "").toLowerCase() === "docx" && !doc.skill_id && (doc.library_kind ?? "file") === "file";
 
 async function readSide(version: ActiveVersion): Promise<ServiceResult<ArrayBuffer>> {
     const tooLarge = failure("validation", "A document is too large to compare.", COMPARE_SOURCE_TOO_LARGE_CODE);

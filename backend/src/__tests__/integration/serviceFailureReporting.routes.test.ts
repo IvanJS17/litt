@@ -33,7 +33,7 @@ vi.mock("../../middleware/auth", () => ({
 
 import { chatRouter } from "../../modules/chat/chat.routes";
 import { quickActionsRouter } from "../../modules/quick-actions/quickActions.routes";
-import { workflowAddonsRouter } from "../../modules/workflows/workflowAddons.routes";
+import { skillAddonsRouter } from "../../modules/skills/skillAddons.routes";
 import { diagnosticErrorTags } from "../../lib/observability/diagnostics";
 import { SCHEMA_OUT_OF_DATE_MESSAGE } from "../../lib/httpError";
 import { resetSchemaOutOfDateReportsForTests } from "../../lib/schemaOutOfDate";
@@ -67,7 +67,7 @@ app.use((_req, res, next) => {
 });
 app.use("/chat", chatRouter);
 app.use("/quick-actions", quickActionsRouter);
-app.use("/workflow-addons", workflowAddonsRouter);
+app.use("/skill-addons", skillAddonsRouter);
 
 /** The Error the internal-error boundary logged for the last request. */
 function loggedError(): Error {
@@ -91,7 +91,7 @@ describe("a PostgREST error returned by a list service", () => {
 
   it.each([
     ["/quick-actions", "quickActions.service"],
-    ["/workflow-addons", "workflows.addons"],
+    ["/skill-addons", "skills.addons"],
   ])(
     "GET %s answers 503 and logs an Error captured in the service, carrying the code",
     async (path, serviceFile) => {

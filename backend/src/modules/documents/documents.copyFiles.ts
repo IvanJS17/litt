@@ -105,7 +105,7 @@ export async function askRoomForBatch(
 /**
  * Copy an already-authorized version into fresh, caller-owned object keys,
  * always inside the store (no object is read into memory). Callers retain
- * scope checks and metadata policy. Required renditions (batch workflow
+ * scope checks and metadata policy. Required renditions (batch skill
  * assets) fail the copy; optional renditions (project/version copies)
  * preserve the source file when a legacy PDF object is missing.
  */

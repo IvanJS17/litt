@@ -88,8 +88,8 @@ async function runBetaEvidence({ db, input: rawInput, download } = {}) {
     const { buildExecutionProvenance } = require('../src/lib/recovery/evidence/executionEvidence.ts');
     const { verifyCitationBatch } = require('../src/lib/recovery/evidence/citationEvidence.ts');
     const { executeGovernedProviderCall } = require('../src/lib/recovery/providers/providerEgress.ts');
-    const { parseGovernedWorkflowCatalogRow, parseWorkflowExecutionPin } = require('../src/lib/recovery/workflows/governedWorkflowCatalog.ts');
-    const { MX_CIVIL_COMMERCIAL_CATALOG_ROW, MX_CIVIL_COMMERCIAL_PLAYBOOK, MX_CIVIL_COMMERCIAL_CONTENT_HASH } = require('../src/lib/recovery/workflows/mxCivilCommercialPlaybook.ts');
+    const { parseGovernedSkillCatalogRow, parseSkillExecutionPin } = require('../src/lib/recovery/skills/governedSkillCatalog.ts');
+    const { MX_CIVIL_COMMERCIAL_CATALOG_ROW, MX_CIVIL_COMMERCIAL_PLAYBOOK, MX_CIVIL_COMMERCIAL_CONTENT_HASH } = require('../src/lib/recovery/skills/mxCivilCommercialPlaybook.ts');
     const { extractDocxBodyText } = require('../src/lib/docxTrackedChanges.ts');
     const { storageKey, downloadFileStrict } = require('../src/lib/storage.ts');
 
@@ -142,10 +142,10 @@ async function runBetaEvidence({ db, input: rawInput, download } = {}) {
     // The definition is installed by the fixture through the production RPC.
     // Execution consumes the persisted active catalog and its exact prompt bytes,
     // never an in-memory registry or a fallback when the DB row is absent.
-    const catalogColumns = 'workflow_key,version,content_hash,source_commit,distribution,type,source,approval_provenance,active,prompt_md';
-    const catalogFilters = { workflow_key: MX_CIVIL_COMMERCIAL_CATALOG_ROW.workflow_key, active: true };
-    const catalogSource = await one(db, 'mike_workflows', catalogColumns, catalogFilters);
-    const catalog = parseGovernedWorkflowCatalogRow(catalogSource);
+    const catalogColumns = 'skill_key,version,content_hash,source_commit,distribution,type,source,approval_provenance,active,prompt_md';
+    const catalogFilters = { skill_key: MX_CIVIL_COMMERCIAL_CATALOG_ROW.skill_key, active: true };
+    const catalogSource = await one(db, 'mike_skills', catalogColumns, catalogFilters);
+    const catalog = parseGovernedSkillCatalogRow(catalogSource);
     requireThat(catalog.ok && catalog.row.active);
     equal(catalog.row, MX_CIVIL_COMMERCIAL_CATALOG_ROW);
     requireThat(typeof catalogSource.prompt_md === 'string' && catalogSource.prompt_md.length <= MAX_INPUT_BYTES);
@@ -155,7 +155,7 @@ async function runBetaEvidence({ db, input: rawInput, download } = {}) {
     equal(playbook, MX_CIVIL_COMMERCIAL_PLAYBOOK);
     equal(playbook.legal_validation, 'pending');
     const { active, ...catalogIdentity } = catalog.row;
-    const pin = parseWorkflowExecutionPin(catalogIdentity);
+    const pin = parseSkillExecutionPin(catalogIdentity);
     requireThat(pin.ok);
     const route = Object.freeze({ provider: 'claude', model: 'claude-sonnet-5-5', credential_ref: 'beta-fake-credential-fixture' });
     // Fake credential fixture only: "user" is the production contract's source
@@ -170,7 +170,7 @@ async function runBetaEvidence({ db, input: rawInput, download } = {}) {
       for (const key of ['id', 'project_id', 'user_id', 'current_version_id', 'status']) equal(current[key], document[key]);
       const currentVersion = await one(db, 'document_versions', versionColumns, versionFilters);
       for (const key of versionColumns.split(',')) equal(currentVersion[key], version[key]);
-      equal(await one(db, 'mike_workflows', catalogColumns, catalogFilters), catalogSource);
+      equal(await one(db, 'mike_skills', catalogColumns, catalogFilters), catalogSource);
     };
     await assertCurrent();
     phase = 'provider';
@@ -214,7 +214,7 @@ async function runBetaEvidence({ db, input: rawInput, download } = {}) {
     const output = { execution_id: input.execution_id, output_text: outputText, output_sha256: sha(outputText) };
     const provenance = buildExecutionProvenance({ tenant_scope: { ...scope, document_version_id: version.id },
       input_hashes: [version.content_sha256], output_hashes: [output.output_sha256],
-      citation_hashes: citations.citations.map(c => c.quote_sha256), route: call.route, workflow: pin.pin, status: 'completed' });
+      citation_hashes: citations.citations.map(c => c.quote_sha256), route: call.route, skill: pin.pin, status: 'completed' });
     requireThat(provenance.ok);
     await assertCurrent();
     phase = 'append';
@@ -235,16 +235,16 @@ async function runBetaEvidence({ db, input: rawInput, download } = {}) {
       status: 'succeeded', evidence_receipt_sha256: appended.receipt.receipt_sha256,
       output_text: outputText, output_sha256: output.output_sha256, citations: citations.citations });
     const receiptBody = JSON.parse(persisted.evidence_receipt.canonical_json);
-    equal(receiptBody.workflow, pin.pin);
+    equal(receiptBody.skill, pin.pin);
     equal(receiptBody.route, route);
     equal(receiptBody.input_hashes, [version.content_sha256]);
     equal(receiptBody.idempotency_key, input.idempotency_key);
     equal(persisted.evidence_receipt.receipt_sha256, appended.receipt.receipt_sha256);
     // The production repository verifies receipt bindings but does not expose
-    // execution workflow columns; explicitly check their persisted projection.
+    // execution skill columns; explicitly check their persisted projection.
     const expectedExecution = { id: input.execution_id, idempotency_key: input.idempotency_key,
-      workflow_key: pin.pin.workflow_key, workflow_version: pin.pin.version,
-      ...Object.fromEntries(['content_hash', 'source_commit', 'distribution', 'type', 'source', 'approval_provenance'].map(k => [`workflow_${k}`, pin.pin[k]])),
+      skill_key: pin.pin.skill_key, skill_version: pin.pin.version,
+      ...Object.fromEntries(['content_hash', 'source_commit', 'distribution', 'type', 'source', 'approval_provenance'].map(k => [`skill_${k}`, pin.pin[k]])),
       route_provider: route.provider, route_model: route.model, credential_ref: route.credential_ref,
       input_hashes: provenance.provenance.input_hashes, output_hashes: provenance.provenance.output_hashes,
       citation_hashes: provenance.provenance.citation_hashes };
@@ -259,12 +259,12 @@ async function runBetaEvidence({ db, input: rawInput, download } = {}) {
     return { ...scope, execution_id: input.execution_id, document_id: input.document_id,
       document_version_id: version.id, document_sha256: version.content_sha256, page_sha256: page.text_sha256,
       output_sha256: output.output_sha256, receipt_sha256: appended.receipt.receipt_sha256,
-      workflow_key: pin.pin.workflow_key, workflow_content_hash: pin.pin.content_hash,
-      workflow_source_commit: pin.pin.source_commit, workflow_catalog: 'mike_workflows',
+      skill_key: pin.pin.skill_key, skill_content_hash: pin.pin.content_hash,
+      skill_source_commit: pin.pin.source_commit, skill_catalog: 'mike_skills',
       provider_calls: providerCalls,
       limitations: ['Synthetic fixture; one logical evidence page, no rendered pagination fidelity.',
         'Governed fake sender and fake credential fixture; no DB BYOK or real provider acceptance.',
-        'Persisted mike_workflows playbook; legal_validation pending.',
+        'Persisted mike_skills playbook; legal_validation pending.',
         'Human review, export and Drive out of scope.'] };
   } catch {
     const error = new Error('BETA_EVIDENCE_FAILED');

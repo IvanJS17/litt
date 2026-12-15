@@ -44,7 +44,7 @@ describe("a tool file that mentions a credential reference uses the helper", () 
     const dir = join(__dirname, "..");
     const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     // Passes the app's reference on to `runTurn` (mcp.tools.chat.ts), which asks the helper.
-    const viaSharedTurn = new Set(["mcp.tools.workflows.ts"]);
+    const viaSharedTurn = new Set(["mcp.tools.skills.ts"]);
 
     it.each(readdirSync(dir).filter((file) => /^mcp\.tools\.\w+\.ts$/.test(file)))("%s", (file) => {
         const source = strip(readFileSync(join(dir, file), "utf8"));

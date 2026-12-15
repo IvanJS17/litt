@@ -41,7 +41,7 @@ type DocRow = {
     user_id: string | null;
     project_id: string | null;
     org_id: string | null;
-    workflow_id: string | null;
+    skill_id: string | null;
     trashed_at: string | null;
 };
 
@@ -57,7 +57,7 @@ async function openDocument(
 ): Promise<Opened> {
     const { data: doc, error } = await db
         .from("documents")
-        .select("id, current_version_id, user_id, project_id, org_id, workflow_id, trashed_at")
+        .select("id, current_version_id, user_id, project_id, org_id, skill_id, trashed_at")
         .eq("id", documentId)
         .maybeSingle();
     if (error) return { ok: false, failure: { ok: false, kind: "error", error } };

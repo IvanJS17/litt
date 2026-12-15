@@ -57,7 +57,7 @@
           "role": "user",
           "content": "What does the contract say?",
           "files": null,
-          "workflow": null,
+          "skill": null,
           "author_user_id": "u1"
         }
       }

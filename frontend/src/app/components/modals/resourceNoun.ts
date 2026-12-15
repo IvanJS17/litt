@@ -3,13 +3,13 @@ import type { NsTranslate } from "@/i18n/Translate";
 type T = NsTranslate<"modals">;
 
 /** What an access screen says it is sharing; a closed set, never user text. */
-export type ResourceNoun = "project" | "workflow" | "playbook" | "review" | "chat";
+export type ResourceNoun = "project" | "skill" | "playbook" | "review" | "chat";
 
 /** "this project", with the article that agrees with the noun in the language. */
 export function thisResource(t: T, noun: string | undefined): string {
     switch (noun) {
-        case "workflow":
-            return t("modals.resource.thisWorkflow");
+        case "skill":
+            return t("modals.resource.thisSkill");
         case "playbook":
             return t("modals.resource.thisPlaybook");
         case "review":
@@ -24,8 +24,8 @@ export function thisResource(t: T, noun: string | undefined): string {
 /** "the project". */
 export function theResource(t: T, noun: string | undefined): string {
     switch (noun) {
-        case "workflow":
-            return t("modals.resource.theWorkflow");
+        case "skill":
+            return t("modals.resource.theSkill");
         case "playbook":
             return t("modals.resource.thePlaybook");
         case "review":

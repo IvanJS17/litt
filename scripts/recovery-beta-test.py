@@ -79,13 +79,13 @@ class Tests(unittest.TestCase):
             catalog = []
 
             def seed_catalog(query):
-                self.assertIn("replace_mike_workflows", query)
+                self.assertIn("replace_mike_skills", query)
                 catalog.append(True)
                 return "1"
 
             def command(argv, **kwargs):
                 if "-e" in argv:
-                    return json.dumps({"workflow_key": "civil-commercial-mx-triage",
+                    return json.dumps({"skill_key": "civil-commercial-mx-triage",
                         "source_commit": "b" * 40, "content_hash": "a" * 64})
                 if "sh" in argv:
                     self.assertIn("chown 0:0 /tmp/litt-beta-input.json", argv[-1])
@@ -106,7 +106,7 @@ class Tests(unittest.TestCase):
                                 "page_sha256",
                                 "output_sha256",
                                 "receipt_sha256",
-                                "workflow_content_hash",
+                                "skill_content_hash",
                             )
                         },
                     )

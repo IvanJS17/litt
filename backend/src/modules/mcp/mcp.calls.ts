@@ -84,7 +84,7 @@ export async function recordMcpAuditEvent(
             ...(args.refs?.dropped.length ? { refs_dropped: args.refs.dropped } : {}),
             ...(args.refs?.versionId ? { version_id: args.refs.versionId } : {}),
             ...(args.refs?.playbookId ? { playbook_id: args.refs.playbookId } : {}),
-            ...(args.refs?.workflowId ? { workflow_id: args.refs.workflowId } : {}),
+            ...(args.refs?.skillId ? { skill_id: args.refs.skillId } : {}),
             ...(args.refs?.reviewId ? { review_id: args.refs.reviewId } : {}),
         },
     });
@@ -273,7 +273,7 @@ export type McpAuditRefs = {
     chatId?: string | null;
     versionId?: string | null;
     playbookId?: string | null;
-    workflowId?: string | null;
+    skillId?: string | null;
     reviewId?: string | null;
 };
 

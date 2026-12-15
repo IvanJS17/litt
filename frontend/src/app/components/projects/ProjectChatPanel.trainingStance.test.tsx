@@ -31,7 +31,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     getTrainingStage: vi.fn(),
     getTrainingTurnNotes: vi.fn(),
     getMyTraining: vi.fn(async () => []),
-    listWorkflows: vi.fn(async () => []),
+    listSkills: vi.fn(async () => []),
     getChatCredentialOptions: vi.fn(async () => ({ provider: "openai", options: [], default: null })),
     deleteChat: vi.fn(),
 }));
@@ -94,7 +94,7 @@ vi.mock("@/app/components/assistant/ModelToggle", async (importOriginal) => ({
 vi.mock("@/app/components/assistant/AddDocButton", () => ({ AddDocButton: () => null }));
 vi.mock("@/app/components/assistant/UploadOverlay", () => ({ UploadOverlay: () => null }));
 vi.mock("@/app/components/modals/AddDocumentsModal", () => ({ AddDocumentsModal: () => null }));
-vi.mock("@/app/components/assistant/AssistantWorkflowModal", () => ({ AssistantWorkflowModal: () => null }));
+vi.mock("@/app/components/assistant/AssistantSkillModal", () => ({ AssistantSkillModal: () => null }));
 // The answer, then the result strip the real AssistantMessage draws after it.
 vi.mock("@/app/components/assistant/AssistantMessage", async () => {
     const { TrainingResultStrip } = await import("@/app/components/assistant/TrainingResultStrip");

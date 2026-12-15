@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import esMX from "../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import { ProjectPracticeField } from "./ProjectPracticeField";
-import { projectPracticeLabel } from "../workflows/practices";
+import { projectPracticeLabel } from "../skills/practices";
 
 function renderEs(value: string, onChange = vi.fn()) {
     render(

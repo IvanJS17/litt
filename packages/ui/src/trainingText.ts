@@ -91,10 +91,10 @@ export type TrainingTurnKey =
   | `${Bet}.titleVoluntary`
   | `${Bet}.why`
   | `${Bet}.whyLocal`
-  | `${Bet}.workflowRun.title`
-  | `${Bet}.workflowRun.workingPreparing`
-  | `${Bet}.workflowRun.workingReady`
-  | `${Bet}.workflowRun.workingSaved`
+  | `${Bet}.skillRun.title`
+  | `${Bet}.skillRun.workingPreparing`
+  | `${Bet}.skillRun.workingReady`
+  | `${Bet}.skillRun.workingSaved`
   | `${Bet}.workingPreparing`
   | `${Bet}.workingReady`
   | `${Bet}.workingSaved`
@@ -438,11 +438,11 @@ export function trainingBetText(t: TrainingTranslate): TrainingBetText {
     composerHeld: b("composerHeld"),
     notReviewWhy: b("notReviewWhy"),
     notReviewFailed: b("notReviewFailed"),
-    workflow: {
-      title: b("workflowRun.title"),
-      workingPreparing: b("workflowRun.workingPreparing"),
-      workingReady: b("workflowRun.workingReady"),
-      workingSaved: b("workflowRun.workingSaved"),
+    skill: {
+      title: b("skillRun.title"),
+      workingPreparing: b("skillRun.workingPreparing"),
+      workingReady: b("skillRun.workingReady"),
+      workingSaved: b("skillRun.workingSaved"),
     },
   };
 }

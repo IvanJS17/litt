@@ -21,7 +21,7 @@ const SIDEBAR = '[data-slot="app-shell-skeleton-sidebar"]';
 
 // The pages the visual audit caught on a sidebar-less spinner for 3+ s.
 it.each([
-    "/workflows/assistant/w1",
+    "/skills/assistant/w1",
     "/playbooks/p1",
     "/settings/models",
     "/organizations/o1/settings/members",

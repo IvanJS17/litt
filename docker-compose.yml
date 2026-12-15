@@ -272,7 +272,7 @@ services:
     restart: unless-stopped
 
   # --- One-shot: download, validate, and transactionally import mike-skills.
-  workflow-sync:
+  skill-sync:
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -292,7 +292,7 @@ services:
       - R2_ACCESS_KEY_ID=rustfsadmin
       - R2_SECRET_ACCESS_KEY=rustfsadmin
       - R2_BUCKET_NAME=mike
-    command: ["npm", "run", "sync:workflows"]
+    command: ["npm", "run", "sync:skills"]
     depends_on:
       db-init:
         condition: service_completed_successfully
@@ -361,7 +361,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      workflow-sync:
+      skill-sync:
         condition: service_completed_successfully
       auth:
         condition: service_started

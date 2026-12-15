@@ -35,7 +35,7 @@ export function auditPrivateAccess(
   if (!event.org_id || !value || typeof value !== "object") return null;
   const access = value as Record<string, unknown>;
   if (
-    !["project", "workflow", "chat", "tabular_review", "document"].includes(
+    !["project", "skill", "chat", "tabular_review", "document"].includes(
       String(access.kind),
     ) ||
     typeof access.item_id !== "string" ||
@@ -102,7 +102,7 @@ const ACTION_KEYS = {
   "document.generated": "documentGenerated",
   "document.edited": "documentEdited",
   "document.foundations_review_sent": "foundationsReviewSent",
-  "workflow.applied": "workflowApplied",
+  "skill.applied": "skillApplied",
   "tabular.created": "reviewCreated",
   "tabular.generated": "reviewRunCompleted",
   "playbook.created": "playbookCreated",
@@ -138,7 +138,7 @@ const OPERATION_KEYS = {
   "document.uploaded": "documentUpload",
   "document.generated": "documentGeneration",
   "document.edited": "documentEdit",
-  "workflow.applied": "workflowApplication",
+  "skill.applied": "skillApplication",
   "tabular.created": "reviewCreation",
   "tabular.generated": "reviewRun",
   "playbook.created": "playbookCreation",
@@ -159,7 +159,7 @@ const SURFACE_KEYS = {
   word: "word",
   tabular: "tabular",
   playbooks: "playbooks",
-  workflows: "workflows",
+  skills: "skills",
   account: "account",
   organization: "organization",
 } as const;
@@ -266,7 +266,7 @@ const SUBJECT_KEYS = {
   organization: "organization",
   document: "document",
   chat: "chat",
-  workflow: "workflow",
+  skill: "skill",
   review: "review",
   playbookRun: "playbookRun",
   playbook: "playbook",
@@ -298,7 +298,7 @@ function subjectCode(event: AuditEvent): SubjectCode | { kind: string } {
   if (action.startsWith("org.")) return "organization";
   if (action.startsWith("document.")) return "document";
   if (action.startsWith("chat.")) return "chat";
-  if (action.startsWith("workflow.")) return "workflow";
+  if (action.startsWith("skill.")) return "skill";
   if (action.startsWith("tabular.") || action === "export.tabular") return "review";
   if (action.startsWith("playbook.run")) return "playbookRun";
   if (action.startsWith("playbook.")) return "playbook";

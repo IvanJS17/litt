@@ -191,7 +191,7 @@ vi.mock("../../modules/chat/engine/index", async (importOriginal) => {
                   }
                 : { docIndex: {}, docStore: new Map(), folderPaths: new Map() },
         ),
-        buildWorkflowStore: vi.fn(async () => new Map()),
+        buildSkillStore: vi.fn(async () => new Map()),
     };
 });
 

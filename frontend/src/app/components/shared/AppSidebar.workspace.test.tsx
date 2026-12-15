@@ -489,7 +489,7 @@ describe("AppSidebar workspace switcher", () => {
     await user.click(
       screen.getByRole("menuitemradio", { name: "Firm: Beta Chambers" }),
     );
-    state.pathname = "/workflows";
+    state.pathname = "/skills";
     view.rerender(<AppSidebar isOpen onToggle={vi.fn()} />);
     expect(state.setWorkspace).toHaveBeenCalledExactlyOnceWith(BETA.id);
   });

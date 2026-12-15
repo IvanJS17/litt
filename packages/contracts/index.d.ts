@@ -601,7 +601,7 @@ export type AssistantEvent =
         version_id: string;
       }[];
     }
-  | { type: "workflow_applied"; workflow_id: string; title: string }
+  | { type: "skill_applied"; skill_id: string; title: string }
   | {
       type: "doc_edited";
       filename: string;
@@ -774,9 +774,9 @@ export interface OrgMemberHandover {
     sharedReviews: number;
     sharedDocuments: number;
     projects: { id: string; title: string }[];
-    workflows: { id: string; title: string }[];
+    skills: { id: string; title: string }[];
     privateProjects: number;
-    privateWorkflows: number;
+    privateSkills: number;
     chats: number;
     reviews: number;
     documents: number;
@@ -784,7 +784,7 @@ export interface OrgMemberHandover {
     in_training_user_ids?: string[];
 }
 
-export type OrgPrivateContentKind = "project" | "workflow" | "chat" | "tabular_review" | "document";
+export type OrgPrivateContentKind = "project" | "skill" | "chat" | "tabular_review" | "document";
 export interface OrgPrivateContentItem {
     kind: OrgPrivateContentKind;
     item_id: string;
@@ -802,7 +802,7 @@ export interface OrgPrivateContentPage {
 /** Owner-only recovery list; these items are excluded from normal access. */
 export interface OrgDepartureArchive {
     id: string;
-    kind: "project" | "workflow" | "chat" | "tabular_review" | "document";
+    kind: "project" | "skill" | "chat" | "tabular_review" | "document";
     item_id: string;
     title: string;
     archived_at: string;
@@ -814,7 +814,7 @@ export interface OrgDepartureArchivePage {
 }
 /** An archived item as the Departed members view lists it. */
 export interface OrgDepartureItem extends OrgDepartureArchive {
-    /** What a project or workflow holds; absent for the other kinds. */
+    /** What a project or skill holds; absent for the other kinds. */
     contents?: { documents: number; chats: number; tabular_reviews: number };
 }
 /** The archived work one member left behind when they departed. */
@@ -1795,8 +1795,8 @@ export interface TrainingPupilWork {
     title: string | null;
     /** The first line of the work's first question, so works sharing a title can be told apart; null when unreadable. */
     first_question?: string | null;
-    /** The title of the workflow the work started with (its first message was the workflow's start, not words of the pupil); null otherwise. */
-    first_workflow?: string | null;
+    /** The title of the skill the work started with (its first message was the skill's start, not words of the pupil); null otherwise. */
+    first_skill?: string | null;
     notes: number;
     last_note_at: string;
     review: TrainingWorkReview | null;

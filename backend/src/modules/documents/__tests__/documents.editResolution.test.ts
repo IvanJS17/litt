@@ -39,7 +39,7 @@ vi.mock("../../../lib/documentVersions", async (importOriginal) => ({
 
 import { listPendingChanges, resolveChanges, MAX_CHANGES_PER_DECISION } from "../documents.editResolution";
 
-const DOC = { id: "doc-1", current_version_id: "v1", user_id: "user-1", project_id: null, org_id: null, workflow_id: null };
+const DOC = { id: "doc-1", current_version_id: "v1", user_id: "user-1", project_id: null, org_id: null, skill_id: null };
 const ROWS = [
   { id: "e1", del_w_id: "d1", ins_w_id: "i1", status: "pending" },
   { id: "e2", del_w_id: null, ins_w_id: "i2", status: "pending" },

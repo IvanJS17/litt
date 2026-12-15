@@ -6,7 +6,7 @@ import { FIRM_KEY_LIMIT_CODE, FIRM_KEY_LIMIT_DETAIL } from "../../../lib/firmKey
 
 // A connected application's tools answer the member's monthly limit on the
 // firm's key with their usual refusal, carrying the same code and the same
-// sentence the web shows. Conversations, workflows and quick actions refuse
+// sentence the web shows. Conversations, skills and quick actions refuse
 // through the chat turn's start; a tabular run through its own.
 function refusal(call: () => never): McpToolError {
     try {

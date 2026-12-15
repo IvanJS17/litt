@@ -933,7 +933,7 @@ export async function prepareTabularChat(
         selectedModel: selection.selectedModel,
         requestedCredentialRef: args.requestedCredentialRef,
         job: {
-            kind: [...messages].reverse().find((m) => m.role === "user")?.workflow ? "workflow" : "chat",
+            kind: [...messages].reverse().find((m) => m.role === "user")?.skill ? "skill" : "chat",
             jobRef: inputMessageId,
         },
     });

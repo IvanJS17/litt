@@ -131,12 +131,12 @@ describe("parseUploadSessionRequest", () => {
     expect(() => request({ source: "user_edit" })).toThrow(UploadSessionValidationError);
   });
 
-  it("keeps legacy workflow asset batches compatible while reserving one resource per file", () => {
+  it("keeps legacy skill asset batches compatible while reserving one resource per file", () => {
     const result = parseUploadSessionRequest(
       {
-        purpose: "workflow_reference_create",
+        purpose: "skill_reference_create",
         destination: {
-          workflow_id: "33333333-3333-4333-8333-333333333333",
+          skill_id: "33333333-3333-4333-8333-333333333333",
         },
         files: documentRequest(3).files,
       },
@@ -309,8 +309,8 @@ describe("pictures and voice notes in an upload (docs/media.md)", () => {
     expect(parsed.files[0]).toMatchObject({ content_type: contentType, file_type: filename.split(".").pop()!.toLowerCase() });
   });
 
-  it("keeps them out of a chat attachment, the library and a workflow, where no firm key reads a client's file", () => {
-    for (const destination of [{ scope: "standalone" }, { scope: "library", library_kind: "file" }, { scope: "workflow", workflow_id: PROJECT }])
+  it("keeps them out of a chat attachment, the library and a skill, where no firm key reads a client's file", () => {
+    for (const destination of [{ scope: "standalone" }, { scope: "library", library_kind: "file" }, { scope: "skill", skill_id: PROJECT }])
       expect(() => parse(request("foto.jpg", 2048, destination))).toThrow(/Unsupported file type: jpg/);
   });
 

@@ -14,7 +14,7 @@ export const APP_SHELL_SEGMENTS = [
     "projects",
     "settings",
     "tabular-reviews",
-    "workflows",
+    "skills",
 ] as const;
 
 /** Does this path render inside the sidebar layout once it loads? */

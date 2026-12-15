@@ -6,7 +6,7 @@
  * `1161dd7510538bf34cbc9a957253591c8296910ef7a1fa28838e79bd57da9079`).
  *
  * These are typed fail-closed placeholders ONLY. They intentionally do not
- * implement Slice A behavior (tenancy model, provider adapters, workflow
+ * implement Slice A behavior (tenancy model, provider adapters, skill
  * catalog, evidence UI, Word UI, or Drive publication). Where contract
  * boundaries still reach an unresolved product decision listed in ledger section 11
  * (retention/erasure, BYOK precedence, real egress, Shared Drive, residency,
@@ -15,7 +15,7 @@
  * resolved contract lives in `authorization/onboardingProvisioning.ts`.
  */
 
-import type { WorkflowCatalogRow } from "../workflowCatalog";
+import type { SkillCatalogRow } from "../skillCatalog";
 
 /** Credential domains that must remain semantically separate. */
 export const CREDENTIAL_DOMAINS = [
@@ -197,55 +197,55 @@ export type TenancyScope = {
 };
 
 /**
- * Ledger contract: Workflow identity. Executed receipts pin exactly the
+ * Ledger contract: Skill identity. Executed receipts pin exactly the
  * active `content_hash`; later catalog edits never rewrite a prior receipt.
  */
-export type WorkflowIdentity = {
-  workflow_key: string;
+export type SkillIdentity = {
+  skill_key: string;
   version: string;
   content_hash: string;
   source_commit: string;
-  distribution: WorkflowCatalogRow["distribution"];
-  type: WorkflowCatalogRow["type"];
+  distribution: SkillCatalogRow["distribution"];
+  type: SkillCatalogRow["type"];
   source: string;
   approval_provenance: string;
 };
 
 /**
- * Build the executed workflow identity from upstream catalog vocabulary plus
+ * Build the executed skill identity from upstream catalog vocabulary plus
  * LiTT source/approval provenance. Invalid or incomplete evidence fails closed.
  */
-export function buildWorkflowIdentity(
-  input: WorkflowIdentity,
-): WorkflowIdentity {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.workflow_key)) {
-    throw new Error("workflow identity requires a valid workflow_key");
+export function buildSkillIdentity(
+  input: SkillIdentity,
+): SkillIdentity {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.skill_key)) {
+    throw new Error("skill identity requires a valid skill_key");
   }
   if (!input.version.trim()) {
-    throw new Error("workflow identity requires a version");
+    throw new Error("skill identity requires a version");
   }
   if (!/^[0-9a-f]{64}$/.test(input.content_hash)) {
-    throw new Error("workflow identity requires a SHA-256 content_hash");
+    throw new Error("skill identity requires a SHA-256 content_hash");
   }
   if (!/^[0-9a-f]{40}$/.test(input.source_commit)) {
-    throw new Error("workflow identity requires a full source_commit");
+    throw new Error("skill identity requires a full source_commit");
   }
   if (input.distribution !== "default" && input.distribution !== "addon") {
-    throw new Error("workflow identity has an invalid distribution");
+    throw new Error("skill identity has an invalid distribution");
   }
   if (input.type !== "assistant" && input.type !== "tabular") {
-    throw new Error("workflow identity has an invalid type");
+    throw new Error("skill identity has an invalid type");
   }
   if (!input.source.trim() || !input.approval_provenance.trim()) {
     throw new Error(
-      "workflow identity requires source and approval provenance",
+      "skill identity requires source and approval provenance",
     );
   }
   return { ...input };
 }
 
 /**
- * Ledger contract: Execution provenance. The route and workflow recorded are
+ * Ledger contract: Execution provenance. The route and skill recorded are
  * the actual executed ones, never the intended ones; sanitizer responsibilities
  * (rejecting secrets/prompts/content fields except hashes) live with the
  * evidence slice, not in this scaffold.
@@ -262,7 +262,7 @@ export type ExecutionProvenance = {
   output_hashes: string[];
   citation_hashes: string[];
   route: ProviderRoute;
-  workflow: WorkflowIdentity;
+  skill: SkillIdentity;
   status: "completed" | "failed";
   error_class?: string;
 };

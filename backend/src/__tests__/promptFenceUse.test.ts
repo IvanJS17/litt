@@ -130,7 +130,7 @@ describe("fences for a model use the shared neutralization", () => {
     expect(writesFenceTag("// writes <doc nonce=\"${n}\"> here\nconst a = 1;")).toBe(false);
     expect(reachesSharedNeutralization('import { neutralizeFence } from "../../lib/promptFence";\nconst s = neutralizeFence(t, n, [tag]);')).toBe(true);
     expect(reachesSharedNeutralization('const s = fenced("tag", nonce, text);')).toBe(true);
-    expect(reachesSharedNeutralization("const s = spotlightWorkflow(text, nonce);")).toBe(true);
+    expect(reachesSharedNeutralization("const s = spotlightSkill(text, nonce);")).toBe(true);
     expect(reachesSharedNeutralization("function fenced(a) {\n  return neutralizeFence(a, n, []);\n}")).toBe(true);
     // a test file is not a production file
     expect(PRODUCTION_FILES).not.toContain("__tests__/promptFenceUse.test.ts");

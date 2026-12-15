@@ -21,7 +21,7 @@ type QueryStart = {
 export type SupabaseAiReadClient = { from(table: string): QueryStart };
 
 const EXECUTION_COLUMNS =
-  "id,author_user_id,organization_id,matter_id,project_id,chat_id,evidence_version,workflow_key,workflow_version,workflow_content_hash,workflow_source_commit,workflow_distribution,workflow_type,workflow_source,workflow_approval_provenance,document_id,document_version_id,document_content_sha256,route_provider,route_model,credential_ref,status";
+  "id,author_user_id,organization_id,matter_id,project_id,chat_id,evidence_version,skill_key,skill_version,skill_content_hash,skill_source_commit,skill_distribution,skill_type,skill_source,skill_approval_provenance,document_id,document_version_id,document_content_sha256,route_provider,route_model,credential_ref,status";
 const OUTPUT_COLUMNS =
   "execution_id,output_format,output_text,output_sha256,citation_refs";
 const RECEIPT_COLUMNS =

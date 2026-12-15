@@ -1,9 +1,9 @@
 import type {
   ExecutionProvenance,
   ProviderRoute,
-  WorkflowIdentity,
+  SkillIdentity,
 } from "../sharedContracts";
-import { parseWorkflowExecutionPin } from "../workflows/governedWorkflowCatalog";
+import { parseSkillExecutionPin } from "../skills/governedSkillCatalog";
 
 export const AI_EXECUTION_STATUSES = [
   "pending",
@@ -32,7 +32,7 @@ const PROVENANCE_KEYS = [
   "output_hashes",
   "citation_hashes",
   "route",
-  "workflow",
+  "skill",
   "status",
 ] as const;
 const SCOPE_KEYS = [
@@ -90,7 +90,7 @@ function freezeProvenance(value: ExecutionProvenance): ExecutionProvenance {
     output_hashes: Object.freeze([...value.output_hashes]) as string[],
     citation_hashes: Object.freeze([...value.citation_hashes]) as string[],
     route: Object.freeze({ ...value.route }),
-    workflow: Object.freeze({ ...value.workflow }),
+    skill: Object.freeze({ ...value.skill }),
     status: value.status,
     ...(value.error_class === undefined
       ? {}
@@ -161,9 +161,9 @@ export function buildExecutionProvenance(
       return failure("invalid_execution_provenance");
     }
 
-    const workflow = parseWorkflowExecutionPin(candidate.workflow);
+    const skill = parseSkillExecutionPin(candidate.skill);
     if (
-      !workflow.ok ||
+      !skill.ok ||
       !hashes(candidate.input_hashes) ||
       !hashes(candidate.output_hashes) ||
       !hashes(candidate.citation_hashes)
@@ -200,7 +200,7 @@ export function buildExecutionProvenance(
         model: route.model,
         credential_ref: route.credential_ref,
       } satisfies ProviderRoute,
-      workflow: { ...workflow.pin } satisfies WorkflowIdentity,
+      skill: { ...skill.pin } satisfies SkillIdentity,
       status: candidate.status,
       ...(candidate.status === "failed"
         ? { error_class: candidate.error_class as string }

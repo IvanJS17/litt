@@ -444,7 +444,7 @@ function PrivacyData({
                 <SettingsDescription>
                   {workspace === PERSONAL_WORKSPACE
                     ? t("settings.privacyData.downloadAccountMetadataProjectsDocumentMetadata")
-                    : t("settings.privacyData.downloadYourProjectsDocumentMetadataWorkflows")}
+                    : t("settings.privacyData.downloadYourProjectsDocumentMetadataSkills")}
                 </SettingsDescription>
               </div>
               <PillButtonUI

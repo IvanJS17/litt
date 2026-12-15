@@ -401,7 +401,7 @@ describe("who may convert", () => {
     expect(await run(fake.db as never, "odt")).toMatchObject({ ok: false, kind: "validation" });
     expect(await run(fake.db as never, undefined)).toMatchObject({ ok: false, kind: "validation" });
     expect(mocks.access).not.toHaveBeenCalled();
-    for (const doc of [{ workflow_id: "w", project_id: null }, { library_kind: "template", project_id: null }]) {
+    for (const doc of [{ skill_id: "w", project_id: null }, { library_kind: "template", project_id: null }]) {
       const other = seed({ fileType: "md", filename: "a.md", bytes: Buffer.from("x"), doc });
       expect(await run(other.fake.db as never, "docx")).toMatchObject({ ok: false, code: "convert_not_supported" });
     }

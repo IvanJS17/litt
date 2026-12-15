@@ -2262,7 +2262,7 @@ export function TRChatPanel({
                     isLoading={isLoading}
                     canSend={canSend}
                     hideAddDocButton
-                    hideWorkflowButton
+                    hideSkillButton
                     offerCredentialChoice={false}
                     trainingTurns
                     trainingKindSurface="tabular"

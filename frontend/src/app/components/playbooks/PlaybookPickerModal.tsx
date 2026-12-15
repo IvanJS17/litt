@@ -31,7 +31,7 @@ function ruleNames(playbook: Playbook, t: NsTranslate<"playbooks">) {
   ].map((rule) => rule.name || t("playbooks.untitledRule"));
 }
 
-/** Picks a playbook to run in chat; laid out like the workflow picker. */
+/** Picks a playbook to run in chat; laid out like the skill picker. */
 function PlaybookPickerModalForWorkspace({
   open,
   onClose,

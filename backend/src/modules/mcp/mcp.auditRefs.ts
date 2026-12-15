@@ -68,7 +68,7 @@ async function chatPlace(call: AuditCall, chatId: string, reviewId: string | nul
 
 /**
  * The refs of a call, cut down to what it was authorised to act on in
- * `workspace`. The ids of playbooks, workflows, reviews and versions only go to
+ * `workspace`. The ids of playbooks, skills, reviews and versions only go to
  * the entry's detail: nothing derives an organization from them.
  */
 export async function authoriseAuditRefs(

@@ -5,14 +5,14 @@ import { useWorkspaceIdentity } from "@/app/hooks/useWorkspaceIdentity";
 
 import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import type { QuickAction, Workflow } from "../shared/types";
+import type { QuickAction, Skill } from "../shared/types";
 import { Modal } from "../modals/Modal";
 import { ModalSelect } from "../modals/ModalSelect";
 import { ModalTextarea } from "../modals/ModalTextarea";
 import { FieldLabel, FormTextInput } from "../ui/form-field";
 import { ToggleSwitchUI } from "@mike/ui";
 import { SearchBar } from "../ui/search-bar";
-import { listWorkflows } from "@/app/lib/mikeApi";
+import { listSkills } from "@/app/lib/mikeApi";
 import { reportFault, userFacingApiError } from "@/app/lib/userFacingError";
 import { LIQUID_GLASS_MODAL_ROW_HOVER_CLASS } from "@/app/components/ui/liquid-surface";
 import { useTranslations } from "next-intl";
@@ -24,7 +24,7 @@ interface QuickActionsModalProps {
   actions: QuickAction[];
   onSave: (action: QuickAction) => Promise<void>;
   onCreate: (input: {
-    workflowId: string;
+    skillId: string;
     name: string;
     prompt: string;
     documentUpload: boolean;
@@ -43,8 +43,8 @@ function QuickActionsModalForWorkspace({
     const workspace = useDocumentWorkspace();
   const [screen, setScreen] = useState<Screen>("list");
   const [selected, setSelected] = useState<QuickAction | null>(null);
-  const [workflows, setWorkflows] = useState<Workflow[]>([]);
-  const [workflowId, setWorkflowId] = useState("");
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [skillId, setSkillId] = useState("");
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
   const [documentUpload, setDocumentUpload] = useState(false);
@@ -53,21 +53,21 @@ function QuickActionsModalForWorkspace({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || workflows.length > 0) return;
-    void listWorkflows("assistant", workspace ?? "personal")
-      .then((rows) => setWorkflows(rows))
-      .catch(() => setError(t("assistant.quickActionsModal.couldNotLoadAssistantWorkflows")));
-  }, [open, workflows.length, workspace]);
+    if (!open || skills.length > 0) return;
+    void listSkills("assistant", workspace ?? "personal")
+      .then((rows) => setSkills(rows))
+      .catch(() => setError(t("assistant.quickActionsModal.couldNotLoadAssistantSkills")));
+  }, [open, skills.length, workspace]);
 
-  const availableWorkflows = useMemo(() => {
-    const used = new Set(actions.map((action) => action.workflow_id));
-    return workflows.filter((workflow) => !used.has(workflow.id));
-  }, [actions, workflows]);
+  const availableSkills = useMemo(() => {
+    const used = new Set(actions.map((action) => action.skill_id));
+    return skills.filter((skill) => !used.has(skill.id));
+  }, [actions, skills]);
   const filteredActions = useMemo(() => {
     const query = search.trim().toLowerCase();
     return query
       ? actions.filter((action) =>
-          `${action.name} ${action.workflow.title}`
+          `${action.name} ${action.skill.title}`
             .toLowerCase()
             .includes(query),
         )
@@ -78,7 +78,7 @@ function QuickActionsModalForWorkspace({
     const original = actions.find((action) => action.id === selected.id);
     return (
       !!original &&
-      (selected.workflow_id !== original.workflow_id ||
+      (selected.skill_id !== original.skill_id ||
         selected.name !== original.name ||
         selected.prompt !== original.prompt ||
         selected.document_upload !== original.document_upload ||
@@ -89,7 +89,7 @@ function QuickActionsModalForWorkspace({
   function resetToList() {
     setScreen("list");
     setSelected(null);
-    setWorkflowId("");
+    setSkillId("");
     setName("");
     setPrompt("");
     setDocumentUpload(false);
@@ -122,12 +122,12 @@ function QuickActionsModalForWorkspace({
   }
 
   async function create() {
-    if (!workflowId || !name.trim() || saving) return;
+    if (!skillId || !name.trim() || saving) return;
     setSaving(true);
     setError(null);
     try {
       await onCreate({
-        workflowId,
+        skillId,
         name: name.trim(),
         prompt,
         documentUpload,
@@ -180,13 +180,13 @@ function QuickActionsModalForWorkspace({
               icon: <Plus className="h-3.5 w-3.5" />,
               variant: "blue",
               onClick: () => setScreen("create"),
-              disabled: availableWorkflows.length === 0,
+              disabled: availableSkills.length === 0,
             }
           : screen === "create"
             ? {
                 label: saving ? t("assistant.quickActionsModal.creating") : t("assistant.quickActionsModal.create"),
                 variant: "blue",
-                disabled: saving || !workflowId || !name.trim(),
+                disabled: saving || !skillId || !name.trim(),
                 onClick: () => void create(),
               }
             : {
@@ -253,19 +253,19 @@ function QuickActionsModalForWorkspace({
       ) : screen === "create" ? (
         <QuickActionForm
           name={name}
-          workflowId={workflowId}
-          workflowOptions={availableWorkflows.map((workflow) => ({
-            value: workflow.id,
-            label: workflow.metadata.title,
+          skillId={skillId}
+          skillOptions={availableSkills.map((skill) => ({
+            value: skill.id,
+            label: skill.metadata.title,
           }))}
           prompt={prompt}
           documentUpload={documentUpload}
           onNameChange={setName}
-          onWorkflowChange={(value) => {
-            setWorkflowId(value);
+          onSkillChange={(value) => {
+            setSkillId(value);
             if (!name.trim()) {
               setName(
-                availableWorkflows.find((workflow) => workflow.id === value)
+                availableSkills.find((skill) => skill.id === value)
                   ?.metadata.title ?? "",
               );
             }
@@ -277,28 +277,28 @@ function QuickActionsModalForWorkspace({
       ) : selected ? (
         <QuickActionForm
           name={selected.name}
-          workflowId={selected.workflow_id}
-          workflowOptions={[
+          skillId={selected.skill_id}
+          skillOptions={[
             {
-              value: selected.workflow_id,
-              label: selected.workflow.title,
+              value: selected.skill_id,
+              label: selected.skill.title,
             },
-            ...availableWorkflows.map((workflow) => ({
-              value: workflow.id,
-              label: workflow.metadata.title,
+            ...availableSkills.map((skill) => ({
+              value: skill.id,
+              label: skill.metadata.title,
             })),
           ]}
           prompt={selected.prompt}
           documentUpload={selected.document_upload}
           enabled={selected.enabled}
           onNameChange={(value) => setSelected({ ...selected, name: value })}
-          onWorkflowChange={(value) => {
-            const workflow = workflows.find((item) => item.id === value);
-            if (!workflow) return;
+          onSkillChange={(value) => {
+            const skill = skills.find((item) => item.id === value);
+            if (!skill) return;
             setSelected({
               ...selected,
-              workflow_id: workflow.id,
-              workflow: { id: workflow.id, title: workflow.metadata.title },
+              skill_id: skill.id,
+              skill: { id: skill.id, title: skill.metadata.title },
             });
           }}
           onPromptChange={(value) =>
@@ -319,26 +319,26 @@ function QuickActionsModalForWorkspace({
 
 function QuickActionForm({
   name,
-  workflowId,
-  workflowOptions,
+  skillId,
+  skillOptions,
   prompt,
   documentUpload,
   enabled,
   onNameChange,
-  onWorkflowChange,
+  onSkillChange,
   onPromptChange,
   onDocumentUploadChange,
   onEnabledChange,
   error,
 }: {
   name: string;
-  workflowId: string;
-  workflowOptions: { value: string; label: string }[];
+  skillId: string;
+  skillOptions: { value: string; label: string }[];
   prompt: string;
   documentUpload: boolean;
   enabled?: boolean;
   onNameChange: (value: string) => void;
-  onWorkflowChange: (value: string) => void;
+  onSkillChange: (value: string) => void;
   onPromptChange: (value: string) => void;
   onDocumentUploadChange: (value: boolean) => void;
   onEnabledChange?: (value: boolean) => void;
@@ -362,13 +362,13 @@ function QuickActionForm({
         />
       </div>
       <div>
-        <FieldLabel htmlFor="quick-action-workflow">{t("assistant.quickActionsModal.workflowUsed")}</FieldLabel>
+        <FieldLabel htmlFor="quick-action-skill">{t("assistant.quickActionsModal.skillUsed")}</FieldLabel>
         <ModalSelect
-          id="quick-action-workflow"
-          value={workflowId}
-          placeholder={t("assistant.quickActionsModal.selectAnAssistantWorkflow")}
-          options={workflowOptions}
-          onChange={onWorkflowChange}
+          id="quick-action-skill"
+          value={skillId}
+          placeholder={t("assistant.quickActionsModal.selectAnAssistantSkill")}
+          options={skillOptions}
+          onChange={onSkillChange}
         />
       </div>
       <div>

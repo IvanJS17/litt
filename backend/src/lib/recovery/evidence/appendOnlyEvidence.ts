@@ -373,7 +373,7 @@ export function buildCanonicalEvidenceReceipt(
       execution_id: input.execution_id,
       tenant_scope: input.provenance.tenant_scope,
       route: input.provenance.route,
-      workflow: input.provenance.workflow,
+      skill: input.provenance.skill,
       status: input.provenance.status,
       input_hashes: [...input.provenance.input_hashes].sort(codeUnitCompare),
       page_hashes: [...input.pages]

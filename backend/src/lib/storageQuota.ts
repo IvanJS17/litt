@@ -218,7 +218,7 @@ const firm = (orgId: string): Resolved => ({
  * A row filed under an organization is a firm's, unless the organization is a
  * person's own personal one (`teamOrgIdOf`, the rule the access code uses):
  * that is the person's personal space. No current path files documents,
- * projects or workflows under a personal organization; this keeps the quota
+ * projects or skills under a personal organization; this keeps the quota
  * right if one ever does.
  */
 async function spaceOfOrg(
@@ -239,7 +239,7 @@ async function spaceOfOrg(
 
 async function readRow(
   db: Db,
-  table: "projects" | "workflows" | "documents",
+  table: "projects" | "skills" | "documents",
   id: unknown,
   columns: string,
 ): Promise<{ row: Record<string, unknown> | null; failed: boolean }> {
@@ -255,7 +255,7 @@ async function readRow(
 
 /**
  * The space a new upload session fills, by the repository's rule for whose
- * content something is: a firm's project or workflow, or the organization a
+ * content something is: a firm's project or skill, or the organization a
  * standalone/library upload names, files its documents under that firm;
  * anything else is the uploader's personal space. A new version is counted in
  * the space of the document it is added to (a personal document: its owner).
@@ -291,18 +291,18 @@ async function resolveSpace(
     return personal(owner);
   }
 
-  let table: "projects" | "workflows" | null = null;
+  let table: "projects" | "skills" | null = null;
   let id: unknown;
   if (purpose === "document_create") {
     if (destination.scope === "project") [table, id] = ["projects", destination.project_id];
-    else if (destination.scope === "workflow") [table, id] = ["workflows", destination.workflow_id];
+    else if (destination.scope === "skill") [table, id] = ["skills", destination.skill_id];
     else
       return typeof destination.org_id === "string" && destination.org_id
         ? spaceOfOrg(db, destination.org_id, userId)
         : personal(userId);
   } else {
-    // The two workflow-reference purposes kept for sessions of the previous release.
-    [table, id] = ["workflows", destination.workflow_id];
+    // The two skill-reference purposes kept for sessions of the previous release.
+    [table, id] = ["skills", destination.skill_id];
   }
   const { row, failed } = await readRow(db, table, id, "org_id");
   if (failed || !row) return unreadable;

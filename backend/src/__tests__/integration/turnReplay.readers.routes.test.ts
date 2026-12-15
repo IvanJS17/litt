@@ -366,8 +366,8 @@ describe("a Word chat of its owner, answers that read the open Word document", (
     });
 });
 
-describe("a Word chat that applied a workflow", () => {
-    const THEIR_WF = id("9", 1); // the colleague's workflow, not shared with the reader
+describe("a Word chat that applied a skill", () => {
+    const THEIR_WF = id("9", 1); // the colleague's skill, not shared with the reader
     const THEIR_WF_FILE = id("9", 2);
     const MY_WF = id("9", 3);
     const MY_WF_FILE = id("9", 4);
@@ -381,33 +381,33 @@ describe("a Word chat that applied a workflow", () => {
         created_at: `2026-11-10T10:00:0${n}Z`,
         ...over,
     });
-    const workflowWorld = (workflowId: string) => {
+    const skillWorld = (skillId: string) => {
         const wordMessages = (content: Row[]): Row[] => [
             message(1, { role: "user", content: "apply the playbook" }),
-            message(2, { content: [{ type: "workflow_applied", workflow_id: workflowId, title: "playbook" }, ...content, { type: "content", text: "ANSWER_ONE" }] }),
+            message(2, { content: [{ type: "skill_applied", skill_id: skillId, title: "playbook" }, ...content, { type: "content", text: "ANSWER_ONE" }] }),
             message(3, { role: "user", content: "and now?" }),
             message(4, { content: [{ type: "content", text: "ANSWER_TWO" }] }),
         ];
         return (content: Row[]) => {
             const state = world({ word_chat_messages: wordMessages(content) });
             state.tables.documents.push(
-                { id: THEIR_WF_FILE, user_id: COLLEAGUE, project_id: null, org_id: null, workflow_id: THEIR_WF },
-                { id: MY_WF_FILE, user_id: READER, project_id: null, org_id: null, workflow_id: MY_WF },
+                { id: THEIR_WF_FILE, user_id: COLLEAGUE, project_id: null, org_id: null, skill_id: THEIR_WF },
+                { id: MY_WF_FILE, user_id: READER, project_id: null, org_id: null, skill_id: MY_WF },
             );
-            state.tables.workflows = [
+            state.tables.skills = [
                 { id: THEIR_WF, user_id: COLLEAGUE, org_id: null, visibility: "private", archived_at: null, title: "Their playbook" },
                 { id: MY_WF, user_id: READER, org_id: null, visibility: "private", archived_at: null, title: "My playbook" },
             ];
-            state.tables.workflow_shares = [];
+            state.tables.skill_shares = [];
         };
     };
-    // What a workflow's file read was stored as before documents were recorded on the event.
+    // What a skill's file read was stored as before documents were recorded on the event.
     const oldFileRead = { type: "doc_read", filename: "playbook.docx", version_id: null, version_number: null };
     const snapshotRead = { type: "doc_read", filename: "Contract.docx", version_id: null, version_number: null };
     const liveRead = { type: "doc_read", filename: ACTIVE_WORD_DOCUMENT_LIVE_FILENAME };
 
-    it("judges a workflow's file read by access to that workflow: withholds both answers and refuses reattaching", async () => {
-        workflowWorld(THEIR_WF)([oldFileRead]);
+    it("judges a skill's file read by access to that skill: withholds both answers and refuses reattaching", async () => {
+        skillWorld(THEIR_WF)([oldFileRead]);
         const res = await request(app).get(`/word-chat/${WCHAT}?document_id=${WORD_DOC}`);
         const messages = res.body.messages as Row[];
         expect(messages[1]).toMatchObject({ content: [], unreadable: true, unreadable_reason: "no_access" });
@@ -416,8 +416,8 @@ describe("a Word chat that applied a workflow", () => {
         expect((await watch(SURFACES[1].url)).status).toBe(404);
     });
 
-    it("keeps everything for the owner of the workflow, and lets them reattach", async () => {
-        workflowWorld(MY_WF)([oldFileRead]);
+    it("keeps everything for the owner of the skill, and lets them reattach", async () => {
+        skillWorld(MY_WF)([oldFileRead]);
         const res = await request(app).get(`/word-chat/${WCHAT}?document_id=${WORD_DOC}`);
         const messages = res.body.messages as Row[];
         expect(messages.some((m) => m.unreadable)).toBe(false);
@@ -429,8 +429,8 @@ describe("a Word chat that applied a workflow", () => {
     it.each([
         ["a live read", liveRead],
         ["a read of the snapshot", snapshotRead],
-    ])("withholds nothing from the owner of the workflow who also read the open document (%s)", async (_name, read) => {
-        workflowWorld(MY_WF)([read]);
+    ])("withholds nothing from the owner of the skill who also read the open document (%s)", async (_name, read) => {
+        skillWorld(MY_WF)([read]);
         const res = await request(app).get(`/word-chat/${WCHAT}?document_id=${WORD_DOC}`);
         expect((res.body.messages as Row[]).some((m) => m.unreadable)).toBe(false);
         startRun(SURFACES[1], [OPEN_DOC]);
@@ -494,14 +494,14 @@ describe("a Word chat transcript", () => {
     });
 });
 
-describe("a Word chat that applied a workflow, read as the snapshot of the open document or inside a delegation", () => {
+describe("a Word chat that applied a skill, read as the snapshot of the open document or inside a delegation", () => {
     const THEIR_WF = id("9", 1);
     const THEIR_WF_FILE = id("9", 2);
     const MY_WF = id("9", 3);
     const MY_WF_FILE = id("9", 4);
-    const NO_FILE_WF = id("9", 5); // the reader's own workflow, with no stored file
+    const NO_FILE_WF = id("9", 5); // the reader's own skill, with no stored file
     const NO_FILE_WF_TWO = id("9", 6);
-    const THEIR_NO_FILE_WF = id("9", 7); // the colleague's workflow with no stored file, not shared with the reader
+    const THEIR_NO_FILE_WF = id("9", 7); // the colleague's skill with no stored file, not shared with the reader
     const message = (chatId: string, n: number, over: Row): Row => ({
         id: id("f", n),
         chat_id: chatId,
@@ -518,19 +518,19 @@ describe("a Word chat that applied a workflow, read as the snapshot of the open 
         message(chatId, 3, { role: "user", content: "and now?" }),
         message(chatId, 4, { content: [{ type: "content", text: "ANSWER_TWO" }] }),
     ];
-    const applied = (workflowId: string) => ({ type: "workflow_applied", workflow_id: workflowId, title: "playbook" });
+    const applied = (skillId: string) => ({ type: "skill_applied", skill_id: skillId, title: "playbook" });
     const delegation = (events: Row[]) => ({ type: "delegation", delegation_id: "d1", status: "done", events });
     const oldFileRead = { type: "doc_read", filename: "playbook.docx", version_id: null, version_number: null };
     const snapshotRead = { type: "doc_read", filename: "Contract.docx", version_id: null, version_number: null };
     const build = (rows: Row[], table: "word_chat_messages" | "chat_messages") => {
         const state = world({ [table]: rows });
         state.tables.documents.push(
-            { id: THEIR_WF_FILE, user_id: COLLEAGUE, project_id: null, org_id: null, workflow_id: THEIR_WF },
-            { id: MY_WF_FILE, user_id: READER, project_id: null, org_id: null, workflow_id: MY_WF },
+            { id: THEIR_WF_FILE, user_id: COLLEAGUE, project_id: null, org_id: null, skill_id: THEIR_WF },
+            { id: MY_WF_FILE, user_id: READER, project_id: null, org_id: null, skill_id: MY_WF },
         );
-        const workflow = (workflowId: string, user: string) => ({ id: workflowId, user_id: user, org_id: null, visibility: "private", archived_at: null, title: "A playbook" });
-        state.tables.workflows = [workflow(THEIR_WF, COLLEAGUE), workflow(MY_WF, READER), workflow(NO_FILE_WF, READER), workflow(NO_FILE_WF_TWO, READER), workflow(THEIR_NO_FILE_WF, COLLEAGUE)];
-        state.tables.workflow_shares = [];
+        const skill = (skillId: string, user: string) => ({ id: skillId, user_id: user, org_id: null, visibility: "private", archived_at: null, title: "A playbook" });
+        state.tables.skills = [skill(THEIR_WF, COLLEAGUE), skill(MY_WF, READER), skill(NO_FILE_WF, READER), skill(NO_FILE_WF_TWO, READER), skill(THEIR_NO_FILE_WF, COLLEAGUE)];
+        state.tables.skill_shares = [];
     };
     const wordWorld = (content: Row[]) => build(transcript(WCHAT, content), "word_chat_messages");
     const readWord = async () => (await request(app).get(`/word-chat/${WCHAT}?document_id=${WORD_DOC}`)).body.messages as Row[];
@@ -559,46 +559,46 @@ describe("a Word chat that applied a workflow, read as the snapshot of the open 
         expect(await reattaches()).toBe(404);
     };
 
-    it("shows the owner an answer that applied their workflow with no stored file and read the open document", async () => {
+    it("shows the owner an answer that applied their skill with no stored file and read the open document", async () => {
         await shown([applied(NO_FILE_WF), snapshotRead]);
     });
 
-    it("shows the owner the same answer when two workflows with no stored file were applied", async () => {
+    it("shows the owner the same answer when two skills with no stored file were applied", async () => {
         await shown([applied(NO_FILE_WF), applied(NO_FILE_WF_TWO), snapshotRead]);
     });
 
-    it("still judges the snapshot read by the applied workflows when one of them has a stored file", async () => {
+    it("still judges the snapshot read by the applied skills when one of them has a stored file", async () => {
         await withheld([applied(THEIR_WF), applied(NO_FILE_WF), snapshotRead]);
     });
 
-    it("shows the owner an answer that applied two of their workflows, one with a stored file and one without, and read the open document", async () => {
+    it("shows the owner an answer that applied two of their skills, one with a stored file and one without, and read the open document", async () => {
         await shown([applied(MY_WF), applied(NO_FILE_WF), snapshotRead]);
     });
 
-    it("withholds that answer when the applied workflow with the stored file is one the owner can no longer use", async () => {
+    it("withholds that answer when the applied skill with the stored file is one the owner can no longer use", async () => {
         await withheld([applied(THEIR_WF), applied(NO_FILE_WF), snapshotRead]);
     });
 
-    it("shows that answer when only the applied workflow without a stored file is one the owner cannot use: it cannot have had its file read", async () => {
+    it("shows that answer when only the applied skill without a stored file is one the owner cannot use: it cannot have had its file read", async () => {
         await shown([applied(MY_WF), applied(THEIR_NO_FILE_WF), snapshotRead]);
     });
 
-    it("leaves a web chat row of the same shape as it was: its read is a workflow's file", async () => {
+    it("leaves a web chat row of the same shape as it was: its read is a skill's file", async () => {
         build(transcript(CHAT, [applied(NO_FILE_WF), snapshotRead]), "chat_messages");
         const res = await request(app).get(`/chat/${CHAT}`);
         expect((res.body.messages as Row[])[1]).toMatchObject({ content: [], unreadable: true, unreadable_reason: "source_unknown" });
     });
 
     describe.each([
-        ["the workflow applied at the top level and the file read inside a delegation", (wf: string) => [applied(wf), delegation([oldFileRead])]],
-        ["the workflow applied inside a delegation and the file read at the top level", (wf: string) => [delegation([applied(wf)]), oldFileRead]],
+        ["the skill applied at the top level and the file read inside a delegation", (wf: string) => [applied(wf), delegation([oldFileRead])]],
+        ["the skill applied inside a delegation and the file read at the top level", (wf: string) => [delegation([applied(wf)]), oldFileRead]],
         ["both inside a delegation", (wf: string) => [delegation([applied(wf), oldFileRead])]],
     ])("with %s", (_name, content) => {
-        it("withholds both answers and refuses reattaching for an owner who lost the workflow", async () => {
+        it("withholds both answers and refuses reattaching for an owner who lost the skill", async () => {
             await withheld(content(THEIR_WF));
         });
 
-        it("shows everything to the owner of the workflow", async () => {
+        it("shows everything to the owner of the skill", async () => {
             await shown(content(MY_WF));
         });
     });

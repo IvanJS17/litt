@@ -774,12 +774,12 @@ describe("content and reasoning deltas", () => {
     expect(
       await eventsOf([
         { type: "content_delta", text: "before" },
-        { type: "workflow_applied", workflow_id: "wf-1", title: "Intake" },
+        { type: "skill_applied", skill_id: "wf-1", title: "Intake" },
         { type: "content_delta", text: "after" },
       ]),
     ).toEqual([
       { type: "content", text: "before" },
-      { type: "workflow_applied", workflow_id: "wf-1", title: "Intake" },
+      { type: "skill_applied", skill_id: "wf-1", title: "Intake" },
       { type: "content", text: "after", isStreaming: true },
     ]);
   });
@@ -844,12 +844,12 @@ describe("tool placeholders and cancellation", () => {
     expect(
       await eventsOf([
         { type: "content_delta", text: "partial" },
-        { type: "workflow_applied", workflow_id: "wf-1", title: "Intake" },
+        { type: "skill_applied", skill_id: "wf-1", title: "Intake" },
         { type: "cancelled" },
       ]),
     ).toEqual([
       { type: "content", text: "partial" },
-      { type: "workflow_applied", workflow_id: "wf-1", title: "Intake" },
+      { type: "skill_applied", skill_id: "wf-1", title: "Intake" },
       { type: "stopped" },
     ]);
   });

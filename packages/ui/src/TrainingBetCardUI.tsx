@@ -108,10 +108,10 @@ export interface TrainingBetText {
   /** The switch did not go through; neutral words, never an error colour. */
   notReviewFailed: string;
   /**
-   * The words where the chat was started from a workflow: its work is a draft,
+   * The words where the chat was started from a skill: its work is a draft,
    * so the card asks what it should say, and says «el trabajo», not «la respuesta».
    */
-  workflow: {
+  skill: {
     title: string;
     workingPreparing: string;
     workingReady: string;
@@ -219,7 +219,7 @@ export function TrainingBetCardUI({
   showHold = false,
   holdKind,
   disabled = false,
-  workflowRun = false,
+  skillRun = false,
   revealOnOpen = false,
   text,
   className,
@@ -262,8 +262,8 @@ export function TrainingBetCardUI({
   /** What was refused: the send, or a hint. */
   holdKind?: "reveal" | "hint";
   disabled?: boolean;
-  /** The chat was started from a workflow: the card speaks of its work (a draft), not of an answer. */
-  workflowRun?: boolean;
+  /** The chat was started from a skill: the card speaks of its work (a draft), not of an answer. */
+  skillRun?: boolean;
   /**
    * The card has just opened inside a composer that may be short of room:
    * scroll it into view and to its own top, so it starts with its title.
@@ -338,15 +338,15 @@ export function TrainingBetCardUI({
       )}
     >
       <h3 id={titleId} className="min-w-0 break-words text-sm font-semibold text-foreground">
-        {round ? text.roundTitle : voluntary ? text.titleVoluntary : workflowRun ? text.workflow.title : text.title}
+        {round ? text.roundTitle : voluntary ? text.titleVoluntary : skillRun ? text.skill.title : text.title}
       </h3>
       <p className="min-w-0 break-words text-sm text-muted-foreground">
         {working === "preparing"
-          ? (workflowRun ? text.workflow : text).workingPreparing
+          ? (skillRun ? text.skill : text).workingPreparing
           : working === "ready"
-            ? (workflowRun ? text.workflow : text).workingReady
+            ? (skillRun ? text.skill : text).workingReady
             : working === "saved"
-              ? (workflowRun ? text.workflow : text).workingSaved
+              ? (skillRun ? text.skill : text).workingSaved
               : round
                 ? text.roundWhy
                 : text.why}

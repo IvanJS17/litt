@@ -3,7 +3,7 @@ import { buildUserAccountExport } from "../buildJsonExport";
 import { makeExportDb, type Row } from "./exportDb.fixture";
 
 // What an assistant answer was built from includes what the assistant searched
-// and the files of a workflow it used. The export leaves an answer out, and
+// and the files of a skill it used. The export leaves an answer out, and
 // every later answer of the chat and its title with it, once the holder can no
 // longer open what it was built from; a holder who can open it all keeps it all.
 const holder = "associate";
@@ -12,11 +12,11 @@ const DOC_OPEN = "00000000-0000-4000-8000-0000000000a1";
 const DOC_WALLED = "00000000-0000-4000-8000-0000000000a2";
 const DOC_LIB = "00000000-0000-4000-8000-0000000000a3"; // the holder's own library document
 const DOC_GONE = "00000000-0000-4000-8000-0000000000a4"; // deleted
-const ASSET = "00000000-0000-4000-8000-0000000000a5"; // a stored file of workflow WF
+const ASSET = "00000000-0000-4000-8000-0000000000a5"; // a stored file of skill WF
 const WF = "00000000-0000-4000-8000-0000000000b1";
 const WF_EMPTY = "00000000-0000-4000-8000-0000000000b2"; // no file left
 
-function world(workflowOpen = true): Record<string, Row[]> {
+function world(skillOpen = true): Record<string, Row[]> {
     return {
         organizations: [{ id: "org", kind: "team" }],
         org_members: [
@@ -28,15 +28,15 @@ function world(workflowOpen = true): Record<string, Row[]> {
             { id: "p-walled", user_id: "partner", org_id: "org", visibility: "organization", archived_at: null },
         ],
         project_org_access_overrides: [{ project_id: "p-walled", org_id: "org", user_id: holder, role: "deny" }],
-        workflows: [
-            { id: WF, user_id: "partner", org_id: "org", visibility: workflowOpen ? "organization" : "private", archived_at: null },
+        skills: [
+            { id: WF, user_id: "partner", org_id: "org", visibility: skillOpen ? "organization" : "private", archived_at: null },
             { id: WF_EMPTY, user_id: "partner", org_id: "org", visibility: "organization", archived_at: null },
         ],
         documents: [
             { id: DOC_OPEN, user_id: "partner", project_id: "p-open", org_id: "org", archived_at: null },
             { id: DOC_WALLED, user_id: "partner", project_id: "p-walled", org_id: "org", archived_at: null },
             { id: DOC_LIB, user_id: holder, project_id: null, org_id: "org", archived_at: null },
-            { id: ASSET, user_id: "partner", project_id: null, workflow_id: WF, org_id: "org", archived_at: null },
+            { id: ASSET, user_id: "partner", project_id: null, skill_id: WF, org_id: "org", archived_at: null },
         ],
         chats: [{ id: "c", user_id: holder, org_id: "org", project_id: "p-open", title: "TITLE-C", created_at: "2026-02-01T00:00:00Z" }],
         chat_messages: [],
@@ -98,24 +98,24 @@ describe("account export: answers built from assistant searches", () => {
     });
 });
 
-describe("account export: answers built from a workflow's files", () => {
+describe("account export: answers built from a skill's files", () => {
     const assetRead = { type: "doc_read", filename: "plantilla.docx", document_id: ASSET };
     const legacyRead = { type: "doc_read", filename: "plantilla.docx" };
-    const applied = { type: "workflow_applied", workflow_id: WF, title: "WF" };
-    const assetCitation = { type: "citation_data", kind: "document", doc_id: `workflow-asset-${WF}-1`, document: { document_id: `workflow-asset-${WF}-1`, title: "plantilla.docx" }, quote: "Q" };
+    const applied = { type: "skill_applied", skill_id: WF, title: "WF" };
+    const assetCitation = { type: "citation_data", kind: "document", doc_id: `skill-asset-${WF}-1`, document: { document_id: `skill-asset-${WF}-1`, title: "plantilla.docx" }, quote: "Q" };
 
     const shapes: [string, Row[], Row][] = [
         ["a read that recorded the file's document", [applied, assetRead], {}],
-        ["a read stored without a document, in an answer that applied the workflow", [applied, legacyRead], {}],
+        ["a read stored without a document, in an answer that applied the skill", [applied, legacyRead], {}],
         ["a citation of the file", [applied], { citations: [assetCitation] }],
     ];
     for (const [label, events, over] of shapes) {
-        it(`keeps the answer, the later answers and the title of ${label} for a holder who may use the workflow`, async () => {
+        it(`keeps the answer, the later answers and the title of ${label} for a holder who may use the skill`, async () => {
             const out = await exportOf(world(true), twoTurns(events, over));
             expect(out.kept("ANSWER-a1") && out.kept("ANSWER-a2")).toBe(true);
             expect(out.title).toBe("TITLE-C");
         });
-        it(`leaves out ${label} for a holder who may not use the workflow`, async () => {
+        it(`leaves out ${label} for a holder who may not use the skill`, async () => {
             const out = await exportOf(world(false), twoTurns(events, over));
             expect(out.kept("ANSWER-a1")).toBe(false);
             expect(out.kept("ANSWER-a2")).toBe(false);
@@ -124,9 +124,9 @@ describe("account export: answers built from a workflow's files", () => {
         });
     }
 
-    it("leaves out a file that cannot be traced to a workflow, or whose workflow has no file left", async () => {
+    it("leaves out a file that cannot be traced to a skill, or whose skill has no file left", async () => {
         expect((await exportOf(world(), twoTurns([legacyRead]))).kept("ANSWER-a1")).toBe(false);
-        const gone = { type: "citation_data", doc_id: `workflow-asset-${WF_EMPTY}-1`, document: { document_id: `workflow-asset-${WF_EMPTY}-1` } };
+        const gone = { type: "citation_data", doc_id: `skill-asset-${WF_EMPTY}-1`, document: { document_id: `skill-asset-${WF_EMPTY}-1` } };
         expect((await exportOf(world(), twoTurns([], { citations: [gone] }))).kept("ANSWER-a1")).toBe(false);
     });
 

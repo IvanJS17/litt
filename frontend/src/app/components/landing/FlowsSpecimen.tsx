@@ -10,7 +10,7 @@ const FLOWS = [
 ] as const;
 
 /**
- * The workflows' example: five saved workflows and playbooks, each with its
+ * The skills' example: five saved skills and playbooks, each with its
  * area and kind, and the line that runs the first on the project. An
  * illustration (`role="img"`). The kind is a 1 px ring in the sans, not
  * Departure Mono (that is for the page's few small labels).

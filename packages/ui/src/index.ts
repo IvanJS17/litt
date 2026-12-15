@@ -36,7 +36,7 @@ export * from "./KeyChipUI";
 export * from "./ModelToggleUI";
 export * from "./ModelGuideUI";
 export * from "./useModelGuide";
-export * from "./WorkflowSlashCommandUI";
+export * from "./SkillSlashCommandUI";
 export * from "./ChatHistoryDropdownUI";
 export * from "./useWorkspaceSelection";
 

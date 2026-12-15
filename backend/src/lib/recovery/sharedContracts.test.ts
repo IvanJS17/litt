@@ -5,7 +5,7 @@ import {
   APPROVED_REVIEW_TERMINAL_STATES,
   BLOCKED_OPERATION_KINDS,
   buildProviderRoute,
-  buildWorkflowIdentity,
+  buildSkillIdentity,
   CREDENTIAL_DOMAINS,
   EGRESS_POLICY,
   isApprovedReviewDecision,
@@ -135,10 +135,10 @@ describe("fail-closed product placeholders (no invented product decisions)", () 
   });
 });
 
-describe("workflow identity (upstream catalog + LiTT provenance)", () => {
+describe("skill identity (upstream catalog + LiTT provenance)", () => {
   it("uses upstream distribution/type values and requires source provenance", () => {
-    const identity = buildWorkflowIdentity({
-      workflow_key: "mx-civil-mercantile",
+    const identity = buildSkillIdentity({
+      skill_key: "mx-civil-mercantile",
       version: "0.1.0",
       content_hash: "a".repeat(64),
       source_commit: "b".repeat(40),

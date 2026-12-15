@@ -311,7 +311,7 @@ export async function startChatTurn(
     devLog("[chat/stream] starting LLM stream", {
         apiMessageCount: prepared.apiMessages.length,
         docCount: Object.keys(prepared.docIndex).length,
-        workflowCount: Object.keys(prepared.workflowStore).length,
+        skillCount: Object.keys(prepared.skillStore).length,
     });
 
     let started = false;
@@ -453,7 +453,7 @@ export async function runChatTurn(
         docIndex,
         docStore,
         apiMessages,
-        workflowStore,
+        skillStore,
         webSearch,
         webSearchAccount,
         apiKeys,
@@ -524,8 +524,8 @@ export async function runChatTurn(
             const titleMessage = lastUser
                 ? [
                       lastUser.content,
-                      lastUser.workflow
-                          ? `Workflow: ${lastUser.workflow.title}`
+                      lastUser.skill
+                          ? `Skill: ${lastUser.skill.title}`
                           : "",
                       lastUser.playbook
                           ? `Playbook: ${lastUser.playbook.title}`
@@ -590,7 +590,7 @@ export async function runChatTurn(
                 allowedCapabilities: started.allowedCapabilities,
                 connectionCheck: started.connectionCheck,
                 trainingPlan: trainingEnginePlan(trainingPlan),
-                workflowStore,
+                skillStore,
                 webSearch,
                 webSearchAccount,
                 subagentRuns,

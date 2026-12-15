@@ -7,7 +7,7 @@ import { PillButtonUI } from "@mike/ui";
 import { ModalSelect } from "@/app/components/modals/ModalSelect";
 import { TABLE_CHECKBOX_CLASS } from "@/app/components/shared/TablePrimitive";
 import { FieldLabel, FormTextInput, FORM_CONTROL_GLASS_CLASS } from "@/app/components/ui/form-field";
-import { PRACTICE_OPTIONS } from "@/app/components/workflows/practices";
+import { PRACTICE_OPTIONS } from "@/app/components/skills/practices";
 import {
     draftGymCase,
     type TrainingGymCase,

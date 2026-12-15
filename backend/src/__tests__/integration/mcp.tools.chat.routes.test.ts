@@ -1074,11 +1074,11 @@ describe("answers and the connection's workspaces", () => {
     describe("a read that names no document, and the searches of an answer", () => {
         const ASSET = "abababab-0000-4000-8000-000000000001";
         const ASSET_V = "abababab-0000-4000-8000-0000000000ff";
-        const WORKFLOW = "abababab-0000-4000-8000-0000000000aa";
+        const SKILL = "abababab-0000-4000-8000-0000000000aa";
         const seedAsset = (stage: "pasante" | null) => {
             const t = tables();
-            t.workflows = [...(t.workflows ?? []), { id: WORKFLOW, org_id: ORG, user_id: PEOPLE.owner.id, visibility: "organization", type: "assistant", title: "Flujo" }];
-            t.documents.push({ id: ASSET, project_id: null, org_id: ORG, workflow_id: WORKFLOW, user_id: PEOPLE.apprentice.id, status: "ready", folder_id: null, library_kind: "workflow_asset", archived_at: null, current_version_id: ASSET_V, created_at: "2026-11-03T10:00:00Z", updated_at: "2026-11-05T10:00:00Z" });
+            t.skills = [...(t.skills ?? []), { id: SKILL, org_id: ORG, user_id: PEOPLE.owner.id, visibility: "organization", type: "assistant", title: "Flujo" }];
+            t.documents.push({ id: ASSET, project_id: null, org_id: ORG, skill_id: SKILL, user_id: PEOPLE.apprentice.id, status: "ready", folder_id: null, library_kind: "skill_asset", archived_at: null, current_version_id: ASSET_V, created_at: "2026-11-03T10:00:00Z", updated_at: "2026-11-05T10:00:00Z" });
             t.document_versions.push({ id: ASSET_V, document_id: ASSET, storage_path: "p/a", pdf_storage_path: null, source: "upload", version_number: 1, filename: "plantilla.docx", file_type: "docx", size_bytes: 10, page_count: 1, textless_page_count: 0, content_sha256: "e".repeat(64), training_stage: stage, deleted_at: null, text_revision: "r", created_at: "2026-11-03T10:00:00Z" });
         };
         const turnOf = async (token: string, turn: string) => callTool(token, "get_chat_turn", { chat_id: WEB_CHAT, turn_id: turn });
@@ -1096,7 +1096,7 @@ describe("answers and the connection's workspaces", () => {
             expect(messageOf(chat, id(1))).toMatchObject({ withheld_outside_connection: true });
         });
 
-        it("judges a read of a workflow's file that carries its document by that document: held while a trainee's, released once approved", async () => {
+        it("judges a read of a skill's file that carries its document by that document: held while a trainee's, released once approved", async () => {
             seedAsset("pasante");
             answer(id(1), [{ type: "doc_read", filename: "plantilla.docx", document_id: ASSET, version_id: ASSET_V, version_number: 1 }, { type: "content", text: `Según la plantilla: ${HELD_WORDS}` }]);
             as("owner");
@@ -1260,7 +1260,7 @@ describe("answers and the connection's workspaces", () => {
                 };
                 try {
                     const out = await callTool(token, "list_chats", { workspace: ORG, limit: 50 });
-                    const own = Object.entries(tally).filter(([table]) => ["chat_messages", "documents", "document_versions", "training_version_approvals", "workflows"].includes(table));
+                    const own = Object.entries(tally).filter(([table]) => ["chat_messages", "documents", "document_versions", "training_version_approvals", "skills"].includes(table));
                     return { out, reads: own.reduce((sum, [, n]) => sum + n, 0), tally };
                 } finally {
                     db.from = original;
@@ -1664,7 +1664,7 @@ describe("pupil training over MCP: message_kind, limits, suggestion and result",
         const token = await connect();
         const res = await rpc(token, "tools/list", {});
         const tools = bodyOf(res).result!.tools as unknown as { name: string; description: string; inputSchema: { properties: Record<string, { description?: string; enum?: string[]; minLength?: number; maxLength?: number }> } }[];
-        for (const name of ["start_chat", "send_chat_message", "start_project_chat", "send_project_chat_message", "send_tabular_chat_message", "run_workflow", "run_quick_action"]) {
+        for (const name of ["start_chat", "send_chat_message", "start_project_chat", "send_project_chat_message", "send_tabular_chat_message", "run_skill", "run_quick_action"]) {
             const tool = tools.find((t) => t.name === name)!;
             expect(tool.description, name).toContain("never write it for them");
             expect(tool.description, name).toContain("message_kind 'verification'");

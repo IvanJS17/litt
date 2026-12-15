@@ -25,7 +25,7 @@ vi.mock("../../user/user.service", async (importOriginal) => ({
 
 vi.mock("../engine/contextBuilders", async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
-    buildWorkflowStore: vi.fn(async () => new Map()),
+    buildSkillStore: vi.fn(async () => new Map()),
 }));
 
 import { prepareChatStream } from "../chat.prepare";

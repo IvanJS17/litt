@@ -26,7 +26,7 @@ import {
     buildMessages,
     buildUserPersonalisationPrompt,
     buildFirmProfilePrompt,
-    buildWorkflowStore,
+    buildSkillStore,
     attachPriorReasoning,
     enrichWithPriorEvents,
     loadUserMessageSentTimes,
@@ -171,7 +171,7 @@ export type PreparedProjectChatStream = {
     docIndex: Awaited<ReturnType<typeof buildProjectDocContext>>["docIndex"];
     docStore: Awaited<ReturnType<typeof buildProjectDocContext>>["docStore"];
     apiMessages: ReturnType<typeof buildMessages>;
-    workflowStore: Awaited<ReturnType<typeof buildWorkflowStore>>;
+    skillStore: Awaited<ReturnType<typeof buildSkillStore>>;
     webSearch: WebSearchPlan | null;
     /** The search service's own key, from the user's saved keys; never part of `apiKeys`. */
     webSearchAccount: WebSearchAccount | null;
@@ -517,7 +517,7 @@ export async function prepareProjectChatStream(
     const reserved = await reserveIfFirmKey(db, {
         userId,
         credentialRef: route.credentialRef,
-        kind: [...messages].reverse().find((m) => m.role === "user")?.workflow ? "workflow" : "chat",
+        kind: [...messages].reverse().find((m) => m.role === "user")?.skill ? "skill" : "chat",
         jobRef: args.jobRef,
     });
     if (!reserved.ok) return { ok: false, status: reserved.status, ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail };
@@ -641,7 +641,7 @@ export async function prepareProjectChatStream(
                 role: "user",
                 content: lastUser.content,
                 files: lastUser.files ?? null,
-                workflow: lastUser.workflow ?? null,
+                skill: lastUser.skill ?? null,
                 author_user_id: userId,
                 ...chatOriginColumns(args.origin),
             });
@@ -672,7 +672,7 @@ export async function prepareProjectChatStream(
         });
     }
 
-    // From here on a throw (document context, workflow store) would strand
+    // From here on a throw (document context, skill store) would strand
     // the conversation turn opened above: the route's finally block only runs
     // once this function has returned it. Release on the way out instead.
     try {
@@ -812,7 +812,7 @@ export async function prepareProjectChatStream(
             recordForUser,
         );
 
-        const workflowStore = await buildWorkflowStore(userId, userEmail, db, projectAccess.project.org_id ?? null);
+        const skillStore = await buildSkillStore(userId, userEmail, db, projectAccess.project.org_id ?? null);
 
         return {
             ok: true,
@@ -829,7 +829,7 @@ export async function prepareProjectChatStream(
                 docIndex,
                 docStore,
                 apiMessages,
-                workflowStore,
+                skillStore,
                 webSearch,
                 webSearchAccount: webSearchAccountFor(webSearch, modelSettings.api_keys),
                 apiKeys,

@@ -98,7 +98,7 @@ function prepared(overrides: Record<string, unknown> = {}) {
         docIndex: {},
         docStore: new Map(),
         apiMessages: [],
-        workflowStore: new Map(),
+        skillStore: new Map(),
         webSearch: null,
         webSearchAccount: null,
         apiKeys: {},

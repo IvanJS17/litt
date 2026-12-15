@@ -91,7 +91,7 @@ import { indexById } from "@/app/lib/idCollections";
 import { useFormatter, useTranslations } from "next-intl";
 import type { NsTranslate } from "@/i18n/Translate";
 import { formatShortDate } from "@/app/lib/dateText";
-import { projectPracticeLabel } from "../workflows/practices";
+import { projectPracticeLabel } from "../skills/practices";
 
 /**
  * Who created the row. This is provenance, not permission: what the caller may

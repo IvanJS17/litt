@@ -6,8 +6,8 @@ import {
     spotlightAppMessage,
     spotlightAsync,
     spotlightFilename,
-    spotlightWorkflow,
-    spotlightWorkflowAsync,
+    spotlightSkill,
+    spotlightSkillAsync,
     withDocumentList,
 } from "../contextBuilders";
 import { FENCE_SLICE_UNITS, fenced, fencedAsync, neutralizeFence } from "../../../../lib/promptFence";
@@ -24,9 +24,9 @@ const userMessage = (extra: Record<string, unknown>) => [{ role: "user" as const
 const userText = (extra: Record<string, unknown>, nonce?: string) =>
     String((buildMessages(userMessage(extra) as never, [], undefined, undefined, nonce)[1] as { content: string }).content);
 
-describe("a workflow or playbook title is shortened where it is fenced", () => {
+describe("a skill or playbook title is shortened where it is fenced", () => {
     const kinds = [
-        ["workflow", (title: string) => ({ workflow: { id: "w-1", title } }), (shown: string) => `[Workflow: ${shown} (id: w-1)]`],
+        ["skill", (title: string) => ({ skill: { id: "w-1", title } }), (shown: string) => `[Skill: ${shown} (id: w-1)]`],
         [
             "playbook",
             (title: string) => ({ playbook: { id: "p-1", title } }),
@@ -105,7 +105,7 @@ describe("a synchronous builder refuses a text that takes the asynchronous form"
     const exact = "x".repeat(FENCE_SLICE_UNITS);
     const builders: Array<[string, (text: string) => string]> = [
         ["spotlight", (text) => spotlight(text, NONCE)],
-        ["spotlightWorkflow", (text) => spotlightWorkflow(text, NONCE)],
+        ["spotlightSkill", (text) => spotlightSkill(text, NONCE)],
         ["spotlightAppMessage", (text) => spotlightAppMessage(text, NONCE)],
         ["fenced", (text) => fenced(text, "answer", NONCE)],
     ];
@@ -123,7 +123,7 @@ describe("a synchronous builder refuses a text that takes the asynchronous form"
 
     it("the asynchronous builders accept the long text", async () => {
         expect(await spotlightAsync(over, NONCE)).toContain(over);
-        expect(await spotlightWorkflowAsync(over, NONCE)).toContain(over);
+        expect(await spotlightSkillAsync(over, NONCE)).toContain(over);
         expect(await fencedAsync(over, "answer", NONCE)).toContain(over);
     });
 

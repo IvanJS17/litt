@@ -227,8 +227,8 @@ describe("a search stored without its documents, read without a gate", () => {
         expect(read(search({ error_code: "unavailable" }))).toEqual([]);
     });
 
-    it("still reads a workflow's file reference as unknown", () => {
+    it("still reads a skill's file reference as unknown", () => {
         expect(read({ type: "doc_read", filename: "f.docx" })).toBeNull();
-        expect(cumulativeChatSourceRefs([assistant("a", { citations: [{ document_id: "workflow-asset-00000000-0000-4000-8000-0000000000e2-1" }] })])[0]).toBeNull();
+        expect(cumulativeChatSourceRefs([assistant("a", { citations: [{ document_id: "skill-asset-00000000-0000-4000-8000-0000000000e2-1" }] })])[0]).toBeNull();
     });
 });

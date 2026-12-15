@@ -131,7 +131,7 @@ interface Props {
     claimCreated: (chatId: string) => boolean;
     /**
      * The chat beside the primary one. It is not the chat the sidebar
-     * highlights, takes no workflow hand-off, and falls back to a new chat in
+     * highlights, takes no skill hand-off, and falls back to a new chat in
      * place rather than leaving the workspace.
      */
     isSideChat?: boolean;
@@ -289,7 +289,7 @@ export function ProjectChatPanel({
         setNewChatMessages,
         renameChat: renameChatInHistory,
     } = useChatHistoryContext();
-    // A workflow hands its first message to the primary chat only.
+    // A skill hands its first message to the primary chat only.
     const [initialMessages] = useState<Message[]>(
         isSideChat ? [] : (newChatMessages ?? []),
     );
@@ -909,7 +909,7 @@ export function ProjectChatPanel({
                                             content={msg.content ?? ""}
                                             answerLost={msg.trainingAnswerLost === true}
                                             files={msg.files}
-                                            workflow={msg.workflow}
+                                            skill={msg.skill}
                                             fromApp={msg.fromApp}
                                             onFileClick={(file) => {
                                                 if (!file.document_id) return;
@@ -1012,7 +1012,7 @@ export function ProjectChatPanel({
                                     trainingTurns
                                     stanceLater
                                     counterpartOffer={offersCounterpart(messages, trainingNotes, isResponseLoading)}
-                                    stanceWorkflowRun={[...messages].reverse().find((entry) => entry.role === "user")?.workflow !== undefined}
+                                    stanceSkillRun={[...messages].reverse().find((entry) => entry.role === "user")?.skill !== undefined}
                                     key={`${activeChatId || "new"}:${composerResetKey}`}
                                     ref={chatInputRef}
                                     onSubmit={handleSubmit}

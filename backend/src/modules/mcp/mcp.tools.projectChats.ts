@@ -2,7 +2,7 @@
 //
 // The web's matter page talks to POST /projects/:id/chat, not to POST /chat:
 // that engine reads the whole matter (its documents, its folders, its
-// workflows), offers the matter's own tools and judges write access by the
+// skills), offers the matter's own tools and judges write access by the
 // person's standing on the MATTER. These tools start and continue the SAME
 // turn (`startProjectChatTurn` / `runProjectChatTurn`, the functions the route
 // itself calls), so the access rules, the pinned BYOK route (no fallback), the
