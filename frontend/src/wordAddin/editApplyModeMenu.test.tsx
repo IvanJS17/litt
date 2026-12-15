@@ -30,9 +30,9 @@ describe("the apply-mode toggle in the Word composer", () => {
             await inPane(locale, <EditApplyModeMenu mode={mode} onModeChange={vi.fn()} />);
             const toggle = screen.getByRole("button", { name });
             expect(toggle).toHaveAttribute("title", name);
-            // Under a 345 px pane only the icon shows; from there the word does.
-            expect(toggle).toHaveClass("w-8", "px-0", "@min-[345px]:w-auto");
-            expect(toggle.querySelector("span")).toHaveClass("hidden", "@min-[345px]:inline");
+            // Under a 20rem composer only the icon shows; from there the word does.
+            expect(toggle).toHaveClass("w-8", "px-0", "@min-[20rem]:w-auto");
+            expect(toggle.querySelector("span")).toHaveClass("hidden", "@min-[20rem]:inline");
             expect(toggle.querySelector("svg")).not.toBeNull();
         },
     );

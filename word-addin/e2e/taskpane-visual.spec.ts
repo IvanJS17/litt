@@ -191,7 +191,7 @@ test.describe("Select a model warning", () => {
 
   // Word for Windows opens the pane at 320 px. In English with the widest mode
   // word ("Review") and no model chosen, the toggle and the picker overlapped
-  // worst: under 345 px the toggle is its icon alone (a container query).
+  // worst: under 20rem of composer (a 344 px pane) the toggle is its icon alone (a container query).
   test("en-US at 320px: the picker keeps 8px from the Review toggle", async ({
     addin,
     page,

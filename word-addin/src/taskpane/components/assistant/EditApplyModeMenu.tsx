@@ -61,20 +61,21 @@ export function EditApplyModeMenu({
           aria-label={triggerLabel}
           title={triggerLabel}
           data-testid="edit-apply-toggle"
-          // The pane is a query container (taskpane/index.tsx). Below 345 px
-          // the toggle is its icon alone, for every mode and language: at
-          // 345 px the widest word ("Review") still keeps 11.5 px from the
-          // model button, and at 342 px it would touch it. A fixed width, so
+          // The composer sheet is the query container (`.litt-composer`). Under
+          // 20rem (320 px, a 344 px pane less the sheet's 12 px margins) the
+          // toggle is its icon alone, for every mode and language: at that
+          // width the widest word ("Review") still keeps 10.5 px from the
+          // model button, and it touches at 342 px of pane. A fixed width, so
           // nothing is measured and nothing flickers when the mode changes.
           className={cn(
             COMPOSER_GHOST_BUTTON_CLASS,
             COMPOSER_GHOST_WORD_SIZE_CLASS,
             COMPOSER_GHOST_WORD_ICON_CLASS,
-            "gap-1 @min-[345px]:w-auto @min-[345px]:px-2",
+            "gap-1 @min-[20rem]:w-auto @min-[20rem]:px-2",
           )}
         >
           <active.Icon className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden @min-[345px]:inline">{active.label}</span>
+          <span className="hidden @min-[20rem]:inline">{active.label}</span>
         </button>
       </DropdownTrigger>
       <DropdownContent
