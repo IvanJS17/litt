@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 // belongs to a private retainer matter, a message can only be in a state the door knows, a reply is kept one per message
 // and its text is gone once the send ends, the audit row names the sender only as a hash and only for the WhatsApp door,
 // and the browser reads nothing. Opt in with MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>; all writes
-// target a disposable database dropped afterwards. Without it the whole file is skipped (CI included: no skill sets that variable).
+// target a disposable database dropped afterwards. Without it the whole file is skipped (CI included: no workflow sets that variable).
 const container = process.env.MIKE_TEST_POSTGRES_CONTAINER;
 const database = `mike_test_whatsapp_door_${process.pid}_${Date.now()}`;
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

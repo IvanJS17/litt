@@ -42,7 +42,7 @@
 //      production code (frontend, add-in, shared packages) must pass one.
 //
 // Test files may import shared fixtures and add-in sources from outside
-// `frontend/`; rule 3 is what keeps them out of the image. No CI skill
+// `frontend/`; rule 3 is what keeps them out of the image. No CI workflow
 // builds the images: the faithful check is building the real image from the
 // repository root (`docker build -f frontend/Dockerfile .`) at the deployment
 // gate. This test is the fast check that runs on every change and names the

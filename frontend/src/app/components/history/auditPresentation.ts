@@ -168,6 +168,14 @@ const SURFACE_KEYS = {
   organization: "organization",
 } as const;
 
+/**
+ * Names audit rows were written with before skills were called skills. They are
+ * read as the current name (labels, icons) but are not filter options of their own:
+ * the server matches them when the current name is chosen.
+ */
+export const LEGACY_AUDIT_ACTIONS: ReadonlySet<string> = new Set(["workflow.applied"]);
+export const LEGACY_AUDIT_SURFACES: ReadonlySet<string> = new Set(["workflows"]);
+
 /** The label of each action the audit log knows, by its recorded name. */
 export function auditActionLabels(t: AuditTranslate): Record<string, string> {
   return Object.fromEntries(
@@ -186,6 +194,19 @@ export function auditWorkspace(event: AuditEvent, t: AuditTranslate): string {
 }
 
 /** The label of each application (surface) the audit log knows. */
+/** One filter option per label: the legacy names are left out. */
+export function auditActionFilterLabels(t: AuditTranslate): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(auditActionLabels(t)).filter(([value]) => !LEGACY_AUDIT_ACTIONS.has(value)),
+  );
+}
+
+export function auditSurfaceFilterLabels(t: AuditTranslate): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(auditSurfaceLabels(t)).filter(([value]) => !LEGACY_AUDIT_SURFACES.has(value)),
+  );
+}
+
 export function auditSurfaceLabels(t: AuditTranslate): Record<string, string> {
   return Object.fromEntries(
     Object.entries(SURFACE_KEYS).map(([surface, key]) => [surface, t(`history.audit.surface.${key}`)]),

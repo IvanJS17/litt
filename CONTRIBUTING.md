@@ -58,7 +58,7 @@ tokens, the primitive inventory, and the full baseline.
 
 - Read the invariants in [`AGENTS.md`](AGENTS.md#litt-fork) and, for UI work,
   [`docs/design-system.md`](docs/design-system.md).
-- Use Node.js 22 (the CI skills use Node 22; the packages require 22.19 or newer).
+- Use Node.js 22 (the CI workflows use Node 22; the packages require 22.19 or newer).
 - Run the relevant build or test command for the area you changed (see
   [Testing](#testing)).
 - Check `git diff` and remove unrelated changes. Run `git diff --check`.

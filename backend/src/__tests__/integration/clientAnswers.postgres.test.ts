@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 // group and message (together or not at all); the outbox function queues an answer once, under the same lock and the same hourly count
 // as the door's own replies; the triggers are named; the migration re-runs. Every guard is asserted ON A ROW: a row-level trigger does
 // not fire on an empty table. Opt in with MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>; all writes target a
-// disposable database dropped afterwards. Without it the whole file is skipped (CI included: no skill sets that variable), so
+// disposable database dropped afterwards. Without it the whole file is skipped (CI included: no workflow sets that variable), so
 // what this file proves is NOT proven by CI; clientAnswers.migration.test.ts reads the same migration as text and clientAnswers.routes.test.ts
 // proves the code around it with a stand-in of the outbox function.
 const container = process.env.MIKE_TEST_POSTGRES_CONTAINER;

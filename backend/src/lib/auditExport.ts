@@ -20,6 +20,14 @@ const MAX_PAGE = 100_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// audit_events is insert-only: rows written before workflows became skills keep
+// their names. Filtering by the skill value also returns them (the same rule is in
+// organization_audit_events_page, 20261215_02; ledger §43).
+export const AUDIT_LEGACY_VALUES: Record<"action" | "surface", Record<string, string[]>> = {
+    action: { "skill.applied": ["workflow.applied"] },
+    surface: { skills: ["workflows"] },
+};
+
 export type AuditQuery = {
     orgId?: string;
     /**
@@ -412,11 +420,16 @@ export async function queryEvents(
         } satisfies EventsResult;
     }
 
+    const legacyAliases = (column: "action" | "surface", value: string, query: EventsQuery) => {
+        const aliases = AUDIT_LEGACY_VALUES[column][value];
+        return aliases ? query.in(column, [value, ...aliases]) : query.eq(column, value);
+    };
+
     const applyFilters = (query: EventsQuery): EventsQuery => {
         let next = query;
-        if (q.action) next = next.eq("action", q.action);
+        if (q.action) next = legacyAliases("action", q.action, next);
         if (q.status) next = next.eq("status", q.status);
-        if (q.surface) next = next.eq("surface", q.surface);
+        if (q.surface) next = legacyAliases("surface", q.surface, next);
         if (q.q) next = next.ilike("title", `%${escapeLikePattern(q.q)}%`);
         if (q.from) next = next.gte("created_at", q.from);
         if (q.to) next = next.lte("created_at", `${q.to}T23:59:59.999Z`);

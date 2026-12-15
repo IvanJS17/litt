@@ -256,8 +256,8 @@ The migration rewrites saved answers that applied a workflow, so on a large
 
 What changes for an operator:
 
-- The API paths are `/skills` and `/skill-addons`. The web app redirects
-  `/workflows` pages to `/skills`.
+- The API paths are `/skills` and `/skill-addons`. The old `/workflows` and
+  `/workflow-addons` paths are gone: there is no redirect and no alias.
 - The release job is `npm run sync:skills`, and the Compose service is
   `skill-sync`. `npm run sync:workflows` still runs the same job.
 - `WORKFLOW_CONTRIBUTIONS_ENABLED` and

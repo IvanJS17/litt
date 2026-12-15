@@ -19,7 +19,7 @@ import path from "node:path";
 // a first line, `while read ... break`, `sed q`, `awk '{exit}'`), the shape
 // inside a quoted string or after code in a trailing comment (reported as
 // found), `pipefail` enabled in a file that is not scanned, non-`.sh` shell
-// (the inline commands of compose files) or skill `run:` blocks (none uses
+// (the inline commands of compose files) or workflow `run:` blocks (none uses
 // these shapes today). It does not recognise `pipefail` enabled by a `set`
 // that follows `then`, `{` or `do` on the same line, by `builtin set`, or by
 // option letters written without a space before the name (`-euopipefail`).

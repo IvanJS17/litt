@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 // advisory lock); 'prueba' never counts; a question's result consumes its place; a place held by a process that died is given back
 // after the hold; the month's edges; the reply function bounds an hour of one group under a burst; the indexes exist; the migration
 // re-runs. Opt in with MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>; all writes target a disposable database dropped
-// afterwards. Without it the whole file is skipped (CI included: no skill sets that variable), so what this file proves is NOT
+// afterwards. Without it the whole file is skipped (CI included: no workflow sets that variable), so what this file proves is NOT
 // proven by CI; the in-memory suites prove the code around it with a stand-in of the same two functions.
 const container = process.env.MIKE_TEST_POSTGRES_CONTAINER;
 const database = `mike_test_donna_cap_${process.pid}_${Date.now()}`;

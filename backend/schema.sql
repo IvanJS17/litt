@@ -19794,9 +19794,11 @@ begin
             select p.user_id,p.display_name,p.email from public.user_profiles p where p.user_id=actors.user_id offset 0
           ) profile
           where profile.display_name ilike $4->>'username_pattern' or profile.email ilike $4->>'username_pattern')))
-      and ($4->>'action' is null or a.action=$4->>'action')
+      and ($4->>'action' is null or a.action=$4->>'action'
+        or ($4->>'action'='skill.applied' and a.action='workflow.applied'))
       and ($4->>'status' is null or a.status=$4->>'status')
-      and ($4->>'surface' is null or a.surface=$4->>'surface')
+      and ($4->>'surface' is null or a.surface=$4->>'surface'
+        or ($4->>'surface'='skills' and a.surface='workflows'))
       and ($4->>'actor_user_id' is null or a.user_id=($4->>'actor_user_id')::uuid)
       and ($4->>'from' is null or a.created_at>=($4->>'from')::timestamptz)
       and ($4->>'to' is null or a.created_at<=($4->>'to')::timestamptz)
@@ -29520,5 +29522,6 @@ insert into public.schema_migrations (filename) values
   ('20261213_09_litt_client_portal_door.sql'),
   ('20261214_01_litt_portal_send_id.sql'),
   ('20261214_02_litt_client_mcp.sql'),
-  ('20261215_01_litt_skills_guards.sql')
+  ('20261215_01_litt_skills_guards.sql'),
+  ('20261215_02_litt_audit_skill_names.sql')
 on conflict (filename) do nothing;

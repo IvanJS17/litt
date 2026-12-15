@@ -1909,7 +1909,7 @@ account export (`training.work_reviews`, `training.defenses`,
 The rule's role matrix, deletion and a generic check of every
 `public.training_*` table with `trainee_user_id` run against PostgreSQL in
 `backend/src/__tests__/sql/performance.litt-training-supervision.sql` (CI,
-schema-drift skill) and `trainingSupervision.postgres.test.ts` (local, with
+schema-drift workflow) and `trainingSupervision.postgres.test.ts` (local, with
 `MIKE_TEST_POSTGRES_CONTAINER`).
 
 ### The two-minute review

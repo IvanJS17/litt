@@ -71,8 +71,9 @@ import {
 } from "./HistoryApplicationIcon";
 import { HistoryEventModal } from "./HistoryEventModal";
 import {
-    auditActionLabels,
+  auditActionFilterLabels,
   auditStatusLabel,
+  auditSurfaceFilterLabels,
   auditSurfaceLabels,
   auditWorkspace,
   auditAction,
@@ -208,21 +209,22 @@ export function AuditHistory({
   );
   const actionOptions = useMemo(
     () =>
-      Object.entries(auditActionLabels(t)).map(([value, label]) => ({
+      Object.entries(auditActionFilterLabels(t)).map(([value, label]) => ({
         value,
         label,
       })),
     [t],
   );
   const surfaceLabels = useMemo(() => auditSurfaceLabels(t), [t]);
+  const surfaceFilterLabels = useMemo(() => auditSurfaceFilterLabels(t), [t]);
   const surfaceOptions = useMemo(
     () =>
-      Object.entries(surfaceLabels).map(([value, label]) => ({
+      Object.entries(surfaceFilterLabels).map(([value, label]) => ({
         value,
         label,
         icon: HISTORY_APPLICATION_ICONS[value],
       })),
-    [surfaceLabels],
+    [surfaceFilterLabels],
   );
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [hasMore, setHasMore] = useState(false);

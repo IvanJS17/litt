@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 // The record of the client's assistant (20261212_06_litt_client_assistant_events.sql): its constraints, insert-only
 // (UPDATE, DELETE and TRUNCATE), private retainer matters only, and no access for the browser at all.
 // Opt in with MIKE_TEST_POSTGRES_CONTAINER=<a supabase/postgres container>; all writes target a disposable database
-// dropped afterwards. Without it the whole file is skipped (CI included: no skill sets that variable).
+// dropped afterwards. Without it the whole file is skipped (CI included: no workflow sets that variable).
 const container = process.env.MIKE_TEST_POSTGRES_CONTAINER;
 const database = `mike_test_assistant_${process.pid}_${Date.now()}`;
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

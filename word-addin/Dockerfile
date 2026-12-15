@@ -5,7 +5,7 @@
 # @icons alias), the web app's fonts (frontend/src/app/fonts, the @litt/fonts
 # alias) and the @mike/contracts declarations. Nothing else outside
 # word-addin/ is read.
-# No CI skill builds this image: build it from the repository root at the
+# No CI workflow builds this image: build it from the repository root at the
 # deployment gate (deploy/prod/README.md) so a new outside dependency fails
 # there, not after the deploy.
 FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
