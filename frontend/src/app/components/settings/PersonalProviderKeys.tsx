@@ -101,6 +101,8 @@ function PersonalProviderKeysList({
         (field) => field.provider === selectedProvider,
     );
     const addMenuId = useId();
+    const addLabelId = useId();
+    const addValueId = useId();
     const savedLabelId = useId();
     const groupIdBase = useId();
 
@@ -287,18 +289,20 @@ function PersonalProviderKeysList({
                     </section>
                 )}
                 <div>
-                    <FieldLabel htmlFor={addMenuId}>
-                        {t(
-                            saved.length > 0
-                                ? "settings.personalProviderKeys.addAnotherProvider"
-                                : "settings.personalProviderKeys.addAProvider",
-                        )}
-                    </FieldLabel>
                     {available.length === 0 ? (
+                        // Nothing to add: no label, which would name no control.
                         <SettingsDescription>
                             {t("settings.personalProviderKeys.everyProviderHasAKeySaved")}
                         </SettingsDescription>
                     ) : (
+                        <>
+                        <FieldLabel id={addLabelId} htmlFor={addMenuId}>
+                            {t(
+                                saved.length > 0
+                                    ? "settings.personalProviderKeys.addAnotherProvider"
+                                    : "settings.personalProviderKeys.addAProvider",
+                            )}
+                        </FieldLabel>
                         <Dropdown
                             onOpenChange={(open) => {
                                 // Many saved providers push the field to the bottom of the window. Scroll the page just
@@ -311,11 +315,12 @@ function PersonalProviderKeysList({
                                     ref={addButtonRef}
                                     id={addMenuId}
                                     type="button"
+                                    aria-labelledby={`${addLabelId} ${addValueId}`}
                                     disabled={loading}
                                     aria-busy={loading}
                                     className="flex h-9 w-full items-center justify-between rounded-lg border border-transparent bg-gray-100 px-3 text-left text-sm text-gray-500 outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:h-11 scroll-mb-[calc(18rem+18px)]"
                                 >
-                                    <span className="truncate">
+                                    <span id={addValueId} className="truncate">
                                         {t(
                                             loading
                                                 ? "settings.personalProviderKeys.loadingProviders"
@@ -374,6 +379,7 @@ function PersonalProviderKeysList({
                                 })}
                             </DropdownContent>
                         </Dropdown>
+                        </>
                     )}
                 </div>
                 {dialogs}

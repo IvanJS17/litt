@@ -162,6 +162,7 @@ export function ChatInput({
                     onChange={(e) => onValueChange(e.target.value)}
                     onKeyDown={handleKeyDown}
                     role={combobox ? "combobox" : undefined}
+                    aria-label={t("word.messageForTheAssistant")}
                     aria-autocomplete={combobox ? "list" : undefined}
                     aria-controls={combobox?.controls}
                     aria-expanded={combobox?.expanded}

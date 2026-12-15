@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Check, ChevronDown, Loader2 } from "lucide-react";
 import {
   DROPDOWN_ROWS_CLASS,
@@ -20,6 +20,7 @@ import { useTranslations } from "next-intl";
 
 /** A model picker for the Settings preferences: only the models these keys can run. */
 export function ModelPreferenceDropdown({
+  labelId,
   value,
   onChange,
   apiKeys,
@@ -29,6 +30,8 @@ export function ModelPreferenceDropdown({
   isSaved,
   emptyOptionLabel,
 }: {
+  /** The id of the visible label of this setting: the button is named by it plus the chosen value. */
+  labelId: string;
   value: string;
   onChange: (id: string) => void;
   apiKeys?: ApiKeyState;
@@ -63,6 +66,7 @@ export function ModelPreferenceDropdown({
   return (
     <Dropdown onOpenChange={setIsOpen}>
       <PreferenceTrigger
+        labelId={labelId}
         label={
           !value ? emptyOptionLabel : (selected?.label ?? t("settings.models.selectAModel"))
         }
@@ -120,25 +124,30 @@ export function ModelPreferenceDropdown({
 }
 
 export function PreferenceTrigger({
+  labelId,
   label,
   isOpen,
   isSaving,
   isSaved,
 }: {
+  /** The visible label of the setting; with the value it names the button. */
+  labelId?: string;
   label: string;
   isOpen: boolean;
   isSaving?: boolean;
   isSaved?: boolean;
 }) {
+  const valueId = useId();
   return (
     <DropdownTrigger asChild>
       <button
         type="button"
+        aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
         disabled={isSaving}
         className={`flex h-9 items-center justify-between gap-2 hover:bg-gray-200/70 ${SETTINGS_CONTROL_CLASS}`}
       >
         <span className="flex items-center gap-2 min-w-0">
-          <span className="truncate text-gray-900">{label}</span>
+          <span id={valueId} className="truncate text-gray-900">{label}</span>
         </span>
         {isSaving ? (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-gray-500" />

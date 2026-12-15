@@ -171,7 +171,7 @@ test.describe("Select a model warning", () => {
     await addin.expectAuthedShell();
     // At pane width the picker is an icon button; nothing is selected yet.
     await expect(
-      page.getByRole("button", { name: "Choose model" }),
+      page.getByRole("button", { name: "Choose a model" }),
     ).toHaveAttribute("aria-expanded", "false");
 
     const box = page.getByPlaceholder("How can I help?");
@@ -196,7 +196,7 @@ test.describe("Select a model warning", () => {
     await mockProfile(page, { lastSelectedChatModel: null });
     await addin.gotoTaskpane();
     await addin.expectAuthedShell();
-    await page.getByRole("button", { name: "Choose model" }).click();
+    await page.getByRole("button", { name: "Choose a model" }).click();
     await page.getByRole("menuitem", { name: "Which one should I pick?" }).click();
 
     const guide = page.getByRole("dialog");
@@ -206,7 +206,7 @@ test.describe("Select a model warning", () => {
     await guide.getByRole("button", { name: /^Use / }).first().click();
     await expect(guide).toBeHidden();
     await expect(
-      page.getByRole("button", { name: /^Choose model: .+, reasoning .+/ }),
+      page.getByRole("button", { name: /^Choose a model: .+, reasoning .+/ }),
     ).toBeVisible();
   });
 

@@ -123,7 +123,7 @@ describe("OrganizationModelsSearch", () => {
     const user = userEvent.setup();
     render(<OrganizationModelsSearch />);
 
-    await user.click(await screen.findByRole("button", { name: "Search service" }));
+    await user.click(await screen.findByRole("button", { name: /^Search service(?: |$)/ }));
     expect(screen.getByRole("menuitemradio", { name: /Brave Search/ })).toBeInTheDocument();
     expect(screen.queryByRole("menuitemradio", { name: /Tavily/ })).toBeNull();
     await user.keyboard("{Escape}");
@@ -138,7 +138,7 @@ describe("OrganizationModelsSearch", () => {
     mocks.keys = { ...FIRM_STATUS, enabled: { brave: false } };
     const user = userEvent.setup();
     render(<OrganizationModelsSearch />);
-    await user.click(await screen.findByRole("button", { name: "Search service" }));
+    await user.click(await screen.findByRole("button", { name: /^Search service(?: |$)/ }));
     expect(screen.queryByRole("menuitemradio", { name: /Brave Search/ })).toBeNull();
   });
 
@@ -164,7 +164,7 @@ describe("OrganizationModelsSearch", () => {
     mocks.update.mockResolvedValue({ ...NOTHING_SET, web_search: { enabled: true, backend: "brave" } });
     const user = userEvent.setup();
     render(<OrganizationModelsSearch />);
-    await user.click(await screen.findByRole("button", { name: "Search service" }));
+    await user.click(await screen.findByRole("button", { name: /^Search service(?: |$)/ }));
     await user.click(screen.getByRole("menuitemradio", { name: /Brave Search/ }));
     await waitFor(() =>
       expect(mocks.update).toHaveBeenCalledWith("org-1", { web_search: { backend: "brave" } }),
@@ -177,7 +177,7 @@ describe("OrganizationModelsSearch", () => {
     mocks.update.mockResolvedValue(NOTHING_SET);
     const user = userEvent.setup();
     render(<OrganizationModelsSearch />);
-    const trigger = await screen.findByRole("button", { name: "Search service" });
+    const trigger = await screen.findByRole("button", { name: /^Search service(?: |$)/ });
     await waitFor(() => expect(trigger).toBeEnabled());
     expect(trigger).toHaveTextContent("Brave Search (unavailable)");
     await user.click(trigger);

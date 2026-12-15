@@ -18,9 +18,9 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/app/lib/utils";
 import type { SettingsSignalIconName } from "@/app/lib/settingsMap";
 
-export function SettingsLabel({ children }: { children: ReactNode }) {
+export function SettingsLabel({ children, id }: { children: ReactNode; id?: string }) {
     return (
-        <p className="text-sm font-medium text-gray-700">{children}</p>
+        <p id={id} className="text-sm font-medium text-gray-700">{children}</p>
     );
 }
 

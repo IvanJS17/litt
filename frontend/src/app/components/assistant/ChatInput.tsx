@@ -1601,6 +1601,7 @@ function ChatInputForChatImpl(
                             onKeyDown={handleKeyDown}
                             enterKeyHint={softKeyboard ? "enter" : "send"}
                             role="combobox"
+                            aria-label={t("assistant.chatInput.messageForTheAssistant")}
                             aria-autocomplete="list"
                             aria-controls={
                                 slashMenuOpen

@@ -73,7 +73,7 @@ describe("OnboardingModelsPage", () => {
         // Nothing is saved yet, so there is no Saved list to show.
         expect(screen.queryByRole("region", { name: "Saved Providers" })).not.toBeInTheDocument();
         expect(screen.queryByRole("region", { name: "Available Providers" })).not.toBeInTheDocument();
-        await user.click(screen.getByRole("button", { name: "Add a provider" }));
+        await user.click(screen.getByRole("button", { name: "Add a provider Choose a provider" }));
         expect(within(screen.getByRole("menu")).getAllByRole("menuitem")).toHaveLength(13);
         await user.keyboard("{Escape}");
 
@@ -89,14 +89,14 @@ describe("OnboardingModelsPage", () => {
         mocks.managed = true;
         render(<OnboardingModelsPage />);
         expect(screen.queryByText(DEFAULT_COPY)).toBeNull();
-        expect(screen.queryByRole("button", { name: "Add a provider" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Add a provider/ })).toBeNull();
         expect(screen.getByRole("button", { name: "Finish" })).toBeEnabled();
     });
 
     it("saves a key through the same provider dialog as settings", async () => {
         const user = userEvent.setup();
         render(<OnboardingModelsPage />);
-        await user.click(screen.getByRole("button", { name: "Add a provider" }));
+        await user.click(screen.getByRole("button", { name: "Add a provider Choose a provider" }));
         await user.click(screen.getByRole("menuitem", { name: "OpenAI" }));
         const dialog = await screen.findByRole("dialog", { name: "OpenAI" });
         await user.type(within(dialog).getByLabelText("OpenAI API Key"), "sk-test");
@@ -113,7 +113,7 @@ describe("OnboardingModelsPage", () => {
         const saved = screen.getByRole("region", { name: "Saved Providers" });
         expect(within(saved).getByRole("switch", { name: "Use OpenAI" })).toBeChecked();
 
-        await user.click(screen.getByRole("button", { name: "Add another provider" }));
+        await user.click(screen.getByRole("button", { name: "Add another provider Choose a provider" }));
         const menu = screen.getByRole("menu");
         expect(within(menu).getAllByRole("menuitem")).toHaveLength(12);
         expect(within(menu).queryByRole("menuitem", { name: "OpenAI" })).not.toBeInTheDocument();
@@ -149,7 +149,7 @@ describe("OnboardingModelsPage", () => {
         // The Back button is glass too; no other surface sits in the card.
         expect(card.querySelectorAll(".liquid-glass-flat:not(button)")).toHaveLength(0);
         expect(card).toContainElement(screen.getByRole("region", { name: "Saved Providers" }));
-        expect(card).toContainElement(screen.getByRole("button", { name: "Add another provider" }));
+        expect(card).toContainElement(screen.getByRole("button", { name: "Add another provider Choose a provider" }));
         expect(card).toContainElement(screen.getByRole("button", { name: "Finish" }));
         // The narrow card every other step uses; the page no longer asks for width="wide".
         expect(card.parentElement).toHaveClass("max-w-md");
@@ -162,7 +162,7 @@ describe("OnboardingModelsPage", () => {
         }
         render(<OnboardingModelsPage />);
         expect(screen.getByText("Every provider has a key saved.")).toBeVisible();
-        expect(screen.queryByRole("button", { name: /^Add (a|another) provider$/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Add (a|another) provider/ })).not.toBeInTheDocument();
         expect(screen.getAllByRole("switch")).toHaveLength(13);
     });
 

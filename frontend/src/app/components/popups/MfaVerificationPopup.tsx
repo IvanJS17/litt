@@ -193,7 +193,7 @@ export function MfaVerificationPopup({
                                 onChange={(event) =>
                                     setSelectedFactorId(event.target.value)
                                 }
-                                className="h-9 w-full rounded-lg bg-gray-100 px-3 text-sm text-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-gray-300/45"
+                                className="h-9 w-full rounded-lg bg-gray-100 px-3 text-sm text-gray-900 outline-none keyboard-focus-ring focus-visible:ring-2 focus-visible:ring-focus"
                             >
                                 {factors.map((factor) => (
                                     <option key={factor.id} value={factor.id}>
@@ -312,7 +312,7 @@ export function VerificationCodeInput({
                     onChange={(event) => updateDigit(index, event.target.value)}
                     onPaste={handlePaste}
                     onKeyDown={(event) => handleKeyDown(event, index)}
-                    className="h-13 w-12 rounded-lg border border-gray-300 bg-surface-field text-center text-2xl font-medium font-serif text-gray-950 shadow-none outline-none transition-colors focus:border-gray-400 focus:ring-2 focus:ring-gray-300/45 disabled:cursor-not-allowed disabled:opacity-45"
+                    className="h-13 w-12 rounded-lg border border-gray-300 bg-surface-field text-center text-2xl font-medium font-serif text-gray-950 shadow-none outline-none transition-colors keyboard-focus-ring focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-45"
                     aria-label={t("popups.verificationCodeDigit", { n: index + 1 })}
                     maxLength={1}
                 />

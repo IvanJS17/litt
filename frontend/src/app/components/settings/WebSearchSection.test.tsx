@@ -82,7 +82,7 @@ const OFF = {
 
 const toggle = () => screen.getByRole("switch", { name: "Enable web search" });
 
-const trigger = (name: string) => screen.getByRole("button", { name });
+const trigger = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("WebSearchSection", () => {
   beforeEach(() => {
@@ -105,9 +105,9 @@ describe("WebSearchSection", () => {
     fireEvent.click(toggle());
 
     expect(updateWebSearchSettings).toHaveBeenCalledWith({ enabled: true });
-    expect(trigger("Claude models")).toHaveTextContent("Anthropic Search");
-    expect(trigger("Other models")).toHaveTextContent("Off");
-    expect(screen.queryByRole("button", { name: "OpenAI models" })).toBeNull();
+    expect(trigger(/^Claude models(?: |$)/)).toHaveTextContent("Anthropic Search");
+    expect(trigger(/^Other models(?: |$)/)).toHaveTextContent("Off");
+    expect(screen.queryByRole("button", { name: /^OpenAI models(?: |$)/ })).toBeNull();
     expect(screen.queryByLabelText("Brave Search API Key")).toBeNull();
   });
 
@@ -123,7 +123,7 @@ describe("WebSearchSection", () => {
     expect(await screen.findByLabelText("Brave Search API Key")).toBeInTheDocument();
     expect(screen.getByLabelText("Tavily API Key")).toBeInTheDocument();
     expect(screen.queryByLabelText("DeepSeek API Key")).toBeNull();
-    expect(trigger("Other models")).toHaveTextContent("Tavily");
+    expect(trigger(/^Other models(?: |$)/)).toHaveTextContent("Tavily");
   });
 
   it("says the key applies to the personal workspace, or to the firm that takes members' keys", async () => {
@@ -146,8 +146,8 @@ describe("WebSearchSection", () => {
     vi.mocked(getWebSearchSettings).mockResolvedValue({ ...OFF, enabled: true });
     render(<WebSearchSection />);
 
-    expect(await screen.findByRole("button", { name: "Claude models" })).toHaveTextContent("Anthropic Search");
-    expect(trigger("Other models")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Claude models(?: |$)/ })).toHaveTextContent("Anthropic Search");
+    expect(trigger(/^Other models(?: |$)/)).toBeInTheDocument();
   });
 
   it("offers only 'All models' in a firm with no Claude key at all", async () => {
@@ -157,8 +157,8 @@ describe("WebSearchSection", () => {
     vi.mocked(getWebSearchSettings).mockResolvedValue({ ...OFF, enabled: true });
     render(<WebSearchSection />);
 
-    expect(await screen.findByRole("button", { name: "All models" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Claude models" })).toBeNull();
+    expect(await screen.findByRole("button", { name: /^All models(?: |$)/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Claude models(?: |$)/ })).toBeNull();
   });
 
   it("follows only the web-search switch: blocking own AI keys leaves the search key field", async () => {
@@ -176,7 +176,7 @@ describe("WebSearchSection", () => {
     vi.mocked(getWebSearchSettings).mockResolvedValue({ ...OFF, enabled: true, claude: "brave" });
     render(<WebSearchSection />);
 
-    await screen.findByRole("button", { name: "Claude models" });
+    await screen.findByRole("button", { name: /^Claude models(?: |$)/ });
     expect(screen.queryByLabelText("Brave Search API Key")).toBeNull();
   });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   getSubagentRoutes,
@@ -55,10 +55,16 @@ export function SubagentRoutesSection({
   /** Models the user can run now: those with a connected key. */
   models: ModelToggleOption[];
   /** Renders the model selector for the route being edited. */
-  modelPicker: (value: string, onChange: (id: string) => void) => ReactNode;
+  modelPicker: (
+    value: string,
+    onChange: (id: string) => void,
+    /** The id of the visible "Model" label the selector is named by. */
+    labelId: string,
+  ) => ReactNode;
 }) {
   const t = useTranslations();
   const locale = useLocale();
+  const modelLabelId = useId();
   const [saved, setSaved] = useState<SubagentRoutes | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -310,8 +316,8 @@ export function SubagentRoutesSection({
               />
             </label>
             <div className="space-y-1">
-              <SettingsLabel>{t("settings.subagentRoutesSection.modelo")}</SettingsLabel>
-              {modelPicker(draft.model, (model) => setDraft({ ...draft, model }))}
+              <SettingsLabel id={modelLabelId}>{t("settings.subagentRoutesSection.modelo")}</SettingsLabel>
+              {modelPicker(draft.model, (model) => setDraft({ ...draft, model }), modelLabelId)}
             </div>
             <label className="block space-y-1">
               <SettingsLabel>{t("settings.subagentRoutesSection.razonamiento")}</SettingsLabel>

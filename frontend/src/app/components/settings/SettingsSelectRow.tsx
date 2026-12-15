@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import {
   authInputUIClassName,
@@ -47,10 +47,12 @@ export function SettingsSelectRow({
 }) {
   const t = useTranslations();
   const selected = options.find((option) => option.value === value);
+  const labelId = useId();
+  const valueId = useId();
   return (
     <SettingsRow>
       <div className="min-w-0 space-y-1">
-        <SettingsLabel>{label}</SettingsLabel>
+        <SettingsLabel id={labelId}>{label}</SettingsLabel>
         {selected ? (
           <>
             <SettingsDescription>{selected.description}</SettingsDescription>
@@ -73,7 +75,7 @@ export function SettingsSelectRow({
           <button
             id={id}
             type="button"
-            aria-label={label}
+            aria-labelledby={`${labelId} ${valueId}`}
             disabled={!selected}
             aria-busy={!selected}
             className={cn(
@@ -81,7 +83,7 @@ export function SettingsSelectRow({
               authInputUIClassName,
             )}
           >
-            <span className="truncate">{selected?.label ?? t("settings.settingsSelectRow.loading")}</span>
+            <span id={valueId} className="truncate">{selected?.label ?? t("settings.settingsSelectRow.loading")}</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
           </button>
         </DropdownTrigger>

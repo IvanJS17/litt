@@ -250,6 +250,13 @@ describe("ChatInput canSend gating", () => {
         },
     );
 
+    it("names the composer, not only by its placeholder", () => {
+        renderInput(true);
+        const input = screen.getByRole("combobox", { name: "Message for the assistant" });
+        expect(input).toHaveAttribute("placeholder");
+        expect(input).toHaveAttribute("aria-label", "Message for the assistant");
+    });
+
     it("preserves pasted spacing when inserting into an existing message", async () => {
         const user = userEvent.setup();
         renderInput(true);

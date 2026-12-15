@@ -242,9 +242,9 @@ for (const liveConnector of [false, "calendar", "drive"] as const) {
         const input = page.getByPlaceholder("How can I help?");
         await expect(
           page
-            .getByRole("button", { name: /^Choose model/ })
+            .getByRole("button", { name: /^Choose a model/ })
             .last(),
-        ).toHaveAttribute("title", "Choose model — Test model");
+        ).toHaveAttribute("title", "Choose a model — Test model");
         await input.fill(
           liveConnector === "drive"
             ? "Rename the draft to Final agreement."

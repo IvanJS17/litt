@@ -675,9 +675,7 @@ export function ModelToggleUI({
     !toolbar &&
     !(compact && !compactShowsName);
   const label = showNeedsChoice
-    ? compact
-      ? t("ui.modelToggle.selectModelCompact")
-      : t("ui.modelToggle.selectModel")
+    ? t("ui.modelToggle.selectModel")
     : (selectedLabel ??
     selected?.label ??
     (models.length > 0

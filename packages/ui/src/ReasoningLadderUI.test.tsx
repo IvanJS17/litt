@@ -382,14 +382,14 @@ describe("the model button", () => {
         render(toggle());
         expect(
             screen.getByRole("button", {
-                name: "Choose model: Claude Sonnet 5.5, reasoning High",
+                name: "Choose a model: Claude Sonnet 5.5, reasoning High",
             }),
         ).toBeInTheDocument();
     });
 
     it("draws the level's thumbnail beside the name, with no chevron", () => {
         const { container } = render(toggle());
-        const button = screen.getByRole("button", { name: /^Choose model/ });
+        const button = screen.getByRole("button", { name: /^Choose a model/ });
         expect(button.querySelector("[data-litt-ladder-mini]")).toBeInTheDocument();
         expect(container.querySelectorAll(".litt-ladder-mini-step")).toHaveLength(4);
         expect(button.querySelector("svg")).not.toBeInTheDocument();
@@ -397,7 +397,7 @@ describe("the model button", () => {
 
     it("keeps the controls icon where there is no room for the name", () => {
         render(toggle({ compactShowsName: false }));
-        const button = screen.getByRole("button", { name: /^Choose model/ });
+        const button = screen.getByRole("button", { name: /^Choose a model/ });
         expect(button.querySelector("[data-litt-ladder-mini]")).not.toBeInTheDocument();
         expect(button.querySelector("svg")).toBeInTheDocument();
     });
@@ -406,7 +406,7 @@ describe("the model button", () => {
         const { default: userEvent } = await import("@testing-library/user-event");
         const user = userEvent.setup();
         render(toggle());
-        await user.click(screen.getByRole("button", { name: /^Choose model/ }));
+        await user.click(screen.getByRole("button", { name: /^Choose a model/ }));
         const slider = await screen.findByRole("slider", { name: "Reasoning level" });
         expect(slider).toHaveAttribute("aria-valuenow", "3");
         expect(slider).toHaveAttribute("aria-valuetext", "High");
@@ -421,7 +421,7 @@ describe("the model button", () => {
         const { default: userEvent } = await import("@testing-library/user-event");
         const user = userEvent.setup();
         render(toggle());
-        await user.click(screen.getByRole("button", { name: /^Choose model/ }));
+        await user.click(screen.getByRole("button", { name: /^Choose a model/ }));
         const slider = await screen.findByRole("slider", { name: "Reasoning level" });
         const durations = [...slider.querySelectorAll<HTMLElement>(".litt-ladder-step")].map((s) =>
             s.style.getPropertyValue("--ladder-dur"),
@@ -434,7 +434,7 @@ describe("the model button", () => {
         const user = userEvent.setup();
         const onReasoningChange = vi.fn();
         render(toggle({ onReasoningChange }));
-        await user.click(screen.getByRole("button", { name: /^Choose model/ }));
+        await user.click(screen.getByRole("button", { name: /^Choose a model/ }));
         const slider = await screen.findByRole("slider", { name: "Reasoning level" });
         act(() => slider.focus());
         await user.keyboard("{End}");

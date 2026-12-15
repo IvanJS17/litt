@@ -143,7 +143,7 @@ describe("NewTRModal", () => {
         // The firm's default model arrives before a review can go on.
         await waitFor(() =>
             expect(
-                screen.getByRole("button", { name: "Choose model" }),
+                screen.getByRole("button", { name: "Choose a model" }),
             ).toHaveTextContent("Gemini 3.1 Pro (Preview)"),
         );
         fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -192,7 +192,7 @@ describe("NewTRModal", () => {
     it("preselects the model that applies in the firm's space, not the personal one", async () => {
         render(<NewTRModal open onClose={vi.fn()} onAdd={vi.fn()} />);
         expect(
-            await screen.findByRole("button", { name: "Choose model" }),
+            await screen.findByRole("button", { name: "Choose a model" }),
         ).toHaveTextContent("Gemini 3.8 Flash");
 
         cleanup();
@@ -200,7 +200,7 @@ describe("NewTRModal", () => {
         render(<NewTRModal open onClose={vi.fn()} onAdd={vi.fn()} />);
         await waitFor(() =>
             expect(
-                screen.getByRole("button", { name: "Choose model" }),
+                screen.getByRole("button", { name: "Choose a model" }),
             ).toHaveTextContent("Gemini 3.1 Pro (Preview)"),
         );
         expect(getOrgModelDefaults).toHaveBeenCalledWith("org-1", expect.anything());
@@ -220,7 +220,7 @@ describe("NewTRModal", () => {
 
         const reviewNameInput = screen.getByLabelText("Review name");
         const modelSelect = screen.getByRole("button", {
-            name: "Choose model",
+            name: "Choose a model",
         });
         expect(
             reviewNameInput.compareDocumentPosition(modelSelect) &

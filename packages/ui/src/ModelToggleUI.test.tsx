@@ -25,7 +25,7 @@ describe("ModelToggleUI as a form field", () => {
                 modalInput="flat"
             />,
         );
-        const trigger = screen.getByRole("button", { name: "Choose model" });
+        const trigger = screen.getByRole("button", { name: "Choose a model" });
         expect(trigger).toHaveTextContent("Claude Opus 5.5");
         expect(trigger).toHaveClass("w-full", "bg-app-surface-active", "rounded-xl");
     });
@@ -41,7 +41,7 @@ describe("ModelToggleUI as a form field", () => {
                 modalInput
             />,
         );
-        expect(screen.getByRole("button", { name: "Choose model" })).not.toHaveClass(
+        expect(screen.getByRole("button", { name: "Choose a model" })).not.toHaveClass(
             "bg-app-surface-active",
         );
     });
@@ -137,8 +137,8 @@ describe("ModelToggleUI asking for a model", () => {
     it("shows a needs-choice trigger with its own name, outline and icon", () => {
         render(<ModelToggleUI value="" onChange={vi.fn()} models={choices} needsChoice compactShowsName compact />);
         // Label in Name (WCAG 2.5.3): the name starts with the visible text.
-        const trigger = screen.getByRole("button", { name: "Choose model. Needed to send." });
-        expect(trigger).toHaveTextContent("Choose model");
+        const trigger = screen.getByRole("button", { name: "Choose a model. Needed to send." });
+        expect(trigger).toHaveTextContent("Choose a model");
         expect(trigger).toHaveClass("ring-1", "ring-interactive-border", "font-medium");
         expect(trigger.querySelector("svg")).not.toBeNull();
     });
@@ -147,7 +147,7 @@ describe("ModelToggleUI asking for a model", () => {
         const { rerender } = render(
             <ModelToggleUI value="gpt-6-luna" onChange={vi.fn()} models={choices} needsChoice selectedLabel="GPT-6 Luna" />,
         );
-        expect(screen.getByRole("button", { name: "Choose model" })).not.toHaveClass("ring-interactive-border");
+        expect(screen.getByRole("button", { name: "Choose a model" })).not.toHaveClass("ring-interactive-border");
         rerender(<ModelToggleUI value="" onChange={vi.fn()} models={choices} needsChoice loading />);
         expect(screen.queryByRole("button", { name: /Needed to send/ })).toBeNull();
         rerender(<ModelToggleUI value="" onChange={vi.fn()} models={choices} needsChoice modalInput="flat" />);
