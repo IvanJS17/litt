@@ -161,7 +161,7 @@ describe("OnboardingGate", () => {
             await user.click(box);
             await user.click(submit);
 
-            expect(state.acceptTerms).toHaveBeenCalledWith("2026-11-20");
+            expect(state.acceptTerms).toHaveBeenCalledWith("2026-12-15");
             await waitFor(() => expect(state.reloadProfile).toHaveBeenCalled());
         });
 

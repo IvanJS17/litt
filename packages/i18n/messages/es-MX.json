@@ -3469,8 +3469,8 @@
         "title": "Cada despacho, por separado"
       },
       "i2": {
-        "body": "No enviamos reportes de errores ni datos de uso a otras empresas.",
-        "title": "Sin telemetría de terceros"
+        "body": "Para corregir fallas y lentitud, LiTT envía a Sentry reportes técnicos sin nombres, correos, documentos ni chats. No es analítica ni publicidad.",
+        "title": "Reportes de errores, sin tu contenido"
       },
       "i3": {
         "body": "La bitácora de auditoría y la evidencia de lo que hizo la IA solo admiten entradas nuevas. Aceptar o rechazar un cambio, en LiTT o desde Claude o ChatGPT, crea una versión nueva y deja intacta la anterior.",

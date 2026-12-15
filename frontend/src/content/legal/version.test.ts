@@ -12,14 +12,14 @@ describe("LEGAL_VERSION", () => {
             "utf8",
         ).match(/export const LEGAL_VERSION = "([^"]+)";/);
         expect(backend?.[1]).toBe(LEGAL_VERSION);
-        expect(LEGAL_VERSION).toBe("2026-11-20");
+        expect(LEGAL_VERSION).toBe("2026-12-15");
     });
 
     it("both texts carry the date of the version as their last update and entry into force", () => {
         for (const file of ["terminos-y-condiciones.md", "aviso-de-privacidad.md"]) {
             const markdown = read(file);
-            expect(markdown).toContain("**Última actualización:** 20 de noviembre de 2026");
-            expect(markdown).toContain("**Entrada en vigor:** 20 de noviembre de 2026");
+            expect(markdown).toContain("**Última actualización:** 15 de diciembre de 2026");
+            expect(markdown).toContain("**Entrada en vigor:** 15 de diciembre de 2026");
         }
     });
 
@@ -34,5 +34,16 @@ describe("LEGAL_VERSION", () => {
             expect(markdown).not.toMatch(/6 de diciembre|desmarcad[ao]s? en los (asuntos|proyectos)|NOTA/);
         }
         expect(read("avisoSimplificado.ts")).toContain("En los proyectos con Donna activada");
+    });
+
+    it("the texts name Sentry as the error-monitoring processor, and no longer promise no telemetry", () => {
+        const terms = read("terminos-y-condiciones.md");
+        const privacy = read("aviso-de-privacidad.md");
+        expect(privacy).toContain("| Functional Software, Inc. (Sentry) |");
+        expect(privacy).toContain("**Monitoreo de errores con Sentry.**");
+        expect(terms).toContain("Esa lista incluye también a Sentry");
+        for (const markdown of [terms, privacy]) {
+            expect(markdown).not.toMatch(/Sin telemetría de terceros|flujos de trabajo/);
+        }
     });
 });
