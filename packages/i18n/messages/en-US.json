@@ -10529,6 +10529,7 @@
       "previousGonePersonal": "{model} is no longer available with your keys. Choose another.",
       "routeLocal": "Local",
       "selectModel": "Choose a model",
+      "selectModelCompact": "Choose model",
       "sendBlocked": "To send your message, choose a model. What you typed is kept.",
       "whichOne": "Which one should I pick?"
     },

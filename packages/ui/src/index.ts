@@ -9,6 +9,7 @@
 // Liquid-glass surfaces and class-name constants
 export * from "./LiquidGlassUI";
 export * from "./AuthStylesUI";
+export * from "./useInputModalityUI";
 export * from "./ComposerSendButtonUI.styles";
 export * from "./ComposerSurfaceUI.styles";
 export * from "./SendArrowUI";

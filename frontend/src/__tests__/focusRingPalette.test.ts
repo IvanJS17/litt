@@ -13,9 +13,11 @@ const ROOTS = ["frontend/src", "packages", "word-addin/src"];
 const EXTENSIONS = /\.(?:ts|tsx|css)$/;
 const SKIPPED_DIRS = new Set(["node_modules", "dist", "build", ".next"]);
 
-// `focus:`, `focus-visible:` and `focus-within:`, with or without other
-// variants in front of them (`dark:`, `md:`, `group-hover:`).
-const GREY_FOCUS_RING = /\b(?:focus|focus-visible|focus-within):ring-gray-/g;
+// Any class token with "focus" in its variants that then draws a grey ring:
+// `focus:`, `focus-visible:`, `focus-within:`, `has-[:focus-visible]:`,
+// arbitrary variants such as `[&:focus-visible]:`, group-/peer- forms and
+// stacked ones (`md:dark:focus:`).
+const GREY_FOCUS_RING = /[^\s"'`]*focus[^\s"'`]*:ring-gray-/g;
 
 function sources(dir: string): string[] {
     const out: string[] = [];
@@ -54,14 +56,31 @@ describe("focus ring color", () => {
         expect(offenders).toEqual([]);
     });
 
-    it("detects the grey ring it forbids", () => {
+    it("detects the grey ring it forbids, in every form of variant", () => {
         for (const bad of [
             "focus:ring-gray-300/45",
             "focus-visible:ring-gray-400",
             "md:focus-within:ring-gray-300",
+            "has-[:focus-visible]:ring-gray-300/45",
+            "[&:focus-visible]:ring-gray-300",
+            "[&:has(:focus)]:ring-gray-300",
+            "group-focus-visible:ring-gray-300",
+            "peer-focus:ring-gray-300",
+            "dark:has-[:focus-visible]:ring-gray-500",
         ]) {
             expect(bad.match(GREY_FOCUS_RING), bad).not.toBeNull();
         }
-        expect("focus-visible:ring-focus ring-gray-900/10".match(GREY_FOCUS_RING)).toBeNull();
+    });
+
+    it("leaves amber focus rings and static grey hairlines alone", () => {
+        for (const fine of [
+            "focus-visible:ring-focus",
+            "has-[:focus-visible]:ring-focus",
+            "[&:focus-visible]:ring-focus",
+            "ring-1 ring-gray-900/10",
+            "hover:ring-gray-300 focus-visible:ring-focus",
+        ]) {
+            expect(fine.match(GREY_FOCUS_RING), fine).toBeNull();
+        }
     });
 });

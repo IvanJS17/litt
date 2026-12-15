@@ -10529,6 +10529,7 @@
       "previousGonePersonal": "{model} ya no está disponible con tus llaves. Elige otro.",
       "routeLocal": "Local",
       "selectModel": "Elige un modelo",
+      "selectModelCompact": "Elige modelo",
       "sendBlocked": "Para enviar tu mensaje, elige un modelo. Lo que escribiste se queda.",
       "whichOne": "¿Cuál elijo?"
     },

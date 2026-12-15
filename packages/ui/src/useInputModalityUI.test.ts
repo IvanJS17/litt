@@ -1,9 +1,9 @@
 import { fireEvent, renderHook } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { useInputModality } from "./useInputModality";
+import { useInputModalityUI } from "./useInputModalityUI";
 
 it("tracks pointer versus Tab navigation, ignoring typing", () => {
-    const { unmount } = renderHook(() => useInputModality());
+    const { unmount } = renderHook(() => useInputModalityUI());
     const root = document.documentElement;
 
     fireEvent.pointerDown(document.body);

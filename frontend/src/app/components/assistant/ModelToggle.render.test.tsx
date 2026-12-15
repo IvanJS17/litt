@@ -558,9 +558,9 @@ describe("ModelToggle asking for a model (composer)", () => {
             <ModelToggle value="" onChange={vi.fn()} apiKeys={claudeKeys()} askForChoice compact compactShowsName />,
         );
         // Label in Name (WCAG 2.5.3): the name starts with the visible text.
-        const trigger = screen.getByRole("button", { name: "Choose a model. Needed to send." });
+        const trigger = screen.getByRole("button", { name: "Choose model. Needed to send." });
         expect(trigger).toHaveClass("ring-interactive-border");
-        expect(trigger).toHaveTextContent("Choose a model");
+        expect(trigger).toHaveTextContent("Choose model");
         rerender(<ModelToggle value="" onChange={vi.fn()} apiKeys={claudeKeys()} />);
         expect(screen.getByRole("button", { name: "Choose a model" })).not.toHaveClass("ring-interactive-border");
     });
