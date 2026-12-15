@@ -14,7 +14,7 @@ import { KEY_CLASS_TABLE } from "../../../__tests__/helpers/mcpKeyClasses";
 
 const dir = join(__dirname, "..");
 const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const toolFiles = readdirSync(dir).filter((f) => /^mcp\.(tools\.\w+|catalog|client\.tools)\.ts$/.test(f));
+const toolFiles = readdirSync(dir).filter((f) => /^mcp\.(tools\.\w+|tasks(\.\w+)?|catalog|client\.tools)\.ts$/.test(f));
 
 describe("every connected-apps tool declares its permission and lane", () => {
     it("names a known scope, a lane, and whether it only reads", () => {

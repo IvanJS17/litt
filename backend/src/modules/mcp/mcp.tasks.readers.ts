@@ -6,7 +6,7 @@
 // and it reads only the caller's own attempt, as the web's page does.
 
 import { z } from "zod";
-import { defineMcpTool, mcpText, McpToolError } from "./mcp.tools";
+import { defineMcpTool, mcpText, McpToolError, type AnyMcpTool } from "./mcp.tools";
 import { attemptView, readAttempt } from "./mcp.tools.playbookDraft";
 import { documentWorkspace, idSchema } from "./mcp.toolkit";
 
@@ -33,3 +33,24 @@ export const readPlaybookImportForTask = defineMcpTool({
     },
     handler: async (args, call) => mcpText(attemptView(await readAttempt(call, args.import_id))),
 });
+
+/**
+ * A tool that only answers whether the caller may open what `reader` reads, with
+ * the reader's own permission and its own workspace check (`resolveWorkspace`),
+ * and nothing else: no text, no citation, no egress or audit row of content.
+ * `tasks/cancel` and `tasks/update` use it to judge ownership without reading.
+ */
+export function ownershipProbeOf(reader: AnyMcpTool): AnyMcpTool {
+    return defineMcpTool({
+        name: `task_probe_${reader.name}`,
+        title: `Check access to what ${reader.name} reads`,
+        description: "Internal: whether a task's run can be opened. Not part of the tools a client lists.",
+        inputSchema: reader.inputSchema,
+        scope: reader.scope,
+        lane: "read",
+        readOnly: true,
+        audit: "call",
+        resolveWorkspace: reader.resolveWorkspace,
+        handler: async () => mcpText({ accessible: true }),
+    });
+}

@@ -439,6 +439,9 @@ describe("a draft and an import as MCP tasks", () => {
             playbook_id: "eeeeeeee-0000-4000-8000-0000000000aa",
             playbook_status: "draft",
         });
+        // No stop exists for a draft or an import: cancel is acknowledged (after the ownership check) and nothing changes.
+        expect((await modern(token, "tasks/cancel", { taskId })).error).toBeUndefined();
+        expect(imports()[0]!.status).toBe("completed");
         // The task's reader is not a tool a client can list or call.
         const listed = bodyOf(await rpc(token, "tools/list")).result!.tools!.map((t) => t.name);
         expect(listed).not.toContain("task_read_playbook_import");

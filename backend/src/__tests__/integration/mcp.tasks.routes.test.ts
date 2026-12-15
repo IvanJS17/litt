@@ -415,20 +415,86 @@ describe("the Tasks extension on /mcp", () => {
         expect(fenced.body.result).toBeUndefined();
     });
 
-    it("acknowledges tasks/cancel and tasks/update with an empty result and does not stop the work", async () => {
+    it("acknowledges tasks/cancel and tasks/update with an empty result; a run LiTT cannot stop goes on, and neither reads content", async () => {
         as("owner");
         const token = await connect();
         const { release, body } = await startSlowChat(token);
         const taskId = body.result!.taskId as string;
+        // Let the answer exist, so that a read would have text to record as having left LiTT.
+        release();
+        await untilDone(token, taskId);
+        const egressBefore = tables().audit_events.filter((a) => a.action === "mcp.chat_egress").length;
+        const readsBefore = tables().mcp_tool_calls.filter((c) => c.tool === "get_chat_turn").length;
         const cancelled = bodyOf(await modern(token, "tasks/cancel", { taskId }));
         expect(cancelled.result).toMatchObject({ resultType: "complete" });
         expect(Object.keys(cancelled.result!).filter((k) => !["resultType", "_meta"].includes(k))).toEqual([]);
         const updated = bodyOf(await modern(token, "tasks/update", { taskId, inputResponses: {} }));
         expect(Object.keys(updated.result!).filter((k) => !["resultType", "_meta"].includes(k))).toEqual([]);
-        // Still running, then it finishes by itself.
-        expect(bodyOf(await modern(token, "tasks/get", { taskId })).result?.status).toBe("working");
+        // Ownership was judged without reading the answer: no egress row, no read of the turn.
+        expect(tables().audit_events.filter((a) => a.action === "mcp.chat_egress")).toHaveLength(egressBefore);
+        expect(tables().mcp_tool_calls.filter((c) => c.tool === "get_chat_turn")).toHaveLength(readsBefore);
+        // The answer that finished is still there for tasks/get.
+        expect(bodyOf(await modern(token, "tasks/get", { taskId })).result?.status).toBe("completed");
+    });
+
+    it("tasks/cancel stops a running chat turn the way stop_chat_turn does, through the tool's own audit row", async () => {
+        as("owner");
+        const token = await connect();
+        h.outcome = "hang";
+        const started = bodyOf(await modern(token, "tools/call", { name: "start_chat", arguments: { message: "escribe mucho", matter_id: PROJECT_PUBLIC } }));
+        expect(started.result).toMatchObject({ resultType: "task", status: "working" });
+        const taskId = started.result!.taskId as string;
+        expect(tables().audit_events.filter((a) => a.action === "mcp.stop_chat_turn")).toHaveLength(0);
+        const cancelled = bodyOf(await modern(token, "tasks/cancel", { taskId }));
+        expect(Object.keys(cancelled.result!).filter((k) => !["resultType", "_meta"].includes(k))).toEqual([]);
+        expect(tables().audit_events.filter((a) => a.action === "mcp.stop_chat_turn")).toHaveLength(1);
+        expect(tables().mcp_tool_calls.filter((c) => c.tool === "stop_chat_turn" && c.outcome === "ok")).toHaveLength(1);
+        const done = await untilDone(token, taskId);
+        expect(done.result).toMatchObject({ status: "completed" });
+        expect(JSON.parse(done.result!.result.content[0].text)).toMatchObject({ status: "stopped" });
+        // Cancelling again is acknowledged, and nothing more is stopped.
+        expect(bodyOf(await modern(token, "tasks/cancel", { taskId })).error).toBeUndefined();
+    });
+
+    it("another connection's cancel stops nothing: the task is not found", async () => {
+        as("owner");
+        const token = await connect();
+        h.outcome = "hang";
+        const started = bodyOf(await modern(token, "tools/call", { name: "start_chat", arguments: { message: "escribe", matter_id: PROJECT_PUBLIC } }));
+        const taskId = started.result!.taskId as string;
+        const second = await connect();
+        expect(bodyOf(await modern(second, "tasks/cancel", { taskId })).error).toMatchObject({ code: -32602 });
+        expect(tables().audit_events.filter((a) => a.action === "mcp.stop_chat_turn")).toHaveLength(0);
+        bodyOf(await modern(token, "tasks/cancel", { taskId }));
+        await sleep(50);
+    });
+
+    it("spends the grant's budget on every task method, and refuses the poll over it as it refuses a direct get_chat_turn", async () => {
+        as("owner");
+        const token = await connect();
+        const { release, body } = await startSlowChat(token);
+        const taskId = body.result!.taskId as string;
+        const chatId = tables().chats[0].id as string;
+        vi.stubEnv("RATE_LIMIT_MCP_GRANT_READ_MAX", "3");
+        resetGrantBudgets();
+        for (let i = 0; i < 3; i++) expect((await modern(token, "tasks/get", { taskId })).status, `poll ${i + 1}`).toBe(200);
+        const refused = await modern(token, "tasks/get", { taskId });
+        expect(refused.status).toBe(429);
+        expect(refused.headers["retry-after"]).toMatch(/^\d+$/);
+        // The same bucket, the same answer, as a direct read of the turn.
+        const direct = await modern(token, "tools/call", { name: "get_chat_turn", arguments: { chat_id: chatId, turn_id: randomUUID() } }, null);
+        expect(direct.status).toBe(429);
+        expect(direct.body).toEqual(refused.body);
+        // update is a read like the others; cancel can stop work, so it spends the write budget.
+        expect((await modern(token, "tasks/update", { taskId, inputResponses: {} })).status).toBe(429);
+        vi.stubEnv("RATE_LIMIT_MCP_GRANT_WRITE_MAX", "1");
+        resetGrantBudgets();
+        expect((await modern(token, "tasks/cancel", { taskId })).status).toBe(200);
+        expect((await modern(token, "tasks/cancel", { taskId })).status).toBe(429);
+        vi.stubEnv("RATE_LIMIT_MCP_GRANT_WRITE_MAX", "100000");
+        vi.stubEnv("RATE_LIMIT_MCP_GRANT_READ_MAX", "100000");
         release();
-        expect((await untilDone(token, taskId)).result?.status).toBe("completed");
+        await sleep(50);
     });
 
     it("refuses the three task methods for a person who has not accepted the current Terms, and serves them again once they do", async () => {

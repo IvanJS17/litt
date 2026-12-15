@@ -1530,4 +1530,53 @@ describe("playbook and tabular runs as tasks", () => {
         expect(JSON.parse(done.result!.result.content[0].text)).toEqual(direct.data);
         expect(direct.data).toMatchObject({ status: "completed", progress: { done: 2, total: 2 } });
     });
+
+    const stopRows = () => tables().audit_events.filter((a) => a.action === "mcp.stop_tabular_run");
+
+    it("tasks/cancel stops a tabular run the way stop_tabular_run does, with the tool's audit row", async () => {
+        as("owner");
+        let release!: () => void;
+        h.runGate = new Promise<void>((resolve) => (release = resolve));
+        const token = await connect();
+        const started = await modern(token, "tools/call", { name: "run_tabular_review", arguments: { review_id: REVIEW_PUBLIC } });
+        const taskId = started.result!.taskId as string;
+        h.generating.add(REVIEW_PUBLIC); // the run the stand-in's stop looks for
+        expect(stopRows()).toHaveLength(0);
+        const cancelled = await modern(token, "tasks/cancel", { taskId });
+        expect(cancelled.error).toBeUndefined();
+        expect(h.generating.has(REVIEW_PUBLIC)).toBe(false);
+        expect(stopRows()).toHaveLength(1);
+        expect(tables().mcp_tool_calls.filter((c) => c.tool === "stop_tabular_run" && c.outcome === "ok")).toHaveLength(1);
+        release();
+        await sleep(50);
+    });
+
+    it("tasks/cancel on a connection that lost the permission to run is acknowledged and stops nothing", async () => {
+        as("owner");
+        let release!: () => void;
+        h.runGate = new Promise<void>((resolve) => (release = resolve));
+        const token = await connect();
+        const started = await modern(token, "tools/call", { name: "run_tabular_review", arguments: { review_id: REVIEW_PUBLIC } });
+        const taskId = started.result!.taskId as string;
+        h.generating.add(REVIEW_PUBLIC);
+        tables().mcp_grants[0].scopes = ["litt.read", "litt.write"];
+        const cancelled = await modern(token, "tasks/cancel", { taskId });
+        expect(cancelled.error).toBeUndefined();
+        expect(cancelled.result).toMatchObject({ resultType: "complete" });
+        expect(h.generating.has(REVIEW_PUBLIC)).toBe(true);
+        expect(stopRows()).toHaveLength(0);
+        expect(tables().mcp_tool_calls.filter((c) => c.tool === "stop_tabular_run" && c.outcome === "denied")).toHaveLength(1);
+        release();
+        await sleep(50);
+    });
+
+    it("tasks/cancel on a playbook review is acknowledged: LiTT has no stop for it", async () => {
+        as("owner");
+        h.runDelayMs = 300;
+        const token = await connect();
+        const started = await modern(token, "tools/call", { name: "run_playbook_review", arguments: { playbook_id: PLAYBOOK_READY, document_id: DOC_PUBLIC } });
+        const taskId = started.result!.taskId as string;
+        expect((await modern(token, "tasks/cancel", { taskId })).error).toBeUndefined();
+        expect((await untilDone(token, taskId)).result).toMatchObject({ status: "completed" });
+    });
 });

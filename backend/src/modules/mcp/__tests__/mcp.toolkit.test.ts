@@ -124,7 +124,7 @@ describe("matter name matching", () => {
 
 describe("architecture of the MCP tools", () => {
     const dir = join(__dirname, "..");
-    const toolFiles = readdirSync(dir).filter((f) => /^mcp\.(tools\.\w+|toolkit|catalog)\.ts$/.test(f));
+    const toolFiles = readdirSync(dir).filter((f) => /^mcp\.(tools\.\w+|tasks(\.\w+)?|toolkit|catalog)\.ts$/.test(f));
 
     it("finds the tool files", () => {
         expect(toolFiles).toEqual(

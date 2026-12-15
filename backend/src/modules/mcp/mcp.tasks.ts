@@ -27,10 +27,13 @@
 // caller invents can only read what the caller could read by calling the
 // `get_*` tool itself, so it needs no signature.
 //
-// `tasks/cancel` is acknowledged and nothing else: LiTT stops a run only by the
-// explicit `stop_*` tools, which write an audit row, and the spec allows
-// cooperative cancellation. The run ends by itself. `tasks/update` is
-// acknowledged for the same reason: no task of LiTT asks for input.
+// `tasks/cancel` stops the work where LiTT can (a chat turn, a review thread's
+// answer, a tabular run) by running the very `stop_*` tool for this connection,
+// when the connection holds its permission; otherwise, and for runs LiTT cannot
+// stop (playbook runs, drafts, imports, scan readings), it is acknowledged and the
+// run ends by itself (the spec allows cooperative cancellation). `tasks/update`
+// is acknowledged: no task of LiTT asks for input. Both judge ownership with a
+// probe that reads no content, so they never record text as having left LiTT.
 //
 // The three methods are refused for a person who has not accepted the current
 // Terms, as the other data methods are (mcp.endpoint.ts).
@@ -47,12 +50,12 @@ import { z } from "zod";
 import { TERMS_ACCEPTANCE_REQUIRED_MCP_MESSAGE } from "../../lib/termsGate";
 import type { McpPrincipal } from "./mcp.principal";
 import { runMcpTool, type AnyMcpTool, type McpToolOutput } from "./mcp.tools";
-import { getChatTurn } from "./mcp.tools.chat";
-import { readPlaybookImportForTask } from "./mcp.tasks.readers";
+import { getChatTurn, stopChatTurnTool } from "./mcp.tools.chat";
+import { ownershipProbeOf, readPlaybookImportForTask } from "./mcp.tasks.readers";
 import { getPlaybookRunTool } from "./mcp.tools.playbooks";
 import { getScanReadingStateTool } from "./mcp.tools.scans";
-import { getTabularChatTurn } from "./mcp.tools.tabularChats";
-import { getTabularRunStatus } from "./mcp.tools.tabular";
+import { getTabularChatTurn, stopTabularChatTurn } from "./mcp.tools.tabularChats";
+import { getTabularRunStatus, stopTabularRun } from "./mcp.tools.tabular";
 import { POLL_AFTER_SECONDS } from "./mcp.toolkit";
 
 export const TASKS_EXTENSION = "io.modelcontextprotocol/tasks";
@@ -66,14 +69,23 @@ const POLL_INTERVAL_MS = POLL_AFTER_SECONDS * 1000;
 // ---------------------------------------------------------------------------
 
 /** A tool that reads where a run stands, and how its own answer says the run is still going. */
-type Reader = { tool: AnyMcpTool; working: (answer: Record<string, unknown>) => boolean };
+type Reader = {
+    tool: AnyMcpTool;
+    working: (answer: Record<string, unknown>) => boolean;
+    /** The tool that stops this work, where LiTT has one, and the arguments it takes. */
+    stop?: { tool: AnyMcpTool; args: (read: Record<string, string>) => Record<string, string> };
+};
 
 const statusIs = (word: string) => (answer: Record<string, unknown>) => answer.status === word;
 
 export const READERS = {
-    chat_turn: { tool: getChatTurn, working: statusIs("generating") },
-    tabular_chat_turn: { tool: getTabularChatTurn, working: statusIs("generating") },
-    tabular_run: { tool: getTabularRunStatus, working: statusIs("running") },
+    chat_turn: { tool: getChatTurn, working: statusIs("generating"), stop: { tool: stopChatTurnTool, args: (a) => ({ chat_id: a.chat_id, turn_id: a.turn_id }) } },
+    tabular_chat_turn: {
+        tool: getTabularChatTurn,
+        working: statusIs("generating"),
+        stop: { tool: stopTabularChatTurn, args: (a) => ({ review_id: a.review_id, chat_id: a.chat_id, turn_id: a.turn_id }) },
+    },
+    tabular_run: { tool: getTabularRunStatus, working: statusIs("running"), stop: { tool: stopTabularRun, args: (a) => ({ review_id: a.review_id }) } },
     playbook_run: { tool: getPlaybookRunTool, working: statusIs("running") },
     scan_reading: { tool: getScanReadingStateTool, working: statusIs("processing") },
     playbook_import: { tool: readPlaybookImportForTask, working: statusIs("running") },
@@ -225,6 +237,39 @@ async function readTask(principal: McpPrincipal, taskId: string) {
     return { ref, working, result: { content: output.content } };
 }
 
+/**
+ * Whether this connection may open the run the task follows, judged by the
+ * reader's own permission and workspace check but without reading any content
+ * (so nothing is recorded as having left LiTT). Not found otherwise.
+ */
+async function ownTask(principal: McpPrincipal, taskId: string): Promise<{ ref: TaskRef; reader: Reader }> {
+    const ref = decodeTaskId(taskId);
+    if (!ref || ref.g !== principal.grantId) throw new ProtocolError(INVALID_PARAMS, NOT_FOUND);
+    const reader: Reader = READERS[ref.r];
+    const probe = PROBES[ref.r];
+    const output = await runMcpTool(probe, principal, ref.a);
+    if (output.isError) throw readFailure(output);
+    return { ref, reader };
+}
+
+const PROBES = Object.fromEntries(Object.entries(READERS).map(([name, reader]) => [name, ownershipProbeOf(reader.tool)])) as Record<ReaderName, AnyMcpTool>;
+
+/**
+ * `tasks/cancel`: stops the work where LiTT can stop it, through the same tool a
+ * client would call (its scope, its write lane, its standing check, its strict
+ * audit row), and only if this connection holds that tool's permission. In every
+ * other case it is acknowledged and the run ends by itself.
+ */
+async function cancelTask(principal: McpPrincipal, taskId: string): Promise<void> {
+    const { ref, reader } = await ownTask(principal, taskId);
+    const stop = reader.stop;
+    if (!stop) return;
+    // The request already spent the write budget (preflightMcpRequest counts `tasks/cancel` on the write lane).
+    // The toolkit holds the stop tool's permission (a connection without it is refused there and nothing
+    // stops), its standing check and its audit row. Already over, or refused: the acknowledgement is the same.
+    await runMcpTool(stop.tool, principal, stop.args(ref.a));
+}
+
 /** True when the request itself declares the extension (never taken from an earlier request). */
 function declaresTasks(envelope: unknown): boolean {
     const capabilities = objectOf(objectOf(envelope)?.[CLIENT_CAPABILITIES_META_KEY]);
@@ -272,7 +317,7 @@ export function tasksExtension(principal: McpPrincipal): ServerExtension {
             // Acknowledged, nothing more (see the top of this file). Ownership is judged as for tasks/get.
             ctx.setRequestHandler("tasks/cancel", { params }, async ({ taskId }) => {
                 refuseUntilTermsAccepted();
-                await readTask(principal, taskId);
+                await cancelTask(principal, taskId);
                 return {};
             });
             ctx.setRequestHandler(
@@ -280,7 +325,7 @@ export function tasksExtension(principal: McpPrincipal): ServerExtension {
                 { params: params.extend({ inputResponses: z.record(z.string(), z.unknown()).optional() }) },
                 async ({ taskId }) => {
                     refuseUntilTermsAccepted();
-                    await readTask(principal, taskId);
+                    await ownTask(principal, taskId);
                     return {};
                 },
             );

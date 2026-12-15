@@ -420,7 +420,8 @@ export function preflightMcpRequest(
             message.method === "tools/call" && typeof name === "string"
                 ? tools.find((t) => t.name === name)
                 : undefined;
-        const decision = takeGrantBudget(principal.grantId, tool?.lane ?? "read");
+        // Every other method spends the read budget, `tasks/get` and `tasks/update` included; a cancel can stop work, so it is a write.
+        const decision = takeGrantBudget(principal.grantId, tool?.lane ?? (message.method === "tasks/cancel" ? "write" : "read"));
         if (!decision.allowed)
             return {
                 status: 429,
