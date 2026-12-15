@@ -186,7 +186,7 @@ function refuseUntilTermsAccepted(server: McpServer): void {
     }
 }
 
-function buildServer(principal: McpPrincipal): McpServer {
+function buildServer(principal: McpPrincipal, era: "legacy" | "modern"): McpServer {
     const server = new McpServer(
         {
             name: "litt",
@@ -195,8 +195,10 @@ function buildServer(principal: McpPrincipal): McpServer {
             websiteUrl: mcpConfig().issuer,
             icons: [{ ...LITT_MCP_ICON, sizes: [...LITT_MCP_ICON.sizes] }],
         },
-        // Tasks (long work as a handle): lawyers' endpoint only, never /client-mcp.
-        { capabilities: { tools: {} }, extensions: [tasksExtension(principal)] },
+        // Tasks (long work as a handle, mcp.tasks.ts): this endpoint only, never /client-mcp, and only for the
+        // 2026-07-28 era, where the client declares it per request. A 2025-era client's handshake and answers
+        // are exactly what they were.
+        { capabilities: { tools: {} }, ...(era === "modern" ? { extensions: [tasksExtension(principal)] } : {}) },
     );
     registerMcpTools(server, MCP_TOOLS, principal);
     registerMcpPrompts(server, principal);
@@ -220,7 +222,7 @@ export function mcpNodeHandler(): ReturnType<typeof toNodeHandler> {
         const onerror = (error: unknown) =>
             reportError(error, { tags: { component: "mcp", operation: "mcp.transport" } });
         nodeHandler = toNodeHandler(
-            createMcpHandler((ctx) => buildServer(principalOf(ctx.authInfo)), { onerror }),
+            createMcpHandler((ctx) => buildServer(principalOf(ctx.authInfo), ctx.era), { onerror }),
             { onerror },
         );
     }

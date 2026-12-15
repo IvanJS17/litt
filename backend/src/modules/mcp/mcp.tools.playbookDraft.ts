@@ -86,7 +86,7 @@ async function routeFor(call: McpCall, workspace: string, args: { model?: string
 const url = (id: string) => `${mcpConfig().webUrl}/playbooks/${id}`;
 
 /** Where an attempt stands, in the words both the start tools and the task of a connected app read. */
-function attemptView(current: PlaybookImport) {
+export function attemptView(current: PlaybookImport) {
     const running = current.status === "running";
     return {
         import_id: current.id,
@@ -103,7 +103,7 @@ function attemptView(current: PlaybookImport) {
     };
 }
 
-const readAttempt = (call: McpCall, importId: string) =>
+export const readAttempt = (call: McpCall, importId: string) =>
     guard(() => getPlaybookImport(call.principal.userId, importId, call.db)) as Promise<PlaybookImport>;
 
 /** Holds the heavy-job slot while the attempt runs, waits a little for a quick one, and answers where it stands. */
@@ -116,37 +116,6 @@ async function followAttempt(call: McpCall, attempt: PlaybookImport) {
     });
     return attemptView(done ?? (await state()));
 }
-
-/**
- * Not offered in tools/list: how a task of a connected app (mcp.tasks.ts) reads
- * the state of a draft or an import it started. These attempts have no get_*
- * tool of their own. It goes through the same toolkit as every tool (permission
- * of the tool that started it, the live workspace fence, the call record), and
- * reads only the caller's own attempt.
- */
-export const readPlaybookImportForTask = defineMcpTool({
-    name: "task_read_playbook_import",
-    title: "Read a playbook draft or import started from this connection",
-    description: "Internal: the state of a draft or an import a task follows. Not part of the tools a client lists.",
-    inputSchema: z.object({
-        import_id: idSchema("import_id"),
-        /** A draft: the workspace it was written in. */
-        workspace: z.string().max(100).optional(),
-        /** An import: the document it read, which decides the workspace. */
-        document_id: idSchema("document_id").optional(),
-    }),
-    scope: "litt.read",
-    lane: "read",
-    readOnly: true,
-    audit: "call",
-    resolveWorkspace: async (args, call) => {
-        if (args.document_id) return documentWorkspace(call, args.document_id);
-        const workspace = args.workspace || call.principal.defaultWorkspace;
-        if (!call.principal.workspaces.some((w) => w.id === workspace)) throw new McpToolError("not_found", "That item was not found.");
-        return workspace;
-    },
-    handler: async (args, call) => mcpText(attemptView(await readAttempt(call, args.import_id))),
-});
 
 export const createPlaybookDraftTool = defineMcpTool({
     name: "create_playbook_draft",

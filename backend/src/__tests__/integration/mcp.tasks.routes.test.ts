@@ -254,7 +254,7 @@ async function untilDone(token: string, taskId: string) {
 }
 
 describe("the Tasks extension on /mcp", () => {
-    it("is advertised in server/discover (and the legacy handshake still works)", async () => {
+    it("is advertised in server/discover, and not in the 2025-era handshake", async () => {
         as("owner");
         const token = await connect();
         const discover = bodyOf(await modern(token, "server/discover"));
@@ -263,8 +263,11 @@ describe("the Tasks extension on /mcp", () => {
         const listed = bodyOf(await legacy(token, "tools/list"));
         expect(listed.result?.tools.length).toBeGreaterThan(0);
         const init = bodyOf(await legacy(token, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "old", version: "1" } }));
-        // The only difference an older client can see in its handshake: the extension is listed (it takes no part unless it declares it).
-        expect(init.result?.capabilities).toMatchObject({ tools: { listChanged: true }, prompts: {}, resources: {}, extensions: { [TASKS]: {} } });
+        // The 2025-era handshake is what it was: the extension is not listed there and its methods do not exist.
+        expect(Object.keys(init.result!.capabilities).sort()).toEqual(["prompts", "resources", "tools"]);
+        const oldTask = bodyOf(await legacy(token, "tasks/get", { taskId: "litt1.e30" }));
+        expect(oldTask.result).toBeUndefined();
+        expect(oldTask.error).toBeTruthy();
     });
 
     it("answers a client that declares it with a task while the work goes on, and tasks/get reaches completed with what get_chat_turn answers", async () => {

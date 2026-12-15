@@ -48,7 +48,7 @@ import { TERMS_ACCEPTANCE_REQUIRED_MCP_MESSAGE } from "../../lib/termsGate";
 import type { McpPrincipal } from "./mcp.principal";
 import { runMcpTool, type AnyMcpTool, type McpToolOutput } from "./mcp.tools";
 import { getChatTurn } from "./mcp.tools.chat";
-import { readPlaybookImportForTask } from "./mcp.tools.playbookDraft";
+import { readPlaybookImportForTask } from "./mcp.tasks.readers";
 import { getPlaybookRunTool } from "./mcp.tools.playbooks";
 import { getScanReadingStateTool } from "./mcp.tools.scans";
 import { getTabularChatTurn } from "./mcp.tools.tabularChats";
