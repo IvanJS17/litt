@@ -26,6 +26,7 @@ import { registerMcpResources } from "./mcp.resources";
 import { LITT_MCP_ICON } from "./mcp.icon";
 import { recordMcpToolCall } from "./mcp.calls";
 import { revalidatePrincipal, type McpPrincipal } from "./mcp.principal";
+import { tasksExtension } from "./mcp.tasks";
 import { preflightMcpRequest, registerMcpTools, type McpRefusal } from "./mcp.tools";
 import { verifyAccessToken } from "./mcp.tokens";
 
@@ -164,7 +165,10 @@ export async function preflightMcp(
  * A person who has not accepted the current Terms gets the handshake and the
  * list of tools (they carry none of the person's data) and nothing else: a
  * tool call, a prompt or a resource, listed or read, is the protocol's own
- * error with a sentence the client can show.
+ * error with a sentence the client can show. The task methods (tasks/get,
+ * tasks/update, tasks/cancel) are refused the same way, inside the extension
+ * that serves them (mcp.tasks.ts): they are not core methods, and a task made
+ * before the Terms changed must stop being readable too.
  */
 const TERMS_GATED_METHODS = [
     "tools/call",
@@ -182,7 +186,7 @@ function refuseUntilTermsAccepted(server: McpServer): void {
     }
 }
 
-function buildServer(principal: McpPrincipal): McpServer {
+function buildServer(principal: McpPrincipal, era: "legacy" | "modern"): McpServer {
     const server = new McpServer(
         {
             name: "litt",
@@ -191,7 +195,10 @@ function buildServer(principal: McpPrincipal): McpServer {
             websiteUrl: mcpConfig().issuer,
             icons: [{ ...LITT_MCP_ICON, sizes: [...LITT_MCP_ICON.sizes] }],
         },
-        { capabilities: { tools: {} } },
+        // Tasks (long work as a handle, mcp.tasks.ts): this endpoint only, never /client-mcp, and only for the
+        // 2026-07-28 era, where the client declares it per request. A 2025-era client's handshake and answers
+        // are exactly what they were.
+        { capabilities: { tools: {} }, ...(era === "modern" ? { extensions: [tasksExtension(principal)] } : {}) },
     );
     registerMcpTools(server, MCP_TOOLS, principal);
     registerMcpPrompts(server, principal);
@@ -215,7 +222,7 @@ export function mcpNodeHandler(): ReturnType<typeof toNodeHandler> {
         const onerror = (error: unknown) =>
             reportError(error, { tags: { component: "mcp", operation: "mcp.transport" } });
         nodeHandler = toNodeHandler(
-            createMcpHandler((ctx) => buildServer(principalOf(ctx.authInfo)), { onerror }),
+            createMcpHandler((ctx) => buildServer(principalOf(ctx.authInfo), ctx.era), { onerror }),
             { onerror },
         );
     }

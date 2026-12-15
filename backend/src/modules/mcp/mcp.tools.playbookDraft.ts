@@ -85,19 +85,11 @@ async function routeFor(call: McpCall, workspace: string, args: { model?: string
 
 const url = (id: string) => `${mcpConfig().webUrl}/playbooks/${id}`;
 
-/** Holds the heavy-job slot while the attempt runs, waits a little for a quick one, and answers where it stands. */
-async function followAttempt(call: McpCall, attempt: PlaybookImport) {
-    const userId = call.principal.userId;
-    const state = async () => (await guard(() => getPlaybookImport(userId, attempt.id, call.db))) as PlaybookImport;
-    call.heavy?.hold(async () => (await state()).status === "running");
-    const done = await waitFor(async () => {
-        const current = await state();
-        return current.status === "running" ? null : current;
-    });
-    const current = done ?? (await state());
+/** Where an attempt stands, in the words both the start tools and the task of a connected app read. */
+export function attemptView(current: PlaybookImport) {
     const running = current.status === "running";
     return {
-        import_id: attempt.id,
+        import_id: current.id,
         status: current.status,
         stage: current.stage,
         ...(current.playbookId ? { playbook_id: current.playbookId, url: url(current.playbookId), playbook_status: "draft" } : {}),
@@ -109,6 +101,20 @@ async function followAttempt(call: McpCall, attempt: PlaybookImport) {
               ? "It is a draft: it cannot be used in a review until a person reads it in LiTT and marks it ready. Read it with get_playbook."
               : "Nothing was created. The person can try again.",
     };
+}
+
+export const readAttempt = (call: McpCall, importId: string) =>
+    guard(() => getPlaybookImport(call.principal.userId, importId, call.db)) as Promise<PlaybookImport>;
+
+/** Holds the heavy-job slot while the attempt runs, waits a little for a quick one, and answers where it stands. */
+async function followAttempt(call: McpCall, attempt: PlaybookImport) {
+    const state = () => readAttempt(call, attempt.id);
+    call.heavy?.hold(async () => (await state()).status === "running");
+    const done = await waitFor(async () => {
+        const current = await state();
+        return current.status === "running" ? null : current;
+    });
+    return attemptView(done ?? (await state()));
 }
 
 export const createPlaybookDraftTool = defineMcpTool({

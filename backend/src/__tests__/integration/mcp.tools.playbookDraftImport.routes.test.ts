@@ -384,3 +384,83 @@ describe("the second factor, answered by the connection (the web asks it on both
         expect((await callTool(token, "import_playbook", { document_id: DOC_PUBLIC, model: MODEL })).ok).toBe(true);
     });
 });
+
+describe("a draft and an import as MCP tasks", () => {
+    const TASKS = "io.modelcontextprotocol/tasks";
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type Body = { result?: Record<string, any>; error?: { code: number; message: string } };
+    const modern = async (token: string, method: string, params: Record<string, unknown>, tasks = true): Promise<Body> =>
+        bodyOf(
+            await request(app)
+                .post("/mcp")
+                .set("Accept", "application/json, text/event-stream")
+                .set("MCP-Protocol-Version", "2026-07-28")
+                .set("Mcp-Method", method)
+                .set("Mcp-Name", String(params.taskId ?? params.name ?? ""))
+                .set("Authorization", `Bearer ${token}`)
+                .send({
+                    jsonrpc: "2.0",
+                    id: 1,
+                    method,
+                    params: {
+                        ...params,
+                        _meta: {
+                            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                            "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+                            "io.modelcontextprotocol/clientCapabilities": tasks ? { extensions: { [TASKS]: {} } } : {},
+                        },
+                    },
+                }),
+        ) as Body;
+
+    it.each([
+        ["create_playbook_draft", { answers: ANSWERS, name: "Arrendamientos sintéticos", workspace: ORG, model: MODEL }],
+        ["import_playbook", { document_id: DOC_PUBLIC, name: "Desde contrato", model: MODEL }],
+    ] as const)("%s: a task while LiTT writes it, then completed with the state the attempt reports", async (tool, args) => {
+        await setUp("firm_only");
+        as("owner");
+        const token = await connect();
+        const started = await modern(token, "tools/call", { name: tool, arguments: args });
+        expect(started.result, JSON.stringify(started)).toMatchObject({ resultType: "task", status: "working" });
+        const taskId = started.result!.taskId as string;
+        expect(imports()).toHaveLength(1);
+
+        const working = await modern(token, "tasks/get", { taskId });
+        expect(working.result).toMatchObject({ status: "working", taskId });
+        expect(working.result?.result).toBeUndefined();
+
+        // The job finishes: the attempt is what the web's page reads.
+        Object.assign(imports()[0]!, { status: "completed", stage: "done", playbook_id: "eeeeeeee-0000-4000-8000-0000000000aa", completed_at: new Date().toISOString() });
+        const done = await modern(token, "tasks/get", { taskId });
+        expect(done.result).toMatchObject({ status: "completed", taskId });
+        expect(JSON.parse(done.result!.result.content[0].text)).toMatchObject({
+            import_id: imports()[0]!.id,
+            status: "completed",
+            playbook_id: "eeeeeeee-0000-4000-8000-0000000000aa",
+            playbook_status: "draft",
+        });
+        // No stop exists for a draft or an import: cancel is acknowledged (after the ownership check) and nothing changes.
+        expect((await modern(token, "tasks/cancel", { taskId })).error).toBeUndefined();
+        expect(imports()[0]!.status).toBe("completed");
+        // The task's reader is not a tool a client can list or call.
+        const listed = bodyOf(await rpc(token, "tools/list")).result!.tools!.map((t) => t.name);
+        expect(listed).not.toContain("task_read_playbook_import");
+        const named = await rpc(token, "tools/call", { name: "task_read_playbook_import", arguments: { import_id: imports()[0]!.id } });
+        expect(JSON.stringify(bodyOf(named))).not.toContain("completed");
+    });
+
+    it("a client that did not declare the extension gets today's answer, and another person's attempt is not found", async () => {
+        await setUp("firm_only");
+        as("owner");
+        const token = await connect();
+        const plain = await modern(token, "tools/call", { name: "create_playbook_draft", arguments: { answers: ANSWERS, workspace: ORG, model: MODEL } }, false);
+        expect(plain.result?.taskId).toBeUndefined();
+        expect(JSON.parse(plain.result!.content[0].text)).toMatchObject({ status: "running", import_id: imports()[0]!.id });
+        const started = await modern(token, "tools/call", { name: "create_playbook_draft", arguments: { answers: ANSWERS, workspace: ORG, model: MODEL } });
+        const taskId = started.result!.taskId as string;
+        // The same attempt id read by someone else's connection finds nothing.
+        as("editor");
+        const other = await connect();
+        expect((await modern(other, "tasks/get", { taskId })).error).toMatchObject({ code: -32602, message: "That task was not found." });
+    });
+});
