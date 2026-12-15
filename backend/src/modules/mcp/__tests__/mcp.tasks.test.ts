@@ -102,7 +102,7 @@ describe("where the extension lives", () => {
 
     it("is installed on the lawyers' endpoint only: the client's own MCP never mentions it", () => {
         expect(TASKS_EXTENSION).toBe("io.modelcontextprotocol/tasks");
-        expect(source("mcp.endpoint.ts")).toMatch(/extensions: \[tasksExtension\(principal\)\]/);
+        expect(source("mcp.endpoint.ts")).toMatch(/extensions: \[tasksExtension\(principal\), skillsExtension\(principal\)\]/);
         for (const file of ["mcp.client.endpoint.ts", "mcp.client.toolkit.ts", "mcp.client.tools.ts", "mcp.client.principal.ts"]) {
             expect(source(file), file).not.toMatch(/mcp\.tasks|tasksExtension|modelcontextprotocol\/tasks/);
         }
