@@ -21,6 +21,11 @@ function oldSanitize(value: string, fallback: string, maxLength: number) {
 }
 const oldOpenaiToolName = (name: string, tool: string) =>
     `mcp_${oldSanitize(name, "connector", 18)}_${oldSanitize(tool, "tool", 30)}_12345678`;
+// A tool name longer than 30 characters once cleaned keeps 22 of them and adds
+// a short hash of the whole name (so long names stay unique); a shorter one is
+// what the former expression gave.
+const LONG_TOOL_NAME = /__[0-9a-f]{6}_12345678$/;
+const isLongTool = (tool: string) => oldSanitize(tool, "tool", Infinity).length > 30;
 
 const SEPARATED = [
     "",
@@ -59,7 +64,15 @@ describe("the name of a remote tool turned into a safe name", () => {
     it("is what the former expressions gave for every input up to the cut", () => {
         for (const name of SEPARATED) {
             for (const tool of SEPARATED) {
-                expect(openaiToolName(connector(name), tool), JSON.stringify([name, tool])).toBe(oldOpenaiToolName(name, tool));
+                const actual = openaiToolName(connector(name), tool);
+                const former = oldOpenaiToolName(name, tool);
+                if (!isLongTool(tool)) {
+                    expect(actual, JSON.stringify([name, tool])).toBe(former);
+                    continue;
+                }
+                const prefix = former.slice(0, former.length - "_12345678".length - 8);
+                expect(actual, JSON.stringify([name, tool])).toMatch(LONG_TOOL_NAME);
+                expect(actual.startsWith(prefix), JSON.stringify([name, tool])).toBe(true);
             }
         }
     });
@@ -68,7 +81,9 @@ describe("the name of a remote tool turned into a safe name", () => {
         const longSeparators = "_".repeat(TOOL_NAME_PART_INPUT_MAX_CHARS) + "tail";
         expect(openaiToolName(connector("c"), longSeparators)).toBe("mcp_c_tool_12345678");
         expect(openaiToolName(connector("c"), "!".repeat(TOOL_NAME_PART_INPUT_MAX_CHARS) + "tail")).toBe("mcp_c_tool_12345678");
-        expect(openaiToolName(connector("c"), "tool_" + "z".repeat(5_000))).toBe(`mcp_c_tool_${"z".repeat(25)}_12345678`);
+        expect(openaiToolName(connector("c"), "tool_" + "z".repeat(5_000))).toMatch(
+            new RegExp(`^mcp_c_tool_${"z".repeat(17)}__[0-9a-f]{6}_12345678$`),
+        );
     });
     it("takes time proportional to the length of the value", () => {
         for (const make of [
