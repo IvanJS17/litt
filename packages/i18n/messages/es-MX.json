@@ -7238,6 +7238,7 @@
       "yourBackground": "Tu perfil profesional"
     },
     "personalisationFields": {
+      "addPracticeArea": "Agregar área de práctica",
       "areas": {
         "arbitration": "Arbitraje",
         "bankingAndFinance": "Banca y finanzas",
@@ -7266,6 +7267,7 @@
         "technologyAndTelecommunications": "Tecnología y telecomunicaciones",
         "other": "Otra"
       },
+      "back": "Atrás",
       "enterYourJurisdiction": "Escribe tu jurisdicción",
       "enterYourJurisdictionOfPractice": "Escribe tu jurisdicción de práctica",
       "enterYourOtherPracticeArea": "Escribe tu otra área de práctica",
@@ -7298,7 +7300,8 @@
         "generalCounsel": "Director jurídico",
         "legalCounsel": "Abogado interno",
         "other": "Otro"
-      }
+      },
+      "useThisJurisdiction": "Usar esta jurisdicción"
     },
     "privacyData": {
       "actions": {

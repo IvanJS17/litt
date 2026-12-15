@@ -1,24 +1,29 @@
 "use client";
 
 import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, X } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import {
   authInputUIClassName,
   InputUI,
+  TextButtonUI,
   Dropdown,
   DropdownCheckboxItem,
   DropdownContent,
+  DropdownItem,
   DropdownRadioGroup,
   DropdownRadioItem,
   DropdownTrigger,
 } from "@mike/ui";
-import { OptionPill } from "@/app/components/ui/option-pill";
 import { FieldLabel } from "@/app/components/ui/form-field";
 import { cn } from "@/app/lib/utils";
 import type { PersonalisationDetails } from "@/app/lib/mikeApi";
 import {
   COUNTRY_OPTIONS,
-  OTHER_JURISDICTION_OPTION,
   PRACTICE_AREA_OPTIONS,
   PRACTICE_SETTING_OPTIONS,
   PROFESSIONAL_TITLE_LABEL_KEYS,
@@ -39,9 +44,7 @@ export type PersonalisationField =
   | "professionalTitle"
   | "practiceSetting"
   | "jurisdiction"
-  | "otherJurisdiction"
-  | "practiceAreas"
-  | "otherPracticeArea";
+  | "practiceAreas";
 
 export type PersonalisationFieldGroup =
   "professionalTitle" | "practiceSetting" | "jurisdiction" | "practiceAreas";
@@ -72,6 +75,7 @@ export function usePersonalisationFields(
   onFieldChange?: (field: PersonalisationField) => void,
 ) {
   const t = useTranslations();
+  const locale = useLocale();
   const commonAreas = initial.practiceAreas.filter((area) =>
     COMMON_PRACTICE_AREAS.includes(
       area as (typeof COMMON_PRACTICE_AREAS)[number],
@@ -83,40 +87,20 @@ export function usePersonalisationFields(
         area as (typeof COMMON_PRACTICE_AREAS)[number],
       ),
   );
-  const initialUsesOtherJurisdiction =
-    !!initial.jurisdiction &&
-    !COUNTRY_OPTIONS.includes(
-      initial.jurisdiction as (typeof COUNTRY_OPTIONS)[number],
-    );
-  const [jurisdictionChoice, setJurisdictionChoiceState] = useState(
-    initialUsesOtherJurisdiction
-      ? OTHER_JURISDICTION_OPTION
-      : initial.jurisdiction,
-  );
-  const [otherJurisdiction, setOtherJurisdictionState] = useState(
-    initialUsesOtherJurisdiction ? initial.jurisdiction : "",
-  );
+  // A listed country, or one the person typed under Other.
+  const [jurisdiction, setJurisdictionState] = useState(initial.jurisdiction);
   const [practiceSetting, setPracticeSettingState] =
     useState<PracticeSetting | null>(initial.practiceSetting);
   const [professionalTitle, setProfessionalTitleState] =
     useState<ProfessionalTitle | null>(initial.professionalTitle);
   const [selectedAreas, setSelectedAreas] = useState(commonAreas);
-  const [otherSelected, setOtherSelectedState] = useState(
-    customAreas.length > 0,
-  );
-  const [otherArea, setOtherAreaState] = useState(customAreas[0] ?? "");
+  // The areas the person typed under Other, as many as they like.
+  const [otherAreas, setOtherAreas] = useState(customAreas);
 
   const practiceAreas = useMemo(
-    () => [
-      ...selectedAreas,
-      ...(otherSelected && otherArea.trim() ? [otherArea.trim()] : []),
-    ],
-    [otherArea, otherSelected, selectedAreas],
+    () => [...selectedAreas, ...otherAreas],
+    [otherAreas, selectedAreas],
   );
-  const jurisdiction =
-    jurisdictionChoice === OTHER_JURISDICTION_OPTION
-      ? otherJurisdiction.trim()
-      : jurisdictionChoice;
   const details = useMemo<PersonalisationDetails>(
     () => ({
       jurisdiction: jurisdiction || null,
@@ -129,41 +113,29 @@ export function usePersonalisationFields(
 
   const changed = (field: PersonalisationField) => onFieldChange?.(field);
 
-  const jurisdictionIncomplete =
-    jurisdictionChoice === OTHER_JURISDICTION_OPTION &&
-    !otherJurisdiction.trim();
-  const practiceAreasIncomplete = otherSelected && !otherArea.trim();
-  const invalidGroups = useMemo<PersonalisationFieldGroup[]>(
-    () => [
-      ...(jurisdictionIncomplete ? (["jurisdiction"] as const) : []),
-      ...(practiceAreasIncomplete ? (["practiceAreas"] as const) : []),
-    ],
-    [jurisdictionIncomplete, practiceAreasIncomplete],
-  );
-
   return {
-    jurisdictionChoice,
-    otherJurisdiction,
+    jurisdiction,
     practiceSetting,
     professionalTitle,
     selectedAreas,
-    otherSelected,
-    otherArea,
+    otherAreas,
     practiceAreas,
     details,
-    invalidGroups,
-    validationError: jurisdictionIncomplete
-      ? t("settings.personalisationFields.enterYourJurisdictionOfPractice")
-      : practiceAreasIncomplete
-        ? t("settings.personalisationFields.enterYourOtherPracticeArea")
-        : null,
-    setJurisdictionChoice(value: string) {
-      setJurisdictionChoiceState(value);
+    /**
+     * A listed country (one typed under Other is matched to it, whatever
+     * its capitals), one typed under Other, or "" for not set.
+     */
+    setJurisdiction(value: string) {
+      const typed = value.trim();
+      setJurisdictionState(
+        COUNTRY_OPTIONS.find(
+          (country) =>
+            country.toLowerCase() === typed.toLowerCase() ||
+            countryLabel(country, locale).toLowerCase() ===
+              typed.toLowerCase(),
+        ) ?? typed,
+      );
       changed("jurisdiction");
-    },
-    setOtherJurisdiction(value: string) {
-      setOtherJurisdictionState(value);
-      changed("otherJurisdiction");
     },
     setPracticeSetting(value: PracticeSetting | null) {
       setPracticeSettingState(value);
@@ -181,13 +153,35 @@ export function usePersonalisationFields(
       );
       changed("practiceAreas");
     },
-    setOtherSelected(value: boolean) {
-      setOtherSelectedState(value);
+    /**
+     * Adds an area typed under Other. One already in the list is ticked
+     * instead of added twice, whatever its capitals.
+     */
+    addOtherArea(value: string) {
+      const area = value.trim();
+      if (!area) return;
+      const same = (candidate: string) =>
+        candidate.toLowerCase() === area.toLowerCase();
+      // Saved values stay the English identifiers: a listed area typed in
+      // the interface language is that area, not a second one.
+      const listed = COMMON_PRACTICE_AREAS.find(
+        (candidate) =>
+          same(candidate) || practiceAreaLabel(candidate, t).toLowerCase() === area.toLowerCase(),
+      );
+      if (listed) {
+        setSelectedAreas((current) =>
+          current.includes(listed) ? current : [...current, listed],
+        );
+      } else {
+        setOtherAreas((current) =>
+          current.some(same) ? current : [...current, area],
+        );
+      }
       changed("practiceAreas");
     },
-    setOtherArea(value: string) {
-      setOtherAreaState(value);
-      changed("otherPracticeArea");
+    removeOtherArea(area: string) {
+      setOtherAreas((current) => current.filter((item) => item !== area));
+      changed("practiceAreas");
     },
   };
 }
@@ -220,9 +214,6 @@ export function PersonalisationFields({
   ) => ReactNode;
 }) {
   const t = useTranslations();
-  const locale = useLocale();
-  // Saved values stay the stable English identifiers; only labels are translated.
-  const areaLabel = (area: string) => practiceAreaLabel(area, t);
   const groups: Record<PersonalisationFieldGroup, ReactNode> = {
     professionalTitle: (
       <ProfileDropdown
@@ -257,46 +248,11 @@ export function PersonalisationFields({
       />
     ),
     jurisdiction: (
-      <>
-        <ProfileDropdown
-          id="jurisdiction"
-          label={t("settings.personalisationFields.jurisdictionOfPractice")}
-          status={statusFor?.("jurisdiction")}
-          value={form.jurisdictionChoice || null}
-          placeholder={t("settings.personalisationFields.selectACountry")}
-          options={[
-            ...COUNTRY_OPTIONS.map((country) => ({
-              value: country,
-              label: countryLabel(country, locale),
-            })).sort((a, b) => a.label.localeCompare(b.label, locale)),
-            {
-              value: OTHER_JURISDICTION_OPTION,
-              label: t("settings.personalisationFields.other"),
-            },
-          ]}
-          onChange={form.setJurisdictionChoice}
-          maxHeight
-        />
-        {form.jurisdictionChoice === OTHER_JURISDICTION_OPTION && (
-          <div className="mt-4">
-            <FieldLabelRow
-              label={t("settings.personalisationFields.otherJurisdiction")}
-              htmlFor="other-jurisdiction"
-              status={statusFor?.("otherJurisdiction")}
-            />
-            <InputUI
-              id="other-jurisdiction"
-              value={form.otherJurisdiction}
-              onChange={(event) =>
-                form.setOtherJurisdiction(event.target.value)
-              }
-              maxLength={100}
-              placeholder={t("settings.personalisationFields.enterYourJurisdiction")}
-              className={`w-full ${authInputUIClassName}`}
-            />
-          </div>
-        )}
-      </>
+      <JurisdictionDropdown
+        jurisdiction={form.jurisdiction}
+        status={statusFor?.("jurisdiction")}
+        onChange={form.setJurisdiction}
+      />
     ),
     practiceAreas: (
       <div>
@@ -304,95 +260,10 @@ export function PersonalisationFields({
           label={t("settings.personalisationFields.practiceAreas")}
           status={statusFor?.("practiceAreas")}
         />
-        <Dropdown>
-          <DropdownTrigger asChild>
-            <button
-              type="button"
-              aria-label={practiceAreasAriaLabel}
-              className={cn(
-                "flex h-9 w-full items-center justify-between text-left text-sm outline-none",
-                authInputUIClassName,
-                form.practiceAreas.length === 0 && "text-gray-400",
-              )}
-            >
-              <span className="truncate">
-                {form.practiceAreas.length
-                  ? t("settings.personalisationFields.lengthSelected", { length: form.practiceAreas.length })
-                  : t("settings.personalisationFields.selectPracticeAreas")}
-              </span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
-            </button>
-          </DropdownTrigger>
-          <DropdownContent
-            align="start"
-            sideOffset={6}
-            className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto"
-          >
-            {COMMON_PRACTICE_AREAS.map((area) => (
-              <DropdownCheckboxItem
-                key={area}
-                checked={form.selectedAreas.includes(area)}
-                onCheckedChange={() => form.toggleArea(area)}
-                onSelect={(event) => event.preventDefault()}
-              >
-                {areaLabel(area)}
-              </DropdownCheckboxItem>
-            ))}
-            <DropdownCheckboxItem
-              checked={form.otherSelected}
-              onCheckedChange={(checked) =>
-                form.setOtherSelected(checked === true)
-              }
-              onSelect={(event) => event.preventDefault()}
-            >
-              {t("settings.personalisationFields.other")}
-            </DropdownCheckboxItem>
-          </DropdownContent>
-        </Dropdown>
-
-        {form.practiceAreas.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {form.selectedAreas.map((area) => (
-              <OptionPill
-                key={area}
-                className="pointer-coarse:min-h-11 pointer-coarse:px-3"
-                onClick={() => form.toggleArea(area)}
-                aria-label={t("settings.personalisationFields.removeArea", { area: areaLabel(area) })}
-              >
-                {areaLabel(area)}
-                <X className="h-3 w-3" />
-              </OptionPill>
-            ))}
-            {form.otherSelected && form.otherArea.trim() && (
-              <OptionPill
-                className="pointer-coarse:min-h-11 pointer-coarse:px-3"
-                onClick={() => form.setOtherSelected(false)}
-                aria-label={t("settings.personalisationFields.removeArea", { area: form.otherArea.trim() })}
-              >
-                {form.otherArea.trim()}
-                <X className="h-3 w-3" />
-              </OptionPill>
-            )}
-          </div>
-        )}
-
-        {form.otherSelected && (
-          <div className="mt-4">
-            <FieldLabelRow
-              label={t("settings.personalisationFields.otherPracticeArea")}
-              htmlFor="other-practice-area"
-              status={statusFor?.("otherPracticeArea")}
-            />
-            <InputUI
-              id="other-practice-area"
-              value={form.otherArea}
-              onChange={(event) => form.setOtherArea(event.target.value)}
-              maxLength={100}
-              placeholder={t("settings.personalisationFields.enterYourPracticeArea")}
-              className={`w-full ${authInputUIClassName}`}
-            />
-          </div>
-        )}
+        <PracticeAreasDropdown
+          form={form}
+          ariaLabel={practiceAreasAriaLabel}
+        />
       </div>
     ),
   };
@@ -420,7 +291,6 @@ function ProfileDropdown({
   placeholder,
   options,
   onChange,
-  maxHeight = false,
 }: {
   id: string;
   label: string;
@@ -429,7 +299,6 @@ function ProfileDropdown({
   placeholder: string;
   options: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
-  maxHeight?: boolean;
 }) {
   const t = useTranslations();
   return (
@@ -457,10 +326,7 @@ function ProfileDropdown({
         <DropdownContent
           align="start"
           sideOffset={6}
-          className={cn(
-            "w-[var(--radix-dropdown-menu-trigger-width)]",
-            maxHeight && "max-h-72 overflow-y-auto",
-          )}
+          className="w-[var(--radix-dropdown-menu-trigger-width)]"
         >
           <DropdownRadioGroup
             value={value ?? ""}
@@ -504,6 +370,292 @@ function FieldLabelRow({
           {status ?? ""}
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * The practice areas, chosen in one dropdown: the field says how many are
+ * chosen. Other turns the dropdown to a screen of its own, with a box for
+ * the person's own area, added with Enter or the arrow in the box. Each area
+ * added this way joins the list ticked, above Other, and unticking it
+ * removes it; Other stays, for the next one.
+ */
+function PracticeAreasDropdown({
+  form,
+  ariaLabel,
+}: {
+  form: PersonalisationFieldsState;
+  ariaLabel?: string;
+}) {
+  const t = useTranslations();
+  const areaLabel = (area: string) => practiceAreaLabel(area, t);
+  const [screen, setScreen] = useState<"areas" | "other">("areas");
+  const count = form.practiceAreas.length;
+
+  return (
+    <Dropdown
+      onOpenChange={(open) => {
+        if (!open) setScreen("areas");
+      }}
+    >
+      <DropdownTrigger asChild>
+        <button
+          type="button"
+          aria-label={ariaLabel}
+          className={cn(
+            "flex h-9 w-full items-center justify-between text-left text-sm outline-none",
+            authInputUIClassName,
+            count === 0 && "text-gray-400",
+          )}
+        >
+          <span className="truncate">
+            {count
+              ? t("settings.personalisationFields.lengthSelected", {
+                  length: count,
+                })
+              : t("settings.personalisationFields.selectPracticeAreas")}
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
+        </button>
+      </DropdownTrigger>
+      <DropdownContent
+        align="start"
+        sideOffset={6}
+        className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto"
+      >
+        {screen === "other" ? (
+          <OtherEntryScreen
+            placeholder={t("settings.personalisationFields.otherPracticeArea")}
+            addLabel={t("settings.personalisationFields.addPracticeArea")}
+            onBack={() => setScreen("areas")}
+            onAdd={(area) => {
+              form.addOtherArea(area);
+              setScreen("areas");
+            }}
+          />
+        ) : (
+          <>
+            {COMMON_PRACTICE_AREAS.map((area) => (
+              <DropdownCheckboxItem
+                key={area}
+                checked={form.selectedAreas.includes(area)}
+                onCheckedChange={() => form.toggleArea(area)}
+                onSelect={(event) => event.preventDefault()}
+              >
+                {areaLabel(area)}
+              </DropdownCheckboxItem>
+            ))}
+            {form.otherAreas.map((area) => (
+              <DropdownCheckboxItem
+                key={area}
+                checked
+                onCheckedChange={() => form.removeOtherArea(area)}
+                onSelect={(event) => event.preventDefault()}
+              >
+                {area}
+              </DropdownCheckboxItem>
+            ))}
+            <DropdownItem
+              onSelect={(event) => {
+                event.preventDefault();
+                setScreen("other");
+              }}
+            >
+              {t("settings.personalisationFields.other")}
+              <ChevronRight
+                aria-hidden="true"
+                className="ml-auto h-3.5 w-3.5 text-gray-400"
+              />
+            </DropdownItem>
+          </>
+        )}
+      </DropdownContent>
+    </Dropdown>
+  );
+}
+
+/**
+ * The jurisdiction, one of the listed countries or one the person types:
+ * Other turns the dropdown to a screen of its own, as the practice areas'
+ * does, and what is typed there becomes the jurisdiction, shown ticked in
+ * the list above Other.
+ */
+function JurisdictionDropdown({
+  jurisdiction,
+  status,
+  onChange,
+}: {
+  jurisdiction: string;
+  status?: string | null;
+  onChange: (value: string) => void;
+}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const [open, setOpen] = useState(false);
+  const [screen, setScreen] = useState<"countries" | "other">("countries");
+  const typed =
+    jurisdiction &&
+    !COUNTRY_OPTIONS.includes(jurisdiction as (typeof COUNTRY_OPTIONS)[number])
+      ? jurisdiction
+      : null;
+  const sortedCountries = COUNTRY_OPTIONS.map((country) => ({
+    country,
+    label: countryLabel(country, locale),
+  })).sort((a, b) => a.label.localeCompare(b.label, locale));
+
+  return (
+    <div>
+      <FieldLabelRow
+        label={t("settings.personalisationFields.jurisdictionOfPractice")}
+        htmlFor="jurisdiction"
+        status={status}
+      />
+      <Dropdown
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setScreen("countries");
+        }}
+      >
+        <DropdownTrigger asChild>
+          <button
+            id="jurisdiction"
+            type="button"
+            aria-label={t("settings.personalisationFields.jurisdictionOfPractice")}
+            className={cn(
+              "flex h-9 w-full items-center justify-between text-left text-sm outline-none",
+              authInputUIClassName,
+              !jurisdiction && "text-gray-400",
+            )}
+          >
+            <span className="truncate">
+              {jurisdiction
+                ? countryLabel(jurisdiction, locale)
+                : t("settings.personalisationFields.selectACountry")}
+            </span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
+          </button>
+        </DropdownTrigger>
+        <DropdownContent
+          align="start"
+          sideOffset={6}
+          className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto"
+        >
+          {screen === "other" ? (
+            <OtherEntryScreen
+              placeholder={t("settings.personalisationFields.otherJurisdiction")}
+              addLabel={t("settings.personalisationFields.useThisJurisdiction")}
+              onBack={() => setScreen("countries")}
+              onAdd={(value) => {
+                onChange(value);
+                setOpen(false);
+                setScreen("countries");
+              }}
+            />
+          ) : (
+            <>
+              <DropdownRadioGroup
+                value={jurisdiction || NOT_SET_OPTION}
+                onValueChange={(next) =>
+                  onChange(next === NOT_SET_OPTION ? "" : next)
+                }
+              >
+                <DropdownRadioItem value={NOT_SET_OPTION}>
+                  {t("settings.personalisationFields.notSet")}
+                </DropdownRadioItem>
+                {sortedCountries.map(({ country, label }) => (
+                  <DropdownRadioItem key={country} value={country}>
+                    {label}
+                  </DropdownRadioItem>
+                ))}
+                {typed ? (
+                  <DropdownRadioItem value={typed}>{typed}</DropdownRadioItem>
+                ) : null}
+              </DropdownRadioGroup>
+              <DropdownItem
+                onSelect={(event) => {
+                  event.preventDefault();
+                  setScreen("other");
+                }}
+              >
+                {t("settings.personalisationFields.other")}
+                <ChevronRight
+                  aria-hidden="true"
+                  className="ml-auto h-3.5 w-3.5 text-gray-400"
+                />
+              </DropdownItem>
+            </>
+          )}
+        </DropdownContent>
+      </Dropdown>
+    </div>
+  );
+}
+
+/**
+ * A dropdown's Other screen, in place of its list: Back to the list, and a
+ * box for the person's own value, given with Enter or the arrow in the box.
+ */
+function OtherEntryScreen({
+  placeholder,
+  addLabel,
+  onBack,
+  onAdd,
+}: {
+  /** Also the box's name. */
+  placeholder: string;
+  /** The arrow's name. */
+  addLabel: string;
+  onBack: () => void;
+  /** Called with the trimmed value, never an empty one. */
+  onAdd: (value: string) => void;
+}) {
+  const t = useTranslations();
+  const [draft, setDraft] = useState("");
+  const value = draft.trim();
+  const add = () => {
+    if (value) onAdd(value);
+  };
+  return (
+    // The menu reads letters as a search of its items, and arrows as moves
+    // between them: on this screen they belong to the box. Escape still
+    // closes the menu.
+    <div
+      className="space-y-1.5 p-1"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") event.stopPropagation();
+      }}
+    >
+      <TextButtonUI size="xs" className="-ml-0.5 min-h-7 pr-2" onClick={onBack}>
+        <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
+        {t("settings.personalisationFields.back")}
+      </TextButtonUI>
+      <div className="relative">
+        <InputUI
+          autoFocus
+          aria-label={placeholder}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            add();
+          }}
+          maxLength={100}
+          placeholder={placeholder}
+          className={cn("w-full pr-9", authInputUIClassName)}
+        />
+        <button
+          type="button"
+          aria-label={addLabel}
+          disabled={!value}
+          onClick={add}
+          className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-gray-500 transition-colors hover:text-gray-950 focus-visible:outline-none focus-visible:text-gray-950 disabled:cursor-default disabled:text-gray-300"
+        >
+          <ArrowRight aria-hidden="true" className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }

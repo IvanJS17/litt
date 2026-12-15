@@ -7238,6 +7238,7 @@
       "yourBackground": "Your background"
     },
     "personalisationFields": {
+      "addPracticeArea": "Add practice area",
       "areas": {
         "arbitration": "Arbitration",
         "bankingAndFinance": "Banking and Finance",
@@ -7266,6 +7267,7 @@
         "technologyAndTelecommunications": "Technology and Telecommunications",
         "other": "Other"
       },
+      "back": "Back",
       "enterYourJurisdiction": "Enter your jurisdiction",
       "enterYourJurisdictionOfPractice": "Enter your jurisdiction of practice",
       "enterYourOtherPracticeArea": "Enter your other practice area",
@@ -7298,7 +7300,8 @@
         "generalCounsel": "General Counsel",
         "legalCounsel": "Legal Counsel",
         "other": "Other"
-      }
+      },
+      "useThisJurisdiction": "Use this jurisdiction"
     },
     "privacyData": {
       "actions": {

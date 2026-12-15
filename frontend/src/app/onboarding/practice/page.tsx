@@ -62,14 +62,12 @@ function PracticeDetailsForm({
     const goNext = () =>
         last ? void finishing.finish() : router.push("/onboarding/models");
     const [submitting, setSubmitting] = useState(false);
-    const [error, setError] = useState<string | null>(null);
 
     const savePracticeDetails = async (
         details: Parameters<typeof updatePersonalisation>[0],
     ) => {
         if (submitting) return;
         setSubmitting(true);
-        setError(null);
         const saved = await updatePersonalisation(details);
         if (saved) {
             goNext();
@@ -85,10 +83,6 @@ function PracticeDetailsForm({
 
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
-        if (form.validationError) {
-            setError(form.validationError);
-            return;
-        }
 
         await savePracticeDetails({
             ...(form.details.jurisdiction
@@ -130,15 +124,6 @@ function PracticeDetailsForm({
                     ]}
                     className="space-y-4"
                 />
-
-                {error && (
-                    <div
-                        className="mt-4 rounded bg-red-50 p-3 text-sm text-red-600"
-                        role="alert"
-                    >
-                        {error}
-                    </div>
-                )}
 
                 <div className="flex items-center justify-between gap-3 pt-6">
                     <PillButtonUI
