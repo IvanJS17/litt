@@ -184,7 +184,7 @@ describe("reportError with Sentry on", () => {
   it("wraps a value that is not an Error, keeping the value out of the message", () => {
     scopeStub();
     reportError("document text", { tags: { operation: "a.b" } });
-    const sent = sdk.captureException.mock.calls[0]![0] as unknown as Error;
+    const sent = (sdk.captureException.mock.calls as unknown as unknown[][])[0]![0] as Error;
     expect(sent).toBeInstanceOf(Error);
     expect(sent.message).not.toContain("document text");
   });

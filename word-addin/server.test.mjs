@@ -9,6 +9,8 @@ import {
   OFFICE_FRAME_ANCESTORS,
   OFFICE_SCRIPT_ORIGINS,
   createWordAddinServer,
+  errorReportingOrigin,
+  protectionHeaders,
 } from "./server.mjs";
 
 let backend;
@@ -320,6 +322,20 @@ test("storage and the report-only switch come from the environment", async () =>
   }
   const plain = directives((await fetch(`${addinOrigin}/taskpane.html`)).headers.get("content-security-policy"));
   assert.ok(!plain.get("connect-src").some((source) => source.includes("storage.example.test")));
+});
+
+test("the pane reaches the error-reporting origin from the runtime DSN, and no other", async () => {
+  const withDsn = directives(
+    protectionHeaders({ SENTRY_DSN: "https://publickey@o1.ingest.example.test/43" }, true)["content-security-policy"],
+  );
+  assert.ok(withDsn.get("connect-src").includes("https://o1.ingest.example.test"));
+  assert.ok(!withDsn.get("connect-src").some((source) => source.includes("publickey") || source === "*"));
+  for (const raw of [undefined, "", "not a dsn", "ftp://k@host/1", "https://host/43", "https://k@host/x"]) {
+    assert.equal(errorReportingOrigin({ SENTRY_DSN: raw }), null);
+    const without = directives(protectionHeaders({ SENTRY_DSN: raw }, true)["content-security-policy"]);
+    assert.ok(!without.get("connect-src").some((source) => source.includes("ingest")));
+  }
+  assert.equal(errorReportingOrigin({ SENTRY_DSN: "http://k@127.0.0.1:9000/1" }), "http://127.0.0.1:9000");
 });
 
 test("a backend's own header wins over the server's default", async () => {

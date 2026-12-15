@@ -78,15 +78,19 @@ describe("the add-in's SDK options", () => {
     });
 
     it("collect nothing about people or content, no replay, no profiling", () => {
-        const options = addinSentryOptions("taskpane", { dsn: DSN, commit: SHA, nodeEnv: "production" })! as Record<string, any>;
+        const options = addinSentryOptions("taskpane", { dsn: DSN, commit: SHA, nodeEnv: "production" })! as unknown as {
+            dataCollection: unknown;
+            integrations: (defaults: { name: string }[]) => { name: string }[];
+            initialScope: { tags: unknown };
+        };
         expect(options.dataCollection).toMatchObject({ userInfo: false, cookies: false, httpHeaders: { request: false, response: false }, httpBodies: [], urlQueryParams: false, stackFrameVariables: false, frameContextLines: 0 });
         for (const key of ["replaysSessionSampleRate", "replaysOnErrorSampleRate", "profilesSampleRate", "enableLogs", "tunnel"]) {
             expect(options).not.toHaveProperty(key);
         }
-        expect(options.sendDefaultPii).not.toBe(true);
+        expect(options).not.toHaveProperty("sendDefaultPii", true);
         const names = options
             .integrations(["Replay", "BrowserProfiling", "ContextLines", "GlobalHandlers"].map((name) => ({ name })))
-            .map(({ name }: { name: string }) => name);
+            .map(({ name }) => name);
         expect(names).toEqual(["GlobalHandlers", "LittPrivacyBoundary"]);
         expect(options.initialScope.tags).toMatchObject({ service: "litt-word-addin", surface: "taskpane" });
     });
