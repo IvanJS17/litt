@@ -4,6 +4,7 @@ import {
     HSTS_MAX_AGE_SECONDS,
     buildContentSecurityPolicy,
     cspHeaderName,
+    errorReportingOrigin,
     isCspReportOnly,
     newNonce,
     staticProtectionHeaders,
@@ -88,6 +89,19 @@ describe("content security policy", () => {
         expect(csp.get("connect-src")).toContain("https://storage.example.test");
         expect(csp.get("img-src")).toContain("https://storage.example.test");
         expect(csp.get("connect-src")).not.toContain("https://internal.example.test");
+    });
+
+    it("opens the browser to the error-reporting origin and to no other, only when a DSN is configured", () => {
+        const dsn = "https://publickey@o1.ingest.example.test/42";
+        const csp = policy({ SENTRY_DSN: dsn });
+        expect(csp.get("connect-src")).toContain("https://o1.ingest.example.test");
+        expect(csp.get("connect-src")).not.toContain("*");
+        expect(JSON.stringify([...csp.entries()])).not.toContain("publickey");
+        expect(policy({}).get("connect-src")?.join(" ")).not.toMatch(/ingest/);
+        expect(errorReportingOrigin({ SENTRY_DSN: dsn })).toBe("https://o1.ingest.example.test");
+        for (const junk of [undefined, "", " ", "not a dsn", "ftp://k@host/1", "https://host/42", "https://k@host/x"]) {
+            expect(errorReportingOrigin({ SENTRY_DSN: junk })).toBeNull();
+        }
     });
 
     it("falls back to the server-side endpoint when there is no public one", () => {

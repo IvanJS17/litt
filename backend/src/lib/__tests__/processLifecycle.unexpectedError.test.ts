@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const report = vi.hoisted(() => ({ reportError: vi.fn() }));
+const report = vi.hoisted(() => ({ reportError: vi.fn(), flushReports: vi.fn(async () => {}) }));
 vi.mock("../observability/report", () => report);
 
 import {
@@ -45,6 +45,22 @@ describe("installUnexpectedErrorHandlers", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(stop).toHaveBeenCalledOnce();
     expect(effects.exit).toHaveBeenCalledWith(1);
+  });
+
+  it("flushes the queued reports before the process exits", async () => {
+    const order: string[] = [];
+    report.flushReports.mockImplementationOnce(async () => {
+      order.push("flush");
+    });
+    const target = new EventEmitter();
+    const effects = fakeEffects();
+    effects.exit.mockImplementation((code) => {
+      order.push(`exit ${code}`);
+    });
+    installUnexpectedErrorHandlers({ effects, target, stop: async () => {} });
+    target.emit("uncaughtException", new Error("boom"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(order).toEqual(["flush", "exit 1"]);
   });
 
   it("treats an unhandled rejection the same way, with its reason", async () => {

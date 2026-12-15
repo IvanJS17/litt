@@ -255,6 +255,13 @@ module.exports = async (_env, options) => {
           ? process.env.REACT_APP_WEB_APP_URL || "https://litt.asteroitt.com"
           : undefined,
         REACT_APP_GIT_SHA: sourceCommit,
+        // Error reports to LiTT's own Sentry project. OFF unless a DSN is
+        // baked in at build time: with none, the SDK never starts.
+        REACT_APP_SENTRY_DSN: process.env.REACT_APP_SENTRY_DSN || "",
+        REACT_APP_SENTRY_ENVIRONMENT:
+          process.env.REACT_APP_SENTRY_ENVIRONMENT || "",
+        REACT_APP_SENTRY_TRACES_SAMPLE_RATE:
+          process.env.REACT_APP_SENTRY_TRACES_SAMPLE_RATE || "",
       }),
     ],
     devServer: devServerConfig,

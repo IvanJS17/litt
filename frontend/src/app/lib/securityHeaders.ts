@@ -60,6 +60,26 @@ export function storageOrigin(env: SecurityEnv): string | null {
     }
 }
 
+/**
+ * The one origin the browser may post error reports to: the DSN's own, from
+ * the same SENTRY_DSN the Next server starts its SDK with (the browser's copy
+ * of the DSN is baked into the build and must name the same project). `null`
+ * without a DSN, so a deployment that does not report opens nothing. Written
+ * here, not imported from @mike/client: next.config.ts loads this file in Node
+ * outside the bundler, where that barrel does not resolve.
+ */
+export function errorReportingOrigin(env: SecurityEnv): string | null {
+    const raw = env.SENTRY_DSN?.trim();
+    if (!raw) return null;
+    try {
+        const url = new URL(raw);
+        const isDsn = url.username.length > 0 && /\/\d+$/.test(url.pathname);
+        return isDsn && (url.protocol === "https:" || url.protocol === "http:") ? url.origin : null;
+    } catch {
+        return null;
+    }
+}
+
 /** `LITT_CSP_REPORT_ONLY=true` makes the policy report violations instead of enforcing them. */
 export function isCspReportOnly(env: SecurityEnv): boolean {
     const value = env.LITT_CSP_REPORT_ONLY?.trim().toLowerCase();
@@ -97,6 +117,7 @@ export function buildContentSecurityPolicy({
     secure: boolean;
 }): string {
     const storage = storageOrigin(env);
+    const reporting = errorReportingOrigin(env);
     const development = env.NODE_ENV === "development";
     const directives: [string, string[]][] = [
         ["default-src", ["'self'"]],
@@ -111,7 +132,13 @@ export function buildContentSecurityPolicy({
         ["font-src", ["'self'", "data:"]],
         [
             "connect-src",
-            ["'self'", "blob:", ...(storage ? [storage] : []), ...GOOGLE_PICKER_CONNECT_SOURCES],
+            [
+                "'self'",
+                "blob:",
+                ...(storage ? [storage] : []),
+                ...(reporting ? [reporting] : []),
+                ...GOOGLE_PICKER_CONNECT_SOURCES,
+            ],
         ],
         ["frame-src", [...GOOGLE_PICKER_FRAME_SOURCES]],
         ["worker-src", ["'self'", "blob:"]],

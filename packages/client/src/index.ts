@@ -45,3 +45,16 @@ export * from "./workspaceSelection";
 // tree. Plain ESM so the build configs can import the same file.
 export * from "./sourceCommit.mjs";
 export * from "./requestLimits";
+
+// Error reports to LiTT's own Sentry project: the allowlist every report is
+// built from, the transport boundary that rebuilds each event from it, the
+// daily budget and the settings both clients share. Off without a DSN.
+export {
+  diagnosticErrorTags,
+  diagnosticRoute,
+  diagnosticTags,
+  isDiagnosticLabel,
+} from "./diagnostics";
+export * from "./sentryPrivacy";
+export * from "./sentryVolume";
+export * from "./sentryConfig";

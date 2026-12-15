@@ -50,8 +50,12 @@ code proposals go through pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md).
   set up in the app. LiTT does not fall back silently to another key or model.
   The one platform service is the optional citation support check, which uses
   the platform's key and which each person can turn off in Settings.
-- **No third-party telemetry.** No error reports or usage data are sent to
-  third parties. Each process logs failures locally.
+- **Error reports without content.** Each process logs failures locally. A
+  deployment may also send them to its own Sentry project, and only when it
+  sets a DSN (`SENTRY_DSN`, off by default): labels, technical codes and code
+  locations, never document names or text, requests, cookies or people, and
+  no screen recording. No usage data or analytics are sent to anyone
+  (`docs/observability.md`).
 - **Source for every build (AGPL-3.0 §13).** Every build embeds its commit, and
   the **Código fuente** link in the app points to the exact source it runs.
 - **Tenancy by firm.** Firms, workspaces and matters are separated by the

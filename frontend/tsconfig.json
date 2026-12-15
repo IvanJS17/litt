@@ -23,6 +23,9 @@
     "paths": {
       "react-markdown": ["./node_modules/react-markdown"],
       "remark-gfm": ["./node_modules/remark-gfm"],
+      // The Word add-in's error reporting is type-checked from here too, and
+      // CI has no word-addin/node_modules: @sentry/nextjs brings this copy.
+      "@sentry/react": ["./node_modules/@sentry/react"],
       "@/*": ["./src/*"],
       // Shared packages (packages/*), reached by name. frontend/Dockerfile
       // copies each target into the image at the path the alias resolves to;

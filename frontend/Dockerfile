@@ -34,7 +34,15 @@ COPY packages/i18n /app/packages/i18n
 # from. next.config.ts inlines it into the "Código fuente" link and fails the
 # build without it (.git is outside the build context, so there is no fallback).
 ARG GIT_SHA=
-ENV NEXT_OUTPUT=standalone
+# Optional: the DSN of the web app's own Sentry project, inlined into the
+# browser bundle. Empty (the default) = the browser sends no error reports. The
+# Next server reads SENTRY_DSN at run time (the same DSN): that one names the
+# only origin the page's content-security policy lets the browser reach.
+ARG NEXT_PUBLIC_SENTRY_DSN=
+ARG NEXT_PUBLIC_SENTRY_ENVIRONMENT=
+ENV NEXT_OUTPUT=standalone \
+    NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN \
+    NEXT_PUBLIC_SENTRY_ENVIRONMENT=$NEXT_PUBLIC_SENTRY_ENVIRONMENT
 RUN npm run build
 
 FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
