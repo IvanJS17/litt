@@ -225,15 +225,19 @@ test.describe("Select a model warning", () => {
             language === "es-MX" ? /^(Revisar|Editar)\./ : /^(Review|Edit)\./,
           );
 
-          const toggleBox = await toggle.boundingBox();
-          const pickerBox = await picker.boundingBox();
-          expect(toggleBox).not.toBeNull();
-          expect(pickerBox).not.toBeNull();
-          const gap = pickerBox!.x - (toggleBox!.x + toggleBox!.width);
-          expect(
-            gap,
-            `${language} ${width}px: toggle ${JSON.stringify(toggleBox)} picker ${JSON.stringify(pickerBox)}`,
-          ).toBeGreaterThanOrEqual(8);
+          // The composer measures after layout (ResizeObserver), so the row
+          // settles a frame later: wait for it rather than read it once.
+          const gapOf = async (): Promise<number> => {
+            const toggleBox = await toggle.boundingBox();
+            const pickerBox = await picker.boundingBox();
+            if (!toggleBox || !pickerBox) return Number.NEGATIVE_INFINITY;
+            return pickerBox.x - (toggleBox.x + toggleBox.width);
+          };
+          await expect
+            .poll(gapOf, {
+              message: `${language} ${width}px: picker must keep 8px from the toggle`,
+            })
+            .toBeGreaterThanOrEqual(8);
         });
       }
     }
