@@ -2431,3 +2431,36 @@ checks), so a fixture that stopped exercising a guard fails there.
 - A later upstream commit that edits `backend/src/modules/workflows/**` finds the module at `modules/skills/`:
   apply by hand.
 - The §39 note about keeping `MIKE_WORKFLOWS_*` is replaced by the row above.
+
+## 44. Topic 8 of the 2026-12-14 intake: the last onboarding step as a menu (2026-12-15)
+
+Owner approval (2026-12-14): topic 8 after the other topics. Upstream `3d913ca09` (the step becomes a narrow
+card with an «Add a provider» menu) and `56aa5d331` (focus stays in the dialog a pick opens) are taken as
+**adapt**, following the designer's proposal (`artifacts/design-onboarding-20261215/PROPUESTA.md`). The
+Settings page (`variant="page"`, «Mis llaves de IA») does not change.
+
+| Upstream | Disposition | What is in this change |
+|---|---|---|
+| `3d913ca09`, `variant="step"`, `ModelProviderIcon size="sm"`, `OnboardingShell` without `width` | **adapt** | As upstream, with the differences below. `OnboardingShell` loses `width`/`CARD_WIDTH_CLASS` (nobody else used `wide`); the page drops `width="wide"`. `PersonalProviderKeys.step.test.tsx` and `onboarding/models/page.test.tsx` adapted to the catalog and to LiTT's `useKeyScope`/`managed` guard (a firm-managed account sees nothing). |
+| `56aa5d331`, focus after a pick | **adopt** | `pickedFromMenu` / `returnFocusToMenu` / `onCloseAutoFocus`, as upstream; tests for the pick, the close and the menu closed with Esc. |
+
+### 44.1 Differences from upstream, and why
+
+| Difference | Reason |
+|---|---|
+| The 13 providers sit in four named groups (`PROVIDER_GROUPS`, `DropdownGroup`, `DropdownLabel variant="group"`); an empty group is hidden | Upstream lists only what a deployment offers (few); LiTT always offers 13 and names such as «Vertex AI» mean nothing to a lawyer. Each group is a `role="group"` with a name. |
+| Amber focus ring (`ring-focus`) on the field and on the saved rows; the field does not use `authInputUIClassName` | That constant draws a grey ring and upstream's rows use blue; LiTT's design system says focus is amber. The constant itself is not changed here (separate owner decision). |
+| «Cambiar llave» on hover/focus of a saved row, a chevron on touch | Upstream's row is a button that does not look like one. |
+| 44 px targets on touch (`pointer-coarse:`) for the field, the menu rows and the saved rows | Upstream measures 36/28/36 px. |
+| Names: the row is named by its visible text (no `aria-label`), its switch «Usar {nombre}» (as in the dialog), `useName`/`nameProvider` keys reused; new keys `addAProvider`, `addAnotherProvider`, `chooseAProvider`, `loadingProviders`, `changeKey`, `group*` in en-US and es-MX | i18n catalog, WCAG 2.5.3. Keys Settings still uses are kept. |
+| «Agrega otro proveedor» once one is saved | Clearer than repeating «Agrega un proveedor». |
+| `DropdownGroup` exported from `@mike/ui`; `DropdownLabel` gets `variant="group"` (`text-xs normal-case tracking-normal text-gray-500`) | The design system wants every menu from `@mike/ui`, and gray-400 is for marks, not information. |
+| No `offeredProviders` filter | LiTT has no deployment-offered provider list; every provider is offered. |
+
+### 44.2 Watch
+
+- A later upstream commit on `PersonalProviderKeys.tsx` or the onboarding models page is applied by hand on
+  top of this file; keep the groups, the amber ring, the 44 px targets and the focus handling.
+  `PersonalProviderKeys.step.test.tsx` fails if the groups, the names or the focus return are lost.
+- `authInputUIClassName` (grey focus ring) stays as it is until the owner decides; the field here does not
+  depend on it.

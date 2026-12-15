@@ -2981,7 +2981,7 @@
             "i1": "Solo el mentor actual puede fijar, modificar o retirar etapas.",
             "i2": "La etapa se evalúa por materia en proyectos y de forma general en Word.",
             "i3": "A un pasante también le fijas nivel 1 o 2 por materia, en Promoción. Un junior no tiene nivel. Si cambias la etapa, el nivel vuelve a 1.",
-        "i4": "Trabajo de revisión (opcional): tú, un propietario o un administrador pueden marcar un asunto (Acciones › Editar detalles) o un tipo de solicitud (en Ajustes del despacho) como trabajo de revisión: ortografía, títulos contra estatutos, RFC, referencias cruzadas. Ahí el pasante no da postura: confirma o descarta lo que LiTT encuentre, y tú lo ves en sus Trabajos. Puede cambiarlo con un clic; si no quieres que lo haga, quítale «Puede marcar tareas de revisión y consultas», y entonces la marca no le aplica. El pasante nunca marca."
+            "i4": "Trabajo de revisión (opcional): tú, un propietario o un administrador pueden marcar un asunto (Acciones › Editar detalles) o un tipo de solicitud (en Ajustes del despacho) como trabajo de revisión: ortografía, títulos contra estatutos, RFC, referencias cruzadas. Ahí el pasante no da postura: confirma o descarta lo que LiTT encuentre, y tú lo ves en sus Trabajos. Puede cambiarlo con un clic; si no quieres que lo haga, quítale «Puede marcar tareas de revisión y consultas», y entonces la marca no le aplica. El pasante nunca marca."
           }
         },
         "s3": {
@@ -5395,7 +5395,7 @@
       "invalid_response": "Causa: ContextLex MX respondió algo que LiTT no pudo leer.",
       "too_many_notices": "Causa: hubo más avisos de los que una revisión lee.",
       "internal": "Causa: LiTT tuvo un error inesperado al revisar.",
-    "not_recorded": "Causa: LiTT no pudo guardar el registro de la revisión.",
+      "not_recorded": "Causa: LiTT no pudo guardar el registro de la revisión.",
       "switch_off": "Causa: las fuentes legales del despacho están apagadas.",
       "not_allowed": "Causa: la cuenta que lo revisa ya no puede hacerlo."
     },
@@ -5409,8 +5409,8 @@
     "switch": {
       "on": "Encender",
       "turningOn": "Encendiendo…",
-    "onMine": "Encender con mi cuenta",
-    "takeOverNote": "Encenderlo con tu cuenta cambia de quién es la cuenta de ContextLex MX que hace la consulta diaria.",
+      "onMine": "Encender con mi cuenta",
+      "takeOverNote": "Encenderlo con tu cuenta cambia de quién es la cuenta de ContextLex MX que hace la consulta diaria.",
       "off": "Apagar",
       "turningOff": "Apagando…",
       "connect": "Para encenderlo, conecta tu cuenta de ContextLex MX en Ajustes › Conectores.",
@@ -7222,9 +7222,18 @@
     },
     "personalProviderKeys": {
       "add": "Agregar",
+      "addAProvider": "Agrega un proveedor",
+      "addAnotherProvider": "Agrega otro proveedor",
       "addName": "Agregar {name}",
       "availableProviders": "Proveedores disponibles",
+      "changeKey": "Cambiar llave",
+      "chooseAProvider": "Elige un proveedor",
       "everyProviderHasAKeySaved": "Todos los proveedores tienen una llave guardada.",
+      "groupCloud": "En la nube de tu despacho (AWS, Azure, Google Cloud)",
+      "groupDirect": "Directo con quien hace el modelo",
+      "groupGateway": "Varios modelos con una sola llave",
+      "groupOther": "Otro servicio",
+      "loadingProviders": "Cargando proveedores…",
       "nameProvider": "Proveedor {name}",
       "noSavedProvidersYet": "Todavía no hay proveedores guardados. Agrega una llave de API a alguno de los proveedores de abajo.",
       "providerUpdateFailed": "Falló la actualización del proveedor",

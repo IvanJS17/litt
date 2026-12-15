@@ -87,9 +87,8 @@ function ModelStep({ userId }: { userId: string }) {
                     : t("auth.onboarding.connectAModel")
             }
             description={stepDescription(profile?.apiKeys, joined)}
-            width="wide"
         >
-            <PersonalProviderKeys intro={null} />
+            <PersonalProviderKeys intro={null} variant="step" />
             <WarningPopup
                 open={error}
                 onClose={dismissError}

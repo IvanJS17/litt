@@ -5,7 +5,9 @@ import {
     DropdownAtPoint,
     DropdownCheckboxItem,
     DropdownContent,
+    DropdownGroup,
     DropdownItem,
+    DropdownLabel,
     DropdownRadioGroup,
     DropdownRadioItem,
     DropdownSurface,
@@ -201,5 +203,32 @@ describe("dropdown", () => {
         press("Elsewhere");
         expect(onOpenChange).toHaveBeenCalledTimes(1);
         expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it("names a group of rows, and sets a group label apart from the caption label", () => {
+        render(
+            <Dropdown open>
+                <DropdownTrigger>Options</DropdownTrigger>
+                <DropdownContent>
+                    <DropdownGroup aria-labelledby="g">
+                        <DropdownLabel id="g" variant="group">
+                            Direct
+                        </DropdownLabel>
+                        <DropdownItem>First option</DropdownItem>
+                    </DropdownGroup>
+                    <DropdownLabel>Caption</DropdownLabel>
+                </DropdownContent>
+            </Dropdown>,
+        );
+        const group = screen.getByRole("group", { name: "Direct" });
+        expect(group).toHaveClass("flex", "flex-col", "gap-1");
+        expect(screen.getByText("Direct")).toHaveClass(
+            "text-xs",
+            "normal-case",
+            "tracking-normal",
+            "text-gray-500",
+        );
+        expect(screen.getByText("Direct")).not.toHaveClass("uppercase", "text-gray-400");
+        expect(screen.getByText("Caption")).toHaveClass("text-3xs", "uppercase", "text-gray-400");
     });
 });

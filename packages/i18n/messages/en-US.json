@@ -2981,7 +2981,7 @@
             "i1": "Only the current mentor can set, change, or remove stages.",
             "i2": "The stage is evaluated per practice area in projects and generally in Word.",
             "i3": "For a pasante you also set level 1 or 2 per practice area, under Promotion. A junior has no level. Changing the stage puts the level back to 1.",
-        "i4": "Review work (optional): you, an owner or an admin can mark a matter (Actions › Edit details) or a request type (in the firm settings) as review work: spelling, share titles against bylaws, RFC, cross-references. There the pupil gives no position: they confirm or discard what LiTT finds, and you see it in their Works. They can switch it with one click; if you do not want them to, remove “Can mark review tasks and consultations” and the mark then does not apply to them. A pupil never marks."
+            "i4": "Review work (optional): you, an owner or an admin can mark a matter (Actions › Edit details) or a request type (in the firm settings) as review work: spelling, share titles against bylaws, RFC, cross-references. There the pupil gives no position: they confirm or discard what LiTT finds, and you see it in their Works. They can switch it with one click; if you do not want them to, remove “Can mark review tasks and consultations” and the mark then does not apply to them. A pupil never marks."
           }
         },
         "s3": {
@@ -5395,7 +5395,7 @@
       "invalid_response": "Cause: ContextLex MX answered something LiTT could not read.",
       "too_many_notices": "Cause: there were more notices than one check reads.",
       "internal": "Cause: LiTT hit an unexpected error while checking.",
-    "not_recorded": "Cause: LiTT could not save the record of the check.",
+      "not_recorded": "Cause: LiTT could not save the record of the check.",
       "switch_off": "Cause: the firm's legal sources are off.",
       "not_allowed": "Cause: the account that checks it can no longer do so."
     },
@@ -5409,8 +5409,8 @@
     "switch": {
       "on": "Turn on",
       "turningOn": "Turning on…",
-    "onMine": "Turn on with my account",
-    "takeOverNote": "Turning it on with your account changes whose ContextLex MX account runs the daily check.",
+      "onMine": "Turn on with my account",
+      "takeOverNote": "Turning it on with your account changes whose ContextLex MX account runs the daily check.",
       "off": "Turn off",
       "turningOff": "Turning off…",
       "connect": "To turn it on, connect your ContextLex MX account in Settings › Connectors.",
@@ -7222,9 +7222,18 @@
     },
     "personalProviderKeys": {
       "add": "Add",
+      "addAProvider": "Add a provider",
+      "addAnotherProvider": "Add another provider",
       "addName": "Add {name}",
       "availableProviders": "Available Providers",
+      "changeKey": "Change key",
+      "chooseAProvider": "Choose a provider",
       "everyProviderHasAKeySaved": "Every provider has a key saved.",
+      "groupCloud": "In your firm's cloud (AWS, Azure, Google Cloud)",
+      "groupDirect": "Straight from the model's maker",
+      "groupGateway": "Many models with one key",
+      "groupOther": "Another service",
+      "loadingProviders": "Loading providers…",
       "nameProvider": "{name} provider",
       "noSavedProvidersYet": "No saved providers yet. Add an API key to one of the providers below.",
       "providerUpdateFailed": "Provider update failed",
