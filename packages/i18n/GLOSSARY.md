@@ -55,7 +55,7 @@ Reglas cortas, sacadas de lo que ya hace el catálogo:
 | organization | despacho | Un solo nombre en la interfaz: «despacho», no «organización» (Ajustes → Mis despachos, «Salir del despacho»). Solo cambian las etiquetas, nunca las claves ni los identificadores. Los Términos y el Aviso de privacidad son textos legales y no se tocan. |
 | firm | despacho | Igual que *organization*. |
 | add-in (Word) | complemento | «el complemento de Word». |
-| add-ons (flujos de trabajo) | extensiones | Femenino: «las extensiones». No confundir con el complemento de Word. |
+| add-ons (skills) | extensiones | Femenino: «las extensiones». No confundir con el complemento de Word. |
 | snapshot (de un flujo) | versión publicada | |
 | tracked changes / redline (la función) | control de cambios | |
 | tracked change (cada cambio) | cambio marcado | Plural: cambios marcados. Nunca «cambio de control de cambios». |
