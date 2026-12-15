@@ -7238,6 +7238,7 @@
       "yourBackground": "Tu perfil profesional"
     },
     "personalisationFields": {
+      "addPracticeArea": "Agregar área de práctica",
       "areas": {
         "arbitration": "Arbitraje",
         "bankingAndFinance": "Banca y finanzas",
@@ -7266,6 +7267,7 @@
         "technologyAndTelecommunications": "Tecnología y telecomunicaciones",
         "other": "Otra"
       },
+      "back": "Atrás",
       "enterYourJurisdiction": "Escribe tu jurisdicción",
       "enterYourJurisdictionOfPractice": "Escribe tu jurisdicción de práctica",
       "enterYourOtherPracticeArea": "Escribe tu otra área de práctica",
@@ -7277,6 +7279,7 @@
       "otherJurisdiction": "Otra jurisdicción",
       "otherPracticeArea": "Otra área de práctica",
       "practiceAreas": "Áreas de práctica",
+      "practiceAreasFull": "El máximo es de {max} áreas de práctica. Desmarca una para elegir otra.",
       "practiceSetting": {
         "inHouse": "En una empresa (área jurídica interna)",
         "notPractising": "No ejerces como abogado",
@@ -7298,7 +7301,8 @@
         "generalCounsel": "Director jurídico",
         "legalCounsel": "Abogado interno",
         "other": "Otro"
-      }
+      },
+      "useThisJurisdiction": "Usar esta jurisdicción"
     },
     "privacyData": {
       "actions": {
@@ -11119,7 +11123,7 @@
     "noPromptDefined": "_No hay prompt definido._",
     "noTabularWorkflowsFound": "No se encontraron flujos de trabajo tabulares",
     "noWorkflowsFound": "No se encontraron flujos de trabajo",
-    "openLegalProductsMikeWorkflows": "Open-Legal-Products/mike-workflows",
+    "openLegalProductsMikeWorkflows": "Open-Legal-Products/mike-skills",
     "openSource": "Código abierto",
     "openSourceThis": "Publicar esto como código abierto",
     "openWorkflowAccess": "Abrir acceso al flujo de trabajo",

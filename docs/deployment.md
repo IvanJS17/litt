@@ -325,8 +325,18 @@ cd backend
 npm run sync:workflows
 ```
 
+The catalog repository was renamed from `mike-workflows` to
+[`Open-Legal-Products/mike-skills`](https://github.com/Open-Legal-Products/mike-skills),
+and that is now the default. The settings keep their names
+(`MIKE_WORKFLOWS_REPOSITORY`, `MIKE_WORKFLOWS_REF` and
+`MIKE_WORKFLOWS_GITHUB_TOKEN`). A deployment that sets
+`MIKE_WORKFLOWS_REPOSITORY=Open-Legal-Products/mike-workflows` should change
+the value to `Open-Legal-Products/mike-skills`: the earlier name resolves only
+while GitHub redirects it. The folders inside the repository
+(`assistant-workflows/`, `tabular-review-workflows/`) keep their names.
+
 The job resolves `MIKE_WORKFLOWS_REF`, downloads and validates the raw
-`Open-Legal-Products/mike-workflows` archive, uploads reference assets to the
+`Open-Legal-Products/mike-skills` archive, uploads reference assets to the
 configured S3-compatible storage, and transactionally replaces the active
 `mike_workflows` catalog. Temporary archive and JSON files are deleted when the
 job exits. Run this as a release job before directing traffic to the new

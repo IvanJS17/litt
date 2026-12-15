@@ -6,9 +6,14 @@ const path = require("path");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const WORKSPACE_DIR = path.resolve(ROOT_DIR, "..");
+// The catalog repository is now mike-skills; a sibling checkout that still has
+// its earlier name, mike-workflows, is found too.
 const WORKFLOWS_DIR = process.env.MIKE_WORKFLOWS_DIR
   ? path.resolve(process.env.MIKE_WORKFLOWS_DIR)
-  : path.join(WORKSPACE_DIR, "mike-workflows");
+  : ["mike-skills", "mike-workflows"]
+      .map((name) => path.join(WORKSPACE_DIR, name))
+      .find((candidate) => fs.existsSync(candidate)) ??
+    path.join(WORKSPACE_DIR, "mike-skills");
 const WORKFLOW_COLLECTIONS = [
   { directory: "assistant-workflows", type: "assistant" },
   { directory: "tabular-review-workflows", type: "tabular" },

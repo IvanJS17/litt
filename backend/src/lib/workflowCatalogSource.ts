@@ -5,7 +5,10 @@ import path from "path";
 import JSZip, { type JSZipObject } from "jszip";
 import { parse as parseYaml } from "yaml";
 
-const DEFAULT_REPOSITORY = "Open-Legal-Products/mike-workflows";
+// The catalog repository was renamed from mike-workflows to mike-skills. The
+// settings keep their MIKE_WORKFLOWS_* names (LiTT still calls these
+// workflows); only the default repository changes.
+const DEFAULT_REPOSITORY = "Open-Legal-Products/mike-skills";
 const DEFAULT_REF = "main";
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;

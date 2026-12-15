@@ -169,6 +169,28 @@ describe("storage error logging", () => {
     log.mockRestore();
   });
 
+  // Only the store's own "no such object" answer is a missing object. A 404
+  // that does not name the object (a wrong endpoint, a proxy's page, a missing
+  // bucket) says nothing about it, so it is thrown and a caller that retries
+  // is not told the file is gone.
+  it.each([
+    ["a bare 404 (NotFound)", Object.assign(new Error("not found"), { name: "NotFound", $metadata: { httpStatusCode: 404 } })],
+    ["a missing bucket", Object.assign(new Error("no bucket"), { name: "NoSuchBucket", $metadata: { httpStatusCode: 404 } })],
+    ["a gateway's 502", Object.assign(new Error("bad gateway"), { name: "UnknownError", $metadata: { httpStatusCode: 502 } })],
+  ])("throws, instead of answering null, on %s", async (_label, failure) => {
+    mocks.send.mockRejectedValue(failure);
+
+    const thrown = await downloadFile("documents/u1/d1/source.pdf").catch(
+      (error: unknown) => error,
+    );
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect(diagnosticErrorTags(thrown)).toMatchObject({
+      error_kind: "storage.download_failed",
+    });
+    expect((thrown as Error).cause).toBe(failure);
+  });
+
   // A real failure is thrown once with the SDK's code on the cause; the
   // caller's handler reports it. Logging and returning null here filed the
   // failure twice (once from storage, once from the caller's bare throw).

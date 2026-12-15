@@ -271,7 +271,7 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # --- One-shot: download, validate, and transactionally import mike-workflows.
+  # --- One-shot: download, validate, and transactionally import mike-skills.
   workflow-sync:
     build:
       context: .

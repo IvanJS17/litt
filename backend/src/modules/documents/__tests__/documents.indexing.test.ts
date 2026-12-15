@@ -3,15 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { scriptedDb } from "../../../__tests__/helpers/scriptedDb";
 import type { DbJob } from "../../../lib/dbq/types";
-const mocks = vi.hoisted(() => ({ download: vi.fn(), docx: vi.fn(), pdf: vi.fn(), convert: vi.fn(), sheet: vi.fn(), slides: vi.fn(), mammoth: vi.fn() }));
-vi.mock("../../../lib/storage", () => ({ downloadFile: mocks.download }));
+const mocks = vi.hoisted(() => ({ download: vi.fn(), docx: vi.fn(), pdf: vi.fn(), convert: vi.fn(), sheet: vi.fn(), slides: vi.fn(), mammoth: vi.fn(), storageEnabled: true }));
+vi.mock("../../../lib/storage", () => ({
+  downloadFile: mocks.download,
+  get storageEnabled() { return mocks.storageEnabled; },
+}));
 vi.mock("../../../lib/docxTrackedChanges", () => ({ extractDocxBodyText: mocks.docx }));
 vi.mock("../../../lib/pdfText", () => ({ extractPdfTextForIndex: mocks.pdf }));
 vi.mock("../../../lib/convert", () => ({ docxToPdf: mocks.convert }));
 vi.mock("../../../lib/spreadsheet", () => ({ spreadsheetToLLMText: mocks.sheet }));
 vi.mock("../../../lib/officeText", () => ({ extractPresentationText: mocks.slides }));
 vi.mock("mammoth", () => ({ extractRawText: mocks.mammoth }));
-import { processClaimedJob } from "../../../lib/dbq/runner";
+import { NonRetryableJobError, processClaimedJob } from "../../../lib/dbq/runner";
 import { ExtractionLimitError, withBackgroundExtraction } from "../../../lib/extraction/isolated";
 const reports = vi.hoisted(() => ({ reportError: vi.fn(), setOperation: vi.fn() }));
 vi.mock("../../../lib/observability/report", async (importOriginal) => {
@@ -24,7 +27,7 @@ import { extractDocumentText, handleDocumentExtractText, markDocumentTextFailed,
 const job = { id: "job", kind: "document.extract_text", payload: { versionId: "v1", revision: "r1" }, status: "pending", attempts: 0, max_attempts: 3, run_at: "", claimed_at: null, finished_at: null, last_error: null, dedupe_key: null, result: null, created_at: "" } satisfies DbJob;
 const bytes = new TextEncoder().encode("source bytes").buffer;
 const version = { id: "v1", storage_path: "source", file_type: "docx", text_revision: "r1" };
-beforeEach(() => { vi.resetAllMocks(); mocks.download.mockResolvedValue(bytes); mocks.docx.mockResolvedValue("Complete clause\n\nAnother clause"); });
+beforeEach(() => { vi.resetAllMocks(); mocks.storageEnabled = true; mocks.download.mockResolvedValue(bytes); mocks.docx.mockResolvedValue("Complete clause\n\nAnother clause"); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe("version text extraction", () => {
@@ -73,6 +76,76 @@ describe("version text extraction", () => {
     await handleDocumentExtractText(fake.db, job);
     expect(fake.calls[0].filters).toContainEqual(["eq", "text_revision", "r1"]);
     expect(fake.calls[2].args).toEqual({ p_version_id: "v1", p_revision: "r1", p_text: "Full text\n" + "x".repeat(100000), p_sha256: createHash("sha256").update(Buffer.from(bytes)).digest("hex"), p_textless_pages: null });
+    fake.done();
+  });
+  // The version names a file the store does not hold (the S3 adapter answers
+  // null for NoSuchKey only). It used to be a plain Error, so each version was
+  // downloaded three times and reported three times.
+  it("fails a version whose source file is not in storage once, as a warning with its own kind and code", async () => {
+    mocks.download.mockResolvedValue(null);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fake = scriptedDb([
+      { table: "document_versions", data: version },
+      { table: "document_version_texts", op: "update", data: { version_id: "v1" } },
+      { table: "document_version_texts", op: "update", data: [{ version_id: "v1" }] },
+      { table: "db_jobs", op: "update" },
+      { table: "document_version_texts", op: "update" },
+    ]);
+    await processClaimedJob(
+      fake.db,
+      { "document.extract_text": handleDocumentExtractText },
+      { ...job, status: "running", attempts: 1 },
+      { "document.extract_text": markDocumentTextFailed },
+    );
+    expect(mocks.download).toHaveBeenCalledOnce();
+    expect(mocks.docx).not.toHaveBeenCalled();
+    expect(fake.calls[2].payload).toMatchObject({ status: "failed", error_code: "source_unavailable" });
+    expect(fake.calls[3].payload).toMatchObject({ status: "failed", last_error: "document_text_source_unavailable" });
+    // The failure hook's generic code must not replace the specific one.
+    expect(fake.calls[4].payload).toMatchObject({ error_code: "extraction_failed" });
+    expect(fake.calls[4].filters).toContainEqual(["in", "status", ["pending", "processing"]]);
+    fake.done();
+    expect(reports.reportError).toHaveBeenCalledOnce();
+    const [reported, context] = reports.reportError.mock.calls[0]!;
+    expect(diagnosticErrorTags(reported)).toMatchObject({ error_kind: "extraction.source_unavailable" });
+    expect(context).toMatchObject({ level: "warning", tags: { job_kind: "document.extract_text", attempt: 1, terminal: true } });
+  });
+  it("finishes a superseded version whose source was removed after the claim as a no-op, without a report", async () => {
+    mocks.download.mockResolvedValue(null);
+    const fake = scriptedDb([
+      { table: "document_versions", data: version },
+      { table: "document_version_texts", op: "update", data: { version_id: "v1" } },
+      // The revision moved on: the guarded failure update matches no row.
+      { table: "document_version_texts", op: "update", data: [] },
+      { table: "db_jobs", op: "update" },
+    ]);
+    await processClaimedJob(fake.db, { "document.extract_text": handleDocumentExtractText }, { ...job, status: "running", attempts: 1 }, { "document.extract_text": markDocumentTextFailed });
+    fake.done();
+    expect(fake.calls[3].payload).toMatchObject({ status: "done" });
+    expect(reports.reportError).not.toHaveBeenCalled();
+  });
+  it("keeps a null download retryable when this worker has no storage configured", async () => {
+    mocks.download.mockResolvedValue(null);
+    mocks.storageEnabled = false;
+    const fake = scriptedDb([
+      { table: "document_versions", data: version },
+      { table: "document_version_texts", op: "update", data: { version_id: "v1" } },
+    ]);
+    const error = await handleDocumentExtractText(fake.db, job).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(NonRetryableJobError);
+    expect((error as Error).message).toBe("document_text_storage_unconfigured");
+    fake.done();
+  });
+  it("keeps a download that threw retryable: the file is not known to be gone", async () => {
+    mocks.download.mockRejectedValue(Object.assign(new Error("connect timeout"), { code: "ETIMEDOUT" }));
+    const fake = scriptedDb([
+      { table: "document_versions", data: version },
+      { table: "document_version_texts", op: "update", data: { version_id: "v1" } },
+    ]);
+    const error = await handleDocumentExtractText(fake.db, job).catch((err: unknown) => err);
+    expect((error as Error).message).toBe("connect timeout");
+    expect(error).not.toBeInstanceOf(NonRetryableJobError);
     fake.done();
   });
   it("does not download superseded or deleted work", async () => {
@@ -268,10 +341,47 @@ describe("version text extraction", () => {
     // stays the cause, unwrapped, and the job keeps its retries.
     expect(diagnosticErrorTags(reported)).toEqual({ error_kind: "extraction.failed", failure_code: "ENOENT" });
     expect((reported as Error).cause).toBe(cause);
-    expect(context).toMatchObject({ tags: { job_kind: "document.extract_text" }, extra: { job_id: "job" } });
+    expect(context).toMatchObject({ level: "error", tags: { component: "dbq", job_kind: "document.extract_text", terminal: true }, extra: { job_id: "job" } });
     expect(JSON.stringify(context)).not.toContain("PRIVATE_NAME");
     expect(log).toHaveBeenCalledWith(expect.any(String), reported);
     log.mockRestore();
+  });
+  // The inline path (DB_JOBS_ENABLED=false) reported a missing source as an
+  // error while the job path reports it as a warning.
+  it("reports a missing source inline with the job path's level and tags", async () => {
+    mocks.download.mockResolvedValue(null);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const viaRunner = scriptedDb([
+      { table: "document_versions", data: version },
+      { table: "document_version_texts", op: "update", data: { version_id: "v1" } },
+      { table: "document_version_texts", op: "update", data: [{ version_id: "v1" }] },
+      { table: "db_jobs", op: "update" },
+      { table: "document_version_texts", op: "update" },
+    ]);
+    await processClaimedJob(viaRunner.db, { "document.extract_text": handleDocumentExtractText }, { ...job, status: "running", attempts: 1 }, { "document.extract_text": markDocumentTextFailed });
+    viaRunner.done();
+    const [runnerError, runnerContext] = reports.reportError.mock.calls[0]!;
+    reports.reportError.mockClear();
+
+    vi.stubEnv("DB_JOBS_ENABLED", "false");
+    const inline = scriptedDb([
+      { table: "db_jobs", data: [job] },
+      { table: "document_versions", data: version },
+      { table: "document_version_texts", op: "update", data: { version_id: "v1" } },
+      { table: "document_version_texts", op: "update", data: [{ version_id: "v1" }] },
+      { table: "document_version_texts", op: "update" },
+      { table: "db_jobs", op: "update" },
+    ]);
+    await processDocumentTextInline(inline.db, ["v1"]);
+    inline.done();
+    expect(inline.calls[3].payload).toMatchObject({ status: "failed", error_code: "source_unavailable" });
+    expect(reports.reportError).toHaveBeenCalledOnce();
+    const [inlineError, inlineContext] = reports.reportError.mock.calls[0]!;
+    expect(inlineContext.level).toBe("warning");
+    expect(inlineContext.level).toBe(runnerContext.level);
+    expect(diagnosticErrorTags(inlineError)).toEqual(diagnosticErrorTags(runnerError));
+    const { attempt: _a, max_attempts: _m, ...runnerJobTags } = runnerContext.tags;
+    expect(inlineContext.tags).toEqual(runnerJobTags);
   });
   it("keeps an extractor's own kind when the inline path reports it", async () => {
     vi.stubEnv("DB_JOBS_ENABLED", "false");

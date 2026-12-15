@@ -147,7 +147,7 @@ Each production deployment is published as a
 ## System workflows
 
 The assistant's system workflows and tabular-review workflows are maintained in
-the [`Open-Legal-Products/mike-workflows`](https://github.com/Open-Legal-Products/mike-workflows)
+the [`Open-Legal-Products/mike-skills`](https://github.com/Open-Legal-Products/mike-skills)
 repository. See [Mike Workflows](CONTRIBUTING.md#mike-workflows) in CONTRIBUTING.md.
 
 ## Security

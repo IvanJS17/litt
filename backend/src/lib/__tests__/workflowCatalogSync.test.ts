@@ -256,7 +256,7 @@ describe("workflow catalog synchronization", () => {
     expect(imported).toHaveLength(5);
     for (const workflow of imported) {
       expect(workflow.source).toBe(
-        `https://github.com/Open-Legal-Products/mike-workflows/tree/${COMMIT}`,
+        `https://github.com/Open-Legal-Products/mike-skills/tree/${COMMIT}`,
       );
       expect(workflow.approval_provenance).toContain("pending");
     }

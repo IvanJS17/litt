@@ -1,14 +1,27 @@
 import { createHash } from "node:crypto";
-import { downloadFile } from "../../lib/storage";
+import { downloadFile, storageEnabled } from "../../lib/storage";
 import { EXTRACTION_MAX_BYTES, ExtractionLimitError, ExtractionBusyError, ExtractionParseError, withBackgroundExtraction } from "../../lib/extraction/isolated";
 import { DbJobDeferredError, type Db, type DbJob } from "../../lib/dbq/types";
 import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { AppError } from "../../lib/appError";
 import type { ExtractInSlot } from "../../lib/extraction/isolated";
 import { loadReadScan } from "./documents.ocr.state";
-import { reportError, setOperation } from "../../lib/observability/report";
+import { markErrorHandled, reportError, setOperation } from "../../lib/observability/report";
+import { runIsolated } from "../../lib/dbq/jobScope";
 
 export { extractDocumentText } from "../../lib/extraction/documentText";
+
+/**
+ * The version names a file that storage does not hold. No retry brings it
+ * back, so the text job fails once on it; any other failure to read the file
+ * (a store that is down, denied or timing out) is thrown as it is and retried.
+ */
+class SourceMissingError extends Error {
+  constructor() {
+    super("document_text_source_unavailable");
+    this.name = "SourceMissingError";
+  }
+}
 
 /** Extract and publish only while the queued version revision still matches. */
 export async function handleDocumentExtractText(db: Db, job: DbJob): Promise<void> {
@@ -34,7 +47,23 @@ export async function handleDocumentExtractText(db: Db, job: DbJob): Promise<voi
         .in("status", ["pending", "processing", "failed"]).select("version_id").maybeSingle();
       if (claimError) throw claimError;
       if (!claim) return; // already published, replaced, or deleted
-      const outcome = await extractAndPublishText(db, { ...version, versionId, revision, fileType }, extract);
+      let outcome: Awaited<ReturnType<typeof extractAndPublishText>>;
+      try {
+        outcome = await extractAndPublishText(db, { ...version, versionId, revision, fileType }, extract);
+      } catch (err) {
+        if (!(err instanceof SourceMissingError)) throw err;
+        // Fail once, with a code an operator can find and re-queue
+        // (backfill:document-text --retry-failed) after restoring the file,
+        // and one warning under its own kind rather than three reports that
+        // read like a parser bug. A version replaced or deleted since the
+        // claim may have had its file removed: its text row has moved on, so
+        // this work is obsolete, not failed.
+        if (!(await markTextFailed(db, job, "source_unavailable"))) return;
+        throw new NonRetryableJobError("document_text_source_unavailable", {
+          cause: new AppError("extraction.source_unavailable", "document source file is not in storage"),
+          reportLevel: "warning",
+        });
+      }
       if (outcome === "too_large") await markDocumentTextFailed(db, job, "too_large");
     });
   } catch (error) {
@@ -76,7 +105,14 @@ export async function extractAndPublishText(
 ): Promise<{ textlessPageCount: number | null } | "too_large"> {
   const { versionId, revision, fileType } = version;
   const raw = await downloadFile(version.storage_path);
-  if (!raw) throw new Error("document_text_source_unavailable");
+  if (!raw) {
+    // The facade answers null both for a missing object (the S3 adapter
+    // translates NoSuchKey, and only that) and for storage that is not
+    // configured on this worker. With no storage no lookup took place:
+    // another worker, or this one once configured, can still read the file.
+    if (!storageEnabled) throw new Error("document_text_storage_unconfigured");
+    throw new SourceMissingError();
+  }
   const hash = createHash("sha256").update(Buffer.from(raw)).digest("hex");
   if (version.content_sha256 && version.content_sha256 !== hash) throw new Error("document_text_source_changed");
   const isPdf = fileType.toLowerCase() === "pdf";
@@ -111,14 +147,26 @@ export async function extractAndPublishText(
   }
 }
 
-/** Mark exhausted work failed without overwriting a newer revision or ready text. */
-export async function markDocumentTextFailed(db: Db, job: DbJob, errorCode = "extraction_failed"): Promise<void> {
+/**
+ * Mark exhausted work failed without overwriting a newer revision or ready
+ * text. Answers whether the current revision's text was marked.
+ */
+async function markTextFailed(db: Db, job: DbJob, errorCode = "extraction_failed"): Promise<boolean> {
   const { versionId, revision } = job.payload;
-  if (typeof versionId !== "string" || typeof revision !== "string") return;
-  const { error } = await db.from("document_version_texts")
+  if (typeof versionId !== "string" || typeof revision !== "string") return false;
+  // The generic code comes from the failure hook, which runs after the handler
+  // and must not replace a specific code the handler already recorded.
+  const replaceable = errorCode === "extraction_failed" ? ["pending", "processing"] : ["pending", "processing", "failed"];
+  const { data, error } = await db.from("document_version_texts")
     .update({ status: "failed", text_content: null, error_code: errorCode, updated_at: new Date().toISOString() })
-    .eq("version_id", versionId).eq("source_revision", revision).in("status", ["pending", "processing", "failed"]);
+    .eq("version_id", versionId).eq("source_revision", revision).in("status", replaceable).select("version_id");
   if (error) throw error;
+  return (data?.length ?? 0) > 0;
+}
+
+/** The runner's failure hook for exhausted text work (and the handler's own specific codes). */
+export async function markDocumentTextFailed(db: Db, job: DbJob, errorCode = "extraction_failed"): Promise<void> {
+  await markTextFailed(db, job, errorCode);
 }
 
 /** Escape-hatch deployments still process durable text work without a runner. */
@@ -129,28 +177,44 @@ export async function processDocumentTextInline(db: Db, versionIds?: string[]) {
   const { data, error } = await query.order("created_at").limit(versionIds?.length ?? 5);
   if (error) throw error;
   for (const job of (data ?? []) as DbJob[]) {
-    try {
-      await handleDocumentExtractText(db, job);
-      const { error: doneError } = await db.from("db_jobs").update({ status: "done", finished_at: new Date().toISOString() })
-        .eq("id", job.id).eq("status", "pending");
-      if (doneError) throw doneError;
-    } catch (err) {
-      await markDocumentTextFailed(db, job);
-      const { error: failedError } = await db.from("db_jobs").update({ status: "failed", last_error: "extraction_failed", finished_at: new Date().toISOString() })
-        .eq("id", job.id).eq("status", "pending");
-      if (failedError) throw failedError;
-      // No runner reports this path: name the job and the kind here, keep the
-      // real error as the cause (its code reaches failure_code), and log the
-      // same object so the console bridge files no second event.
-      const failure = err instanceof AppError
-        ? err
-        : new AppError("extraction.failed", "document text extraction failed", { cause: err });
-      reportError(failure, {
-        tags: { job_kind: "document.extract_text" },
-        extra: { job_id: job.id },
-      });
-      console.error("[document-text-inline] extraction failed", failure);
+    // Its own diagnostic scope, as the runner gives a job: the handler's
+    // operation belongs to this job alone.
+    await runIsolated(() => processInlineJob(db, job));
+  }
+}
+
+async function processInlineJob(db: Db, job: DbJob): Promise<void> {
+  try {
+    await handleDocumentExtractText(db, job);
+    const { error: doneError } = await db.from("db_jobs").update({ status: "done", finished_at: new Date().toISOString() })
+      .eq("id", job.id).eq("status", "pending");
+    if (doneError) throw doneError;
+  } catch (err) {
+    await markDocumentTextFailed(db, job);
+    const { error: failedError } = await db.from("db_jobs").update({ status: "failed", last_error: "extraction_failed", finished_at: new Date().toISOString() })
+      .eq("id", job.id).eq("status", "pending");
+    if (failedError) throw failedError;
+    // No runner reports this path: report it as the runner reports a
+    // terminal failure (same level), name the job and the kind here, keep the
+    // real error as the cause (its code reaches failure_code), and log the
+    // same object so the console bridge files no second event.
+    const failure = err instanceof AppError
+      ? err
+      : new AppError("extraction.failed", "document text extraction failed", { cause: err });
+    const level = err instanceof NonRetryableJobError
+      ? err.reportLevel
+      : err instanceof ExtractionLimitError ? "warning" : "error";
+    if (level === null) {
+      markErrorHandled(failure);
+      console.warn("[document-text-inline] extraction failed", { id: job.id, message: failure.message });
+      return;
     }
+    reportError(failure, {
+      level,
+      tags: { component: "dbq", job_kind: job.kind, terminal: true },
+      extra: { job_id: job.id },
+    });
+    console.error("[document-text-inline] extraction failed", failure);
   }
 }
 
