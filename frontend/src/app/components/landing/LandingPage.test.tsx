@@ -802,7 +802,7 @@ describe("why LiTT: keys, models and your own servers", () => {
         const items = within(document.getElementById("confianza")!).getAllByRole("listitem");
         expect(items.map((li) => li.querySelector("h3")?.textContent)).toEqual([
             "Each firm kept apart",
-            "No third-party telemetry",
+            "Error reports, without your content",
             "A record that can’t be rewritten",
         ]);
     });

@@ -3,4 +3,4 @@
 // whenever a change requires new acceptance, so every
 // account accepts the new version. A change that does not require it is
 // published without raising the version. version.test.ts fails if they differ.
-export const LEGAL_VERSION = "2026-11-20";
+export const LEGAL_VERSION = "2026-12-15";

@@ -1007,7 +1007,7 @@ key restores the global key as the fallback.
 
 ### Error logging
 
-The backend, web app and Word add-in send no telemetry to third parties.
+The backend, web app and Word add-in send no telemetry to third parties other than error reports to LiTT's own Sentry projects, only when a DSN is set (`docs/observability.md`).
 Failures are written to each process's own log through the redaction helpers
 in `backend/src/lib/safeError.ts`, and users see the classified message from
 `userFacingError`.
