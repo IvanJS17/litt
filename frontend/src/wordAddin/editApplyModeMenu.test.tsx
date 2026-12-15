@@ -17,7 +17,6 @@ describe("the apply-mode toggle in the Word composer", () => {
         const toggle = screen.getByTestId("edit-apply-toggle");
         expect(toggle).toHaveTextContent("Review");
         expect(toggle).toHaveAttribute("aria-label", "Review. Choose how edits are applied");
-        expect(toggle).not.toHaveAttribute("data-icon-only");
     });
 
     it.each([
@@ -26,15 +25,15 @@ describe("the apply-mode toggle in the Word composer", () => {
         ["es-MX", "approval", "Revisar. Elige cómo se aplican las ediciones"],
         ["es-MX", "direct", "Editar. Elige cómo se aplican las ediciones"],
     ] as const)(
-        "keeps the mode in its name when only the icon is drawn (%s, %s)",
+        "is named by its mode, and its word and icon-only forms are one CSS rule (%s, %s)",
         async (locale, mode, name) => {
-            await inPane(locale, <EditApplyModeMenu mode={mode} onModeChange={vi.fn()} iconOnly />);
+            await inPane(locale, <EditApplyModeMenu mode={mode} onModeChange={vi.fn()} />);
             const toggle = screen.getByRole("button", { name });
             expect(toggle).toHaveAttribute("title", name);
-            expect(toggle).toHaveAttribute("data-icon-only", "true");
-            expect(toggle).toHaveTextContent("");
+            // Under a 345 px pane only the icon shows; from there the word does.
+            expect(toggle).toHaveClass("w-8", "px-0", "@min-[345px]:w-auto");
+            expect(toggle.querySelector("span")).toHaveClass("hidden", "@min-[345px]:inline");
             expect(toggle.querySelector("svg")).not.toBeNull();
-            expect(toggle).toHaveClass("w-8", "px-0");
         },
     );
 });

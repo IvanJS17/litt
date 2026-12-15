@@ -189,36 +189,32 @@ test.describe("Select a model warning", () => {
     await expect(box).toHaveValue("Hola");
   });
 
-  // Word for Windows opens the pane at 320 px, where the picker and the
-  // apply-mode toggle overlapped worst. The composer measures its row and the
-  // toggle keeps only its icon when its word does not fit.
-  test("es-MX at 320px: the picker keeps 8px from the apply-mode toggle", async ({
+  // Word for Windows opens the pane at 320 px. In English with the widest mode
+  // word ("Review") and no model chosen, the toggle and the picker overlapped
+  // worst: under 345 px the toggle is its icon alone (a container query).
+  test("en-US at 320px: the picker keeps 8px from the Review toggle", async ({
     addin,
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await mockProfile(page, { lastSelectedChatModel: null });
-    await addin.gotoTaskpane({ displayLanguage: "es-MX" });
+    await addin.gotoTaskpane({ displayLanguage: "en-US" });
     await addin.expectAuthedShell();
 
     const toggle = page.getByTestId("edit-apply-toggle");
+    await expect(toggle).toHaveAttribute("aria-label", /^Review\./);
     const picker = page
       .locator(
         '[data-slot="composer-actions-end"] button:not([data-testid="chat-send"])',
       )
       .first();
-    await expect(toggle).toBeVisible();
-    await expect(picker).toBeVisible();
+    await expect(picker).toContainText("Choose model");
 
-    // The composer measures after layout, so the row settles a frame later.
-    await expect
-      .poll(async () => {
-        const toggleBox = await toggle.boundingBox();
-        const pickerBox = await picker.boundingBox();
-        if (!toggleBox || !pickerBox) return Number.NEGATIVE_INFINITY;
-        return pickerBox.x - (toggleBox.x + toggleBox.width);
-      })
-      .toBeGreaterThanOrEqual(8);
+    const toggleBox = await toggle.boundingBox();
+    const pickerBox = await picker.boundingBox();
+    expect(toggleBox).not.toBeNull();
+    expect(pickerBox).not.toBeNull();
+    expect(pickerBox!.x - (toggleBox!.x + toggleBox!.width)).toBeGreaterThanOrEqual(8);
   });
 
   test("the guide opens from the picker and «Use this» chooses the model", async ({
