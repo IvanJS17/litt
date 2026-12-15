@@ -60,6 +60,12 @@ describe("audit event presentation", () => {
     expect(
       auditSubject({ ...event, action: "llm.egress", title: null, detail: { provider: "claude" } }).name,
     ).toBe("Anthropic (Claude)");
+    expect(
+      auditSubject({ ...event, action: "llm.egress", title: null, detail: { provider: "custom" } }).name,
+    ).toBe("OpenAI-compatible endpoint");
+    expect(
+      auditSubject({ ...event, action: "llm.egress", title: null, detail: { provider: "typesafe" } }).name,
+    ).toBe("Typesafe");
   });
 
   it("names the workspace a personal activity row happened in", () => {

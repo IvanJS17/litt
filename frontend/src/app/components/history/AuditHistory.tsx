@@ -621,8 +621,10 @@ export function AuditHistory({
 
       <TableScrollArea
         header={
-          <TableHeaderRow>
-            <TableStickyCell header widthClassName="w-52 shrink-0">
+          <TableHeaderRow
+            className={phone ? "h-auto w-[100cqw] min-w-0 flex-wrap gap-x-4 gap-y-1 py-2 pl-3" : undefined}
+          >
+            <TableStickyCell header widthClassName={phone ? "w-auto shrink-0 pl-0" : "w-52 shrink-0"}>
               <input
                 type="checkbox"
                 className={TABLE_CHECKBOX_CLASS}
@@ -645,7 +647,7 @@ export function AuditHistory({
               {createdHeader}
             </TableStickyCell>
             {orgId && (
-              <TableHeaderCell className="w-64 pr-4">
+              <TableHeaderCell className={phone ? "w-auto pr-0" : "w-64 pr-4"}>
                 <span className="mr-1">{t("history.performedBy")}</span>
                 {!initialLoading && (
                   <HistoryActorFilter
@@ -658,7 +660,7 @@ export function AuditHistory({
               </TableHeaderCell>
             )}
             {showWorkspace && (
-              <TableHeaderCell className="w-48 pr-4">
+              <TableHeaderCell className={phone ? "w-auto pr-0" : "w-48 pr-4"}>
                 <span className="mr-1">{t("history.workspace")}</span>
                 {!initialLoading && (
                   <TableFilters
@@ -673,7 +675,7 @@ export function AuditHistory({
                 )}
               </TableHeaderCell>
             )}
-            <TableHeaderCell className="w-48 pr-4">
+            <TableHeaderCell className={phone ? "w-auto pr-0" : "w-48 pr-4"}>
               <span className="mr-1">{t("history.action")}</span>
               {!initialLoading && (
                 <TableFilters
@@ -686,7 +688,7 @@ export function AuditHistory({
                 />
               )}
             </TableHeaderCell>
-            <TableHeaderCell className="w-64 pr-6">
+            <TableHeaderCell className={phone ? "w-auto pr-0" : "w-64 pr-6"}>
               <span className="mr-1">{t("history.affected")}</span>
               {!initialLoading && (
                 <TableSortFilter
@@ -697,7 +699,7 @@ export function AuditHistory({
                 />
               )}
             </TableHeaderCell>
-            <TableHeaderCell className="w-32 pr-4">
+            <TableHeaderCell className={phone ? "w-auto pr-0" : "w-32 pr-4"}>
               <span className="mr-1">{t("history.application")}</span>
               {!initialLoading && (
                 <TableFilters
@@ -709,7 +711,7 @@ export function AuditHistory({
                 />
               )}
             </TableHeaderCell>
-            <TableHeaderCell className="ml-auto w-28">
+            <TableHeaderCell className={phone ? "ml-0 w-auto" : "ml-auto w-28"}>
               <span className="mr-1">{t("history.status")}</span>
               {!initialLoading && (
                 <TableFilters
@@ -721,7 +723,7 @@ export function AuditHistory({
                 />
               )}
             </TableHeaderCell>
-            <TableHeaderCell className="w-10">
+            <TableHeaderCell className={phone ? "w-auto" : "w-10"}>
               <span className="sr-only">{t("history.actions")}</span>
             </TableHeaderCell>
           </TableHeaderRow>

@@ -281,10 +281,11 @@ export async function importSkillAddon(
             .order("created_at", { ascending: true })
         : { data: [], error: null };
     if (assetsError) throw assetsError;
-    // The imported documents are the person's own (no organization): their
-    // space is asked once, for every asset, before the first object is written.
+    // The assets belong to the skill, in its workspace (as copying documents
+    // into a skill does): their space is asked once, for every asset, before
+    // the first object is written.
     await askRoomForBatch(
-      { db, userId, purpose: "document_create", destination: { scope: "library" } },
+      { db, userId, purpose: "document_create", destination: { scope: "skill", skill_id: skill.id } },
       (assets ?? []).map((asset) => ({
         storage_path: asset.storage_path,
         size_bytes: asset.size_bytes,
@@ -330,6 +331,8 @@ export async function importSkillAddon(
       const { error: documentError } = await db.from("documents").insert({
         id: documentId,
         skill_id: skill.id,
+        // Without a project the database stamps no organization: the skill's.
+        org_id: skill.org_id ?? null,
         user_id: userId,
         status: "processing",
         library_kind: "skill_asset",

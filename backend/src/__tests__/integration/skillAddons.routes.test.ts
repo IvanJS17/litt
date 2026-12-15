@@ -4,8 +4,9 @@ import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { auth, from, eq, headFile, downloadFile, uploadFile, deleteFile, docxToPdf, reportError, quotaLimit } =
+const { spaceAsked, auth, from, eq, headFile, downloadFile, uploadFile, deleteFile, docxToPdf, reportError, quotaLimit } =
   vi.hoisted(() => ({
+    spaceAsked: [] as unknown[],
     quotaLimit: { bytes: 1_000_000 },
     // A test can make the session check wait, and see how many requests wait on it.
     auth: { gate: null as Promise<void> | null, waiting: 0 },
@@ -68,7 +69,7 @@ vi.mock("../../lib/storage", async (importOriginal) => {
 // The room the imported assets fill: plenty unless a test says otherwise.
 vi.mock("../../lib/storageQuota", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/storageQuota")>()),
-  resolveUploadSpace: async () => ({ ok: true, space: { orgId: null, userId: "u1" } }),
+  resolveUploadSpace: async (...args: unknown[]) => (spaceAsked.push(args), { ok: true, space: { orgId: null, userId: "u1" } }),
   storageSpaceUsage: async () => ({ usedBytes: 0, limitBytes: quotaLimit.bytes }),
 }));
 
@@ -303,6 +304,44 @@ describe("skill add-on catalog routes", () => {
     expect(refused.status).toBe(400);
     expect(refused.body.detail).toBe("You are not a member of that organization.");
     expect(inserted).toHaveLength(1);
+  });
+
+  it("stamps the firm on an imported asset and asks the storage space of the skill", async () => {
+    const insertedDocuments: Record<string, unknown>[] = [];
+    spaceAsked.length = 0;
+    from.mockImplementation((table: string) => {
+      if (table === "mike_skills")
+        return singleQueryReturning({
+          id: "c0a7a1e1-0000-4000-8000-000000000001",
+          title: "Design Partner Draft",
+          type: "assistant",
+          prompt_md: "Draft.",
+          columns_config: null,
+        });
+      if (table === "skills")
+        return singleQueryReturning({ id: "skill-1", user_id: "u1", org_id: "org-firm" });
+      if (table === "mike_skill_assets")
+        return queryReturning([
+          { filename: "Precedent.docx", file_type: "docx", storage_path: "catalog/precedent.docx", size_bytes: 9 },
+        ]);
+      if (table === "documents") {
+        const query = singleQueryReturning(null);
+        query.insert = vi.fn((value: Record<string, unknown>) => (insertedDocuments.push(value), query));
+        query.update = vi.fn(() => query);
+        return query;
+      }
+      if (table === "document_versions") return singleQueryReturning(null);
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const response = await request(app)
+      .post("/skill-addons/c0a7a1e1-0000-4000-8000-000000000001/import")
+      .send({ org_id: "org-firm" });
+
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    expect(insertedDocuments).toEqual([expect.objectContaining({ skill_id: "skill-1", org_id: "org-firm" })]);
+    expect(JSON.stringify(spaceAsked)).toContain('"scope":"skill"');
+    expect(JSON.stringify(spaceAsked)).toContain('"skill_id":"skill-1"');
   });
 
   it("answers 413 with the storage code when the assets do not fit, and copies nothing", async () => {

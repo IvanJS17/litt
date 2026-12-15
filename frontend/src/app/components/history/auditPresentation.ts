@@ -2,7 +2,8 @@ import type { DateFormatter } from "@/app/lib/dateText";
 import type { Messages } from "@litt/i18n";
 import type { AuditEvent, OrgPrivateContentKind } from "@/app/lib/mikeApi";
 import { PERSONAL_WORKSPACE_LABEL } from "@/app/contexts/WorkspaceContext";
-import { MODEL_API_KEY_FIELDS } from "../settings/modelProviders";
+import type { Translate } from "@/i18n/Translate";
+import { MODEL_API_KEY_FIELDS, providerName } from "../settings/modelProviders";
 
 type Leaves<T, P extends string> = T extends string
   ? P
@@ -382,8 +383,13 @@ export function auditSubject(event: AuditEvent, t: AuditTranslate) {
         (code === "provider" ? detailText(event, "provider") : null));
   const isPerson = auditSubjectIsPerson(event);
   // A provider is named by its name, not by the key it is stored under.
-  const providerLabel = (value: string | null | undefined) =>
-    MODEL_API_KEY_FIELDS.find((field) => field.provider === value)?.name ?? value;
+  const providerLabel = (value: string | null | undefined) => {
+    if (!value) return value;
+    const field = MODEL_API_KEY_FIELDS.find((candidate) => candidate.provider === value);
+    // A provider outside the catalog (a service of the app's own) reads as a
+    // name, never as the id it is recorded under.
+    return field ? providerName(t as unknown as Translate, field) : auditLabel(value);
+  };
   // An erased account is never named by an address an older row recorded.
   const name = isPerson
     ? event.affected_user_deleted
