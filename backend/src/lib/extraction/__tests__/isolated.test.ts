@@ -16,6 +16,7 @@ import {
 import { ExtractionParseError } from "../failure";
 import { ANSWER_IDENTITY_COMMAND, beAnotherUserThanTheReaders } from "./readerStandIn";
 import { diagnosticErrorTags } from "../../observability/diagnostics";
+import { RTF } from "../../__tests__/officeFixtures";
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
@@ -140,7 +141,7 @@ describe("runIsolatedExtraction", () => {
       writeFileSync(soffice, "#!/nonexistent/interpreter\n");
       chmodSync(soffice, 0o755);
       vi.stubEnv("SOFFICE_BINARY_PATH", soffice);
-      const error = await runIsolatedExtraction("documentText", async () => Uint8Array.from(Buffer.from("legacy doc bytes")).buffer, { fileType: "doc" })
+      const error = await runIsolatedExtraction("documentText", async () => Uint8Array.from(Buffer.from(RTF)).buffer, { fileType: "doc" })
         .catch((caught: unknown) => caught);
       expect(error).toBeInstanceOf(Error);
       expect(error).not.toBeInstanceOf(ExtractionParseError);

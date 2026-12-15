@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RTF } from "./officeFixtures";
 
 const FAKE_SECRETS: Record<string, string> = {
   SUPABASE_SECRET_KEY: "fake-supabase-secret-not-real",
@@ -75,7 +76,7 @@ describe.skipIf(process.platform === "win32" || !fs.existsSync("/usr/bin/env"))(
   it("officeFileToPdf starts the converter without the backend's credentials", async () => {
     const { officeFileToPdf } = await import("../convert.js");
     const input = path.join(dir, "synthetic.docx");
-    fs.writeFileSync(input, "synthetic");
+    fs.writeFileSync(input, RTF);
     const pdf = await officeFileToPdf(input, path.join(dir, "out"));
     expect(fs.readFileSync(pdf, "utf8")).toContain("%PDF");
     expectMinimal();
@@ -83,7 +84,7 @@ describe.skipIf(process.platform === "win32" || !fs.existsSync("/usr/bin/env"))(
 
   it("docxToPdf starts the converter without the backend's credentials", async () => {
     const { docxToPdf } = await import("../convert.js");
-    const pdf = await docxToPdf(Buffer.from("synthetic"));
+    const pdf = await docxToPdf(Buffer.from(RTF));
     expect(pdf.toString()).toContain("%PDF");
     expectMinimal();
   });

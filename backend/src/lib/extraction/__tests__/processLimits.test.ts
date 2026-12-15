@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { extractionCommand, ExtractionLimitError, runIsolatedExtraction, stopExtractionProcess } from "../isolated";
+import { RTF } from "../../__tests__/officeFixtures";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -80,7 +81,7 @@ wait
     await expect(runIsolatedExtraction("documentText", async () => new ArrayBuffer(1), { fileType: "exe" })).rejects.toThrow("document_text_unsupported_format");
     vi.stubEnv("EXTRACTION_TIMEOUT_MS", "10000");
     let settled = false;
-    const outcome = runIsolatedExtraction("legacyOfficeText", async () => new TextEncoder().encode("synthetic legacy file").buffer)
+    const outcome = runIsolatedExtraction("legacyOfficeText", async () => new TextEncoder().encode(RTF).buffer)
       .catch((error: unknown) => error)
       .finally(() => { settled = true; });
     let pids: number[] = [];
