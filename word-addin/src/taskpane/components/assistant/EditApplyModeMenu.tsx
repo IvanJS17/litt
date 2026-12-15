@@ -3,6 +3,7 @@ import { Check, Eye, Pen } from "lucide-react";
 import type { WordEditApplyMode } from "../../lib/wordChatSettings";
 import {
   COMPOSER_GHOST_BUTTON_CLASS,
+  COMPOSER_GHOST_WORD_ICON_CLASS,
   COMPOSER_GHOST_WORD_SIZE_CLASS,
   Dropdown,
   DropdownContent,
@@ -19,12 +20,25 @@ interface ApplyModeOption {
   Icon: typeof Eye;
 }
 
-/** The two modes, worded in the interface language. */
-function applyModeOptions(t: ReturnType<typeof useTranslations>): {
-  review: ApplyModeOption;
-  direct: ApplyModeOption;
-} {
-  return {
+/**
+ * Composer control choosing how streamed edits reach the document: a compact
+ * pill showing the active mode that opens a two-option menu (title +
+ * consequence per option), in the style of the model picker beside it.
+ */
+export function EditApplyModeMenu({
+  mode,
+  onModeChange,
+  iconOnly = false,
+}: {
+  mode: WordEditApplyMode;
+  onModeChange: (mode: WordEditApplyMode) => void;
+  /** Only the mode's icon, when the word does not fit beside the model button. */
+  iconOnly?: boolean;
+}): React.ReactElement {
+  const t = useTranslations();
+  const [open, setOpen] = useState(false);
+  // The two modes, worded in the interface language.
+  const options: { review: ApplyModeOption; direct: ApplyModeOption } = {
     review: {
       mode: "approval",
       label: t("word.applyModeReview"),
@@ -38,41 +52,28 @@ function applyModeOptions(t: ReturnType<typeof useTranslations>): {
       Icon: Pen,
     },
   };
-}
-
-/**
- * Composer control choosing how streamed edits reach the document: a compact
- * pill showing the active mode that opens a two-option menu (title +
- * consequence per option), in the style of the model picker beside it.
- */
-export function EditApplyModeMenu({
-  mode,
-  onModeChange,
-}: {
-  mode: WordEditApplyMode;
-  onModeChange: (mode: WordEditApplyMode) => void;
-}): React.ReactElement {
-  const t = useTranslations();
-  const [open, setOpen] = useState(false);
-  const options = applyModeOptions(t);
   const active = mode === "direct" ? options.direct : options.review;
+  // The name starts with the mode on show (WCAG 2.5.3) and also holds when only
+  // its icon is drawn.
+  const triggerLabel = t("word.applyModeTriggerLabel", { mode: active.label });
 
   return (
     <Dropdown open={open} onOpenChange={setOpen}>
       <DropdownTrigger asChild>
         <button
           type="button"
-          aria-label={t("word.chooseHowEditsAreApplied")}
-          title={t("word.chooseHowEditsAreApplied")}
+          aria-label={triggerLabel}
+          title={triggerLabel}
           data-testid="edit-apply-toggle"
+          data-icon-only={iconOnly ? "true" : undefined}
           className={cn(
             COMPOSER_GHOST_BUTTON_CLASS,
-            COMPOSER_GHOST_WORD_SIZE_CLASS,
+            iconOnly ? COMPOSER_GHOST_WORD_ICON_CLASS : COMPOSER_GHOST_WORD_SIZE_CLASS,
             "gap-1",
           )}
         >
           <active.Icon className="h-3.5 w-3.5 shrink-0" />
-          <span>{active.label}</span>
+          {iconOnly ? null : <span>{active.label}</span>}
         </button>
       </DropdownTrigger>
       <DropdownContent

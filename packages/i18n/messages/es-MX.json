@@ -10672,6 +10672,7 @@
     "applyModeEditDescription": "Aplica las ediciones en cuanto llegan, como cambios controlados",
     "applyModeReview": "Revisar",
     "applyModeReviewDescription": "Revisa los cambios propuestos antes de aplicarlos al documento",
+    "applyModeTriggerLabel": "{mode}. Elige cómo se aplican las ediciones",
     "applyStopped": "{message} Se detuvo la aplicación; las revisiones previas de Word siguen disponibles. En esta sesión no hay reintentos.",
     "applyUnverified": "LiTT no pudo confirmar si este cambio se aplicó. Revisa el documento antes de volver a intentarlo.",
     "applying": "Aplicando…",

@@ -10672,6 +10672,7 @@
     "applyModeEditDescription": "Apply streamed edits immediately as tracked changes",
     "applyModeReview": "Review",
     "applyModeReviewDescription": "Review proposed changes before applying them to the document",
+    "applyModeTriggerLabel": "{mode}. Choose how edits are applied",
     "applyStopped": "{message} Apply stopped; prior Word revisions remain reviewable. No retries are available in this session.",
     "applyUnverified": "LiTT couldn't confirm whether this change was applied — check the document before retrying.",
     "applying": "Applying…",

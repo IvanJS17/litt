@@ -171,7 +171,7 @@ test.describe("Select a model warning", () => {
     await addin.expectAuthedShell();
     // At pane width the picker is an icon button; nothing is selected yet.
     await expect(
-      page.getByRole("button", { name: "Choose model" }),
+      page.getByRole("button", { name: /^Choose (a )?model/ }),
     ).toHaveAttribute("aria-expanded", "false");
 
     const box = page.getByPlaceholder("How can I help?");
@@ -189,6 +189,56 @@ test.describe("Select a model warning", () => {
     await expect(box).toHaveValue("Hola");
   });
 
+  // Word's default pane widths are 330 (web), 320 (Windows) and 270 (Mac); 300
+  // is a pane narrowed by hand. The model button is the one thing that blocks
+  // sending, so the apply-mode toggle gives way (icon only) rather than sit
+  // under it: measured by the composer, never by a fixed width, because the
+  // same pane fits "Revisar" and not "Review".
+  for (const language of ["en-US", "es-MX"]) {
+    for (const width of [330, 320, 300]) {
+      for (const afterSend of [false, true]) {
+        test(`${language}: the picker keeps 8px from the apply-mode toggle at ${width}px${
+          afterSend ? " after sending with no model" : ""
+        }`, async ({ addin, page }) => {
+          await page.setViewportSize({ width, height: 640 });
+          await mockProfile(page, { lastSelectedChatModel: null });
+          await addin.gotoTaskpane({ displayLanguage: language });
+          await addin.expectAuthedShell();
+
+          if (afterSend) {
+            await page.locator("textarea").first().fill("Hola");
+            await page.getByTestId("chat-send").click({ force: true });
+            await page.keyboard.press("Escape");
+          }
+
+          const toggle = page.getByTestId("edit-apply-toggle");
+          const picker = page
+            .locator(
+              '[data-slot="composer-actions-end"] button:not([data-testid="chat-send"])',
+            )
+            .first();
+          await expect(toggle).toBeVisible();
+          await expect(picker).toBeVisible();
+          // Whatever is drawn, the toggle is named by its mode.
+          await expect(toggle).toHaveAttribute(
+            "aria-label",
+            language === "es-MX" ? /^(Revisar|Editar)\./ : /^(Review|Edit)\./,
+          );
+
+          const toggleBox = await toggle.boundingBox();
+          const pickerBox = await picker.boundingBox();
+          expect(toggleBox).not.toBeNull();
+          expect(pickerBox).not.toBeNull();
+          const gap = pickerBox!.x - (toggleBox!.x + toggleBox!.width);
+          expect(
+            gap,
+            `${language} ${width}px: toggle ${JSON.stringify(toggleBox)} picker ${JSON.stringify(pickerBox)}`,
+          ).toBeGreaterThanOrEqual(8);
+        });
+      }
+    }
+  }
+
   test("the guide opens from the picker and «Use this» chooses the model", async ({
     addin,
     page,
@@ -196,7 +246,7 @@ test.describe("Select a model warning", () => {
     await mockProfile(page, { lastSelectedChatModel: null });
     await addin.gotoTaskpane();
     await addin.expectAuthedShell();
-    await page.getByRole("button", { name: "Choose model" }).click();
+    await page.getByRole("button", { name: /^Choose (a )?model/ }).click();
     await page.getByRole("menuitem", { name: "Which one should I pick?" }).click();
 
     const guide = page.getByRole("dialog");

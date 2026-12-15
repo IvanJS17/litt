@@ -172,11 +172,17 @@ export function ChatInput({
                     className="max-h-48 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-sm leading-6 text-gray-900 outline-none placeholder:text-gray-400 disabled:opacity-60"
                 />
             </div>
-            <div className="flex items-center justify-between gap-2 p-2">
+            <div
+                data-slot="composer-actions"
+                className="flex items-center justify-between gap-2 p-2"
+            >
                 <div className="flex min-w-0 items-center gap-2">
                     {leftSlot}
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
+                <div
+                    data-slot="composer-actions-end"
+                    className="flex shrink-0 items-center gap-1"
+                >
                     {rightSlot}
                     <button
                         type="button"

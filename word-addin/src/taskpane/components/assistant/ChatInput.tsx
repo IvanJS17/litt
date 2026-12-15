@@ -101,6 +101,42 @@ const TRAINING_ATTEMPT_ID = "word-training-attempt";
 
 const selectModelMessage = (): string => clientTranslator()("word.selectModelBeforeSending");
 
+/**
+ * Whether the apply-mode toggle's word ("Review", "Revisar") no longer fits
+ * between the left controls and the model button, measured on the composer's
+ * action row. The room does not depend on the toggle's own width (the model
+ * button does not give way), so the answer cannot flicker; the word's width is
+ * kept from the last time it was drawn.
+ */
+function applyModeWordDoesNotFit(
+  composer: HTMLElement,
+  wordWidth: { current: number },
+): boolean {
+  const row = composer.querySelector<HTMLElement>('[data-slot="composer-actions"]');
+  const start = row?.querySelector<HTMLElement>('[data-slot="composer-actions-start"]');
+  const end = row?.querySelector<HTMLElement>('[data-slot="composer-actions-end"]');
+  const toggle = start?.querySelector<HTMLElement>('[data-testid="edit-apply-toggle"]');
+  if (!row || !start || !end || !toggle) return false;
+  if (toggle.dataset.iconOnly !== "true") wordWidth.current = toggle.offsetWidth;
+  if (wordWidth.current === 0) return false;
+  const rowStyle = getComputedStyle(row);
+  const space =
+    row.clientWidth -
+    (parseFloat(rowStyle.paddingLeft) || 0) -
+    (parseFloat(rowStyle.paddingRight) || 0) -
+    end.offsetWidth -
+    (parseFloat(rowStyle.columnGap) || 0);
+  const children = Array.from(start.children) as HTMLElement[];
+  const needed =
+    children.reduce(
+      (sum, child) =>
+        sum + (child === toggle ? wordWidth.current : child.offsetWidth),
+      0,
+    ) +
+    (parseFloat(getComputedStyle(start).columnGap) || 0) * (children.length - 1);
+  return needed > space;
+}
+
 /** Where a model warning leads: the picker, or the web app's API keys. */
 type ModelErrorAction = "choose-model" | "api-keys";
 
@@ -459,6 +495,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     const localFileInputRef = useRef<HTMLInputElement>(null);
     const composerRef = useRef<HTMLDivElement>(null);
     const [compactControls, setCompactControls] = useState(false);
+    // The apply-mode toggle shows only its icon when its word does not fit
+    // beside the model button. Measured, never a fixed width: the same pane
+    // fits "Revisar" and not "Review".
+    const [applyModeIconOnly, setApplyModeIconOnly] = useState(false);
+    const applyModeWordWidthRef = useRef(0);
     // From 300 px of panel the model button names the model (short) and
     // draws the level's thumbnail, in place of the controls icon.
     const [roomForModelName, setRoomForModelName] = useState(false);
@@ -552,10 +593,17 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       const update = (): void => {
         setCompactControls(composer.offsetWidth < 430);
         setRoomForModelName(window.innerWidth >= 300);
+        setApplyModeIconOnly(
+          applyModeWordDoesNotFit(composer, applyModeWordWidthRef),
+        );
       };
       update();
       const observer = new ResizeObserver(update);
       observer.observe(composer);
+      // The model button changes width with its text and the chosen model,
+      // without the composer changing size.
+      const end = composer.querySelector('[data-slot="composer-actions-end"]');
+      if (end) observer.observe(end);
       return () => observer.disconnect();
     }, []);
 
@@ -1248,7 +1296,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 </>
               }
               leftSlot={
-                <div className="flex min-w-0 items-center gap-1">
+                <div
+                  data-slot="composer-actions-start"
+                  className="flex min-w-0 items-center gap-1"
+                >
                   <DocumentSourceMenu
                     disabled={isResponseLoading}
                     uploading={uploadingLocalFiles}
@@ -1264,6 +1315,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                   <EditApplyModeMenu
                     mode={editApplyMode}
                     onModeChange={onEditApplyModeChange}
+                    iconOnly={applyModeIconOnly}
                   />
                 </div>
               }

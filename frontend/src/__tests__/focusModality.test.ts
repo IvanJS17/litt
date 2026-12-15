@@ -34,7 +34,7 @@ describe("the keyboard-only focus ring", () => {
 
     it("draws the playbook clause ring once, on the card and not on its field", () => {
         const form = read("frontend/src/app/components/playbooks/PlaybookRuleForm.tsx");
-        expect(form).toMatch(/CLAUSE_TILE_CLASS =\s*"keyboard-focus-ring [^"]*has-\[:focus-visible\]:ring-focus/);
+        expect(form).toMatch(/CLAUSE_TILE_CLASS =\s*"keyboard-focus-ring [^"]*has-\[textarea:focus-visible\]:ring-focus/);
         expect(form).toContain("focus:border-transparent focus-visible:ring-0");
         expect(form).not.toContain("focus:ring-0");
     });
