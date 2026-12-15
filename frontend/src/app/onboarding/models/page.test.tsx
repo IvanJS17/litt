@@ -111,7 +111,7 @@ describe("OnboardingModelsPage", () => {
         render(<OnboardingModelsPage />);
         expect(screen.getByText(/Your key is saved/)).toBeVisible();
         const saved = screen.getByRole("region", { name: "Saved Providers" });
-        expect(within(saved).getByRole("switch", { name: "OpenAI provider" })).toBeChecked();
+        expect(within(saved).getByRole("switch", { name: "Use OpenAI" })).toBeChecked();
 
         await user.click(screen.getByRole("button", { name: "Add another provider" }));
         const menu = screen.getByRole("menu");
@@ -134,7 +134,7 @@ describe("OnboardingModelsPage", () => {
         mocks.updateApiKeyEnabled.mockResolvedValue(true);
         const user = userEvent.setup();
         render(<OnboardingModelsPage />);
-        await user.click(screen.getByRole("switch", { name: "OpenAI provider" }));
+        await user.click(screen.getByRole("switch", { name: "Use OpenAI" }));
         expect(mocks.updateApiKeyEnabled).toHaveBeenCalledExactlyOnceWith("openai", false);
         // The switch is its own control: it does not open the dialog.
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

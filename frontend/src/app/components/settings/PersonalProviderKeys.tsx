@@ -277,7 +277,7 @@ function PersonalProviderKeysList({
                                         <span className="flex shrink-0">
                                             {renderToggle(
                                                 field,
-                                                t("settings.personalProviderKeys.nameProvider", { name: providerName(t, field) }),
+                                                t("settings.personalProviderKeys.useName", { name: providerName(t, field) }),
                                             )}
                                         </span>
                                     </li>
@@ -323,10 +323,12 @@ function PersonalProviderKeysList({
                                 </button>
                             </DropdownTrigger>
                             <DropdownContent
+                                side="bottom"
                                 align="start"
                                 sideOffset={6}
                                 collisionPadding={12}
-                                className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto"
+                                avoidCollisions={false}
+                                className="max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto"
                                 onCloseAutoFocus={(event) => {
                                     if (!pickedFromMenu.current) return;
                                     pickedFromMenu.current = false;

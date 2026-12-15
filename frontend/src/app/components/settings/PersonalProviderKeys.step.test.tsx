@@ -204,7 +204,7 @@ describe("PersonalProviderKeys as a step", () => {
         expect(row).not.toHaveAttribute("aria-label");
         expect(row).toHaveAttribute("aria-haspopup", "dialog");
         expect(row).toHaveClass("pointer-coarse:min-h-11", "focus-visible:ring-focus");
-        expect(within(saved).getByRole("switch", { name: "OpenAI provider" })).toBeChecked();
+        expect(within(saved).getByRole("switch", { name: "Use OpenAI" })).toBeChecked();
 
         await user.click(row);
         const dialog = await screen.findByRole("dialog", { name: "OpenAI" });
@@ -225,11 +225,11 @@ describe("PersonalProviderKeys as a step", () => {
                 .getAllByRole("listitem")
                 .map((item) => item.textContent);
         const before = order();
-        await user.click(screen.getByRole("switch", { name: "OpenAI provider" }));
+        await user.click(screen.getByRole("switch", { name: "Use OpenAI" }));
         expect(mocks.updateApiKeyEnabled).toHaveBeenCalledExactlyOnceWith("openai", false);
         rerender(<PersonalProviderKeys variant="step" />);
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-        expect(screen.getByRole("switch", { name: "OpenAI provider" })).not.toBeChecked();
+        expect(screen.getByRole("switch", { name: "Use OpenAI" })).not.toBeChecked();
         expect(order()).toEqual(before);
         expect(screen.getByRole("button", { name: "OpenAI Change key" })).toHaveClass("text-gray-500");
     });
