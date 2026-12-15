@@ -439,8 +439,8 @@ describe("the client's own MCP, end to end", () => {
     });
 });
 
-describe("the Tasks extension is the lawyers' only", () => {
-    it("is not advertised by server/discover on /client-mcp, and its methods do not exist there", async () => {
+describe("the Tasks and Skills extensions are the lawyers' only", () => {
+    it("are not advertised by server/discover on /client-mcp, and their methods do not exist there", async () => {
         const bearer = await connect();
         const modern = (method: string, params: Record<string, unknown> = {}) =>
             request(app)
@@ -448,7 +448,7 @@ describe("the Tasks extension is the lawyers' only", () => {
                 .set("Accept", "application/json, text/event-stream")
                 .set("MCP-Protocol-Version", "2026-07-28")
                 .set("Mcp-Method", method)
-                .set("Mcp-Name", String(params.taskId ?? ""))
+                .set("Mcp-Name", String(params.taskId ?? params.uri ?? ""))
                 .set("Authorization", `Bearer ${bearer}`)
                 .send({
                     jsonrpc: "2.0",
@@ -459,7 +459,7 @@ describe("the Tasks extension is the lawyers' only", () => {
                         _meta: {
                             "io.modelcontextprotocol/protocolVersion": "2026-07-28",
                             "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
-                            "io.modelcontextprotocol/clientCapabilities": { extensions: { "io.modelcontextprotocol/tasks": {} } },
+                            "io.modelcontextprotocol/clientCapabilities": { extensions: { "io.modelcontextprotocol/tasks": {}, "io.modelcontextprotocol/skills": {} } },
                         },
                     },
                 });
@@ -470,6 +470,11 @@ describe("the Tasks extension is the lawyers' only", () => {
         expect(capabilities.extensions).toBeUndefined();
         for (const method of ["tasks/get", "tasks/cancel", "tasks/update"]) {
             const body = bodyOf(await modern(method, { taskId: "litt1.e30" }));
+            expect(body.result, method).toBeUndefined();
+            expect(body.error, method).toBeTruthy();
+        }
+        for (const [method, params] of [["skills/list", {}], ["skills/get", { uri: "skill://x-ffffffff000040008000000000000001/SKILL.md" }], ["resources/read", { uri: "skill://x-ffffffff000040008000000000000001/SKILL.md" }]] as const) {
+            const body = bodyOf(await modern(method, params));
             expect(body.result, method).toBeUndefined();
             expect(body.error, method).toBeTruthy();
         }
