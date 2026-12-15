@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { LOCALES, isLocale, type Locale } from "@litt/i18n";
 
 const selectClassName =
-  "w-full rounded-lg border border-transparent bg-gray-100 px-3 py-2 text-sm text-gray-900 focus-visible:border-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300/45 disabled:cursor-not-allowed disabled:opacity-50";
+  "w-full rounded-lg border border-transparent bg-gray-100 px-3 py-2 text-sm text-gray-900 keyboard-focus-ring focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
  * Native language picker. Each language is named in its own language so it

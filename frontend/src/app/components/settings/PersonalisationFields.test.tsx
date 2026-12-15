@@ -101,7 +101,7 @@ describe("the practice areas dropdown at its limit", () => {
     const user = userEvent.setup();
     render(<Fields practiceAreas={["Tax", ...typedAreas(MAX_PRACTICE_AREAS - 1)]} />);
 
-    await user.click(screen.getByRole("button", { name: "20 selected" }));
+    await user.click(screen.getByRole("button", { name: "Practice areas 20 selected" }));
 
     expect(
       screen.getByText("Up to 20 practice areas. Untick one to choose another."),
@@ -133,7 +133,7 @@ describe("the practice areas dropdown at its limit", () => {
     const user = userEvent.setup();
     render(<Fields practiceAreas={["Tax"]} />);
 
-    await user.click(screen.getByRole("button", { name: "1 selected" }));
+    await user.click(screen.getByRole("button", { name: "Practice areas 1 selected" }));
 
     expect(screen.queryByText(/Up to 20 practice areas/)).toBeNull();
   });
@@ -143,7 +143,7 @@ describe("an Other box and an input method", () => {
   const openOtherArea = async () => {
     const user = userEvent.setup();
     render(<Fields />);
-    await user.click(screen.getByRole("button", { name: "Select practice areas" }));
+    await user.click(screen.getByRole("button", { name: "Practice areas Select practice areas" }));
     await user.click(screen.getByRole("menuitem", { name: "Other" }));
     const box = screen.getByRole("textbox", { name: "Other practice area" });
     await user.type(box, "海事法");
@@ -176,7 +176,7 @@ describe("an Other box and an input method", () => {
   it("keeps the jurisdiction menu open on Enter that picks a candidate", async () => {
     const user = userEvent.setup();
     render(<Fields />);
-    await user.click(screen.getByRole("button", { name: "Jurisdiction of practice" }));
+    await user.click(screen.getByRole("button", { name: /^Jurisdiction of practice(?: |$)/ }));
     await user.click(screen.getByRole("menuitem", { name: "Other" }));
     const box = screen.getByRole("textbox", { name: "Other jurisdiction" });
     await user.type(box, "スコットランド");
@@ -190,6 +190,44 @@ describe("an Other box and an input method", () => {
     expect(screen.getByTestId("saved-jurisdiction")).toHaveTextContent(
       "スコットランド",
     );
+  });
+});
+
+describe("menu names", () => {
+  function AllFields() {
+    const form = usePersonalisationFields({
+      jurisdiction: "Mexico",
+      practiceSetting: null,
+      professionalTitle: "General Counsel",
+      practiceAreas: ["Tax", "Litigation"],
+    });
+    return <PersonalisationFields form={form} />;
+  }
+
+  it("names each menu by its label and the value it shows, never by the label alone", () => {
+    render(<AllFields />);
+
+    const names = [
+      "Title General Counsel",
+      "Professional setting Select a professional setting",
+      "Jurisdiction of practice Mexico",
+      "Practice areas 2 selected",
+    ];
+    for (const name of names) {
+      const button = screen.getByRole("button", { name });
+      expect(button).not.toHaveAttribute("aria-label");
+      expect(button).toHaveAttribute("aria-labelledby");
+    }
+  });
+
+  it("follows the choice: the name changes with the value", async () => {
+    const user = userEvent.setup();
+    render(<AllFields />);
+
+    await user.click(screen.getByRole("button", { name: "Professional setting Select a professional setting" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "In-house" }));
+
+    expect(screen.getByRole("button", { name: "Professional setting In-house" })).toBeInTheDocument();
   });
 });
 

@@ -164,7 +164,7 @@ function VerificationCodeInput({
           onChange={(event) => updateDigit(index, event.target.value)}
           onPaste={handlePaste}
           onKeyDown={(event) => handleKeyDown(event, index)}
-          className="h-11 w-10 rounded-lg border border-transparent bg-gray-100 text-center text-lg font-medium text-gray-950 shadow-none outline-none transition-colors focus:border-gray-200 focus:ring-2 focus:ring-gray-300/45 disabled:cursor-not-allowed disabled:opacity-45"
+          className="h-11 w-10 rounded-lg border border-transparent bg-gray-100 text-center text-lg font-medium text-gray-950 shadow-none outline-none transition-colors keyboard-focus-ring focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-45"
           aria-label={t("settings.security.verificationCodeDigitIndex", { index: index + 1 })}
           maxLength={1}
         />

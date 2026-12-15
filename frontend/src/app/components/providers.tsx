@@ -6,12 +6,12 @@ import { UserProfileProvider } from "@/app/contexts/UserProfileContext";
 import { MfaLoginGate } from "@/app/components/shared/MfaLoginGate";
 import { FullScreenLoader } from "@/app/components/shared/FullScreenLoader";
 import { OnboardingGate } from "@/app/components/auth/OnboardingGate";
-import { useInputModality } from "@/app/hooks/useInputModality";
+import { useInputModalityUI } from "@mike/ui";
 import { AppToasts } from "@/app/components/ui/toast";
 import { MfaStepUpHost } from "@/app/components/popups/MfaStepUpHost";
 
 export function Providers({ children }: { children: React.ReactNode }) {
-    useInputModality();
+    useInputModalityUI();
     return (
         <AuthProvider>
             <UserProfileProvider>

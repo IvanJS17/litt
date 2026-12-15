@@ -1562,7 +1562,7 @@ for (const model of [
     await addin.gotoTaskpane({ documentText: "Current Word document" });
     await addin.expectAuthedShell();
 
-    await page.getByRole("button", { name: /Choose model|Needed to send/ }).click();
+    await page.getByRole("button", { name: /Choose (a )?model|Needed to send/ }).click();
     const group = page.getByRole("menuitem", { name: model.group, exact: true });
     if ((await group.getAttribute("aria-expanded")) !== "true") {
       await group.click();
@@ -1597,7 +1597,7 @@ test("composer controls fit a narrow Word task pane", async ({
   ).toBeVisible();
   await expect(page.getByTestId("edit-apply-toggle")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Choose model" }),
+    page.getByRole("button", { name: /^Choose (a )?model/ }),
   ).toBeVisible();
   const sendButton = page.getByRole("button", { name: "Send" });
   await expect(sendButton).toHaveClass(/rounded-\[10px\]/);
@@ -1617,7 +1617,7 @@ test("composer controls fit a narrow Word task pane", async ({
     .getByTestId("edit-apply-toggle")
     .boundingBox();
   const modelBounds = await page
-    .getByRole("button", { name: "Choose model" })
+    .getByRole("button", { name: /^Choose (a )?model/ })
     .boundingBox();
   expect(placeholderBounds).not.toBeNull();
   expect(plusBounds).not.toBeNull();
@@ -2512,7 +2512,7 @@ test("the model button names the reasoning level and the menu has a keyboard lad
   await addin.expectAuthedShell();
 
   const trigger = page.getByRole("button", {
-    name: /^Choose model: .+, reasoning .+/,
+    name: /^Choose a model: .+, reasoning .+/,
   });
   await expect(trigger).toBeVisible();
   // The thumbnail is decoration: the level is in the name.

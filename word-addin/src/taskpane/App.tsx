@@ -23,6 +23,7 @@ import {
 } from "./lib/wordChatSettings";
 import { useWordDocumentIdentity } from "./lib/wordDocumentIdentity";
 import { clearLocalWordChats } from "./lib/localWordChats";
+import { useInputModalityUI } from "@mike/ui";
 import { useProfileTheme } from "./hooks/useProfileTheme";
 import { useProfileLocale } from "./hooks/useProfileLocale";
 import type {
@@ -42,6 +43,7 @@ export default function App(): React.ReactElement {
   const { user, loading, error, logout } = useAuth();
   const pendingOwnerId = user?.id ?? null;
   const t = useTranslations();
+  useInputModalityUI();
   useProfileTheme(pendingOwnerId);
   useProfileLocale(pendingOwnerId);
   const wordChatStorage = useWordChatStoragePreference(pendingOwnerId);

@@ -70,7 +70,7 @@ describe("model preferences page legacy ids", () => {
         const user = userEvent.setup();
         render(<ModelPreferencesPage />);
 
-        await user.click(screen.getByRole("button", { name: "GPT-6 Luna" }));
+        await user.click(screen.getByRole("button", { name: "Memory curation model GPT-6 Luna" }));
         await user.click(screen.getByText("GPT-6.1 Sol"));
 
         expect(updateModelPreference).toHaveBeenCalledWith(
@@ -99,7 +99,7 @@ describe("model preferences page legacy ids", () => {
         render(<ModelPreferencesPage />);
 
         expect(
-            screen.getByRole("button", { name: "Private endpoint" }),
+            screen.getByRole("button", { name: "Memory curation model Private endpoint" }),
         ).toBeInTheDocument();
         expect(screen.queryByText("GPT-6 Luna")).not.toBeInTheDocument();
     });

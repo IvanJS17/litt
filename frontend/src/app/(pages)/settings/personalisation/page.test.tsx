@@ -47,10 +47,14 @@ describe("PersonalisationPage", () => {
     expect(
       screen.getByRole("heading", { name: "Response style" }),
     ).toBeInTheDocument();
-    for (const setting of ["Verbosity", "Headers and Lists", "Tone", "Language"]) {
-      expect(
-        await screen.findByRole("button", { name: setting }),
-      ).toBeInTheDocument();
+    // Each menu is named by its label and the value it shows.
+    for (const name of [
+      "Verbosity Balanced",
+      "Headers and Lists Balanced",
+      "Tone Balanced",
+      "Language Automatic",
+    ]) {
+      expect(await screen.findByRole("button", { name })).toBeInTheDocument();
     }
   });
 
@@ -63,19 +67,19 @@ describe("PersonalisationPage", () => {
       container.querySelectorAll('[data-slot="settings-row"]'),
     ).toHaveLength(8);
 
-    await user.click(screen.getByRole("button", { name: "Title" }));
+    await user.click(screen.getByRole("button", { name: /^Title(?: |$)/ }));
     await user.click(
       screen.getByRole("menuitemradio", { name: "General Counsel" }),
     );
     await user.click(
-      screen.getByRole("button", { name: "Professional setting" }),
+      screen.getByRole("button", { name: /^Professional setting(?: |$)/ }),
     );
     await user.click(screen.getByRole("menuitemradio", { name: "In-house" }));
     await user.click(
-      screen.getByRole("button", { name: "Jurisdiction of practice" }),
+      screen.getByRole("button", { name: /^Jurisdiction of practice(?: |$)/ }),
     );
     await user.click(screen.getByRole("menuitemradio", { name: "Australia" }));
-    await user.click(screen.getByRole("button", { name: "Practice areas" }));
+    await user.click(screen.getByRole("button", { name: /^Practice areas(?: |$)/ }));
     const practiceAreaOption = screen.getByRole("menuitemcheckbox", {
       name: "Data Protection and Privacy",
     });
@@ -105,7 +109,7 @@ describe("PersonalisationPage", () => {
     const user = userEvent.setup();
     render(<PersonalisationPage />);
 
-    const field = screen.getByRole("button", { name: "Practice areas" });
+    const field = screen.getByRole("button", { name: /^Practice areas(?: |$)/ });
     expect(field).toHaveTextContent("1 selected");
     await user.click(field);
     await user.click(screen.getByRole("menuitem", { name: "Other" }));
@@ -135,7 +139,7 @@ describe("PersonalisationPage", () => {
     const user = userEvent.setup();
     render(<PersonalisationPage />);
 
-    await user.click(screen.getByRole("button", { name: "Practice areas" }));
+    await user.click(screen.getByRole("button", { name: /^Practice areas(?: |$)/ }));
     await user.click(screen.getByRole("menuitem", { name: "Other" }));
     expect(
       screen.getByRole("button", { name: "Add practice area" }),
@@ -145,7 +149,7 @@ describe("PersonalisationPage", () => {
       screen.queryByText("Enter your other practice area"),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Title" }));
+    await user.click(screen.getByRole("button", { name: /^Title(?: |$)/ }));
     await user.click(screen.getByRole("menuitemradio", { name: "Partner" }));
     await waitFor(() =>
       expect(updatePersonalisation).toHaveBeenCalledWith({
@@ -164,7 +168,7 @@ describe("PersonalisationPage", () => {
     const user = userEvent.setup();
     render(<PersonalisationPage />);
 
-    await user.click(screen.getByRole("button", { name: "Title" }));
+    await user.click(screen.getByRole("button", { name: /^Title(?: |$)/ }));
     await user.click(screen.getByRole("menuitemradio", { name: "Partner" }));
     await waitFor(() => expect(updatePersonalisation).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -178,10 +182,10 @@ describe("PersonalisationPage", () => {
     const { unmount } = render(<PersonalisationPage />);
 
     // Title edit is pending (still inside the debounce window)...
-    await user.click(screen.getByRole("button", { name: "Title" }));
+    await user.click(screen.getByRole("button", { name: /^Title(?: |$)/ }));
     await user.click(screen.getByRole("menuitemradio", { name: "Partner" }));
     // ...when the user opens "Other" and leaves it empty.
-    await user.click(screen.getByRole("button", { name: "Practice areas" }));
+    await user.click(screen.getByRole("button", { name: /^Practice areas(?: |$)/ }));
     await user.click(screen.getByRole("menuitem", { name: "Other" }));
     await user.keyboard("{Escape}");
 
@@ -200,7 +204,7 @@ describe("PersonalisationPage", () => {
     const user = userEvent.setup();
     const { unmount } = render(<PersonalisationPage />);
 
-    await user.click(screen.getByRole("button", { name: "Title" }));
+    await user.click(screen.getByRole("button", { name: /^Title(?: |$)/ }));
     await user.click(screen.getByRole("menuitemradio", { name: "Partner" }));
     expect(updatePersonalisation).not.toHaveBeenCalled();
 

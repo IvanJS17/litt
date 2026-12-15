@@ -3,6 +3,7 @@ import { Check, Eye, Pen } from "lucide-react";
 import type { WordEditApplyMode } from "../../lib/wordChatSettings";
 import {
   COMPOSER_GHOST_BUTTON_CLASS,
+  COMPOSER_GHOST_WORD_ICON_CLASS,
   COMPOSER_GHOST_WORD_SIZE_CLASS,
   Dropdown,
   DropdownContent,
@@ -19,27 +20,6 @@ interface ApplyModeOption {
   Icon: typeof Eye;
 }
 
-/** The two modes, worded in the interface language. */
-function applyModeOptions(t: ReturnType<typeof useTranslations>): {
-  review: ApplyModeOption;
-  direct: ApplyModeOption;
-} {
-  return {
-    review: {
-      mode: "approval",
-      label: t("word.applyModeReview"),
-      description: t("word.applyModeReviewDescription"),
-      Icon: Eye,
-    },
-    direct: {
-      mode: "direct",
-      label: t("word.applyModeEdit"),
-      description: t("word.applyModeEditDescription"),
-      Icon: Pen,
-    },
-  };
-}
-
 /**
  * Composer control choosing how streamed edits reach the document: a compact
  * pill showing the active mode that opens a two-option menu (title +
@@ -54,25 +34,48 @@ export function EditApplyModeMenu({
 }): React.ReactElement {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
-  const options = applyModeOptions(t);
+  // The two modes, worded in the interface language.
+  const options: { review: ApplyModeOption; direct: ApplyModeOption } = {
+    review: {
+      mode: "approval",
+      label: t("word.applyModeReview"),
+      description: t("word.applyModeReviewDescription"),
+      Icon: Eye,
+    },
+    direct: {
+      mode: "direct",
+      label: t("word.applyModeEdit"),
+      description: t("word.applyModeEditDescription"),
+      Icon: Pen,
+    },
+  };
   const active = mode === "direct" ? options.direct : options.review;
+  // The name starts with the mode, so it holds when only the icon is drawn.
+  const triggerLabel = t("word.applyModeTriggerLabel", { mode: active.label });
 
   return (
     <Dropdown open={open} onOpenChange={setOpen}>
       <DropdownTrigger asChild>
         <button
           type="button"
-          aria-label={t("word.chooseHowEditsAreApplied")}
-          title={t("word.chooseHowEditsAreApplied")}
+          aria-label={triggerLabel}
+          title={triggerLabel}
           data-testid="edit-apply-toggle"
+          // The composer sheet is the query container (`.litt-composer`). Under
+          // 20rem (320 px, a 344 px pane less the sheet's 12 px margins) the
+          // toggle is its icon alone, for every mode and language: at that
+          // width the widest word ("Review") still keeps 10.5 px from the
+          // model button, and it touches at 342 px of pane. A fixed width, so
+          // nothing is measured and nothing flickers when the mode changes.
           className={cn(
             COMPOSER_GHOST_BUTTON_CLASS,
             COMPOSER_GHOST_WORD_SIZE_CLASS,
-            "gap-1",
+            COMPOSER_GHOST_WORD_ICON_CLASS,
+            "gap-1 @min-[20rem]:w-auto @min-[20rem]:px-2",
           )}
         >
           <active.Icon className="h-3.5 w-3.5 shrink-0" />
-          <span>{active.label}</span>
+          <span className="hidden @min-[20rem]:inline">{active.label}</span>
         </button>
       </DropdownTrigger>
       <DropdownContent

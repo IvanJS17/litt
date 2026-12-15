@@ -125,7 +125,6 @@ function PersonalisationForm({
         <GlassCardUI>
           <SettingsPersonalisationFields
             form={form}
-            practiceAreasAriaLabel={t("settings.personalisation.practiceAreas")}
             statusFor={(field) => fieldStatus(t, field, savingField, savedField)}
           />
 

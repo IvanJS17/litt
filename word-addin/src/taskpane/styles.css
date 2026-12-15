@@ -156,3 +156,12 @@
     min-height: 1.25rem;
     margin-bottom: 0;
 }
+
+/* Text fields always match :focus-visible, even after a click. Keep the
+   Tailwind focus ring for keyboard navigation only; same rule as the web
+   app's globals.css (useInputModalityUI from @mike/ui sets the attribute in both). */
+:root[data-input-modality="pointer"] .keyboard-focus-ring:focus-visible,
+:root[data-input-modality="pointer"] .keyboard-focus-ring:has(:focus-visible) {
+    --tw-ring-shadow: 0 0 #0000;
+    --tw-ring-offset-shadow: 0 0 #0000;
+}

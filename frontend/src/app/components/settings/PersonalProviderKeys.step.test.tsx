@@ -72,7 +72,7 @@ describe("PersonalProviderKeys as a step", () => {
 
     it("draws no grid and no card: one field and nothing else when nothing is saved", () => {
         const { container } = render(<PersonalProviderKeys variant="step" />);
-        expect(screen.getByRole("button", { name: "Add a provider" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "Add a provider Choose a provider" })).toBeEnabled();
         expect(screen.queryByRole("region")).not.toBeInTheDocument();
         expect(screen.queryByRole("switch")).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /^Add [A-Z]/ })).not.toBeInTheDocument();
@@ -95,20 +95,29 @@ describe("PersonalProviderKeys as a step", () => {
                 { name: /^Add / },
             ),
         ).toHaveLength(12);
-        expect(screen.queryByRole("button", { name: "Add a provider" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Add a provider/ })).not.toBeInTheDocument();
+    });
+
+    it("names the field by its label and the value it shows, with no aria-label hiding it", () => {
+        render(<PersonalProviderKeys variant="step" />);
+        const field = screen.getByRole("button", { name: "Add a provider Choose a provider" });
+        expect(field).not.toHaveAttribute("aria-label");
+        const [labelId, valueId] = (field.getAttribute("aria-labelledby") ?? "").split(" ");
+        expect(document.getElementById(labelId)).toHaveTextContent("Add a provider");
+        expect(document.getElementById(valueId)).toHaveTextContent("Choose a provider");
     });
 
     it("names the field «Add another provider» once one is saved", () => {
         mocks.apiKeys.openai = { configured: true, enabled: true, source: "user" };
         render(<PersonalProviderKeys variant="step" />);
-        expect(screen.getByRole("button", { name: "Add another provider" })).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "Add a provider" })).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Add another provider Choose a provider" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Add a provider/ })).not.toBeInTheDocument();
     });
 
     it("holds the menu shut and lists nothing as saved while the profile loads", () => {
         mocks.loading = true;
         render(<PersonalProviderKeys variant="step" />);
-        const field = screen.getByRole("button", { name: "Add a provider" });
+        const field = screen.getByRole("button", { name: "Add a provider Loading providers…" });
         expect(field).toBeDisabled();
         expect(field).toHaveAttribute("aria-busy", "true");
         expect(field).toHaveTextContent("Loading providers…");
@@ -118,7 +127,7 @@ describe("PersonalProviderKeys as a step", () => {
     it("sorts the providers into one named group per kind", async () => {
         const user = userEvent.setup();
         render(<PersonalProviderKeys variant="step" />);
-        await user.click(screen.getByRole("button", { name: "Add a provider" }));
+        await user.click(screen.getByRole("button", { name: "Add a provider Choose a provider" }));
         const menu = screen.getByRole("menu");
         const groups = within(menu).getAllByRole("group");
         expect(groups.map((group) => group.getAttribute("aria-labelledby"))).not.toContain(null);
@@ -147,7 +156,7 @@ describe("PersonalProviderKeys as a step", () => {
         }
         const user = userEvent.setup();
         render(<PersonalProviderKeys variant="step" />);
-        await user.click(screen.getByRole("button", { name: "Add another provider" }));
+        await user.click(screen.getByRole("button", { name: "Add another provider Choose a provider" }));
         const menu = screen.getByRole("menu");
         expect(within(menu).getAllByRole("group")).toHaveLength(3);
         expect(
@@ -160,7 +169,7 @@ describe("PersonalProviderKeys as a step", () => {
     it("keeps focus in the dialog a pick opens, and returns it to the field when the dialog closes", async () => {
         const user = userEvent.setup();
         render(<PersonalProviderKeys variant="step" />);
-        const add = screen.getByRole("button", { name: "Add a provider" });
+        const add = screen.getByRole("button", { name: "Add a provider Choose a provider" });
 
         add.focus();
         await user.keyboard("{Enter}");
@@ -182,7 +191,7 @@ describe("PersonalProviderKeys as a step", () => {
     it("returns focus to the field when the menu is closed without a pick", async () => {
         const user = userEvent.setup();
         render(<PersonalProviderKeys variant="step" />);
-        const add = screen.getByRole("button", { name: "Add a provider" });
+        const add = screen.getByRole("button", { name: "Add a provider Choose a provider" });
 
         await user.click(add);
         await screen.findByRole("menu");
@@ -238,9 +247,12 @@ describe("PersonalProviderKeys as a step", () => {
         for (const provider of API_KEY_PROVIDERS) {
             mocks.apiKeys[provider] = { configured: true, enabled: true, source: "user" };
         }
-        render(<PersonalProviderKeys variant="step" />);
+        const { container } = render(<PersonalProviderKeys variant="step" />);
         expect(screen.getByText("Every provider has a key saved.")).toBeVisible();
-        expect(screen.queryByRole("button", { name: /^Add (a|another) provider$/ })).not.toBeInTheDocument();
+        // Nothing to add, so no label either: it would name no control.
+        expect(screen.queryByText(/^Add (a|another) provider$/)).not.toBeInTheDocument();
+        expect(container.querySelector("label[for]")).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Add (a|another) provider/ })).not.toBeInTheDocument();
         expect(screen.getAllByRole("switch")).toHaveLength(13);
     });
 

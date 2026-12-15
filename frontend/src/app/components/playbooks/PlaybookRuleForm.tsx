@@ -91,7 +91,7 @@ function usageOptions(t: PlaybooksTranslate): { value: PlaybookClauseUsage; labe
 // A sample clause is one grey tile: its controls along the top and the clause
 // text below, with the focus ring on the whole tile rather than the text box.
 const CLAUSE_TILE_CLASS =
-  "min-w-0 rounded-lg bg-gray-100 transition-shadow focus-within:ring-2 focus-within:ring-gray-300/45";
+  "keyboard-focus-ring min-w-0 rounded-lg bg-gray-100 transition-shadow has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-focus";
 
 function positionsOf(rule: PlaybookRule, kind: PositionKind) {
   if (kind !== "standard") return rule[kind];
@@ -783,7 +783,7 @@ function SampleClause({
         onChange={(event) => onChange({ ...clause, text: event.target.value })}
         className={cn(
           PLAYBOOK_TEXTAREA_CLASS,
-          "bg-transparent focus:border-transparent focus:ring-0",
+          "bg-transparent focus:border-transparent focus-visible:ring-0",
         )}
       />
       {conflict && (

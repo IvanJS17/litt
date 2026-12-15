@@ -7,11 +7,11 @@ import { useEffect } from "react";
  * `<html data-input-modality="pointer|keyboard">`.
  *
  * Browsers always match `:focus-visible` on focused text fields, even after a
- * mouse click, so the attribute lets `.keyboard-focus-ring` (globals.css) keep
+ * mouse click, so the attribute lets `.keyboard-focus-ring` (globals.css, and the Word add-in's styles.css) keep
  * a field's focus ring for keyboard navigation only. Only Tab switches to
  * keyboard: typing inside a field must not bring the ring back.
  */
-export function useInputModality() {
+export function useInputModalityUI() {
     useEffect(() => {
         const root = document.documentElement;
         const set = (modality: "pointer" | "keyboard") => {

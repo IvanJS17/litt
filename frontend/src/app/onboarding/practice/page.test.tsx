@@ -70,7 +70,7 @@ describe("OnboardingPracticePage", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Jurisdiction of practice",
+        name: /^Jurisdiction of practice(?: |$)/,
       }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Other" }));
@@ -80,21 +80,21 @@ describe("OnboardingPracticePage", () => {
     );
     // The typed jurisdiction is chosen, and the menu closes.
     expect(
-      screen.getByRole("button", { name: "Jurisdiction of practice" }),
+      screen.getByRole("button", { name: /^Jurisdiction of practice(?: |$)/ }),
     ).toHaveTextContent("England and Wales");
     expect(screen.queryByRole("textbox", { name: "Other jurisdiction" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Title" }));
+    await user.click(screen.getByRole("button", { name: /^Title(?: |$)/ }));
     await user.click(
       screen.getByRole("menuitemradio", { name: "Senior Associate" }),
     );
     await user.click(
-      screen.getByRole("button", { name: "Professional setting" }),
+      screen.getByRole("button", { name: /^Professional setting(?: |$)/ }),
     );
     await user.click(
       screen.getByRole("menuitemradio", { name: "Private practice" }),
     );
     await user.click(
-      screen.getByRole("button", { name: "Select practice areas" }),
+      screen.getByRole("button", { name: "Practice areas Select practice areas" }),
     );
     await user.click(
       screen.getByRole("menuitemcheckbox", { name: "Litigation" }),
@@ -124,7 +124,7 @@ describe("OnboardingPracticePage", () => {
     render(<OnboardingPracticePage />);
 
     await user.click(
-      screen.getByRole("button", { name: "Select practice areas" }),
+      screen.getByRole("button", { name: "Practice areas Select practice areas" }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Other" }));
     // Other is a screen of its own: the list makes way for the box.
@@ -145,7 +145,7 @@ describe("OnboardingPracticePage", () => {
     await user.keyboard("{Escape}");
 
     expect(
-      screen.getByRole("button", { name: "1 selected" }),
+      screen.getByRole("button", { name: "Practice areas 1 selected" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() =>
@@ -160,7 +160,7 @@ describe("OnboardingPracticePage", () => {
     render(<OnboardingPracticePage />);
 
     await user.click(
-      screen.getByRole("button", { name: "Select practice areas" }),
+      screen.getByRole("button", { name: "Practice areas Select practice areas" }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Other" }));
     await user.type(
@@ -195,7 +195,7 @@ describe("OnboardingPracticePage", () => {
     await user.keyboard("{Escape}");
 
     expect(
-      screen.getByRole("button", { name: "2 selected" }),
+      screen.getByRole("button", { name: "Practice areas 2 selected" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() =>
@@ -294,7 +294,7 @@ describe("OnboardingPracticePage", () => {
     render(<OnboardingPracticePage />);
 
     await user.click(
-      screen.getByRole("button", { name: "Select practice areas" }),
+      screen.getByRole("button", { name: "Practice areas Select practice areas" }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Other" }));
     await user.type(
@@ -320,7 +320,7 @@ describe("OnboardingPracticePage", () => {
     render(<OnboardingPracticePage />);
 
     const field = screen.getByRole("button", {
-      name: "Jurisdiction of practice",
+      name: /^Jurisdiction of practice(?: |$)/,
     });
     await user.click(field);
     await user.click(screen.getByRole("menuitem", { name: "Other" }));

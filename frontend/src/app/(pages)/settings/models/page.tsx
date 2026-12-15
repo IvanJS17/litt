@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import {
   Dropdown,
@@ -47,6 +47,7 @@ import {
 
 export default function ModelPreferencesPage() {
   const t = useTranslations();
+  const labelBase = useId();
   const { profile, updateModelPreference } = useUserProfile();
   const ollamaModels = useOllamaModels();
   const configuredModels = useConfiguredModels();
@@ -118,13 +119,14 @@ export default function ModelPreferencesPage() {
           <FirmModelsNotice kind="models" settings={firm} />
           <SettingsRow layout="stacked">
             <div className="space-y-1">
-              <SettingsLabel>{t("settings.models.chatTitleGeneration")}</SettingsLabel>
+              <SettingsLabel id={`${labelBase}-title`}>{t("settings.models.chatTitleGeneration")}</SettingsLabel>
               <SettingsDescription>
                 {t("settings.models.byDefaultTitlesUseALow")}
               </SettingsDescription>
               <FirmDefaultLine model={firm?.models.title_model} />
             </div>
             <ModelPreferenceDropdown
+              labelId={`${labelBase}-title`}
               value={preferenceModelId(
                 optimisticValues.titleModel ?? profile?.titleModel ?? "",
               )}
@@ -142,13 +144,14 @@ export default function ModelPreferencesPage() {
           </SettingsRow>
           <SettingsRow layout="stacked">
             <div className="space-y-1">
-              <SettingsLabel>{t("settings.models.tabularReviewModel")}</SettingsLabel>
+              <SettingsLabel id={`${labelBase}-tabular`}>{t("settings.models.tabularReviewModel")}</SettingsLabel>
               <SettingsDescription>
                 {t("settings.models.preselectedWhenCreatingAReviewEach")}
               </SettingsDescription>
               <FirmDefaultLine model={firm?.models.tabular_model} />
             </div>
             <ModelPreferenceDropdown
+              labelId={`${labelBase}-tabular`}
               value={preferenceModelId(
                 optimisticValues.tabularModel ?? profile?.tabularModel ?? "",
               )}
@@ -166,13 +169,14 @@ export default function ModelPreferencesPage() {
           </SettingsRow>
           <SettingsRow layout="stacked">
             <div className="space-y-1">
-              <SettingsLabel>{t("settings.models.memoryCurationModel")}</SettingsLabel>
+              <SettingsLabel id={`${labelBase}-memory`}>{t("settings.models.memoryCurationModel")}</SettingsLabel>
               <SettingsDescription>
                 {t("settings.models.usedAfterConversationsToIdentifyDurable")}
               </SettingsDescription>
               <FirmDefaultLine model={firm?.models.memory_curator_model} />
             </div>
             <ModelPreferenceDropdown
+              labelId={`${labelBase}-memory`}
               value={preferenceModelId(
                 optimisticValues.memoryCuratorModel ??
                   profile?.memoryCuratorModel ??
@@ -202,8 +206,9 @@ export default function ModelPreferencesPage() {
         </SettingsDescription>
         <SubagentRoutesSection
           models={subagentModelOptions}
-          modelPicker={(value, onChange) => (
+          modelPicker={(value, onChange, labelId) => (
             <ModelPreferenceDropdown
+              labelId={labelId}
               value={value}
               options={subagentModelOptions}
               apiKeys={profile?.apiKeys}

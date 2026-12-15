@@ -20,14 +20,14 @@ const stored: ResponseStyle = {
   language: "auto",
 };
 
-function trigger(name: string) {
+function trigger(name: string | RegExp) {
   return screen.getByRole("button", { name });
 }
 
 async function choose(setting: string, option: string) {
   // Radix opens on pointerdown, not click.
   fireEvent.pointerDown(
-    trigger(setting),
+    trigger(new RegExp(`^${setting}(?: |$)`)),
     new MouseEvent("pointerdown", { bubbles: true, cancelable: true }),
   );
   fireEvent.click(await screen.findByRole("menuitemradio", { name: option }));
@@ -50,9 +50,9 @@ describe("ResponseStyleSection", () => {
   it("shows each saved setting in its selector", async () => {
     render(<ResponseStyleSection />);
 
-    await waitFor(() => expect(trigger("Verbosity")).toHaveTextContent("Balanced"));
-    expect(trigger("Headers and Lists")).toHaveTextContent("Balanced");
-    expect(trigger("Tone")).toHaveTextContent("Plain and Simple");
+    await waitFor(() => expect(trigger(/^Verbosity(?: |$)/)).toHaveTextContent("Balanced"));
+    expect(trigger(/^Headers and Lists(?: |$)/)).toHaveTextContent("Balanced");
+    expect(trigger(/^Tone(?: |$)/)).toHaveTextContent("Plain and Simple");
     expect(
       screen.getByText(/everyday words, with legal terms explained/),
     ).toBeInTheDocument();
@@ -60,14 +60,14 @@ describe("ResponseStyleSection", () => {
 
   it("offers English variants and other languages, and saves the choice", async () => {
     render(<ResponseStyleSection />);
-    await waitFor(() => expect(trigger("Language")).toBeEnabled());
-    expect(trigger("Language")).toHaveTextContent("Automatic");
+    await waitFor(() => expect(trigger(/^Language(?: |$)/)).toBeEnabled());
+    expect(trigger(/^Language(?: |$)/)).toHaveTextContent("Automatic");
     expect(
       screen.getByText("LiTT replies in the language you write in."),
     ).toBeInTheDocument();
 
     fireEvent.pointerDown(
-      trigger("Language"),
+      trigger(/^Language(?: |$)/),
       new MouseEvent("pointerdown", { bubbles: true, cancelable: true }),
     );
     const options = (await screen.findAllByRole("menuitemradio")).map(
@@ -85,35 +85,35 @@ describe("ResponseStyleSection", () => {
 
     expect(updateResponseStyle).toHaveBeenCalledWith({ language: "en-GB" });
     await waitFor(() =>
-      expect(trigger("Language")).toHaveTextContent("English (UK)"),
+      expect(trigger(/^Language(?: |$)/)).toHaveTextContent("English (UK)"),
     );
     expect(screen.getByText("LiTT replies in English (UK).")).toBeInTheDocument();
   });
 
   it("saves only the setting that changed", async () => {
     render(<ResponseStyleSection />);
-    await waitFor(() => expect(trigger("Headers and Lists")).toBeEnabled());
+    await waitFor(() => expect(trigger(/^Headers and Lists(?: |$)/)).toBeEnabled());
 
     await choose("Headers and Lists", "More");
 
     expect(updateResponseStyle).toHaveBeenCalledWith({ formatting: "more" });
     await waitFor(() =>
-      expect(trigger("Headers and Lists")).toHaveTextContent("More"),
+      expect(trigger(/^Headers and Lists(?: |$)/)).toHaveTextContent("More"),
     );
-    expect(trigger("Verbosity")).toHaveTextContent("Balanced");
+    expect(trigger(/^Verbosity(?: |$)/)).toHaveTextContent("Balanced");
   });
 
   it("reverts and explains a failed save on that setting only", async () => {
     vi.mocked(updateResponseStyle).mockRejectedValue(new Error("boom"));
     render(<ResponseStyleSection />);
-    await waitFor(() => expect(trigger("Verbosity")).toBeEnabled());
+    await waitFor(() => expect(trigger(/^Verbosity(?: |$)/)).toBeEnabled());
 
     await choose("Verbosity", "Detailed");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /could not be saved/i,
     );
-    expect(trigger("Verbosity")).toHaveTextContent("Balanced");
+    expect(trigger(/^Verbosity(?: |$)/)).toHaveTextContent("Balanced");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
@@ -123,6 +123,6 @@ describe("ResponseStyleSection", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
 
-    await waitFor(() => expect(trigger("Tone")).toHaveTextContent("Plain and Simple"));
+    await waitFor(() => expect(trigger(/^Tone(?: |$)/)).toHaveTextContent("Plain and Simple"));
   });
 });

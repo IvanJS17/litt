@@ -105,7 +105,7 @@ describe("add-in reasoning levels per model", () => {
 
     it("shows the ladder of the chosen model in the menu", async () => {
         await inPane("en-US", <Harness initial="claude-sonnet-5-5" />);
-        await userEvent.click(screen.getByRole("button", { name: /^Choose model: .+, reasoning/ }));
+        await userEvent.click(screen.getByRole("button", { name: /^Choose a model: .+, reasoning/ }));
         expect(await screen.findByRole("slider", { name: /Reasoning level/i })).toBeInTheDocument();
         // Sonnet 5.5 reaches max on a direct route.
         expect(reasoningLevelsForModel("claude-sonnet-5-5")).toContain("max");
@@ -123,6 +123,14 @@ describe("add-in composer cannot send without a model", () => {
         expect(send).not.toBeDisabled();
         fireEvent.click(send);
         expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it("names the composer for the assistant, not only by its placeholder", () => {
+        render(<ComposerShell value="" onValueChange={() => {}} onSubmit={vi.fn()} />);
+        expect(screen.getByRole("textbox", { name: "Message for the assistant" })).toHaveAttribute(
+            "placeholder",
+            "How can I help?",
+        );
     });
 
     it("an empty box stays fully disabled and a ready composer has no aria-disabled", () => {

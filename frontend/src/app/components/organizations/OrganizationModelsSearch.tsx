@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { GlassCardUI, ToggleSwitchUI } from "@mike/ui";
@@ -56,6 +56,7 @@ const MEMBER_CHOICE = "member";
  */
 export function OrganizationModelsSearch() {
   const t = useTranslations();
+  const labelBase = useId();
   const router = useRouter();
   const { orgId, org } = useOrganizationSettings();
   const { orgApiKeys } = useWorkspace();
@@ -185,10 +186,11 @@ export function OrganizationModelsSearch() {
         <GlassCardUI>
           <SettingsRow layout="stacked">
             <div className="space-y-1">
-              <SettingsLabel>{t("firmModels.donna.label")}</SettingsLabel>
+              <SettingsLabel id={`${labelBase}-donna`}>{t("firmModels.donna.label")}</SettingsLabel>
               <SettingsDescription>{t("firmModels.donna.what")}</SettingsDescription>
             </div>
             <ModelPreferenceDropdown
+              labelId={`${labelBase}-donna`}
               value={
                 donnaModel
                   ? configuredModels.some((model) => model.id === donnaModel)
@@ -218,10 +220,11 @@ export function OrganizationModelsSearch() {
           {tasks.map(({ field, label, description, options }) => (
             <SettingsRow key={field} layout="stacked">
               <div className="space-y-1">
-                <SettingsLabel>{label}</SettingsLabel>
+                <SettingsLabel id={`${labelBase}-${field}`}>{label}</SettingsLabel>
                 <SettingsDescription>{description}</SettingsDescription>
               </div>
               <ModelPreferenceDropdown
+                labelId={`${labelBase}-${field}`}
                 value={
                   settings?.models[field]
                     ? configuredModels.some((model) => model.id === settings.models[field])

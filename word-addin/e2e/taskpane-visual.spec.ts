@@ -171,7 +171,7 @@ test.describe("Select a model warning", () => {
     await addin.expectAuthedShell();
     // At pane width the picker is an icon button; nothing is selected yet.
     await expect(
-      page.getByRole("button", { name: "Choose model" }),
+      page.getByRole("button", { name: /^Choose (a )?model/ }),
     ).toHaveAttribute("aria-expanded", "false");
 
     const box = page.getByPlaceholder("How can I help?");
@@ -189,6 +189,34 @@ test.describe("Select a model warning", () => {
     await expect(box).toHaveValue("Hola");
   });
 
+  // Word for Windows opens the pane at 320 px. In English with the widest mode
+  // word ("Review") and no model chosen, the toggle and the picker overlapped
+  // worst: under 20rem of composer (a 344 px pane) the toggle is its icon alone (a container query).
+  test("en-US at 320px: the picker keeps 8px from the Review toggle", async ({
+    addin,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await mockProfile(page, { lastSelectedChatModel: null });
+    await addin.gotoTaskpane({ displayLanguage: "en-US" });
+    await addin.expectAuthedShell();
+
+    const toggle = page.getByTestId("edit-apply-toggle");
+    await expect(toggle).toHaveAttribute("aria-label", /^Review\./);
+    const picker = page
+      .locator(
+        '[data-slot="composer-actions-end"] button:not([data-testid="chat-send"])',
+      )
+      .first();
+    await expect(picker).toContainText("Choose model");
+
+    const toggleBox = await toggle.boundingBox();
+    const pickerBox = await picker.boundingBox();
+    expect(toggleBox).not.toBeNull();
+    expect(pickerBox).not.toBeNull();
+    expect(pickerBox!.x - (toggleBox!.x + toggleBox!.width)).toBeGreaterThanOrEqual(8);
+  });
+
   test("the guide opens from the picker and «Use this» chooses the model", async ({
     addin,
     page,
@@ -196,7 +224,7 @@ test.describe("Select a model warning", () => {
     await mockProfile(page, { lastSelectedChatModel: null });
     await addin.gotoTaskpane();
     await addin.expectAuthedShell();
-    await page.getByRole("button", { name: "Choose model" }).click();
+    await page.getByRole("button", { name: /^Choose (a )?model/ }).click();
     await page.getByRole("menuitem", { name: "Which one should I pick?" }).click();
 
     const guide = page.getByRole("dialog");
@@ -206,7 +234,7 @@ test.describe("Select a model warning", () => {
     await guide.getByRole("button", { name: /^Use / }).first().click();
     await expect(guide).toBeHidden();
     await expect(
-      page.getByRole("button", { name: /^Choose model: .+, reasoning .+/ }),
+      page.getByRole("button", { name: /^Choose a model: .+, reasoning .+/ }),
     ).toBeVisible();
   });
 

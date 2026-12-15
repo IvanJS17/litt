@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   ChevronDown,
@@ -237,14 +237,12 @@ export function PersonalisationFields({
     "practiceAreas",
   ],
   statusFor,
-  practiceAreasAriaLabel,
   className,
   renderGroup,
 }: {
   form: PersonalisationFieldsState;
   order?: readonly PersonalisationFieldGroup[];
   statusFor?: (field: PersonalisationField) => string | null;
-  practiceAreasAriaLabel?: string;
   className?: string;
   renderGroup?: (
     group: PersonalisationFieldGroup,
@@ -293,16 +291,7 @@ export function PersonalisationFields({
       />
     ),
     practiceAreas: (
-      <div>
-        <FieldLabelRow
-          label={t("settings.personalisationFields.practiceAreas")}
-          status={statusFor?.("practiceAreas")}
-        />
-        <PracticeAreasDropdown
-          form={form}
-          ariaLabel={practiceAreasAriaLabel}
-        />
-      </div>
+      <PracticeAreasField form={form} status={statusFor?.("practiceAreas")} />
     ),
   };
 
@@ -339,22 +328,24 @@ function ProfileDropdown({
   onChange: (value: string) => void;
 }) {
   const t = useTranslations();
+  const labelId = useId();
+  const valueId = useId();
   return (
     <div>
-      <FieldLabelRow label={label} htmlFor={id} status={status} />
+      <FieldLabelRow label={label} htmlFor={id} labelId={labelId} status={status} />
       <Dropdown>
         <DropdownTrigger asChild>
           <button
             id={id}
             type="button"
-            aria-label={label}
+            aria-labelledby={`${labelId} ${valueId}`}
             className={cn(
               "flex h-9 w-full items-center justify-between text-left text-sm outline-none",
               authInputUIClassName,
               !value && "text-gray-400",
             )}
           >
-            <span className="truncate">
+            <span id={valueId} className="truncate">
               {options.find((option) => option.value === value)?.label ??
                 placeholder}
             </span>
@@ -390,18 +381,21 @@ function ProfileDropdown({
 function FieldLabelRow({
   label,
   htmlFor,
+  labelId,
   status,
 }: {
   label: string;
   htmlFor?: string;
+  /** The id of the label, for the control that is named by it and its value. */
+  labelId?: string;
   status?: string | null;
 }) {
   return (
     <div className="flex items-start justify-between gap-3">
       {htmlFor ? (
-        <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
+        <FieldLabel id={labelId} htmlFor={htmlFor}>{label}</FieldLabel>
       ) : (
-        <FieldLabel as="p">{label}</FieldLabel>
+        <FieldLabel as="p" id={labelId}>{label}</FieldLabel>
       )}
       {status !== undefined && (
         <span className="text-xs text-gray-400" aria-live="polite">
@@ -419,14 +413,36 @@ function FieldLabelRow({
  * added this way joins the list ticked, above Other, and unticking it
  * removes it; Other stays, for the next one.
  */
-function PracticeAreasDropdown({
+function PracticeAreasField({
   form,
-  ariaLabel,
+  status,
 }: {
   form: PersonalisationFieldsState;
-  ariaLabel?: string;
+  status?: string | null;
 }) {
   const t = useTranslations();
+  const labelId = useId();
+  return (
+    <div>
+      <FieldLabelRow
+        label={t("settings.personalisationFields.practiceAreas")}
+        labelId={labelId}
+        status={status}
+      />
+      <PracticeAreasDropdown form={form} labelId={labelId} />
+    </div>
+  );
+}
+
+function PracticeAreasDropdown({
+  form,
+  labelId,
+}: {
+  form: PersonalisationFieldsState;
+  labelId: string;
+}) {
+  const t = useTranslations();
+  const valueId = useId();
   const areaLabel = (area: string) => practiceAreaLabel(area, t);
   const [screen, setScreen] = useState<"areas" | "other">("areas");
   const count = form.practiceAreas.length;
@@ -440,14 +456,14 @@ function PracticeAreasDropdown({
       <DropdownTrigger asChild>
         <button
           type="button"
-          aria-label={ariaLabel}
+          aria-labelledby={`${labelId} ${valueId}`}
           className={cn(
             "flex h-9 w-full items-center justify-between text-left text-sm outline-none",
             authInputUIClassName,
             count === 0 && "text-gray-400",
           )}
         >
-          <span className="truncate">
+          <span id={valueId} className="truncate">
             {count
               ? t("settings.personalisationFields.lengthSelected", {
                   length: count,
@@ -542,6 +558,8 @@ function JurisdictionDropdown({
 }) {
   const t = useTranslations();
   const locale = useLocale();
+  const labelId = useId();
+  const valueId = useId();
   const [open, setOpen] = useState(false);
   const [screen, setScreen] = useState<"countries" | "other">("countries");
   const typed =
@@ -559,6 +577,7 @@ function JurisdictionDropdown({
       <FieldLabelRow
         label={t("settings.personalisationFields.jurisdictionOfPractice")}
         htmlFor="jurisdiction"
+        labelId={labelId}
         status={status}
       />
       <Dropdown
@@ -572,14 +591,14 @@ function JurisdictionDropdown({
           <button
             id="jurisdiction"
             type="button"
-            aria-label={t("settings.personalisationFields.jurisdictionOfPractice")}
+            aria-labelledby={`${labelId} ${valueId}`}
             className={cn(
               "flex h-9 w-full items-center justify-between text-left text-sm outline-none",
               authInputUIClassName,
               !jurisdiction && "text-gray-400",
             )}
           >
-            <span className="truncate">
+            <span id={valueId} className="truncate">
               {jurisdiction
                 ? countryLabel(jurisdiction, locale)
                 : t("settings.personalisationFields.selectACountry")}
