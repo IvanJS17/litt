@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_CONCURRENT_CONVERSIONS } from "../conversionLimits";
 import { ANSWER_IDENTITY_COMMAND, beAnotherUserThanTheReaders } from "../extraction/__tests__/readerStandIn";
+import { RTF } from "./officeFixtures";
 
 const timing = vi.hoisted(() => ({ timeoutMs: 120_000, reaperEnds: true }));
 vi.mock("../runtimeConfig", async (importOriginal) => {
@@ -67,7 +68,7 @@ beforeEach(async () => {
   vi.stubEnv("PATH", `${join(directory, "bin")}:${process.env.PATH}`);
   vi.stubEnv("SOFFICE_BINARY_PATH", join(directory, "bin", "soffice"));
   vi.stubEnv("TMPDIR", join(directory, "scratch"));
-  await writeFile(join(directory, "source.docx"), "synthetic document bytes");
+  await writeFile(join(directory, "source.docx"), RTF);
   timing.reaperEnds = true;
   vi.resetModules();
   ({ officeFileToPdf } = await import("../convert.js"));

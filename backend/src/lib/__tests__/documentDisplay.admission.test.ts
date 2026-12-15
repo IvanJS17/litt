@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RTF } from "./officeFixtures";
 
 // Ten displays at once with a converter that never finishes: the display reads
 // nothing and starts nothing for a source over the bound, and for a source just
@@ -35,7 +36,7 @@ vi.mock("../storage", async (importOriginal) => ({
   downloadFile: async () => {
     storage.downloads += 1;
     storage.onDownload?.();
-    return new ArrayBuffer(1);
+    return Uint8Array.from(Buffer.from(RTF)).buffer;
   },
   downloadFileIfAvailable: async () => null,
 }));

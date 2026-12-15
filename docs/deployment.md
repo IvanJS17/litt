@@ -351,6 +351,13 @@ after 200 files or 60 seconds idle, matching #721's worker reuse. Failures and
 timeouts also retire it. On POSIX, retirement kills the process group, including
 LibreOffice descendants, and removes its temporary directory.
 
+LibreOffice starts with a profile of its own for each conversion. The profile refuses
+linked images, objects and sections of a document, never updates links, does not run
+macros, and sends HTTP(S) to a proxy on the loopback's discard port, so the converter
+has no network. The importer is chosen from the file's bytes (Word, PowerPoint or RTF, of
+any generation), never from its name or from LibreOffice's own guess; any other file is
+not given to LibreOffice and the conversion fails as `conversion_failed`.
+
 Background jobs share one source-loading slot and wait at most 60 seconds total
 for admission and parsing capacity; longer waits defer to Postgres for 30 seconds
 without spending retries. Parsing is capped at five minutes, below the ten-minute

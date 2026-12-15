@@ -4,6 +4,7 @@ import { diagnosticErrorTags } from "../observability/diagnostics";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RTF } from "./officeFixtures";
 
 const timing = vi.hoisted(() => ({ timeoutMs: 200 }));
 
@@ -17,6 +18,7 @@ let officeFileToPdf: typeof import("../convert.js").officeFileToPdf;
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "mike-convert-test-"));
+  await writeFile(join(directory, "source.docx"), RTF);
   // Stand in for a soffice process that never exits.
   const binary = join(directory, "soffice");
   // Replace the shell with the sleeper so SIGKILL targets the process holding
@@ -60,6 +62,7 @@ describe("office conversion deadline", () => {
 
 it("distinguishes an unavailable converter from a rejected document without stderr", async () => {
   timing.timeoutMs = 5000;
+  await writeFile(join(directory, "PRIVATE_DOCUMENT.docx"), RTF);
   await writeFile(
     join(directory, "soffice"),
     '#!/bin/sh\necho "PRIVATE_DOCUMENT" >&2\nexit 1\n',
@@ -93,6 +96,7 @@ it("distinguishes an unavailable converter from a rejected document without stde
 // conversion and the operator log lost LibreOffice's own explanation.
 it("reports a clean soffice exit that wrote no PDF as a failed conversion", async () => {
   timing.timeoutMs = 5000;
+  await writeFile(join(directory, "PRIVATE_DOCUMENT.docx"), RTF);
   await writeFile(
     join(directory, "soffice"),
     '#!/bin/sh\necho "Error: source file could not be loaded" >&2\nexit 0\n',
@@ -116,7 +120,7 @@ describe("docxToPdf deadline", () => {
   it("cuts a LibreOffice that never finishes, with a ConversionError", async () => {
     const { docxToPdf, ConversionError } = await import("../convert.js");
     const startedAt = Date.now();
-    const failure = await docxToPdf(Buffer.from("not a real docx")).catch((error) => error);
+    const failure = await docxToPdf(Buffer.from(RTF)).catch((error) => error);
     expect(failure).toBeInstanceOf(ConversionError);
     expect(diagnosticErrorTags(failure)).toEqual({
       error_kind: "conversion.timeout",
@@ -130,7 +134,7 @@ describe("docxToPdf deadline when soffice mentions an error", () => {
   it("is still a conversion.timeout, not conversion.failed", async () => {
     await writeFile(join(directory, "soffice"), '#!/bin/sh\necho "error: wedged" >&2\nexec sleep 30\n');
     const { docxToPdf } = await import("../convert.js");
-    const failure = await docxToPdf(Buffer.from("not a real docx")).catch((error) => error);
+    const failure = await docxToPdf(Buffer.from(RTF)).catch((error) => error);
     expect(diagnosticErrorTags(failure)).toEqual({
       error_kind: "conversion.timeout",
       failure_code: "conversion_timeout",
@@ -144,7 +148,7 @@ describe("docxToPdf deadline", () => {
     const pidFile = join(directory, "grandchild.pid");
     await writeFile(join(directory, "soffice"), `#!/bin/sh\nsleep 30 &\necho $! > "${pidFile}"\nwait\n`);
     const { docxToPdf } = await import("../convert.js");
-    const failure = await docxToPdf(Buffer.from("not a real docx")).catch((e) => e);
+    const failure = await docxToPdf(Buffer.from(RTF)).catch((e) => e);
     expect(diagnosticErrorTags(failure).error_kind).toBe("conversion.timeout");
     const pid = Number((await readFile(pidFile, "utf8")).trim());
     let alive = true;
