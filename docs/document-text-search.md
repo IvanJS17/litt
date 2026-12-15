@@ -55,7 +55,15 @@ and normally every ten minutes, resumes another batch of 100, prioritizing
 current versions before history. Live jobs deduplicate overlapping sweeps.
 Archived documents are excluded until restored; deleted versions stay excluded.
 
-The queue retries failures three times with its standard backoff. A terminal
+The queue retries failures three times with its standard backoff. A file that
+storage no longer holds is the exception: the object store answered that the
+object does not exist (`NoSuchKey`, the only answer the S3 adapter takes for a
+missing object), so the job fails once, with the text record's `error_code`
+`source_unavailable` and one warning under the kind
+`extraction.source_unavailable`. Any other failure to read the file (a refused,
+timed-out or bare-404 answer, a missing bucket) is retried as usual, and a
+worker with no storage configured retries it too. After restoring the file,
+`--retry-failed` below queues it again. A terminal
 failure remains visible in the text record after job retention expires. To queue
 an additional bounded batch (up to 500), or explicitly retry terminal failures:
 
