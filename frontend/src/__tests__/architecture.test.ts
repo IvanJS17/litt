@@ -362,7 +362,7 @@ const MARKDOWN_PLUGIN_FILES = [
     `${APP}/tabular/TRChatPanel.tsx`,
     `${APP}/tabular/TRSidePanel.tsx`,
     `${APP}/tabular/TabularCell.tsx`,
-    `${APP}/skills/WFColumnViewModal.tsx`,
+    `${APP}/skills/SkillColumnViewModal.tsx`,
     `${APP}/skills/SkillAddonPreviewModal.tsx`,
     `${APP}/skills/SkillPickerContent.tsx`,
     "word-addin/src/shared/chat/Markdown.tsx",

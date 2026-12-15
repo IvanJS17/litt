@@ -103,6 +103,8 @@ const ACTION_KEYS = {
   "document.edited": "documentEdited",
   "document.foundations_review_sent": "foundationsReviewSent",
   "skill.applied": "skillApplied",
+  // Recorded before skills were called skills: audit rows are never rewritten.
+  "workflow.applied": "skillApplied",
   "tabular.created": "reviewCreated",
   "tabular.generated": "reviewRunCompleted",
   "playbook.created": "playbookCreated",
@@ -139,6 +141,7 @@ const OPERATION_KEYS = {
   "document.generated": "documentGeneration",
   "document.edited": "documentEdit",
   "skill.applied": "skillApplication",
+  "workflow.applied": "skillApplication",
   "tabular.created": "reviewCreation",
   "tabular.generated": "reviewRun",
   "playbook.created": "playbookCreation",
@@ -160,6 +163,7 @@ const SURFACE_KEYS = {
   tabular: "tabular",
   playbooks: "playbooks",
   skills: "skills",
+  workflows: "skills",
   account: "account",
   organization: "organization",
 } as const;
@@ -267,6 +271,7 @@ const SUBJECT_KEYS = {
   document: "document",
   chat: "chat",
   skill: "skill",
+  workflow: "skill",
   review: "review",
   playbookRun: "playbookRun",
   playbook: "playbook",
@@ -298,7 +303,7 @@ function subjectCode(event: AuditEvent): SubjectCode | { kind: string } {
   if (action.startsWith("org.")) return "organization";
   if (action.startsWith("document.")) return "document";
   if (action.startsWith("chat.")) return "chat";
-  if (action.startsWith("skill.")) return "skill";
+  if (action.startsWith("skill.") || action.startsWith("workflow.")) return "skill";
   if (action.startsWith("tabular.") || action === "export.tabular") return "review";
   if (action.startsWith("playbook.run")) return "playbookRun";
   if (action.startsWith("playbook.")) return "playbook";

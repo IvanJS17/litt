@@ -15,7 +15,7 @@ key the firm itself saved**. Synthetic data only has been exercised: no real pro
 `backend/src/lib/documentTypes.ts` keeps the lists (`IMAGE_DOCUMENT_TYPES`, `AUDIO_DOCUMENT_TYPES`, `ALLOWED_UPLOAD_TYPES`);
 `packages/client/src/documentUploadTypes.ts` the client's copy, and a test keeps them in step. The office types
 (`ALLOWED_DOCUMENT_TYPES`) are unchanged: an **email attachment**, a **chat attachment**, a **library file** and a
-**workflow file** do not take pictures or recordings, so a client's picture is never read for a conversation's own model.
+**skill file** do not take pictures or recordings, so a client's picture is never read for a conversation's own model.
 A matter's upload (`purpose document_create`, scope `project`) is the one web door.
 
 **Checks.** The first bytes must fit the type the name claims (`lib/media/signatures.ts`): JPEG, PNG, WebP (`RIFF…WEBP`),

@@ -41,8 +41,8 @@ Routes guarded (each carries `requireMfaIfEnrolled` ahead of its handler):
 | `DELETE /projects/:projectId` | a whole matter with its documents |
 | `DELETE /library/:kind/folders/:folderId` | a library folder with every document below it |
 | `POST /library/:kind/documents/bulk-delete` | several library documents at once (a POST: the scan goes by what the handler reaches, not by verb or path) |
-| `DELETE /workflows/:workflowId` | a workflow with the documents attached to it |
-| `DELETE /workflows/:workflowId/assets/:assetId` | a document attached to a workflow |
+| `DELETE /skills/:skillId` | a skill with the documents attached to it |
+| `DELETE /skills/:skillId/assets/:assetId` | a document attached to a skill |
 
 Already guarded before: `DELETE /orgs/:orgId/archives/:archiveId` and `POST /orgs/:orgId/archives/delete` (departed members' archives, through `requireOrgMutation`), and the playbook source and playbook deletes.
 

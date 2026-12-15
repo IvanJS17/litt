@@ -34,7 +34,7 @@ export function HistorySubjectIcon({ event, avatarSize }: { event: AuditEvent; a
     return <OrganizationSkeuoIcon className={className} />;
   if (type === "review" || type === "tabular_review")
     return <TabularReviewSkeuoIcon className={className} />;
-  if (type === "skill") return <SkillSkeuoIcon className={className} />;
+  if (type === "skill" || type === "workflow") return <SkillSkeuoIcon className={className} />;
   if (type === "project") return <ClosedProjectSvgIcon className={className} />;
   // Recipients without an authorized roster photo use the same monogram as
   // new share recipients. Never look up photos by an arbitrary event email.

@@ -19,6 +19,7 @@ export const HISTORY_APPLICATION_ICONS: Partial<
   ),
   tabular: TabularReviewSkeuoIcon,
   skills: SkillSkeuoIcon,
+  workflows: SkillSkeuoIcon,
   account: ({ className }) => (
     <UserRound aria-hidden="true" className={className} />
   ),

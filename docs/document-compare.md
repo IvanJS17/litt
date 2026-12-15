@@ -49,7 +49,7 @@ The rules of downloading, for **both** documents, plus edit rights:
   gets **403**.
 - The two must be in the same project; otherwise `compare_not_supported`. This
   stops text from one project from landing in another. Documents outside a
-  project (the personal library), workflow files, library templates, and
+  project (the personal library), skill files, library templates, and
   comparing a document with itself are `compare_not_supported` too.
 
 ## Route

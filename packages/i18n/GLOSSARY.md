@@ -50,7 +50,7 @@ Reglas cortas, sacadas de lo que ya hace el catálogo:
 | workspace | espacio de trabajo | |
 | tabular review | revisión tabular | |
 | playbook | playbook | Se queda en inglés; plural: playbooks. |
-| workflow | flujo de trabajo | |
+| skill | skill | The product word in both languages (was «workflow» / «flujo de trabajo»); masculine in Spanish, plural «skills». |
 | BYOK (bring your own key) | Mis llaves de IA | La interfaz nunca dice «BYOK» ni «llaves propias (BYOK)»; son «Mis llaves de IA» (las de cada persona, en Ajustes) y «Llaves del despacho» (en Ajustes del despacho). |
 | organization | despacho | Un solo nombre en la interfaz: «despacho», no «organización» (Ajustes → Mis despachos, «Salir del despacho»). Solo cambian las etiquetas, nunca las claves ni los identificadores. Los Términos y el Aviso de privacidad son textos legales y no se tocan. |
 | firm | despacho | Igual que *organization*. |

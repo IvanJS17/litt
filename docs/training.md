@@ -62,16 +62,16 @@ Training has three layers, all integrated into `main`:
   `resolveWordTrainingStage` in the same file; a stage for one practice area
   alone never applies in Word. The note of a Word turn belongs to the
   organization whose stage was applied.
-- **Workflows.** A workflow and its assets have no project or matter, so no
-  practice area. In an organization's workflow the effective stage is the
+- **Skills.** A skill and its assets have no project or matter, so no
+  practice area. In an organization's skill the effective stage is the
   stage for every practice area (`practice null`) in that organization, and a
-  stage for one practice area alone never applies there. A personal workflow
+  stage for one practice area alone never applies there. A personal skill
   has no organization, so nobody has a stage in it (see Seal for the copies it
-  refuses). The workflow's own `practice` label is a catalog tag, not a
+  refuses). The skill's own `practice` label is a catalog tag, not a
   practice area for this rule. This holds both for sealing a version written
-  into a workflow asset and for who may approve one: a junior whose only
-  stage is for one practice area may approve a workflow asset as a lawyer
-  would. Making any stage in the organization count inside workflows would
+  into a skill asset and for who may approve one: a junior whose only
+  stage is for one practice area may approve a skill asset as a lawyer
+  would. Making any stage in the organization count inside skills would
   be a product decision; it would harden sealing too, since both use the
   same effective stage.
 - **Mentor.** Designated by an owner or admin of the organization, who may be a
@@ -783,8 +783,8 @@ LiTT responde» and the way back to the question («Cambiar mi pregunta») go wh
 card is held, since the question has gone; nothing says LiTT is working before the
 server says so.
 
-**A chat started from a workflow.** «Usar» a workflow and «Iniciar chat»
-(`UseWorkflowModal`) creates the chat and hands its first message to the chat page,
+**A chat started from a skill.** «Usar» a skill and «Iniciar chat»
+(`UseSkillModal`) creates the chat and hands its first message to the chat page,
 which sends it for the person. That message goes the way the composer's send goes:
 it carries `attempt_later: true`, so where a stance is owed the server holds the
 answer and the card takes the stance while LiTT works, and where none is owed
@@ -792,13 +792,13 @@ answer and the card takes the stance while LiTT works, and where none is owed
 this the message went with no stance and the server answered `400
 training_attempt_required`, which the chat showed as a red «No fue posible obtener una
 respuesta» with «Contactar soporte». The turn stays a **criterion turn** whatever the
-workflow does (a draft too: deciding what a letter must say is judgment); only the
-words change. The bubble carries the workflow's name (its chip) and only what the person
-added: the fixed instruction `implement workflow`, which the model reads, is not drawn
-(`UserMessage`). The card, held for a message that has a workflow, is about its work:
+skill does (a draft too: deciding what a letter must say is judgment); only the
+words change. The bubble carries the skill's name (its chip) and only what the person
+added: the fixed instruction `implement skill`, which the model reads, is not drawn
+(`UserMessage`). The card, held for a message that has a skill, is about its work:
 «Antes de ver lo que prepara LiTT: ¿qué debería decir?», «LiTT ya está preparando el
 trabajo del flujo…», «El trabajo ya está listo…», «Postura guardada. Mostrando el
-trabajo…» (`training.criterion.bet.workflowRun.*`, `stanceWorkflowRun`).
+trabajo…» (`training.criterion.bet.skillRun.*`, `stanceSkillRun`).
 
 The review chat (`TRChatPanel`) and Word keep today's behaviour (the
 send waits for the stance): Word because its turns run client tools that edit the
@@ -1034,7 +1034,7 @@ and a `message_kind` they send is ignored.
 
 The chat tools of a connected app (`start_chat`, `send_chat_message`,
 `start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`,
-`run_workflow`, `run_quick_action`) go through the same server rules, so a
+`run_skill`, `run_quick_action`) go through the same server rules, so a
 pupil asking from Claude is not treated differently from the web:
 
 - They accept an optional `message_kind` (`criterion`, `verification`,
@@ -1504,8 +1504,8 @@ suggestion. «Por revisar» (below) carries the card too.
 Works of one chat share the chat's title, so each work carries the **first line
 of its first question** («Empezó con: «…»», `first_question`, at most 90
 characters, read only for a work the mentor can open; none when unreadable, and none for a Word chat, whose messages only the known readers read).
-Never an internal string: a chat that began with a workflow (first message
-`implement workflow`) shows «Empezó con el flujo «<title>»» (`first_workflow`,
+Never an internal string: a chat that began with a skill (first message
+`implement skill`) shows «Empezó con el flujo «<title>»» (`first_skill`,
 the title the message already stores), and with no stored title only what the pupil
 added after the instruction, or nothing.
 
@@ -1708,11 +1708,11 @@ facade decides the seal before calling `create_document_version`:
 | Paths | Authorship | Seal |
 |---|---|---|
 | A1 upload, A2 new version uploaded as a file, A6 generated file | the actor | sealed with the actor as author when the actor's effective stage (`resolveTrainingStage`, in the document's organization and project) is `pasante` |
-| A4 assistant edit (first edit of a turn), editor save (the application's own Word (DOCX) or Markdown editor; the Word add-in has no editor save, and its only version write is a new file uploaded for a workflow asset, which is A2) | the actor, made from the version the actor started from (`base_version_id`) | when that version is held (sealed and not approved for its bytes), the new one keeps its seal and author, whoever saves it, and needs its own approval; when it is approved or was never sealed, the actor's stage decides: sealed with the actor as author when the actor is a `pasante` |
-| A3 version from another document, A5 replicate, A8 copy to workflow assets, A9 copy to another project | a copy of the source version | the source's seal and author, whoever copies |
-| A7 workflow add-on from the catalog | catalog | never |
+| A4 assistant edit (first edit of a turn), editor save (the application's own Word (DOCX) or Markdown editor; the Word add-in has no editor save, and its only version write is a new file uploaded for a skill asset, which is A2) | the actor, made from the version the actor started from (`base_version_id`) | when that version is held (sealed and not approved for its bytes), the new one keeps its seal and author, whoever saves it, and needs its own approval; when it is approved or was never sealed, the actor's stage decides: sealed with the actor as author when the actor is a `pasante` |
+| A3 version from another document, A5 replicate, A8 copy to skill assets, A9 copy to another project | a copy of the source version | the source's seal and author, whoever copies |
+| A7 skill add-on from the catalog | catalog | never |
 | A10 approved AI review report | the reviewer | the backend always states `training_stage` (`'pasante'` or `null`); `append_ai_review_export` refuses a contract without it |
-| U1 accept/reject an edit, U2 same-turn edit, U3 replacement of a version's file (document table, workflow assets) | the actor (`updateDocumentVersion` requires `actorUserId`) | on a version not yet sealed, a pasante seals it in place; on a sealed version the change is written as a new version that keeps that version's seal (below) |
+| U1 accept/reject an edit, U2 same-turn edit, U3 replacement of a version's file (document table, skill assets) | the actor (`updateDocumentVersion` requires `actorUserId`) | on a version not yet sealed, a pasante seals it in place; on a sealed version the change is written as a new version that keeps that version's seal (below) |
 | U4 conversion (rendition only) | — | no change |
 
 The stored content of a sealed version never changes: `updateDocumentVersion`
@@ -1733,9 +1733,9 @@ lawyer's change to a pasante's version leaves it sealed. The author has no
 foreign key on purpose; the seal outlives the account. A read failure while
 deciding a seal fails the write, and so does a copy whose source version is
 not found. A sealed copy is made only into a document with an organization,
-where it can be approved: a workflow asset takes its workflow's
-organization, and a copy that would have none (a chat or a workflow outside
-an organization) is refused. Copying into a personal workflow answers `409`
+where it can be approved: a skill asset takes its skill's
+organization, and a copy that would have none (a chat or a skill outside
+an organization) is refused. Copying into a personal skill answers `409`
 with code `training_copy_needs_organization`, and the client says why. The
 database holds the same rule for every writer
 (`20261106_52_litt_training_seal_org.sql`):
@@ -1751,7 +1751,7 @@ before 1b have no seal.
 `TrainingVersionApproval` in `packages/contracts`) records the approval of
 the version's **current** `content_sha256` in `training_version_approvals`.
 It can be given by a member with `content.edit` in the document's project
-(or, for a workflow asset, its workflow) whose effective stage there is none, or by the author's current mentor; never
+(or, for a skill asset, its skill) whose effective stage there is none, or by the author's current mentor; never
 by the author, a pasante or a junior. A person who can read the document but
 may not approve gets `403`, whatever the reason; one who cannot read it gets
 `404`. Approving the same bytes again returns the first approval. Each new
@@ -1909,7 +1909,7 @@ account export (`training.work_reviews`, `training.defenses`,
 The rule's role matrix, deletion and a generic check of every
 `public.training_*` table with `trainee_user_id` run against PostgreSQL in
 `backend/src/__tests__/sql/performance.litt-training-supervision.sql` (CI,
-schema-drift workflow) and `trainingSupervision.postgres.test.ts` (local, with
+schema-drift skill) and `trainingSupervision.postgres.test.ts` (local, with
 `MIKE_TEST_POSTGRES_CONTAINER`).
 
 ### The two-minute review

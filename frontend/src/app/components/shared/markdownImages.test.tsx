@@ -8,7 +8,7 @@ import { TRMessageBubble } from "../tabular/TRChatPanel";
 import { TRSidePanel } from "../tabular/TRSidePanel";
 import { TabularCell } from "../tabular/TabularCell";
 import { SkillPickerContent } from "../skills/SkillPickerContent";
-import { WFColumnViewModal } from "../skills/WFColumnViewModal";
+import { SkillColumnViewModal } from "../skills/SkillColumnViewModal";
 import { SkillAddonPreviewModal } from "../skills/SkillAddonPreviewModal";
 import { LegalDocument } from "../legal/LegalDocument";
 import { SignupLegal } from "../legal/SignupLegal";
@@ -148,7 +148,7 @@ const SURFACES: [string, (md: string) => ReactElement, (() => void)?][] = [
     ],
     [
         "skill column view",
-        (md) => <WFColumnViewModal col={{ ...column, prompt: md }} onClose={vi.fn()} />,
+        (md) => <SkillColumnViewModal col={{ ...column, prompt: md }} onClose={vi.fn()} />,
     ],
     [
         "skill add-on preview",

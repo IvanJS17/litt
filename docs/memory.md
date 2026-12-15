@@ -110,9 +110,9 @@ the answer being shown to the user.
   delegated work included, and those of every earlier message of the chat. A
   message whose sources cannot be determined teaches the project nothing: a
   document named without an id, a search stored before its ids were recorded
-  (whatever its scope), a workflow file that cannot be traced to a workflow.
-  The files of a workflow are not filed in a project: a turn that used one is
-  learned from while the person can still use that workflow. Memory already
+  (whatever its scope), a skill file that cannot be traced to a skill.
+  The files of a skill are not filed in a project: a turn that used one is
+  learned from while the person can still use that skill. Memory already
   written is not rewritten.
 - When facts conflict, the current conversation wins over project memory, and
   project memory wins over app memory.

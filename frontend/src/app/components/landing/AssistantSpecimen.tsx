@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowUp, CircleCheck, FileText, PenLine, Skill } from "lucide-react";
+import { ArrowUp, CircleCheck, FileText, PenLine, Workflow } from "lucide-react";
 import {
     CitationPillUI,
     KeyChipUI,
@@ -149,7 +149,7 @@ export function AssistantSpecimen() {
     const steps = [
         { icon: FileText, text: t.rich("landing.specimen.step1", { name }) },
         { icon: FileText, text: t.rich("landing.specimen.step2", { name }) },
-        { icon: Skill, text: t.rich("landing.specimen.step3", { name }) },
+        { icon: Workflow, text: t.rich("landing.specimen.step3", { name }) },
         { icon: PenLine, text: t.rich("landing.specimen.step4", { name }) },
     ];
 
