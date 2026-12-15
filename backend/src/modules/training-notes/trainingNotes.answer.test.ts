@@ -210,7 +210,7 @@ describe("reading the answer", () => {
                 foundation_answered_at: expect.any(String),
             });
         }
-        expect(await getChatTurnNotes(db, { actorId: ADMIN, chatId: CHAT })).toMatchObject({ ok: false, kind: "not_found" });
+        expect(await getChatTurnNotes(db, { actorId: ADMIN, chatId: CHAT })).toEqual({ ok: true, data: { notes: [] } });
     });
 
     it("reads null on a note not answered", async () => {
