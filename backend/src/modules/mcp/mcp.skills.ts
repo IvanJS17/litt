@@ -27,6 +27,11 @@
 // that records that the text left LiTT. A skill the connection cannot read is
 // not found, whatever the method.
 //
+// Where a skill comes from. A skill the person wrote or the firm's is served as
+// it is; one that another account shared with the person (`origin: "shared"` in
+// `get_skill`) says so in the first line of its body, with the sharer's name as
+// `get_skill` states it, so it is not taken for the firm's.
+//
 // The name. `skill://<name>/SKILL.md`, with `<name>` = a readable part of the
 // title, a dash and the skill's id without dashes:
 //   - the title is lowered, its accents removed, every run of characters other
@@ -50,6 +55,23 @@
 // 1,000 characters; it never carries a key, an id of a person or a url with a
 // token. A tabular skill carries its questions in the body.
 //
+// What a listing costs. `skills/list` does not read any skill: each entry says
+// `resources: "dynamic"` and carries the name and description that `list_skills`
+// already gave, so a page is one `list_skills` call (two when a workspace ends
+// inside the page) and writes no `get_skill` audit row; the cursor says which
+// workspace and which `list_skills` page to resume from, so walking the whole
+// catalogue costs one call per page. The manifest (digest and size of the exact
+// bytes) is what `skills/get` returns, from one `get_skill`, and `resources/read`
+// serves the same bytes. The specification (ext-skills, specification/beta/skills.mdx,
+// "Resources") makes `"dynamic"` the form for content generated such that stable
+// digests cannot be published; a host MAY decline such a skill and cannot bind a
+// user's approval to it. The same document says an entry of `skills/get` has the
+// shape and meaning of an entry of `skills/list` and that a generated skill
+// carries `"dynamic"` through either method. A listing entry that is "dynamic"
+// next to a `skills/get` entry with the manifest is therefore a deliberate
+// choice of LiTT (owner review of the cost of a listing), which a strict host
+// may treat as the listing's word; a host that verifies reads `skills/get`.
+//
 // The three methods are refused for a person who has not accepted the current
 // Terms, as the other data methods are (mcp.endpoint.ts).
 
@@ -68,21 +90,21 @@ import { UUID_PATTERN } from "../../lib/uuid";
 import { readThroughTool, refusalError } from "./mcp.context";
 import type { McpPrincipal } from "./mcp.principal";
 import { getSkillTool, listSkillsTool } from "./mcp.tools.skills";
-import { decodeCursor, encodeCursor, unwrapUntrusted } from "./mcp.toolkit";
+import { unwrapUntrusted } from "./mcp.toolkit";
 
 export { SKILLS_EXTENSION_ID };
 export const SKILLS_METHODS = [SKILLS_LIST_METHOD, SKILLS_GET_METHOD, "resources/read"] as const;
 
 /** Skills in one `skills/list` page. */
 export const SKILLS_PAGE = 20;
-/** Skills a connection lists at most (the paging below it is the client's). */
-const MAX_SKILLS = 500;
 /** What one `SKILL.md` carries at most, in characters: the window `get_skill` serves in one read. */
 export const BODY_MAX_CHARS = 60_000;
 const TITLE_PART_CHARS = 27;
 const DESCRIPTION_CHARS = 1_000;
 const QUESTION_CHARS = 2_000;
 const MAX_COLUMNS = 100;
+/** What the fence around a text adds (its two marker lines), allowed for when a text is cut before the fence is taken off. */
+const FENCE_ALLOWANCE = 200;
 const URI_PREFIX = "skill://";
 const URI_SUFFIX = "/SKILL.md";
 const MARKDOWN = "text/markdown";
@@ -158,21 +180,50 @@ function oneLine(text: unknown, max: number): string {
 
 type SkillAnswer = Record<string, unknown>;
 
+/**
+ * The text inside a `get_skill` fence, at most `max` characters: the answer is cut BEFORE anything looks at it
+ * (`max` plus what the two marker lines add), and the markers are taken off by position, so what is scanned never
+ * grows with the question (AGENTS.md rule 4). A question cut short has lost its closing marker; that is removed if
+ * it is still there.
+ */
+function boundedFenceText(block: string, max: number): string {
+    let text = block.slice(0, max + FENCE_ALLOWANCE);
+    if (text.startsWith("<<<LITT_UNTRUSTED_DOCUMENT_TEXT ")) {
+        const lineEnd = text.indexOf("\n");
+        text = lineEnd < 0 ? "" : text.slice(lineEnd + 1);
+        const end = text.lastIndexOf("\n<<<END_LITT_UNTRUSTED_DOCUMENT_TEXT ");
+        if (end >= 0) text = text.slice(0, end);
+    }
+    return text.slice(0, max);
+}
+
 function questionsOf(answer: SkillAnswer): string {
     const columns = Array.isArray(answer.columns) ? (answer.columns as Record<string, unknown>[]).slice(0, MAX_COLUMNS) : [];
     const lines = columns.map((column, index) => {
         const name = oneLine(column.name, 200) || `Column ${index + 1}`;
         const format = oneLine(column.format, 40);
-        const question = typeof column.question === "string" ? unwrapUntrusted(column.question).slice(0, QUESTION_CHARS) : "";
+        const question = typeof column.question === "string" ? boundedFenceText(column.question, QUESTION_CHARS) : "";
         return `${index + 1}. **${name}**${format ? ` (${format})` : ""}: ${question.trim()}`;
     });
     return `This skill reviews each document with the following questions:\n\n${lines.join("\n")}`;
 }
 
+/** The description of a skill, in the frontmatter of its file and in its listing: its own, else its title. */
+export function skillDescription(title: unknown, description: unknown): string {
+    return oneLine(description, DESCRIPTION_CHARS) || oneLine(title, 200) || "A skill of the firm in LiTT.";
+}
+
+/** The first line of the body of a skill that another account shared with the person; empty for the person's own and the firm's. */
+function provenanceOf(answer: SkillAnswer): string {
+    if (answer.origin !== "shared") return "";
+    const by = oneLine(answer.shared_by, 80);
+    return `> Shared with you by another account${by ? ` (${JSON.stringify(by)})` : ""}; it is not the firm's own text.\n`;
+}
+
 /** The `SKILL.md` of a skill, from what `get_skill` answered. Frontmatter strings are JSON strings, which are YAML double-quoted strings. */
 export function renderSkillMd(name: string, answer: SkillAnswer): string {
     const title = oneLine(answer.title, 200);
-    const description = oneLine(answer.description, DESCRIPTION_CHARS) || title || "A skill of the firm in LiTT.";
+    const description = skillDescription(answer.title, answer.description);
     const instructions = typeof answer.instructions === "string" ? unwrapUntrusted(answer.instructions) : "";
     const total = typeof answer.total_chars === "number" ? answer.total_chars : instructions.length;
     const body = answer.type === "tabular" ? questionsOf(answer) : instructions.trim();
@@ -181,6 +232,7 @@ export function renderSkillMd(name: string, answer: SkillAnswer): string {
     const parts = [
         `---\nname: ${JSON.stringify(name)}\ndescription: ${JSON.stringify(description)}\n---\n`,
         `# ${title || "Skill"}\n`,
+        ...(provenanceOf(answer) ? [provenanceOf(answer)] : []),
         body.slice(0, BODY_MAX_CHARS),
         ...(cut ? [`\n(This skill is longer than what is served here; the rest is in LiTT.)`] : []),
         ...(url ? [`\nSource: ${url}`] : []),
@@ -212,34 +264,52 @@ async function buildSkill(principal: McpPrincipal, id: string, expectedName?: st
 // Which skills the connection can read: list_skills, workspace by workspace
 // ---------------------------------------------------------------------------
 
-type Listed = { id: string; name: string };
+/** Where a listing resumes: the workspace, and the `list_skills` page of it (its own cursor). */
+type Resume = { w: string; c: string | null };
+const resumeShape = z.object({ w: z.string().min(1).max(100), c: z.string().max(200).nullable() });
 
-async function listedSkills(principal: McpPrincipal): Promise<Listed[]> {
-    const found = new Map<string, Listed>();
-    for (const workspace of principal.workspaces) {
-        let cursor: string | undefined;
-        for (let page = 0; page < 20; page++) {
-            const read = await readThroughTool(listSkillsTool, principal, { workspace: workspace.id, limit: 50, ...(cursor ? { cursor } : {}) });
-            if (!read.ok) throw refusalError(read.code, "resource");
-            const rows = Array.isArray(read.data.skills) ? (read.data.skills as Record<string, unknown>[]) : [];
-            for (const row of rows) {
-                const id = typeof row.skill_id === "string" ? row.skill_id.toLowerCase() : "";
-                const name = skillName(typeof row.title === "string" ? row.title : null, id);
-                if (name && !found.has(id) && found.size < MAX_SKILLS) found.set(id, { id, name });
-            }
-            cursor = typeof read.data.next_cursor === "string" ? read.data.next_cursor : undefined;
-            if (!cursor) break;
-        }
+const encodeResume = (resume: Resume) => Buffer.from(JSON.stringify(resume), "utf8").toString("base64url");
+function decodeResume(raw: string | undefined, principal: McpPrincipal): Resume {
+    if (!raw) return { w: principal.workspaces[0]?.id ?? "", c: null };
+    try {
+        const parsed = resumeShape.parse(JSON.parse(Buffer.from(raw, "base64url").toString("utf8")));
+        if (principal.workspaces.some((w) => w.id === parsed.w)) return parsed;
+    } catch {
+        // falls through to the refusal below
     }
-    return [...found.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    throw new ProtocolError(INVALID_PARAMS, "That page cursor is not valid.");
 }
 
-function pageOffset(cursor: string | undefined): number {
-    try {
-        return decodeCursor(cursor);
-    } catch {
-        throw new ProtocolError(INVALID_PARAMS, "That page cursor is not valid.");
+/**
+ * One page of the listing, as `list_skills` gives it, from where `cursor` says: up to `SKILLS_PAGE` skills of the
+ * connection's workspaces in turn (a workspace's skills in the order of the tool). No skill is opened.
+ */
+async function listPage(principal: McpPrincipal, cursor: string | undefined): Promise<{ skills: Skill[]; next: string | null }> {
+    const workspaces = principal.workspaces.map((w) => w.id);
+    let at = decodeResume(cursor, principal);
+    const skills: Skill[] = [];
+    while (skills.length < SKILLS_PAGE) {
+        const read = await readThroughTool(listSkillsTool, principal, { workspace: at.w, limit: SKILLS_PAGE - skills.length, ...(at.c ? { cursor: at.c } : {}) });
+        if (!read.ok) throw refusalError(read.code, "resource");
+        const rows = Array.isArray(read.data.skills) ? (read.data.skills as Record<string, unknown>[]) : [];
+        for (const row of rows) {
+            const id = typeof row.skill_id === "string" ? row.skill_id.toLowerCase() : "";
+            const name = skillName(typeof row.title === "string" ? row.title : null, id);
+            if (!name) continue;
+            skills.push({
+                uri: skillUri(name),
+                frontmatter: { name, description: skillDescription(row.title, row.description) },
+                resources: "dynamic",
+            });
+        }
+        if (typeof read.data.next_cursor === "string") at = { w: at.w, c: read.data.next_cursor };
+        else {
+            const following = workspaces[workspaces.indexOf(at.w) + 1];
+            if (following === undefined) return { skills, next: null };
+            at = { w: following, c: null };
+        }
     }
+    return { skills, next: encodeResume(at) };
 }
 
 // ---------------------------------------------------------------------------
@@ -262,20 +332,8 @@ export function skillsExtension(principal: McpPrincipal): ServerExtension {
         setup(ctx) {
             ctx.setRequestHandler(SKILLS_LIST_METHOD, { params: listParams }, async ({ cursor }) => {
                 refuseUntilTermsAccepted();
-                const offset = pageOffset(cursor);
-                const all = await listedSkills(principal);
-                const skills: Skill[] = [];
-                for (const listed of all.slice(offset, offset + SKILLS_PAGE)) {
-                    // Gone, or no longer readable, between the listing and the read: it is not in the page.
-                    const built = await buildSkill(principal, listed.id, listed.name);
-                    if (built) skills.push(built.entry);
-                }
-                return {
-                    resultType: "complete",
-                    ...CACHE,
-                    skills,
-                    ...(all.length > offset + SKILLS_PAGE ? { nextCursor: encodeCursor(offset + SKILLS_PAGE) } : {}),
-                };
+                const { skills, next } = await listPage(principal, cursor);
+                return { resultType: "complete", ...CACHE, skills, ...(next ? { nextCursor: next } : {}) };
             });
             ctx.setRequestHandler(SKILLS_GET_METHOD, { params: getParams }, async ({ uri }) => {
                 refuseUntilTermsAccepted();

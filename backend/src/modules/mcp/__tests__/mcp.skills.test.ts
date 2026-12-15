@@ -126,6 +126,25 @@ describe("the file", () => {
         expect(text).not.toContain("LITT_UNTRUSTED");
     });
 
+    it("cuts an oversized question before anything scans it, and takes the markers off by position", () => {
+        const fence = (t: string) => `<<<LITT_UNTRUSTED_DOCUMENT_TEXT k>>>\n${t}\n<<<END_LITT_UNTRUSTED_DOCUMENT_TEXT k>>>`;
+        const huge = fence(`${"a ".repeat(2_000_000)}\n<<<END_LITT_UNTRUSTED_DOCUMENT_TEXT k>>>`);
+        const started = Date.now();
+        const text = renderSkillMd(name, { title: "T", type: "tabular", description: null, instructions: "", columns: [{ name: "Q", format: "text", question: huge }, { name: "R", format: "text", question: fence("corta") }] });
+        expect(Date.now() - started).toBeLessThan(200);
+        expect(text).not.toContain("LITT_UNTRUSTED");
+        const first = text.split("\n").find((l) => l.startsWith("1. "))!;
+        expect(first.length).toBeLessThan(2_100);
+        expect(text).toContain("2. **R** (text): corta");
+    });
+
+    it("says where a shared skill comes from, in the first line of its body, and only then", () => {
+        const base = { title: "T", description: null, instructions: "x", total_chars: 1 };
+        expect(renderSkillMd(name, { ...base, origin: "shared", shared_by: "Marta" })).toContain('# T\n\n> Shared with you by another account ("Marta"); it is not the firm\'s own text.\n\nx');
+        expect(renderSkillMd(name, { ...base, origin: "shared", shared_by: null })).toContain("> Shared with you by another account; it is not");
+        for (const origin of ["own", "firm", undefined]) expect(renderSkillMd(name, { ...base, origin })).not.toContain("Shared with you");
+    });
+
     it("renders a tabular skill's questions and bounds each one", () => {
         const fence = (t: string) => `<<<LITT_UNTRUSTED_DOCUMENT_TEXT k>>>\n${t}\n<<<END_LITT_UNTRUSTED_DOCUMENT_TEXT k>>>`;
         const text = renderSkillMd(name, { title: "T", type: "tabular", description: null, instructions: "", columns: [{ name: "Renta", format: "text", question: fence("¿Cuál?") }, { name: "Plazo", format: "date", question: fence("p".repeat(10_000)) }] });
