@@ -206,8 +206,8 @@ describe("the person's own questions", () => {
         mocks.questions.mockResolvedValue({ questions: [question(2, { question: "La nueva" }), question(1)], next_before: null });
         await user.type(screen.getByLabelText("Your question"), "La nueva");
         await user.click(screen.getByRole("button", { name: "Ask" }));
-        const rows = await screen.findAllByTestId("portal-question");
-        await waitFor(() => expect(rows).toHaveLength(2));
+        // Read the list again on each try: a row list captured once is the old one when the reread has not landed yet.
+        await waitFor(() => expect(screen.getAllByTestId("portal-question")).toHaveLength(2));
         await waitFor(() => expect(within(screen.getAllByTestId("portal-question")[0]).getByRole("heading", { level: 3 })).toHaveFocus());
         expect(screen.getAllByTestId("portal-question")[0]).toHaveTextContent("La nueva");
     });

@@ -26,6 +26,7 @@ import { registerMcpResources } from "./mcp.resources";
 import { LITT_MCP_ICON } from "./mcp.icon";
 import { recordMcpToolCall } from "./mcp.calls";
 import { revalidatePrincipal, type McpPrincipal } from "./mcp.principal";
+import { skillsExtension } from "./mcp.skills";
 import { tasksExtension } from "./mcp.tasks";
 import { preflightMcpRequest, registerMcpTools, type McpRefusal } from "./mcp.tools";
 import { verifyAccessToken } from "./mcp.tokens";
@@ -168,7 +169,10 @@ export async function preflightMcp(
  * error with a sentence the client can show. The task methods (tasks/get,
  * tasks/update, tasks/cancel) are refused the same way, inside the extension
  * that serves them (mcp.tasks.ts): they are not core methods, and a task made
- * before the Terms changed must stop being readable too.
+ * before the Terms changed must stop being readable too. The skills methods
+ * (skills/list, skills/get, and resources/read of a `skill://` uri) are refused
+ * the same way inside their extension (mcp.skills.ts), which runs in front of
+ * the resources/read handler below.
  */
 const TERMS_GATED_METHODS = [
     "tools/call",
@@ -197,8 +201,8 @@ function buildServer(principal: McpPrincipal, era: "legacy" | "modern"): McpServ
         },
         // Tasks (long work as a handle, mcp.tasks.ts): this endpoint only, never /client-mcp, and only for the
         // 2026-07-28 era, where the client declares it per request. A 2025-era client's handshake and answers
-        // are exactly what they were.
-        { capabilities: { tools: {} }, ...(era === "modern" ? { extensions: [tasksExtension(principal)] } : {}) },
+        // are exactly what they were. Skills (the firm's skills as `skill://` files, mcp.skills.ts) follow the same rule.
+        { capabilities: { tools: {} }, ...(era === "modern" ? { extensions: [tasksExtension(principal), skillsExtension(principal)] } : {}) },
     );
     registerMcpTools(server, MCP_TOOLS, principal);
     registerMcpPrompts(server, principal);

@@ -258,7 +258,8 @@ describe("the Tasks extension on /mcp", () => {
         as("owner");
         const token = await connect();
         const discover = bodyOf(await modern(token, "server/discover"));
-        expect(discover.result?.capabilities.extensions).toEqual({ [TASKS]: {} });
+        // Tasks, and the firm's skills (mcp.skills.routes.test.ts).
+        expect(discover.result?.capabilities.extensions).toEqual({ [TASKS]: {}, "io.modelcontextprotocol/skills": {} });
         expect(discover.result?.capabilities.tools).toBeDefined();
         const listed = bodyOf(await legacy(token, "tools/list"));
         expect(listed.result?.tools.length).toBeGreaterThan(0);
